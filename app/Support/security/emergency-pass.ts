@@ -3,8 +3,8 @@ import { createStoredCapability, listStoredCapabilities, resolveStoredCapability
 
 /**
  * First-responder pass: a link a farmer hands the fire brigade, an emergency
- * vet or the police, showing the gate to use and what the farmer recorded
- * about water, the chemical store and battery isolation.
+ * vet or the police, showing the gate to use, who to call and what the farmer
+ * recorded about water, the chemical store and battery isolation.
  *
  * It shows only what the farmer entered: a note left empty is shown as not
  * recorded, never filled with an example. The pass is stored, so the farmer
@@ -25,6 +25,8 @@ export interface EmergencyPassDetails {
   gateLabel: string
   gateLat: number
   gateLon: number
+  contactName: string | null
+  contactPhone: string | null
   waterSourceNote: string | null
   chemicalHazardNote: string | null
   dockBatteryIsolationNote: string | null
@@ -37,6 +39,8 @@ export interface EmergencyPassInput {
   gateLabel: string
   gateLat: number
   gateLon: number
+  contactName?: string | null
+  contactPhone?: string | null
   waterSourceNote?: string | null
   chemicalHazardNote?: string | null
   dockBatteryIsolationNote?: string | null
@@ -49,7 +53,19 @@ function note(value: string | null | undefined, max: number): string | null {
   return text || null
 }
 
-/** Store a pass and answer its link. Refuses a pass with no gate to send people to. */
+/**
+ * What a phone dials for a number as the farmer wrote it, or null when it is
+ * not one. `+49 (0) 171` dials without the bracketed zero.
+ */
+export function dialledNumber(phone: string): string | null {
+  const text = phone.trim()
+  if (!/^\+?[\d ()./-]+$/.test(text))
+    return null
+  const digits = (text.startsWith('+') ? text.replace('(0)', '') : text).replace(/\D/g, '')
+  return digits.length >= 6 && digits.length <= 15 ? `${text.startsWith('+') ? '+' : ''}${digits}` : null
+}
+
+/** Store a pass and answer its link. Refuses a pass with no gate to send people to, or a number nobody can call. */
 export function createEmergencyResponderPass(baseUrl: string, input: EmergencyPassInput): { url: string, token: string, pass: StoredCapability<EmergencyPassDetails> } {
   if (!EMERGENCY_RESPONDER_KINDS.includes(input.responderKind))
     throw new RangeError('Unknown responder kind.')
@@ -58,6 +74,9 @@ export function createEmergencyResponderPass(baseUrl: string, input: EmergencyPa
   const gateLabel = String(input.gateLabel ?? '').trim().slice(0, 120)
   if (!gateLabel)
     throw new RangeError('A gate name is required.')
+  const contactPhone = note(input.contactPhone, 40)
+  if (contactPhone && !dialledNumber(contactPhone))
+    throw new RangeError('The contact phone number cannot be dialled.')
   const ttl = Math.max(EMERGENCY_PASS_MIN_SECONDS, Math.min(EMERGENCY_PASS_MAX_SECONDS, Math.floor(input.ttlSeconds ?? EMERGENCY_PASS_DEFAULT_SECONDS)))
   const details: EmergencyPassDetails = {
     farmName: String(input.farmName ?? '').slice(0, 140),
@@ -65,6 +84,8 @@ export function createEmergencyResponderPass(baseUrl: string, input: EmergencyPa
     gateLabel,
     gateLat: input.gateLat,
     gateLon: input.gateLon,
+    contactName: note(input.contactName, 80),
+    contactPhone,
     waterSourceNote: note(input.waterSourceNote, 280),
     chemicalHazardNote: note(input.chemicalHazardNote, 280),
     dockBatteryIsolationNote: note(input.dockBatteryIsolationNote, 280),

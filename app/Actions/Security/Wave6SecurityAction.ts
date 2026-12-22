@@ -87,6 +87,8 @@ export const EmergencyPassCreateAction = new Action({
         gateLabel: trimmed(request.get('gate_label'), 120),
         gateLat: coordinate(request.get('gate_lat')),
         gateLon: coordinate(request.get('gate_lon')),
+        contactName: trimmed(request.get('contact_name'), 80),
+        contactPhone: trimmed(request.get('contact_phone'), 40),
         waterSourceNote: trimmed(request.get('water_source_note'), 280),
         chemicalHazardNote: trimmed(request.get('chemical_hazard_note'), 280),
         dockBatteryIsolationNote: trimmed(request.get('dock_isolation_note'), 280),

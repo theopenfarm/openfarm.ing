@@ -73,8 +73,11 @@ const noGate = await call('POST', '/api/security/emergency-pass', { farm_id: far
 assert.equal(noGate.status, 303)
 assert.match(noGate.headers.get('location') ?? '', /e=emergency_pass/, 'a pass without a gate position is refused')
 
+const noNumber = await call('POST', '/api/security/emergency-pass', { farm_id: farmId, responder_kind: 'fire_brigade', gate_label: 'North gate', gate_lat: '52.1234', gate_lon: '5.4321', contact_phone: 'ask at the farm' }, 'form')
+assert.match(noNumber.headers.get('location') ?? '', /e=emergency_pass/, 'a contact number nobody can dial is refused, not dropped')
+
 // 2. A pass with a gate opens at its own page and shows only what was entered.
-const issued = await call('POST', '/api/security/emergency-pass', { farm_id: farmId, responder_kind: 'fire_brigade', gate_label: 'North gate', gate_lat: '52,1234', gate_lon: '5.4321', water_source_note: 'Pond behind the cow shed', valid_hours: '4' }, 'form')
+const issued = await call('POST', '/api/security/emergency-pass', { farm_id: farmId, responder_kind: 'fire_brigade', gate_label: 'North gate', gate_lat: '52,1234', gate_lon: '5.4321', contact_name: 'Ana Klein', contact_phone: '+49 (0) 171 234-5678', water_source_note: 'Pond behind the cow shed', valid_hours: '4' }, 'form')
 assert.equal(issued.status, 303)
 const passToken = (issued.headers.get('location') ?? '').match(/\/emergency\/([^/?#]+)$/)?.[1]
 assert(passToken, `the farmer lands on the pass page: ${issued.headers.get('location')}`)
@@ -90,12 +93,15 @@ assert.equal(shown.headers.get('referrer-policy'), 'no-referrer')
 const pageHtml = await renderPage('emergency', passToken)
 assert(pageHtml.includes('North gate') && pageHtml.includes('Pond behind the cow shed'), 'the page shows the gate and the note entered')
 assert(pageHtml.includes('Not recorded by the farm.'), 'an empty note reads as not recorded')
+assert(pageHtml.includes('Ana Klein') && pageHtml.includes('href="tel:+491712345678"'), 'the contact can be called from the page')
 assert(!/\{t!?:/.test(pageHtml), 'every marker on the pass page has English copy')
 const passId = passToken.split('.')[1]!
 const ended = await call('POST', `/api/security/emergency-pass/${passId}/revoke`, { farm_id: farmId }, 'form')
 assert.match(ended.headers.get('location') ?? '', /ok=emergency_pass_revoked/)
 assert.equal((await call('GET', `/api/security/emergency-pass/${passToken}`, undefined, 'json', false)).status, 403, 'an ended pass no longer opens')
-assert((await renderPage('emergency', passToken)).includes('This pass has expired or the farm ended it.'), 'the page says the pass has ended')
+const endedPage = await renderPage('emergency', passToken)
+assert(endedPage.includes('This pass has expired or the farm ended it.'), 'the page says the pass has ended')
+assert(!endedPage.includes('tel:') && !endedPage.includes('Ana Klein'), 'and the contact is gone with it')
 
 // 3. A field with no recent wildlife find has nothing to share.
 const nothing = await call('POST', '/api/wildlife/rescue-links', { farm_id: farmId, field_id: String(field.id) }, 'form')

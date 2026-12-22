@@ -19,6 +19,7 @@ const unavailableReason = verified.valid
     : '{t:emergencyPage.reasonInvalid}'
 const responderLabel = pass ? `{t:enums.responderKind.${pass.responderKind}}` : ''
 const mapUrl = pass ? `https://www.openstreetmap.org/?mlat=${pass.gateLat}&mlon=${pass.gateLon}#map=18/${pass.gateLat}/${pass.gateLon}` : ''
+const dial = pass && pass.contactPhone ? passes.dialledNumber(pass.contactPhone) : null
 const notes = pass
   ? [
       { label: '{t:emergencyPage.waterLabel}', text: pass.waterSourceNote },
@@ -53,6 +54,18 @@ const pageNoIndex = true
       <p class="mt-1 text-[0.85rem] text-[var(--text-3)] telemetry">GPS {{ pass.gateLat.toFixed(5) }}, {{ pass.gateLon.toFixed(5) }}</p>
       <a href="{{ mapUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center mt-3 px-4 py-2 min-h-[2.75rem] capability-button">{t:emergencyPage.openMap}</a>
     </section>
+
+    @if (pass.contactName || dial)
+      <section class="mt-3 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" aria-labelledby="contact-heading">
+        <h2 id="contact-heading" class="text-[1.1rem]">{t:emergencyPage.contactHeading}</h2>
+        @if (pass.contactName)
+          <p class="mt-1 font-semibold text-[1rem]">{{ pass.contactName }}</p>
+        @endif
+        @if (dial)
+          <a href="tel:{{ dial }}" class="inline-flex items-center justify-center mt-3 px-4 py-2 min-h-[2.75rem] capability-button">{t:emergencyPage.callContact} {{ pass.contactPhone }}</a>
+        @endif
+      </section>
+    @endif
 
     <dl class="grid gap-3 m-0 mt-4">
       @foreach (notes as item)

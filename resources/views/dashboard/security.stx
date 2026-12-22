@@ -1042,6 +1042,14 @@ onMount(() => {
               <input type="text" name="gate_lon" required inputmode="decimal" pattern="-?[0-9]{1,3}([.,][0-9]+)?" placeholder="5.12345" class="px-3 py-2 font-mono bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
             <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassContact}</span>
+              <input type="text" name="contact_name" maxlength="80" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassPhone}</span>
+              <input type="tel" name="contact_phone" maxlength="40" pattern="[+]?[0-9 ().\/\-]{6,}" placeholder="+49 171 2345678" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassWater}</span>
               <input type="text" name="water_source_note" maxlength="280" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
