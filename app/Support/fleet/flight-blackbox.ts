@@ -207,5 +207,8 @@ export function listFlightBlackboxRecords(farmId: number): FlightBlackboxRecord[
   const entries = opsKvList<FlightBlackboxRecord>(NS_BLACKBOX, Date.now(), true, `${farmId}:`).map(row => row.value)
   const legacy = opsKvGet<FlightBlackboxRecord[]>(NS_BLACKBOX, String(farmId), Date.now(), true) ?? []
   return [...entries, ...(Array.isArray(legacy) ? legacy : [])]
-    .sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt)) || b.logId.localeCompare(a.logId))
+    .sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt))
+      // Flights logged in the same millisecond, such as a batch upload: the later flight first.
+      || String(b.flownAt).localeCompare(String(a.flownAt))
+      || b.logId.localeCompare(a.logId))
 }
