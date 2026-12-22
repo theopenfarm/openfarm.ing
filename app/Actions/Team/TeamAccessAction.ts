@@ -1,7 +1,9 @@
 import type { FarmTeamRole } from '../../Support/team/access'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import SendTeamInvitationJob from '../../Jobs/SendTeamInvitation'
 import Field from '../../Models/Field'
+import { requestLocale } from '../../Support/account-preferences'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
 import { auditHoldingAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
@@ -9,7 +11,7 @@ import { db } from '@stacksjs/database/runtime'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
-import { FARM_ROLE_PERMISSIONS, grantFarmTeamAccess, listTeamGrants, revokeFarmTeamAccess } from '../../Support/team/access'
+import { announcesGrant, FARM_ROLE_PERMISSIONS, grantFarmTeamAccess, listTeamGrants, revokeFarmTeamAccess } from '../../Support/team/access'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -106,10 +108,16 @@ export const TeamGrantAction = new Action({
       metadata: { grantId: result.grant.id, role: result.grant.role, fieldIds: result.grant.fieldIds, expiresAt: result.grant.expiresAt, renewed: result.renewed },
     })
 
-    if (wantsHtml(request))
-      return seeOther(`/dashboard/team?farm=${farm.id}&ok=granted`, request)
+    // Mail goes out in the name of a confirmed address only, so nobody can use
+    // a throwaway account to write to strangers.
+    const invited = !result.renewed && farmer.emailVerified && announcesGrant(farm.id, result.grant)
+    if (invited)
+      await SendTeamInvitationJob.dispatch({ farmId: farm.id, grantId: result.grant.id, inviter: farmer.email, locale: requestLocale(request) })
 
-    return Response.json({ ok: true, data: result.grant, renewed: result.renewed }, { status: result.renewed ? 200 : 201, headers: PRIVATE_JSON })
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/team?farm=${farm.id}&ok=${invited ? 'invited' : 'granted'}`, request)
+
+    return Response.json({ ok: true, data: result.grant, renewed: result.renewed, invited }, { status: result.renewed ? 200 : 201, headers: PRIVATE_JSON })
   },
 })
 

@@ -62,11 +62,18 @@ const dashNotice = qs.queryParam(dashUrl, 'e') === 'noholding'
           ? '{t:dashboard.noticeSolo}'
           : qs.queryParam(dashUrl, 'e') === 'solo_start'
             ? '{t:dashboard.noticeSoloStart}'
-            : ''
+            : qs.queryParam(dashUrl, 'e') === 'ticket'
+              ? '{t:dashboard.noticeTicket}'
+              : qs.queryParam(dashUrl, 'e') === 'ticket_area'
+                ? '{t:fleetConsole.errTicketArea}'
+                : ''
 const dashDone = {
   solo_started: '{t:securityConsole.opLoneWorkerDone}',
   solo_checked_in: '{t:securityConsole.soloCheckedIn}',
   solo_ended: '{t:securityConsole.soloEnded}',
+  ticket_completed: '{t:fleetConsole.okTicketCompleted}',
+  ticket_review: '{t:dashboard.ticketSentForReview}',
+  ticket_cancelled: '{t:fleetConsole.okTicketCancelled}',
 }[qs.queryParam(dashUrl, 'ok')] ?? ''
 
 // The imagery panel. The same renderer the field report uses, so the picture
@@ -110,6 +117,13 @@ const ownShifts = (selectedFarm && farmer ? loneWork.listLoneWorkerSessions(sele
     due: strings.formatDateTime(shift.nextDueAt),
     late: shift.status === 'overdue_escalated' || Date.parse(shift.nextDueAt) < Date.now(),
   }))
+// A contractor reports the tickets issued to their own address from here. Who
+// runs the fleet records any ticket on the fleet page instead.
+const contractorMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/contractor-tickets.ts'))
+const reportsOwnTickets = Boolean(selectedFarm) && !board.hasHoldingScopePermission(selectedFarm, 'fleet:write') && board.allowedFieldIdsForScope(selectedFarm, 'fleet:ticket')?.length !== 0
+const ownTickets = reportsOwnTickets
+  ? contractorMod.listContractorTickets(selectedFarm.id).filter(tk => tk.status === 'dispatched' && contractorMod.isTicketFor(tk, farmer.email))
+  : []
 const soloTaskTypes = [...loneWork.SOLO_TASK_TYPES]
 const recentFlights = (data?.flights ?? []).map(flight => ({
   ...flight,
@@ -224,6 +238,32 @@ onDestroy(() => {
                 </form>
               </div>
             </div>
+          </section>
+        @endforeach
+
+        @foreach (ownTickets as tk)
+          <section class="console-panel" aria-label="{t:dashboard.ticketOwnTitle}">
+            <h2 class="console-panel-title">{t:dashboard.ticketOwnTitle}</h2>
+            <p class="m-0 mt-1 text-[0.85rem] text-[var(--text-2)]"><strong>{{ tk.ticketId }}</strong> · {t:enums.contractorTask.{{ tk.taskKind }}} · {{ tk.fieldName }} · {{ strings.formatFigure(tk.plannedHectares) }} ha · EUR {{ strings.formatFixed(tk.rateEurPerHa, 2) }}/ha</p>
+            <form method="POST" action="/api/fleet/contractor-tickets/complete" class="flex flex-wrap gap-2 items-end mt-3">
+              @include('form-refusal.stx')
+              <input type="hidden" name="farm_id" value="{{ selectedFarm.id }}">
+              <input type="hidden" name="ticket_id" value="{{ tk.ticketId }}">
+              <label class="grid gap-1 text-[0.76rem]">
+                <span class="flight-label">{t:fleetConsole.measuredHa}</span>
+                <input type="number" inputmode="decimal" name="actual_hectares" min="0" step="any" required class="flight-input">
+              </label>
+              <label class="grid gap-1 text-[0.76rem]">
+                <span class="flight-label">{t:fleetConsole.geofenceDeclared}</span>
+                <select name="geofence_declared" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.declaredYes}</option><option value="no">{t:fleetConsole.declaredNo}</option></select>
+              </label>
+              <label class="grid gap-1 text-[0.76rem]">
+                <span class="flight-label">{t:fleetConsole.windDeclared}</span>
+                <select name="wind_declared" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.declaredYes}</option><option value="no">{t:fleetConsole.declaredNo}</option></select>
+              </label>
+              <p class="m-0 w-full text-[0.74rem] text-[var(--text-3)]">{t:dashboard.ticketOwnNote}</p>
+              <button type="submit" class="flight-submit">{t:fleetConsole.recordOutcome}</button>
+            </form>
           </section>
         @endforeach
 

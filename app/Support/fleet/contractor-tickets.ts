@@ -17,6 +17,8 @@ export interface ContractorWorkTicket {
   ticketId: string
   farmId: number
   contractorName: string
+  /** The address the contractor signs in with, which lets them report this ticket's outcome themselves. */
+  contractorEmail?: string | null
   taskKind: 'drone_scouting' | 'spot_spraying' | 'fertilizing' | 'harvesting' | 'slurry_spreading'
   fieldName: string
   plannedHectares: number
@@ -51,6 +53,20 @@ export function withinAreaTolerance(plannedHectares: number, actualHectares: num
   return Math.abs(actual - planned) * 10 <= planned
 }
 
+/**
+ * More than twice the planned area is a slipped decimal point, not a big day:
+ * 1250 for 12.5 ha would bill a hundred times the job.
+ */
+export function implausibleArea(plannedHectares: number, actualHectares: number): boolean {
+  return Math.round(actualHectares * 100) > Math.round(plannedHectares * 100) * 2
+}
+
+export class ImplausibleArea extends RangeError {
+  constructor(plannedHectares: number, actualHectares: number) {
+    super(`${actualHectares} ha is more than twice the ${plannedHectares} ha planned. Check the decimal point, or issue a new ticket for the larger area.`)
+  }
+}
+
 function receiptFor(body: Record<string, unknown>): string {
   return createHash('sha256').update(JSON.stringify(body)).digest('hex')
 }
@@ -82,6 +98,7 @@ const NS = 'maschinenring_tickets'
 export function createContractorTicket(input: {
   farmId: number
   contractorName: string
+  contractorEmail?: string | null
   taskKind: ContractorWorkTicket['taskKind']
   fieldName: string
   plannedHectares: number
@@ -95,10 +112,15 @@ export function createContractorTicket(input: {
     || ![planned, rate].every(n => Number.isFinite(n) && n > 0) || Number(rate.toFixed(2)) !== rate || !Number.isSafeInteger(Math.round(planned * rate * 100)))
     throw new RangeError('Supply a contractor, task, field, positive hectares and a positive rate in euros to cent precision.')
 
+  const contractorEmail = input.contractorEmail?.trim().toLowerCase() || null
+  if (contractorEmail && (contractorEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contractorEmail)))
+    throw new RangeError('The contractor\'s email address is not valid. Leave it out if they do not report the work themselves.')
+
   const ticket: ContractorWorkTicket = {
     ticketId,
     farmId: input.farmId,
     contractorName: input.contractorName.trim().slice(0, 120),
+    contractorEmail,
     taskKind: input.taskKind,
     fieldName: input.fieldName.trim().slice(0, 120),
     plannedHectares: planned,
@@ -118,6 +140,16 @@ export function createContractorTicket(input: {
   return ticket
 }
 
+/** Whether a ticket was issued to this address. */
+export function isTicketFor(ticket: Pick<ContractorWorkTicket, 'contractorEmail'>, email: string | null | undefined): boolean {
+  return Boolean(ticket.contractorEmail) && ticket.contractorEmail === email?.trim().toLowerCase()
+}
+
+/**
+ * Record what the contractor reports. Answers null when there is no such
+ * ticket waiting for an outcome, and throws `ImplausibleArea` for an area
+ * that cannot be meant.
+ */
 export function completeContractorTicket(input: {
   farmId: number
   ticketId: string
@@ -126,6 +158,8 @@ export function completeContractorTicket(input: {
   windDeclared: boolean
   /** Who records the outcome: an account's email, or an API key. */
   declaredBy: string
+  /** Only a ticket issued to this address: the contractor reports their own work. */
+  onlyFor?: string
   completedAt?: string
 }): ContractorWorkTicket | null {
   return opsKvTransaction(() => {
@@ -134,11 +168,15 @@ export function completeContractorTicket(input: {
     if (!stored || stored.status !== 'dispatched')
       return null
     const existing = normaliseTicket(stored)
+    if (input.onlyFor !== undefined && !isTicketFor(existing, input.onlyFor))
+      return null
 
     const actualHa = input.actualHectares
     const declaredBy = String(input.declaredBy ?? '').trim().slice(0, 160)
     if (!Number.isFinite(actualHa) || actualHa < 0 || typeof input.windDeclared !== 'boolean' || typeof input.geofenceDeclared !== 'boolean' || !declaredBy)
       return null
+    if (implausibleArea(existing.plannedHectares, actualHa))
+      throw new ImplausibleArea(existing.plannedHectares, actualHa)
     const withinTerms = input.windDeclared && input.geofenceDeclared && withinAreaTolerance(existing.plannedHectares, actualHa)
     const status = actualHa === 0 ? 'cancelled' : withinTerms ? 'completed' : 'review'
     const completedAt = input.completedAt ?? new Date().toISOString()
@@ -176,7 +214,8 @@ export function completeContractorTicket(input: {
  * Settle an outcome that was outside the ticket's terms. The holding checks it
  * and either accepts it, billing the area recorded, or rejects it, so nothing
  * is billed. Either way the ticket leaves review, and the receipt covers the
- * decision and who made it. Only a ticket in review can be settled.
+ * decision and who made it. Only a ticket in review can be settled, and an
+ * area that cannot be meant (`ImplausibleArea`) can only be rejected.
  */
 export function resolveContractorTicketReview(input: {
   farmId: number
@@ -198,6 +237,8 @@ export function resolveContractorTicketReview(input: {
       return null
     const existing = normaliseTicket(stored)
     const actualHa = existing.actualHectares ?? 0
+    if (input.decision === 'accept' && implausibleArea(existing.plannedHectares, actualHa))
+      throw new ImplausibleArea(existing.plannedHectares, actualHa)
     const status = input.decision === 'accept' ? 'completed' : 'rejected'
     const totalEur = status === 'completed' ? billFor(actualHa, existing.rateEurPerHa) : null
     const reviewedAt = input.reviewedAt ?? new Date().toISOString()

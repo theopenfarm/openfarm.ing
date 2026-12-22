@@ -368,6 +368,12 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     expect(csv.split('\n')[0]).toContain('geofence_declared,wind_declared,declared_by,reviewed_by,receipt_sha256')
     expect(csv).not.toContain('proof')
 
+    // A slipped decimal point is refused and leaves the ticket open; twice the plan is still reviewable.
+    const slip = createContractorTicket({ farmId: 805, contractorName: 'MR Nord', taskKind: 'harvesting', fieldName: 'North Field', plannedHectares: 12.5, rateEurPerHa: 30 })
+    const report = (actualHectares: number) => completeContractorTicket({ farmId: 805, ticketId: slip.ticketId, actualHectares, geofenceDeclared: true, windDeclared: true, declaredBy: 'owner@hof.de' })
+    expect(() => report(1250)).toThrow('Check the decimal point')
+    expect(report(25)?.status).toBe('review')
+
     // Exactly 10 % off the plan is within the terms, whatever floating point says.
     expect(withinAreaTolerance(24, 26.4)).toBe(true)
     expect(withinAreaTolerance(24, 21.6)).toBe(true)

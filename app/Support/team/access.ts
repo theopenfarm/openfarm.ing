@@ -26,6 +26,9 @@ export interface FarmTeamMemberGrant {
  *
  * `lone_worker:self` is the safety timer for one's own shift. Whoever works on
  * the holding has it, also through a grant for some of its fields only.
+ *
+ * `fleet:ticket` is for reporting the outcome of a work ticket issued to one's
+ * own address. Dispatching tickets and settling a review need `fleet:write`.
  */
 export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
   owner: ['*'],
@@ -47,6 +50,8 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
     'security:respond',
     'emergency:halt',
     'fleet:read',
+    'fleet:write',
+    'fleet:ticket',
     'calendar:read',
     'sustainability:read',
     'webhooks:manage',
@@ -68,6 +73,7 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
     'detections:read',
     'prescriptions:read',
     'fleet:read',
+    'fleet:ticket',
     'lone_worker:self',
   ],
   night_watch: ['security:read', 'security:respond', 'emergency:halt', 'lone_worker:self'],
@@ -241,6 +247,17 @@ export function revokeFarmTeamAccess(farmId: number, grantId: string, options: {
     saveGrants(farmId, list)
     return true
   })
+}
+
+const INVITATION_INTERVAL_MS = 86_400_000
+
+/**
+ * Whether a new grant is announced by email. One person hears from a holding
+ * once a day at most, so granting and revoking in turn cannot fill an inbox.
+ */
+export function announcesGrant(farmId: number, grant: FarmTeamMemberGrant): boolean {
+  const since = Date.parse(grant.createdAt) - INVITATION_INTERVAL_MS
+  return !loadGrants(farmId).some(other => other.id !== grant.id && other.email === grant.email && Date.parse(other.createdAt) > since)
 }
 
 export function hasFarmPermission(

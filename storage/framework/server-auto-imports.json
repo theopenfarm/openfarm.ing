@@ -182,6 +182,7 @@
     "SendPasswordResetEmailJob": true,
     "SendPasswordResetLink": true,
     "SendSignUpEmail": true,
+    "SendTeamInvitation": true,
     "SendWeeklyHoldingDigest": true,
     "SendWelcomeEmail": true,
     "SenderDomain": true,

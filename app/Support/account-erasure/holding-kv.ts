@@ -265,6 +265,15 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
     }
   }
 
+  /** Tickets other holdings issued to this address: nobody who registers it next may report on them. */
+  const releaseTicketsToAddress = (rows: readonly Row[]): void => {
+    for (const row of rows) {
+      const ticket = parse(row.valueJson) as { contractorEmail?: unknown } | null
+      if (ticket?.contractorEmail === address && replace('maschinenring_tickets', row, { ...ticket, contractorEmail: null }))
+        count(result.rewritten, 'maschinenring_tickets', 1)
+    }
+  }
+
   const streamKeys: Array<{ keyId: string, farmId: number }> = []
   opsKvTransaction(() => {
     // Key ids first: the quota counters are keyed by them, not by the holding.
@@ -290,6 +299,8 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
         // An address nobody proved is theirs may be somebody else's, whose access stays.
         if (namespace === 'team:grants' && address && emailVerified)
           endGrantsToAddress(rows.filter(row => !doomed.includes(row)))
+        if (namespace === 'maschinenring_tickets' && address && emailVerified)
+          releaseTicketsToAddress(rows.filter(row => !doomed.includes(row)))
       }
       else if (policy.kind === 'value') {
         const doomed = namespace === 'api_key_quota_hits'

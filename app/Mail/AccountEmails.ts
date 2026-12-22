@@ -1,8 +1,9 @@
 import type { PasswordResetDelivery } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { mail, template } from '@stacksjs/email'
+import type { FarmTeamRole } from '../Support/team/access'
 import type { SiteLocale } from '../Support/translations'
-import { fillPlaceholders, formatDateTime, translationsFor } from '../Support/translations'
+import { fillPlaceholders, formatDateTime, formatDay, translationsFor } from '../Support/translations'
 
 /**
  * The account emails the app sends itself, in the language of the page the
@@ -44,6 +45,28 @@ export async function sendWelcomeEmail({ to, name, locale }: WelcomeEmailOptions
 export async function sendAccountExistsEmail({ to, locale }: { to: string, locale: SiteLocale }): Promise<void> {
   const subject = fillPlaceholders(translationsFor(locale).accountExistsEmail.subject, { appName: appName() }, locale)
   const { html, text } = await template('account-exists', { subject, variables: { lang: locale } })
+  await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
+}
+
+export interface TeamInvitationEmail {
+  to: string
+  locale: SiteLocale
+  holding: string
+  /** The address of whoever gave the access, which is confirmed, unlike a name. */
+  inviter: string
+  role: FarmTeamRole
+  expiresAt: string | null
+  hasAccount: boolean
+}
+
+/** Tells somebody they were given a role on a holding, and how to get in. */
+export async function sendTeamInvitationEmail({ to, locale, holding, inviter, role, expiresAt, hasAccount }: TeamInvitationEmail): Promise<void> {
+  const copy = translationsFor(locale)
+  const subject = fillPlaceholders(copy.teamInvitationEmail.subject, { appName: appName(), holding }, locale)
+  const { html, text } = await template('team-invitation', {
+    subject,
+    variables: { lang: locale, email: to, holding, inviter, role: copy.enums.teamRole[role], until: expiresAt ? formatDay(expiresAt, locale) : '', hasAccount },
+  })
   await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
 }
 

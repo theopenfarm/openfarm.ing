@@ -4,6 +4,7 @@ import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { createContractorTicket } from '../../app/Support/fleet/contractor-tickets'
 import { ingestSecurityTriggers } from '../../app/Support/security/incidents'
 import type { FarmTeamRole } from '../../app/Support/team/access'
 import { closeLoneWorkerSession, startLoneWorkerSession } from '../../app/Support/security/lone-worker-safety'
@@ -147,7 +148,17 @@ assert(newcomerOverview.includes('fieldmap') && newcomerOverview.includes('{t:da
 const contractorFleet = await renderPage('dashboard/fleet', { token: contractor.token })
 assert.deepEqual(posts(contractorFleet), [])
 assert(!contractorFleet.includes('/api/calendar/holding.ics'))
-assert.deepEqual(posts(await renderPage('dashboard/fleet', { token: owner.token })), ['/api/fleet/contractor-tickets'])
+// A ticket issued to the contractor's address is on their overview, and on nobody else's.
+const job = { farmId: farm.id, contractorName: 'MR Nord', taskKind: 'harvesting' as const, fieldName: 'Top Ten', plannedHectares: 12.5, rateEurPerHa: 40 }
+const theirTicket = createContractorTicket({ ...job, contractorEmail: contractor.email })
+const otherTicket = createContractorTicket(job)
+const contractorOverview = await renderPage('dashboard', { token: contractor.token })
+assert(contractorOverview.includes(theirTicket.ticketId) && !contractorOverview.includes(otherTicket.ticketId))
+assert(posts(contractorOverview).includes('/api/fleet/contractor-tickets/complete'))
+for (const person of [owner, manager, agronomist])
+  assert(!(await renderPage('dashboard', { token: person.token })).includes(theirTicket.ticketId))
+assert(posts(await renderPage('dashboard/fleet', { token: manager.token })).includes('/api/fleet/contractor-tickets/complete'), 'co-manager: records outcomes on the fleet page')
+assert.deepEqual(new Set(posts(await renderPage('dashboard/fleet', { token: owner.token }))), new Set(['/api/fleet/contractor-tickets', '/api/fleet/contractor-tickets/complete']))
 assert.deepEqual(posts(await renderPage('dashboard/sustainability', { token: agronomist.token })), [], 'agronomist: reads the lots, records none')
 
 // The portfolio leaves a dash where this person was not allowed to look, on the page and in the API.

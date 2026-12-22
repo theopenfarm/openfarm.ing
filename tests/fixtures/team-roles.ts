@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { Auth, authCookieName } from '@stacksjs/auth'
 import { database } from '@stacksjs/config'
-import { mail } from '@stacksjs/email'
+import { mail, onMailSent } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import SendTeamInvitation from '../../app/Jobs/SendTeamInvitation'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -201,5 +202,56 @@ const live = (await grants()).filter(g => !g.revokedAt)
 assert.equal(live.length, 2)
 assert.equal(await status('owner', `/api/team/grants/${live[0]!.id}/revoke`, { farm_id: 1, all: 1 }), 200)
 assert((await grants()).every(g => g.revokedAt), 'no access is left behind')
+
+// A new grant is announced once a day at most, in the mail's own words, and only in the name of a confirmed address.
+const announced = () => (seed.query('SELECT payload FROM jobs ORDER BY id').all() as { payload: string }[]).filter(row => row.payload.includes('SendTeamInvitation'))
+seed.run('DELETE FROM jobs')
+const guest = 'guest@farm.test'
+const invitation = await (await send('owner', '/api/team/grants', { farm_id: 1, email: guest, role: 'agronomist', valid_days: 14 })).json() as { invited: boolean, data: { id: string } }
+assert.equal(invitation.invited, true)
+assert.equal((await (await send('owner', '/api/team/grants', { farm_id: 1, email: guest, role: 'agronomist', valid_days: 30 })).json() as { invited: boolean }).invited, false, 'a renewal is not news')
+assert.equal(await status('owner', `/api/team/grants/${invitation.data.id}/revoke`, { farm_id: 1 }), 200)
+const again = await (await send('owner', '/api/team/grants', { farm_id: 1, email: guest, role: 'night_watch', valid_days: 14 })).json() as { invited: boolean, data: { id: string } }
+assert.equal(again.invited, false, 'revoking and granting again does not send a second mail the same day')
+assert.equal(announced().length, 1)
+seed.run('UPDATE users SET email_verified_at = NULL WHERE id = 1')
+assert.equal((await (await send('owner', '/api/team/grants', { farm_id: 1, email: 'stranger@farm.test', role: 'agronomist' })).json() as { invited: boolean }).invited, false)
+seed.run('UPDATE users SET email_verified_at = \'2026-01-01 00:00:00\' WHERE id = 1')
+
+const mailed: { to: string, subject: string, body: string }[] = []
+onMailSent(({ message }) => {
+  const [to] = [message.to].flat()
+  mailed.push({ to: typeof to === 'string' ? to : String(to?.address ?? ''), subject: String(message.subject), body: `${message.text}\n${message.html}` })
+})
+const deliver = (grantId: string, locale: string) => (SendTeamInvitation.handle as (payload: unknown) => Promise<void>)({ farmId: 1, grantId, inviter: 'owner@farm.test', locale })
+await deliver(invitation.data.id, 'en')
+assert.equal(mailed.length, 0, 'a revoked grant is not announced')
+await deliver(again.data.id, 'de')
+assert.equal(mailed[0]!.to, guest)
+assert(mailed[0]!.subject.includes('Home farm') && mailed[0]!.body.includes('owner@farm.test') && mailed[0]!.body.includes('Nachtwache'), 'it names the farm, who gave the access and the role')
+assert(mailed[0]!.body.includes('/de/register') && !mailed[0]!.body.includes('/de/login'), 'nobody has this address yet, so it says to create an account')
+const known = grantFarmTeamAccess({ farmId: 2, email: 'neighbour@farm.test', displayName: 'Neighbour', role: 'agronomist', invitedByUserId: 1 })
+assert(known.ok)
+await (SendTeamInvitation.handle as (payload: unknown) => Promise<void>)({ farmId: 2, grantId: known.grant.id, inviter: 'owner@farm.test', locale: 'de' })
+assert(mailed[1]!.body.includes('/login') && !mailed[1]!.body.includes('/register') && !mailed[1]!.body.includes('/de/'), 'an account holder signs in, and is written to in their own language')
+
+// Work tickets: the co-manager runs them, and a contractor reports the ones issued to their address.
+for (const role of ['contractor', 'agronomist'] as FarmTeamRole[])
+  assert(grantFarmTeamAccess({ farmId: 1, email: `${role}@farm.test`, displayName: role, role, invitedByUserId: 1 }).ok)
+const ticket = { farm_id: 1, contractorName: 'MR Nord', taskKind: 'harvesting', fieldName: 'Paddock', plannedHectares: 12.5, rateEurPerHa: 40 }
+await matrix('new ticket', '/api/fleet/contractor-tickets', ticket, ['owner', 'co_manager'], 201)
+const issue = async (contractorEmail?: string) => (await (await send('owner', '/api/fleet/contractor-tickets', { ...ticket, contractorEmail })).json() as { data: { ticketId: string } }).data.ticketId
+const theirs = await issue(' Contractor@farm.test ')
+const unnamed = await issue()
+const outcome = (ticketId: string, actualHectares: number) => ({ farm_id: 1, ticketId, actualHectares, geofenceDeclared: true, windDeclared: true })
+assert.equal(await status('contractor', '/api/fleet/contractor-tickets/complete', outcome(unnamed, 12.5)), 404, 'not a ticket issued to somebody else')
+assert.equal(await status('agronomist', '/api/fleet/contractor-tickets/complete', outcome(theirs, 12.5)), 403)
+const slipped = await send('contractor', '/api/fleet/contractor-tickets/complete', outcome(theirs, 1250))
+assert.equal(slipped.status, 422)
+assert.equal((await slipped.json() as { code: string }).code, 'implausible_area')
+assert.equal(await formTo('contractor', '/api/fleet/contractor-tickets/complete', { farm_id: 1, ticket_id: theirs, actual_hectares: '1250', geofence_declared: 'yes', wind_declared: 'yes' }), '/dashboard?farm=1&e=ticket_area')
+assert.equal(await formTo('contractor', '/api/fleet/contractor-tickets/complete', { farm_id: 1, ticket_id: theirs, actual_hectares: '12.5', geofence_declared: 'yes', wind_declared: 'yes' }), '/dashboard?farm=1&ok=ticket_completed')
+assert.equal(await status('contractor', '/api/fleet/contractor-tickets/review', { farm_id: 1, ticketId: theirs, decision: 'accept' }), 403, 'settling a bill is the farm\'s')
+assert.equal(await status('co_manager', '/api/fleet/contractor-tickets/complete', outcome(unnamed, 12.5)), 200)
 
 console.log(JSON.stringify({ oracle: 'team-roles', people: people.length }))

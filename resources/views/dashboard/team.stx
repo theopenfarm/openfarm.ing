@@ -44,6 +44,8 @@ const activeBreakGlass = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g =>
 
 const bannerOk = qs.queryParam(reqUrl, 'ok') === 'granted'
   ? '{t:teamConsole.bannerGranted}'
+  : qs.queryParam(reqUrl, 'ok') === 'invited'
+    ? '{t:teamConsole.bannerInvited}'
   : qs.queryParam(reqUrl, 'ok') === 'revoked'
     ? '{t:teamConsole.bannerRevoked}'
     : ''

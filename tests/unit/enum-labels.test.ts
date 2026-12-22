@@ -71,6 +71,7 @@ const DOMAINS: Record<string, () => string[]> = {
   securityMode: () => Object.keys(SECURITY_MODES),
   airworthiness: () => sourceUnion('app/Support/fleet/maintenance.ts', 'status: '),
   contractorTicketStatus: () => sourceUnion('app/Support/fleet/contractor-tickets.ts', 'status: '),
+  contractorTask: () => sourceUnion('app/Support/fleet/contractor-tickets.ts', 'taskKind: '),
   ballastStatus: () => sourceUnion('app/Support/fleet/tractor-ballast.ts', 'status: '),
   edgeDeviceStatus: () => sourceUnion('app/Support/security/edge-enrollment.ts', 'status: '),
   edgeDeviceClass: () => [...EDGE_DEVICE_CLASSES],

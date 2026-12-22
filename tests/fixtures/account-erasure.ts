@@ -10,8 +10,9 @@ import { makeHash } from '@stacksjs/security'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { auditAllSecurityChains } from '../../app/Commands/SecurityVerifyChain'
-import { receiptDigest } from '../../app/Support/account-erasure/erase'
-import { EXPORT_EXCLUDED_NAMESPACES } from '../../app/Support/account-export'
+import { eraseAccount, receiptDigest } from '../../app/Support/account-erasure/erase'
+import { collectAccountExport, EXPORT_EXCLUDED_NAMESPACES } from '../../app/Support/account-export'
+import { createContractorTicket, listContractorTickets } from '../../app/Support/fleet/contractor-tickets'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { runWithIdempotency } from '../../app/Support/notifications/dispatcher'
 import { registerHoldingWebhook } from '../../app/Support/integrations/webhooks'
@@ -19,7 +20,7 @@ import { recordHoldingAudit } from '../../app/Support/security/holding-audit'
 import { ingestSecurityTriggers, setIncidentLegalHold } from '../../app/Support/security/incidents'
 import { userFromNativeRequest } from '../../app/Support/session'
 import { opsKvRows, opsKvSet } from '../../app/Support/sqlite-kv'
-import { grantFarmTeamAccess } from '../../app/Support/team/access'
+import { grantFarmTeamAccess, listDelegatedGrantsForEmail } from '../../app/Support/team/access'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -434,6 +435,20 @@ assert(cDeleted.headers.getSetCookie().some(cookie => cookie.startsWith(`${authC
 const cRow = await userRow(c.id)
 assert.equal(cRow.name, '[erased]')
 assert(!cRow.two_factor_secret, 'C\'s authenticator secret is gone')
+
+// An address nobody confirmed may be somebody else's: access other farms gave it is neither shown nor ended with
+// the account. A confirmed one takes its access along, and its tickets with it.
+for (const [tag, confirmed] of [['unproven', false], ['proven', true]] as const) {
+  const person = await farmer(tag)
+  assert(grantFarmTeamAccess({ farmId: bHolding.farm, email: person.email, displayName: 'Seasonal help', role: 'contractor', invitedByUserId: b.id }).ok)
+  const ticket = createContractorTicket({ farmId: bHolding.farm, contractorName: 'Seasonal help', contractorEmail: person.email, taskKind: 'harvesting', fieldName: 'North', plannedHectares: 4, rateEurPerHa: 40 })
+  const subject = { id: person.id, name: `Farmer ${tag}`, email: person.email, emailVerified: confirmed }
+  const exported = await collectAccountExport(subject)
+  assert.equal((exported.accessGrantedToYou as unknown[]).length, confirmed ? 1 : 0, `${tag}: the export shows only access proven to be theirs`)
+  await eraseAccount(subject)
+  assert.equal(listDelegatedGrantsForEmail(person.email).length, confirmed ? 0 : 1, `${tag}: access given to the address`)
+  assert.equal(listContractorTickets(bHolding.farm).find(({ ticketId }) => ticketId === ticket.ticketId)!.contractorEmail, confirmed ? null : person.email, `${tag}: who may report the ticket`)
+}
 
 const receiptPage = await render('account/deleted', `/account/deleted?ref=0123456789abcdef&plant_protection_records=1&plant_protection_records_until=2029-06-01&legal_hold_incidents=2`, {})
 assert(receiptPage.includes('1 plant protection record'), 'the receipt page names the kept spray record')

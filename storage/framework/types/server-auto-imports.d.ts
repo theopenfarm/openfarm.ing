@@ -245,6 +245,7 @@ declare global {
   const ScheduleCapabilityFlights: typeof import('../../../app/Jobs/ScheduleCapabilityFlights')['default']
   const SendPasswordResetLink: typeof import('../../../app/Jobs/SendPasswordResetLink')['default']
   const SendSignUpEmail: typeof import('../../../app/Jobs/SendSignUpEmail')['default']
+  const SendTeamInvitation: typeof import('../../../app/Jobs/SendTeamInvitation')['default']
   const SendWeeklyHoldingDigest: typeof import('../../../app/Jobs/SendWeeklyHoldingDigest')['default']
   const SendWelcomeEmail: typeof import('../../../app/Jobs/SendWelcomeEmail')['default']
   const PruneAnalyticsEventsJob: typeof import('@stacksjs/defaults/app/Jobs/Analytics/PruneAnalyticsEventsJob.ts')['default']

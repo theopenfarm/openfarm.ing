@@ -1546,7 +1546,11 @@
     "soloOwnLate": "Meld u nu, anders gaat iemand u zoeken.",
     "soloIntro": "Gaat u alleen op pad? Kies hoe vaak u zich meldt. Mist u een melding, dan krijgt de eigenaar bericht en daarna de vervanger.",
     "noticeSolo": "De timer is niet gewijzigd. Misschien is hij al gestopt.",
-    "noticeSoloStart": "De timer is niet gestart. Vink de veiligheidscontrole aan. Draag bij werk in een mestput of silo een gasmeter en vink ook dat aan."
+    "noticeSoloStart": "De timer is niet gestart. Vink de veiligheidscontrole aan. Draag bij werk in een mestput of silo een gasmeter en vink ook dat aan.",
+    "ticketOwnTitle": "Uw werkopdracht",
+    "ticketOwnNote": "Dit zijn uw eigen verklaringen. Ze worden met uw e-mailadres vastgelegd en het bedrijf ziet ze.",
+    "ticketSentForReview": "Uw melding is vastgelegd. Ze wijkt af van de opdracht, dus het bedrijf controleert haar voordat er iets wordt gefactureerd.",
+    "noticeTicket": "Uw melding kon niet worden vastgelegd. Vul de bewerkte oppervlakte in en beantwoord beide vragen. Staat de opdracht er niet meer, dan is het resultaat al vastgelegd."
   },
   "detail": {
     "moreIn": "Meer in"
@@ -3108,7 +3112,7 @@
     "confirmRevokeAll": "Alle toegang van deze persoon tot het bedrijf beëindigen?",
     "roleLabel": "Rol",
     "lede": "Rollen met minimale rechten voor mede-bedrijfsleiders, gewasadviseurs, loonwerkers van de Maschinenring en nachtwacht",
-    "bannerGranted": "Teamrol toegekend.",
+    "bannerGranted": "Toegang verleend, maar er is geen e-mail verstuurd. Vraag de persoon om met precies dit adres in te loggen, of er een account mee te maken en het te bevestigen.",
     "bannerRevoked": "Toegang van het teamlid ingetrokken.",
     "errGrant": "Vul een geldig e-mailadres, een rol en een looptijd in.",
     "errNotFound": "Deze teamtoegang is niet gevonden of was al ingetrokken.",
@@ -3138,7 +3142,8 @@
     "revokedGrantsNote": "Verlopen of ingetrokken, bewaard als bewijs van wie toegang had",
     "fieldsLegend": "Alleen deze percelen (vink niets aan voor het hele bedrijf)",
     "wholeHolding": "Hele bedrijf",
-    "removedField": "een verwijderd perceel"
+    "removedField": "een verwijderd perceel",
+    "bannerInvited": "Toegang verleend. We mailen de persoon hoe die kan inloggen. De toegang geldt alleen met dit adres, zodra het is bevestigd."
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Perceel aangemaakt.",
@@ -3349,11 +3354,6 @@
     "ticketsTitle": "Maschinenring-opdrachten aan loonwerkers",
     "labelContractor": "Loonwerker",
     "labelTask": "Werkzaamheid",
-    "taskSpotSpraying": "Pleksgewijs spuiten",
-    "taskSlurrySpreading": "Drijfmest uitrijden",
-    "taskFertilizing": "Bemesten",
-    "taskHarvesting": "Oogsten",
-    "taskDroneScouting": "Verkenning met drone",
     "dispatchTicket": "Opdracht aanmaken",
     "measuredHa": "Gemeten ha",
     "select": "Kiezen",
@@ -3393,7 +3393,10 @@
     "reviewNote": "Buiten de voorwaarden van de opdracht: {actual} ha vastgelegd tegenover {planned} ha gepland, of een verklaring was nee. Controleer de opdracht en accepteer deze om de vastgelegde oppervlakte te factureren, of wijs hem af.",
     "reviewAccept": "Accepteren en factureren",
     "reviewReject": "Afwijzen",
-    "reviewedByLine": "Beoordeeld door {who}"
+    "reviewedByLine": "Beoordeeld door {who}",
+    "contractorEmail": "E-mail van de loonwerker (optioneel)",
+    "contractorEmailHint": "Wie op de teampagina toegang als loonwerker heeft, kan het resultaat van deze opdracht dan zelf melden.",
+    "errTicketArea": "Deze oppervlakte is meer dan twee keer zo groot als gepland, dus er is niets vastgelegd. Controleer de komma. Was de klus echt zoveel groter, maak dan een nieuwe opdracht."
   },
   "weatherConsole": {
     "show": "Tonen",
@@ -3883,6 +3886,13 @@
       "modulated_spotlight_sweep": "Gemoduleerde lichtbundel",
       "directional_bioacoustic": "Gericht bio-akoestisch signaal",
       "low_freq_rotor_pulse": "Laagfrequente rotorpuls"
+    },
+    "contractorTask": {
+      "spot_spraying": "Pleksgewijs spuiten",
+      "slurry_spreading": "Drijfmest uitrijden",
+      "fertilizing": "Bemesten",
+      "harvesting": "Oogsten",
+      "drone_scouting": "Verkenning met drone"
     }
   },
   "diagrams": {
@@ -4327,6 +4337,18 @@
     "forgot": "Wachtwoord vergeten, of altijd met Google of Apple ingelogd?",
     "forgotLink": "Kies een nieuw wachtwoord.",
     "ignore": "Was u dit niet, dan kunt u deze e-mail negeren. Wie het probeerde, heeft niet te horen gekregen dat het account bestaat."
+  },
+  "teamInvitationEmail": {
+    "subject": "U hebt toegang tot {holding} bij {appName}",
+    "heading": "U hebt toegang gekregen tot een bedrijf",
+    "intro": "{inviter} heeft u bij {appName} toegang gegeven tot {holding}.",
+    "roleLine": "Uw rol: {role}",
+    "untilLine": "De toegang eindigt op {date}.",
+    "register": "Maak een account met dit e-mailadres, {email}, en bevestig het. Daarna staat {holding} in uw overzicht.",
+    "signIn": "Log in met uw account voor {email}, dan staat {holding} in uw overzicht.",
+    "registerButton": "Account maken",
+    "signInButton": "Inloggen",
+    "ignore": "Kent u de afzender niet, dan kunt u deze e-mail negeren."
   },
   "passwordChangedEmail": {
     "subject": "Uw wachtwoord voor {appName} is gewijzigd",

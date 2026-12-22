@@ -1546,7 +1546,11 @@
     "soloOwnLate": "Melden Sie sich jetzt, sonst wird nach Ihnen gesucht.",
     "soloIntro": "Gehen Sie allein raus? Legen Sie fest, wie oft Sie sich melden. Bleibt eine Meldung aus, wird der Betriebsinhaber benachrichtigt, danach die Vertretung.",
     "noticeSolo": "Der Timer wurde nicht geändert. Vielleicht ist er schon beendet.",
-    "noticeSoloStart": "Der Timer wurde nicht gestartet. Bestätigen Sie die Sicherheitsprüfung. Für Arbeiten in Güllegrube oder Silo tragen Sie ein Gaswarngerät und bestätigen Sie auch das."
+    "noticeSoloStart": "Der Timer wurde nicht gestartet. Bestätigen Sie die Sicherheitsprüfung. Für Arbeiten in Güllegrube oder Silo tragen Sie ein Gaswarngerät und bestätigen Sie auch das.",
+    "ticketOwnTitle": "Ihr Arbeitsauftrag",
+    "ticketOwnNote": "Das sind Ihre eigenen Angaben. Sie werden mit Ihrer E-Mail-Adresse gespeichert, und der Betrieb sieht sie.",
+    "ticketSentForReview": "Ihre Meldung ist erfasst. Sie weicht vom Auftrag ab, deshalb prüft der Betrieb sie, bevor etwas abgerechnet wird.",
+    "noticeTicket": "Ihre Meldung konnte nicht erfasst werden. Geben Sie die bearbeitete Fläche an und beantworten Sie beide Fragen. Steht der Auftrag nicht mehr hier, ist sein Ergebnis schon erfasst."
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -3108,7 +3112,7 @@
     "confirmRevokeAll": "Gesamten Zugriff dieser Person auf den Betrieb beenden?",
     "roleLabel": "Rolle",
     "lede": "Rollen mit minimalen Rechten für Mitbetriebsleitung, Pflanzenbauberater, Lohnunternehmer aus dem Maschinenring und Nachtwache",
-    "bannerGranted": "Teamrolle vergeben.",
+    "bannerGranted": "Zugriff vergeben, aber es wurde keine E-Mail verschickt. Bitten Sie die Person, sich mit genau dieser Adresse anzumelden oder damit ein Konto anzulegen und sie zu bestätigen.",
     "bannerRevoked": "Zugriff des Teammitglieds widerrufen.",
     "errGrant": "Geben Sie eine gültige E-Mail-Adresse, eine Rolle und eine Dauer an.",
     "errNotFound": "Diese Teamfreigabe wurde nicht gefunden oder bereits widerrufen.",
@@ -3138,7 +3142,8 @@
     "revokedGrantsNote": "Abgelaufen oder widerrufen, als Nachweis der früheren Zugriffe aufbewahrt",
     "fieldsLegend": "Nur diese Schläge (keinen ankreuzen für den ganzen Betrieb)",
     "wholeHolding": "Ganzer Betrieb",
-    "removedField": "ein entfernter Schlag"
+    "removedField": "ein entfernter Schlag",
+    "bannerInvited": "Zugriff vergeben. Wir schicken der Person eine E-Mail mit der Anleitung zur Anmeldung. Der Zugriff gilt nur mit dieser Adresse, sobald sie bestätigt ist."
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Schlag angelegt.",
@@ -3349,11 +3354,6 @@
     "ticketsTitle": "Maschinenring-Aufträge an Lohnunternehmer",
     "labelContractor": "Lohnunternehmer",
     "labelTask": "Arbeitsgang",
-    "taskSpotSpraying": "Punktgenaue Spritzung",
-    "taskSlurrySpreading": "Gülleausbringung",
-    "taskFertilizing": "Düngung",
-    "taskHarvesting": "Ernte",
-    "taskDroneScouting": "Erkundung per Drohne",
     "dispatchTicket": "Auftrag anlegen",
     "measuredHa": "Gemessene ha",
     "select": "Auswählen",
@@ -3393,7 +3393,10 @@
     "reviewNote": "Außerhalb der Auftragsbedingungen: {actual} ha erfasst gegenüber {planned} ha geplant, oder eine Erklärung lautete nein. Prüfen Sie den Auftrag und nehmen Sie ihn an, um die erfasste Fläche abzurechnen, oder lehnen Sie ihn ab.",
     "reviewAccept": "Annehmen und abrechnen",
     "reviewReject": "Ablehnen",
-    "reviewedByLine": "Geprüft von {who}"
+    "reviewedByLine": "Geprüft von {who}",
+    "contractorEmail": "E-Mail des Lohnunternehmers (optional)",
+    "contractorEmailHint": "Wer auf der Teamseite Zugriff als Lohnunternehmer hat, kann das Ergebnis dieses Auftrags dann selbst melden.",
+    "errTicketArea": "Diese Fläche ist mehr als doppelt so groß wie geplant, deshalb wurde nichts erfasst. Prüfen Sie das Komma. War der Auftrag wirklich so viel größer, legen Sie einen neuen an."
   },
   "weatherConsole": {
     "show": "Anzeigen",
@@ -3883,6 +3886,13 @@
       "modulated_spotlight_sweep": "Modulierter Lichtkegel",
       "directional_bioacoustic": "Gerichtetes Bioakustiksignal",
       "low_freq_rotor_pulse": "Tieffrequenter Rotorimpuls"
+    },
+    "contractorTask": {
+      "spot_spraying": "Punktgenaue Spritzung",
+      "slurry_spreading": "Gülleausbringung",
+      "fertilizing": "Düngung",
+      "harvesting": "Ernte",
+      "drone_scouting": "Erkundung per Drohne"
     }
   },
   "diagrams": {
@@ -4327,6 +4337,18 @@
     "forgot": "Passwort vergessen, oder bisher immer mit Google oder Apple angemeldet?",
     "forgotLink": "Wählen Sie ein neues Passwort.",
     "ignore": "Wenn Sie das nicht waren, können Sie diese E-Mail ignorieren. Wer es versucht hat, hat nicht erfahren, dass es das Konto gibt."
+  },
+  "teamInvitationEmail": {
+    "subject": "Sie haben Zugriff auf {holding} bei {appName}",
+    "heading": "Sie haben Zugriff auf einen Betrieb erhalten",
+    "intro": "{inviter} hat Ihnen bei {appName} Zugriff auf {holding} gegeben.",
+    "roleLine": "Ihre Rolle: {role}",
+    "untilLine": "Der Zugriff endet am {date}.",
+    "register": "Legen Sie mit dieser E-Mail-Adresse, {email}, ein Konto an und bestätigen Sie sie. Danach erscheint {holding} in Ihrer Übersicht.",
+    "signIn": "Melden Sie sich mit Ihrem Konto für {email} an, dann erscheint {holding} in Ihrer Übersicht.",
+    "registerButton": "Konto anlegen",
+    "signInButton": "Anmelden",
+    "ignore": "Wenn Sie den Absender nicht kennen, können Sie diese E-Mail ignorieren."
   },
   "passwordChangedEmail": {
     "subject": "Ihr Passwort für {appName} wurde geändert",

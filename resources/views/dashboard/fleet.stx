@@ -111,7 +111,9 @@ const fleetOk = qs.queryParam(reqUrl, 'ok') === 'ticket_created'
           : ''
 const fleetErr = qs.queryParam(reqUrl, 'e') === 'ticket'
   ? '{t:fleetConsole.errTicket}'
-  : ''
+  : qs.queryParam(reqUrl, 'e') === 'ticket_area'
+    ? '{t:fleetConsole.errTicketArea}'
+    : ''
 
 const billing = holdings.flatMap(contractor.contractorBilling)
 
@@ -341,17 +343,22 @@ onDestroy(() => {
                   <input type="text" name="contractor_name" required placeholder="MR Bayern Nord" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
+                  <span>{t:fleetConsole.contractorEmail}</span>
+                  <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="contractor_email" maxlength="254" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <span class="text-[0.72rem] text-[var(--text-3)]">{t:fleetConsole.contractorEmailHint}</span>
+                </label>
+                <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:dashboard.field}</span>
                   <input type="text" name="field_name" value="{{ holdingFields[0]?.name || '' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:fleetConsole.labelTask}</span>
                   <select name="task_kind" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    <option value="spot_spraying">{t:fleetConsole.taskSpotSpraying}</option>
-                    <option value="slurry_spreading">{t:fleetConsole.taskSlurrySpreading}</option>
-                    <option value="fertilizing">{t:fleetConsole.taskFertilizing}</option>
-                    <option value="harvesting">{t:fleetConsole.taskHarvesting}</option>
-                    <option value="drone_scouting">{t:fleetConsole.taskDroneScouting}</option>
+                    <option value="spot_spraying">{t:enums.contractorTask.spot_spraying}</option>
+                    <option value="slurry_spreading">{t:enums.contractorTask.slurry_spreading}</option>
+                    <option value="fertilizing">{t:enums.contractorTask.fertilizing}</option>
+                    <option value="harvesting">{t:enums.contractorTask.harvesting}</option>
+                    <option value="drone_scouting">{t:enums.contractorTask.drone_scouting}</option>
                   </select>
                 </label>
                 <div class="grid gap-2 grid-cols-2">

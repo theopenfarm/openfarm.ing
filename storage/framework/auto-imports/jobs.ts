@@ -15,6 +15,7 @@ export { default as RunWave9ComplianceWatchdog } from '../../../app/Jobs/RunWave
 export { default as ScheduleCapabilityFlights } from '../../../app/Jobs/ScheduleCapabilityFlights'
 export { default as SendPasswordResetLink } from '../../../app/Jobs/SendPasswordResetLink'
 export { default as SendSignUpEmail } from '../../../app/Jobs/SendSignUpEmail'
+export { default as SendTeamInvitation } from '../../../app/Jobs/SendTeamInvitation'
 export { default as SendWeeklyHoldingDigest } from '../../../app/Jobs/SendWeeklyHoldingDigest'
 export { default as SendWelcomeEmail } from '../../../app/Jobs/SendWelcomeEmail'
 export { default as PruneAnalyticsEventsJob } from '@stacksjs/defaults/app/Jobs/Analytics/PruneAnalyticsEventsJob.ts'

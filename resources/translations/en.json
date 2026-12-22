@@ -1546,7 +1546,11 @@
     "soloOwnLate": "Check in now, or somebody will be sent to look for you.",
     "soloIntro": "Going out alone? Set how often you will check in. If you miss one, the owner is told, and then the deputy.",
     "noticeSolo": "The timer was not changed. It may have ended already.",
-    "noticeSoloStart": "The timer was not started. Tick the safety check, and for slurry pit or silo work wear a gas monitor and tick that too."
+    "noticeSoloStart": "The timer was not started. Tick the safety check, and for slurry pit or silo work wear a gas monitor and tick that too.",
+    "ticketOwnTitle": "Your work ticket",
+    "ticketOwnNote": "These are your own statements. They are recorded with your email address, and the farm sees them.",
+    "ticketSentForReview": "Your report is recorded. It differs from the ticket, so the farm checks it before anything is billed.",
+    "noticeTicket": "Your report could not be recorded. Enter the area worked and answer both questions. If the ticket is no longer listed, its outcome is already recorded."
   },
   "detail": {
     "moreIn": "More in"
@@ -3108,7 +3112,7 @@
     "confirmRevokeAll": "End all access this person has to the holding?",
     "roleLabel": "Role",
     "lede": "Least-privilege roles for co-managers, agronomists, Maschinenring contractors, and night watch",
-    "bannerGranted": "Team role grant issued.",
+    "bannerGranted": "Access granted, but no email was sent. Ask them to sign in with exactly this address, or to create an account with it and confirm it.",
     "bannerRevoked": "Team member access revoked.",
     "errGrant": "Provide a valid email address, role, and duration.",
     "errNotFound": "That team grant was not found or was already revoked.",
@@ -3138,7 +3142,8 @@
     "revokedGrantsNote": "Expired or revoked, kept as a record of who had access",
     "fieldsLegend": "Only these fields (tick none for the whole holding)",
     "wholeHolding": "Whole holding",
-    "removedField": "a removed field"
+    "removedField": "a removed field",
+    "bannerInvited": "Access granted. We are emailing them how to sign in. It works with this address only, once it is confirmed."
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Field parcel created.",
@@ -3349,11 +3354,6 @@
     "ticketsTitle": "Maschinenring Contractor Tickets",
     "labelContractor": "Contractor",
     "labelTask": "Task",
-    "taskSpotSpraying": "Spot spraying",
-    "taskSlurrySpreading": "Slurry spreading",
-    "taskFertilizing": "Fertilizing",
-    "taskHarvesting": "Harvesting",
-    "taskDroneScouting": "Drone scouting",
     "dispatchTicket": "Create ticket",
     "measuredHa": "Measured ha",
     "select": "Select",
@@ -3393,7 +3393,10 @@
     "reviewNote": "Outside the ticket's terms: {actual} ha recorded against {planned} ha planned, or a declaration was no. Check it, then accept it to bill the recorded area, or reject it.",
     "reviewAccept": "Accept and bill",
     "reviewReject": "Reject",
-    "reviewedByLine": "Reviewed by {who}"
+    "reviewedByLine": "Reviewed by {who}",
+    "contractorEmail": "Contractor's email (optional)",
+    "contractorEmailHint": "Someone with contractor access on the Team page can then report this ticket's outcome themselves.",
+    "errTicketArea": "That area is more than twice the area planned, so nothing was recorded. Check the decimal point. If the job really was that much larger, issue a new ticket."
   },
   "weatherConsole": {
     "show": "Show",
@@ -3883,6 +3886,13 @@
       "modulated_spotlight_sweep": "Modulated spotlight sweep",
       "directional_bioacoustic": "Directional bioacoustic cue",
       "low_freq_rotor_pulse": "Low-frequency rotor pulse"
+    },
+    "contractorTask": {
+      "spot_spraying": "Spot spraying",
+      "slurry_spreading": "Slurry spreading",
+      "fertilizing": "Fertilizing",
+      "harvesting": "Harvesting",
+      "drone_scouting": "Drone scouting"
     }
   },
   "diagrams": {
@@ -4327,6 +4337,18 @@
     "forgot": "Forgot your password, or always signed in with Google or Apple?",
     "forgotLink": "Choose a new password.",
     "ignore": "If this was not you, you can ignore this email. Whoever tried was not told that the account exists."
+  },
+  "teamInvitationEmail": {
+    "subject": "You have access to {holding} on {appName}",
+    "heading": "You have been given access to a farm",
+    "intro": "{inviter} has given you access to {holding} on {appName}.",
+    "roleLine": "Your role: {role}",
+    "untilLine": "Access ends on {date}.",
+    "register": "Create an account with this email address, {email}, and confirm it. Then {holding} appears in your dashboard.",
+    "signIn": "Sign in with your account for {email}, and {holding} appears in your dashboard.",
+    "registerButton": "Create an account",
+    "signInButton": "Sign in",
+    "ignore": "If you do not know the sender, you can ignore this email."
   },
   "passwordChangedEmail": {
     "subject": "Your {appName} password was changed",
