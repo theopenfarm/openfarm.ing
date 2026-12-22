@@ -1736,6 +1736,7 @@ onMount(() => {
               <View class="flex-col gap-[4px]">
                 <Text class="font-bold text-[16px]" style="color: label" :text="selectedDetection()?.label || ''" />
                 <Text class="text-[12px]" style="color: secondaryLabel" :text="(selectedDetection()?.kind || '') + ' in ' + (selectedDetection()?.field || '') + (selectedDetection()?.foundOn ? (' · Detected ' + selectedDetection()?.foundOn) : '')" />
+                <Text :if="selectedDetection()?.needsReview" class="font-medium text-[12px]" style="color: label" :text="'The model was unsure. Look at this one before you treat it.'" />
               </View>
 
               <View class="flex-row gap-[8px]">

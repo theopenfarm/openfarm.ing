@@ -5,6 +5,7 @@ import { fieldReport } from '../../Support/catalog'
 import { features } from '../../Support/content/features'
 import { dashboardFor, detectionsFor, farmIdsFor, flightsFor } from '../../Support/dashboard'
 import { movesFor } from '../../Support/herding/moves'
+import { nativeDetection } from '../../Support/detection-workflow'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { measuredReadiness } from '../../Support/security/measured-readiness'
 import { userFromNativeRequest } from '../../Support/session'
@@ -98,7 +99,7 @@ export default new Action({
         // `summary.fields` carries canonical DB `id` directly ordered by `(name, id)` without index zipping.
         fields: summary.fields,
         flights,
-        detections,
+        detections: detections.map(nativeDetection),
         capabilities,
         herdingMoves,
         security,

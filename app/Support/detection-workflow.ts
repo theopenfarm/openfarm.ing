@@ -5,7 +5,19 @@ export function detectionStatus(intent: string) {
   if (intent === 'treated') return 'treated'
   if (intent === 'dismiss' || intent === 'dismissed') return 'dismissed'
   if (intent === 'open' || intent === 'reopen') return 'open'
+  // A person looked at a finding the model was unsure of, and it is there.
+  if (intent === 'confirm' || intent === 'confirmed') return 'confirmed'
   return null
+}
+
+/**
+ * A detection as the phone and desktop apps read it. They know three states, so
+ * one that still needs a decision is sent as open, and `needsReview` says the
+ * model was unsure and nobody has confirmed it yet.
+ */
+export function nativeDetection<T extends { status: string }>(detection: T): T & { needsReview: boolean } {
+  const closed = detection.status === 'treated' || detection.status === 'dismissed'
+  return { ...detection, status: closed ? detection.status : 'open', needsReview: detection.status === 'review' }
 }
 
 export function detectionIds(values: unknown[]) {

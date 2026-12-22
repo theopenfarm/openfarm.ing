@@ -106,6 +106,8 @@ export interface FarmDetection {
   status: string
   field: string
   foundOn: string
+  /** The model was unsure of this one and nobody has confirmed it yet. */
+  needsReview?: boolean
   confidence?: number
   hectares?: number
 }

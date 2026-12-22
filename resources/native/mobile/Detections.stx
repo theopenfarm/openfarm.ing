@@ -296,6 +296,9 @@ onMount(() => {
                     <text class="font-medium text-neutral-800 text-xs dark:text-neutral-200">Open Web</text>
                   </a>
                 </view>
+                @if(det.needsReview)
+                  <text class="font-medium text-neutral-700 text-xs dark:text-neutral-300">The model was unsure. Look at this one before you treat it.</text>
+                @endif
                 <view class="flex-row gap-2">
                   <a class="flex-1 items-center py-2 bg-[#b34614] rounded-xl" @click="applyIntent(det, det.status === 'open' ? 'treated' : 'reopen')">
                     <text class="font-semibold text-white text-xs" :text="actionBusy() ? 'Saving...' : (det.status === 'open' ? 'Mark Treated' : 'Reopen')"></text>

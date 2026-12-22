@@ -148,6 +148,19 @@ assert.match(fieldsPage, /<option value="fallow"\s+selected/, 'the fallow parcel
 assert.doesNotMatch(fieldsPage, /<option value="active"\s+selected/, 'and not active')
 assert(fieldsPage.includes('{t:enums.fieldStatus.fallow}</p>'), 'its row shows the fallow status')
 
+// A finding the model was unsure of asks the farmer to confirm it; a sure one does not.
+const parcel = await db.selectFrom('fields').select(['id']).where('name', '=', 'Top Ten').executeTakeFirst()
+assert(parcel?.id)
+const survey = await db.insertInto('missions').values({ farm_id: Number(ownHolding.id), field_id: Number(parcel.id), purpose: 'field-mapping', status: 'complete', flown_at: '2026-04-18T06:40:00.000Z' }).returning(['id']).executeTakeFirst()
+assert(survey?.id)
+const finding = { mission_id: Number(survey.id), field_id: Number(parcel.id), kind: 'weed' as const, label: 'Creeping thistle', severity: 'medium' as const, area_m2: 38, x: 0.4, y: 0.2 }
+await db.insertInto('detections').values({ ...finding, confidence: 0.9, status: 'open' }).execute()
+assert(!(await render('dashboard/detections', 'en')).includes('{t:detections.needsReview}'), 'a sure finding has no review mark')
+await db.insertInto('detections').values({ ...finding, confidence: 0.4, status: 'review' }).execute()
+const reviewPage = await render('dashboard/detections', 'en')
+assert.equal(reviewPage.split('{t:detections.needsReview}').length - 1, 1, 'only the unsure finding is marked for review')
+assert.match(reviewPage, /name="intent" value="confirm"/, 'and it can be confirmed')
+
 // A night watch sees the security console and nothing their role leaves out:
 // no team list, no integrations, no herding, and no field of the holding.
 const farm = await db.selectFrom('farms').select(['id']).where('user_id', '=', Number(user.id)).executeTakeFirst()

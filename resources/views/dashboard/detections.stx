@@ -55,7 +55,9 @@ const detOk = qs.queryParam(detUrl, 'ok') === 'treated'
     ? '{t:detections.okDismissed}'
     : qs.queryParam(detUrl, 'ok') === 'open'
       ? '{t:detections.okOpen}'
-      : ''
+      : qs.queryParam(detUrl, 'ok') === 'confirmed'
+        ? '{t:detections.okConfirmed}'
+        : ''
 // A bulk action reports how many rows it changed. Detections already in the
 // chosen state, or no longer on this holding, are left alone and counted as
 // unchanged, so "3 selected, 1 changed" never reads as "3 changed".
@@ -180,6 +182,14 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
                     <div class="min-w-0">
                       <p class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}} · {t:enums.detectionSeverity.{{ detection.severity }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif</p>
+                      @if (detection.status === 'review')
+                        <form method="POST" action="/api/dashboard/detection" class="flex flex-wrap gap-2 items-center mt-2">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="detection_id" value="{{ detection.id }}">
+                          <span class="console-row-meta">{t:detections.needsReview}</span>
+                          <button type="submit" name="intent" value="confirm" class="capability-button">{t:detections.confirm}</button>
+                        </form>
+                      @endif
                     </div>
                     <form method="POST" action="/api/dashboard/detection" class="capability-controls">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
