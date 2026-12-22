@@ -106,7 +106,7 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'wildlife:kitzrettung': { kind: 'transient', reason: 'no writer remains; rescue marks of signed links, gone an hour after the link expired' },
   'c2_replay_nonces': { kind: 'transient', reason: 'keyed by a command nonce, gone when the command expires' },
   'ops:idempotency': { kind: 'transient', reason: 'no writer remains; rows expire' },
-  'holding_slo_counters': { kind: 'global' },
+  'platform_slo_daily': { kind: 'global' },
   'csp_violation_reports': { kind: 'global' },
   'regional:watch': { kind: 'global' },
   'ops:heartbeat': { kind: 'global' },
