@@ -6,6 +6,7 @@ import { mail } from '@stacksjs/email'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { ingestSecurityTriggers } from '../../app/Support/security/incidents'
 import type { FarmTeamRole } from '../../app/Support/team/access'
+import { closeLoneWorkerSession, startLoneWorkerSession } from '../../app/Support/security/lone-worker-safety'
 import { FARM_ROLE_PERMISSIONS, grantFarmTeamAccess } from '../../app/Support/team/access'
 import { recordHoldingAudit } from '../../app/Support/security/holding-audit'
 import { countText, fillPlaceholders, formatDay, translationsFor } from '../../app/Support/translations'
@@ -58,7 +59,7 @@ for (const action of ['/api/emergency/halt', '/api/security/mode', '/api/securit
 const watchSecurity = await renderPage('dashboard/security', { token: watch.token })
 assert.deepEqual(unbalancedTags(watchSecurity), [])
 assert.deepEqual(posts(watchSecurity), ['/api/emergency/halt', '/api/security/incidents/{id}/respond'], 'night watch: only what the role may send')
-const HANDLERS = ['issueBootstrapToken', 'startLoneWorker', 'requestBreakGlass']
+const HANDLERS = ['issueBootstrapToken', 'startLoneWorker', 'id="break-glass"']
 const markup = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, '')
 for (const handler of HANDLERS) {
   assert(markup(security).includes(handler), `owner: ${handler}`)
@@ -66,7 +67,23 @@ for (const handler of HANDLERS) {
 }
 const managerSecurity = await renderPage('dashboard/security', { token: manager.token })
 assert(posts(managerSecurity).includes('/api/security/mode'))
+assert(posts(managerSecurity).includes('/api/security/break-glass'), 'a manager may ask for break-glass access')
+assert(!posts(security).includes('/api/security/break-glass'), 'the owner has nothing to ask for')
 assert.equal(posts(managerSecurity).includes('/api/emergency/halt'), FARM_ROLE_PERMISSIONS.co_manager.includes('emergency:halt'), 'the halt is offered exactly when the role may send it')
+
+// Everyone who works here can start their own safety timer from the overview,
+// and then sees it there with the buttons to check in and end it.
+for (const person of [owner, manager, agronomist, contractor, watch, fieldAgronomist]) {
+  const overview = await renderPage('dashboard', { token: person.token })
+  assert.deepEqual(unbalancedTags(overview), [], `${person.email}: overview tags`)
+  assert(markup(overview).includes('name="ropsAndPtoChecked"'), `${person.email}: can start a timer`)
+}
+const solo = startLoneWorkerSession({ farmId: farm.id, workerId: contractor.email, taskType: 'night_harvest', locationLabel: 'Far Field', ropsAndPtoChecked: true })
+assert(solo.ok)
+const working = markup(await renderPage('dashboard', { token: contractor.token }))
+assert(working.includes('Far Field') && working.includes('value="check_in"') && working.includes('value="close"') && !working.includes('name="ropsAndPtoChecked"'))
+assert(!markup(await renderPage('dashboard', { token: agronomist.token })).includes('Far Field'), 'a colleague\'s whereabouts are not shown')
+assert(closeLoneWorkerSession(farm.id, solo.session.id, contractor.email).ok)
 
 // Nobody who was not allowed to look is told there is nothing to see.
 const cannotRead = {
