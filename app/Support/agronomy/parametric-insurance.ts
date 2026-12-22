@@ -61,13 +61,16 @@ export function evaluateParametricInsurance(input: ParametricPolicyInput): Param
   const actualRain = rawActualRain
   const heatDays = rawHeatDays
 
-  const rainfallDeficitPct = Number(Math.max(0, ((baseRain - actualRain) / baseRain) * 100).toFixed(1))
-  const droughtTriggered = rainfallDeficitPct >= 35
+  // The trigger compares the deficit itself, not its rounded figure: 34.96 % is below 35 %.
+  // The tolerance only absorbs binary rounding, so 143 of 220 mm is still exactly 35 %.
+  const deficitPct = Math.max(0, ((baseRain - actualRain) / baseRain) * 100)
+  const droughtTriggered = deficitPct >= 35 - 1e-9
+  const rainfallDeficitPct = Number(deficitPct.toFixed(2))
   const heatwaveTriggered = heatDays >= 6
 
   let payoutRatePct = 0
   if (droughtTriggered)
-    payoutRatePct += Math.min(60, Math.round((rainfallDeficitPct - 30) * 1.5))
+    payoutRatePct += Math.min(60, Math.round((deficitPct - 30) * 1.5))
   if (heatwaveTriggered)
     payoutRatePct += Math.min(40, (heatDays - 5) * 6)
   payoutRatePct = Math.min(100, payoutRatePct)

@@ -5,6 +5,12 @@ import { buildEudrAndCarbonDds, type EudrParcelInput } from '../../app/Support/a
 import { evaluateOrchardFrostPlan } from '../../app/Support/agronomy/orchard-frost'
 import { computeVariableSeedingPlan } from '../../app/Support/agronomy/seeding-rate'
 import { evaluateTankMixPlan, type TankMixComponent } from '../../app/Support/agronomy/tank-mix'
+import { evaluateApiaryAndPollinators } from '../../app/Support/agronomy/apiary-pollinator'
+import { evaluateDrainageNitrate } from '../../app/Support/agronomy/drainage-nitrate'
+import { evaluateGreenhouseClimate } from '../../app/Support/agronomy/greenhouse-vpd'
+import { buildHofladenLmivLabel } from '../../app/Support/agronomy/hofladen-recall'
+import { evaluateOrganicCertificationAudit } from '../../app/Support/agronomy/organic-audit'
+import { evaluateParametricInsurance } from '../../app/Support/agronomy/parametric-insurance'
 import { evaluateCropDiseaseRisk } from '../../app/Support/agronomy/disease-models'
 import { computeSoilWaterBalance } from '../../app/Support/agronomy/evapotranspiration'
 import { buildGroundedFarmBriefing } from '../../app/Support/agronomy/farm-copilot'
@@ -382,5 +388,95 @@ describe('orchard frost', () => {
     expect(evaluateOrchardFrostPlan({ ...night, forecastMinTempC: Number.NaN })).toMatchObject({ frostRisk: 'not_assessed', recommendedMethod: 'not_assessed', criticalDamageTempC: null })
     // 3 mm/h on one hectare for 30 hours, not for 24.
     expect(evaluateOrchardFrostPlan(night).totalWaterRequiredM3).toBe(900)
+  })
+})
+
+describe('farm-shop allergen label', () => {
+  const label = (ingredients: string[], change: Partial<Parameters<typeof buildHofladenLmivLabel>[0]> = {}) => buildHofladenLmivLabel({
+    productName: 'Aufstrich', producerName: 'Hof', lotCode: 'A-1', packedAtIso: '2026-06-10T08:00:00Z', shelfLifeDays: 7,
+    ingredients, allergens: [], allergenReviewConfirmed: true, netWeightGrams: 250, ...change,
+  })
+
+  it.each([
+    [['Weizenmehl', 'Vollmilch', 'Eigelb'], ['gluten', 'eggs', 'milk']],
+    [['Tarwebloem', 'volle melk', 'scharreleieren'], ['gluten', 'eggs', 'milk']],
+    [['Rye flour', 'Prawns', 'Anchovies', 'Mussels'], ['gluten', 'crustaceans', 'fish', 'molluscs']],
+    [['Hafermilch', 'Erdnussbutter', 'Pindakaas'], ['gluten', 'peanuts']],
+    [['Knollensellerie', 'Senfkörner', 'Sesam', 'Süßlupinenmehl', 'Kaliummetabisulfit'], ['celery', 'mustard', 'sesame', 'sulphites', 'lupin']],
+    [['Garnalen', 'vissaus', 'sojasaus', 'hazelnoten', 'mosselen', 'mosterd', 'selderij'], ['crustaceans', 'fish', 'soybeans', 'tree_nuts', 'celery', 'mustard', 'molluscs']],
+  ])('finds what is not declared in %p', (ingredients, allergens) => {
+    const undeclared = label(ingredients)
+    expect(new Set<string>(undeclared.undeclaredAllergens)).toEqual(new Set(allergens))
+    expect(undeclared.lmivCompliant).toBe(false)
+    const declared = label(ingredients, { allergens: undeclared.undeclaredAllergens })
+    expect([declared.lmivCompliant, declared.allergensWithoutIngredient]).toEqual([true, []])
+  })
+
+  it('does not see an allergen in a name that only looks like one', () => {
+    const plain = ['Reis', 'Buchweizenmehl', 'Kakaobutter', 'Kokosmilch', 'Austernpilze', 'Muskatnuss', 'Butternusskürbis', 'Champignons', 'Wasser', 'Meersalz', 'Schweineschmalz', 'Crab apples']
+    expect(label(plain)).toMatchObject({ undeclaredAllergens: [], ingredientsToReview: [], lmivCompliant: true })
+  })
+
+  it('sends an ingredient it does not know to a person', () => {
+    const spiced = label(['Tomaten', 'Gewürzmischung', 'Käse (Milch, Kräuterzubereitung)'], { allergens: ['milk'] })
+    expect(spiced).toMatchObject({ ingredientsToReview: ['Gewürzmischung', 'Käse (Milch, Kräuterzubereitung)'], allergenReviewComplete: false, lmivCompliant: false })
+    expect(label(['Tomaten', 'Gewürzmischung'], { reviewedIngredients: ['gewürzmischung'] }).lmivCompliant).toBe(true)
+    // Looking an ingredient up does not talk an allergen away.
+    expect(label(['Vollmilch'], { reviewedIngredients: ['Vollmilch'] }).lmivCompliant).toBe(false)
+  })
+
+  it('never turns down an allergen the maker declares', () => {
+    const honest = label(['Tomaten', 'Gewürzmischung'], { allergens: ['celery'], reviewedIngredients: ['Gewürzmischung'] })
+    expect(honest).toMatchObject({ lmivCompliant: true, highlightedAllergens: ['celery'], allergensWithoutIngredient: ['celery'] })
+  })
+
+  it('makes up neither a best-before date nor a weight', () => {
+    expect(label(['Honig'], { packedAtIso: 'gestern' })).toMatchObject({ bestBeforeMhdIso: null, lmivCompliant: false })
+    expect(label(['Honig'], { shelfLifeDays: Number.NaN, netWeightGrams: 0 })).toMatchObject({ bestBeforeMhdIso: null, netWeightGrams: null, storageTempNote: null, lmivCompliant: false })
+  })
+})
+
+describe('parametric insurance', () => {
+  it('pays on the deficit itself, not on its rounded figure', () => {
+    const policy = (seasonalRainMm: number, baseline30YrRainMm: number) => evaluateParametricInsurance({
+      policyNumber: 'P', insuredHectares: 100, sumInsuredEurPerHa: 1000, seasonalRainMm, baseline30YrRainMm, floweringHeatDaysAbove32C: 0,
+    })
+    expect(policy(162.6, 250)).toMatchObject({ rainfallDeficitPct: 34.96, droughtTriggered: false, estimatedPayoutEur: 0 })
+    // Exactly 35 %, which binary arithmetic lands just beside.
+    for (const [rain, baseline] of [[143, 220], [65, 100], [130, 200], [214.5, 330]] as const)
+      expect([rain, policy(rain, baseline).droughtTriggered]).toEqual([rain, true])
+  })
+})
+
+describe('drainage, greenhouse, apiary and organic checks', () => {
+  it('assesses drainage only with the catch crop and the weir stated', () => {
+    const drain = { fieldName: 'East', drainageNitrateMgPerL: 30, autumnResidualNminKgHa: 70, soilMoistureDeficitMm: 10, catchCropEstablished: false, controlledWeirInstalled: false }
+    expect(evaluateDrainageNitrate(drain).leachingRisk).toBe('critical_red_zone')
+    for (const key of ['drainageNitrateMgPerL', 'autumnResidualNminKgHa', 'soilMoistureDeficitMm', 'catchCropEstablished', 'controlledWeirInstalled'])
+      expect(evaluateDrainageNitrate({ ...drain, [key]: undefined })).toMatchObject({ euNitrateDirectiveCompliant: null, leachingRisk: 'not_assessed', weirRecommendation: 'not_assessed' })
+  })
+
+  it('needs the leaf temperature to rule out condensation', () => {
+    const house = { houseName: 'A', airTempC: 18, leafTempC: 17.5, relativeHumidityPct: 86, co2Ppm: 900, roofVentOpenPct: 0 }
+    expect(evaluateGreenhouseClimate(house).botrytisRisk).toBe('low')
+    expect(evaluateGreenhouseClimate({ ...house, leafTempC: 15 }).botrytisRisk).toBe('high_heat_and_vent')
+    expect(evaluateGreenhouseClimate({ ...house, leafTempC: undefined as never })).toMatchObject({ botrytisRisk: 'not_assessed', vpdKpa: null, co2DosingAction: 'not_assessed' })
+  })
+
+  it('does not call an apiary healthy on a count, month or spray plan it does not have', () => {
+    const hives = { apiaryName: 'Linde', hiveCount: 10, naturalMiteDropPerDay: 1, monthNumber: 5, nearbySprayScheduledWithin48h: false }
+    expect(evaluateApiaryAndPollinators(hives)).toMatchObject({ varroaStatus: 'low', pollinationRevenueEur: null })
+    expect(evaluateApiaryAndPollinators(hives).advisories.join()).toContain('healthy')
+    for (const key of ['naturalMiteDropPerDay', 'monthNumber', 'nearbySprayScheduledWithin48h'])
+      expect(evaluateApiaryAndPollinators({ ...hives, [key]: undefined }).advisories.join()).not.toContain('healthy')
+    expect(evaluateApiaryAndPollinators({ ...hives, nearbySprayScheduledWithin48h: undefined }).beekeeperAdvanceNoticeRequired).toBeNull()
+  })
+
+  it('passes an organic audit only when inputs and parallel production are stated', () => {
+    const audit = { farmName: 'Hof', cropKind: 'arable', conversionStartIso: '2020-01-01', proposedInputSubstances: [], conventionalNeighborBufferM: 10, parallelConventionalSameCrop: false } as const
+    expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [] }).compliant).toBe(true)
+    for (const key of ['proposedInputSubstances', 'parallelConventionalSameCrop', 'conventionalNeighborBufferM'])
+      expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [], [key]: undefined }).compliant).toBe(false)
+    expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [], conversionStartIso: 'spring' })).toMatchObject({ certificationPhase: 'not_assessed', monthsInConversion: null })
   })
 })

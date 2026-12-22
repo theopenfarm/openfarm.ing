@@ -4,6 +4,7 @@ import * as wave7 from '../../app/Actions/Agronomy/Wave7AgronomyAction'
 import * as wave8 from '../../app/Actions/Agronomy/Wave8AgronomyAction'
 import * as wave9 from '../../app/Actions/Agronomy/Wave9AgronomyAction'
 import * as wave10 from '../../app/Actions/Agronomy/Wave10AgronomyAction'
+import * as wave11 from '../../app/Actions/Agronomy/Wave11AgronomyAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { callAction } from '../support/call-action'
 
@@ -51,6 +52,20 @@ const CALCULATORS: [path: string, action: Calculator, body: Record<string, unkno
   }],
   ['/api/agronomy/orchard-frost', wave9.OrchardFrostAction, {
     crop: 'apple', hectares: 8, accumulatedChillHoursBelow7C: 840, bloomStage: 'full_bloom', forecastMinTempC: -2.2, inversionTempAt15mC: 1.4, frostDurationHours: 5,
+  }],
+  ['/api/agronomy/greenhouse-vpd', wave11.GreenhouseVpdAction, { airTempC: 21, leafTempC: 20, relativeHumidityPct: 72, co2Ppm: 650, roofVentOpenPct: 10 }],
+  ['/api/agronomy/apiary', wave11.ApiaryPollinatorAction, { hiveCount: 12, naturalMiteDropPerDay: 3, monthNumber: 8, nearbySprayScheduledWithin48h: false }],
+  ['/api/agronomy/organic-audit', wave11.OrganicAuditAction, {
+    cropKind: 'arable', conversionStartIso: '2024-03-01', proposedInputSubstances: ['neem_extract'], conventionalNeighborBufferM: 8, parallelConventionalSameCrop: false,
+  }],
+  ['/api/agronomy/hofladen-recall', wave11.HofladenRecallAction, {
+    mode: 'label', productName: 'Quark', producerName: 'Hof', lotCode: 'Q-1', packedAtIso: '2026-06-10T08:00:00Z', shelfLifeDays: 7, ingredients: ['Milch'], allergens: ['milk'], netWeightGrams: 250,
+  }],
+  ['/api/agronomy/drainage-nitrate', wave11.DrainageNitrateAction, {
+    drainageNitrateMgPerL: 32, autumnResidualNminKgHa: 40, soilMoistureDeficitMm: 20, catchCropEstablished: true, controlledWeirInstalled: false,
+  }],
+  ['/api/agronomy/parametric-insurance', wave11.ParametricInsuranceAction, {
+    policyNumber: 'WIX-99', insuredHectares: 12, sumInsuredEurPerHa: 900, seasonalRainMm: 100, baseline30YrRainMm: 240, floweringHeatDaysAbove32C: 2,
   }],
   ['/api/agronomy/slurry-gate', wave10.SlurrySpreadingAction, {
     dateIso: '2026-04-12T08:00:00Z', landCover: 'permanent_grassland', applicationMethod: 'trailing_shoe', nRateKgHa: 60, soilFrozen: false,

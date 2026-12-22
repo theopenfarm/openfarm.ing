@@ -8,14 +8,15 @@ export interface DrainageNitrateInput {
   autumnResidualNminKgHa: number
   soilMoistureDeficitMm: number
   catchCropEstablished: boolean
-  controlledWeirInstalled?: boolean
+  controlledWeirInstalled: boolean
 }
 
 export interface DrainageNitrateVerdict {
   fieldName: string
-  euNitrateDirectiveCompliant: boolean
-  leachingRisk: 'low' | 'elevated' | 'critical_red_zone'
-  weirRecommendation: 'keep_open_drain' | 'raise_weir_retain_water' | 'no_weir_installed'
+  /** Null when a fact the assessment needs is missing. */
+  euNitrateDirectiveCompliant: boolean | null
+  leachingRisk: 'not_assessed' | 'low' | 'elevated' | 'critical_red_zone'
+  weirRecommendation: 'not_assessed' | 'keep_open_drain' | 'raise_weir_retain_water' | 'no_weir_installed'
   advisories: string[]
 }
 
@@ -31,13 +32,15 @@ export function evaluateDrainageNitrate(input: DrainageNitrateInput): DrainageNi
     !Number.isFinite(rawNo3) || rawNo3 < 0
     || !Number.isFinite(rawNmin) || rawNmin < 0
     || !Number.isFinite(rawDeficit)
+    || typeof input.catchCropEstablished !== 'boolean'
+    || typeof input.controlledWeirInstalled !== 'boolean'
   ) {
     return {
       fieldName: safeFieldName,
-      euNitrateDirectiveCompliant: false,
-      leachingRisk: 'critical_red_zone',
-      weirRecommendation: input.controlledWeirInstalled ? 'raise_weir_retain_water' : 'no_weir_installed',
-      advisories: ['Invalid nitrate, Nmin, or soil-moisture deficit telemetry: verify tile-drainage sensor before clearing EU Nitrate Directive compliance.'],
+      euNitrateDirectiveCompliant: null,
+      leachingRisk: 'not_assessed',
+      weirRecommendation: 'not_assessed',
+      advisories: ['Not assessed: the nitrate, Nmin or soil-moisture reading, or whether a catch crop and a weir are in place, is missing or cannot be read.'],
     }
   }
 

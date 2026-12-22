@@ -67,6 +67,7 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
       monthNumber: 8,
       nearbySprayScheduledWithin48h: true,
       sprayBeeClass: 'B2',
+      pollinationFeeEurPerHive: 65,
     })
     expect(apiary.varroaStatus).toBe('treat_urgently')
     expect(apiary.beekeeperAdvanceNoticeRequired).toBe(true)
@@ -89,7 +90,7 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     // 24 months run to the same date two years on, not to 730.6 average days.
     const audit = (checkedAtIso: string) => evaluateOrganicCertificationAudit({
       farmName: 'Bio-Hof', cropKind: 'arable', conversionStartIso: '2024-03-01T00:00:00Z',
-      proposedInputSubstances: [], conventionalNeighborBufferM: 10, checkedAtIso,
+      proposedInputSubstances: [], conventionalNeighborBufferM: 10, parallelConventionalSameCrop: false, checkedAtIso,
     })
     expect(audit('2026-02-28T12:00:00Z').certificationPhase).toBe('in_conversion_year_2_3')
     expect(audit('2026-02-28T12:00:00Z').monthsInConversion).toBe(23)
@@ -210,13 +211,18 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     const badPosture = evaluateOpenFarmProdPosture({ APP_ENV: 'production', APP_DEBUG: 'true', APP_KEY: 'short' })
     expect(badPosture.passed).toBe(false)
 
-    expect((await GreenhouseVpdAction.handle(makeMockRequest({ jsonBody: { airTempC: 22, relativeHumidityPct: 75 } }))).status).toBe(200)
-    expect((await ApiaryPollinatorAction.handle(makeMockRequest({ jsonBody: { hiveCount: 10 } }))).status).toBe(200)
+    expect((await GreenhouseVpdAction.handle(makeMockRequest({ jsonBody: { airTempC: 22, relativeHumidityPct: 75 } }))).status).toBe(422)
+    expect((await ApiaryPollinatorAction.handle(makeMockRequest({ jsonBody: { hiveCount: 10 } }))).status).toBe(422)
     expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { proposedInputSubstances: ['neem_extract'] } }))).status).toBe(422)
-    expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { cropKind: 'arable', conversionStartIso: '2024-03-01', conventionalNeighborBufferM: 8, proposedInputSubstances: ['neem_extract'] } }))).status).toBe(200)
-    expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'label', lotCode: 'L1' } }))).status).toBe(200)
-    expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'recall', lotCode: 'L1', orders: [] } }))).status).toBe(200)
-    expect((await DrainageNitrateAction.handle(makeMockRequest({ jsonBody: { drainageNitrateMgPerL: 28 } }))).status).toBe(200)
+    expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { cropKind: 'arable', conversionStartIso: '2024-03-01', conventionalNeighborBufferM: 8, proposedInputSubstances: ['neem_extract'] } }))).status).toBe(422)
+    const refusedShop = async (jsonBody: Record<string, unknown>) => {
+      const res = await HofladenRecallAction.handle(makeMockRequest({ jsonBody }))
+      return [res.status, (await res.json()).missingFields]
+    }
+    expect(await refusedShop({ mode: 'label', lotCode: 'L1' })).toEqual([422, ['productName', 'producerName', 'packedAtIso', 'shelfLifeDays', 'ingredients', 'allergens', 'netWeightGrams']])
+    expect(await refusedShop({ mode: 'recall', lotCode: 'L1', orders: [] })).toEqual([422, ['reason']])
+    expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'recall', lotCode: 'L1', reason: 'Listeria check', orders: [] } }))).status).toBe(200)
+    expect((await DrainageNitrateAction.handle(makeMockRequest({ jsonBody: { drainageNitrateMgPerL: 28 } }))).status).toBe(422)
     // No certificate for a policy that was not sent.
     expect((await ParametricInsuranceAction.handle(makeMockRequest({ jsonBody: { seasonalRainMm: 100, baseline30YrRainMm: 240 } }))).status).toBe(422)
     expect((await ParametricInsuranceAction.handle(makeMockRequest({ jsonBody: { policyNumber: 'WIX-99', insuredHectares: 12, sumInsuredEurPerHa: 900, seasonalRainMm: 100, baseline30YrRainMm: 240, floweringHeatDaysAbove32C: 2 } }))).status).toBe(200)

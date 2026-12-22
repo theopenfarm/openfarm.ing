@@ -6,20 +6,24 @@
  * strips against conventional neighbors, and enforces parallel-production segregation.
  */
 
+export const ORGANIC_CROP_KINDS = ['arable', 'perennial_orchard'] as const
+
 export interface OrganicAuditInput {
   farmName: string
-  cropKind: 'arable' | 'perennial_orchard'
+  cropKind: typeof ORGANIC_CROP_KINDS[number]
   conversionStartIso: string
+  /** An empty list says that no input is planned. */
   proposedInputSubstances: string[]
   conventionalNeighborBufferM: number
-  parallelConventionalSameCrop?: boolean
+  parallelConventionalSameCrop: boolean
   checkedAtIso?: string
 }
 
 export interface OrganicAuditVerdict {
   farmName: string
-  certificationPhase: 'in_conversion_year_1' | 'in_conversion_year_2_3' | 'fully_organic_certified'
-  monthsInConversion: number
+  certificationPhase: 'not_assessed' | 'in_conversion_year_1' | 'in_conversion_year_2_3' | 'fully_organic_certified'
+  /** Null when the start of the conversion cannot be read. */
+  monthsInConversion: number | null
   requiredConversionMonths: number
   prohibitedSubstances: string[]
   compliant: boolean
@@ -110,14 +114,12 @@ export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): Org
   const startValid = Number.isFinite(parsedStart)
   // Whole calendar months completed: the period ends on the same date N months on,
   // never on an average month length that can land a day before it.
-  const monthsInConversion = startValid && nowValid ? completedCalendarMonths(parsedStart, parsedNow) : 0
+  const monthsInConversion = startValid && nowValid ? completedCalendarMonths(parsedStart, parsedNow) : null
   const requiredConversionMonths = input.cropKind === 'perennial_orchard' ? 36 : 24
 
-  let certificationPhase: OrganicAuditVerdict['certificationPhase'] = 'in_conversion_year_1'
-  if (validCropKind && startValid && nowValid && monthsInConversion >= requiredConversionMonths)
-    certificationPhase = 'fully_organic_certified'
-  else if (validCropKind && startValid && nowValid && monthsInConversion >= 12)
-    certificationPhase = 'in_conversion_year_2_3'
+  let certificationPhase: OrganicAuditVerdict['certificationPhase'] = 'not_assessed'
+  if (validCropKind && monthsInConversion !== null)
+    certificationPhase = monthsInConversion >= requiredConversionMonths ? 'fully_organic_certified' : monthsInConversion >= 12 ? 'in_conversion_year_2_3' : 'in_conversion_year_1'
 
   const prohibitedSubstances = (Array.isArray(input.proposedInputSubstances) ? input.proposedInputSubstances : [])
     .map(s => s.trim().toLowerCase().replace(/\s+/g, '_'))
@@ -130,13 +132,17 @@ export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): Org
     violations.push('Invalid conversionStartIso date: organic conversion period cannot be verified.')
   if (!nowValid)
     violations.push('Invalid checkedAtIso date: organic conversion period cannot be verified.')
+  if (!Array.isArray(input.proposedInputSubstances))
+    violations.push('The planned inputs were not stated: send an empty list if there are none.')
   if (prohibitedSubstances.length > 0)
     violations.push(`EU Bio-VO 2018/848 violation: unlisted or synthetic input(s) (${prohibitedSubstances.join(', ')}) are not on the EU 2021/1165 / FiBL organic allowlist.`)
 
   if (!Number.isFinite(input.conventionalNeighborBufferM) || input.conventionalNeighborBufferM < 5)
     violations.push(`Conventional-neighbor drift buffer (${input.conventionalNeighborBufferM} m) is invalid or below 5 m organic precaution threshold; harvest edge strip separately.`)
 
-  if (input.parallelConventionalSameCrop)
+  if (typeof input.parallelConventionalSameCrop !== 'boolean')
+    violations.push('It was not stated whether the same crop is also grown conventionally (EU 2018/848 Art. 9).')
+  else if (input.parallelConventionalSameCrop)
     violations.push('EU 2018/848 Art. 9: Parallel production of visually indistinguishable organic and conventional crops requires separate varieties and strict silo segregation.')
 
   return {

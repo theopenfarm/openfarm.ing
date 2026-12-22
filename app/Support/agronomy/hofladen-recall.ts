@@ -1,29 +1,11 @@
-import { normalizeLotCode } from './lot-traceability'
 import { createHash } from 'node:crypto'
+import { EU_14_ALLERGENS, type EuAllergen, readIngredient } from './allergen-words'
+import { normalizeLotCode } from './lot-traceability'
 
 /**
  * Farm-Shop (Hofladen / CSA) LMIV (EU Reg. 1169/2011) 14-Allergen Labeling
  * & 1-Click Lot Recall Manifest Generator.
  */
-
-export const EU_14_ALLERGENS = [
-  'gluten',
-  'crustaceans',
-  'eggs',
-  'fish',
-  'peanuts',
-  'soybeans',
-  'milk',
-  'tree_nuts',
-  'celery',
-  'mustard',
-  'sesame',
-  'sulphites',
-  'lupin',
-  'molluscs',
-] as const
-
-export type EuAllergen = (typeof EU_14_ALLERGENS)[number]
 
 export interface HofladenProductLabelInput {
   productName: string
@@ -36,7 +18,10 @@ export interface HofladenProductLabelInput {
   storageTempNote?: string
   ingredients: string[]
   allergens: EuAllergen[]
+  /** A person has checked the declaration against the recipe. */
   allergenReviewConfirmed?: boolean
+  /** Ingredients this check does not know, which that person has looked up. */
+  reviewedIngredients?: string[]
   netWeightGrams: number
 }
 
@@ -44,11 +29,18 @@ export interface HofladenProductLabel {
   productName: string
   producerName: string
   lotCode: string
-  bestBeforeMhdIso: string
-  netWeightGrams: number
-  storageTempNote: string
+  /** Null when the packing date or shelf life cannot be read. */
+  bestBeforeMhdIso: string | null
+  netWeightGrams: number | null
+  storageTempNote: string | null
   ingredientsFormatted: string
   highlightedAllergens: EuAllergen[]
+  /** Found in the ingredients and not declared: the label must not be printed. */
+  undeclaredAllergens: EuAllergen[]
+  /** Declared, but no ingredient names it; name the ingredient that carries it. */
+  allergensWithoutIngredient: EuAllergen[]
+  /** Ingredients nobody has checked yet. The label is not complete while there are any. */
+  ingredientsToReview: string[]
   lmivCompliant: boolean
   allergenReviewComplete: boolean
   labelSha256: string
@@ -68,47 +60,43 @@ export interface LotRecallManifest {
 }
 
 export function buildHofladenLmivLabel(input: HofladenProductLabelInput): HofladenProductLabel {
-  const parsedPackedMs = Date.parse(input.packedAtIso)
-  const packedValid = Number.isFinite(parsedPackedMs)
-  const packedMs = packedValid ? parsedPackedMs : Date.now()
-  const safeShelfDays = typeof input.shelfLifeDays === 'number' && Number.isFinite(input.shelfLifeDays)
-    ? Math.max(1, Math.min(3650, Math.floor(input.shelfLifeDays)))
-    : 7
-  // The best-before date counts from the day the shop packed it, in its own time zone: a pack
-  // at 00:30 in Germany is that day's, not the UTC day before.
-  const [packedYear, packedMonth, packedDay] = new Intl.DateTimeFormat('en-CA', { timeZone: input.timeZone ?? 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' })
-    .format(new Date(packedMs)).split('-').map(Number) as [number, number, number]
-  const mhdIso = new Date(Date.UTC(packedYear, packedMonth - 1, packedDay + safeShelfDays)).toISOString().slice(0, 10)
-  const rawAllergens = Array.isArray(input.allergens) ? input.allergens : []
-  const allergenSet = new Set(rawAllergens.filter((a): a is EuAllergen => typeof a === 'string' && (EU_14_ALLERGENS as readonly string[]).includes(a)))
-  const safeIngredients = Array.isArray(input.ingredients)
-    ? input.ingredients.filter((ing): ing is string => typeof ing === 'string' && ing.trim().length > 0)
-    : []
-
-  const aliases: Partial<Record<EuAllergen, RegExp>> = {
-    // Plant butters, creams and drinks (peanut butter, cocoa butter, coconut milk) are not dairy.
-    milk: /\b(whey|cheese|yogh?urt|casein|(?<!(?:peanut|nut|shea|cocoa|cacao|apple|almond|cashew|hazelnut|coconut|soy|soya|oat|rice)\s)(?:buttermilk|milk|butter|cream))\b/i,
-    gluten: /\b(gluten|spelt|barley|wheat|rye|oats?)\b/i,
-    eggs: /\beggs?\b/i,
-    peanuts: /\bpeanuts?\b/i,
-    soybeans: /\b(soy|soya|soybeans?)\b/i,
-    tree_nuts: /\b(tree nuts?|almonds?|hazelnuts?|walnuts?|cashews?|pistachios?)\b/i,
+  const packedMs = Date.parse(input.packedAtIso)
+  const shelfDays = Number.isSafeInteger(input.shelfLifeDays) && input.shelfLifeDays >= 1 && input.shelfLifeDays <= 3650 ? input.shelfLifeDays : null
+  let bestBeforeMhdIso: string | null = null
+  if (Number.isFinite(packedMs) && shelfDays !== null) {
+    // The best-before date counts from the day the shop packed it, in its own time zone: a pack
+    // at 00:30 in Germany is that day's, not the UTC day before.
+    const [packedYear, packedMonth, packedDay] = new Intl.DateTimeFormat('en-CA', { timeZone: input.timeZone ?? 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .format(new Date(packedMs)).split('-').map(Number) as [number, number, number]
+    bestBeforeMhdIso = new Date(Date.UTC(packedYear, packedMonth - 1, packedDay + shelfDays)).toISOString().slice(0, 10)
   }
-  const found = new Set<EuAllergen>()
-  const ingredientsFormatted = safeIngredients.map((ingredient) => {
-    // An allergen with its own word list is matched by that list alone, so its exceptions hold.
-    const hits = EU_14_ALLERGENS.filter(a => aliases[a] ? aliases[a]!.test(ingredient) : ingredient.toLowerCase().includes(a))
-    hits.forEach(a => found.add(a))
-    return hits.length ? ingredient.toUpperCase() : ingredient
-  }).join(', ')
-  const allergenReviewComplete = input.allergenReviewConfirmed === true && Array.isArray(input.allergens)
-    && rawAllergens.every(a => allergenSet.has(a)) && safeIngredients.length === input.ingredients?.length
-    && [...found].every(a => allergenSet.has(a)) && [...allergenSet].every(a => found.has(a))
 
-  const safeWeight = typeof input.netWeightGrams === 'number' && Number.isFinite(input.netWeightGrams) && input.netWeightGrams > 0
-    ? Math.round(input.netWeightGrams)
-    : 0
-  const shelfValid = typeof input.shelfLifeDays === 'number' && Number.isFinite(input.shelfLifeDays) && input.shelfLifeDays >= 1
+  const rawAllergens: unknown[] = Array.isArray(input.allergens) ? input.allergens : []
+  const declared = new Set(EU_14_ALLERGENS.filter(allergen => rawAllergens.includes(allergen)))
+  const rawIngredients: unknown[] = Array.isArray(input.ingredients) ? input.ingredients : []
+  const ingredients = rawIngredients.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+  const nameKey = (ingredient: string) => ingredient.trim().toLowerCase()
+  const reviewed = new Set((input.reviewedIngredients ?? []).map(nameKey))
+
+  const found = new Set<EuAllergen>()
+  const ingredientsToReview: string[] = []
+  const ingredientsFormatted = ingredients.map((ingredient) => {
+    const reading = readIngredient(ingredient)
+    reading.allergens.forEach(allergen => found.add(allergen))
+    if (!reading.known && !reviewed.has(nameKey(ingredient)))
+      ingredientsToReview.push(ingredient.trim())
+    return reading.allergens.length > 0 ? ingredient.toUpperCase() : ingredient
+  }).join(', ')
+  const undeclaredAllergens = [...found].filter(allergen => !declared.has(allergen))
+  // A declared allergen is always kept: the maker may know what an ingredient's name does not say.
+  const allergenReviewComplete = input.allergenReviewConfirmed === true && Array.isArray(input.allergens)
+    && rawAllergens.every(allergen => (EU_14_ALLERGENS as readonly unknown[]).includes(allergen))
+    && ingredients.length > 0 && ingredients.length === rawIngredients.length
+    && undeclaredAllergens.length === 0 && ingredientsToReview.length === 0
+
+  const netWeightGrams = typeof input.netWeightGrams === 'number' && Number.isFinite(input.netWeightGrams) && input.netWeightGrams > 0
+    ? Number(input.netWeightGrams.toFixed(1))
+    : null
   const cleanProduct = String(input.productName ?? '').trim().slice(0, 120)
   const cleanProducer = String(input.producerName ?? '').trim().slice(0, 120)
   const cleanLot = normalizeLotCode(input.lotCode)
@@ -117,13 +105,16 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
     productName: cleanProduct,
     producerName: cleanProducer,
     lotCode: cleanLot,
-    bestBeforeMhdIso: mhdIso,
-    netWeightGrams: Math.max(1, safeWeight),
-    storageTempNote: String(input.storageTempNote ?? 'Store cool and dry (<= 4 C raw milk, <= 7 C dairy/fresh goods)').trim(),
+    bestBeforeMhdIso,
+    netWeightGrams,
+    storageTempNote: input.storageTempNote?.trim() || null,
     ingredientsFormatted,
-    highlightedAllergens: [...allergenSet],
+    highlightedAllergens: [...declared],
+    undeclaredAllergens,
+    allergensWithoutIngredient: [...declared].filter(allergen => !found.has(allergen)),
+    ingredientsToReview,
     allergenReviewComplete,
-    lmivCompliant: allergenReviewComplete && cleanProduct.length > 0 && cleanProducer.length > 0 && cleanLot.length > 0 && packedValid && safeIngredients.length > 0 && safeWeight > 0 && shelfValid,
+    lmivCompliant: allergenReviewComplete && cleanProduct.length > 0 && cleanProducer.length > 0 && cleanLot.length > 0 && bestBeforeMhdIso !== null && netWeightGrams !== null,
   }
 
   return { ...body, labelSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') }
@@ -140,7 +131,7 @@ function maskContact(contact: string): string {
 export function buildLotRecallManifest(input: {
   lotCode: string
   reason: string
-  orders: Array<{ customerId?: string, customerName: string, contact: string, units: number }>
+  orders: Array<{ customerId?: string, customerName?: string, contact?: string, units: number }>
 }): LotRecallManifest {
   const issuedAt = new Date().toISOString()
   const lotCode = normalizeLotCode(input.lotCode)

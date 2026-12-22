@@ -2,42 +2,39 @@
  * Apiary / Beekeeper Varroa destructor Mite & Pollinator-Corridor Coordination Engine.
  */
 
+export const SPRAY_BEE_CLASSES = ['B1', 'B2', 'B4'] as const
+
 export interface ApiaryCoordinationInput {
   apiaryName: string
   hiveCount: number
   naturalMiteDropPerDay: number
   monthNumber: number // 1..12
   nearbySprayScheduledWithin48h?: boolean
-  sprayBeeClass?: 'B1' | 'B2' | 'B4'
+  sprayBeeClass?: typeof SPRAY_BEE_CLASSES[number]
   pollinationFeeEurPerHive?: number
 }
 
 export interface ApiaryCoordinationVerdict {
   apiaryName: string
-  varroaStatus: 'low' | 'monitor' | 'treat_urgently'
+  varroaStatus: 'not_assessed' | 'low' | 'monitor' | 'treat_urgently'
   recommendedVarroaTreatment: string
-  beekeeperAdvanceNoticeRequired: boolean
-  pollinationRevenueEur: number
+  /** Null when nobody said whether a spray is planned nearby. */
+  beekeeperAdvanceNoticeRequired: boolean | null
+  /** Null without a fee per hive. */
+  pollinationRevenueEur: number | null
   advisories: string[]
 }
 
 export function evaluateApiaryAndPollinators(input: ApiaryCoordinationInput): ApiaryCoordinationVerdict {
-  const rawHives = Number(input.hiveCount)
-  const rawDrop = Number(input.naturalMiteDropPerDay)
-  const rawMonth = Number(input.monthNumber)
-  const rawFee = Number(input.pollinationFeeEurPerHive ?? 65)
-
-  const hives = Number.isFinite(rawHives) ? Math.max(1, Math.floor(rawHives)) : 1
-  const drop = Number.isFinite(rawDrop) ? Math.max(0, rawDrop) : Number.NaN
-  const m = Number.isFinite(rawMonth) ? Math.max(1, Math.min(12, Math.floor(rawMonth))) : 7
-  const fee = Number.isFinite(rawFee) ? Math.max(0, rawFee) : 65
+  const { hiveCount, naturalMiteDropPerDay: drop, monthNumber: m, pollinationFeeEurPerHive: fee } = input
+  const miteCountKnown = Number.isFinite(drop) && drop >= 0 && Number.isInteger(m) && m >= 1 && m <= 12
 
   // German bee-institute thresholds: July/Aug >= 5-10/day -> formic acid; Nov/Dec broodless -> oxalic acid.
   let varroaStatus: ApiaryCoordinationVerdict['varroaStatus'] = 'low'
   let recommendedVarroaTreatment = 'Continue bi-weekly sticky-board diagnostic counts.'
-  if (!Number.isFinite(drop)) {
-    varroaStatus = 'treat_urgently'
-    recommendedVarroaTreatment = 'Invalid Varroa sticky-board count telemetry: inspect hives manually before clearing colony health.'
+  if (!miteCountKnown) {
+    varroaStatus = 'not_assessed'
+    recommendedVarroaTreatment = 'The mite count or the month is missing or cannot be read: Varroa was not assessed, inspect the hives.'
   }
   else if (drop >= 10 || (m >= 7 && m <= 9 && drop >= 5)) {
     varroaStatus = 'treat_urgently'
@@ -53,7 +50,9 @@ export function evaluateApiaryAndPollinators(input: ApiaryCoordinationInput): Ap
   const normalizedClass = typeof input.sprayBeeClass === 'string' ? input.sprayBeeClass.trim().toUpperCase() : ''
   const isSafeB4 = normalizedClass === 'B4'
   const isB1 = normalizedClass === 'B1' || (Boolean(input.nearbySprayScheduledWithin48h) && normalizedClass !== 'B2' && normalizedClass !== 'B4')
-  const beekeeperAdvanceNoticeRequired = Boolean(input.nearbySprayScheduledWithin48h && !isSafeB4)
+  const beekeeperAdvanceNoticeRequired = typeof input.nearbySprayScheduledWithin48h === 'boolean'
+    ? input.nearbySprayScheduledWithin48h && !isSafeB4
+    : null
   const advisories: string[] = []
   const safeName = typeof input.apiaryName === 'string' && input.apiaryName.trim()
     ? input.apiaryName.trim().slice(0, 120)
@@ -68,8 +67,12 @@ export function evaluateApiaryAndPollinators(input: ApiaryCoordinationInput): Ap
       advisories.push(`Send 48-hour advance notice to registered Imker for ${safeName} before B2 field treatment (BienSchV §2(2): strictly after daily bee flight until 23:00, or relocate hives).`)
     }
   }
-  if (varroaStatus === 'treat_urgently')
-    advisories.push(Number.isFinite(drop) ? `High Varroa load (${drop} mites/day): ${recommendedVarroaTreatment}` : recommendedVarroaTreatment)
+  if (beekeeperAdvanceNoticeRequired === null)
+    advisories.push('Say whether a spray is planned nearby within 48 h: a conflict with the hives was not checked.')
+  if (varroaStatus === 'not_assessed')
+    advisories.push(recommendedVarroaTreatment)
+  else if (varroaStatus === 'treat_urgently')
+    advisories.push(`High Varroa load (${drop} mites/day): ${recommendedVarroaTreatment}`)
   else if (varroaStatus === 'monitor')
     advisories.push(`Varroa load to watch (${drop} mites/day): ${recommendedVarroaTreatment}`)
   // Only a low mite load with no spray conflict is called healthy.
@@ -81,7 +84,7 @@ export function evaluateApiaryAndPollinators(input: ApiaryCoordinationInput): Ap
     varroaStatus,
     recommendedVarroaTreatment,
     beekeeperAdvanceNoticeRequired,
-    pollinationRevenueEur: Number((hives * fee).toFixed(2)),
+    pollinationRevenueEur: fee !== undefined && Number.isFinite(fee) && fee >= 0 && Number.isSafeInteger(hiveCount) && hiveCount >= 0 ? Number((hiveCount * fee).toFixed(2)) : null,
     advisories,
   }
 }

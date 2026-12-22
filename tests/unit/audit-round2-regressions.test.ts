@@ -221,6 +221,7 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
       conversionStartIso: '2020-01-01',
       proposedInputSubstances: ['novel-synthetic-xyz'],
       conventionalNeighborBufferM: 12,
+      parallelConventionalSameCrop: false,
     })
     expect(syntheticOrganic.compliant).toBe(false)
   })

@@ -10,7 +10,7 @@ import { evaluateTractorBallast } from '../../app/Support/fleet/tractor-ballast'
 // Each module's words must say what its verdict says.
 describe('status text agrees with the verdict', () => {
   test('a mite load to monitor is not called healthy', () => {
-    const apiary = evaluateApiaryAndPollinators({ apiaryName: 'Linde', hiveCount: 10, naturalMiteDropPerDay: 4, monthNumber: 5 })
+    const apiary = evaluateApiaryAndPollinators({ apiaryName: 'Linde', hiveCount: 10, naturalMiteDropPerDay: 4, monthNumber: 5, nearbySprayScheduledWithin48h: false })
     expect(apiary.varroaStatus).toBe('monitor')
     expect(apiary.advisories.join(' ')).not.toContain('healthy')
   })

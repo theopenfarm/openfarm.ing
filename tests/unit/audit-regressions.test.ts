@@ -389,11 +389,12 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
       houseName: 'GH-1',
       crop: 'tomato',
       airTempC: Number.NaN,
+      leafTempC: 20,
       relativeHumidityPct: 75,
       co2Ppm: 800,
       roofVentOpenPct: 10,
     })
-    expect(badGh.botrytisRisk).toBe('high_heat_and_vent')
+    expect(badGh.botrytisRisk).toBe('not_assessed')
 
     // Contractor double-completion blocked
     const ticket = createContractorTicket({
