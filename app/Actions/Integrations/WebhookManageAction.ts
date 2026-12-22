@@ -4,6 +4,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor, farmWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { holdingForAction } from '../../Support/holding-request'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import {
   deleteHoldingWebhook,
@@ -34,9 +35,10 @@ export const HoldingStreamAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
-    if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'security:read')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const { farm } = access
 
     const headers = (request as unknown as { headers?: Headers }).headers
     const lastEventId = headers?.get?.('last-event-id') ?? String(request.get('lastEventId') ?? '')

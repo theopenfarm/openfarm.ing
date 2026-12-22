@@ -5,9 +5,9 @@ import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
 import { capabilityCadence, capabilityStatus, disabledScope } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, withFarmQuery } from '../../Support/formResponse'
+import { holdingsForAction, reachCovers } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
@@ -35,18 +35,11 @@ export default new Action({
     if (!farmer?.id)
       return seeOther('/login', request)
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
+    const access = await holdingsForAction(request, farmer, 'flights:write')
+    if (!access.ok)
       return seeOther('/dashboard?e=noholding', request)
 
-    const requestedFarmId = holdingId(request.get('farm_id'))
-    if (request.get('farm_id') != null && (!requestedFarmId || !ownedIds.includes(requestedFarmId)))
-      return seeOther('/dashboard?e=noholding', request)
-    const primaryFarm = await farmFor(Number(farmer.id), requestedFarmId)
-    if (!primaryFarm?.id)
-      return seeOther('/dashboard?e=noholding', request)
-
-    const targetFarmId = Number(primaryFarm.id)
+    const targetFarmId = access.reach[0]!.id
     const slug = String(request.get('slug') ?? '').trim()
     if (!features.some(feature => feature.slug === slug))
       return seeOther(withFarmQuery('/dashboard/capabilities?e=unknown', targetFarmId), request)
@@ -67,14 +60,17 @@ export default new Action({
 
       const ownedField = await Field
         .where('id', parsedFieldId)
-        .whereIn('farm_id', ownedIds)
+        .where('farm_id', targetFarmId)
         .where('status', 'active')
         .first()
-      if (!ownedField?.id || Number((ownedField as any).farm_id) !== targetFarmId)
+      if (!ownedField?.id)
         return seeOther(withFarmQuery('/dashboard/capabilities?e=field', targetFarmId), request)
 
       requestedFieldId = Number(ownedField.id)
     }
+    // Someone trusted with a few fields sets those, not the whole holding.
+    if (!reachCovers(access.reach, targetFarmId, requestedFieldId))
+      return seeOther(withFarmQuery('/dashboard/capabilities?e=field', targetFarmId), request)
 
     const findScopedCapability = async (scopeFieldId: number | null) => {
       const q = FarmCapability.where('farm_id', targetFarmId).where('feature_slug', slug)

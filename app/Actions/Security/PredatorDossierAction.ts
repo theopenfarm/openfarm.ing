@@ -2,8 +2,8 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Farm from '../../Models/Farm'
 import SecurityIncident from '../../Models/SecurityIncident'
-import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { buildPredatorCompensationDossier } from '../../Support/security/predator-dossier'
 import { userFromNativeRequest } from '../../Support/session'
@@ -28,12 +28,14 @@ export default new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const access = await holdingsForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
     const incidentId = holdingId(request.getParam('incidentId') ?? request.get('incident_id'))
-    if (!incidentId || ownedIds.length === 0)
+    if (!incidentId)
       return Response.json({ ok: false, message: 'Incident not found.' }, { status: 404, headers: PRIVATE_JSON })
 
-    const incident = await SecurityIncident.where('id', incidentId).whereIn('farm_id', ownedIds).first() as any
+    const incident = await SecurityIncident.where('id', incidentId).whereIn('farm_id', wholeHoldingIds(access.reach)).first() as any
     if (!incident?.id)
       return Response.json({ ok: false, message: 'Incident not found on your holding.' }, { status: 404, headers: PRIVATE_JSON })
 

@@ -4,9 +4,8 @@ import Farm from '../../Models/Farm'
 import { planAccountErasure, summarizeKept } from '../../Support/account-erasure/plan'
 import { USE_CASE_SEGMENTS } from '../../Support/content/use-cases'
 import { evaluateFarmerGdprErasure } from '../../Support/account-gdpr'
-import { farmFor } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { createFarmApiKey, listFarmApiKeys, revokeFarmApiKey, rotateFarmApiKey } from '../../Support/integrations/scoped-keys'
 import { stashSecretForReveal } from '../../Support/integrations/secret-reveal'
 import { closeHoldingStreamsForApiKey } from '../../Support/realtime/stream-hub'
@@ -31,9 +30,10 @@ export const FarmProfileUpdateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/account?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await ownedHoldingForAction(request, farmer)
+    if (!access.ok)
+      return refuseHolding(access, request, '/account?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const refuse = (code: string, message: string) => wantsHtml(request)
       ? seeOther(withFarmQuery(`/account?e=${code}`, farm.id), request)
@@ -97,9 +97,10 @@ export const ApiKeyManageAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await ownedHoldingForAction(request, farmer)
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard/integrations?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const op = String(request.get('op') ?? 'create').trim().toLowerCase()
 

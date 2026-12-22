@@ -5,8 +5,8 @@ import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
 import { capabilityCadence, capabilityStatus, disabledScope } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { holdingsForAction, reachCovers } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -28,14 +28,9 @@ export default new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required to update capabilities.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
-      return Response.json({ ok: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
-
-    const requestedFarmId = holdingId(request.get('farm_id'))
-    const primaryFarm = await farmFor(Number(farmer.id), requestedFarmId)
-    if (!primaryFarm?.id)
-      return Response.json({ ok: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingsForAction(request, farmer, 'flights:write')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
 
     const slug = String(request.get('slug') ?? '').trim()
     if (!features.some(feature => feature.slug === slug))
@@ -45,13 +40,16 @@ export default new Action({
     if (!ALLOWED_INTENTS.has(intent))
       return Response.json({ ok: false, message: 'Invalid intent.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const targetFarmId = Number(primaryFarm.id)
+    const targetFarmId = access.reach[0]!.id
     const rawFieldId = request.get('field_id')
     const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
       ? holdingId(rawFieldId)
       : null
     if (rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== '' && fieldId === null)
       return Response.json({ ok: false, message: 'Invalid field_id.' }, { status: 422, headers: PRIVATE_JSON })
+    // Someone trusted with a few fields sets those, not the whole holding.
+    if (!reachCovers(access.reach, targetFarmId, fieldId))
+      return Response.json({ ok: false, message: 'Your access covers some fields only: name one of them in field_id.' }, { status: 403, headers: PRIVATE_JSON })
     if (fieldId !== null) {
       // An archived field takes no new work, as on the dashboard.
       const field = await Field.where('id', fieldId).where('farm_id', targetFarmId).where('status', 'active').first()

@@ -1,9 +1,9 @@
 import { Action } from '@stacksjs/actions'
-import Farm from '../../Models/Farm'
 import { managedCapabilities } from '../../Support/capabilities'
 import { fieldReport } from '../../Support/catalog'
 import { features } from '../../Support/content/features'
-import { dashboardFor, detectionsFor, farmIdsFor, flightsFor } from '../../Support/dashboard'
+import { accessibleFarmsFor, dashboardFor, detectionsFor, flightsFor, hasHoldingScopePermission, scopedFieldIds } from '../../Support/dashboard'
+import { requestedHolding } from '../../Support/holding-request'
 import { movesFor } from '../../Support/herding/moves'
 import { nativeDetection } from '../../Support/detection-workflow'
 import { securityOverviewFor } from '../../Support/security/incidents'
@@ -16,7 +16,7 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorizat
  * Unified JSON payload for the native macOS and iOS Open Farming apps.
  *
  * When authenticated via Bearer token or session cookie, returns the farmer's
- * real holding, fields, flights, detections, capabilities, and herding log.
+ * holding (their own or one shared with them, as far as their role reads), fields, flights, detections, capabilities, and herding log.
  * When unauthenticated, returns the public demonstration field report and
  * full capability catalog (`mode: 'demo'`) so the native app opens directly
  * into real operational telemetry rather than a blank login wall.
@@ -30,22 +30,25 @@ export default new Action({
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
 
     if (farmer?.id) {
-      const ownedIds = await farmIdsFor(Number(farmer.id))
-      const requestedFarmId = Number(request.get('farm_id') ?? request.get('farm') ?? 0)
-      const selectedFarmId = ownedIds.includes(requestedFarmId) ? requestedFarmId : (ownedIds[0] ?? 0)
-
-      const ownedFarms = ownedIds.length > 0
-        ? await Farm.whereIn('id', ownedIds).orderBy('id', 'asc').get()
-        : []
+      const requested = requestedHolding(request)
+      if (!requested.ok)
+        return Response.json({ ok: false, message: requested.message }, { status: requested.status, headers: PRIVATE_JSON })
+      const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)
+      const selected = requested.id === null ? holdings[0] : holdings.find(holding => holding.id === requested.id)
+      if (requested.id !== null && !selected)
+        return Response.json({ ok: false, message: 'No holding in scope for this account.' }, { status: 403, headers: PRIVATE_JSON })
+      const selectedFarmId = selected?.id ?? 0
+      // Each part of the payload is what this person's role may read.
+      const mayRead = (scope: string) => Boolean(selected) && hasHoldingScopePermission(selected!, scope)
 
       const [summary, flights, detections, capabilities, rawHerdingMoves, security] = selectedFarmId > 0
         ? await Promise.all([
-            dashboardFor(Number(farmer.id), selectedFarmId),
-            flightsFor(selectedFarmId),
-            detectionsFor(selectedFarmId),
-            managedCapabilities(selectedFarmId),
-            movesFor([selectedFarmId]),
-            securityOverviewFor(selectedFarmId),
+            dashboardFor(Number(farmer.id), selectedFarmId, farmer),
+            flightsFor(selectedFarmId, undefined, scopedFieldIds(selected, 'flights:read')),
+            detectionsFor(selectedFarmId, undefined, scopedFieldIds(selected, 'detections:read')),
+            mayRead('fields:read') ? managedCapabilities(selectedFarmId) : [],
+            mayRead('herding:read') ? movesFor([selectedFarmId]) : [],
+            mayRead('security:read') ? securityOverviewFor(selectedFarmId) : null,
           ])
         : [await dashboardFor(Number(farmer.id), selectedFarmId), [], [], [], [], null]
 
@@ -64,18 +67,7 @@ export default new Action({
 
       const readinessDrill = security ? measuredReadiness(security) : null
 
-      const activeFarm = ownedFarms.find((f: any) => Number(f.id) === selectedFarmId) as any
-      const farm = activeFarm
-        ? {
-            id: Number(activeFarm.id),
-            name: String(activeFarm.name ?? ''),
-            region: String(activeFarm.region ?? ''),
-            hectares: Number(activeFarm.hectares ?? 0),
-            segment: String(activeFarm.segment ?? ''),
-          }
-        : summary.farm
-          ? { id: selectedFarmId, ...summary.farm }
-          : null
+      const farms = holdings.map(({ id, name, region, hectares, segment, role }) => ({ id, name, region, hectares, segment, role }))
 
       return Response.json({
         ok: true,
@@ -87,14 +79,8 @@ export default new Action({
           name: farmer.name,
           email: farmer.email,
         },
-        farm,
-        farms: ownedFarms.map((f: any) => ({
-          id: Number(f.id),
-          name: String(f.name ?? ''),
-          region: String(f.region ?? ''),
-          hectares: Number(f.hectares ?? 0),
-          segment: String(f.segment ?? ''),
-        })),
+        farm: farms.find(item => item.id === selectedFarmId) ?? null,
+        farms,
         totals: summary.totals,
         // `summary.fields` carries canonical DB `id` directly ordered by `(name, id)` without index zipping.
         fields: summary.fields,

@@ -1,6 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { holdingForAction } from '../../Support/holding-request'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { isProductionEnv } from '../../Support/security/key-material'
 import { buildIslandModeSnapshot } from '../../Support/security/resilience'
@@ -26,10 +25,10 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
-    const farm = await farmFor(Number(farmer.id), reqFarmId)
-    if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const { farm } = access
 
     const isProd = isProductionEnv()
     // Never reuse the compliance audit signing key across protocols (prevents cross-protocol Ed25519 signature confusion).

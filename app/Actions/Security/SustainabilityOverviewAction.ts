@@ -1,7 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { holdingReport } from '../../Support/agronomy/holding-report'
-import { dashboardFor, farmIdsFor } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { holdingForAction } from '../../Support/holding-request'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -22,15 +21,12 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_HEADERS })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const selectedFarmId = requestedFarmId ?? ownedIds[0]
+    const access = await holdingForAction(request, farmer, 'sustainability:read')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_HEADERS })
+    const selectedFarmId = access.farm.id
 
-    if (!selectedFarmId || !ownedIds.includes(selectedFarmId))
-      return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_HEADERS })
-
-    const board = await dashboardFor(Number(farmer.id), selectedFarmId)
-    const report = await holdingReport(selectedFarmId, board.farm!.name).catch(() => null)
+    const report = await holdingReport(selectedFarmId, access.farm.name).catch(() => null)
     if (!report)
       return Response.json({ ok: false, message: 'Check reporting sources and reconcile missing application evidence.' }, { status: 503, headers: PRIVATE_HEADERS })
     const { ledger, activity } = report

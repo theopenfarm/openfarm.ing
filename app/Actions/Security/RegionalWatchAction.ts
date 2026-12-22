@@ -1,9 +1,8 @@
 import type { RegionalAdvisoryCategory } from '../../Support/security/regional-watch'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmWithScope } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { advisoryPosition, publishRegionalAdvisory, queryRegionalAdvisories } from '../../Support/security/regional-watch'
@@ -51,10 +50,10 @@ export const RegionalAdvisoryCreateAction = new Action({
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const targetFarm = await farmWithScope(farmer, holdingId(body.farm_id ?? request.get('farm_id') ?? request.get('farm')), 'security:write')
-    if (!targetFarm)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'A holding you may publish security advisories for is required.' }, { status: 403, headers: PRIVATE_JSON })
-    const targetFarmId = targetFarm.id
+    const access = await holdingForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const targetFarmId = access.farm.id
     const catRaw = String(body.category ?? request.get('category') ?? 'predator_sighting').trim() as RegionalAdvisoryCategory
     const sevRaw = String(body.severity ?? request.get('severity') ?? 'warning').trim()
     const summary = String(body.summary ?? request.get('summary') ?? '').trim()

@@ -1,8 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { holdingForAction, holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { createDeliveryPass, revokeDeliveryPass } from '../../Support/security/incidents'
@@ -25,13 +25,10 @@ export const SecurityDeliveryPassCreateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
-
-    const primary = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!primary?.id)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const primary = access.farm
 
     const validHoursRaw = request.get('valid_hours')
     const validHours = validHoursRaw != null && validHoursRaw !== '' ? Number(validHoursRaw) : undefined
@@ -79,13 +76,15 @@ export const SecurityDeliveryPassRevokeAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+    const access = await holdingsForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const { requestedFarmId } = access
     const passId = holdingId(request.getParam('id') ?? request.get('pass_id'))
     if (passId === null)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=pass', requestedFarmId), request) : Response.json({ ok: false, message: 'Invalid pass ID.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const result = await revokeDeliveryPass(ownedIds, passId)
+    const result = await revokeDeliveryPass(wholeHoldingIds(access.reach), passId)
     if (!result.ok)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=pass', requestedFarmId), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 

@@ -3,9 +3,9 @@ import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import Detection from '../../Models/Detection'
-import { farmIdsWithScope, farmWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { buildKitzrettungGpx, buildKitzrettungKml } from '../../Support/interoperability'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -43,9 +43,11 @@ export const KitzrettungCreateLinkAction = new Action({
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     const fieldId = holdingId(request.get('field_id'))
-    const farmIds = await farmIdsWithScope(farmer, 'fields:write', 'detections:write')
-    const field = fieldId && farmIds.length > 0 ? await Field.where('id', fieldId).whereIn('farm_id', farmIds).first() as { id: number, farm_id: number, name?: string } | undefined : undefined
-    if (!field?.id)
+    const access = await holdingsForAction(request, farmer, { any: ['fields:write', 'detections:write'] })
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const field = fieldId ? await Field.where('id', fieldId).whereIn('farm_id', access.reach.map(holding => holding.id)).first() as { id: number, farm_id: number, name?: string } | undefined : undefined
+    if (!field?.id || !reachCovers(access.reach, Number(field.farm_id), Number(field.id)))
       return wantsHtml(request) ? seeOther('/dashboard/fields?e=rescue', request) : Response.json({ ok: false, message: 'Field not found on a holding you may share finds for.' }, { status: 404, headers: PRIVATE_JSON })
     const farmId = Number(field.farm_id)
     const back = (code: string) => seeOther(`/dashboard/fields?farm=${farmId}&e=${code}`, request)
@@ -131,9 +133,10 @@ export const KitzrettungRevokeLinkAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmWithScope(farmer, holdingId(request.get('farm_id')), 'fields:write', 'detections:write')
-    if (!farm)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, { any: ['fields:write', 'detections:write'] })
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const sessionId = String(request.getParam('sessionId') ?? '').trim()
     const revoked = revokeKitzrettungLink(farm.id, sessionId)

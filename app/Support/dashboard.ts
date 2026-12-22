@@ -614,11 +614,11 @@ export async function detectionTotals(farmId: number, allowedFieldIds?: number[]
 }
 
 /** Every detection on the holding, newest first, read a page at a time: for exports, which must be complete. */
-export async function everyDetectionFor(farmId: number): Promise<DashboardDetectionRow[]> {
+export async function everyDetectionFor(farmId: number, allowedFieldIds: number[] | null = null): Promise<DashboardDetectionRow[]> {
   const rows: DashboardDetectionRow[] = []
   let beforeId: number | undefined
   for (;;) {
-    const page = await detectionsFor(farmId, EXPORT_PAGE, null, { beforeId })
+    const page = await detectionsFor(farmId, EXPORT_PAGE, allowedFieldIds, { beforeId })
     rows.push(...page)
     if (page.length < EXPORT_PAGE)
       return rows

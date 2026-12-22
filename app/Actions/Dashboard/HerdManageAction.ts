@@ -4,10 +4,10 @@ import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import Herd from '../../Models/Herd'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { everyMoveRowFor } from '../../Support/herding/moves'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { buildLivestockPastureRegisterCsv } from '../../Support/security/predator-dossier'
 import { userFromNativeRequest } from '../../Support/session'
@@ -27,7 +27,7 @@ function buildHerdSlug(farmId: number, name: string): string {
 
 export const HerdCreateAction = new Action({
   name: 'HerdCreateAction',
-  description: 'Register a livestock herd or mob on an owned holding',
+  description: 'Register a livestock herd or mob on a holding',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -39,9 +39,10 @@ export const HerdCreateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'herding:authorise')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const name = String(request.get('name') ?? '').trim().slice(0, 120)
     const species = String(request.get('species') ?? 'cattle').trim().toLowerCase()
@@ -122,13 +123,15 @@ export const HerdUpdateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const access = await holdingsForAction(request, farmer, 'herding:authorise')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
     const herdId = holdingId(request.getParam('id') ?? request.get('herd_id'))
-    if (!herdId || ownedIds.length === 0)
+    if (!herdId)
       return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Herd not found.' }, { status: 404, headers: PRIVATE_JSON })
 
-    const existing = await Herd.where('id', herdId).whereIn('farm_id', ownedIds).first() as any
-    if (!existing?.id)
+    const existing = await Herd.where('id', herdId).whereIn('farm_id', access.reach.map(holding => holding.id)).first() as any
+    if (!existing?.id || !reachCovers(access.reach, Number(existing.farm_id), existing.field_id === null ? null : Number(existing.field_id)))
       return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Herd not found.' }, { status: 404, headers: PRIVATE_JSON })
 
     const parseBoolField = (raw: unknown): boolean | 'invalid' => {
@@ -177,7 +180,7 @@ export const HerdUpdateAction = new Action({
     }
 
     if (Object.keys(patch).length > 0)
-      await Herd.where('id', herdId).whereIn('farm_id', ownedIds).update(patch as any)
+      await Herd.where('id', herdId).where('farm_id', Number(existing.farm_id)).update(patch as any)
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${existing.farm_id}&ok=herd_updated`, request)
@@ -198,9 +201,10 @@ export const HerdRegisterExportAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
-    if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'herding:read')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const { farm } = access
 
     let herds: any[] = []
     let fields: any[] = []

@@ -1,6 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { holdingForAction } from '../../Support/holding-request'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
 
@@ -24,16 +23,11 @@ export default new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
-      return Response.json({ ok: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'security:read')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
 
-    const requestedFarmId = holdingId(request.get('farm_id'))
-    const primary = await farmFor(Number(farmer.id), requestedFarmId)
-    if (!primary?.id)
-      return Response.json({ ok: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
-
-    const overview = await securityOverviewFor(primary.id)
-    return Response.json({ ok: true, farm: primary, data: overview }, { headers: PRIVATE_JSON })
+    const overview = await securityOverviewFor(access.farm.id)
+    return Response.json({ ok: true, farm: access.farm, data: overview }, { headers: PRIVATE_JSON })
   },
 })

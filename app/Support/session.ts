@@ -203,15 +203,19 @@ export interface ScopedApiKeyAuthResult {
   quotaHeaders: Record<string, string>
 }
 
+interface IpRequest { headers?: Headers | null, ip?: string | null | (() => string | null | undefined), remoteAddress?: string | null }
+
 /**
  * Resolve client IP without blindly trusting spoofable `X-Forwarded-For` headers.
  * Only honors `X-Forwarded-For` when `TRUSTED_PROXY_IPS` is configured and matches
  * the direct socket peer IP (if available).
  */
 export function resolveTrustedClientIp(
-  request: { headers?: Headers | null, ip?: string | null, remoteAddress?: string | null } | null | undefined,
+  request: IpRequest | null | undefined,
 ): string | null {
-  const peer = String(request?.ip ?? request?.remoteAddress ?? '').trim() || null
+  // The router puts `ip` on the request as a method; other callers pass the address itself.
+  const direct = typeof request?.ip === 'function' ? request.ip() : request?.ip
+  const peer = String(direct ?? request?.remoteAddress ?? '').trim() || null
   const trustedRaw = String(process.env.TRUSTED_PROXY_IPS ?? '').trim()
   if (!trustedRaw)
     return peer
@@ -235,7 +239,7 @@ export function resolveTrustedClientIp(
  * or `X-API-Key: of_live_...`) with scope enforcement and per-key sliding-window quota headers.
  */
 export function resolveApiKeyAccess(
-  request: { headers?: Headers | null, ip?: string | null, remoteAddress?: string | null } | null | undefined,
+  request: IpRequest | null | undefined,
   requiredScope: ApiKeyScope,
   limitPerMinute = 120,
 ): ScopedApiKeyAuthResult {
@@ -397,7 +401,7 @@ export async function resolveHoldingApiActor(
 export async function requireScopedHolding(
   request: { headers?: Headers | null, get?: (key: string) => unknown, url?: string, jsonBody?: Record<string, unknown> } | null | undefined,
   requiredScope: ApiKeyScope,
-  options?: { requestedFarmId?: number | null, problemJson?: boolean },
+  options?: { problemJson?: boolean },
 ): Promise<
   | { ok: true, actor: HoldingApiActor, farmId: number, farmName?: string, accessVia: 'owner' | 'delegated' | 'api_key', role: string, headers: Record<string, string> }
   | { ok: false, response: Response }
@@ -406,109 +410,41 @@ export async function requireScopedHolding(
     'Cache-Control': 'private, no-store',
     'Vary': 'Cookie, Authorization',
   }
+  const refuse = (status: number, code: string, title: string, detail: string, headers: Record<string, string>) => ({
+    ok: false as const,
+    response: options?.problemJson
+      ? new Response(JSON.stringify({ type: `https://openfarm.ing/problems/${code}`, title, status, detail, code }), {
+          status,
+          headers: { ...headers, 'Content-Type': 'application/problem+json; charset=utf-8' },
+        })
+      : Response.json({ ok: false, code, message: detail }, { status, headers }),
+  })
 
   const resolved = await resolveHoldingApiActorResult(request, requiredScope)
   if (!resolved.ok) {
-    const headers = { ...privateHeaders, ...resolved.quotaHeaders }
-    if (options?.problemJson) {
-      return {
-        ok: false,
-        response: new Response(JSON.stringify({
-          type: `https://openfarm.ing/problems/${resolved.code}`,
-          title: resolved.status === 429 ? 'Rate limit exceeded' : resolved.status === 403 ? 'Forbidden' : 'Authentication required',
-          status: resolved.status,
-          detail: resolved.reason,
-          code: resolved.code,
-        }), {
-          status: resolved.status,
-          headers: { ...headers, 'Content-Type': 'application/problem+json; charset=utf-8' },
-        }),
-      }
-    }
-    return {
-      ok: false,
-      response: Response.json({ ok: false, code: resolved.code, message: resolved.reason }, { status: resolved.status, headers }),
-    }
+    const title = resolved.status === 429 ? 'Rate limit exceeded' : resolved.status === 403 ? 'Forbidden' : 'Authentication required'
+    return refuse(resolved.status, resolved.code, title, resolved.reason, { ...privateHeaders, ...resolved.quotaHeaders })
   }
 
   const actor = resolved.actor
   const headers = { ...privateHeaders, ...actor.quotaHeaders }
-  const { accessibleFarmFor, farmFor, hasHoldingScopePermission, requestedFarmIdFromUrl } = await import('./dashboard')
-  const rawReqFarm = options?.requestedFarmId
-    ?? request?.get?.('farm_id')
-    ?? request?.get?.('farm')
-    ?? request?.jsonBody?.farm_id
-    ?? request?.jsonBody?.farmId
-    ?? request?.jsonBody?.farm
-  const parsedReqFarm = rawReqFarm !== undefined && rawReqFarm !== null && String(rawReqFarm).trim() !== ''
-    ? Number(rawReqFarm)
-    : Number.NaN
-  const requestedFarmId = Number.isSafeInteger(parsedReqFarm) && parsedReqFarm > 0
-    ? parsedReqFarm
-    : requestedFarmIdFromUrl(request?.url)
+  const { accessibleFarmsFor, hasHoldingScopePermission } = await import('./dashboard')
+  const { requestedHolding } = await import('./holding-request')
+  const requested = requestedHolding(request ?? {})
+  if (!requested.ok)
+    return refuse(422, 'invalid_farm_id', 'Invalid holding', requested.message, headers)
 
   if (actor.farmId && Number.isSafeInteger(actor.farmId) && actor.farmId > 0) {
     // Reject cross-holding requests when an API key is scoped to a different holding.
-    if (requestedFarmId && requestedFarmId !== actor.farmId) {
-      const detail = 'API key is not authorized for the requested holding.'
-      if (options?.problemJson) {
-        return {
-          ok: false,
-          response: new Response(JSON.stringify({
-            type: 'https://openfarm.ing/problems/holding_forbidden',
-            title: 'Holding forbidden',
-            status: 403,
-            detail,
-            code: 'holding_forbidden',
-          }), {
-            status: 403,
-            headers: { ...headers, 'Content-Type': 'application/problem+json; charset=utf-8' },
-          }),
-        }
-      }
-      return {
-        ok: false,
-        response: Response.json({ ok: false, code: 'holding_forbidden', message: detail }, { status: 403, headers }),
-      }
-    }
+    if (requested.id !== null && requested.id !== actor.farmId)
+      return refuse(403, 'holding_forbidden', 'Holding forbidden', 'API key is not authorized for the requested holding.', headers)
     return { ok: true, actor, farmId: actor.farmId, accessVia: 'api_key', role: 'api_key', headers }
   }
 
-  let farm: { id: number, name: string } | null = await farmFor(actor.userId, requestedFarmId)
-  let accessVia: 'owner' | 'delegated' = 'owner'
-  let role = 'owner'
-  if (!farm && actor.email && actor.emailVerified) {
-    const delegated = await accessibleFarmFor(actor.userId, actor.email, true, requestedFarmId)
-    const matchesRequest = requestedFarmId ? delegated?.id === requestedFarmId : Boolean(delegated)
-    if (delegated && matchesRequest && hasHoldingScopePermission(delegated, requiredScope)) {
-      farm = { id: delegated.id, name: delegated.name }
-      accessVia = 'delegated'
-      role = delegated.role
-    }
-  }
-  const farmId = farm?.id ? Number(farm.id) : 0
-  if (!Number.isSafeInteger(farmId) || farmId <= 0) {
-    const detail = 'No holding is associated with this account.'
-    if (options?.problemJson) {
-      return {
-        ok: false,
-        response: new Response(JSON.stringify({
-          type: 'https://openfarm.ing/problems/no_holding',
-          title: 'Holding required',
-          status: 403,
-          detail,
-          code: 'no_holding',
-        }), {
-          status: 403,
-          headers: { ...headers, 'Content-Type': 'application/problem+json; charset=utf-8' },
-        }),
-      }
-    }
-    return {
-      ok: false,
-      response: Response.json({ ok: false, code: 'no_holding', message: detail }, { status: 403, headers }),
-    }
-  }
+  const farm = (await accessibleFarmsFor(actor.userId, actor.email, Boolean(actor.emailVerified)))
+    .find(holding => (requested.id === null || holding.id === requested.id) && hasHoldingScopePermission(holding, requiredScope))
+  if (!farm)
+    return refuse(403, 'no_holding', 'Holding required', 'No holding is associated with this account.', headers)
 
-  return { ok: true, actor, farmId, farmName: farm?.name, accessVia, role, headers }
+  return { ok: true, actor, farmId: farm.id, farmName: farm.name, accessVia: farm.accessVia, role: farm.role, headers }
 }

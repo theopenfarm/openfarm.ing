@@ -1,8 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { holdingForAction } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { ingestSecurityTriggers, setIncidentLegalHold, setSecurityMode } from '../../Support/security/incidents'
 import { getHoldingDuressPins, verifyArmingCodeAsync } from '../../Support/security/resilience'
@@ -39,12 +38,11 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
-    const farm = await farmFor(Number(farmer.id), reqFarmId)
-    if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
 
-    const farmId = Number(farm.id)
+    const farmId = access.farm.id
     const nowMs = Date.now()
     const attemptKey = `farm:${farmId}`
     const prior = opsKvGet<{ failures: number, lockedUntilMs?: number }>(NS_DURESS_ATTEMPTS, attemptKey, nowMs)

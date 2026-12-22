@@ -1,8 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { setSecurityMode } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
@@ -24,13 +23,10 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
-
-    const primary = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!primary?.id)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const primary = access.farm
 
     const mode = String(request.get('mode') ?? '').trim().toLowerCase()
     const rawWatch = request.get('rural_watch_opt_in')

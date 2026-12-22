@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
-import { farmFor, flightsFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { flightsFor } from '../../Support/dashboard'
+import { holdingForAction } from '../../Support/holding-request'
 import { buildHoldingCalendarIcs } from '../../Support/interoperability'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
@@ -20,7 +20,7 @@ export default new Action({
 
   async handle(request: RequestInstance) {
     const apiKey = resolveApiKeyAccess(request as unknown as { headers?: Headers | null }, 'calendar:read')
-    let farm: { id: number, name: string } | null = null
+    let farm: { id: number, name: string }
     let extraHeaders: Record<string, string> = {}
     if (apiKey.matched) {
       if (!apiKey.valid || !apiKey.farmId)
@@ -32,11 +32,11 @@ export default new Action({
       const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
       if (!farmer?.id)
         return new Response(null, { status: 401, headers: PRIVATE_ICS })
-      const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
-      farm = await farmFor(Number(farmer.id), reqFarmId)
+      const access = await holdingForAction(request, farmer, 'calendar:read')
+      if (!access.ok)
+        return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_ICS })
+      farm = access.farm
     }
-    if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding found.' }, { status: 403, headers: PRIVATE_ICS })
 
     const [flights, sec] = await Promise.all([
       flightsFor(farm.id, undefined, null, { status: 'scheduled' }),

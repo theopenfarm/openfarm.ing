@@ -1,9 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { fanOutSecurityEvent } from '../../Support/security/fanout'
-import { accessibleFarmsFor, hasHoldingScopePermission } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { emergencyHaltHolding } from '../../Support/security/incidents'
@@ -35,11 +34,12 @@ export default new Action({
 
     // Owners and every team role granted `emergency:halt` (the night watch,
     // for one) may halt; a requested holding narrows the halt to that one.
-    const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)
-    const haltable = holdings.filter(h => hasHoldingScopePermission(h, 'emergency:halt')).map(h => h.id)
-    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const redirectFarmId = requestedFarmId && haltable.includes(requestedFarmId) ? requestedFarmId : null
-    const farmIds = requestedFarmId ? (redirectFarmId ? [redirectFarmId] : []) : haltable
+    // One named badly stops nothing: it must never widen to every holding.
+    const access = await holdingsForAction(request, farmer, 'emergency:halt')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard/security?e=halt', PRIVATE_JSON)
+    const redirectFarmId = access.requestedFarmId
+    const farmIds = wholeHoldingIds(access.reach)
     // With no reason typed, the stop is recorded as the halt's own code, which
     // the console says in the reader's language.
     const reason = String(request.get('reason') ?? '').trim().slice(0, 300) || 'emergency_halt'

@@ -4,8 +4,8 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import type { PrescriptionSafetyInput } from '../../Support/agronomy/prescriptions'
 import { validateAgronomicSafetyClamps, validateCanTelemetryDiode } from '../../Support/agronomy/prescriptions'
-import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { holdingsForAction, reachCovers } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -33,13 +33,10 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
-      return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
-
-    const requestedFarmId = holdingId(request.get('farm_id')) ?? ownedIds[0]!
-    if (!ownedIds.includes(requestedFarmId))
-      return Response.json({ ok: false, message: 'Holding out of scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingsForAction(request, farmer, 'prescriptions:read')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const farmId = access.reach[0]!.id
 
     const rawZones = request.get('zones')
     if (!Array.isArray(rawZones) || !rawZones.length || rawZones.length > 200)
@@ -48,9 +45,11 @@ export default new Action({
     const mapId = holdingId(request.get('map_id'))
     if (!fieldId || !mapId)
       return Response.json({ ok: false, message: 'Select a field and approved map.' }, { status: 422, headers: PRIVATE_JSON })
+    if (!reachCovers(access.reach, farmId, fieldId))
+      return Response.json({ ok: false, message: 'That field is outside your access.' }, { status: 403, headers: PRIVATE_JSON })
     let approved
     try {
-      approved = await approvedPrescription(requestedFarmId, fieldId, mapId)
+      approved = await approvedPrescription(farmId, fieldId, mapId)
     }
     catch (error) {
       return Response.json({ ok: false, message: error instanceof RangeError ? error.message : 'Map unavailable.' }, { status: error instanceof RangeError ? 422 : 503, headers: PRIVATE_JSON })
@@ -61,7 +60,7 @@ export default new Action({
     const rawDelivery = request.get('delivery_mode')
 
     const input: PrescriptionSafetyInput = {
-      farmId: requestedFarmId,
+      farmId,
       fieldId,
       productKind: String(request.get('product_kind') ?? 'nitrogen_fertiliser') as PrescriptionSafetyInput['productKind'],
       productName: String(request.get('product_name') ?? 'Unnamed product').slice(0, 120),

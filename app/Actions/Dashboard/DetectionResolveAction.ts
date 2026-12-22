@@ -1,17 +1,14 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import Detection from '../../Models/Detection'
-import Mission from '../../Models/Mission'
-import { farmIdsFor } from '../../Support/dashboard'
+import { detectionStatus, updateDetections } from '../../Support/detection-workflow'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, withFarmQuery } from '../../Support/formResponse'
+import { holdingsForAction } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
-import { detectionStatus } from '../../Support/detection-workflow'
-
 /**
- * Close a finding, or put it back on the list, across any owned holding.
+ * Close a finding, or put it back on the list, on any holding this person may triage.
  */
 export default new Action({
   name: 'DetectionResolveAction',
@@ -28,12 +25,10 @@ export default new Action({
     if (!farmer?.id)
       return seeOther('/login', request)
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
+    const access = await holdingsForAction(request, farmer, 'detections:write')
+    if (!access.ok)
       return seeOther('/dashboard?e=noholding', request)
-
-    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
+    const redirectFarmId = access.requestedFarmId
 
     const detectionId = holdingId(request.get('detection_id'))
     if (detectionId === null)
@@ -44,21 +39,7 @@ export default new Action({
     if (!status)
       return seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request)
 
-    const detection = await Detection.where('id', detectionId).first()
-    if (!detection?.id)
-      return seeOther(withFarmQuery('/dashboard/detections?e=notfound', redirectFarmId), request)
-
-    const flight = await Mission
-      .where('id', Number((detection as any).mission_id))
-      .whereIn('farm_id', ownedIds)
-      .first()
-
-    if (!flight?.id)
-      return seeOther(withFarmQuery('/dashboard/detections?e=notfound', redirectFarmId), request)
-
-    const targetFarmId = Number((flight as any).farm_id ?? 0) || redirectFarmId
-    await Detection.where('id', Number(detection.id)).update({ status } as any)
-
-    return seeOther(withFarmQuery(`/dashboard/detections?ok=${status}`, targetFarmId), request)
+    const result = await updateDetections(access.reach, [detectionId], status)
+    return seeOther(withFarmQuery(result.matched ? `/dashboard/detections?ok=${status}` : '/dashboard/detections?e=notfound', redirectFarmId), request)
   },
 })

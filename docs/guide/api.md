@@ -33,6 +33,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | **Health & observability** | `/api/health/live`, `/api/health/ready`, `/api/health/metrics` | Public (probes) / Scoped |
 
 - **Authentication schemes:** Session cookie (`openfarming_session`, `SameSite=Lax`), `Authorization: Bearer of_live_...` (scoped API key or native token), or `X-API-Key: of_live_...`.
+- **Choosing a holding:** Name it in `farm_id` (or `farm` in the address). With none named, the first holding your role covers is used; Fleet Emergency Halt then stops every holding you may halt. A value that is not a holding id, or two that disagree, answers `422` and changes nothing; a holding outside your access answers `403`.
 - **Errors & safety headers:** Security and operational failures return RFC 9457 `application/problem+json` with `X-RateLimit-*` quota headers and optional `Idempotency-Key` replay safety on mutating endpoints.
 
 ## Endpoints

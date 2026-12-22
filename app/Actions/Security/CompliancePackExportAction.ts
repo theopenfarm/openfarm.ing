@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { holdingReport } from '../../Support/agronomy/holding-report'
-import { dashboardFor, farmIdsFor } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { dashboardFor } from '../../Support/dashboard'
+import { holdingForAction } from '../../Support/holding-request'
 import { everyMoveFor } from '../../Support/herding/moves'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { measuredCertificate } from '../../Support/security/measured-readiness'
@@ -27,14 +27,14 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const selectedFarmId = requestedFarmId ?? ownedIds[0]
-    if (!selectedFarmId || !ownedIds.includes(selectedFarmId))
-      return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
+    // The archive draws on all three areas, so it takes the permission to read each.
+    const access = await holdingForAction(request, farmer, { all: ['security:read', 'sustainability:read', 'herding:read'] })
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const selectedFarmId = access.farm.id
 
     const [board, overview, herdingMoves] = await Promise.all([
-      dashboardFor(Number(farmer.id), selectedFarmId),
+      dashboardFor(Number(farmer.id), selectedFarmId, farmer),
       securityOverviewFor(selectedFarmId),
       everyMoveFor([selectedFarmId]),
     ])

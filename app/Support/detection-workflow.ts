@@ -1,5 +1,7 @@
+import type { HoldingReach } from './holding-request'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { holdingId } from './farmer-ownership'
+import { reachCovers } from './holding-request'
 
 export function detectionStatus(intent: string) {
   if (intent === 'treated') return 'treated'
@@ -33,13 +35,15 @@ export function detectionIds(values: unknown[]) {
   return [...ids]
 }
 
-export async function updateDetections(farmIds: number[], ids: number[], status: NonNullable<ReturnType<typeof detectionStatus>>) {
-  if (!farmIds.length || !ids.length)
+/** Set the status of the detections `reach` covers; the rest are skipped, not changed. */
+export async function updateDetections(reach: readonly HoldingReach[], ids: number[], status: NonNullable<ReturnType<typeof detectionStatus>>) {
+  if (!reach.length || !ids.length)
     return { updated: 0, skipped: ids.length, matched: 0 }
   return db.transaction(async () => {
-    const rows = await db.selectFrom('detections').innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
-      .select(['detections.id as id', 'detections.status as status'])
-      .where('missions.farm_id', 'in', farmIds).where('detections.id', 'in', ids).execute()
+    const found = await db.selectFrom('detections').innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
+      .select(['detections.id as id', 'detections.status as status', 'detections.field_id as field_id', 'missions.farm_id as farm_id'])
+      .where('missions.farm_id', 'in', reach.map(holding => holding.id)).where('detections.id', 'in', ids).execute()
+    const rows = found.filter(row => reachCovers(reach, Number(row.farm_id), row.field_id === null ? null : Number(row.field_id)))
     const changes = rows.filter(row => row.status !== status).map(row => Number(row.id))
     const updated = changes.length ? await db.updateTable('detections').set({ status }).where('id', 'in', changes).returning(['id']).execute() : []
     return { updated: updated.length, skipped: ids.length - updated.length, matched: rows.length }

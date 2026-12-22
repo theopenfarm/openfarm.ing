@@ -7,16 +7,16 @@ import Field from '../../Models/Field'
 import Mission from '../../Models/Mission'
 import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
-import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, withFarmQuery } from '../../Support/formResponse'
+import { holdingsForAction, reachCovers } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
 /**
  * Put one flight on the schedule, outside the cadence.
  *
- * Authorizes across all holdings owned by the signed-in farmer, refuses
+ * Authorizes across every holding and field this person may fly, refuses
  * archived/fallow fields, and enforces field-level scope on visit-gated
  * capabilities so an approval for Field A cannot schedule flights over Field B.
  */
@@ -35,12 +35,10 @@ export default new Action({
     if (!farmer?.id)
       return seeOther('/login', request)
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
+    const access = await holdingsForAction(request, farmer, 'flights:write')
+    if (!access.ok)
       return seeOther('/dashboard?e=noholding', request)
-
-    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
+    const redirectFarmId = access.requestedFarmId
 
     const purpose = String(request.get('purpose') ?? '').trim()
     const disallowedAdHoc = new Set(['automated-herding', 'sustainability-dashboard', 'field-assistant'])
@@ -51,12 +49,12 @@ export default new Action({
     const field = fieldId
       ? await Field
           .where('id', fieldId)
-          .whereIn('farm_id', ownedIds)
+          .whereIn('farm_id', access.reach.map(holding => holding.id))
           .where('status', 'active')
           .first()
       : null
 
-    if (!field?.id)
+    if (!field?.id || !reachCovers(access.reach, Number(field.farm_id), Number(field.id)))
       return seeOther(withFarmQuery('/dashboard/flights?e=field', redirectFarmId), request)
 
     const fieldFarmId = Number((field as any).farm_id)

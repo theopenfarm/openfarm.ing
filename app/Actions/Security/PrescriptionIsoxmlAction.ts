@@ -3,8 +3,9 @@ import { approvedPrescription } from '../../Support/agronomy/applications'
 import Field from '../../Models/Field'
 import { generateSignedIsoxmlBundle } from '../../Support/agronomy/isoxml'
 import { computeGeodesicHectares } from '../../Support/geospatial/parcel-import'
-import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import type { HoldingReach } from '../../Support/holding-request'
+import { holdingsForAction, reachCovers } from '../../Support/holding-request'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -62,27 +63,30 @@ export default new Action({
     }
 
     const apiKey = resolveApiKeyAccess(request as unknown as { headers?: Headers | null }, 'prescriptions:read')
-    let ownedIds: number[] = []
+    let reach: HoldingReach[]
     let extraHeaders: Record<string, string> = {}
     if (apiKey.matched) {
       if (!apiKey.valid || !apiKey.farmId)
         return Response.json({ ok: false, message: apiKey.reason ?? 'Unauthorized API key.' }, { status: apiKey.status ?? 401, headers: { ...PRIVATE_HEADERS, ...apiKey.quotaHeaders } })
-      ownedIds = [apiKey.farmId]
+      reach = [{ id: apiKey.farmId, name: '', fieldIds: null }]
       extraHeaders = apiKey.quotaHeaders
     }
     else {
       const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
       if (!farmer?.id)
         return new Response(null, { status: 401, headers: PRIVATE_HEADERS })
-      ownedIds = await farmIdsFor(Number(farmer.id))
+      const access = await holdingsForAction(request, farmer, 'prescriptions:read')
+      if (!access.ok)
+        return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_HEADERS })
+      reach = access.reach
     }
 
     const fieldId = holdingId(rawParam)
-    if (!fieldId || ownedIds.length === 0)
-      return Response.json({ ok: false, message: 'Valid owned field ID is required.' }, { status: 404, headers: PRIVATE_HEADERS })
+    if (!fieldId)
+      return Response.json({ ok: false, message: 'A valid field ID is required.' }, { status: 404, headers: PRIVATE_HEADERS })
 
-    const field = await Field.where('id', fieldId).whereIn('farm_id', ownedIds).first() as any
-    if (!field?.id)
+    const field = await Field.where('id', fieldId).whereIn('farm_id', reach.map(holding => holding.id)).first() as any
+    if (!field?.id || !reachCovers(reach, Number(field.farm_id), fieldId))
       return Response.json({ ok: false, message: 'Field not found on your holding.' }, { status: 404, headers: PRIVATE_HEADERS })
 
     const mapId = holdingId(request.get('map_id'))

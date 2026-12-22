@@ -2,9 +2,9 @@ import { Action } from '@stacksjs/actions'
 import { Auth } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { farmFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { ownedHoldingForAction } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { listHoldingAudit, recordHoldingAudit, verifyHoldingAuditChain } from '../../Support/security/holding-audit'
 import { resolveTrustedClientIp, revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
@@ -22,12 +22,11 @@ export const HoldingAuditListAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
-    const farm = await farmFor(Number(farmer.id), reqFarmId)
-    if (!farm?.id)
-      return Response.json({ ok: false, code: 'no_holding', message: 'No holding is associated with this account.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await ownedHoldingForAction(request, farmer)
+    if (!access.ok)
+      return Response.json({ ok: false, code: access.status === 422 ? 'invalid_farm_id' : 'no_holding', message: access.message }, { status: access.status, headers: PRIVATE_JSON })
 
-    const farmId = Number(farm.id)
+    const farmId = access.farm.id
     const rawLimit = Number(request.get('limit') ?? 40)
     const entries = listHoldingAudit(farmId, Number.isFinite(rawLimit) ? rawLimit : 40)
     const chain = verifyHoldingAuditChain(farmId)

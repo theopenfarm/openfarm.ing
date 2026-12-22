@@ -1,8 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { respondToIncident } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
@@ -25,15 +25,16 @@ export default new Action({
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     // Owners, co-managers (security:write) and the night watch (security:respond) answer incidents.
-    const ownedIds = await farmIdsWithScope(farmer, 'security:respond', 'security:write')
-    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const farmSuffix = requestedFarmId && ownedIds.includes(requestedFarmId) ? `&farm=${requestedFarmId}` : ''
+    const access = await holdingsForAction(request, farmer, { any: ['security:respond', 'security:write'] })
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const farmSuffix = access.requestedFarmId ? `&farm=${access.requestedFarmId}` : ''
     const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
     if (incidentId === null)
       return wantsHtml(request) ? seeOther(`/dashboard/security?e=incident${farmSuffix}`, request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
 
     const action = String(request.get('action') ?? 'acknowledge').trim().toLowerCase()
-    const result = await respondToIncident(ownedIds, incidentId, action, Number(farmer.id), {
+    const result = await respondToIncident(wholeHoldingIds(access.reach), incidentId, action, Number(farmer.id), {
       feedbackLabel: String(request.get('feedback_label') ?? ''),
       note: String(request.get('note') ?? ''),
     })

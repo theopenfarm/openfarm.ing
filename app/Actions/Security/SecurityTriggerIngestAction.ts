@@ -1,9 +1,9 @@
 import type { SensorKind, SensorTriggerSignal } from '../../Support/security/fusion'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { authenticateEdgeRequest } from '../../Support/security/edge-auth'
@@ -84,15 +84,10 @@ export default new Action({
       if (!farmer?.id)
         return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-      const ownedIds = await farmIdsFor(Number(farmer.id))
-      if (ownedIds.length === 0)
-        return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
-
-      const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-      const primary = await farmFor(Number(farmer.id), reqFarmId)
-      if (!primary?.id)
-        return wantsHtml(request) ? seeOther('/dashboard/security?e=trigger', request) : Response.json({ ok: false, message: 'Holding out of scope.' }, { status: 403, headers: PRIVATE_JSON })
-      targetFarmId = primary.id
+      const access = await holdingForAction(request, farmer, 'security:write')
+      if (!access.ok)
+        return refuseHolding(access, request, '/dashboard/security?e=trigger', PRIVATE_JSON)
+      targetFarmId = access.farm.id
     }
 
     if (!targetFarmId)

@@ -1,0 +1,144 @@
+import type { FarmTeamRole } from '../../app/Support/team/access'
+import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
+import { Auth, authCookieName } from '@stacksjs/auth'
+import { database } from '@stacksjs/config'
+import { mail } from '@stacksjs/email'
+import { serverResponse } from '@stacksjs/router'
+import { injectGlobalAutoImports } from '@stacksjs/server'
+import { grantFarmTeamAccess } from '../../app/Support/team/access'
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase, 'Private database path is required')
+assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
+mail.fake()
+await injectGlobalAutoImports()
+
+// The owner has two holdings. Everyone else is invited to the first only; the
+// field manager co-manages one of its two fields; the neighbour has their own.
+const people = ['owner', 'co_manager', 'agronomist', 'contractor', 'night_watch', 'field_manager', 'neighbour'] as const
+type Person = typeof people[number]
+const seed = new Database(privateDatabase, { readwrite: true })
+people.forEach((name, i) => seed.run('INSERT INTO users(id, name, email, password, email_verified_at) VALUES (?, ?, ?, \'x\', \'2026-01-01 00:00:00\')', [i + 1, name, `${name}@farm.test`]))
+seed.exec(`
+  INSERT INTO farms(id, user_id, name, slug) VALUES (1, 1, 'Home farm', 'home'), (2, 1, 'Hill farm', 'hill'), (3, 7, 'Next door', 'next-door');
+  INSERT INTO fields(id, uuid, farm_id, name, slug, crop, hectares, status) VALUES (1, 'f1', 1, 'Paddock', 'paddock', 'grass', 8, 'active'), (2, 'f2', 1, 'Meadow', 'meadow', 'grass', 5, 'active'), (3, 'f3', 2, 'Top', 'top', 'grass', 8, 'active');
+  INSERT INTO herds(id, farm_id, field_id, name, slug, species, status) VALUES (1, 1, 1, 'Mob', 'mob', 'cattle', 'grazing');
+`)
+const mission = seed.prepare('INSERT INTO missions(id, uuid, farm_id, field_id, purpose, status) VALUES (?, ?, ?, ?, ?, \'scheduled\')')
+const detection = seed.prepare('INSERT INTO detections(id, uuid, mission_id, field_id, kind, label, severity, status, confidence, area_m2) VALUES (?, ?, ?, ?, \'weed\', \'Dock\', \'low\', \'open\', 0.9, 4)')
+for (const [id, farm, field] of [[1, 1, 1], [2, 1, 2], [3, 2, 3]] as const) {
+  mission.run(id, `m${id}`, farm, field, 'field-mapping')
+  detection.run(id, `d${id}`, id, field)
+}
+for (const role of ['co_manager', 'agronomist', 'contractor', 'night_watch'] as FarmTeamRole[])
+  assert(grantFarmTeamAccess({ farmId: 1, email: `${role}@farm.test`, displayName: role, role, invitedByUserId: 1 }).ok)
+assert(grantFarmTeamAccess({ farmId: 1, email: 'field_manager@farm.test', displayName: 'Field manager', role: 'co_manager', fieldIds: [1], invitedByUserId: 1 }).ok)
+
+const cookies = new Map<Person, string>()
+for (const [i, name] of people.entries())
+  cookies.set(name, `${authCookieName()}=${String((await Auth.loginUsingId(i + 1))!.token)}`)
+
+async function send(who: Person, path: string, body?: Record<string, unknown>, accept = 'application/json'): Promise<Response> {
+  const headers: Record<string, string> = { 'Accept': accept, 'Origin': 'http://localhost', 'Cookie': cookies.get(who)! }
+  if (body)
+    headers['Content-Type'] = 'application/json'
+  const response = await serverResponse(new Request(`http://localhost${path}`, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined }))
+  assert(response instanceof Response)
+  return response
+}
+const status = async (...args: Parameters<typeof send>) => (await send(...args)).status
+
+/** Every person's status for the same request, checked against who should be let in. */
+async function matrix(label: string, path: string, body: Record<string, unknown> | undefined, allowed: Person[], ok = 200, refused = 403) {
+  for (const who of people) {
+    const expected = allowed.includes(who) ? ok : refused
+    assert.equal(await status(who, path, body), expected, `${label}: ${who}`)
+  }
+}
+
+// What each role may read and do on the holding they were invited to.
+await matrix('security overview', '/api/security?farm=1', undefined, ['owner', 'co_manager', 'night_watch'])
+await matrix('security mode', '/api/security/mode', { farm_id: 1, mode: 'night_armed' }, ['owner', 'co_manager'])
+await matrix('delivery pass', '/api/security/passes', { farm_id: 1, label: 'Feed lorry', identifier: 'RO-AB 1' }, ['owner', 'co_manager'], 201)
+await matrix('calendar', '/api/calendar/holding.ics?farm=1', undefined, ['owner', 'co_manager'])
+await matrix('sustainability', '/api/sustainability?farm=1', undefined, ['owner', 'co_manager', 'agronomist'])
+await matrix('compliance archive', '/api/compliance/export?farm=1', undefined, ['owner', 'co_manager'])
+await matrix('register export', '/api/herding/register-export?farm=1', undefined, ['owner', 'co_manager'])
+await matrix('new field', '/api/dashboard/fields', { farm_id: 1, name: 'New parcel', hectares: 3 }, ['owner', 'co_manager'], 201)
+await matrix('new herd', '/api/dashboard/herds', { farm_id: 1, name: 'Heifers', head_count: 12 }, ['owner', 'co_manager'], 201)
+await matrix('team list', '/api/team?farm=1', undefined, ['owner'])
+await matrix('team grant', '/api/team/grants', { farm_id: 1, email: 'new@farm.test', role: 'contractor' }, ['owner'], 201)
+await matrix('API key', '/api/account/api-keys', { farm_id: 1, label: 'FMIS', scopes: 'fmis:read' }, ['owner'], 201)
+await matrix('holding profile', '/api/account/farm', { farm_id: 1, region: 'Bavaria' }, ['owner'])
+await matrix('audit trail', '/api/account/security-audit?farm=1', undefined, ['owner'])
+
+// Live events reach whoever may read security, and nobody else.
+for (const who of people) {
+  const stream = await send(who, '/api/stream/holding?farm=1')
+  assert.equal(stream.status, ['owner', 'co_manager', 'night_watch'].includes(who) ? 200 : 403, `stream: ${who}`)
+  await stream.body?.cancel()
+}
+
+// A grant for one field reaches that field's records and no other's.
+const detectionStatus = (id: number) => (seed.query('SELECT status FROM detections WHERE id = ?').get(id) as { status: string }).status
+assert.equal(await status('field_manager', '/api/native/detections/1', { intent: 'treated' }), 200, 'their own field')
+assert.equal(await status('field_manager', '/api/native/detections/2', { intent: 'treated' }), 404, 'another field of the same holding')
+assert.equal(await status('agronomist', '/api/native/detections/2', { intent: 'dismiss' }), 200, 'the agronomist triages the whole holding')
+assert.equal(await status('contractor', '/api/native/detections/1', { intent: 'reopen' }), 403, 'the contractor reads only')
+assert.equal(await status('co_manager', '/api/native/detections/3', { intent: 'treated' }), 404, 'a holding they were not invited to')
+assert.deepEqual([1, 2, 3].map(detectionStatus), ['treated', 'dismissed', 'open'])
+const bulk = await (await send('field_manager', '/api/dashboard/detections/bulk', { farm_id: 1, intent: 'reopen', detection_ids: [1, 2] })).json() as Record<string, unknown>
+assert.deepEqual([bulk.updated, bulk.skipped], [1, 1], 'a bulk change skips the fields outside the grant')
+const exported = await (await send('field_manager', '/api/dashboard/detections/export?farm=1')).text()
+assert.match(exported, /Paddock/)
+assert.doesNotMatch(exported, /Meadow/, 'the export leaves the other field out')
+
+assert.equal(await status('field_manager', '/api/dashboard/fields/1', { crop: 'clover' }), 200)
+assert.equal(await status('field_manager', '/api/dashboard/fields/2', { crop: 'clover' }), 404)
+assert.equal(await status('field_manager', '/api/native/flights/2/cancel', {}), 404)
+assert.equal(await status('contractor', '/api/native/flights/1/cancel', {}), 403)
+assert.equal(await status('field_manager', '/api/native/flights/1/cancel', {}), 200)
+assert.equal(await status('field_manager', '/api/native/flights', { purpose: 'field-mapping', field_id: 2 }), 404)
+assert.equal(await status('field_manager', '/api/native/flights', { purpose: 'field-mapping', field_id: 1 }), 200)
+assert.equal(await status('field_manager', '/api/native/capabilities', { farm_id: 1, slug: 'field-mapping', intent: 'enable' }), 403, 'one field does not set the whole holding')
+assert.equal(await status('field_manager', '/api/native/capabilities', { farm_id: 1, slug: 'field-mapping', intent: 'enable', field_id: 1 }), 200)
+
+// The console's own forms take the same path.
+const formTo = async (who: Person, path: string, body: Record<string, unknown>) => (await send(who, path, body, 'text/html')).headers.get('location')
+assert.equal(await formTo('co_manager', '/api/dashboard/flight-cancel', { farm_id: 1, flight_id: 2 }), '/dashboard/flights?ok=cancelled&farm=1')
+assert.equal(await formTo('co_manager', '/api/dashboard/flight', { farm_id: 1, field_id: 2, purpose: 'field-mapping' }), '/dashboard/flights?ok=scheduled&farm=1')
+assert.equal(await formTo('agronomist', '/api/dashboard/detection', { farm_id: 1, detection_id: 1, intent: 'dismiss' }), '/dashboard/detections?ok=dismissed&farm=1')
+assert.equal(await formTo('co_manager', '/api/dashboard/capability', { farm_id: 1, slug: 'field-mapping', intent: 'enable' }), '/dashboard/capabilities?ok=active&farm=1')
+assert.equal(await formTo('agronomist', '/api/dashboard/capability', { farm_id: 1, slug: 'field-mapping', intent: 'enable' }), '/dashboard?e=noholding')
+
+// The native app shows a shared holding, and only the parts the role reads.
+const native = async (who: Person) => await (await send(who, '/api/native/dashboard?farm_id=1')).json() as Record<string, any>
+const coManager = await native('co_manager')
+assert.equal(coManager.farm.name, 'Home farm')
+assert(coManager.security && coManager.fields.length >= 2)
+const watch = await native('night_watch')
+assert(watch.security, 'the night watch reads security')
+assert.deepEqual([watch.fields, watch.flights, watch.detections, watch.capabilities, watch.herdingMoves], [[], [], [], [], []], 'and nothing about the crops')
+const agronomist = await native('agronomist')
+assert.equal(agronomist.security, null, 'the agronomist does not read security')
+assert.deepEqual((await native('field_manager')).fields.map((f: { name: string }) => f.name), ['Paddock'])
+assert.equal(await status('neighbour', '/api/native/dashboard?farm_id=1'), 403, 'another holding is refused, not swapped for their own')
+
+// A holding named badly, or twice, is refused before anything happens: it
+// never stands for the first holding.
+const modes = () => seed.query('SELECT farm_id, security_mode FROM perimeter_zones ORDER BY farm_id').all()
+const before = modes()
+for (const farm_id of ['2x', '0', -1, 1.5, '1e0', true, [2], { id: 2 }]) {
+  assert.equal(await status('owner', '/api/security/mode', { farm_id, mode: 'harvest_rush' }), 422, `mode: farm_id ${JSON.stringify(farm_id)}`)
+  assert.equal(await status('owner', '/api/account/api-keys', { farm_id, label: 'x' }), 422, `API key: farm_id ${JSON.stringify(farm_id)}`)
+}
+assert.equal(await status('owner', '/api/security/mode?farm=2', { farm_id: 1, mode: 'harvest_rush' }), 422, 'the address and the body disagree')
+assert.equal(await status('owner', '/api/security/mode', { farm_id: 3, mode: 'harvest_rush' }), 403, 'a neighbour\'s holding')
+assert.deepEqual(modes(), before, 'no mode changed')
+for (const path of ['/api/security?farm=2x', '/api/calendar/holding.ics?farm=2x', '/api/sustainability?farm=2x', '/api/compliance/export?farm=2x', '/api/native/dashboard?farm=2x', '/api/dashboard/detections/export?farm=2x', '/api/stream/holding?farm=2x', '/api/security/island-snapshot?farm=2x'])
+  assert.equal(await status('owner', path), 422, path)
+assert.equal(await status('owner', '/api/security/lone-worker?farm=2x', { operation: 'start' }), 422, 'the shared API-key resolver refuses it too')
+assert.equal(await status('night_watch', '/api/security'), 200, 'with none named, the holding the role covers is used')
+
+console.log(JSON.stringify({ oracle: 'team-roles', people: people.length }))

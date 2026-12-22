@@ -4,10 +4,10 @@ import type { WriteOf } from '@stacksjs/database'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { hasSelfIntersection, parseParcelBoundary } from '../../Support/geospatial/parcel-import'
+import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 import { inTransaction } from '../../Support/transaction'
@@ -28,7 +28,7 @@ function fieldHectares(raw: unknown): number | null {
 
 export const FieldCreateAction = new Action({
   name: 'FieldCreateAction',
-  description: 'Create a new field parcel on an owned holding',
+  description: 'Create a new field parcel on a holding',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -40,9 +40,10 @@ export const FieldCreateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'fields:write')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const name = String(request.get('name') ?? '').trim().slice(0, 160)
     const crop = String(request.get('crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
@@ -89,7 +90,7 @@ export const FieldCreateAction = new Action({
 
 export const FieldUpdateAction = new Action({
   name: 'FieldUpdateAction',
-  description: 'Update crop, status, hectares, exclusions, or gates for an owned field',
+  description: 'Update crop, status, hectares, exclusions, or gates of a field',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -101,13 +102,15 @@ export const FieldUpdateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const access = await holdingsForAction(request, farmer, 'fields:write')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
     const fieldId = holdingId(request.getParam('id') ?? request.get('field_id'))
-    if (!fieldId || ownedIds.length === 0)
+    if (!fieldId)
       return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Field not found.' }, { status: 404, headers: PRIVATE_JSON })
 
-    const existing = await Field.where('id', fieldId).whereIn('farm_id', ownedIds).first() as any
-    if (!existing?.id)
+    const existing = await Field.where('id', fieldId).whereIn('farm_id', access.reach.map(holding => holding.id)).first() as any
+    if (!existing?.id || !reachCovers(access.reach, Number(existing.farm_id), fieldId))
       return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Field not found.' }, { status: 404, headers: PRIVATE_JSON })
 
     const patch: Record<string, unknown> = {}
@@ -262,7 +265,7 @@ export const FieldUpdateAction = new Action({
 
 export const FieldGeoImportAction = new Action({
   name: 'FieldGeoImportAction',
-  description: 'Import GeoJSON or KML parcel boundaries (IACS/InVeKoS) into owned fields',
+  description: 'Import GeoJSON or KML parcel boundaries (IACS/InVeKoS) as fields',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -274,9 +277,10 @@ export const FieldGeoImportAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'fields:write')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const rawBoundary = String(request.get('geometry') ?? request.get('geojson') ?? request.get('kml') ?? '')
     const defaultCrop = String(request.get('crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'

@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
 import { exportIncidentEvidence } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -24,12 +24,14 @@ export default new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: SANDBOXED_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const access = await holdingsForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: SANDBOXED_JSON })
     const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
     if (incidentId === null)
       return Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: SANDBOXED_JSON })
 
-    const result = await exportIncidentEvidence(ownedIds, incidentId, Number(farmer.id))
+    const result = await exportIncidentEvidence(wholeHoldingIds(access.reach), incidentId, Number(farmer.id))
     if (!result.ok)
       return Response.json({ ok: false, message: result.error }, { status: result.status, headers: SANDBOXED_JSON })
 

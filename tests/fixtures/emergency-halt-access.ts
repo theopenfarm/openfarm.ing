@@ -52,6 +52,8 @@ assert.equal(await halt(3, { farm_id: 1 }), 403, 'an agronomist cannot halt')
 assert.equal(await halt(3, {}), 403, 'nor halt everything they can see')
 assert.equal(await halt(4, {}), 403, 'an unverified night watch cannot halt')
 assert.equal(await halt(2, { farm_id: 2 }), 403, 'the night watch cannot halt a holding they were not invited to')
+for (const farm_id of ['2x', '0', 1.5, [1]])
+  assert.equal(await halt(1, { farm_id }), 422, `a badly named holding (${JSON.stringify(farm_id)}) stops nothing`)
 assert.deepEqual(statuses(), ['planned', 'planned'], 'nothing was stopped')
 
 // The night watch's halt stops the holding they watch, and only that one.

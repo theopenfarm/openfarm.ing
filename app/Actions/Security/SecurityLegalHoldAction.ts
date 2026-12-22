@@ -1,8 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { setIncidentLegalHold } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
@@ -24,7 +24,9 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const access = await holdingsForAction(request, farmer, 'security:write')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
     const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
     if (incidentId === null)
       return wantsHtml(request) ? seeOther('/dashboard/security?e=hold', request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
@@ -33,10 +35,9 @@ export default new Action({
     const normalizedHold = typeof rawHold === 'string' ? rawHold.trim().toLowerCase() : rawHold
     const legalHold = normalizedHold !== false && normalizedHold !== 'false' && normalizedHold !== '0'
     const caseRef = String(request.get('case_ref') ?? '')
-    const farmParam = holdingId(request.get('farm_id'))
-    const farmQuery = farmParam ? `farm=${farmParam}&` : ''
+    const farmQuery = access.requestedFarmId ? `farm=${access.requestedFarmId}&` : ''
 
-    const result = await setIncidentLegalHold(ownedIds, incidentId, legalHold, caseRef, Number(farmer.id))
+    const result = await setIncidentLegalHold(wholeHoldingIds(access.reach), incidentId, legalHold, caseRef, Number(farmer.id))
     if (!result.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/security?${farmQuery}e=hold`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 

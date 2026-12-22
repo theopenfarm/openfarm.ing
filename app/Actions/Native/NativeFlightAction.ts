@@ -8,8 +8,8 @@ import Field from '../../Models/Field'
 import Mission from '../../Models/Mission'
 import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
-import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { holdingsForAction, reachCovers } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -30,9 +30,9 @@ export const NativeFlightScheduleAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required to schedule flights.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
-      return Response.json({ ok: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingsForAction(request, farmer, 'flights:write')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
 
     const purpose = String(request.get('purpose') ?? '').trim()
     const disallowedAdHoc = new Set(['automated-herding', 'sustainability-dashboard', 'field-assistant'])
@@ -41,10 +41,10 @@ export const NativeFlightScheduleAction = new Action({
 
     const fieldId = holdingId(request.get('field_id'))
     const field = fieldId
-      ? await Field.where('id', fieldId).whereIn('farm_id', ownedIds).where('status', 'active').first()
+      ? await Field.where('id', fieldId).whereIn('farm_id', access.reach.map(holding => holding.id)).where('status', 'active').first()
       : null
 
-    if (!field?.id)
+    if (!field?.id || !reachCovers(access.reach, Number(field.farm_id), Number(field.id)))
       return Response.json({ ok: false, message: 'Active field not found.' }, { status: 404, headers: PRIVATE_JSON })
 
     const fieldFarmId = Number((field as any).farm_id)
@@ -98,13 +98,17 @@ export const NativeFlightCancelAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required to cancel flights.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
-    if (ownedIds.length === 0)
-      return Response.json({ ok: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingsForAction(request, farmer, 'flights:write')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
 
     const flightId = holdingId(request.getParam('id') ?? request.get('mission_id'))
     if (flightId === null)
       return Response.json({ ok: false, message: 'Invalid flight id.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const flight = await db.selectFrom('missions').select(['farm_id', 'field_id']).where('id', '=', flightId).executeTakeFirst()
+    if (!flight || !reachCovers(access.reach, Number(flight.farm_id), Number(flight.field_id)))
+      return Response.json({ ok: false, message: 'Scheduled flight not found.' }, { status: 404, headers: PRIVATE_JSON })
 
     const cancelled = await db.updateTable('missions')
       .set({
@@ -112,7 +116,7 @@ export const NativeFlightCancelAction = new Action({
         cancellation_reason: 'Called off from Open Farming native app.',
       })
       .where('id', '=', flightId)
-      .where('farm_id', 'in', ownedIds)
+      .where('farm_id', '=', Number(flight.farm_id))
       .where('status', '=', 'scheduled')
       .returning(['id'])
       .executeTakeFirst()

@@ -1,8 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { measuredReadiness } from '../../Support/security/measured-readiness'
@@ -32,13 +31,10 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
-    const farm = await farmFor(Number(farmer.id), reqFarmId)
-    if (!farm?.id) {
-      return wantsHtml(request)
-        ? seeOther('/dashboard?e=noholding', request)
-        : Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
-    }
+    const access = await holdingForAction(request, farmer, 'security:read')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const overview = await securityOverviewFor(Number(farm.id))
     const report = measuredReadiness(overview)

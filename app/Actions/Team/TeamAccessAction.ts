@@ -2,9 +2,8 @@ import type { FarmTeamRole } from '../../Support/team/access'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
-import { farmFor } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { db } from '@stacksjs/database/runtime'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -25,9 +24,10 @@ export const TeamIndexAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
-    if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await ownedHoldingForAction(request, farmer)
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const { farm } = access
 
     return Response.json({
       ok: true,
@@ -52,9 +52,10 @@ export const TeamGrantAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await ownedHoldingForAction(request, farmer)
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const rawFields = request.get('field_ids')
     const requestedFieldIds = Array.isArray(rawFields)
@@ -134,9 +135,10 @@ export const TeamRevokeAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await ownedHoldingForAction(request, farmer)
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const grantId = String(request.getParam('id') ?? request.get('grant_id') ?? '').trim()
     const targetGrant = listTeamGrants(farm.id).find(g => g.id === grantId)

@@ -41,6 +41,8 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
     'prescriptions:write',
     'security:read',
     'security:write',
+    'security:respond',
+    'emergency:halt',
     'fleet:read',
     'calendar:read',
     'sustainability:read',
