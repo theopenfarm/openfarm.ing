@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 import commands from '../Commands'
 import { features } from '../Support/content/features'
@@ -268,6 +269,8 @@ export default defineCommand({
       if (report.emDashFiles.length) log.warn(`  emDashFiles: ${report.emDashFiles.join(', ')}`)
       if (report.accuracyMismatches.length) log.warn(`  accuracyMismatches: ${report.accuracyMismatches.join('; ')}`)
       if (report.catalogPageGaps.length) log.warn(`  catalogPageGaps: ${report.catalogPageGaps.join('; ')}`)
+      process.exitCode = 1
     }
+    await log.flush()
   },
 })

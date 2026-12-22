@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { OPENFARMING_REGULATORY_SUNSETS } from '../../app/Commands/OpsSunsetAudit'
 import { META_DESCRIPTION_MAX } from '../../app/Support/page-meta'
 import { webManifestDocuments } from '../../app/Support/site-discovery'
+import { BUDDY } from '../support/processes'
 
 const ROOT = process.cwd()
 
@@ -143,5 +146,36 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
     const daysLeft = (expMs - Date.now()) / 86_400_000
     expect(daysLeft).toBeGreaterThan(0)
     expect(daysLeft).toBeLessThanOrEqual(366)
+  })
+
+  it('exits non-zero from docs:audit when the docs have a gap, and says which', () => {
+    // The project with its own copy of the docs, so one can be broken.
+    const project = mkdtempSync(join(tmpdir(), 'open-farming-docs-audit-'))
+    try {
+      for (const entry of readdirSync(ROOT).filter(name => name !== 'docs'))
+        symlinkSync(join(ROOT, entry), join(project, entry))
+      cpSync(join(ROOT, 'docs'), join(project, 'docs'), { recursive: true, filter: path => !path.includes('node_modules') })
+      const audit = () => {
+        const run = Bun.spawnSync([process.execPath, '--no-install', '--no-env-file', BUDDY, 'docs:audit'], { cwd: project, stdout: 'pipe', stderr: 'pipe', timeout: 60_000 })
+        return { exitCode: run.exitCode, output: run.stdout.toString() + run.stderr.toString() }
+      }
+
+      const clean = audit()
+      expect(clean.output).toContain('passed=true')
+      expect(clean.exitCode).toBe(0)
+
+      writeFileSync(join(project, 'docs/guide/forgotten.md'), '# Forgotten\n')
+      const broken = audit()
+      expect(broken.output).toContain('forgotten')
+      expect(broken.exitCode).toBe(1)
+    }
+    finally {
+      rmSync(project, { recursive: true, force: true })
+    }
+  }, 60_000)
+
+  it('sends each policy sunset to a guide that exists', () => {
+    for (const { policyId, successorUrl } of OPENFARMING_REGULATORY_SUNSETS)
+      expect(existsSync(join(ROOT, `${new URL(successorUrl).pathname.slice(1)}.md`)), `${policyId}: ${successorUrl}`).toBe(true)
   })
 })

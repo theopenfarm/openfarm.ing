@@ -58,7 +58,7 @@ busiest one. `--detach` hands them back.
 
 | Command | Effect |
 |---|---|
-| `./buddy migrate` | Creates the schema for the fourteen models |
+| `./buddy migrate` | Creates the schema for the application's models and the framework's |
 | `./buddy catalog:sync` | Atomically replaces `features`, `use_cases`, and the demonstration farm's derived mission, detections, and treatment map while preserving customer data |
 | `./buddy seed` | Fills the operational models from the per-attribute factories with plausible random rows |
 | `./buddy demo:account` | Assigns ownership, which the seeder deliberately does not do |
@@ -87,7 +87,7 @@ bunx --bun pickier .
 ```
 
 ```bash
-bun run typecheck:app
+bun run typecheck
 ```
 
 ```bash

@@ -28,7 +28,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/diagrams.test.ts` | Technical SVG schematics for every capability, loop stage, and safety boundary |
 | `tests/unit/docs-search.test.ts` | BunPress `/docs` search index and navigation regressions |
 | `tests/unit/docs-completeness.test.ts` | Automated 1:1 parity across all CLI commands, models, jobs, capability counts, sidebar/internal links, and zero em-dashes |
-| `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, the per-language web manifests, `security.txt` freshness, and the `app/` folder lists in the architecture guide |
+| `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, the per-language web manifests, `security.txt` freshness, the `app/` folder lists in the architecture guide, and `docs:audit` failing on a gap |
 | `tests/unit/docs-figures.test.ts` | The docs state the numbers the code produces |
 | `tests/unit/assessment.test.ts` | Calculators refuse a missing or unreadable input, and publish the inputs they require |
 | `tests/unit/figures-as-given.test.ts` | Evaluations use the figures as the farmer gave them, unrounded and unclamped |

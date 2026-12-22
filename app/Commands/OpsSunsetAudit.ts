@@ -35,7 +35,7 @@ export const OPENFARMING_REGULATORY_SUNSETS: readonly RegulatorySunsetRule[] = [
     deprecationAt: '2026-02-02T00:00:00Z',
     enforceAt: '2026-08-02T00:00:00Z',
     sunsetAt: '2026-08-02T00:00:00Z',
-    successorUrl: 'https://openfarm.ing/docs/guide/security',
+    successorUrl: 'https://openfarm.ing/docs/guide/cyber-physical-security',
   },
   {
     policyId: 'eu-cra-vuln-reporting',
@@ -43,7 +43,7 @@ export const OPENFARMING_REGULATORY_SUNSETS: readonly RegulatorySunsetRule[] = [
     deprecationAt: '2026-06-01T00:00:00Z',
     enforceAt: '2026-09-11T00:00:00Z',
     sunsetAt: '2027-12-11T00:00:00Z',
-    successorUrl: 'https://openfarm.ing/docs/guide/security',
+    successorUrl: 'https://openfarm.ing/docs/guide/cyber-physical-security',
   },
   {
     policyId: 'legacy-tls-1-1',
