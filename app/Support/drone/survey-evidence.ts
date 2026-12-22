@@ -12,6 +12,7 @@ import { parseJsonText } from '@stacksjs/router'
 import { holdingId } from '../farmer-ownership'
 import { inTransaction } from '../transaction'
 import { planningFieldRevision } from './planning-fields'
+import { parseStoredTimestamp } from '../stored-time'
 import { acquireVerifiedExecutable, resolvePlanningWorker } from './planning-worker'
 
 const maxFiles = 1031
@@ -230,7 +231,8 @@ export async function importSurveyEvidence(principal: number, directory: string,
       if (existing) {
         // Another import of this attempt is still storing its files, unless
         // it stopped long ago without cleaning up.
-        if (Date.now() - Date.parse(String(existing.created_at).replace(' ', 'T')) < STALE_IMPORT_MS)
+        const startedAt = parseStoredTimestamp(String(existing.created_at ?? ''))
+        if (startedAt === null || Date.now() - startedAt < STALE_IMPORT_MS)
           return refused('import-in-progress')
         await tx.deleteFrom('survey_evidence_files').where('evidence_id', '=', Number(existing.id)).execute()
         await tx.deleteFrom('survey_evidence').where('id', '=', Number(existing.id)).execute()
