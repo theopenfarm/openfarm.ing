@@ -6,7 +6,7 @@ import { farmFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { auditHoldingAction, ownedHoldingForAction } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { listHoldingAudit, recordHoldingAudit, verifyHoldingAuditChain } from '../../Support/security/holding-audit'
+import { listHoldingAudit, verifyHoldingAuditChain } from '../../Support/security/holding-audit'
 import { revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }

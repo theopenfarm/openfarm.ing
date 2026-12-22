@@ -71,7 +71,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/email-verification.test.ts` | The mailed single-use email confirmation link, resend spacing, and session and same-origin checks |
 | `tests/unit/password-reset.test.ts` | Resetting a forgotten password through the site |
 | `tests/unit/password-reset-pages.test.ts` | The forgot-password and reset pages |
-| `tests/unit/two-factor.test.ts` | Two-factor sign-in: re-authentication, a stable QR code, recovery codes and the sign-in challenge |
+| `tests/unit/two-factor.test.ts` | Two-factor sign-in: re-authentication, a stable QR code, the sign-in challenge, recovery codes (sign-in, replacing them, turning 2FA off, deleting the account) and the answer during a lockout |
+| `tests/unit/auth-throttle.test.ts` | Lockouts count per address and network with a ceiling over all networks, spare the network the owner signs in from, and outlive a restart |
 | `tests/unit/social-callback.test.ts` | The Google callback checks state, PKCE, audience and verification, and never takes over an unverified account |
 | `tests/unit/account-endpoints.test.ts` | Farm profile, API keys, the erasure preview, other sessions and the disarm keypad over HTTP |
 | `tests/unit/account-erasure.test.ts` | Deleting an account and what is kept, unlinked, for the law |

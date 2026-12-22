@@ -7,13 +7,12 @@ import {
   passkeySignInRefusal,
   passkeySignInRequired,
   shouldSecureAuthCookie,
-  verifyTwoFactorLoginCode,
-  verifyTwoFactorRecoveryCode,
 } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { parseSqlDateTime } from '@stacksjs/database/runtime'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import { checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { opsKvDelete, opsKvSetIfAbsent, opsKvUpdate } from '../../Support/sqlite-kv'
 
@@ -22,10 +21,6 @@ const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
 const MAX_CHALLENGE_ATTEMPTS = 5
 const NS_2FA_ATTEMPTS = 'auth:2fa_attempts'
 const NS_2FA_INFLIGHT = 'auth:2fa_inflight'
-
-/** An authenticator code, or one of the recovery codes shown when two-factor sign-in was turned on. */
-const AUTHENTICATOR_CODE = /^\d{6,8}$/
-const RECOVERY_CODE = /^[0-9a-f]{8}(?:-?[0-9a-f]{8}){3}$/i
 
 /** Where to go after sign-in: the page that asked for it, never another site or the API. */
 function nextPath(request: RequestInstance): string {
@@ -105,9 +100,9 @@ export default new Action({
     await rateLimit('two-factor-verify', 15).per('minute')
 
     const challengeToken = (cookieChallenge || String(request.get('challenge_token') ?? '')).trim()
-    const code = String(request.get('code') ?? '').replace(/\s+/g, '')
+    const code = readSecondFactorCode(request)
 
-    if (!challengeToken || !(AUTHENTICATOR_CODE.test(code) || RECOVERY_CODE.test(code))) {
+    if (!challengeToken || !isSecondFactorCode(code)) {
       if (wantsHtml(request))
         return promptAgain(challengeToken ? '2fa_invalid' : '2fa', request)
       return Response.json({ ok: false, message: 'Provide a valid 6-digit verification code and challenge token.' }, { status: 422, headers: PRIVATE_HEADERS })
@@ -134,7 +129,6 @@ export default new Action({
     }
 
     let validCode = false
-    let rateLimited = false
     try {
       // Atomically reserve an attempt in SQLite BEFORE verifying so concurrent requests cannot race past MAX_CHALLENGE_ATTEMPTS.
       const prior = opsKvUpdate<number, number>(
@@ -159,25 +153,13 @@ export default new Action({
         return new Response(JSON.stringify({ ok: false, message: 'Too many invalid 2FA attempts; please sign in again.' }), { status: 429, headers: lockedHeaders })
       }
 
-      try {
-        validCode = Boolean(AUTHENTICATOR_CODE.test(code)
-          ? await verifyTwoFactorLoginCode(pendingUserId, code)
-          : await verifyTwoFactorRecoveryCode(pendingUserId, code))
-      }
-      catch (err) {
-        const status = (err as { statusCode?: number, status?: number })?.statusCode ?? (err as { status?: number })?.status
-        const msg = err instanceof Error ? err.message : ''
-        if (status === 429 || /too many|rate limit/i.test(msg)) {
-          rateLimited = true
-        }
-        validCode = false
-      }
-
-      if (rateLimited) {
+      const checked = await checkSecondFactor(pendingUserId, code)
+      if (!checked.ok && checked.reason === 'locked') {
         if (wantsHtml(request))
           return seeOther('/login?e=locked', request)
-        return Response.json({ ok: false, message: 'Too many invalid 2FA attempts; try again later.' }, { status: 429, headers: PRIVATE_HEADERS })
+        return Response.json({ ok: false, message: 'Too many invalid 2FA attempts; try again later.' }, { status: 429, headers: { ...PRIVATE_HEADERS, 'Retry-After': String(checked.retryAfter) } })
       }
+      validCode = checked.ok
 
       if (!validCode) {
         if (prior >= MAX_CHALLENGE_ATTEMPTS) {

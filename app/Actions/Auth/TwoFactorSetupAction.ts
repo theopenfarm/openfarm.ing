@@ -2,16 +2,17 @@ import { Action } from '@stacksjs/actions'
 import {
   Auth,
   confirmTwoFactorSetup,
-  confirmUserPassword,
   disableTwoFactor,
-  revokeTwoFactorRecoveryCodes,
-  verifyTwoFactorLoginCode,
+  generateTwoFactorRecoveryCodes,
 } from '@stacksjs/auth'
-import { db } from '@stacksjs/database/runtime'
+import { log } from '@stacksjs/logging'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { farmFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { auditHoldingAction } from '../../Support/holding-request'
+import type { CredentialCheck } from '../../Support/reauthenticate'
+import { lockedForSeconds } from '../../Support/auth-throttle'
+import { checkPassword, checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
 import { opsKvSet } from '../../Support/sqlite-kv'
@@ -31,6 +32,48 @@ async function endOtherSessions(userId: number, request: RequestInstance): Promi
     await Auth.revokeAllTokens(userId)
 }
 
+type Refusal = 'invalid_code' | 'password' | 'mismatch' | 'expired' | 'locked' | 'unavailable'
+
+const REFUSAL: Record<Refusal, { status: number, message: string }> = {
+  invalid_code: { status: 422, message: 'Enter a 6-digit authenticator code, or a recovery code.' },
+  password: { status: 401, message: 'Confirm your current account password.' },
+  mismatch: { status: 422, message: 'That code did not match. Check your authenticator clock and retry.' },
+  expired: { status: 409, message: 'Two-factor setup expired; reload the setup page and scan the new QR code.' },
+  locked: { status: 429, message: 'Too many attempts; wait 15 minutes and retry.' },
+  unavailable: { status: 503, message: 'Two-factor settings are unavailable right now. Nothing was changed.' },
+}
+
+function refuse(request: RequestInstance, reason: Refusal, retryAfter = 0): Response {
+  if (wantsHtml(request))
+    return seeOther(`/two-factor/setup?e=${reason}`, request)
+  const { status, message } = REFUSAL[reason]
+  return Response.json({ ok: false, message }, { status, headers: { ...PRIVATE_JSON, ...(retryAfter ? { 'Retry-After': String(retryAfter) } : {}) } })
+}
+
+/** The refusal for a failed check, or null when it passed. `wrong` is what a wrong or missing value is called here. */
+function refusalFor(request: RequestInstance, result: CredentialCheck, wrong: Refusal): Response | null {
+  if (result.ok)
+    return null
+  return result.reason === 'locked' ? refuse(request, 'locked', result.retryAfter) : refuse(request, wrong)
+}
+
+/** Run a change that needs the credential store. When that cannot be read, nothing was changed and the answer says so. */
+async function orUnavailable(request: RequestInstance, what: string, work: () => Promise<Response>): Promise<Response> {
+  try {
+    return await work()
+  }
+  catch (error) {
+    log.error(`[two-factor] ${what} failed: ${error instanceof Error ? error.message : String(error)}`)
+    return refuse(request, 'unavailable')
+  }
+}
+
+async function auditFor(request: RequestInstance, farmer: { id: number, email: string }, action: string, outcome: 'allow' | 'warn'): Promise<void> {
+  const farm = await farmFor(farmer.id)
+  if (farm?.id)
+    auditHoldingAction(request, farmer, Number(farm.id), { action, target: `user:${farmer.id}`, outcome })
+}
+
 export const TwoFactorEnableAction = new Action({
   name: 'TwoFactorEnableAction',
   description: 'Verify initial 6-digit TOTP code and enable native two-factor authentication for the signed-in farmer',
@@ -45,69 +88,49 @@ export const TwoFactorEnableAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const code = String(request.get('code') ?? '').replace(/\s+/g, '')
-    if (!/^\d{6,8}$/.test(code)) {
-      return wantsHtml(request)
-        ? seeOther('/two-factor/setup?e=invalid_code', request)
-        : Response.json({ ok: false, message: 'Provide a valid 6-digit authenticator code.' }, { status: 422, headers: PRIVATE_JSON })
-    }
+    const code = readSecondFactorCode(request)
+    if (!/^\d{6,8}$/.test(code))
+      return refuse(request, 'invalid_code')
 
-    // The account holder proves it is them before a second factor is bound:
-    // otherwise a stolen session could enrol its own authenticator and lock
-    // the owner out of sign-in and of deleting the account.
-    const userId = Number(farmer.id)
-    const password = String(request.get('password') ?? request.get('current_password') ?? '')
-    if (!password || !(await confirmUserPassword(userId, password).catch(() => false))) {
-      return wantsHtml(request)
-        ? seeOther('/two-factor/setup?e=password', request)
-        : Response.json({ ok: false, message: 'Confirm your current password to turn on two-factor sign-in.' }, { status: 401, headers: PRIVATE_JSON })
-    }
+    return orUnavailable(request, 'enable', async () => {
+      // The account holder proves it is them before a second factor is bound:
+      // otherwise a stolen session could enrol its own authenticator and lock
+      // the owner out of sign-in and of deleting the account.
+      const userId = farmer.id
+      const password = String(request.get('password') ?? request.get('current_password') ?? '')
+      const refused = refusalFor(request, await checkPassword(userId, password), 'password')
+      if (refused)
+        return refused
 
-    // The framework keeps the scanned QR valid across mistyped codes, up to
-    // its attempt cap, and issues the recovery codes in the same commit.
-    let result: Awaited<ReturnType<typeof confirmTwoFactorSetup>>
-    try {
-      result = await confirmTwoFactorSetup(userId, code)
-    }
-    catch (error) {
-      const status = (error as { statusCode?: number, status?: number })?.statusCode ?? (error as { status?: number })?.status
-      const limited = status === 429 || /too many|rate limit/i.test(error instanceof Error ? error.message : '')
-      return wantsHtml(request)
-        ? seeOther(`/two-factor/setup?e=${limited ? 'locked' : 'unavailable'}`, request)
-        : Response.json({ ok: false, message: limited ? 'Too many attempts; wait a few minutes and retry.' : 'Two-factor setup is unavailable right now.' }, { status: limited ? 429 : 503, headers: PRIVATE_JSON })
-    }
+      const retryAfter = await lockedForSeconds(`2fa:setup:${userId}`)
+      if (retryAfter > 0)
+        return refuse(request, 'locked', retryAfter)
 
-    if (!result.enabled) {
-      if (result.reason === 'already_enabled')
-        return wantsHtml(request) ? seeOther('/two-factor/setup', request) : Response.json({ ok: true, enabled: true }, { headers: PRIVATE_JSON })
-      const expired = result.reason === 'missing'
-      return wantsHtml(request)
-        ? seeOther(`/two-factor/setup?e=${expired ? 'expired' : 'mismatch'}`, request)
-        : Response.json({ ok: false, message: expired ? 'Two-factor setup expired; reload the setup page and scan the new QR code.' : 'Verification code did not match. Check your authenticator clock and retry.' }, { status: expired ? 409 : 422, headers: PRIVATE_JSON })
-    }
+      // The framework keeps the scanned QR valid across mistyped codes, up to
+      // its attempt cap, and issues the recovery codes in the same commit.
+      const result = await confirmTwoFactorSetup(userId, code)
+      if (!result.enabled) {
+        if (result.reason === 'already_enabled')
+          return wantsHtml(request) ? seeOther('/two-factor/setup', request) : Response.json({ ok: true, enabled: true }, { headers: PRIVATE_JSON })
+        return refuse(request, result.reason === 'missing' ? 'expired' : 'mismatch')
+      }
 
-    await endOtherSessions(userId, request)
-    const farm = await farmFor(userId)
-    if (farm?.id) {
-      auditHoldingAction(request, farmer, Number(farm.id), {
-        action: 'account.two_factor_enabled',
-        target: `user:${userId}`,
-        outcome: 'allow',
-      })
-    }
+      await endOtherSessions(userId, request)
+      await auditFor(request, farmer, 'account.two_factor_enabled', 'allow')
 
-    if (wantsHtml(request)) {
-      opsKvSet(NS_2FA_RECOVERY_REVEAL, `${userId}:codes`, result.recoveryCodes, RECOVERY_REVEAL_SECONDS)
-      return seeOther('/two-factor/setup?ok=enabled', request)
-    }
+      if (wantsHtml(request)) {
+        opsKvSet(NS_2FA_RECOVERY_REVEAL, `${userId}:codes`, result.recoveryCodes, RECOVERY_REVEAL_SECONDS)
+        return seeOther('/two-factor/setup?ok=enabled', request)
+      }
 
-    return Response.json({ ok: true, enabled: true, recoveryCodes: result.recoveryCodes }, { headers: PRIVATE_JSON })
+      return Response.json({ ok: true, enabled: true, recoveryCodes: result.recoveryCodes }, { headers: PRIVATE_JSON })
+    })
   },
 })
 
 export const TwoFactorDisableAction = new Action({
   name: 'TwoFactorDisableAction',
-  description: 'Verify current TOTP code and disable two-factor authentication for the signed-in farmer',
+  description: 'Verify a current authenticator or recovery code and disable two-factor authentication for the signed-in farmer',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -119,64 +142,68 @@ export const TwoFactorDisableAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const userId = Number(farmer.id)
-    const code = String(request.get('code') ?? '').replace(/\s+/g, '')
-    if (!/^\d{6,8}$/.test(code)) {
-      return wantsHtml(request)
-        ? seeOther('/two-factor/setup?e=invalid_code', request)
-        : Response.json({ ok: false, message: 'Enter your current 6-digit authenticator code to disable 2FA.' }, { status: 422, headers: PRIVATE_JSON })
-    }
+    const userId = farmer.id
+    const code = readSecondFactorCode(request)
+    if (!isSecondFactorCode(code))
+      return refuse(request, 'invalid_code')
 
-    // Require password re-confirmation when the account has a local password hash configured (fail closed on DB errors).
-    let hasPassword = true
-    try {
-      const userRow = await db.primary.selectFrom('users').where('id', '=', userId).select(['password']).executeTakeFirst() as { password?: string | null } | undefined
-      hasPassword = typeof userRow?.password === 'string' && userRow.password.length > 0
-    }
-    catch {
-      return wantsHtml(request)
-        ? seeOther('/two-factor/setup?e=unavailable', request)
-        : Response.json({ ok: false, message: 'Unable to verify account credentials right now; retry shortly.' }, { status: 503, headers: PRIVATE_JSON })
-    }
-    if (hasPassword) {
-      const suppliedPassword = String(request.get('password') ?? request.get('current_password') ?? '')
-      if (!suppliedPassword || !(await confirmUserPassword(userId, suppliedPassword).catch(() => false))) {
-        return wantsHtml(request)
-          ? seeOther('/two-factor/setup?e=password', request)
-          : Response.json({ ok: false, message: 'Current account password confirmation is required to disable 2FA.' }, { status: 401, headers: PRIVATE_JSON })
+    return orUnavailable(request, 'disable', async () => {
+      // The password first, so a recovery code is not spent on a mistyped one.
+      const password = String(request.get('password') ?? request.get('current_password') ?? '')
+      const refused = refusalFor(request, await checkPassword(userId, password), 'password')
+        ?? refusalFor(request, await checkSecondFactor(userId, code), 'mismatch')
+      if (refused)
+        return refused
+
+      await disableTwoFactor(userId)
+      await endOtherSessions(userId, request)
+      await auditFor(request, farmer, 'account.two_factor_disabled', 'warn')
+
+      const rotatedCsrf = createCsrfCookie(request as unknown as Request)
+      if (wantsHtml(request)) {
+        const res = seeOther('/two-factor/setup?ok=disabled', request)
+        res.headers.append('Set-Cookie', rotatedCsrf)
+        return res
       }
-    }
 
-    const valid = await verifyTwoFactorLoginCode(userId, code).catch(() => false)
-    if (!valid) {
-      return wantsHtml(request)
-        ? seeOther('/two-factor/setup?e=mismatch', request)
-        : Response.json({ ok: false, message: 'Invalid verification code.' }, { status: 401, headers: PRIVATE_JSON })
-    }
+      const headers = new Headers(PRIVATE_JSON)
+      headers.append('Set-Cookie', rotatedCsrf)
+      return Response.json({ ok: true, enabled: false }, { headers })
+    })
+  },
+})
 
-    await disableTwoFactor(userId)
-    await revokeTwoFactorRecoveryCodes(userId).catch(() => {})
-    await endOtherSessions(userId, request)
+export const TwoFactorRecoveryCodesAction = new Action({
+  name: 'TwoFactorRecoveryCodesAction',
+  description: 'Replace the recovery codes of the signed-in farmer, after a current code; the old ones stop working',
+  method: 'POST',
 
-    const farm = await farmFor(userId)
-    if (farm?.id) {
-      auditHoldingAction(request, farmer, Number(farm.id), {
-        action: 'account.two_factor_disabled',
-        target: `user:${userId}`,
-        outcome: 'warn',
-      })
-    }
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('two-factor-recovery-codes', 10).per('minute')
 
-    const rotatedCsrf = createCsrfCookie(request as unknown as Request)
-    if (wantsHtml(request)) {
-      const res = seeOther('/two-factor/setup?ok=disabled', request)
-      res.headers.append('Set-Cookie', rotatedCsrf)
-      return res
-    }
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const headers = new Headers(PRIVATE_JSON)
-    headers.append('Set-Cookie', rotatedCsrf)
-    return Response.json({ ok: true, enabled: false }, { headers })
+    const code = readSecondFactorCode(request)
+    if (!isSecondFactorCode(code))
+      return refuse(request, 'invalid_code')
+
+    return orUnavailable(request, 'recovery code change', async () => {
+      const refused = refusalFor(request, await checkSecondFactor(farmer.id, code), 'mismatch')
+      if (refused)
+        return refused
+      const recoveryCodes = await generateTwoFactorRecoveryCodes(farmer.id)
+      await auditFor(request, farmer, 'account.recovery_codes_replaced', 'allow')
+
+      if (wantsHtml(request)) {
+        opsKvSet(NS_2FA_RECOVERY_REVEAL, `${farmer.id}:codes`, recoveryCodes, RECOVERY_REVEAL_SECONDS)
+        return seeOther('/two-factor/setup?ok=codes', request)
+      }
+      return Response.json({ ok: true, recoveryCodes }, { headers: PRIVATE_JSON })
+    })
   },
 })
 

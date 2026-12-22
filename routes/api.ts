@@ -88,7 +88,7 @@ import {
   ManureSeparatorAction,
   SoftFruitTunnelAction,
 } from '../app/Actions/Agronomy/Wave17AgronomyAction'
-import { TwoFactorDisableAction, TwoFactorEnableAction } from '../app/Actions/Auth/TwoFactorSetupAction'
+import { TwoFactorDisableAction, TwoFactorEnableAction, TwoFactorRecoveryCodesAction } from '../app/Actions/Auth/TwoFactorSetupAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
@@ -777,6 +777,7 @@ route.post('/auth/sign-in', 'Actions/Auth/SignInAction').skipCsrf()
 route.post('/auth/two-factor', TwoFactorVerifyAction).skipCsrf()
 route.post('/auth/two-factor/enable', TwoFactorEnableAction).skipCsrf()
 route.post('/auth/two-factor/disable', TwoFactorDisableAction).skipCsrf()
+route.post('/auth/two-factor/recovery-codes', TwoFactorRecoveryCodesAction).skipCsrf()
 route.post('/auth/sign-up', 'Actions/Auth/SignUpAction').skipCsrf()
 route.post('/auth/sign-out', 'Actions/Auth/SignOutAction').skipCsrf()
 

@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **296 documented HTTP operations across 280 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **297 documented HTTP operations across 281 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -51,6 +51,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | `POST /api/email/subscribe/confirm` | The confirm button on `/subscribe/confirm`: turns a pending signup into a subscription with a consent record |
 | `GET/POST /api/email/unsubscribe` | Signed unsubscribe link: a GET shows `/unsubscribe`, a POST (the page's button, or a mail client's RFC 8058 one-click) unsubscribes |
 | `POST /api/auth/sign-in`, `/two-factor`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints with TOTP 2FA challenge completion |
+| `POST /api/auth/two-factor/enable`, `/disable`, `/recovery-codes` | Turn two-factor sign-in on (password and a code from the app) or off (password and an authenticator or recovery code), and replace the recovery codes (an authenticator or recovery code). Five wrong tries lock the check for 15 minutes: `429` with `Retry-After`, also for a right answer |
 | `POST /api/auth/password/forgot`, `/password/reset` | Password reset: mails a single-use link to `/reset-password` (the same answer whether or not the account exists), then sets the new password and signs out every session |
 | `GET /api/auth/verify-email/{id}/{token}` | The single-use link the sign-up mail carries; confirms the address and lands on `/account` |
 | `POST /api/auth/verification-notification` | Mails the signed-in farmer a new confirmation link (same-origin, one link a minute) |
@@ -84,7 +85,7 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `POST /api/dashboard/herds`, `/{id}` | Register livestock herds and toggle calving/lambing or breeding-male guards |
 | `GET /api/herding/register-export` | Export `HI-Tier` / `VVVO` livestock pasture movement register (`?format=csv\|json`) |
 | `POST /api/account/onboarding`, `/farm`, `/api-keys`, `/gdpr-erasure` | 30-second self-service holding onboarding, profile editor, scoped `of_live_...` API keys, or a preview of what GDPR Art. 17 erasure would keep |
-| `POST /api/account/delete` | GDPR Art. 17 account deletion. Needs the framework CSRF token (`_token` or `X-CSRF-Token`), `confirm=delete`, and the password, or the authenticator `code` when two-factor sign-in is on. Answers the erasure receipt |
+| `POST /api/account/delete` | GDPR Art. 17 account deletion. Needs the framework CSRF token (`_token` or `X-CSRF-Token`), `confirm=delete`, and the password, or an authenticator or recovery `code` when two-factor sign-in is on. Answers the erasure receipt, or `429` with `Retry-After` during a lockout |
 | `GET /api/portfolio/summary` | Cooperative multi-holding operational rollup across owned and delegated holdings |
 | `GET /api/herding/{id}/welfare-report` | Signed animal-welfare audit report for a completed or aborted herding move |
 | `GET /api/herding/{id}/audit` | A move's audit bundle (`?format=json`, default), or the animals' planned route as GPX (`?format=gpx`). It is not a flight path, and moves have no flight plan to export (`?format=plan` answers 422). GPX needs a move planned over surveyed blocks that have not been resurveyed since; the positions are the survey's own. Any other move answers 422 |

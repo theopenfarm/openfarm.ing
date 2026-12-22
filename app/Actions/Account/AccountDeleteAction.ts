@@ -1,43 +1,30 @@
 import { Action } from '@stacksjs/actions'
-import { clearAuthCookie, confirmUserPassword, getTwoFactorState, verifyTwoFactorLoginCode } from '@stacksjs/auth'
+import { clearAuthCookie } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { AccountErasureError, eraseAccount } from '../../Support/account-erasure/erase'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import type { CredentialCheck } from '../../Support/reauthenticate'
+import { checkAccountHolder } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
-type Refusal = 'delete_confirm' | 'delete_reauth' | 'delete_unavailable'
+type Refusal = 'delete_confirm' | 'delete_reauth' | 'delete_locked' | 'delete_unavailable'
 
-const STATUS: Record<Refusal, number> = { delete_confirm: 422, delete_reauth: 401, delete_unavailable: 503 }
+const STATUS: Record<Refusal, number> = { delete_confirm: 422, delete_reauth: 401, delete_locked: 429, delete_unavailable: 503 }
 const MESSAGE: Record<Refusal, string> = {
   delete_confirm: 'Confirm that you want to delete the account.',
-  delete_reauth: 'Enter your password, or your authenticator code when two-factor sign-in is on.',
+  delete_reauth: 'Enter your password, or an authenticator or recovery code when two-factor sign-in is on.',
+  delete_locked: 'Too many attempts. Nothing was deleted; wait 15 minutes and try again.',
   delete_unavailable: 'The account could not be deleted right now. Nothing was deleted; try again.',
 }
 
-function refuse(request: RequestInstance, reason: Refusal): Response {
+function refuse(request: RequestInstance, reason: Refusal, retryAfter?: number): Response {
   if (wantsHtml(request))
     return seeOther(`/account?e=${reason}#delete-account`, request)
-  return Response.json({ ok: false, error: reason, message: MESSAGE[reason] }, { status: STATUS[reason], headers: PRIVATE_JSON })
-}
-
-/**
- * Prove it is the account holder at the keyboard, not someone at a signed-in
- * browser: the authenticator code when two-factor sign-in is on (the
- * strongest factor the account has, and the only one an account made through
- * GitHub sign-in knows), otherwise the password.
- */
-async function reauthenticated(userId: number, request: RequestInstance): Promise<boolean> {
-  const { enabled } = await getTwoFactorState(userId)
-  if (enabled) {
-    const code = String(request.get('code') ?? '').replace(/\s+/g, '')
-    return /^\d{6,8}$/.test(code) && await verifyTwoFactorLoginCode(userId, code).catch(() => false)
-  }
-  const password = String(request.get('password') ?? '')
-  return password.length > 0 && await confirmUserPassword(userId, password).catch(() => false)
+  return Response.json({ ok: false, error: reason, message: MESSAGE[reason] }, { status: STATUS[reason], headers: { ...PRIVATE_JSON, ...(retryAfter ? { 'Retry-After': String(retryAfter) } : {}) } })
 }
 
 /**
@@ -45,7 +32,8 @@ async function reauthenticated(userId: number, request: RequestInstance): Promis
  *
  * GDPR Art. 17: the signed-in account holder deletes their account. Same
  * origin, the framework's double-submit CSRF token, an explicit confirmation
- * and re-authentication are all required before anything is touched.
+ * and the password (or, with two-factor sign-in on, an authenticator or
+ * recovery code) are all required before anything is touched.
  * Answers the erasure receipt: what went, and what a law keeps and until when.
  */
 export default new Action({
@@ -66,16 +54,16 @@ export default new Action({
       return refuse(request, 'delete_confirm')
 
     const userId = Number(farmer.id)
-    let verified = false
+    let holder: CredentialCheck
     try {
-      verified = await reauthenticated(userId, request)
+      holder = await checkAccountHolder(userId, request)
     }
     catch (err) {
       log.error(`[account-delete] re-authentication failed for user ${userId}: ${err instanceof Error ? err.message : String(err)}`)
       return refuse(request, 'delete_unavailable')
     }
-    if (!verified)
-      return refuse(request, 'delete_reauth')
+    if (!holder.ok)
+      return holder.reason === 'locked' ? refuse(request, 'delete_locked', holder.retryAfter) : refuse(request, 'delete_reauth')
 
     let receipt: Awaited<ReturnType<typeof eraseAccount>>
     try {

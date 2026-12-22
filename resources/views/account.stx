@@ -67,6 +67,7 @@ const acctErrMessages = {
 const deleteErrMessages = {
   delete_confirm: '{t:account.errDeleteConfirm}',
   delete_reauth: '{t:account.errDeleteReauth}',
+  delete_locked: '{t:account.errDeleteLocked}',
   delete_unavailable: '{t:account.errDeleteUnavailable}',
 }
 const deleteErr = Object.hasOwn(deleteErrMessages, errKey) ? deleteErrMessages[errKey] : ''
@@ -338,7 +339,7 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
               @if (deleteNeedsCode)
                 <label class="grid gap-1.5 text-[0.88rem]">
                   <span class="font-semibold">{t:account.deleteCodeLabel}</span>
-                  <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" required
+                  <input type="text" name="code" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" required
                     @if (errKey === 'delete_reauth') aria-invalid="true" aria-describedby="delete-account-error" @endif
                     class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
                 </label>

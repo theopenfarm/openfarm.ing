@@ -443,7 +443,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/auth/sign-in': { post: { summary: 'Sign in with farmer credentials' } },
       '/api/auth/two-factor': { post: { summary: 'Complete TOTP 2FA verification challenge' } },
       '/api/auth/two-factor/enable': { post: { summary: 'Verify 6-digit TOTP setup code and enable native 2FA for the signed-in farmer' } },
-      '/api/auth/two-factor/disable': { post: { summary: 'Verify current TOTP code and disable native 2FA for the signed-in farmer' } },
+      '/api/auth/two-factor/disable': { post: { summary: 'Disable native 2FA for the signed-in farmer, with the password and an authenticator or recovery code' } },
+      '/api/auth/two-factor/recovery-codes': { post: { summary: 'Replace the recovery codes, with an authenticator or recovery code' } },
       '/api/auth/sign-up': { post: { summary: 'Register a farmer account' } },
       '/api/auth/sign-out': { post: { summary: 'Sign out and revoke session cookies/tokens' } },
       '/api/auth/password/forgot': { post: { summary: 'Email a single-use password reset link; answers the same whether or not the account exists' } },
@@ -603,6 +604,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/account/sessions/revoke-others',
     'POST /api/auth/two-factor/enable',
     'POST /api/auth/two-factor/disable',
+    'POST /api/auth/two-factor/recovery-codes',
   ])
 
   const hmacOrSessionOps = new Set<string>([

@@ -101,6 +101,8 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'two_factor_enable_tries': { kind: 'transient', reason: 'no writer remains; rows expire after 15 minutes' },
   'two_factor_recovery_reveal': { kind: 'user' },
   'auth:2fa_attempts': { kind: 'transient', reason: 'keyed by a hashed sign-in challenge, gone after 10 minutes' },
+  'auth:throttle': { kind: 'transient', reason: 'keyed by a hash of the address or account tried, gone after 15 minutes' },
+  'auth:known_network': { kind: 'transient', reason: 'keyed by a hash of an address and a network together, gone 30 days after the last sign-in there' },
   'auth:2fa_inflight': { kind: 'transient', reason: 'keyed by a hashed sign-in challenge, gone after 15 seconds' },
   'edge_hmac_replay': { kind: 'transient', reason: 'keyed by a hash of the signed request, gone after 10 minutes' },
   'wildlife:kitzrettung': { kind: 'transient', reason: 'no writer remains; rescue marks of signed links, gone an hour after the link expired' },
