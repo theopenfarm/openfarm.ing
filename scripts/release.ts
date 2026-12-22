@@ -67,29 +67,6 @@ function resolveBumpArgs(currentVersion: string): { bump: string, preid?: string
   return { bump: 'patch' }
 }
 
-async function verifyNativeScreensCompile(): Promise<void> {
-  console.log('\n[release] Verifying desktop & mobile STX native screen compilation...')
-  const { stx } = await import(resolve(root, 'tests/e2e/besting.ts'))
-  const componentsDir = join(root, 'resources/components')
-
-  for (const screen of ['Main', 'Settings']) {
-    const compiled = await stx.compileScreen(join(root, `resources/native/desktop/${screen}.stx`), {
-      componentsDir,
-      platform: 'macos',
-    })
-    compiled.assertNoErrors()
-  }
-
-  for (const screen of ['Detections', 'Fields', 'Herding', 'Security', 'Fleet', 'Briefing', 'Settings']) {
-    const compiled = await stx.compileScreen(join(root, `resources/native/mobile/${screen}.stx`), {
-      componentsDir,
-      platform: 'ios',
-    })
-    compiled.assertNoErrors()
-  }
-  console.log('[release] All 9 native STX screens (2 desktop, 7 mobile) compiled with 0 errors.')
-}
-
 async function verifyAppleConfig(): Promise<void> {
   const desktopMod = await import(resolve(root, 'config/desktop.ts'))
   const mobileMod = await import(resolve(root, 'config/mobile.ts'))
@@ -171,8 +148,7 @@ async function main(): Promise<void> {
   if (!skipChecks) {
     run('bun', ['run', 'typecheck:app'])
     run('bunx', ['--bun', 'pickier', 'app', 'config', 'resources', 'routes', 'scripts', 'tests'])
-    run('bun', ['test', 'tests/unit/native-desktop.test.ts'])
-    await verifyNativeScreensCompile()
+    run('bun', ['test', 'tests/unit/native-desktop.test.ts', 'tests/unit/native-client-storage.test.ts', 'tests/unit/native-screens.test.ts'])
     await verifyAppleConfig()
     verifyEncryptedEnvProduction()
     if (withE2E && process.platform === 'darwin')
