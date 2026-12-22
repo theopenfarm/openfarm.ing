@@ -28,7 +28,7 @@ const book = async (field: number, days: Record<string, string>, purpose = 'targ
 const missions = async () => await db.selectFrom('missions').select(['id', 'field_id', 'status', 'flown_at', 'planned_from', 'planned_until']).where('farm_id', '=', farm.id).orderBy('id', 'asc').execute() as Record<string, unknown>[]
 
 // A day that cannot be flown is refused, not dropped: nothing is booked.
-for (const days of [
+for (const days of <Record<string, string>[]>[
   { planned_from: inDays(-1) },
   { planned_from: '2027-02-30' },
   { planned_from: 'next week' },
