@@ -69,10 +69,10 @@ const openIncidents = overview
           points: [
             { x: 0.22, y: 0.72, label: copy.securityConsole.mapDock, kind: 'dock' },
             { x: 0.56, y: 0.42, label: String(item.zoneLabel || item.threatKind), kind: 'threat' },
-            ...(item.verificationPlatform === 'ground_rover' || item.verificationPlatform === 'dual_air_ground'
+            ...(item.verificationPlatform === 'ofr1_rover' || item.verificationPlatform === 'dual_air_ground'
               ? [{ x: 0.42, y: 0.58, label: 'OFR-1', kind: 'rover' as const }]
               : []),
-            ...(item.verificationPlatform === 'aerial_drone' || item.verificationPlatform === 'dual_air_ground'
+            ...(item.verificationPlatform === 'drone' || item.verificationPlatform === 'dual_air_ground'
               ? [{ x: 0.66, y: 0.30, label: strings.fillPlaceholders(copy.securityConsole.mapDroneLabel, { agl: overview.zone.humanStandoffAglM }), kind: 'drone' as const }]
               : []),
           ],

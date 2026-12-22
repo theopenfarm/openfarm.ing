@@ -8,6 +8,8 @@ import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
+import { registerHoldingWebhook } from '../../app/Support/integrations/webhooks'
+import { opsKvUpdate } from '../../app/Support/sqlite-kv'
 import { requestHoldingBreakGlass } from '../../app/Support/security/breakglass-dlp'
 import { hashSecurityPin, setHoldingDuressPins } from '../../app/Support/security/resilience'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
@@ -221,6 +223,33 @@ await db.updateTable('herd_moves').set({ expires_at: new Date(Date.now() + 3_600
 const proposalPage = visibleText(await render('dashboard/herding', 'en'))
 assert.match(proposalPage, /This proposal lapses at \d/)
 assert.doesNotMatch(proposalPage, /Authorisation lapses/)
+// The incident map shows what was sent to look: the rover, the drone, or both.
+const { ingestSecurityTriggers } = await import('../../app/Support/security/incidents')
+const holdingId = Number(ownHolding.id)
+const seen = await ingestSecurityTriggers(holdingId, { signals: [{ sensorName: 'Gate cam', kind: 'fire_thermal', zoneLabel: 'Barn', subject: 'fire', confidence: 0.95 }] })
+assert(seen.ok)
+for (const [platform, rover, drone] of [['ofr1_rover', true, false], ['drone', false, true], ['dual_air_ground', true, true], ['fixed_only', false, false]] as const) {
+  await db.updateTable('security_incidents').set({ verification_platform: platform }).where('id', '=', seen.incident.id).execute()
+  const map: string = (await render('dashboard/security', 'en')).split('<svg').map(part => part.split('</svg>')[0]!).find(svg => svg.includes(`id="sec-mask-dash-inc-${seen.incident.id}"`)) ?? ''
+  assert(map.includes('Dock'), `${platform}: the incident has a map`)
+  assert.equal(map.includes('OFR-1'), rover, `${platform}: rover on the map`)
+  assert.equal(/Drone \(\d+ m AGL\)/.test(map), drone, `${platform}: drone on the map`)
+}
+
+// The permit form says whether a control room is saved without printing its
+// address, and the integrations page which ways to be told the holding has.
+await db.deleteFrom('security_permits').where('farm_id', '=', holdingId).execute()
+await db.insertInto('security_permits').values({ farm_id: holdingId, control_room_webhook_url: 'https://nsl.example.de/secret-path' } as any).execute()
+const permitForm = await render('dashboard/security', 'en')
+assert(permitForm.includes('{t:securityConsole.controlRoomSaved}') && permitForm.includes('name="control_room_remove"'))
+assert(!permitForm.includes('secret-path'), 'the saved address is not printed')
+const registered = registerHoldingWebhook({ farmId: holdingId, label: 'Receiver', url: 'https://receiver.example.de/hook', events: ['incident.created'] })
+assert(registered.ok)
+assert(!(await render('dashboard/integrations', 'en')).includes('value="resume"'), 'an active webhook needs no resume')
+opsKvUpdate<any>('webhooks:subs', String(holdingId), subs => ({ value: subs.map((sub: any) => ({ ...sub, active: false, pausedReason: 'HTTP 500' })), result: undefined }))
+const paused = await render('dashboard/integrations', 'en')
+assert(paused.includes('value="resume"'), 'a paused one offers it')
+assert(paused.includes('{t:integrationsConsole.channelPhone}'), 'the page says there are no calls or SMS')
 
 // A night watch sees the security console and nothing their role leaves out:
 // no team list, no integrations, no herding, and no field of the holding.
