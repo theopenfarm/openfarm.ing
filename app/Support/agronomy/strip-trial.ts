@@ -6,7 +6,7 @@
  */
 
 export interface StripTrialPair {
-  stripLabel: string
+  stripLabel?: string
   controlYieldDtHa: number
   treatmentYieldDtHa: number
 }
@@ -61,23 +61,10 @@ const T_CRIT_05: Record<number, number> = {
 export function analyzeStripTrial(input: StripTrialInput): StripTrialResult {
   const pairs = input.pairs
   const n = pairs.length
-  if (n < 2) {
-    const single = pairs[0]
-    const delta = single ? Number((single.treatmentYieldDtHa - single.controlYieldDtHa).toFixed(2)) : 0
-    return {
-      trialName: input.trialName.trim().slice(0, 120),
-      replications: n,
-      meanControlDtHa: single?.controlYieldDtHa ?? 0,
-      meanTreatmentDtHa: single?.treatmentYieldDtHa ?? 0,
-      meanDeltaDtHa: delta,
-      standardErrorDtHa: 0,
-      tStatistic: 0,
-      statisticallySignificantP05: false,
-      grossRevenueGainEurHa: Number((delta * input.cropPriceEurPerDt).toFixed(2)),
-      netRoiEurHa: Number((delta * input.cropPriceEurPerDt - input.extraTreatmentCostEurHa).toFixed(2)),
-      verdict: 'Need at least 2 paired replications to compute statistical significance.',
-    }
-  }
+  if (n < 2)
+    throw new RangeError('A strip trial needs at least 2 pairs of strips to tell a gain from soil variation.')
+  if (![input.cropPriceEurPerDt, input.extraTreatmentCostEurHa, ...pairs.flatMap(pair => [pair.controlYieldDtHa, pair.treatmentYieldDtHa])].every(value => Number.isFinite(value) && value >= 0))
+    throw new RangeError('The crop price, the treatment cost and every yield must be numbers of 0 or more.')
 
   const diffs = pairs.map(p => p.treatmentYieldDtHa - p.controlYieldDtHa)
   const meanControl = pairs.reduce((s, p) => s + p.controlYieldDtHa, 0) / n
@@ -90,12 +77,13 @@ export function analyzeStripTrial(input: StripTrialInput): StripTrialResult {
   const tCrit = T_CRIT_05[df] ?? (df >= 30 ? 2.04 : df >= 25 ? 2.06 : df > 20 ? 2.08 : 2.57)
   const significant = Math.abs(tStat) >= tCrit
 
-  const grossGain = Number((meanDiff * input.cropPriceEurPerDt).toFixed(2))
-  const netRoi = Number((grossGain - input.extraTreatmentCostEurHa).toFixed(2))
+  const grossGain = meanDiff * input.cropPriceEurPerDt
+  const netGain = grossGain - input.extraTreatmentCostEurHa
+  const netRoi = Number(netGain.toFixed(2))
 
-  const verdict = significant && netRoi > 0
+  const verdict = significant && netGain > 0
     ? `Statistically significant gain (+${meanDiff.toFixed(2)} dt/ha, t=${tStat.toFixed(2)}, net +EUR ${netRoi}/ha): profitable to scale.`
-    : significant && netRoi <= 0
+    : significant
       ? `Yield difference is significant (${meanDiff.toFixed(2)} dt/ha) but net ROI is EUR ${netRoi}/ha after treatment cost.`
       : `Difference (${meanDiff.toFixed(2)} dt/ha, t=${tStat.toFixed(2)}) is NOT statistically significant at p<0.05 (within soil noise).`
 
@@ -108,7 +96,7 @@ export function analyzeStripTrial(input: StripTrialInput): StripTrialResult {
     standardErrorDtHa: Number(se.toFixed(3)),
     tStatistic: Number(tStat.toFixed(2)),
     statisticallySignificantP05: significant,
-    grossRevenueGainEurHa: grossGain,
+    grossRevenueGainEurHa: Number(grossGain.toFixed(2)),
     netRoiEurHa: netRoi,
     verdict,
   }

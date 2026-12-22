@@ -6,28 +6,34 @@
  * and checks drip-line target EC (mS/cm) and pH (5.5-6.2).
  */
 
-export type FertigationSalt = 'calcium_nitrate' | 'potassium_nitrate' | 'mkp_phosphate' | 'magnesium_sulfate' | 'potassium_sulfate' | 'iron_chelate'
+export const FERTIGATION_SALTS = ['calcium_nitrate', 'potassium_nitrate', 'mkp_phosphate', 'magnesium_sulfate', 'potassium_sulfate', 'iron_chelate'] as const
+export type FertigationSalt = typeof FERTIGATION_SALTS[number]
 
 export interface FertigationInput {
   targetEcMsCm: number
   sourceWaterEcMsCm: number
   dripLinePh: number
-  injectionRatio1ToN?: number // e.g. 100 = 1:100
   singleStockTankMode: boolean
-  salts: FertigationSalt[]
+  /** What goes into the stock tanks. A salt this check does not know blocks the mix. */
+  salts: string[]
 }
 
 export interface FertigationVerdict {
   safeToInject: boolean
-  netFertilizerEcMsCm: number
+  /** Null when an EC or pH reading is missing or cannot be read. */
+  netFertilizerEcMsCm: number | null
   tankAAssignment: FertigationSalt[]
   tankBAssignment: FertigationSalt[]
+  /** Salts this check does not know, so nobody has checked what they precipitate with. */
+  unknownSalts: string[]
   precipitationWarnings: string[]
   phAdvisory: string
 }
 
 export function evaluateFertigationMix(input: FertigationInput): FertigationVerdict {
-  const salts = Array.isArray(input.salts) ? [...new Set(input.salts)] : []
+  const named = Array.isArray(input.salts) ? [...new Set(input.salts.map(String))] : []
+  const salts = FERTIGATION_SALTS.filter(salt => named.includes(salt))
+  const unknownSalts = named.filter(salt => !(FERTIGATION_SALTS as readonly string[]).includes(salt))
   const warnings: string[] = []
   if (
     !Number.isFinite(input.targetEcMsCm)
@@ -35,13 +41,16 @@ export function evaluateFertigationMix(input: FertigationInput): FertigationVerd
     || !Number.isFinite(input.dripLinePh)
     || input.targetEcMsCm < 0
     || input.sourceWaterEcMsCm < 0
+    || input.dripLinePh < 0
+    || input.dripLinePh > 14
   ) {
     return {
       safeToInject: false,
-      netFertilizerEcMsCm: 0,
+      netFertilizerEcMsCm: null,
       tankAAssignment: [],
       tankBAssignment: [],
-      precipitationWarnings: ['Non-finite or negative EC/pH telemetry: fertigation injection blocked.'],
+      unknownSalts,
+      precipitationWarnings: ['Missing or impossible EC/pH telemetry: fertigation injection blocked.'],
       phAdvisory: 'Inspect inline EC/pH sensors before enabling fertigation injector.',
     }
   }
@@ -49,11 +58,19 @@ export function evaluateFertigationMix(input: FertigationInput): FertigationVerd
   const hasPhos = salts.includes('mkp_phosphate')
   const hasSulf = salts.includes('magnesium_sulfate') || salts.includes('potassium_sulfate')
 
-  if (input.singleStockTankMode && hasCa && (hasPhos || hasSulf)) {
+  if (named.length === 0)
+    warnings.push('No salts were stated: the mix was not checked.')
+  if (unknownSalts.length > 0)
+    warnings.push(`Not a salt this check knows: ${unknownSalts.join(', ')}. Have the mix checked before injecting it.`)
+  if (typeof input.singleStockTankMode !== 'boolean')
+    warnings.push('Say whether the salts share one stock tank: precipitation was not checked.')
+  else if (input.singleStockTankMode && hasCa && (hasPhos || hasSulf)) {
     warnings.push('Drip-emitter clogging hazard: Calcium Nitrate MUST NOT share a concentrated stock tank with Phosphates or Sulfates (forms insoluble CaSO4 / Ca3(PO4)2 precipitate). Use separate Tank A + Tank B.')
   }
 
   const netEc = Number(Math.max(0, input.targetEcMsCm - input.sourceWaterEcMsCm).toFixed(2))
+  if (input.sourceWaterEcMsCm > input.targetEcMsCm)
+    warnings.push(`The source water (${input.sourceWaterEcMsCm} mS/cm) is already above the target EC (${input.targetEcMsCm} mS/cm): any fertilizer raises it further.`)
   if (input.targetEcMsCm > 3.5)
     warnings.push(`High target EC (${input.targetEcMsCm} mS/cm > 3.5): salinity root-burn risk for sensitive crops.`)
   if (input.dripLinePh < 4.0 || input.dripLinePh > 8.5)
@@ -77,6 +94,7 @@ export function evaluateFertigationMix(input: FertigationInput): FertigationVerd
     netFertilizerEcMsCm: netEc,
     tankAAssignment: tankA,
     tankBAssignment: tankB,
+    unknownSalts,
     precipitationWarnings: warnings,
     phAdvisory,
   }

@@ -5,6 +5,7 @@ import * as wave8 from '../../app/Actions/Agronomy/Wave8AgronomyAction'
 import * as wave9 from '../../app/Actions/Agronomy/Wave9AgronomyAction'
 import * as wave10 from '../../app/Actions/Agronomy/Wave10AgronomyAction'
 import * as wave11 from '../../app/Actions/Agronomy/Wave11AgronomyAction'
+import * as wave12 from '../../app/Actions/Agronomy/Wave12AgronomyAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { callAction } from '../support/call-action'
 
@@ -67,6 +68,13 @@ const CALCULATORS: [path: string, action: Calculator, body: Record<string, unkno
   ['/api/agronomy/parametric-insurance', wave11.ParametricInsuranceAction, {
     policyNumber: 'WIX-99', insuredHectares: 12, sumInsuredEurPerHa: 900, seasonalRainMm: 100, baseline30YrRainMm: 240, floweringHeatDaysAbove32C: 2,
   }],
+  ['/api/agronomy/soil-erosion', wave12.SoilErosionAction, { slopePercent: 6, slopeLengthM: 90, tillageMode: 'mulch_till' }],
+  ['/api/agronomy/forestry', wave12.ForestryWildfireAction, { hectares: 12, dominantSpecies: 'pine', airTempMaxC: 24, relativeHumidityPct: 45, daysSinceRain: 6 }],
+  ['/api/agronomy/viticulture', wave12.ViticultureAction, { mustWeightOechsle: 82, titratableAcidityGL: 8.1, rainfall24hMm: 4, nightMinTempC: 11, leafWetnessHours: 5 }],
+  ['/api/agronomy/strip-trial', wave12.StripTrialAction, {
+    cropPriceEurPerDt: 22, extraTreatmentCostEurHa: 35, pairs: [{ controlYieldDtHa: 78, treatmentYieldDtHa: 83 }, { controlYieldDtHa: 76, treatmentYieldDtHa: 81.5 }],
+  }],
+  ['/api/agronomy/fertigation', wave12.FertigationAction, { targetEcMsCm: 2.2, sourceWaterEcMsCm: 0.5, dripLinePh: 5.9, singleStockTankMode: false, salts: ['calcium_nitrate', 'mkp_phosphate'] }],
   ['/api/agronomy/slurry-gate', wave10.SlurrySpreadingAction, {
     dateIso: '2026-04-12T08:00:00Z', landCover: 'permanent_grassland', applicationMethod: 'trailing_shoe', nRateKgHa: 60, soilFrozen: false,
     snowCovered: false, waterlogged: false, slopePercent: 2, distanceToWaterwayM: 25, nitratePollutedArea: false,

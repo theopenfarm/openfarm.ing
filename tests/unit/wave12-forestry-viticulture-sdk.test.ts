@@ -72,7 +72,7 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     // KWasser2 outside the winter: ploughing only with immediate sowing, never before a wide-row crop.
     const k2 = { ...k1, designatedErosionClass: 'KWasser2' as const, monthNumber: 5 }
     expect(evaluateSoilErosion(k2).gaec5PlowingPermitted).toBe(false)
-    expect(evaluateSoilErosion({ ...k2, immediateSowing: true }).gaec5PlowingPermitted).toBe(true)
+    expect(evaluateSoilErosion({ ...k2, immediateSowing: true, wideRowCrop: false }).gaec5PlowingPermitted).toBe(true)
     expect(evaluateSoilErosion({ ...k2, immediateSowing: true, wideRowCrop: true }).gaec5PlowingPermitted).toBe(false)
     expect(evaluateSoilErosion(k2).kwasserClassSource).toBe('designated')
 
@@ -193,9 +193,9 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     const valued = await (await ForestryWildfireAction.handle(makeMockRequest({ jsonBody: { ...stand, standingVolumeFmPerHa: 30, timberPriceEurPerFm: 80 } }))).json() as any
     expect(valued.data.totalTimberVolumeFm).toBe(360)
     expect(valued.data.estimatedTimberValueEur).toBe(28_800)
-    expect((await ViticultureAction.handle(makeMockRequest({ jsonBody: { mustWeightOechsle: 82 } }))).status).toBe(200)
-    expect((await StripTrialAction.handle(makeMockRequest({ jsonBody: {} }))).status).toBe(200)
-    expect((await FertigationAction.handle(makeMockRequest({ jsonBody: { salts: ['calcium_nitrate'] } }))).status).toBe(200)
+    expect((await ViticultureAction.handle(makeMockRequest({ jsonBody: { mustWeightOechsle: 82 } }))).status).toBe(422)
+    expect((await StripTrialAction.handle(makeMockRequest({ jsonBody: {} }))).status).toBe(422)
+    expect((await FertigationAction.handle(makeMockRequest({ jsonBody: { salts: ['calcium_nitrate'] } }))).status).toBe(422)
     expect((await LivestockTransportAction.handle(makeMockRequest({ jsonBody: { headCount: 8, trailerFloorAreaM2: 20 } }))).status).toBe(422)
     expect((await AquaculturePondAction.handle(makeMockRequest({ jsonBody: { species: 'carp' } }))).status).toBe(422)
     expect((await NoiseBudgetAction.handle(makeMockRequest({ jsonBody: { distanceToNearestDwellingM: 150 } }))).status).toBe(422)

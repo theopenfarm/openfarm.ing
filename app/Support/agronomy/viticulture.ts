@@ -15,18 +15,14 @@ export interface ViticultureInput {
 
 export interface ViticultureVerdict {
   vineyardName: string
-  praedikatTier: 'unripe_wait' | 'qualitaetswein' | 'kabinett' | 'spaetlese' | 'auslese_plus'
-  sugarAcidRatio: number
-  peronosporaRisk: 'low' | 'moderate' | 'high_infection_window'
+  praedikatTier: 'not_assessed' | 'unripe_wait' | 'qualitaetswein' | 'kabinett' | 'spaetlese' | 'auslese_plus'
+  sugarAcidRatio: number | null
+  peronosporaRisk: 'not_assessed' | 'low' | 'moderate' | 'high_infection_window'
   advisories: string[]
 }
 
 export function evaluateViticultureStatus(input: ViticultureInput): ViticultureVerdict {
-  const rawOe = Number(input.mustWeightOechsle)
-  const rawAcid = Number(input.titratableAcidityGL)
-  const rawRain = Number(input.rainfall24hMm)
-  const rawTemp = Number(input.nightMinTempC)
-  const rawWet = Number(input.leafWetnessHours)
+  const { mustWeightOechsle: oe, titratableAcidityGL: acid, rainfall24hMm: rain, nightMinTempC: nightTemp, leafWetnessHours: wetHours } = input
   const safeVineyard = typeof input.vineyardName === 'string' && input.vineyardName.trim()
     ? input.vineyardName.trim().slice(0, 120)
     : 'Vineyard'
@@ -35,23 +31,20 @@ export function evaluateViticultureStatus(input: ViticultureInput): ViticultureV
     : 'Grape'
 
   if (
-    !Number.isFinite(rawOe) || rawOe < 0
-    || !Number.isFinite(rawAcid) || rawAcid <= 0
-    || !Number.isFinite(rawRain) || rawRain < 0
-    || !Number.isFinite(rawTemp)
-    || !Number.isFinite(rawWet) || rawWet < 0
+    !Number.isFinite(oe) || oe < 0
+    || !Number.isFinite(acid) || acid <= 0
+    || !Number.isFinite(rain) || rain < 0
+    || !Number.isFinite(nightTemp)
+    || !Number.isFinite(wetHours) || wetHours < 0
   ) {
     return {
       vineyardName: safeVineyard,
-      praedikatTier: 'unripe_wait',
-      sugarAcidRatio: 0,
-      peronosporaRisk: 'high_infection_window',
-      advisories: ['Invalid vineyard weather or must telemetry: inspect sensor feed and verify Peronospora canopy protection manually.'],
+      praedikatTier: 'not_assessed',
+      sugarAcidRatio: null,
+      peronosporaRisk: 'not_assessed',
+      advisories: ['Not assessed: a must or weather reading is missing or cannot be read. Check the canopy for Peronospora yourself.'],
     }
   }
-
-  const oe = Math.max(0, rawOe)
-  const acid = Math.max(1, rawAcid)
 
   let praedikatTier: ViticultureVerdict['praedikatTier'] = 'unripe_wait'
   if (oe >= 95)
@@ -65,14 +58,14 @@ export function evaluateViticultureStatus(input: ViticultureInput): ViticultureV
 
   // Classic 10-10-24 Peronospora (Plasmopara viticola) rule: >= 10 mm rain, >= 10 C night temp, prolonged leaf wetness.
   let peronosporaRisk: ViticultureVerdict['peronosporaRisk'] = 'low'
-  if (rawRain >= 10 && rawTemp >= 10 && rawWet >= 8)
+  if (rain >= 10 && nightTemp >= 10 && wetHours >= 8)
     peronosporaRisk = 'high_infection_window'
-  else if (rawRain >= 5 && rawTemp >= 10)
+  else if (rain >= 5 && nightTemp >= 10)
     peronosporaRisk = 'moderate'
 
   const advisories: string[] = []
   if (peronosporaRisk === 'high_infection_window')
-    advisories.push(`High Peronospora (downy mildew) infection window (${rawRain} mm rain, ${rawTemp} C night): verify protective cover immediately.`)
+    advisories.push(`High Peronospora (downy mildew) infection window (${rain} mm rain, ${nightTemp} C night): verify protective cover immediately.`)
   advisories.push(`${safeVariety} at ${oe} deg Oe / ${acid} g/L acid qualifies for ${praedikatTier.replace(/_/g, ' ')}.`)
 
   return {

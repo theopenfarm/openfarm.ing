@@ -5,6 +5,9 @@
  * A = R * K * L * S * C * P (tonnes soil lost / ha / year)
  */
 
+export const EROSION_TILLAGE_MODES = ['moldboard_plow', 'mulch_till', 'strip_till', 'no_till_direct'] as const
+export const DESIGNATED_EROSION_CLASSES = ['none', 'KWasser1', 'KWasser2'] as const
+
 export interface SoilErosionInput {
   fieldName: string
   slopePercent: number
@@ -18,16 +21,16 @@ export interface SoilErosionInput {
    * (GAPKondV sec. 16). When given it decides; otherwise the class is
    * estimated from the site's slope, R and K.
    */
-  designatedErosionClass?: 'none' | 'KWasser1' | 'KWasser2'
-  tillageMode: 'moldboard_plow' | 'mulch_till' | 'strip_till' | 'no_till_direct'
+  designatedErosionClass?: typeof DESIGNATED_EROSION_CLASSES[number]
+  tillageMode: typeof EROSION_TILLAGE_MODES[number]
   /** Ploughing across the slope. */
   contourFarming?: boolean
   winterCoverCrop?: boolean
   /** Sowing follows the ploughing immediately. */
   immediateSowing?: boolean
-  /** The next crop is a row crop on rows of 45 cm or more. */
+  /** The next crop is a row crop on rows of 45 cm or more. Ploughing KWasser2 land is refused until this is known. */
   wideRowCrop?: boolean
-  /** Month and day of the planned ploughing; today when not given. */
+  /** Month and day of the planned ploughing. Ploughing land with an erosion class is refused without them. */
   monthNumber?: number
   dayOfMonth?: number
 }
@@ -67,9 +70,8 @@ export function evaluateSoilErosion(input: SoilErosionInput): SoilErosionVerdict
   const length = Number(input.slopeLengthM)
   const R = finite(input.rainfallErosivityR)
   const K = finite(input.soilErodibilityK)
-  const today = new Date()
-  const month = input.monthNumber !== undefined ? Number(input.monthNumber) : today.getUTCMonth() + 1
-  const day = input.dayOfMonth !== undefined ? Number(input.dayOfMonth) : input.monthNumber === undefined ? today.getUTCDate() : null
+  const month = finite(input.monthNumber)
+  const day = finite(input.dayOfMonth)
   const validTillage = Object.prototype.hasOwnProperty.call(TILLAGE_C_FACTOR, input.tillageMode)
   const validDesignation = input.designatedErosionClass === undefined || Object.prototype.hasOwnProperty.call(DESIGNATED, input.designatedErosionClass)
   const validInputs = validTillage && validDesignation
@@ -77,7 +79,7 @@ export function evaluateSoilErosion(input: SoilErosionInput): SoilErosionVerdict
     && Number.isFinite(length) && length > 0
     && (R === null || (Number.isFinite(R) && R > 0))
     && (K === null || (Number.isFinite(K) && K > 0 && K <= 1))
-    && Number.isInteger(month) && month >= 1 && month <= 12
+    && (month === null || (Number.isInteger(month) && month >= 1 && month <= 12))
     && (day === null || (Number.isInteger(day) && day >= 1 && day <= 31))
 
   if (!validInputs) {
@@ -116,10 +118,11 @@ export function evaluateSoilErosion(input: SoilErosionInput): SoilErosionVerdict
 
   const C = TILLAGE_C_FACTOR[input.tillageMode] * (input.winterCoverCrop ? 0.65 : 1.0)
   const P = input.contourFarming ? 0.6 : 1.0
-  const loss = site === null ? null : Number((site * C * P).toFixed(2))
+  const siteLoss = site === null ? null : site * C * P
+  const loss = siteLoss === null ? null : Number(siteLoss.toFixed(2))
 
   // GAPKondV sec. 16: no ploughing from 1 December to 15 February on erosion class land.
-  const inWinterBanWindow: boolean | null = month === 12 || month === 1 ? true : month === 2 ? (day === null ? null : day <= 15) : false
+  const inWinterBanWindow: boolean | null = month === null ? null : month === 12 || month === 1 ? true : month === 2 ? (day === null ? null : day <= 15) : false
   const plough = input.tillageMode === 'moldboard_plow'
   const blocks: string[] = []
   const recs: string[] = []
@@ -131,7 +134,7 @@ export function evaluateSoilErosion(input: SoilErosionInput): SoilErosionVerdict
   else if (plough && kwasserClass !== 'KWasser0_low') {
     const label = kwasserClass === 'KWasser2_high' ? 'KWasser2' : 'KWasser1'
     if (inWinterBanWindow === null)
-      blocks.push(`GAEC 5 (${label}): ploughing is barred from 1 December to 15 February; give the day in February to check it.`)
+      blocks.push(`GAEC 5 (${label}): ploughing is barred from 1 December to 15 February; give the ${month === null ? 'month' : 'day in February'} to check it.`)
     else if (inWinterBanWindow && !(kwasserClass === 'KWasser1_moderate' && input.contourFarming))
       blocks.push(`GAEC 5 (${label}): ploughing is barred from 1 December to 15 February${kwasserClass === 'KWasser1_moderate' ? ' unless across the slope' : ''}.`)
     if (kwasserClass === 'KWasser2_high' && inWinterBanWindow === false) {
@@ -139,12 +142,14 @@ export function evaluateSoilErosion(input: SoilErosionInput): SoilErosionVerdict
         blocks.push('GAEC 5 (KWasser2): no ploughing before a row crop on rows of 45 cm or more.')
       else if (!input.immediateSowing)
         blocks.push('GAEC 5 (KWasser2): from 16 February to 30 November ploughing is allowed only when sowing follows immediately.')
+      else if (input.wideRowCrop !== false)
+        blocks.push('GAEC 5 (KWasser2): say whether the next crop stands on rows of 45 cm or more, before which ploughing is barred.')
     }
   }
 
-  if (loss === null)
+  if (siteLoss === null)
     recs.push('Give the site\'s rainfall erosivity R and soil erodibility K to estimate soil loss.')
-  else if (loss > 4)
+  else if (siteLoss > 4)
     recs.push(`Estimated loss ${loss} t/ha/yr: adopt mulch/strip tillage, winter cover crop, and contour tracks to hold soil loss < 3 t/ha/yr.`)
   else
     recs.push(`Low erosion risk (${loss} t/ha/yr${kwasserClass ? `, ${kwasserClass}` : ''}).`)

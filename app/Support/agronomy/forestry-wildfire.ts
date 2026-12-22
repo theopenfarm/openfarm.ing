@@ -3,10 +3,12 @@
  * Timber Volume (Festmeter) & Wildfire Danger Index (WBI 1-5) Guard.
  */
 
+export const FOREST_SPECIES = ['spruce', 'pine', 'oak', 'beech'] as const
+
 export interface ForestryWildfireInput {
   parcelName: string
   hectares: number
-  dominantSpecies: 'spruce' | 'pine' | 'oak' | 'beech'
+  dominantSpecies: typeof FOREST_SPECIES[number]
   standingVolumeFmPerHa?: number
   timberPriceEurPerFm?: number
   airTempMaxC: number
@@ -17,9 +19,10 @@ export interface ForestryWildfireInput {
 
 export interface ForestryWildfireVerdict {
   parcelName: string
-  wildfireIndexWbi1To5: 1 | 2 | 3 | 4 | 5
+  /** Null when a reading is missing or cannot be read. */
+  wildfireIndexWbi1To5: 1 | 2 | 3 | 4 | 5 | null
   hotMachineryPermitted: boolean
-  barkBeetleSwarmingRisk: 'low' | 'swarming_active_scout_now'
+  barkBeetleSwarmingRisk: 'not_assessed' | 'low' | 'swarming_active_scout_now'
   /** Standing volume, or null when the stand's volume per hectare was not given. */
   totalTimberVolumeFm: number | null
   /** Its value, or null without the volume and a timber price. */
@@ -36,16 +39,18 @@ export function evaluateForestryAndWildfire(input: ForestryWildfireInput): Fores
     input.relativeHumidityPct,
     input.daysSinceRain,
   ].every(finite) && input.hectares > 0
+    && input.relativeHumidityPct >= 0 && input.relativeHumidityPct <= 100 && input.daysSinceRain >= 0
+    && FOREST_SPECIES.includes(input.dominantSpecies)
     && optionalOk(input.standingVolumeFmPerHa) && optionalOk(input.timberPriceEurPerFm) && optionalOk(input.accumulatedThermalSumAbove8C)
   if (!numericsOk) {
     return {
       parcelName: input.parcelName.trim().slice(0, 120),
-      wildfireIndexWbi1To5: 5,
+      wildfireIndexWbi1To5: null,
       hotMachineryPermitted: false,
-      barkBeetleSwarmingRisk: 'swarming_active_scout_now',
+      barkBeetleSwarmingRisk: 'not_assessed',
       totalTimberVolumeFm: null,
       estimatedTimberValueEur: null,
-      advisories: ['Fail-closed WBI 5 wildfire lockout: missing or non-finite forestry weather, area or stand figures.'],
+      advisories: ['Not assessed: the species, weather, area or a stand figure is missing or cannot be read. Keep hot machinery out until the fire danger is known.'],
     }
   }
   const ha = input.hectares

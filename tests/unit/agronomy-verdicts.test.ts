@@ -7,6 +7,11 @@ import { computeVariableSeedingPlan } from '../../app/Support/agronomy/seeding-r
 import { evaluateTankMixPlan, type TankMixComponent } from '../../app/Support/agronomy/tank-mix'
 import { evaluateApiaryAndPollinators } from '../../app/Support/agronomy/apiary-pollinator'
 import { evaluateDrainageNitrate } from '../../app/Support/agronomy/drainage-nitrate'
+import { evaluateFertigationMix } from '../../app/Support/agronomy/fertigation'
+import { evaluateForestryAndWildfire } from '../../app/Support/agronomy/forestry-wildfire'
+import { evaluateSoilErosion } from '../../app/Support/agronomy/soil-erosion'
+import { analyzeStripTrial } from '../../app/Support/agronomy/strip-trial'
+import { evaluateViticultureStatus } from '../../app/Support/agronomy/viticulture'
 import { evaluateGreenhouseClimate } from '../../app/Support/agronomy/greenhouse-vpd'
 import { buildHofladenLmivLabel } from '../../app/Support/agronomy/hofladen-recall'
 import { evaluateOrganicCertificationAudit } from '../../app/Support/agronomy/organic-audit'
@@ -478,5 +483,46 @@ describe('drainage, greenhouse, apiary and organic checks', () => {
     for (const key of ['proposedInputSubstances', 'parallelConventionalSameCrop', 'conventionalNeighborBufferM'])
       expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [], [key]: undefined }).compliant).toBe(false)
     expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [], conversionStartIso: 'spring' })).toMatchObject({ certificationPhase: 'not_assessed', monthsInConversion: null })
+  })
+})
+
+describe('fertigation, erosion, forest, vineyard and strip-trial checks', () => {
+  it('does not clear a stock mix with a salt it does not know', () => {
+    const mix = { targetEcMsCm: 2.2, sourceWaterEcMsCm: 0.5, dripLinePh: 5.9, singleStockTankMode: true, salts: ['potassium_nitrate'] }
+    expect(evaluateFertigationMix(mix)).toMatchObject({ safeToInject: true, unknownSalts: [], netFertilizerEcMsCm: 1.7 })
+    const unknown = evaluateFertigationMix({ ...mix, salts: ['calcium_nitrate', 'ammonium_sulfate'] })
+    expect(unknown).toMatchObject({ safeToInject: false, unknownSalts: ['ammonium_sulfate'], tankAAssignment: ['calcium_nitrate'], tankBAssignment: [] })
+    expect(evaluateFertigationMix({ ...mix, salts: [] }).safeToInject).toBe(false)
+    expect(evaluateFertigationMix({ ...mix, singleStockTankMode: undefined as never }).safeToInject).toBe(false)
+    expect(evaluateFertigationMix({ ...mix, sourceWaterEcMsCm: 2.6 }).safeToInject).toBe(false)
+    expect(evaluateFertigationMix({ ...mix, dripLinePh: Number.NaN })).toMatchObject({ safeToInject: false, netFertilizerEcMsCm: null })
+  })
+
+  it('bars ploughing erosion land until the month and the next crop are known', () => {
+    const plough = { fieldName: 'Hang', slopePercent: 5, slopeLengthM: 100, tillageMode: 'moldboard_plow' } as const
+    expect(evaluateSoilErosion({ ...plough, designatedErosionClass: 'KWasser1' }).blocks.join()).toContain('give the month')
+    expect(evaluateSoilErosion({ ...plough, designatedErosionClass: 'none' }).gaec5PlowingPermitted).toBe(true)
+    const k2 = { ...plough, designatedErosionClass: 'KWasser2', monthNumber: 5, immediateSowing: true } as const
+    expect(evaluateSoilErosion(k2).blocks.join()).toContain('45 cm')
+    expect(evaluateSoilErosion({ ...k2, wideRowCrop: false }).gaec5PlowingPermitted).toBe(true)
+  })
+
+  it('gives no fire index or beetle verdict without the species and the weather', () => {
+    const stand = { parcelName: 'Ridge', hectares: 10, dominantSpecies: 'spruce', airTempMaxC: 15, relativeHumidityPct: 70, daysSinceRain: 1 } as const
+    expect(evaluateForestryAndWildfire(stand)).toMatchObject({ hotMachineryPermitted: true, barkBeetleSwarmingRisk: 'low' })
+    for (const change of [{ dominantSpecies: 'fichte' }, { airTempMaxC: undefined }, { relativeHumidityPct: 140 }, { daysSinceRain: -1 }])
+      expect(evaluateForestryAndWildfire({ ...stand, ...change } as never)).toMatchObject({ wildfireIndexWbi1To5: null, hotMachineryPermitted: false, barkBeetleSwarmingRisk: 'not_assessed' })
+  })
+
+  it('names no wine tier and no mildew risk from a missing reading', () => {
+    const vines = { vineyardName: 'Steep', grapeVariety: 'Riesling', mustWeightOechsle: 90, titratableAcidityGL: 8, rainfall24hMm: 0, nightMinTempC: 12, leafWetnessHours: 0 }
+    expect(evaluateViticultureStatus(vines)).toMatchObject({ praedikatTier: 'spaetlese', peronosporaRisk: 'low' })
+    expect(evaluateViticultureStatus({ ...vines, leafWetnessHours: undefined as never })).toMatchObject({ praedikatTier: 'not_assessed', sugarAcidRatio: null, peronosporaRisk: 'not_assessed' })
+  })
+
+  it('judges a strip trial only on two pairs or more', () => {
+    const trial = { trialName: 'N', cropPriceEurPerDt: 20, extraTreatmentCostEurHa: 30 }
+    expect(() => analyzeStripTrial({ ...trial, pairs: [{ controlYieldDtHa: 70, treatmentYieldDtHa: 80 }] })).toThrow(RangeError)
+    expect(() => analyzeStripTrial({ ...trial, pairs: [{ controlYieldDtHa: 70, treatmentYieldDtHa: 80 }, { controlYieldDtHa: 70, treatmentYieldDtHa: Number.NaN }] })).toThrow(RangeError)
   })
 })

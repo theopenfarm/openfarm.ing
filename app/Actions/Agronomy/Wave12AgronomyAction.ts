@@ -1,147 +1,109 @@
-import type { FertigationSalt } from '../../Support/agronomy/fertigation'
-import type { StripTrialPair } from '../../Support/agronomy/strip-trial'
 import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { evaluateFertigationMix } from '../../Support/agronomy/fertigation'
-import { evaluateForestryAndWildfire } from '../../Support/agronomy/forestry-wildfire'
-import { evaluateSoilErosion } from '../../Support/agronomy/soil-erosion'
+import { evaluateFertigationMix, FERTIGATION_SALTS } from '../../Support/agronomy/fertigation'
+import { evaluateForestryAndWildfire, FOREST_SPECIES } from '../../Support/agronomy/forestry-wildfire'
+import { DESIGNATED_EROSION_CLASSES, EROSION_TILLAGE_MODES, evaluateSoilErosion } from '../../Support/agronomy/soil-erosion'
 import { analyzeStripTrial } from '../../Support/agronomy/strip-trial'
 import { evaluateViticultureStatus } from '../../Support/agronomy/viticulture'
+import { defineAssessment, maybe, need } from '../../Support/assessment'
 import { generateTypeScriptSdkSource } from '../../Support/sdk-generator'
-import { clampArray, missingFields } from '../../Support/validation-guards'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-}
-
-export const SoilErosionAction = new Action({
+export const SoilErosionAction = defineAssessment({
   name: 'SoilErosionAction',
   description: 'Evaluate ABAG/RUSLE annual soil loss and German GAEC 5 (KWasser1/2) slope plowing restrictions',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-soil-erosion', 60).per('minute')
-    const body = getBody(request)
-    // The field's slope, length and the tillage planned come from the farmer; none is assumed.
-    const missing = ['slopePercent', 'slopeLengthM', 'tillageMode'].filter(key => body[key] === undefined || body[key] === null || String(body[key]).trim() === '')
-    if (missing.length > 0)
-      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
-    const optional = (key: string): number | undefined => body[key] === undefined || body[key] === null || String(body[key]).trim() === '' ? undefined : Number(body[key])
-    const data = evaluateSoilErosion({
-      fieldName: String(body.fieldName ?? ''),
-      slopePercent: Number(body.slopePercent),
-      slopeLengthM: Number(body.slopeLengthM),
-      tillageMode: body.tillageMode as 'moldboard_plow' | 'mulch_till' | 'strip_till' | 'no_till_direct',
-      designatedErosionClass: body.designatedErosionClass,
-      contourFarming: Boolean(body.contourFarming),
-      winterCoverCrop: Boolean(body.winterCoverCrop),
-      immediateSowing: Boolean(body.immediateSowing),
-      wideRowCrop: Boolean(body.wideRowCrop),
-      rainfallErosivityR: optional('rainfallErosivityR'),
-      soilErodibilityK: optional('soilErodibilityK'),
-      monthNumber: optional('monthNumber'),
-      dayOfMonth: optional('dayOfMonth'),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/soil-erosion',
+  limit: 'agronomy-soil-erosion',
+  fields: {
+    fieldName: maybe.string({ maxLength: 120 }),
+    slopePercent: need.number({ min: 0, max: 200 }),
+    slopeLengthM: need.number({ min: 0.1 }),
+    tillageMode: need.oneOf(EROSION_TILLAGE_MODES),
+    // Without its class or its R and K a field may not be ploughed; without R and K there is no loss figure.
+    designatedErosionClass: maybe.oneOf(DESIGNATED_EROSION_CLASSES),
+    rainfallErosivityR: maybe.number({ min: 0.1 }),
+    soilErodibilityK: maybe.number({ min: 0.01, max: 1 }),
+    // These two only ever lower the estimate, or lift a restriction, when they are true.
+    contourFarming: maybe.boolean(),
+    winterCoverCrop: maybe.boolean(),
+    // The check blocks ploughing that turns on one of these and names it.
+    immediateSowing: maybe.boolean(),
+    wideRowCrop: maybe.boolean(),
+    monthNumber: maybe.integer({ min: 1, max: 12 }),
+    dayOfMonth: maybe.integer({ min: 1, max: 31 }),
   },
+  evaluate: input => evaluateSoilErosion({ ...input, fieldName: input.fieldName ?? '' }),
 })
 
-export const ForestryWildfireAction = new Action({
+export const ForestryWildfireAction = defineAssessment({
   name: 'ForestryWildfireAction',
   description: 'Evaluate spruce bark-beetle swarming, timber volume (Fm), and wildfire index WBI 1-5',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-forestry', 60).per('minute')
-    const body = getBody(request)
-    const missing = missingFields(body, ['hectares', 'dominantSpecies', 'airTempMaxC', 'relativeHumidityPct', 'daysSinceRain'])
-    if (missing.length > 0)
-      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
-    const optional = (key: string): number | undefined => missingFields(body, [key]).length > 0 ? undefined : Number(body[key])
-    const data = evaluateForestryAndWildfire({
-      parcelName: String(body.parcelName ?? ''),
-      hectares: Number(body.hectares),
-      dominantSpecies: body.dominantSpecies as 'spruce' | 'pine' | 'oak' | 'beech',
-      standingVolumeFmPerHa: optional('standingVolumeFmPerHa'),
-      timberPriceEurPerFm: optional('timberPriceEurPerFm'),
-      airTempMaxC: Number(body.airTempMaxC),
-      relativeHumidityPct: Number(body.relativeHumidityPct),
-      daysSinceRain: Number(body.daysSinceRain),
-      accumulatedThermalSumAbove8C: optional('accumulatedThermalSumAbove8C'),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/forestry',
+  limit: 'agronomy-forestry',
+  fields: {
+    parcelName: maybe.string({ maxLength: 120 }),
+    hectares: need.number({ min: 0.0001 }),
+    dominantSpecies: need.oneOf(FOREST_SPECIES),
+    airTempMaxC: need.number({ min: -50, max: 60 }),
+    relativeHumidityPct: need.number({ min: 0, max: 100 }),
+    daysSinceRain: need.number({ min: 0 }),
+    // Without the stand's own figures there is no volume or value.
+    standingVolumeFmPerHa: maybe.number({ min: 0 }),
+    timberPriceEurPerFm: maybe.number({ min: 0 }),
+    // Without it a warm day in spruce counts as swarming.
+    accumulatedThermalSumAbove8C: maybe.number({ min: 0 }),
   },
+  evaluate: input => evaluateForestryAndWildfire({ ...input, parcelName: input.parcelName ?? '' }),
 })
 
-export const ViticultureAction = new Action({
+export const ViticultureAction = defineAssessment({
   name: 'ViticultureAction',
   description: 'Evaluate grape Oechsle Praedikat readiness and Peronospora downy mildew infection risk',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-viticulture', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateViticultureStatus({
-      vineyardName: String(body.vineyardName ?? 'South Riesling Terrace'),
-      grapeVariety: String(body.grapeVariety ?? 'Riesling'),
-      mustWeightOechsle: Number(body.mustWeightOechsle ?? 88),
-      titratableAcidityGL: Number(body.titratableAcidityGL ?? 8.2),
-      rainfall24hMm: Number(body.rainfall24hMm ?? 6),
-      nightMinTempC: Number(body.nightMinTempC ?? 12),
-      leafWetnessHours: Number(body.leafWetnessHours ?? 6),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/viticulture',
+  limit: 'agronomy-viticulture',
+  fields: {
+    vineyardName: maybe.string({ maxLength: 120 }),
+    grapeVariety: maybe.string({ maxLength: 80 }),
+    mustWeightOechsle: need.number({ min: 0, max: 400 }),
+    titratableAcidityGL: need.number({ min: 0.1, max: 50 }),
+    rainfall24hMm: need.number({ min: 0 }),
+    nightMinTempC: need.number({ min: -50, max: 60 }),
+    leafWetnessHours: need.number({ min: 0 }),
   },
+  evaluate: input => evaluateViticultureStatus({ ...input, vineyardName: input.vineyardName ?? '', grapeVariety: input.grapeVariety ?? '' }),
 })
 
-export const StripTrialAction = new Action({
+export const StripTrialAction = defineAssessment({
   name: 'StripTrialAction',
   description: 'Run paired t-test yield significance and net ROI analysis on split-field strip trials',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-strip-trial', 60).per('minute')
-    const body = getBody(request)
-    const pairs: StripTrialPair[] = Array.isArray(body.pairs) && body.pairs.length > 0
-      ? clampArray(body.pairs, 500) as StripTrialPair[]
-      : [
-          { stripLabel: 'Rep 1', controlYieldDtHa: 78, treatmentYieldDtHa: 83 },
-          { stripLabel: 'Rep 2', controlYieldDtHa: 76, treatmentYieldDtHa: 81.5 },
-          { stripLabel: 'Rep 3', controlYieldDtHa: 80, treatmentYieldDtHa: 84.5 },
-          { stripLabel: 'Rep 4', controlYieldDtHa: 77, treatmentYieldDtHa: 82 },
-        ]
-    const data = analyzeStripTrial({
-      trialName: String(body.trialName ?? 'Variable-Rate N Strip Trial'),
-      cropPriceEurPerDt: Number(body.cropPriceEurPerDt ?? 22),
-      extraTreatmentCostEurHa: Number(body.extraTreatmentCostEurHa ?? 35),
-      pairs,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/strip-trial',
+  limit: 'agronomy-strip-trial',
+  fields: {
+    trialName: maybe.string({ maxLength: 120 }),
+    cropPriceEurPerDt: need.number({ min: 0 }),
+    extraTreatmentCostEurHa: need.number({ min: 0 }),
+    pairs: need.array(need.object({
+      stripLabel: maybe.string(),
+      controlYieldDtHa: need.number({ min: 0 }),
+      treatmentYieldDtHa: need.number({ min: 0 }),
+    }), { minItems: 2, maxItems: 500 }),
   },
+  evaluate: input => analyzeStripTrial({ ...input, trialName: input.trialName ?? '' }),
 })
 
-export const FertigationAction = new Action({
+export const FertigationAction = defineAssessment({
   name: 'FertigationAction',
   description: 'Verify drip fertigation EC/pH and enforce Tank A/B calcium-phosphate/sulfate separation',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-fertigation', 60).per('minute')
-    const body = getBody(request)
-    const salts = (Array.isArray(body.salts) && body.salts.length > 0
-      ? clampArray(body.salts, 32)
-      : ['calcium_nitrate', 'potassium_nitrate']) as FertigationSalt[]
-    const data = evaluateFertigationMix({
-      targetEcMsCm: Number(body.targetEcMsCm ?? 2.2),
-      sourceWaterEcMsCm: Number(body.sourceWaterEcMsCm ?? 0.5),
-      dripLinePh: Number(body.dripLinePh ?? 5.9),
-      injectionRatio1ToN: body.injectionRatio1ToN !== undefined ? Number(body.injectionRatio1ToN) : undefined,
-      singleStockTankMode: Boolean(body.singleStockTankMode),
-      salts,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/fertigation',
+  limit: 'agronomy-fertigation',
+  fields: {
+    targetEcMsCm: need.number({ min: 0 }),
+    sourceWaterEcMsCm: need.number({ min: 0 }),
+    dripLinePh: need.number({ min: 0, max: 14 }),
+    singleStockTankMode: need.boolean(),
+    salts: need.array(need.oneOf(FERTIGATION_SALTS), { minItems: 1 }),
   },
+  evaluate: evaluateFertigationMix,
 })
 
 export const TypeScriptSdkAction = new Action({
