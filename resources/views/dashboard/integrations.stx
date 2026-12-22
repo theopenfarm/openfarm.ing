@@ -332,7 +332,7 @@ async function copyRevealedSecret() {
                 <span>{t:integrationsConsole.keyLabel}</span>
                 <input type="text" name="label" required placeholder="{t:integrationsConsole.keyLabelPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
-              <fieldset class="grid gap-1.5 m-0 p-0 border-0 text-[0.82rem]">
+              <fieldset class="grid gap-1.5 m-0 p-0 text-[0.82rem] border-0">
                 <legend class="mb-1 p-0">{t:integrationsConsole.scopesLabel}</legend>
                 @foreach (keyScopes as scope)
                   <label class="flex gap-2 items-start">
