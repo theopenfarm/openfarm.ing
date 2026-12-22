@@ -66,6 +66,8 @@ export const NoiseBudgetAction = defineAssessment({
     localHour24: need.number({ min: 0, max: 23.99 }),
     villageZone: need.oneOf(NOISE_ZONES),
     flightMinutesPerDay: maybe.number({ min: 0, max: 1440 }),
+    // Left out, the resting hours of Sundays and holidays count too.
+    sundayOrHoliday: maybe.boolean(),
   },
   evaluate: evaluateDroneNoiseBudget,
 })

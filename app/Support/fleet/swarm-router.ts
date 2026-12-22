@@ -138,7 +138,9 @@ export function planSwarmFieldRoute(input: {
   const recommendedTrackHeadingDeg = (windDeg + 90) % 180
 
   const totalHa = ordered.reduce((s, f) => s + f.hectares, 0)
-  const estimatedBatterySwaps = ordered.length === 0 ? 0 : Math.max(1, Math.ceil(totalHa / input.hectaresPerBattery))
+  // The first battery is already in the drone. Floating point noise does not ask for one more.
+  const batteries = Math.ceil(Number((totalHa / input.hectaresPerBattery).toFixed(9)))
+  const estimatedBatterySwaps = Math.max(0, batteries - 1)
 
   let pLat = dockLat
   let pLon = dockLon

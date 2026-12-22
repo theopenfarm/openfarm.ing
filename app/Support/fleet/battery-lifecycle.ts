@@ -1,9 +1,19 @@
 /**
  * LiPo Battery Lifecycle State-of-Health (SoH) Predictor &
- * ADR Special Provision 188 / UN3481 Road-Transport Compliance Manifest.
+ * ADR Special Provision 188 / UN3480 and UN3481 Road-Transport Compliance Manifest.
  */
 
 import { roundDown, roundUp } from '../limits'
+
+/** How a pack travels. On its own it is UN3480; packed with a drone or built into one it is UN3481. */
+export const BATTERY_CARRIAGE = ['alone', 'with_equipment', 'in_equipment'] as const
+type BatteryCarriage = typeof BATTERY_CARRIAGE[number]
+
+const ADR_ENTRY: Record<BatteryCarriage, { unNumber: 'UN3480' | 'UN3481', shippingName: string }> = {
+  alone: { unNumber: 'UN3480', shippingName: 'LITHIUM ION BATTERIES' },
+  with_equipment: { unNumber: 'UN3481', shippingName: 'LITHIUM ION BATTERIES PACKED WITH EQUIPMENT' },
+  in_equipment: { unNumber: 'UN3481', shippingName: 'LITHIUM ION BATTERIES CONTAINED IN EQUIPMENT' },
+}
 
 export interface BatteryPackInput {
   packSerial: string
@@ -17,6 +27,8 @@ export interface BatteryPackInput {
   highTempStorageHours: number
   /** Somebody looked at the pack: true or false. Anything else counts as not inspected. */
   swollenOrDamaged: boolean
+  /** Left out, the pack travels alone. */
+  carriage?: BatteryCarriage
 }
 
 export interface BatterySoHAssessment {
@@ -30,8 +42,9 @@ export interface BatterySoHAssessment {
 }
 
 export interface AdrUn3481TransportManifest {
-  unNumber: 'UN3481'
-  shippingName: 'Lithium ion batteries packed with or contained in equipment'
+  /** One entry for each way the listed packs travel. */
+  unNumbers: ('UN3480' | 'UN3481')[]
+  shippingNames: string[]
   vehicleLabel: string
   totalPacks: number
   approvedPacks: number
@@ -132,6 +145,9 @@ export function buildAdrUn3481Manifest(
     packs.reduce((sum, p) => sum + (Number.isFinite(p.nominalWh) && p.nominalWh > 0 ? p.nominalWh : 0), 0).toFixed(1),
   )
   const exceedsSp188CellLimit = packs.some(p => !Number.isFinite(p.nominalWh) || p.nominalWh > 100)
+  const entries = BATTERY_CARRIAGE.filter(carriage => packs.some(p => (p.carriage ?? 'alone') === carriage)).map(carriage => ADR_ENTRY[carriage])
+  const unNumbers = [...new Set(entries.map(entry => entry.unNumber))]
+  const unText = unNumbers.join(' and ')
   const fireproofContainmentCasesRequired = Math.max(1, Math.ceil(packs.length / 2))
 
   const checklist = [
@@ -140,15 +156,15 @@ export function buildAdrUn3481Manifest(
     packs.length === 0
       ? 'No packs were listed, so nothing is approved for the road.'
       : exceedsSp188CellLimit
-      ? 'Packs exceed 100 Wh (ADR SP 188 limit): carry Class 9 lithium-battery placard, UN3481 transport document, and 2 kg ABC fire extinguisher.'
-      : 'All packs <= 100 Wh: ADR Special Provision 188 exemption applies with lithium-battery handling mark.',
+      ? `Packs exceed 100 Wh (ADR SP 188 limit): carry Class 9 lithium-battery placard, ${unText} transport document, and 2 kg ABC fire extinguisher.`
+      : `All packs <= 100 Wh: ADR Special Provision 188 exemption applies with a battery mark that shows ${unText}. A package of batteries alone may weigh 30 kg at most.`,
   ]
   if (blockedDamagedPacks.length > 0)
     checklist.unshift(`BLOCKED: Remove damaged/swollen packs (${blockedDamagedPacks.join(', ')}) before vehicle departure.`)
 
   return {
-    unNumber: 'UN3481',
-    shippingName: 'Lithium ion batteries packed with or contained in equipment',
+    unNumbers,
+    shippingNames: entries.map(entry => entry.shippingName),
     vehicleLabel: vehicleLabel.trim().slice(0, 80) || 'Service Van',
     totalPacks: packs.length,
     approvedPacks: packs.length - blockedDamagedPacks.length,

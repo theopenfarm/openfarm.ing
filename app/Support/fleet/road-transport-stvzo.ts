@@ -16,6 +16,10 @@ export interface RoadTransportStvzoInput {
   warningBoardsAndBeaconActive?: boolean
   axleIsDriven?: boolean
   escortVehicleAssigned?: boolean
+  /** Farm produce on a farm vehicle: such a load may stand higher than 4 m (StVO §22(2)). The vehicle itself may not. */
+  loadIsFarmProduce?: boolean
+  /** The route uses an Autobahn or Kraftfahrstraße, where 4 m high and 2.55 m wide is the limit for every load (StVO §18(1)). */
+  usesMotorway?: boolean
 }
 
 export interface RoadTransportStvzoResult {
@@ -65,10 +69,20 @@ export function evaluateRoadTransportStvzo(input: RoadTransportStvzoInput): Road
     violations.push(`Single axle load ${input.heaviestSingleAxleTonnes} t exceeds ${axleLimitT.toFixed(1)} t StVZO §34 limit (${input.axleIsDriven ? 'driven' : 'non-driven'} axle).`)
   }
   if (input.heightMeters > 4.0) {
-    violations.push(`Transport height ${input.heightMeters} m exceeds 4.0 m StVZO §32 statutory limit.`)
+    if (input.usesMotorway === true)
+      violations.push(`Transport height ${input.heightMeters} m exceeds the 4.0 m limit of StVO §18(1) on an Autobahn or Kraftfahrstraße, farm produce included.`)
+    else if (input.loadIsFarmProduce !== true)
+      violations.push(`Transport height ${input.heightMeters} m exceeds 4.0 m StVZO §32 statutory limit. Only a load of farm produce on a farm vehicle may stand higher (StVO §22(2)).`)
+    else if (input.usesMotorway === undefined)
+      violations.push(`Load height ${input.heightMeters} m: say whether the route uses an Autobahn or Kraftfahrstraße, where 4.0 m is the limit for farm produce too (StVO §18(1)).`)
+    else
+      recommendations.push(`The load stands ${input.heightMeters} m high: check every bridge and power line on the route. The vehicle itself must stay within 4.0 m.`)
   }
   if (requiresSection70Permit && !input.hasSection70ExemptionPermit) {
     violations.push(`Dimensions (${input.widthMeters} m wide, ${input.lengthMeters} m long, ${input.grossWeightTonnes} t) require a valid §70 StVZO / §29 StVO exemption permit.`)
+  }
+  if (input.usesMotorway === true && input.widthMeters > 2.55 && !input.hasSection70ExemptionPermit) {
+    violations.push(`Width ${input.widthMeters} m exceeds the 2.55 m limit of StVO §18(1) on an Autobahn or Kraftfahrstraße.`)
   }
   if (input.widthMeters > 2.55 && !input.warningBoardsAndBeaconActive) {
     violations.push('Agricultural vehicle > 2.55 m wide must display retroreflective red/white warning boards and amber rotating beacon.')

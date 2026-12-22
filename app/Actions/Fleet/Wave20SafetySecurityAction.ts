@@ -109,6 +109,9 @@ export const RoadTransportStvzoAction = defineAssessment({
     hasSection70ExemptionPermit: maybe.boolean(),
     warningBoardsAndBeaconActive: maybe.boolean(),
     escortVehicleAssigned: maybe.boolean(),
+    // Over 4 m high both decide: a load of farm produce may be, away from motorways.
+    loadIsFarmProduce: maybe.boolean(),
+    usesMotorway: maybe.boolean(),
   },
   evaluate: input => evaluateRoadTransportStvzo({ ...input, combinationLabel: input.combinationLabel ?? '' }),
 })

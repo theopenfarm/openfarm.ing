@@ -10,7 +10,10 @@ import { buildAgriculturalDamageClaim } from '../../app/Support/agronomy/damage-
 import { evaluateOrganicCertificationAudit } from '../../app/Support/agronomy/organic-audit'
 import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescriptions'
 import { evaluateTankMixPlan } from '../../app/Support/agronomy/tank-mix'
+import { buildAdrUn3481Manifest } from '../../app/Support/fleet/battery-lifecycle'
 import { evaluateFuelTankAwsv } from '../../app/Support/fleet/fuel-tank-awsv'
+import { evaluateDroneNoiseBudget } from '../../app/Support/fleet/noise-budget'
+import { evaluateRoadTransportStvzo } from '../../app/Support/fleet/road-transport-stvzo'
 import { evaluateCalfColostrum } from '../../app/Support/herding/calf-colostrum'
 import { evaluateDairyTankPickup } from '../../app/Support/herding/dairy-tank'
 import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
@@ -271,5 +274,57 @@ describe('organic conversion, Reg. 2018/848 Annex II Part I 1.7.1 and Art. 10(4)
     expect(rate('perennial_orchard', '2020-01-01')).toBe('not_assessed')
     expect(rate('arable')).toBe('not_assessed')
     expect(rate('arable', '2026-04-01', '2026-03-01')).toBe('not_assessed')
+  })
+})
+
+describe('high loads of farm produce, StVO sec. 18 and 22', () => {
+  const legal = (loadIsFarmProduce?: boolean, usesMotorway?: boolean, heightMeters = 4.3) => evaluateRoadTransportStvzo({
+    combinationLabel: '', grossWeightTonnes: 20, heaviestSingleAxleTonnes: 8, widthMeters: 2.5, heightMeters, lengthMeters: 15, maxDesignSpeedKmh: 40, loadIsFarmProduce, usesMotorway,
+  }).roadLegal
+
+  it('may stand over 4 m, except on a motorway or when nobody named the route', () => {
+    expect(legal(true, false)).toBe(true)
+    expect([legal(true, true), legal(true), legal(false, false), legal(undefined, false)]).toEqual([false, false, false, false])
+    expect(legal(undefined, true, 4)).toBe(true)
+  })
+})
+
+describe('batteries on the road, ADR UN3480 and UN3481', () => {
+  const pack = { packSerial: 'B', nominalWh: 90, nominalCapacityAh: 10, measuredCapacityAh: 9.5, cycleCount: 10, maxRatedCycles: 300, cellInternalResistanceMOhm: 4.5, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false }
+
+  it('names packs alone UN3480, and packs with or in a drone UN3481', () => {
+    expect(buildAdrUn3481Manifest('Van', [pack])).toMatchObject({ unNumbers: ['UN3480'], shippingNames: ['LITHIUM ION BATTERIES'] })
+    expect(buildAdrUn3481Manifest('Van', [{ ...pack, carriage: 'in_equipment' }]).unNumbers).toEqual(['UN3481'])
+    const both = buildAdrUn3481Manifest('Van', [pack, { ...pack, carriage: 'with_equipment' }])
+    expect(both.unNumbers).toEqual(['UN3480', 'UN3481'])
+    expect(both.checklist.join()).toContain('UN3480 and UN3481')
+  })
+})
+
+describe('drone noise, TA Laerm 6.1 and 6.5', () => {
+  const at = (extra: Partial<Parameters<typeof evaluateDroneNoiseBudget>[0]>) => evaluateDroneNoiseBudget({
+    aircraftSourceLwaDb: 88, distanceToNearestDwellingM: 100, localHour24: 10, villageZone: 'general_residential', ...extra,
+  })
+  const surcharge = (localHour24: number, sundayOrHoliday?: boolean, villageZone: 'general_residential' | 'mixed_rural_dorfgebiet' = 'general_residential') =>
+    Math.round(at({ localHour24, sundayOrHoliday, villageZone }).estimatedDwellingSplDbA - at({ localHour24, villageZone }).peakDwellingSplDbA)
+
+  it('holds a general residential area to 55 and 40 dB(A)', () => {
+    expect([10, 23].map(localHour24 => at({ localHour24 }).taLaermLimitDbA)).toEqual([55, 40])
+  })
+
+  it('adds 6 dB in the resting hours of the day, but not in a village area', () => {
+    expect([6, 7, 13, 20].map(hour => surcharge(hour, false))).toEqual([6, 0, 0, 6])
+    expect([6, 8, 9, 14, 15, 21].map(hour => surcharge(hour, true))).toEqual([6, 6, 0, 6, 0, 6])
+    expect(surcharge(13)).toBe(6)
+    expect(surcharge(20, true, 'mixed_rural_dorfgebiet')).toBe(0)
+  })
+
+  it('names the distance at which the same flight complies, and no farther', () => {
+    for (const flight of [{}, { flightMinutesPerDay: 30 }, { localHour24: 23, flightMinutesPerDay: 1 }, { localHour24: 20 }, { aircraftSourceLwaDb: 130, flightMinutesPerDay: 0 }]) {
+      const metres = at(flight).minCompliantStandoffM
+      expect(at({ ...flight, distanceToNearestDwellingM: metres }).permitted).toBe(true)
+      if (metres > 10)
+        expect(at({ ...flight, distanceToNearestDwellingM: metres - 1 }).permitted).toBe(false)
+    }
   })
 })

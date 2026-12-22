@@ -245,6 +245,8 @@ describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Govern
     expect(route.orderedFields).toHaveLength(4)
     expect(route.totalFerryDistanceKm).toBeLessThanOrEqual(route.naiveDistanceKm)
     expect(route.recommendedTrackHeadingDeg).toBe(0)
+    // 52 ha take four batteries of 15 ha, the first of which is already on board.
+    expect(route.estimatedBatterySwaps).toBe(3)
 
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
     const pub = publicKey.export({ type: 'spki', format: 'pem' }).toString()
