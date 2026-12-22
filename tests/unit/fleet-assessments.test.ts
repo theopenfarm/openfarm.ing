@@ -243,6 +243,39 @@ describe('what an engine does without a figure', () => {
     expect(evaluateLivestockTransport({ ...sheep, unshornOrPregnant: false }).cleared).toBe(true)
   })
 
+  it('gives calves the floor their weight needs', () => {
+    const calves = { ...transport, fitToTravelVetChecked: true, youngestAgeDays: 60 }
+    for (const [averageLiveweightKg, area] of [[50, 0.4], [110, 0.7], [200, 0.95], [324, 0.95], [325, 1.3]] as const)
+      expect(evaluateLivestockTransport({ ...calves, averageLiveweightKg }).minAreaPerHeadM2).toBe(area)
+  })
+
+  it('limits the journey by age, purpose and water', () => {
+    const lorry = { ...transport, headCount: 5, fitToTravelVetChecked: true, type2VentilatedVehicle: true, purpose: 'other' } as const
+    const cleared = (over: object) => evaluateLivestockTransport({ ...lorry, ...over }).cleared
+    // Regulation (EC) 1/2005, Annex I Ch. V 1.4.
+    expect([14, 14.1].map(plannedJourneyHours => cleared({ plannedJourneyHours }))).toEqual([true, false])
+    const calves = { averageLiveweightKg: 80, youngestAgeDays: 40 }
+    expect([9, 9.1].map(plannedJourneyHours => cleared({ ...calves, plannedJourneyHours }))).toEqual([true, false])
+    expect(cleared({ ...calves, plannedJourneyHours: 13, unweaned: false })).toBe(true)
+    const pigs = { species: 'pigs', averageLiveweightKg: 100, continuousWater: true }
+    expect([24, 24.1].map(plannedJourneyHours => cleared({ ...pigs, plannedJourneyHours }))).toEqual([true, false])
+    expect(cleared({ ...pigs, continuousWater: undefined, plannedJourneyHours: 9 })).toBe(false)
+    expect(cleared({ ...pigs, type2VentilatedVehicle: false, plannedJourneyHours: 9 })).toBe(false)
+
+    // Too young: TierSchTrV § 10(4), and Annex I Ch. I 2(e) and Ch. VI 1.9.
+    expect([undefined, 27, 28].map(youngestAgeDays => cleared({ ...calves, youngestAgeDays }))).toEqual([false, false, true])
+    expect(cleared({ ...calves, youngestAgeDays: 20, ownAnimalsWithin50Km: true })).toBe(true)
+    expect(cleared({ ...calves, youngestAgeDays: 20, crossBorder: true })).toBe(true)
+    expect([99, 100, undefined].map(distanceKm => cleared({ ...calves, youngestAgeDays: 9, crossBorder: true, distanceKm }))).toEqual([true, false, false])
+    expect([14, 15].map(youngestAgeDays => cleared({ ...calves, youngestAgeDays, crossBorder: true, plannedJourneyHours: 8.5 }))).toEqual([false, true])
+
+    // The way to slaughter within Germany: TierSchTrV § 10(1) and (2).
+    const slaughter = { purpose: 'slaughter', plannedJourneyHours: 10 }
+    expect([undefined, true].map(longJourneyAuthorisation => cleared({ ...slaughter, longJourneyAuthorisation }))).toEqual([false, true])
+    expect(cleared({ ...slaughter, purpose: undefined })).toBe(false)
+    expect([4.5, 4.6].map(plannedJourneyHours => cleared({ purpose: 'slaughter', ambientTempC: 31, plannedJourneyHours }))).toEqual([true, false])
+  })
+
   it('compares floor area before rounding, without tripping over floating point', () => {
     const load = { ...transport, headCount: 3, fitToTravelVetChecked: true }
     expect(evaluateLivestockTransport({ ...load, trailerFloorAreaM2: 4.8 }).cleared).toBe(true)

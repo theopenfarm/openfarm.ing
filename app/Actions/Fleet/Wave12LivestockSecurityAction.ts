@@ -3,7 +3,7 @@ import { rateLimit } from '@stacksjs/router'
 import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateDroneNoiseBudget, NOISE_ZONES } from '../../Support/fleet/noise-budget'
 import { evaluateAquaculturePond, POND_SPECIES } from '../../Support/herding/aquaculture-pond'
-import { evaluateLivestockTransport, TRANSPORT_SPECIES } from '../../Support/herding/livestock-transport'
+import { evaluateLivestockTransport, TRANSPORT_PURPOSES, TRANSPORT_SPECIES } from '../../Support/herding/livestock-transport'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { listHoldingCanaries, mintHoldingCanaryToken, verifyDockMtlsPin } from '../../Support/security/canary-mtls'
 import { listEdgeDevices } from '../../Support/security/edge-enrollment'
@@ -12,7 +12,7 @@ import { requireScopedHolding } from '../../Support/session'
 
 export const LivestockTransportAction = defineAssessment({
   name: 'LivestockTransportAction',
-  description: 'Verify EU Reg. 1/2005 livestock transport floor space, journey hours, and 30 C heat ban',
+  description: 'Verify EU Reg. 1/2005 livestock transport floor space, journey hours by species, age and purpose, and the 30 C heat ban',
   path: '/api/herding/transport-check',
   limit: 'herding-transport',
   fields: {
@@ -26,6 +26,15 @@ export const LivestockTransportAction = defineAssessment({
     type2VentilatedVehicle: maybe.boolean(),
     fitToTravelVetChecked: maybe.boolean(),
     unshornOrPregnant: maybe.boolean(),
+    unweaned: maybe.boolean(),
+    youngestAgeDays: maybe.integer({ min: 0, max: 20_000 }),
+    withMother: maybe.boolean(),
+    distanceKm: maybe.number({ min: 0, max: 20_000 }),
+    purpose: maybe.oneOf(TRANSPORT_PURPOSES),
+    crossBorder: maybe.boolean(),
+    ownAnimalsWithin50Km: maybe.boolean(),
+    continuousWater: maybe.boolean(),
+    longJourneyAuthorisation: maybe.boolean(),
   },
   evaluate: evaluateLivestockTransport,
 })
