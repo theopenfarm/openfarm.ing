@@ -26,7 +26,8 @@ export interface HoldingBreakGlassGrant {
   revokedBy: string | null
 }
 
-export type DataClassificationLevel = 'public' | 'internal' | 'confidential' | 'restricted_pii' | 'critical_infra'
+export const DATA_CLASSIFICATION_LEVELS = ['public', 'internal', 'confidential', 'restricted_pii', 'critical_infra'] as const
+export type DataClassificationLevel = typeof DATA_CLASSIFICATION_LEVELS[number]
 
 const RANK: Record<DataClassificationLevel, number> = {
   public: 0,

@@ -2,15 +2,19 @@ import { describe, expect, it } from 'bun:test'
 import { BatteryLifecycleAction } from '../../app/Actions/Fleet/Wave8FleetAction'
 import { FarmGovernanceAction, MachineryEfficiencyAction, SwarmRouteAction } from '../../app/Actions/Fleet/Wave10FleetSecurityAction'
 import { AquaculturePondAction, LivestockTransportAction, NoiseBudgetAction } from '../../app/Actions/Fleet/Wave12LivestockSecurityAction'
+import { EgressDlpCheckAction, MachineryRingAction, MicrogridAgriPvAction, PoultryWelfareAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
 import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
 import { evaluateMachineryEfficiency } from '../../app/Support/fleet/machinery-efficiency'
 import { planSwarmFieldRoute } from '../../app/Support/fleet/swarm-router'
+import { computeMachineryRingSettlement } from '../../app/Support/fleet/machinery-ring'
+import { evaluateMicrogridAgriPv } from '../../app/Support/fleet/microgrid-agripv'
 import { evaluateDroneNoiseBudget } from '../../app/Support/fleet/noise-budget'
 import { evaluateAquaculturePond } from '../../app/Support/herding/aquaculture-pond'
 import { planRotationalGrazing } from '../../app/Support/herding/grazing-planner'
 import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
+import { evaluatePoultryWelfare } from '../../app/Support/herding/poultry-welfare'
 import { evaluateFarmGovernance } from '../../app/Support/security/farm-governance'
 import { callAction } from '../support/call-action'
 
@@ -25,6 +29,18 @@ const transport = { species: 'cattle', headCount: 8, averageLiveweightKg: 600, t
 const pond = { species: 'carp', waterTempC: 20, dissolvedOxygenMgL: 7, waterPh: 7.6, totalAmmoniaTanMgL: 0.4 } as const
 const noise = { aircraftSourceLwaDb: 86, distanceToNearestDwellingM: 150, localHour24: 10, villageZone: 'pure_residential' } as const
 const grazing = { paddockHectares: 8, preGrazingCoverKgDmHa: 2850, targetResidualKgDmHa: 1500, dailyGrowthKgDmHa: 45, headCount: 16, averageLiveweightKg: 500, intakePctLiveweight: 2.8 }
+const flock = {
+  productionType: 'broiler', birdCount: 12_000, avgLiveWeightKg: 2, usableFloorAreaM2: 800, nh3Ppm: 14, co2Ppm: 2100, litterMoisturePct: 26,
+  cumulativeMortalityPct: 2.4, flockAgeDays: 32, hpaiHousingOrderActive: false, popHolesOpen: false,
+} as const
+const microgrid = {
+  agriPvCategory: 'cat1_elevated', totalParcelHa: 12, pvFootprintLossHa: 0.9, referenceCropYieldPct: 78, solarGenerationKw: 180, biogasChpKw: 75, farmLoadKw: 110,
+  batterySocPct: 55, batteryMaxChargeKw: 80, batteryMaxDischargeKw: 80, gridPeakCapKw: 95, epexSpotEurPerMwh: 42,
+} as const
+const settlement = {
+  providerHoldingName: 'Hof Lindner', recipientHoldingName: 'Gut Bergfeld', machineLabel: 'Combine', unit: 'hectare', quantity: 28, ktblBaseRateEur: 145, operatorHours: 7.5,
+  operatorRateEurPerHour: 34, dieselUsedLiters: 410, dieselEurPerLiter: 1.52, vatRegime: 'standard_19_pct', workDateIso: '2026-08-04',
+} as const
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
 const calculators: Array<[path: string, action: Calculator, complete: Record<string, unknown>]> = [
@@ -36,6 +52,10 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/herding/aquaculture', AquaculturePondAction, pond],
   ['/api/fleet/noise-budget', NoiseBudgetAction, noise],
   ['/api/herding/grazing-plan', GrazingPlanAction, grazing],
+  ['/api/herding/poultry-welfare', PoultryWelfareAction, flock],
+  ['/api/fleet/microgrid-agripv', MicrogridAgriPvAction, microgrid],
+  ['/api/fleet/machinery-ring', MachineryRingAction, settlement],
+  ['/api/security/egress-dlp', EgressDlpCheckAction, { destination: 'partner', maxAllowedLevel: 'public', payload: { crop: 'wheat' } }],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -131,6 +151,29 @@ describe('what an engine does without a figure', () => {
     // 16 animals of 500 kg on 8 ha are 2.0 GVE/ha: exactly 170 kg N.
     expect(planRotationalGrazing({ ...grazing, paddockName: '' })).toMatchObject({ duev170Compliant: true, estimatedAnnualOrganicNKgHa: 170 })
     expect(planRotationalGrazing({ ...grazing, paddockName: '', averageLiveweightKg: 500.1 })).toMatchObject({ duev170Compliant: false, estimatedAnnualOrganicNKgHa: 170.1 })
+  })
+
+  it('holds poultry density and open pop-holes to what was said about them', () => {
+    const at = (usableFloorAreaM2: number, rest = {}) => evaluatePoultryWelfare({ ...flock, automatedClimateControl: false, usableFloorAreaM2, ...rest })
+    // 24 000 kg on 727.2 m2 is 33.003 kg/m2.
+    expect(at(727.2).compliant).toBe(false)
+    expect(at(728).compliant).toBe(true)
+    expect(at(800, { hpaiHousingOrderActive: undefined, popHolesOpen: true }).hpaiOrderBreach).toBe(true)
+  })
+
+  it('measures land lost to solar before rounding it', () => {
+    expect(evaluateMicrogridAgriPv({ ...microgrid, totalParcelHa: 100, pvFootprintLossHa: 10.004 })).toMatchObject({ dinSpec91434Compliant: false, landLossPct: 10.01 })
+    expect(evaluateMicrogridAgriPv({ ...microgrid, totalParcelHa: 100, pvFootprintLossHa: 10 }).dinSpec91434Compliant).toBe(true)
+  })
+
+  it('writes no settlement with a figure missing from it', () => {
+    expect(() => computeMachineryRingSettlement({ ...settlement, dieselUsedLiters: Number.NaN })).toThrow('every quantity and rate')
+    expect(() => computeMachineryRingSettlement({ ...settlement, vatRegime: 'none' } as never)).toThrow('VAT regime')
+  })
+
+  it('does not clear a payload it was not given', async () => {
+    expect((await callAction(EgressDlpCheckAction, { destination: 'partner', maxAllowedLevel: 'public' })).body.missingFields).toEqual(['payload'])
+    expect((await callAction(EgressDlpCheckAction, { destination: 'partner', maxAllowedLevel: 'top_secret', payload: {} })).status).toBe(422)
   })
 })
 

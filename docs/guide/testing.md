@@ -182,6 +182,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/wave7-finance-disease-telemetry.test.ts` | Gross margin and CAP subsidies, disease risk and the FAO-56 water balance |
 | `tests/unit/storage-hazard.test.ts` | A dead, missing or impossible gas reading locks people out of a pit or silo |
 | `tests/unit/fleet-assessments.test.ts` | Every fleet, herding and security calculator refuses an empty request, and what its engine does without a figure |
+| `tests/unit/security-record-input.test.ts` | Consent, AI decision, lone-worker and signing records are written only from what was sent |
 | `tests/unit/wave8-safety-soil-traceability.test.ts` | Replay safety, PHI and REI, livestock THI and storage hazards |
 | `tests/unit/wave9-vet-biosecurity-energy.test.ts` | Veterinary withdrawal periods, epidemic biosecurity and rotational grazing |
 | `tests/unit/wave10-slurry-dairy-routing.test.ts` | API key quotas, DüV slurry rules, dairy tank, rotation, drying and silage |

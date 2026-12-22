@@ -3,8 +3,12 @@
  * & Avian Influenza (HPAI / Gefluegelpest Aufstallungspflicht) Compliance Guard.
  */
 
+import { isAbove, roundDown, roundUp } from '../limits'
+
+export const POULTRY_TYPES = ['broiler', 'laying_hen_barn', 'laying_hen_free_range'] as const
+
 export interface PoultryWelfareInput {
-  productionType: 'broiler' | 'laying_hen_barn' | 'laying_hen_free_range'
+  productionType: typeof POULTRY_TYPES[number]
   birdCount: number
   avgLiveWeightKg: number
   usableFloorAreaM2: number
@@ -35,10 +39,8 @@ export interface PoultryWelfareEvaluation {
   advisories: string[]
 }
 
-const VALID_POULTRY_TYPES = new Set(['broiler', 'laying_hen_barn', 'laying_hen_free_range'])
-
 export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfareEvaluation {
-  const validType = VALID_POULTRY_TYPES.has(input.productionType)
+  const validType = POULTRY_TYPES.includes(input.productionType)
   const numericsOk = [
     input.birdCount,
     input.avgLiveWeightKg,
@@ -53,6 +55,9 @@ export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfa
     && input.avgLiveWeightKg > 0
     && input.usableFloorAreaM2 > 0
 
+  // A housing order or open pop-holes that nobody answered for count as "yes".
+  const hpaiOrderBreach = input.hpaiHousingOrderActive !== false && input.popHolesOpen !== false
+
   if (!validType || !numericsOk) {
     return {
       compliant: false,
@@ -60,14 +65,16 @@ export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfa
       maxAllowedDensityKgPerM2: 33,
       birdsPerM2: 0,
       footpadDermatitisRisk: 'high',
-      hpaiOrderBreach: Boolean(input.hpaiHousingOrderActive && input.popHolesOpen),
+      hpaiOrderBreach,
       violations: ['Fail-closed EU 2007/43 poultry welfare block: unknown productionType or non-finite barn telemetry.'],
       advisories: [],
     }
   }
   const area = input.usableFloorAreaM2
-  const birdsPerM2 = Number((input.birdCount / area).toFixed(2))
-  const stockingDensityKgPerM2 = Number(((input.birdCount * input.avgLiveWeightKg) / area).toFixed(2))
+  const rawBirdsPerM2 = input.birdCount / area
+  const rawDensity = rawBirdsPerM2 * input.avgLiveWeightKg
+  const birdsPerM2 = roundUp(rawBirdsPerM2, 2)
+  const stockingDensityKgPerM2 = roundUp(rawDensity, 2)
   const violations: string[] = []
   const advisories: string[] = []
 
@@ -87,19 +94,19 @@ export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfa
       advisories.push('TierSchNutztV §19 stocking limits apply to holdings of 500 broilers or more that are not extensive, free range or organic; this flock is outside them.')
     }
     else {
-      if (stockingDensityKgPerM2 > maxAllowedDensityKgPerM2) {
+      if (isAbove(rawDensity, maxAllowedDensityKgPerM2)) {
         violations.push(maxAllowedDensityKgPerM2 === 39
           ? `Broiler stocking density (${stockingDensityKgPerM2} kg/m^2) exceeds the 39 kg/m^2 TierSchNutztV §19(3) ceiling.`
           : `Broiler stocking density (${stockingDensityKgPerM2} kg/m^2) exceeds 33 kg/m^2, and up to 39 kg/m^2 needs notifying the authority 15 days ahead and climate control (TierSchNutztV §19(9)).`)
       }
       if (input.avgLiveWeightKg < 1.6) {
-        const history = (input.previousCycleDensitiesKgPerM2 ?? []).filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 0).slice(-2)
-        if (history.length === 2) {
-          const average = Number(((history[0]! + history[1]! + stockingDensityKgPerM2) / 3).toFixed(2))
-          if (average > 35)
-            violations.push(`Broilers under 1600 g average ${average} kg/m^2 over the last three cycles, above the 35 kg/m^2 TierSchNutztV §19(4) limit.`)
+        const history = (input.previousCycleDensitiesKgPerM2 ?? []).slice(-2)
+        if (history.length === 2 && history.every(v => Number.isFinite(v) && v >= 0)) {
+          const average = (history[0]! + history[1]! + rawDensity) / 3
+          if (isAbove(average, 35))
+            violations.push(`Broilers under 1600 g average ${roundUp(average, 2)} kg/m^2 over the last three cycles, above the 35 kg/m^2 TierSchNutztV §19(4) limit.`)
         }
-        else if (stockingDensityKgPerM2 > 35) {
+        else if (isAbove(rawDensity, 35)) {
           advisories.push('Broilers under 1600 g may average at most 35 kg/m^2 over three consecutive cycles (TierSchNutztV §19(4)): give the two previous cycles\' densities to check it.')
         }
       }
@@ -109,8 +116,8 @@ export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfa
     }
   }
   else {
-    maxAllowedDensityKgPerM2 = Number((9 * input.avgLiveWeightKg).toFixed(1))
-    if (birdsPerM2 > 9) {
+    maxAllowedDensityKgPerM2 = roundDown(9 * input.avgLiveWeightKg, 1)
+    if (isAbove(rawBirdsPerM2, 9)) {
       violations.push(`Laying hen density (${birdsPerM2} birds/m^2) exceeds German TierSchNutztV 9 hens/m^2 maximum.`)
     }
     if (input.cumulativeMortalityPct > 5) {
@@ -135,7 +142,6 @@ export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfa
     advisories.push(`Litter moisture (${input.litterMoisturePct}%) trending upward: add dry bedding and verify heat-exchanger airflow.`)
   }
 
-  const hpaiOrderBreach = input.hpaiHousingOrderActive && input.popHolesOpen
   if (hpaiOrderBreach) {
     violations.push('HPAI / Gefluegelpest Aufstallungspflicht active: close free-range pop-holes immediately and secure biosecurity netting.')
   }

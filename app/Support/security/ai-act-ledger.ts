@@ -7,7 +7,9 @@ import { recordHoldingAudit } from './holding-audit'
  * Transparency & Human-in-the-Loop (HITL) Sign-Off Ledger.
  */
 
-export type AiActRiskTier = 'minimal' | 'limited' | 'high_risk'
+export const AI_ACT_RISK_TIERS = ['minimal', 'limited', 'high_risk'] as const
+export const AI_ACT_DOMAINS = ['agronomy_copilot', 'predator_detection', 'autonomous_herding', 'disease_forecast', 'spray_prescription'] as const
+export type AiActRiskTier = typeof AI_ACT_RISK_TIERS[number]
 export type AiSignOffStatus = 'auto_logged' | 'pending_human_review' | 'approved' | 'overridden' | 'fallback_manual'
 
 export interface AiDecisionRecord {
@@ -15,7 +17,7 @@ export interface AiDecisionRecord {
   farmId: number
   modelId: string
   modelVersion: string
-  domain: 'agronomy_copilot' | 'predator_detection' | 'autonomous_herding' | 'disease_forecast' | 'spray_prescription'
+  domain: typeof AI_ACT_DOMAINS[number]
   riskTier: AiActRiskTier
   inputFeatureHash: string
   confidence: number | null

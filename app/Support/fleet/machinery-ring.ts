@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { AssessmentRefusal } from '../assessment-refusal'
 
 /**
  * Cooperative Machinery-Ring (Maschinenring / KTBL) Cost Settlement & VAT Calculator.
@@ -8,8 +9,10 @@ import { createHash } from 'node:crypto'
  * and emits a SHA-256 verifiable settlement receipt digest.
  */
 
-export type BillingUnit = 'hectare' | 'hour' | 'cubic_meter'
-export type VatRegime = 'ustg_24_flat_rate' | 'standard_19_pct'
+export const BILLING_UNITS = ['hectare', 'hour', 'cubic_meter'] as const
+export const VAT_REGIMES = ['ustg_24_flat_rate', 'standard_19_pct'] as const
+export type BillingUnit = typeof BILLING_UNITS[number]
+export type VatRegime = typeof VAT_REGIMES[number]
 
 export interface MachineryRingSettlementInput {
   providerHoldingName: string
@@ -40,24 +43,21 @@ export interface MachineryRingSettlement {
 }
 
 export function computeMachineryRingSettlement(input: MachineryRingSettlementInput): MachineryRingSettlement {
-  const safePos = (v: number) => (Number.isFinite(v) ? Math.max(0, v) : 0)
-  const qty = safePos(input.quantity)
-  const ktblRate = safePos(input.ktblBaseRateEur)
-  const opHours = safePos(input.operatorHours)
-  const opRate = safePos(input.operatorRateEurPerHour)
-  const dieselL = safePos(input.dieselUsedLiters)
-  const dieselRate = safePos(input.dieselEurPerLiter)
+  const { quantity: qty, ktblBaseRateEur: ktblRate, operatorHours: opHours, operatorRateEurPerHour: opRate, dieselUsedLiters: dieselL, dieselEurPerLiter: dieselRate } = input
+  // German §24 UStG agricultural flat rate: 7.8 % by statute since 2025, unless the caller knows a later one.
+  const flatRateVatPct = input.flatRateVatPct ?? 7.8
+  // A figure that cannot be read would drop off the bill as zero.
+  if (![qty, ktblRate, opHours, opRate, dieselL, dieselRate, flatRateVatPct].every(v => Number.isFinite(v) && v >= 0))
+    throw new AssessmentRefusal('A settlement needs every quantity and rate as a number of zero or more.')
+  if (!BILLING_UNITS.includes(input.unit) || !VAT_REGIMES.includes(input.vatRegime))
+    throw new AssessmentRefusal('A settlement needs a known billing unit and VAT regime.')
 
   const machineSubtotalEur = Number((qty * ktblRate).toFixed(2))
   const operatorSubtotalEur = Number((opHours * opRate).toFixed(2))
   const fuelSubtotalEur = Number((dieselL * dieselRate).toFixed(2))
   const netTotalEur = Number((machineSubtotalEur + operatorSubtotalEur + fuelSubtotalEur).toFixed(2))
 
-  // German §24 UStG agricultural flat-rate (2025/2026 statutory 7.8%, configurable) vs standard 19% VAT
-  const rawFlat = input.flatRateVatPct ?? 7.8
-  const vatRatePct = input.vatRegime === 'ustg_24_flat_rate'
-    ? (Number.isFinite(rawFlat) ? Math.max(0, Math.min(30, rawFlat)) : 7.8)
-    : 19.0
+  const vatRatePct = input.vatRegime === 'ustg_24_flat_rate' ? flatRateVatPct : 19
   const vatAmountEur = Number((netTotalEur * (vatRatePct / 100)).toFixed(2))
   const grossTotalEur = Number((netTotalEur + vatAmountEur).toFixed(2))
 

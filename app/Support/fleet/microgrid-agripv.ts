@@ -6,8 +6,12 @@
  * negative-price hours on EPEX Spot.
  */
 
+import { isAbove, roundUp } from '../limits'
+
+export const AGRI_PV_CATEGORIES = ['cat1_elevated', 'cat2_inter_row'] as const
+
 export interface MicrogridAgriPvInput {
-  agriPvCategory: 'cat1_elevated' | 'cat2_inter_row'
+  agriPvCategory: typeof AGRI_PV_CATEGORIES[number]
   totalParcelHa: number
   pvFootprintLossHa: number
   referenceCropYieldPct: number
@@ -19,6 +23,7 @@ export interface MicrogridAgriPvInput {
   batteryMaxDischargeKw: number
   gridPeakCapKw: number
   epexSpotEurPerMwh: number
+  /** Without it, no surplus is planned into a cold store. */
   coldStorePreCoolHeadroomKw?: number
 }
 
@@ -36,12 +41,10 @@ export interface MicrogridAgriPvEvaluation {
   advisories: string[]
 }
 
-const VALID_AGRIPV_CATEGORIES = new Set(['cat1_elevated', 'cat2_inter_row'])
-
 export function evaluateMicrogridAgriPv(input: MicrogridAgriPvInput): MicrogridAgriPvEvaluation {
   const advisories: string[] = []
   const preCoolHeadroom = input.coldStorePreCoolHeadroomKw ?? 0
-  const validInputs = VALID_AGRIPV_CATEGORIES.has(input.agriPvCategory)
+  const validInputs = AGRI_PV_CATEGORIES.includes(input.agriPvCategory)
     && Number.isFinite(input.totalParcelHa) && input.totalParcelHa > 0
     && Number.isFinite(input.pvFootprintLossHa) && input.pvFootprintLossHa >= 0
     && Number.isFinite(input.referenceCropYieldPct) && input.referenceCropYieldPct >= 0
@@ -72,8 +75,9 @@ export function evaluateMicrogridAgriPv(input: MicrogridAgriPvInput): MicrogridA
   }
 
   const maxAllowedLandLossPct = input.agriPvCategory === 'cat1_elevated' ? 10 : 15
-  const landLossPct = Number(((input.pvFootprintLossHa / input.totalParcelHa) * 100).toFixed(2))
-  const dinSpec91434Compliant = landLossPct <= maxAllowedLandLossPct && input.referenceCropYieldPct >= 66
+  const rawLandLossPct = (input.pvFootprintLossHa / input.totalParcelHa) * 100
+  const landLossPct = roundUp(rawLandLossPct, 2)
+  const dinSpec91434Compliant = !isAbove(rawLandLossPct, maxAllowedLandLossPct) && input.referenceCropYieldPct >= 66
 
   if (!dinSpec91434Compliant) {
     advisories.push(`DIN SPEC 91434 Agri-PV non-compliance: land loss ${landLossPct}% (max ${maxAllowedLandLossPct}%) and crop yield ${input.referenceCropYieldPct}% (min 66% of reference).`)

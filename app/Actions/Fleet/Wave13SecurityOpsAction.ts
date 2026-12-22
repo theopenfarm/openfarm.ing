@@ -1,15 +1,14 @@
-import type { AiActRiskTier, AiDecisionRecord } from '../../Support/security/ai-act-ledger'
-import type { DataClassificationLevel } from '../../Support/security/breakglass-dlp'
-import type { SoloTaskType } from '../../Support/security/lone-worker-safety'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { computeMachineryRingSettlement } from '../../Support/fleet/machinery-ring'
-import { evaluateMicrogridAgriPv } from '../../Support/fleet/microgrid-agripv'
-import { evaluatePoultryWelfare } from '../../Support/herding/poultry-welfare'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { BILLING_UNITS, computeMachineryRingSettlement, VAT_REGIMES } from '../../Support/fleet/machinery-ring'
+import { AGRI_PV_CATEGORIES, evaluateMicrogridAgriPv } from '../../Support/fleet/microgrid-agripv'
+import { evaluatePoultryWelfare, POULTRY_TYPES } from '../../Support/herding/poultry-welfare'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { listHoldingAiDecisions, recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance } from '../../Support/security/ai-act-ledger'
+import { AI_ACT_DOMAINS, AI_ACT_RISK_TIERS, listHoldingAiDecisions, recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance } from '../../Support/security/ai-act-ledger'
 import {
   approveHoldingBreakGlass,
+  DATA_CLASSIFICATION_LEVELS,
   evaluateHoldingEgressDlp,
   listHoldingBreakGlass,
   requestHoldingBreakGlass,
@@ -28,93 +27,98 @@ import {
 } from '../../Support/security/lone-worker-safety'
 import { evaluatePlatformSlo, getHoldingQuotaSnapshot } from '../../Support/security/slo-quota'
 import { requireScopedHolding } from '../../Support/session'
+import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-}
-
-export const PoultryWelfareAction = new Action({
+export const PoultryWelfareAction = defineAssessment({
   name: 'PoultryWelfareAction',
   description: 'Evaluate EU Dir. 2007/43 and German TierSchNutztV poultry stocking, NH3/CO2, and HPAI housing compliance',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-poultry-welfare', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluatePoultryWelfare({
-      productionType: (body.productionType ?? 'broiler') as 'broiler' | 'laying_hen_barn' | 'laying_hen_free_range',
-      birdCount: Number(body.birdCount ?? 12_000),
-      avgLiveWeightKg: Number(body.avgLiveWeightKg ?? 2.1),
-      usableFloorAreaM2: Number(body.usableFloorAreaM2 ?? 800),
-      nh3Ppm: Number(body.nh3Ppm ?? 14),
-      co2Ppm: Number(body.co2Ppm ?? 2100),
-      litterMoisturePct: Number(body.litterMoisturePct ?? 26),
-      cumulativeMortalityPct: Number(body.cumulativeMortalityPct ?? 2.4),
-      flockAgeDays: Number(body.flockAgeDays ?? 32),
-      automatedClimateControl: body.automatedClimateControl === true,
-      hpaiHousingOrderActive: Boolean(body.hpaiHousingOrderActive),
-      popHolesOpen: Boolean(body.popHolesOpen),
-      densityNotified: body.densityNotified === true,
-      previousCycleDensitiesKgPerM2: Array.isArray(body.previousCycleDensitiesKgPerM2) ? body.previousCycleDensitiesKgPerM2.map(Number) : undefined,
-      extensiveOrOrganic: body.extensiveOrOrganic === true,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/poultry-welfare',
+  limit: 'herding-poultry-welfare',
+  fields: {
+    productionType: need.oneOf(POULTRY_TYPES),
+    birdCount: need.integer({ min: 1, max: 10_000_000 }),
+    avgLiveWeightKg: need.number({ min: 0.01, max: 50 }),
+    usableFloorAreaM2: need.number({ min: 0.1, max: 1_000_000 }),
+    nh3Ppm: need.number({ min: 0, max: 10_000 }),
+    co2Ppm: need.number({ min: 0, max: 1_000_000 }),
+    litterMoisturePct: need.number({ min: 0, max: 100 }),
+    cumulativeMortalityPct: need.number({ min: 0, max: 100 }),
+    flockAgeDays: need.integer({ min: 0, max: 2000 }),
+    hpaiHousingOrderActive: need.boolean(),
+    popHolesOpen: need.boolean(),
+    // Each of these allows more birds, so leaving it out keeps the lower limit.
+    automatedClimateControl: maybe.boolean(),
+    densityNotified: maybe.boolean(),
+    extensiveOrOrganic: maybe.boolean(),
+    previousCycleDensitiesKgPerM2: maybe.array(need.number({ min: 0, max: 500 }), { maxItems: 20 }),
   },
+  evaluate: input => evaluatePoultryWelfare({ ...input, automatedClimateControl: input.automatedClimateControl ?? false }),
 })
 
-export const MicrogridAgriPvAction = new Action({
+export const MicrogridAgriPvAction = defineAssessment({
   name: 'MicrogridAgriPvAction',
   description: 'Evaluate DIN SPEC 91434 Agri-PV compliance, peak-shaving cap, and EEG §51 negative-price arbitrage',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-microgrid-agripv', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateMicrogridAgriPv({
-      agriPvCategory: (body.agriPvCategory ?? 'cat1_elevated') as 'cat1_elevated' | 'cat2_inter_row',
-      totalParcelHa: Number(body.totalParcelHa ?? 12),
-      pvFootprintLossHa: Number(body.pvFootprintLossHa ?? 0.9),
-      referenceCropYieldPct: Number(body.referenceCropYieldPct ?? 78),
-      solarGenerationKw: Number(body.solarGenerationKw ?? 180),
-      biogasChpKw: Number(body.biogasChpKw ?? 75),
-      farmLoadKw: Number(body.farmLoadKw ?? 110),
-      batterySocPct: Number(body.batterySocPct ?? 55),
-      batteryMaxChargeKw: Number(body.batteryMaxChargeKw ?? 80),
-      batteryMaxDischargeKw: Number(body.batteryMaxDischargeKw ?? 80),
-      gridPeakCapKw: Number(body.gridPeakCapKw ?? 95),
-      epexSpotEurPerMwh: Number(body.epexSpotEurPerMwh ?? 42),
-      coldStorePreCoolHeadroomKw: body.coldStorePreCoolHeadroomKw !== undefined ? Number(body.coldStorePreCoolHeadroomKw) : 35,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/microgrid-agripv',
+  limit: 'fleet-microgrid-agripv',
+  fields: {
+    agriPvCategory: need.oneOf(AGRI_PV_CATEGORIES),
+    totalParcelHa: need.number({ min: 0.001, max: 100_000 }),
+    pvFootprintLossHa: need.number({ min: 0, max: 100_000 }),
+    referenceCropYieldPct: need.number({ min: 0, max: 1000 }),
+    solarGenerationKw: need.number({ min: 0, max: 1_000_000 }),
+    biogasChpKw: need.number({ min: 0, max: 1_000_000 }),
+    farmLoadKw: need.number({ min: 0, max: 1_000_000 }),
+    batterySocPct: need.number({ min: 0, max: 100 }),
+    batteryMaxChargeKw: need.number({ min: 0, max: 1_000_000 }),
+    batteryMaxDischargeKw: need.number({ min: 0, max: 1_000_000 }),
+    gridPeakCapKw: need.number({ min: 0, max: 1_000_000 }),
+    epexSpotEurPerMwh: need.number({ min: -100_000, max: 100_000 }),
+    coldStorePreCoolHeadroomKw: maybe.number({ min: 0, max: 1_000_000 }),
   },
+  evaluate: evaluateMicrogridAgriPv,
 })
 
-export const MachineryRingAction = new Action({
+export const MachineryRingAction = defineAssessment({
   name: 'MachineryRingAction',
   description: 'Compute Maschinenring/KTBL cooperative machinery settlement with German §24 UStG vs. 19% VAT',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-machinery-ring', 60).per('minute')
-    const body = getBody(request)
-    const data = computeMachineryRingSettlement({
-      providerHoldingName: String(body.providerHoldingName ?? 'Hof Lindner'),
-      recipientHoldingName: String(body.recipientHoldingName ?? 'Gut Bergfeld'),
-      machineLabel: String(body.machineLabel ?? 'Claas Lexion 8700 Combine'),
-      unit: (body.unit ?? 'hectare') as 'hectare' | 'hour' | 'cubic_meter',
-      quantity: Number(body.quantity ?? 28),
-      ktblBaseRateEur: Number(body.ktblBaseRateEur ?? 145),
-      operatorHours: Number(body.operatorHours ?? 7.5),
-      operatorRateEurPerHour: Number(body.operatorRateEurPerHour ?? 34),
-      dieselUsedLiters: Number(body.dieselUsedLiters ?? 410),
-      dieselEurPerLiter: Number(body.dieselEurPerLiter ?? 1.52),
-      vatRegime: (body.vatRegime ?? 'ustg_24_flat_rate') as 'ustg_24_flat_rate' | 'standard_19_pct',
-      flatRateVatPct: body.flatRateVatPct !== undefined ? Number(body.flatRateVatPct) : 7.8,
-      workDateIso: String(body.workDateIso ?? new Date().toISOString().slice(0, 10)),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/machinery-ring',
+  limit: 'fleet-machinery-ring',
+  fields: {
+    providerHoldingName: need.string(),
+    recipientHoldingName: need.string(),
+    machineLabel: need.string(),
+    unit: need.oneOf(BILLING_UNITS),
+    quantity: need.number({ min: 0, max: 1_000_000 }),
+    ktblBaseRateEur: need.number({ min: 0, max: 1_000_000 }),
+    operatorHours: need.number({ min: 0, max: 100_000 }),
+    operatorRateEurPerHour: need.number({ min: 0, max: 10_000 }),
+    dieselUsedLiters: need.number({ min: 0, max: 1_000_000 }),
+    dieselEurPerLiter: need.number({ min: 0, max: 1000 }),
+    vatRegime: need.oneOf(VAT_REGIMES),
+    flatRateVatPct: maybe.number({ min: 0, max: 30 }),
+    workDateIso: need.timestamp(),
   },
+  evaluate: computeMachineryRingSettlement,
 })
+
+const loneWorkerFields = {
+  // The native apps say `end` for what the console calls `close`.
+  operation: maybe.oneOf(['start', 'check_in', 'close', 'end', 'list', 'check_overdue', 'evaluate_labor']),
+  sessionId: maybe.string(),
+  ownerOverride: maybe.boolean(),
+  taskType: maybe.oneOf(SOLO_TASK_TYPES),
+  locationLabel: maybe.string({ maxLength: 120 }),
+  checkInIntervalMinutes: maybe.number({ min: 10, max: 60 }),
+  ropsAndPtoChecked: maybe.boolean(),
+  gasMonitorActive: maybe.boolean(),
+}
+
+/** Working hours and heat are judged on what was measured, never on a typical day. */
+const laborFields = {
+  hoursWorkedToday: need.number({ min: 0, max: 24 }),
+  hoursRestSinceLastShift: need.number({ min: 0, max: 100_000 }),
+  wbgtTempC: need.number({ min: -60, max: 70 }),
+}
 
 export const LoneWorkerAction = new Action({
   name: 'LoneWorkerAction',
@@ -129,15 +133,22 @@ export const LoneWorkerAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
-    const op = String(body.operation ?? 'start')
-    if (op === 'evaluate_labor') {
-      const labor = evaluateAgriculturalLaborSafety({
-        hoursWorkedToday: Number(body.hoursWorkedToday ?? 8.5),
-        hoursRestSinceLastShift: Number(body.hoursRestSinceLastShift ?? 11.5),
-        wbgtTempC: Number(body.wbgtTempC ?? 24),
+    const parsed = parseAssessmentInput(loneWorkerFields, jsonBodyOf(request))
+    if (!parsed.ok) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'lone_worker_request_unreadable',
+        title: 'Lone-worker request cannot be read',
+        detail: parsed.error,
       })
-      return Response.json({ ok: true, data: labor }, { headers: scoped.headers })
+    }
+    const body = parsed.input
+    const op = body.operation ?? 'start'
+    if (op === 'evaluate_labor') {
+      const labor = parseAssessmentInput(laborFields, jsonBodyOf(request))
+      if (!labor.ok)
+        return assessmentRefusal(labor)
+      return Response.json({ ok: true, data: evaluateAgriculturalLaborSafety(labor.input) }, { headers: scoped.headers })
     }
     if (op === 'check_overdue') {
       return Response.json({ ok: true, data: evaluateLoneWorkerCheckIns(scoped.farmId) }, { headers: scoped.headers })
@@ -156,7 +167,7 @@ export const LoneWorkerAction = new Action({
           detail: 'Machine API keys cannot submit dead-man check-ins on behalf of a lone worker.',
         })
       }
-      const sessionId = String(body.sessionId ?? '').trim()
+      const sessionId = body.sessionId ?? ''
       const res = checkInLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor)
       if (!res.ok) {
         return openFarmProblemResponse({
@@ -178,8 +189,8 @@ export const LoneWorkerAction = new Action({
           detail: 'Machine API keys cannot close a lone-worker dead-man session.',
         })
       }
-      const sessionId = String(body.sessionId ?? '').trim()
-      const requestedOverride = Boolean(body.ownerOverride)
+      const sessionId = body.sessionId ?? ''
+      const requestedOverride = body.ownerOverride === true
       if (requestedOverride && scoped.accessVia !== 'owner') {
         return openFarmProblemResponse({
           status: 403,
@@ -211,9 +222,8 @@ export const LoneWorkerAction = new Action({
     }
 
     // The worker names the task and the place, and ticks the checklist themself: nothing is assumed.
-    const taskType = String(body.taskType ?? '')
-    const locationLabel = String(body.locationLabel ?? '').trim()
-    if (!(SOLO_TASK_TYPES as readonly string[]).includes(taskType) || !locationLabel) {
+    const { taskType, locationLabel } = body
+    if (!taskType || !locationLabel) {
       return openFarmProblemResponse({
         status: 422,
         code: 'lone_worker_task_required',
@@ -224,9 +234,9 @@ export const LoneWorkerAction = new Action({
     const started = startLoneWorkerSession({
       farmId: scoped.farmId,
       workerId: authenticatedActor,
-      taskType: taskType as SoloTaskType,
+      taskType,
       locationLabel,
-      checkInIntervalMinutes: body.checkInIntervalMinutes !== undefined ? Number(body.checkInIntervalMinutes) : undefined,
+      checkInIntervalMinutes: body.checkInIntervalMinutes,
       ropsAndPtoChecked: body.ropsAndPtoChecked === true,
       gasMonitorActive: body.gasMonitorActive === true,
     })
@@ -256,6 +266,15 @@ export const BreakGlassListAction = new Action({
   },
 })
 
+const breakGlassFields = {
+  operation: maybe.oneOf(['request', 'approve', 'revoke']),
+  grantId: maybe.string(),
+  scope: maybe.string(),
+  reason: maybe.string({ maxLength: 2000 }),
+  ticketId: maybe.string(),
+  ttlSeconds: maybe.number({ min: 1 }),
+}
+
 export const BreakGlassManageAction = new Action({
   name: 'BreakGlassManageAction',
   description: 'Request, dual-approve, or revoke a time-boxed JIT break-glass elevation grant',
@@ -269,14 +288,23 @@ export const BreakGlassManageAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
-    const op = String(body.operation ?? 'request')
+    const parsed = parseAssessmentInput(breakGlassFields, jsonBodyOf(request))
+    if (!parsed.ok) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'breakglass_rejected',
+        title: 'JIT break-glass request cannot be read',
+        detail: parsed.error,
+      })
+    }
+    const body = parsed.input
+    const op = body.operation ?? 'request'
     // Always bind break-glass actor to the underlying userId so a user cannot request via their own API key and self-approve via browser session
     const actor = scoped.actor.userId > 0
       ? `user:${scoped.actor.userId}`
       : String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : 'unknown'))
 
-    if ((op === 'approve' || op === 'request' || op === 'revoke') && scoped.actor.apiKeyId) {
+    if (scoped.actor.apiKeyId) {
       return openFarmProblemResponse({
         status: 403,
         code: 'breakglass_human_operator_required',
@@ -286,7 +314,7 @@ export const BreakGlassManageAction = new Action({
     }
 
     if (op === 'approve') {
-      const grantId = String(body.grantId ?? '')
+      const grantId = body.grantId ?? ''
       const targetGrant = listHoldingBreakGlass(scoped.farmId).find(g => g.id === grantId)
       const ownerOnlyScopes = new Set(['legal_hold_release', 'firmware_key_rotate'])
       if (targetGrant && ownerOnlyScopes.has(targetGrant.scope) && scoped.accessVia !== 'owner') {
@@ -300,16 +328,16 @@ export const BreakGlassManageAction = new Action({
     }
 
     const result = op === 'approve'
-      ? approveHoldingBreakGlass(scoped.farmId, String(body.grantId ?? ''), actor)
+      ? approveHoldingBreakGlass(scoped.farmId, body.grantId ?? '', actor)
       : op === 'revoke'
-        ? revokeHoldingBreakGlass(scoped.farmId, String(body.grantId ?? ''), actor)
+        ? revokeHoldingBreakGlass(scoped.farmId, body.grantId ?? '', actor)
         : requestHoldingBreakGlass({
             farmId: scoped.farmId,
             actorId: actor,
-            scope: String(body.scope ?? 'emergency_halt_override'),
-            reason: String(body.reason ?? ''),
-            ticketId: body.ticketId ? String(body.ticketId) : null,
-            ttlSeconds: body.ttlSeconds !== undefined ? Number(body.ttlSeconds) : 900,
+            scope: body.scope ?? '',
+            reason: body.reason ?? '',
+            ticketId: body.ticketId,
+            ttlSeconds: body.ttlSeconds,
             requireDualApproval: true,
           })
 
@@ -325,22 +353,18 @@ export const BreakGlassManageAction = new Action({
   },
 })
 
-export const EgressDlpCheckAction = new Action({
+export const EgressDlpCheckAction = defineAssessment({
   name: 'EgressDlpCheckAction',
   description: 'Classify payload sensitivity and enforce clearance-gated egress DLP policy redaction',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('security-egress-dlp', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateHoldingEgressDlp({
-      destination: String(body.destination ?? 'external_partner'),
-      maxAllowedLevel: (body.maxAllowedLevel ?? 'confidential') as DataClassificationLevel,
-      allowRedaction: Boolean(body.allowRedaction),
-      payload: body.payload ?? {},
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/security/egress-dlp',
+  limit: 'security-egress-dlp',
+  fields: {
+    destination: need.string(),
+    maxAllowedLevel: need.oneOf(DATA_CLASSIFICATION_LEVELS),
+    allowRedaction: maybe.boolean(),
+    payload: need.json('The document to classify'),
   },
+  evaluate: evaluateHoldingEgressDlp,
 })
 
 export const AiActDecisionListAction = new Action({
@@ -363,6 +387,24 @@ export const AiActDecisionListAction = new Action({
   },
 })
 
+const aiReviewFields = {
+  decisionId: need.string(),
+  verdict: need.oneOf(['approved', 'overridden']),
+  note: maybe.string({ maxLength: 2000 }),
+}
+
+const aiDecisionFields = {
+  domain: need.oneOf(AI_ACT_DOMAINS),
+  riskTier: need.oneOf(AI_ACT_RISK_TIERS),
+  modelId: need.string(),
+  modelVersion: need.string(),
+  recommendation: need.string({ maxLength: 2000 }),
+  inputFeatures: need.json('The model inputs, as an object with at least one entry'),
+  // Without a readable confidence and sensor age the ledger falls back to manual control.
+  confidence: maybe.json('0 to 1'),
+  sensorAgeMinutes: maybe.json('Minutes, 0 or more'),
+}
+
 export const AiActDecisionRecordAction = new Action({
   name: 'AiActDecisionRecordAction',
   description: 'Log an automated AI decision with confidence/sensor-age guard or record human-in-the-loop sign-off',
@@ -376,9 +418,12 @@ export const AiActDecisionRecordAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
+    const asked = parseAssessmentInput({ operation: maybe.oneOf(['record', 'review']) }, body)
+    if (!asked.ok)
+      return assessmentRefusal(asked)
     const authActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
-    if (String(body.operation ?? 'record') === 'review') {
+    if (asked.input.operation === 'review') {
       if (scoped.actor.apiKeyId) {
         return openFarmProblemResponse({
           status: 403,
@@ -387,15 +432,10 @@ export const AiActDecisionRecordAction = new Action({
           detail: 'Machine API keys cannot submit human oversight approvals or overrides for AI decisions.',
         })
       }
-      if (!['approved', 'overridden'].includes(body.verdict))
-        return Response.json({ ok: false, message: 'Select approved or overridden.' }, { status: 422, headers: scoped.headers })
-      const reviewed = reviewAiActDecision({
-        farmId: scoped.farmId,
-        decisionId: String(body.decisionId ?? ''),
-        reviewer: authActor,
-        verdict: body.verdict,
-        note: body.note ? String(body.note) : undefined,
-      })
+      const review = parseAssessmentInput(aiReviewFields, body)
+      if (!review.ok)
+        return assessmentRefusal(review)
+      const reviewed = reviewAiActDecision({ ...review.input, farmId: scoped.farmId, reviewer: authActor })
       if (!reviewed.ok) {
         const isNotFound = reviewed.error.toLowerCase().includes('not found')
         return openFarmProblemResponse({
@@ -408,50 +448,35 @@ export const AiActDecisionRecordAction = new Action({
       return Response.json({ ok: true, data: reviewed.record }, { headers: scoped.headers })
     }
 
-    const ALLOWED_AI_DOMAINS = new Set<AiDecisionRecord['domain']>([
-      'agronomy_copilot',
-      'predator_detection',
-      'autonomous_herding',
-      'disease_forecast',
-      'spray_prescription',
-    ])
-    const ALLOWED_RISK_TIERS = new Set<AiActRiskTier>(['minimal', 'limited', 'high_risk'])
-    const rawDomain = body.domain !== undefined ? String(body.domain).trim() : ''
-    const rawRiskTier = body.riskTier !== undefined ? String(body.riskTier).trim() : ''
-    if (!ALLOWED_AI_DOMAINS.has(rawDomain as AiDecisionRecord['domain'])) {
-      return openFarmProblemResponse({
-        status: 422,
-        code: 'invalid_ai_domain',
-        title: 'Invalid EU AI Act domain',
-        detail: `Unsupported domain "${rawDomain}". Expected one of: ${[...ALLOWED_AI_DOMAINS].join(', ')}.`,
-      })
-    }
-    if (!ALLOWED_RISK_TIERS.has(rawRiskTier as AiActRiskTier)) {
-      return openFarmProblemResponse({
-        status: 422,
-        code: 'invalid_ai_risk_tier',
-        title: 'Invalid EU AI Act risk tier',
-        detail: `Unsupported riskTier "${rawRiskTier}". Expected one of: minimal, limited, high_risk.`,
-      })
-    }
-
-    if (![body.modelId, body.modelVersion, body.recommendation].every(v => typeof v === 'string' && v.trim())
-      || !body.inputFeatures || Array.isArray(body.inputFeatures) || typeof body.inputFeatures !== 'object' || !Object.keys(body.inputFeatures).length)
-      return Response.json({ ok: false, message: 'Provide model provenance, input features and recommendation.' }, { status: 422, headers: scoped.headers })
+    const parsed = parseAssessmentInput(aiDecisionFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const { inputFeatures, confidence, sensorAgeMinutes, ...decision } = parsed.input
+    if (!inputFeatures || typeof inputFeatures !== 'object' || Array.isArray(inputFeatures) || Object.keys(inputFeatures).length === 0)
+      return assessmentRefusal({ error: 'inputFeatures must be an object with at least one entry.', invalidFields: { inputFeatures: 'an object with at least one entry' } })
     const record = recordAiActDecision({
+      ...decision,
       farmId: scoped.farmId,
-      modelId: body.modelId,
-      modelVersion: body.modelVersion,
-      domain: rawDomain as AiDecisionRecord['domain'],
-      riskTier: rawRiskTier as AiActRiskTier,
-      inputFeatures: body.inputFeatures,
-      confidence: body.confidence,
-      sensorAgeMinutes: body.sensorAgeMinutes,
-      recommendation: body.recommendation,
+      inputFeatures: inputFeatures as Record<string, unknown>,
+      confidence: parseStrictFiniteNumber(confidence) ?? Number.NaN,
+      sensorAgeMinutes: parseStrictFiniteNumber(sensorAgeMinutes) ?? Number.NaN,
     })
     return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
   },
 })
+
+const consentSubjectFields = {
+  subjectId: need.string(),
+  purpose: need.string(),
+}
+
+/** Consent is written down as given: who, for what, to which text, and yes or no. */
+const consentFields = {
+  ...consentSubjectFields,
+  policyVersion: need.string(),
+  policyTextHash: need.string(),
+  granted: need.boolean(),
+}
 
 export const ConsentLedgerAction = new Action({
   name: 'ConsentLedgerAction',
@@ -466,25 +491,25 @@ export const ConsentLedgerAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
-    if (String(body.operation ?? 'record') === 'verify') {
-      const state = verifyHoldingConsentState(
-        scoped.farmId,
-        String(body.subjectId ?? ''),
-        String(body.purpose ?? 'camera_perimeter'),
-        body.requiredVersion ? String(body.requiredVersion) : undefined,
-      )
-      return Response.json({ ok: true, data: state }, { headers: scoped.headers })
+    const body = jsonBodyOf(request)
+    const asked = parseAssessmentInput({ operation: maybe.oneOf(['record', 'verify']) }, body)
+    if (!asked.ok)
+      return assessmentRefusal(asked)
+    if (asked.input.operation === 'verify') {
+      const question = parseAssessmentInput({ ...consentSubjectFields, requiredVersion: maybe.string() }, body)
+      if (!question.ok)
+        return assessmentRefusal(question)
+      const { subjectId, purpose, requiredVersion } = question.input
+      return Response.json({ ok: true, data: verifyHoldingConsentState(scoped.farmId, subjectId, purpose, requiredVersion) }, { headers: scoped.headers })
     }
 
+    const parsed = parseAssessmentInput(consentFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
     const consentActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
     const entry = recordHoldingConsent({
+      ...parsed.input,
       farmId: scoped.farmId,
-      subjectId: String(body.subjectId ?? 'neighbor-1'),
-      purpose: String(body.purpose ?? 'camera_perimeter'),
-      policyVersion: String(body.policyVersion ?? '2026.1'),
-      policyTextHash: String(body.policyTextHash ?? 'sha256:policy-2026-1'),
-      granted: Boolean(body.granted),
       actor: consentActor,
     })
     return Response.json({ ok: true, data: entry }, { status: 201, headers: scoped.headers })
