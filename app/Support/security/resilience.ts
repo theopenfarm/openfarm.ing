@@ -7,7 +7,7 @@ import { canonicalJson, sha256Hex } from './privacy'
 /**
  * Operational resilience, Island Mode offline sync, guaranteed-ACK escalation
  * ladder, silent duress/coercion mode, holding RBAC with seasonal expiry,
- * asymmetric Passkey step-up auth, weekly silent Readiness Drills, C2PA origin
+ * weekly silent Readiness Drills, C2PA origin
  * provenance claims, privacy-preserving Rural Watch, and EU CRA signed OTA.
  */
 
@@ -127,7 +127,7 @@ export async function verifyArmingCodeAsync(
 }
 
 // ---------------------------------------------------------------------------
-// 2. Asymmetric Step-Up Auth (0-friction Emergency Halt, Passkey-gated disarm) (#45)
+// 3. Holding RBAC with Auto-Expiring Seasonal Access (#44)
 // ---------------------------------------------------------------------------
 
 export type FarmSecurityAction
@@ -140,45 +140,6 @@ export type FarmSecurityAction
     | 'security.release_legal_hold'
     | 'security.export_evidence'
     | 'security.update_permit'
-
-const STEP_UP_PROTECTED: ReadonlySet<FarmSecurityAction> = new Set([
-  'security.disarm_away',
-  'security.edit_privacy_masks',
-  'security.edit_geofence',
-  'security.release_legal_hold',
-  'security.export_evidence',
-  'security.update_permit',
-])
-
-export function evaluateSecurityStepUp(
-  action: FarmSecurityAction,
-  session: { userId?: number | null, lastVerifiedAt?: string | null, verifiedFactor?: 'passkey' | 'totp' | 'password' | null },
-  now = new Date(),
-  maxAgeSeconds = 300,
-): { allowed: boolean, bypassedForSafety: boolean, requiresStepUp: boolean, reason?: string } {
-  if (action === 'emergency.halt')
-    return { allowed: true, bypassedForSafety: true, requiresStepUp: false }
-
-  if (!STEP_UP_PROTECTED.has(action))
-    return { allowed: true, bypassedForSafety: false, requiresStepUp: false }
-
-  if (!session.userId || !session.lastVerifiedAt || !session.verifiedFactor)
-    return { allowed: false, bypassedForSafety: false, requiresStepUp: true, reason: `Fresh passkey or TOTP re-verification is required for ${action}.` }
-
-  if (session.verifiedFactor !== 'passkey' && session.verifiedFactor !== 'totp')
-    return { allowed: false, bypassedForSafety: false, requiresStepUp: true, reason: `Strong factor (passkey or TOTP) is required for ${action}.` }
-
-  const verifiedMs = new Date(session.lastVerifiedAt).getTime()
-  const ageSec = (now.getTime() - verifiedMs) / 1000
-  if (!Number.isFinite(verifiedMs) || ageSec < -30 || ageSec > maxAgeSeconds)
-    return { allowed: false, bypassedForSafety: false, requiresStepUp: true, reason: `Step-up verification expired (${Math.round(ageSec)}s > ${maxAgeSeconds}s).` }
-
-  return { allowed: true, bypassedForSafety: false, requiresStepUp: false }
-}
-
-// ---------------------------------------------------------------------------
-// 3. Holding RBAC with Auto-Expiring Seasonal Access (#44)
-// ---------------------------------------------------------------------------
 
 export type HoldingSecurityRole
   = | 'owner'

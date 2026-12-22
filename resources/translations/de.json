@@ -1319,7 +1319,13 @@
     "resetDone": "Ihr Passwort wurde geändert. Melden Sie sich mit dem neuen an.",
     "requestNewLink": "Neuen Link anfordern",
     "twoFactorInvalid": "Dieser Code stimmt nicht. Prüfen Sie, ob die Uhrzeit Ihres Telefons stimmt, und versuchen Sie es erneut, oder geben Sie einen Ihrer Wiederherstellungscodes ein.",
-    "totpCodeHint": "Telefon verloren? Geben Sie stattdessen einen Ihrer Wiederherstellungscodes ein."
+    "totpCodeHint": "Telefon verloren? Geben Sie stattdessen einen Ihrer Wiederherstellungscodes ein.",
+    "confirmTitle": "Bestätigen Sie, dass Sie es sind",
+    "confirmLede": "Sie möchten etwas tun, das niemand Fremdes an Ihrem Bildschirm tun können soll. Bestätigen Sie und drücken Sie dann innerhalb von fünf Minuten die Schaltfläche noch einmal. Scharfschalten und Not-Halt fragen nie nach.",
+    "confirmSubmit": "Bestätigen und zurück",
+    "confirmWrong": "Passwort oder Code stimmen nicht. Es wurde nichts geändert.",
+    "confirmLocked": "Zu viele Versuche. Ihr Passwort oder Code wurde nicht geprüft. Versuchen Sie es in 15 Minuten erneut.",
+    "confirmNoPassword": "Sie melden sich immer mit Google oder Apple an? Legen Sie einmalig per E-Mail ein Passwort fest."
   },
   "account": {
     "visitsTitle": "Ihre Feldtermine",
@@ -2206,6 +2212,8 @@
     "surveysDesc": "Prüfen Sie gespeicherte Erkundungsnachweise für Ihre Schläge.",
     "forgotTitle": "Passwort zurücksetzen - Open Farming",
     "forgotDesc": "Erhalten Sie einen Link, um ein neues Passwort für Ihr Open-Farming-Konto zu wählen.",
+    "confirmTitle": "Bestätigen Sie, dass Sie es sind - Open Farming",
+    "confirmDesc": "Bestätigen Sie Ihr Passwort oder Ihren Authenticator-Code, um fortzufahren.",
     "resetTitle": "Neues Passwort wählen - Open Farming",
     "resetDesc": "Legen Sie ein neues Passwort für Ihr Open-Farming-Konto fest.",
     "dashboardTitle": "Ihr Betrieb - Open Farming",

@@ -4,6 +4,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { auditHoldingAction, holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
 import { exportIncidentEvidence } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
+import { requireRecentConfirmation } from '../../Support/step-up'
 
 const SANDBOXED_JSON = {
   'Cache-Control': 'private, no-store',
@@ -30,6 +31,10 @@ export default new Action({
     const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
     if (incidentId === null)
       return Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: SANDBOXED_JSON })
+
+    const confirm = requireRecentConfirmation(request, Number(farmer.id), `/dashboard/security${access.requestedFarmId ? `?farm=${access.requestedFarmId}` : ''}`, SANDBOXED_JSON)
+    if (confirm)
+      return confirm
 
     const result = await exportIncidentEvidence(wholeHoldingIds(access.reach), incidentId, Number(farmer.id))
     if (!result.ok)

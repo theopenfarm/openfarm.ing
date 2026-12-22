@@ -1319,7 +1319,13 @@
     "resetDone": "Your password has been changed. Sign in with the new one.",
     "requestNewLink": "Ask for a new link",
     "twoFactorInvalid": "That code did not match. Check that your phone's clock is right and try again, or enter one of your recovery codes.",
-    "totpCodeHint": "Lost your phone? Enter one of your recovery codes instead."
+    "totpCodeHint": "Lost your phone? Enter one of your recovery codes instead.",
+    "confirmTitle": "Confirm it is you",
+    "confirmLede": "You asked for something a stranger at your screen should not be able to do. Confirm, then press the button again within five minutes. Arming and the emergency halt never ask.",
+    "confirmSubmit": "Confirm and go back",
+    "confirmWrong": "That password or code is not right. Nothing was changed.",
+    "confirmLocked": "Too many attempts. Your password or code was not checked. Try again in 15 minutes.",
+    "confirmNoPassword": "You always sign in with Google or Apple? Set a password once, by email."
   },
   "account": {
     "visitsTitle": "Your field visits",
@@ -2206,6 +2212,8 @@
     "surveysDesc": "Review saved survey evidence for your fields.",
     "forgotTitle": "Reset your password - Open Farming",
     "forgotDesc": "Get a link to choose a new password for your Open Farming account.",
+    "confirmTitle": "Confirm it is you - Open Farming",
+    "confirmDesc": "Confirm your password or authenticator code to continue.",
     "resetTitle": "Choose a new password - Open Farming",
     "resetDesc": "Set a new password for your Open Farming account.",
     "dashboardTitle": "Your farm - Open Farming",

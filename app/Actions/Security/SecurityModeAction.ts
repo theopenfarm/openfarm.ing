@@ -5,6 +5,7 @@ import { auditHoldingAction, holdingForAction, refuseHolding } from '../../Suppo
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { currentSecurityMode, setSecurityMode } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
+import { requireRecentConfirmation } from '../../Support/step-up'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 
@@ -35,6 +36,12 @@ export default new Action({
       : rawWatch === true || rawWatch === 'true' || rawWatch === '1' || rawWatch === 'on'
 
     const previous = await currentSecurityMode(primary.id)
+    // Ending holiday mode opens an empty property. Arming never asks.
+    if (previous === 'away_holiday' && mode !== previous) {
+      const confirm = requireRecentConfirmation(request, Number(farmer.id), withFarmQuery('/dashboard/security', primary.id), PRIVATE_JSON)
+      if (confirm)
+        return confirm
+    }
     const result = await setSecurityMode(primary.id, mode, ruralWatch)
     if (!result.ok)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=mode', primary.id), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })

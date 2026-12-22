@@ -39,7 +39,6 @@ import {
   buildQuantizedRuralWatchAdvisory,
   canRolePerformSecurityAction,
   createFarmEscalationLadder,
-  evaluateSecurityStepUp,
   hashSecurityPin,
   runSecurityReadinessDrill,
   signOtaRelease,
@@ -320,7 +319,7 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     expect(rogue.countermeasurePolicy).toBe('passive_log_and_alert_only')
   })
 
-  test('enforces silent duress, asymmetric step-up (0-friction halt), RBAC expiry, escalation ladder, Island Mode, readiness drill, C2PA, Rural Watch & OTA', () => {
+  test('enforces silent duress, RBAC expiry, escalation ladder, Island Mode, readiness drill, C2PA, Rural Watch & OTA', () => {
     const keys = generateC2KeyPair()
     const primaryHash = hashSecurityPin('135790')
     const duressHash = hashSecurityPin('991100')
@@ -328,9 +327,6 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     expect(verifyArmingCode('991100', { primaryHash, duressHash }).matched).toBe('duress')
 
     const now = new Date('2026-12-17T12:00:00.000Z')
-    expect(evaluateSecurityStepUp('emergency.halt', { userId: 1 }, now).bypassedForSafety).toBe(true)
-    expect(evaluateSecurityStepUp('security.release_legal_hold', { userId: 1 }, now).requiresStepUp).toBe(true)
-    expect(evaluateSecurityStepUp('security.release_legal_hold', { userId: 1, lastVerifiedAt: '2026-12-17T11:58:00.000Z', verifiedFactor: 'passkey' }, now).allowed).toBe(true)
 
     expect(canRolePerformSecurityAction({ role: 'seasonal_worker', action: 'emergency.halt', now }).allowed).toBe(true)
     expect(canRolePerformSecurityAction({ role: 'seasonal_worker', action: 'security.disarm_away', now }).allowed).toBe(false)

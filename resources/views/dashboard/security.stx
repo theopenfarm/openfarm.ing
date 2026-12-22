@@ -682,7 +682,7 @@ onMount(() => {
                       {{ incident.legalHold ? '{t:securityConsole.releaseLegalHold}' : '{t:securityConsole.freezeEvidence}' }}
                     </button>
                   </form>
-                  <a href="/api/security/incidents/{{ incident.id }}/evidence" data-stx-no-router class="text-[0.82rem] underline">
+                  <a href="/api/security/incidents/{{ incident.id }}/evidence?farm_id={{ farm.id }}" data-stx-no-router class="text-[0.82rem] underline">
                     {t:securityConsole.exportManifest}
                   </a>
                 </div>
@@ -917,7 +917,7 @@ onMount(() => {
                       </td>
                       <td class="telemetry">
                         @if (item.evidenceSha256)
-                          <a href="/api/security/incidents/{{ item.id }}/evidence" data-stx-no-router download class="underline">{{ item.evidenceSha256.slice(0, 12) }}...</a>
+                          <a href="/api/security/incidents/{{ item.id }}/evidence?farm_id={{ farm.id }}" data-stx-no-router class="underline">{{ item.evidenceSha256.slice(0, 12) }}...</a>
                         @else
                           {t:securityConsole.notAvailable}
                         @endif

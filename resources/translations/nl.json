@@ -1319,7 +1319,13 @@
     "resetDone": "Uw wachtwoord is gewijzigd. Meld u aan met het nieuwe.",
     "requestNewLink": "Vraag een nieuwe link aan",
     "twoFactorInvalid": "Die code klopt niet. Controleer of de klok van uw telefoon goed staat en probeer het opnieuw, of voer een van uw herstelcodes in.",
-    "totpCodeHint": "Telefoon kwijt? Voer in plaats daarvan een van uw herstelcodes in."
+    "totpCodeHint": "Telefoon kwijt? Voer in plaats daarvan een van uw herstelcodes in.",
+    "confirmTitle": "Bevestig dat u het bent",
+    "confirmLede": "U wilt iets doen wat een vreemde achter uw scherm niet mag kunnen. Bevestig en druk daarna binnen vijf minuten nogmaals op de knop. Inschakelen en de noodstop vragen dit nooit.",
+    "confirmSubmit": "Bevestigen en terug",
+    "confirmWrong": "Dat wachtwoord of die code klopt niet. Er is niets gewijzigd.",
+    "confirmLocked": "Te veel pogingen. Uw wachtwoord of code is niet gecontroleerd. Probeer het over 15 minuten opnieuw.",
+    "confirmNoPassword": "Logt u altijd in met Google of Apple? Stel eenmalig per e-mail een wachtwoord in."
   },
   "account": {
     "visitsTitle": "Uw veldbezoeken",
@@ -2206,6 +2212,8 @@
     "surveysDesc": "Bekijk opgeslagen verkenningsbewijzen voor uw percelen.",
     "forgotTitle": "Wachtwoord opnieuw instellen - Open Farming",
     "forgotDesc": "Ontvang een link om een nieuw wachtwoord voor uw Open Farming-account te kiezen.",
+    "confirmTitle": "Bevestig dat u het bent - Open Farming",
+    "confirmDesc": "Bevestig uw wachtwoord of authenticator-code om verder te gaan.",
     "resetTitle": "Kies een nieuw wachtwoord - Open Farming",
     "resetDesc": "Stel een nieuw wachtwoord in voor uw Open Farming-account.",
     "dashboardTitle": "Uw bedrijf - Open Farming",

@@ -12,6 +12,7 @@ import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } fr
 import { lockedForSeconds } from '../../Support/auth-throttle'
 import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-session'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { noteCredentialCheck } from '../../Support/step-up'
 
 const MAX_PASSWORD_LENGTH = 128
 const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
@@ -77,6 +78,7 @@ export default new Action({
 
       return {
         kind: 'login' as const,
+        userId,
         session: await issueSession(userId, request),
       }
     })
@@ -137,6 +139,7 @@ export default new Action({
       )
     }
 
+    noteCredentialCheck(session.token, decision.userId)
     const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Vary': 'Cookie' })
     for (const cookie of sessionCookies(session, request))
       headers.append('Set-Cookie', cookie)

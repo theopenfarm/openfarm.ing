@@ -5,6 +5,7 @@ import { database } from '@stacksjs/config'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
+import { noteCredentialCheck } from '../../app/Support/step-up'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -66,6 +67,7 @@ assert.equal((await audited(1, 2, 'security.pass_revoked', `/api/security/passes
 
 await audited(2, 2, 'security.incident_response', '/api/security/incidents/1/respond', { action: 'acknowledge' })
 await audited(1, 2, 'security.incident_legal_hold_locked', '/api/security/incidents/1/legal-hold', { legal_hold: true, case_ref: 'POL-1' })
+noteCredentialCheck(cookies[0]!.split('=')[1]!, 1)
 await audited(1, 2, 'security.evidence_exported', '/api/security/incidents/1/evidence')
 await audited(1, 2, 'security.dossier_exported', '/api/security/predator-dossier/1')
 await audited(1, 1, 'fleet.emergency_halt', '/api/emergency/halt', { farm_id: 1 })

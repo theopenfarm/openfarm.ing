@@ -6,6 +6,7 @@ import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { setIncidentLegalHold } from '../../Support/security/incidents'
 import { resolveTrustedClientIp, userFromNativeRequest } from '../../Support/session'
+import { requireRecentConfirmation } from '../../Support/step-up'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 
@@ -36,6 +37,12 @@ export default new Action({
     const legalHold = normalizedHold !== false && normalizedHold !== 'false' && normalizedHold !== '0'
     const caseRef = String(request.get('case_ref') ?? '')
     const farmQuery = access.requestedFarmId ? `farm=${access.requestedFarmId}&` : ''
+
+    if (!legalHold) {
+      const confirm = requireRecentConfirmation(request, Number(farmer.id), `/dashboard/security${access.requestedFarmId ? `?farm=${access.requestedFarmId}` : ''}`, PRIVATE_JSON)
+      if (confirm)
+        return confirm
+    }
 
     const result = await setIncidentLegalHold(wholeHoldingIds(access.reach), incidentId, legalHold, caseRef, Number(farmer.id), new Date(), { actor: farmer.email, ip: resolveTrustedClientIp(request) })
     if (!result.ok)

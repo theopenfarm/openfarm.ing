@@ -14,6 +14,7 @@ import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-s
 import { checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { opsKvDelete, opsKvSetIfAbsent, opsKvUpdate } from '../../Support/sqlite-kv'
+import { noteCredentialCheck } from '../../Support/step-up'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' }
 const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
@@ -211,6 +212,7 @@ export default new Action({
       return Response.json({ ok: false, message: 'Unable to issue session token.' }, { status: 500, headers: PRIVATE_HEADERS })
     }
 
+    noteCredentialCheck(session.token, pendingUserId)
     const headers = new Headers({ ...PRIVATE_HEADERS, Vary: 'Cookie' })
     for (const cookie of sessionCookies(session, request))
       headers.append('Set-Cookie', cookie)

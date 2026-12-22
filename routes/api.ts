@@ -88,6 +88,8 @@ import {
   ManureSeparatorAction,
   SoftFruitTunnelAction,
 } from '../app/Actions/Agronomy/Wave17AgronomyAction'
+import ConfirmAccessAction from '../app/Actions/Auth/ConfirmAccessAction'
+import RefreshSessionAction from '../app/Actions/Auth/RefreshSessionAction'
 import { TwoFactorDisableAction, TwoFactorEnableAction, TwoFactorRecoveryCodesAction } from '../app/Actions/Auth/TwoFactorSetupAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
@@ -775,7 +777,8 @@ route.post('/security/clock-cert-guard', ClockCertGuardAction).skipCsrf()
  */
 route.post('/auth/sign-in', 'Actions/Auth/SignInAction').skipCsrf()
 route.post('/auth/two-factor', TwoFactorVerifyAction).skipCsrf()
-route.post('/auth/refresh', 'Actions/Auth/RefreshSessionAction').skipCsrf()
+route.post('/auth/refresh', RefreshSessionAction).skipCsrf()
+route.post('/auth/confirm', ConfirmAccessAction).skipCsrf()
 route.post('/auth/two-factor/enable', TwoFactorEnableAction).skipCsrf()
 route.post('/auth/two-factor/disable', TwoFactorDisableAction).skipCsrf()
 route.post('/auth/two-factor/recovery-codes', TwoFactorRecoveryCodesAction).skipCsrf()

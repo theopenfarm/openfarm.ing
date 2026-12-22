@@ -29,13 +29,8 @@ export async function userFromRequest(request: { headers?: Headers } | null | un
   if (!request)
     return currentUser()
 
-  const header = request.headers?.get?.('cookie') ?? ''
-  const token = readCookie(header, authCookieName())
-
-  if (!token)
-    return null
-
-  return resolve(token)
+  const token = readCookie(request.headers?.get?.('cookie') ?? '', authCookieName())
+  return token ? resolve(token) : null
 }
 
 /**
@@ -46,14 +41,17 @@ export async function userFromNativeRequest(request: { headers?: Headers } | nul
   if (!request)
     return currentUser()
 
-  const authHeader = request.headers?.get?.('authorization')?.trim() ?? ''
-  if (/^bearer\s+/i.test(authHeader)) {
-    // Fail closed when an explicit Authorization: Bearer header is sent; never fall back to cookies.
-    const bearer = authHeader.replace(/^bearer\s+/i, '').trim()
-    return bearer.length > 0 ? resolve(bearer) : null
-  }
+  const token = requestSessionToken(request)
+  return token ? resolve(token) : null
+}
 
-  return userFromRequest(request)
+/** The token `userFromNativeRequest` signs this request in with. */
+export function requestSessionToken(request: { headers?: Headers } | null | undefined): string | null {
+  const authHeader = request?.headers?.get?.('authorization')?.trim() ?? ''
+  // Fail closed when an explicit Authorization: Bearer header is sent; never fall back to cookies.
+  if (/^bearer\s+/i.test(authHeader))
+    return authHeader.replace(/^bearer\s+/i, '').trim() || null
+  return readCookie(request?.headers?.get?.('cookie') ?? '', authCookieName())
 }
 
 /**

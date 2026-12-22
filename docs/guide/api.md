@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **298 documented HTTP operations across 282 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **299 documented HTTP operations across 283 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -54,6 +54,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | `POST /api/auth/refresh` | Exchange the `refresh_token` from sign-in for a new `token` and `refresh_token`. Native and API clients only |
 | `POST /api/auth/sign-up` | Create an account. Answers `202` with the same words whether or not the address already has one; the email that follows tells its owner which. Sign in afterwards |
 | `POST /api/auth/two-factor/enable`, `/disable`, `/recovery-codes` | Turn two-factor sign-in on (password and a code from the app) or off (password and an authenticator or recovery code), and replace the recovery codes (an authenticator or recovery code). Five wrong tries lock the check for 15 minutes: `429` with `Retry-After`, also for a right answer |
+| `POST /api/auth/confirm` | Confirm the `password`, or the `code` when two-factor sign-in is on, for this session. Opens the actions that answer `403` `step_up_required` for five minutes |
 | `POST /api/auth/password/forgot`, `/password/reset` | Password reset: mails a single-use link to `/reset-password` (the same answer whether or not the account exists), then sets the new password and signs out every session |
 | `GET /api/auth/verify-email/{id}/{token}` | The single-use link the sign-up mail carries; confirms the address and lands on `/account` |
 | `POST /api/auth/verification-notification` | Mails the signed-in farmer a new confirmation link (same-origin, one link a minute) |
@@ -133,10 +134,10 @@ triggers for another holding. An `edge:ingest` API key is the simpler choice.
 | `GET /api/security` | Holding security overview: active mode, sensors, open & recent incidents, passes, permits, and metrics |
 | `POST /api/security/triggers` | Ingest and fuse multi-sensor triggers (edge HMAC webhook or authenticated operator) |
 | `POST /api/security/heartbeats` | Edge dock only (signed body or `edge:ingest` key): `{ "farm_id", "sensors": [{ "sensor_id", "reading"?, "battery_percent"?, "ups_on_battery"? }] }`, up to 200 sensors. Marks each sensor of the holding as heard from and brings one the watchdog flagged offline back online. A sensor that has never reported shows as awaiting its first heartbeat, and the watchdog only flags a sensor offline once it has reported and then gone quiet for 15 minutes |
-| `POST /api/security/mode` | Switch operating mode (`working_day`, `night_armed`, `harvest_rush`, `lambing_calving`, `away_holiday`) |
+| `POST /api/security/mode` | Switch operating mode (`working_day`, `night_armed`, `harvest_rush`, `lambing_calving`, `away_holiday`). Leaving `away_holiday` needs a recent `POST /api/auth/confirm` |
 | `POST /api/security/incidents/{id}/respond` | Operator response: `acknowledge`, `floodlights`, `siren`, `verify_drone`, `verify_rover`, `escalate_control_room`, `resolve`, or `dismiss` with a `feedback_label` of `wildlife`, `livestock`, `weather`, `known_person`, `sensor_fault` or `other`. A resolved or dismissed incident takes no further response, and an escalated one is resolved, not dismissed (409). Owners, co-managers and the night watch may respond |
-| `POST /api/security/incidents/{id}/legal-hold` | Freeze or release GDPR Legal Hold on an incident with police/insurer case reference |
-| `GET /api/security/incidents/{id}/evidence` | Export signed SHA-256 chain-of-custody evidence manifest |
+| `POST /api/security/incidents/{id}/legal-hold` | Freeze or release GDPR Legal Hold on an incident with police/insurer case reference. Releasing needs a recent `POST /api/auth/confirm` |
+| `GET /api/security/incidents/{id}/evidence` | Export signed SHA-256 chain-of-custody evidence manifest. Needs a recent `POST /api/auth/confirm` |
 | `POST /api/security/passes`, `/{id}/revoke` | Create or revoke authorized presence, guardian-dog, and scheduled delivery passes |
 | `POST /api/security/permits` | Save SORA night-aviation permit, green strobe, GDPR signage, and VdS control-room settings |
 | `POST /api/security/preflight` | Unified 7-gate cyber-physical pre-flight check (GNSS/NTRIP, geofence, RF/FTS, dock BMS/tamper/icing, airspace/ADS-B/lightning, `OFR-1` deconfliction). A missing section blocks the launch; a gate that does not apply is declared with `"ntripInUse": false` or `"roverOnSite": false` |
