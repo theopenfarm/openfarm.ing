@@ -73,4 +73,19 @@ assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: ow
 assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 403, 'an ended link reads nothing')
 assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-2', volunteer: 'Max' } })).status, 400, 'and confirms nothing')
 
+// 5. The field's own recent finds go on the link: unsure, open and confirmed ones,
+// never one already dealt with.
+seed.exec(`
+  INSERT INTO missions(id, farm_id, field_id, purpose, status) VALUES (1, 1, 1, 'wildlife', 'complete');
+  INSERT INTO detections(id, mission_id, field_id, kind, label, confidence, severity, status, latitude, longitude, created_at) VALUES
+    (1, 1, 1, 'wildlife', 'Unsure', 0.5, 'high', 'review', 52.61, 10.07, datetime('now')),
+    (2, 1, 1, 'wildlife', 'Open', 0.9, 'high', 'open', 52.62, 10.08, datetime('now')),
+    (3, 1, 1, 'wildlife', 'Confirmed', 0.5, 'high', 'confirmed', 52.63, 10.09, datetime('now')),
+    (4, 1, 1, 'wildlife', 'Dismissed', 0.9, 'high', 'dismissed', 52.64, 10.10, datetime('now'));
+`)
+const own = await call('/api/wildlife/rescue-links', { cookie: owner, body: { field_id: 1 } })
+assert.equal(own.status, 201, JSON.stringify(own.body))
+const ownPins = await call(`/api/wildlife/rescue/${own.body.data.token}`)
+assert.deepEqual(ownPins.body.data.pins.map((p: { label: string }) => p.label).sort(), ['Confirmed', 'Open', 'Unsure'])
+
 console.log(JSON.stringify({ oracle: 'rescue-links', create: true, show: true, confirm: true, revoke: true }))

@@ -165,8 +165,8 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         // random herds, sensors and fields to whichever farm it draws, this
         // one included. Everything on it apart from the farm, its field and
         // its drone (kept and rewritten below) is therefore cleared, children
-        // first so no foreign key is left pointing at a deleted row. SQLite
-        // enforces none of them, and none cascades.
+        // first: every connection enforces foreign keys and these do not
+        // cascade, so deleting a row something still points at is refused.
         const keptFieldId = demoField ? Number(demoField.id) : null
         const keptDroneId = demoDrone ? Number(demoDrone.id) : null
         const fieldIds = (await trx.selectFrom('fields').select('id').where('farm_id', '=', farmId).execute())

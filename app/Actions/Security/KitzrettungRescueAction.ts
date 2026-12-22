@@ -3,7 +3,7 @@ import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import Detection from '../../Models/Detection'
-import { farmIdsWithScope, farmWithScope } from '../../Support/dashboard'
+import { farmIdsWithScope, farmWithScope, RESOLVED_DETECTION_STATES } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
 import { buildKitzrettungGpx, buildKitzrettungKml } from '../../Support/interoperability'
@@ -66,7 +66,8 @@ export const KitzrettungCreateLinkAction = new Action({
       const since = new Date(Date.now() - FIND_WINDOW_MS).toISOString().replace('T', ' ').slice(0, 19)
       const finds = await Detection.where('field_id', field.id)
         .where('kind', 'wildlife')
-        .whereIn('status', ['open', 'review'])
+        // A find somebody confirmed is one to walk to, just like one nobody has looked at yet.
+        .whereNotIn('status', RESOLVED_DETECTION_STATES)
         .where('created_at', '>=', since)
         .orderBy('created_at', 'desc')
         .limit(RESCUE_LINK_MAX_PINS)

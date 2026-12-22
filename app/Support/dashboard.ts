@@ -51,7 +51,7 @@ const SQLITE_IN_CHUNK = 400
 const EXPORT_PAGE = 500
 
 /** A detection in one of these states needs no more work. */
-export const RESOLVED_DETECTION_STATES = ['treated', 'dismissed']
+export const RESOLVED_DETECTION_STATES: Array<'treated' | 'dismissed'> = ['treated', 'dismissed']
 
 export interface DashboardFlightRow { id: number, field: string, purpose: string, status: string, flownOn: string, hectares: number, detections: number }
 export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }

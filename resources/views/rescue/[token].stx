@@ -64,7 +64,13 @@ const ogCard = 'features/wildlife-rescue'
       <p role="alert" class="mt-4 console-banner console-banner-error">{{ errMsg }}</p>
     @endif
 
-    <ul class="m-0 mt-6 p-0 space-y-3 list-none">
+    <p class="flex flex-wrap gap-x-4 gap-y-1 mt-4 text-[0.85rem]">
+      <span class="text-[var(--text-3)]">{t:rescuePage.forGpsDevice}</span>
+      <a href="/api/wildlife/rescue/{{ encodedToken }}?format=gpx" download class="underline">{t:rescuePage.downloadGpx}</a>
+      <a href="/api/wildlife/rescue/{{ encodedToken }}?format=kml" download class="underline">{t:rescuePage.downloadKml}</a>
+    </p>
+
+    <ul class="m-0 mt-4 p-0 space-y-3 list-none">
       @foreach (sessionData.pins as pin)
         <li class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
           <div class="flex flex-wrap gap-3 items-center justify-between">
@@ -76,7 +82,8 @@ const ogCard = 'features/wildlife-rescue'
             </div>
             <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center w-full sm:w-auto">
               <a
-                href="https://maps.google.com/?q={{ pin.lat }},{{ pin.lon }}"
+                href="https://www.google.com/maps/dir/?api=1&destination={{ pin.lat }},{{ pin.lon }}&travelmode=walking"
+                aria-label="{t:rescuePage.walkToMap}: {{ pin.label }}"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="inline-flex items-center justify-center px-4 py-2 min-h-[2.75rem] w-full sm:w-auto text-center capability-button"
