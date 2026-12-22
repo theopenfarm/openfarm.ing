@@ -59,12 +59,12 @@ relevant `SKILL.md` before doing non-trivial work in that area rather than guess
 | `routes/` | `api.ts`, every HTTP route the app declares (pages are served from `resources/views/` by path, not declared here), registered through `app/Routes.ts` |
 | `config/` | Typed config files (`app.ts`, `database.ts`, `auth.ts`, `services.ts`, `queue.ts`, `cache.ts`, `email.ts`, `security.ts`, `server.ts`, `cloud.ts`, `ui.ts`, `css.ts`, ...) |
 | `database/` | `migrations/`, seeders, and the local SQLite files |
-| `resources/` | stx frontend: `views/`, `components/`, `layouts/`, `partials/` |
+| `resources/` | stx frontend: `views/` (page layouts included), `components/`, `partials/`, `functions/`, `native/` (the phone and desktop apps), `emails/`, `translations/` (`en.json`, `de.json`, `nl.json`) |
 | `storage/framework/` | Framework internals + **defaults** (`defaults/app/` including the 60+ built-in `Models/`, `defaults/ai/` with the agent skills, `core/` packages, `server/`, dashboard, and the auto-import manifests); read-only reference, do not edit unless working on the framework |
 | `storage/` | Also holds all machine-local runtime state: `framework/stx/` (stx build cache), `framework/runtime/` (migration lock, temp bundles), `cloud/` (cloud driver state). All gitignored, all safe to delete |
 | `tests/` | Test suites (Bun test) |
 | `cloud/` | Release-time checks the deploy runs on the server: `check-production-posture.ts` (refuses a release missing APP_KEY or a signing key, before it touches the database) and `qualify-planning-worker.ts` (qualifies the drone planning worker). The deploy itself is a Hetzner tenant configured in `config/cloud.ts` |
-| `content/`, `docs/`, `locales/`, `public/` | CMS/markdown content, docs site, i18n strings, static assets |
+| `docs/`, `public/` | docs site, static assets |
 
 ### The `app/` override model
 Stacks resolves files from `app/` first and falls back to `storage/framework/defaults/app/`. To
