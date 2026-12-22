@@ -26,7 +26,7 @@ const summaryLine = derived(() => {
   const d = propDetection()
   if (!d)
     return ''
-  return `[${String(d.severity || 'medium').toUpperCase()}] ${d.label} (${d.kind}) in ${d.field} (${d.status}, confidence ${confidenceLabel()})`
+  return `[${String(d.severity || 'medium').toUpperCase()}] ${d.label} (${d.kind}) in ${d.field} (${d.status}, confidence ${confidenceLabel().toLowerCase()})`
 })
 
 async function copyField(key: string, value: string): Promise<void> {

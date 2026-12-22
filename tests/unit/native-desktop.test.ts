@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
+import { formatConfidencePct } from '../../resources/functions/openfarm-tones'
 import {
   buildFieldDigestMarkdown,
   computeReadinessScore,
@@ -80,9 +81,15 @@ describe('Open Farming native client helpers', () => {
       { id: 1, field: 'North', purpose: 'weed-mapping', status: 'complete', flownOn: '2026-12-12', hectares: 42, detections: 2 },
     ]
     expect(computeReadinessScore(detections, flights)).toBe(90)
+    expect(computeReadinessScore([], flights)).toBe(100)
+    expect(computeReadinessScore([], [{ ...flights[0]!, status: 'scheduled' }])).toBeNull()
     expect(sortDetections(detections, 'severity')[0]?.id).toBe(2)
     expect(buildFieldDigestMarkdown(detections, { farmName: 'North Farm', hostUrl: 'https://openfarm.ing', filterLabel: 'open' }))
       .toContain('[HIGH] Rust')
+  })
+
+  it('shows only a confidence that was recorded', () => {
+    expect([0.934, 0, null, undefined].map(value => formatConfidencePct(value))).toEqual(['93%', 'Not recorded', 'Not recorded', 'Not recorded'])
   })
 
   it('normalizes host URLs and masks tokens safely', () => {

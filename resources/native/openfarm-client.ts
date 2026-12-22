@@ -15,6 +15,13 @@ import {
 export const DEFAULT_OPENFARM_URL = 'https://openfarm.ing'
 const STORE_KEY = 'openfarm.native.profiles.v1'
 const TOKEN_KEY_PREFIX = 'openfarm.native.token.v1.'
+const REFRESH_KEY_PREFIX = 'openfarm.native.refresh.v1.'
+
+/** One holding an account can open, as the app remembers it between loads. */
+export interface FarmHolding {
+  id: number
+  name: string
+}
 
 export interface FarmProfile {
   id: string
@@ -22,25 +29,52 @@ export interface FarmProfile {
   url: string
   token: string
   farm?: string
+  /** The holding picked on this device. See `chosenHoldingId`. */
   farmId?: number
+  /** Every holding the account can open, from the last live load. Missing until there was one. */
+  farms?: FarmHolding[]
   source?: 'saved' | 'stacks' | 'env' | 'default'
   localPath?: string
   updatedAt?: string
 }
 
+const isRowId = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0
+
+/** The holding the farmer picked, or the only one the account has. Null while they still have to pick. */
+export function chosenHoldingId(profile: FarmProfile): number | null {
+  const farms = profile.farms ?? []
+  if (isRowId(profile.farmId) && (farms.length === 0 || farms.some(farm => farm.id === profile.farmId)))
+    return profile.farmId
+  return farms.length === 1 ? farms[0]!.id : null
+}
+
+/** The holding on screen: the chosen one, or the first, which is the one the server answers with. */
+export function shownHoldingId(profile: FarmProfile): number | null {
+  return chosenHoldingId(profile) ?? profile.farms?.[0]?.id ?? null
+}
+
+export function needsHoldingChoice(profile: FarmProfile): boolean {
+  return (profile.farms?.length ?? 0) > 1 && chosenHoldingId(profile) === null
+}
+
+/** Without a sign-in the apps show the public demo farm. */
+export function isSampleProfile(profile: FarmProfile): boolean {
+  return !profile.token
+}
+
 function farmQuerySuffix(profile: FarmProfile): string {
-  const id = Number(profile.farmId)
-  return Number.isSafeInteger(id) && id > 0 ? `?farm_id=${id}` : ''
+  const id = shownHoldingId(profile)
+  return id === null ? '' : `?farm_id=${id}`
 }
 
 function farmQueryAppend(profile: FarmProfile): string {
-  const id = Number(profile.farmId)
-  return Number.isSafeInteger(id) && id > 0 ? `&farm_id=${id}` : ''
+  return farmQuerySuffix(profile).replace('?', '&')
 }
 
-function profileFarmBody(profile: FarmProfile): { farm_id?: number } {
-  const id = Number(profile.farmId)
-  return Number.isSafeInteger(id) && id > 0 ? { farm_id: id } : {}
+/** Goes with every write, so it reaches the holding on screen and no other. */
+export function profileFarmBody(profile: FarmProfile): { farm_id?: number } {
+  const id = shownHoldingId(profile)
+  return id === null ? {} : { farm_id: id }
 }
 
 function loneWorkerStorageKey(profile: FarmProfile): string {
@@ -112,7 +146,8 @@ export interface FarmDetection {
   needsReview?: boolean
   /** `[longitude, latitude]`, or null when the finding has no position. */
   coordinates?: [number, number] | null
-  confidence?: number
+  /** From 0 to 1; missing or null when the finding came without one. */
+  confidence?: number | null
   hectares?: number
 }
 
@@ -135,9 +170,11 @@ export interface CapabilityGroup {
 
 export interface HerdingMoveItem {
   id: number
+  herdId?: number
   herdName: string
   fromField: string
   toField: string
+  toFieldId?: number
   status: string
   scheduledFor?: string
   completedAt?: string
@@ -180,20 +217,39 @@ function defaultProfile(): FarmProfile {
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 
-export function normalizeFarmUrl(raw: string): string {
-  const trimmed = String(raw || '').trim().replace(/\/+$/, '')
+/**
+ * The server behind an address as somebody typed it. No address means Open
+ * Farming's own server; one that cannot be used is an error, because a
+ * password must never go to a server the farmer did not name.
+ */
+export function parseFarmUrl(raw: string): string {
+  const trimmed = String(raw || '').trim()
   if (!trimmed)
     return DEFAULT_OPENFARM_URL
-  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  let parsed: URL
   try {
-    const parsed = new URL(candidate)
-    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password)
-      return parsed.origin
-    if (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) && !parsed.username && !parsed.password)
-      return parsed.origin
+    parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
   }
-  catch {}
-  return DEFAULT_OPENFARM_URL
+  catch {
+    throw new Error('That is not a server address. Use one like https://openfarm.ing.')
+  }
+  if (parsed.username || parsed.password)
+    throw new Error('Leave the user name and password out of the server address.')
+  if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())))
+    return parsed.origin
+  if (parsed.protocol === 'http:')
+    return `https://${parsed.host}`
+  throw new Error('That is not a server address. Use one like https://openfarm.ing.')
+}
+
+/** A stored address for showing on screen. Requests and sign-in use `parseFarmUrl`, which never falls back. */
+export function normalizeFarmUrl(raw: string): string {
+  try {
+    return parseFarmUrl(raw)
+  }
+  catch {
+    return DEFAULT_OPENFARM_URL
+  }
 }
 
 interface SecureStorage {
@@ -208,26 +264,44 @@ function secureStorage(): SecureStorage | null {
   return typeof store?.getSync === 'function' && typeof store?.set === 'function' && typeof store?.remove === 'function' ? store : null
 }
 
-function secureToken(id: string): string {
+function readSecure(key: string): string {
   try {
-    return String(secureStorage()?.getSync(`${TOKEN_KEY_PREFIX}${id}`) ?? '')
+    return String(secureStorage()?.getSync(key) ?? '')
   }
   catch {
     return ''
   }
 }
 
-/** Put a profile's token in the keychain (an empty one clears it). True only once it reads back. */
-async function writeSecureToken(id: string, token: string): Promise<boolean> {
+/** Put a secret in the keychain (an empty one clears it). True only once it reads back. */
+async function writeSecure(key: string, value: string): Promise<boolean> {
   const store = secureStorage()
   if (!store)
     return false
   try {
-    const key = `${TOKEN_KEY_PREFIX}${id}`
-    await (token ? store.set(key, token) : store.remove(key))
+    await (value ? store.set(key, value) : store.remove(key))
   }
   catch {}
-  return secureToken(id) === token
+  return readSecure(key) === value
+}
+
+const secureToken = (id: string): string => readSecure(`${TOKEN_KEY_PREFIX}${id}`)
+const writeSecureToken = (id: string, token: string): Promise<boolean> => writeSecure(`${TOKEN_KEY_PREFIX}${id}`, token)
+
+/**
+ * What renews a sign-in once its token runs out. It lives in the keychain
+ * only: without one, the farmer signs in again when the token expires.
+ */
+const refreshTokens = new Map<string, string>()
+const refreshTokenOf = (id: string): string => refreshTokens.get(id) ?? readSecure(`${REFRESH_KEY_PREFIX}${id}`)
+
+function keepRefreshToken(id: string, refreshToken: string): void {
+  refreshTokens.set(id, refreshToken)
+  void writeSecure(`${REFRESH_KEY_PREFIX}${id}`, refreshToken).then((stored) => {
+    // Read from the keychain from now on, so another window's newer one counts.
+    if (stored && refreshTokens.get(id) === refreshToken)
+      refreshTokens.delete(id)
+  })
 }
 
 /** Tokens on their way to the keychain. They are used from here and never written in plain text. */
@@ -307,22 +381,27 @@ export function selectProfile(id: string): FarmProfile | null {
 export function saveFarmProfile(input: {
   url: string
   token: string
+  refreshToken?: string
   farm?: string
   name?: string
 }): FarmProfile {
   const store = loadProfiles()
-  const url = normalizeFarmUrl(input.url)
+  const url = parseFarmUrl(input.url)
   const host = url.replace(/^https?:\/\//i, '').replace(/[^\w.-]+/g, '-')
   const farm = (input.farm || '').trim()
   const name = (input.name || '').trim() || farm || host
   const slug = (farm || name || 'default').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'default'
   const id = `openfarming:${host}:${slug}`
+  const before = store.profiles.find(p => p.id === id)
   const profile: FarmProfile = {
     id,
     name,
     url,
     token: input.token.trim(),
     ...(farm ? { farm } : {}),
+    // Signing in again keeps the holding that was picked.
+    ...(before?.farmId ? { farmId: before.farmId } : {}),
+    ...(before?.farms ? { farms: before.farms } : {}),
     source: 'saved',
     updatedAt: new Date().toISOString(),
   }
@@ -331,11 +410,40 @@ export function saveFarmProfile(input: {
   if (secureStorage())
     tokensInTransit.set(id, profile.token)
   saveStore(store)
+  keepRefreshToken(id, input.refreshToken?.trim() ?? '')
   void postSaveLocalProject({ url, farm, name })
   // The other windows read the token from storage, so tell them once it is there.
   void (secureStorage() ? keepToken(id, profile.token) : Promise.resolve())
     .then(() => notifyOtherWindows({ type: 'of:sync', reason: 'save' }))
   return profile
+}
+
+function updateStoredProfile(id: string, change: (profile: FarmProfile) => FarmProfile): FarmProfile | null {
+  const store = loadProfiles()
+  const stored = store.profiles.find(p => p.id === id)
+  if (!stored)
+    return null
+  const next = change(stored)
+  store.profiles = store.profiles.map(p => p.id === id ? next : p)
+  saveStore(store)
+  return next
+}
+
+/** Open another of the account's holdings. The choice is kept per sign-in, on this device. */
+export function chooseHolding(profileId: string, farmId: number): FarmProfile | null {
+  const next = updateStoredProfile(profileId, profile => ({ ...profile, farmId }))
+  if (next)
+    notifyOtherWindows({ type: 'of:sync', reason: 'holding' })
+  return next
+}
+
+/** Remember which holdings the account can open, and drop a choice it can no longer open. */
+function rememberHoldings(profile: FarmProfile, farms: FarmHolding[]): void {
+  const held = farms.map(farm => ({ id: Number(farm.id), name: String(farm.name) }))
+  const stored = loadProfiles().profiles.find(p => p.id === profile.id)
+  if (!stored || JSON.stringify(stored.farms) === JSON.stringify(held))
+    return
+  updateStoredProfile(profile.id, ({ farmId, ...rest }) => ({ ...rest, farms: held, ...(held.some(farm => farm.id === farmId) ? { farmId } : {}) }))
 }
 
 /**
@@ -353,7 +461,11 @@ export async function removeProfile(id: string): Promise<string> {
     store.activeId = store.profiles[0]!.id
   tokensInTransit.delete(id)
   saveStore(store)
-  const cleared = secureStorage() ? writeSecureToken(id, '') : Promise.resolve(true)
+  // Kept in memory until the session is ended, in case its token ran out.
+  refreshTokens.set(id, refreshTokenOf(id))
+  const cleared = secureStorage()
+    ? Promise.all([writeSecureToken(id, ''), writeSecure(`${REFRESH_KEY_PREFIX}${id}`, '')]).then(done => done.every(Boolean))
+    : Promise.resolve(true)
   void deleteLocalProject(id)
   notifyOtherWindows({ type: 'of:sync', reason: 'remove' })
   if (!removed)
@@ -372,14 +484,12 @@ export async function removeProfile(id: string): Promise<string> {
     else if (!await revokeSession(removed))
       notes.push('The server did not confirm that the session ended. Sign out your other sessions in the web console.')
   }
+  refreshTokens.delete(id)
   return notes.join(' ')
 }
 
 async function revokeSession(profile: FarmProfile): Promise<boolean> {
-  const res = await fetchWithTimeout(`${normalizeFarmUrl(profile.url)}/api/auth/sign-out`, {
-    method: 'POST',
-    headers: authHeaders(profile),
-  }).catch(() => null)
+  const res = await farmFetch(profile, '/api/auth/sign-out', { method: 'POST' }).catch(() => null)
   return res?.ok === true
 }
 
@@ -389,7 +499,10 @@ export async function syncLocalFarmProjects(forceRescan = false): Promise<{ stor
   if (snapshot.agentAvailable && snapshot.profiles.length > 0) {
     const byId = new Map<string, FarmProfile>()
     for (const p of snapshot.profiles) {
+      const known = store.profiles.find(item => item.id === p.id)
       byId.set(p.id, {
+        ...(known?.farmId ? { farmId: known.farmId } : {}),
+        ...(known?.farms ? { farms: known.farms } : {}),
         id: p.id,
         name: p.name,
         url: p.url,
@@ -435,11 +548,84 @@ export async function updateDiscoverySettings(input: {
   return { store, snapshot }
 }
 
-function authHeaders(profile: FarmProfile): Record<string, string> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  return headers
+/** The sign-in as stored now: a screen may still hold the profile from before it was renewed. */
+function currentToken(profile: FarmProfile): string {
+  return loadProfiles().profiles.find(p => p.id === profile.id)?.token || profile.token
+}
+
+const renewals = new Map<string, Promise<string>>()
+
+/** A new token for a sign-in whose token ran out, or '' when it has really ended. */
+async function renewSession(profile: FarmProfile, refused: string): Promise<string> {
+  const latest = currentToken(profile)
+  if (latest && latest !== refused)
+    return latest
+  const running = renewals.get(profile.id)
+  if (running)
+    return await running
+  const renewal = (async () => {
+    const refreshToken = refreshTokenOf(profile.id)
+    if (!refreshToken)
+      return ''
+    const res = await fetchWithTimeout(`${parseFarmUrl(profile.url)}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    })
+    const body = await res.json().catch(() => ({})) as { token?: string, refresh_token?: string }
+    if (res.ok && body.token) {
+      const { token } = body
+      // A holding being removed is no longer stored, and nothing of it may be stored again.
+      if (loadProfiles().profiles.some(p => p.id === profile.id)) {
+        keepRefreshToken(profile.id, body.refresh_token ?? '')
+        if (secureStorage())
+          tokensInTransit.set(profile.id, token)
+        updateStoredProfile(profile.id, stored => ({ ...stored, token }))
+        await keepToken(profile.id, token)
+      }
+      return token
+    }
+    if (res.status !== 401)
+      throw new HttpRejectionError(res.status, 'The sign-in could not be renewed just now.')
+    // Another window may have used it a moment before this one.
+    const other = currentToken(profile)
+    if (other && other !== refused)
+      return other
+    keepRefreshToken(profile.id, '')
+    return ''
+  })()
+  renewals.set(profile.id, renewal)
+  try {
+    return await renewal
+  }
+  finally {
+    renewals.delete(profile.id)
+  }
+}
+
+/**
+ * One request to the profile's server with its sign-in. A token that ran out
+ * is renewed once and the request sent again.
+ */
+async function farmFetch(profile: FarmProfile, path: string, init: { method?: string, body?: unknown, headers?: Record<string, string>, signal?: AbortSignal } = {}): Promise<Response> {
+  const origin = parseFarmUrl(profile.url)
+  const { body, headers, ...rest } = init
+  const send = (token: string) => fetchWithTimeout(`${origin}${path}`, {
+    ...rest,
+    headers: {
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const token = currentToken(profile)
+  const res = await send(token)
+  if (res.status !== 401 || !token)
+    return res
+  const renewed = await renewSession(profile, token)
+  return renewed ? await send(renewed) : res
 }
 
 function formatClock(iso?: string): string {
@@ -462,6 +648,8 @@ export function normalizeHerdingMove(raw: Record<string, any>): HerdingMoveItem 
   const id = Number(raw.id ?? 0)
   return {
     id,
+    ...(isRowId(raw.herdId) ? { herdId: raw.herdId } : {}),
+    ...(isRowId(raw.toFieldId) ? { toFieldId: raw.toFieldId } : {}),
     herdName: String(raw.herdName ?? raw.herd ?? `Move #${id}`),
     fromField: String(raw.fromField ?? raw.from ?? 'Origin'),
     toField: String(raw.toField ?? raw.to ?? 'Destination'),
@@ -479,14 +667,27 @@ export function normalizeHerdingMove(raw: Record<string, any>): HerdingMoveItem 
   }
 }
 
-export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSignal): Promise<FarmDashboardData> {
-  const baseUrl = normalizeFarmUrl(profile.url)
-  const headers = authHeaders(profile)
-  const qs = farmQuerySuffix(profile)
+/** The apps need a signed-in person. An API key is for machines, and the apps' own pages refuse it. */
+function signInEndedText(profile: FarmProfile): string {
+  return profile.token.startsWith('of_live_')
+    ? 'An API key does not open the apps. Sign in with your email and password under Settings.'
+    : 'Your sign-in has ended. Sign in again under Settings.'
+}
 
-  const nativeRes = await fetchWithTimeout(`${baseUrl}/api/native/dashboard${qs}`, { headers, signal }).catch(() => null)
+export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSignal): Promise<FarmDashboardData> {
+  const baseUrl = parseFarmUrl(profile.url)
+  const load = (query: string) => farmFetch(profile, `/api/native/dashboard${query}`, { signal }).catch(() => null)
+  const query = farmQuerySuffix(profile)
+  let nativeRes = await load(query)
+  // The holding on screen may have been taken away from this account: ask for the ones it still has.
+  if (nativeRes?.status === 403 && query)
+    nativeRes = await load('')
   if (nativeRes && nativeRes.ok) {
     const data = await nativeRes.json() as Partial<FarmDashboardData>
+    if (profile.token && data.mode !== 'live')
+      throw new HttpRejectionError(401, signInEndedText(profile))
+    if (profile.token && Array.isArray(data.farms))
+      rememberHoldings(profile, data.farms)
     return {
       authenticated: Boolean(data.authenticated),
       mode: data.mode === 'live' ? 'live' : 'demo',
@@ -505,8 +706,10 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
   if (profile.token) {
     if (!nativeRes)
       throw new Error(`Unable to reach ${baseUrl}. Live holding telemetry was not replaced with demo data.`)
-    if (nativeRes.status === 401 || nativeRes.status === 403)
-      throw new Error(`Authentication failed (HTTP ${nativeRes.status}). Sign in again or rotate your token in Settings.`)
+    if (nativeRes.status === 401)
+      throw new HttpRejectionError(401, signInEndedText(profile))
+    if (nativeRes.status === 403)
+      throw new HttpRejectionError(403, 'This account may not open this holding.')
     if (nativeRes.status === 429)
       throw new Error('Rate limited by holding server (HTTP 429). Retry shortly; live data was not replaced with demo data.')
     throw new Error(`Holding server unavailable (HTTP ${nativeRes.status}). Retry shortly; live data was not replaced with demo data.`)
@@ -514,8 +717,8 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
 
   // Graceful fallback to public endpoints (/api/field-report + /api/features)
   const [reportRes, featuresRes] = await Promise.all([
-    fetchWithTimeout(`${baseUrl}/api/field-report`, { headers, signal }).catch(() => null),
-    fetchWithTimeout(`${baseUrl}/api/features`, { headers, signal }).catch(() => null),
+    farmFetch(profile, '/api/field-report', { signal }).catch(() => null),
+    farmFetch(profile, '/api/features', { signal }).catch(() => null),
   ])
 
   const reportPayload = reportRes && reportRes.ok ? await reportRes.json().catch(() => null) as any : null
@@ -568,7 +771,7 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
         status: 'open',
         field: fieldName,
         foundOn: flownAt,
-        confidence: Number(item.confidence ?? 0.92),
+        confidence: Number(item.confidence) > 0 ? Number(item.confidence) : null,
         hectares: Number(item.hectares ?? ((item.area_m2 ?? 0) / 10_000)),
       }))
     : []
@@ -652,31 +855,63 @@ async function fetchWithTimeout(
   }
 }
 
+/** A password the server accepted for an account that also needs a code. */
+export interface SecondFactorChallenge {
+  url: string
+  token: string
+  email: string
+  name?: string
+}
+
+export type SignInResult = { profile: FarmProfile, message: string } | { challenge: SecondFactorChallenge }
+
+interface SessionReply { token?: string, refresh_token?: string, message?: string, requires_two_factor?: boolean, challenge_token?: string }
+
+async function postSignIn(url: string, path: string, body: Record<string, string>): Promise<{ res: Response, reply: SessionReply }> {
+  const res = await fetchWithTimeout(`${url}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => {
+    throw new Error(`Could not reach ${url}. Check the server address and your connection.`)
+  })
+  return { res, reply: await res.json().catch(() => ({})) as SessionReply }
+}
+
+function keepSession(url: string, email: string, reply: SessionReply, name?: string): { profile: FarmProfile, message: string } {
+  const profile = saveFarmProfile({
+    url,
+    token: reply.token!,
+    refreshToken: reply.refresh_token,
+    farm: email,
+    name: name?.trim() || email.split('@')[0] || 'My Farm',
+  })
+  return { profile, message: `Signed in to ${profile.name}.` }
+}
+
+/** Sign in with a password. An account with a second factor comes back as a challenge to answer. */
 export async function signInToOpenFarming(
   hostUrl: string,
   email: string,
   password: string,
   displayName?: string,
-): Promise<{ profile: FarmProfile, message: string }> {
-  const baseUrl = normalizeFarmUrl(hostUrl)
-  const res = await fetchWithTimeout(`${baseUrl}/api/auth/sign-in`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-  })
-  const body = await res.json().catch(() => ({})) as { success?: boolean, token?: string, message?: string, requires_two_factor?: boolean }
-  if (body.requires_two_factor)
-    throw new Error('This account requires 2FA. Paste an API token in Manual Connection or sign in on the web.')
-  if (!res.ok || !body.token)
-    throw new Error(body.message || 'Sign-in failed. Verify your email, password, and host URL.')
+): Promise<SignInResult> {
+  const url = parseFarmUrl(hostUrl)
+  const address = email.trim().toLowerCase()
+  const { res, reply } = await postSignIn(url, '/api/auth/sign-in', { email: address, password })
+  if (reply.requires_two_factor && reply.challenge_token)
+    return { challenge: { url, token: reply.challenge_token, email: address, name: displayName } }
+  if (!res.ok || !reply.token)
+    throw new HttpRejectionError(res.status, reply.message || 'Sign-in failed. Check your email, password and server address.')
+  return keepSession(url, address, reply, displayName)
+}
 
-  const profile = saveFarmProfile({
-    url: baseUrl,
-    token: body.token,
-    farm: email.trim().toLowerCase(),
-    name: displayName?.trim() || email.split('@')[0] || 'My Farm',
-  })
-  return { profile, message: `Signed in to ${profile.name}.` }
+/** Finish a sign-in with a code from the authenticator app, or a recovery code. */
+export async function answerSecondFactor(challenge: SecondFactorChallenge, code: string): Promise<{ profile: FarmProfile, message: string }> {
+  const { res, reply } = await postSignIn(challenge.url, '/api/auth/two-factor', { challenge_token: challenge.token, code: code.trim() })
+  if (!res.ok || !reply.token)
+    throw new HttpRejectionError(res.status, reply.message || 'The code was not accepted.')
+  return keepSession(challenge.url, challenge.email, reply, challenge.name)
 }
 
 export async function testFarmConnection(profile: FarmProfile): Promise<{
@@ -710,11 +945,9 @@ export async function updateDetectionStatus(
   detectionId: number,
   intent: 'treated' | 'dismiss' | 'reopen',
 ): Promise<{ ok: boolean, status: string }> {
-  const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${baseUrl}/api/native/detections/${encodeURIComponent(String(detectionId))}`, {
+  const res = await farmFetch(profile, `/api/native/detections/${encodeURIComponent(String(detectionId))}`, {
     method: 'POST',
-    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ intent }),
+    body: { intent, ...profileFarmBody(profile) },
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
@@ -727,11 +960,9 @@ export async function scheduleFarmFlight(
   fieldId: number,
   purpose: string,
 ): Promise<{ ok: boolean, status: string }> {
-  const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${baseUrl}/api/native/flights`, {
+  const res = await farmFetch(profile, '/api/native/flights', {
     method: 'POST',
-    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ field_id: fieldId, purpose }),
+    body: { field_id: fieldId, purpose, ...profileFarmBody(profile) },
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
@@ -743,10 +974,9 @@ export async function cancelFarmFlight(
   profile: FarmProfile,
   flightId: number,
 ): Promise<{ ok: boolean }> {
-  const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${baseUrl}/api/native/flights/${encodeURIComponent(String(flightId))}/cancel`, {
+  const res = await farmFetch(profile, `/api/native/flights/${encodeURIComponent(String(flightId))}/cancel`, {
     method: 'POST',
-    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
+    body: profileFarmBody(profile),
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, message?: string }
   if (!res.ok || !body.ok)
@@ -760,15 +990,13 @@ export async function updateFarmCapability(
   intent: 'enable' | 'pause' | 'disable',
   cadenceDays = 14,
 ): Promise<{ ok: boolean, status: string }> {
-  const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${baseUrl}/api/native/capabilities`, {
+  const res = await farmFetch(profile, '/api/native/capabilities', {
     method: 'POST',
-    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ slug, intent, cadence_days: cadenceDays, ...profileFarmBody(profile) }),
+    body: { slug, intent, cadence_days: cadenceDays, ...profileFarmBody(profile) },
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
-    throw new Error(body.message || 'Sign in to your holding to update capabilities.')
+    throw new HttpRejectionError(res.status, body.message || 'Could not change the capability.')
   return { ok: true, status: body.status || intent }
 }
 
@@ -789,30 +1017,69 @@ export interface HerdingCompleteTelemetry {
   summary?: string
 }
 
+const CONFLICT_TRIES = 3
+const CONFLICT_WAIT_MS = 250
+
+/**
+ * Send a request that a passing conflict must not lose. The server answers
+ * 409 both when a drive changed state at that very moment and when the step
+ * can never apply, so ask again: after a passing change the next answer
+ * stands, and a final refusal is simply refused again. `send` gets the number
+ * of the try, because a repeated idempotency key replays the first answer.
+ */
+async function sendThroughConflict(send: (attempt: number) => Promise<Response>): Promise<Response> {
+  let res = await send(0)
+  for (let attempt = 1; res.status === 409 && attempt < CONFLICT_TRIES; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, CONFLICT_WAIT_MS))
+    res = await send(attempt)
+  }
+  return res
+}
+
+/**
+ * One step of a herd drive. `aircraftSerial` names the aircraft that starts
+ * it: the server refuses a grounded one, and an unnamed one while any is
+ * grounded. The answer carries the welfare notices the server raised.
+ */
 export async function runHerdingAction(
   profile: FarmProfile,
   moveId: number,
   action: 'authorise' | 'start' | 'complete' | 'abort',
-  telemetry?: HerdingCompleteTelemetry,
-): Promise<{ ok: boolean }> {
+  details: { telemetry?: HerdingCompleteTelemetry, aircraftSerial?: string } = {},
+): Promise<{ ok: boolean, warnings: string[] }> {
+  const { telemetry, aircraftSerial } = details
   if (action === 'complete') {
     if (!telemetry || !Number.isFinite(telemetry.head_after) || telemetry.head_after < 0 || !Number.isFinite(telemetry.drive_minutes) || telemetry.drive_minutes <= 0)
       throw new HttpRejectionError(422, 'Completing a herding move requires explicit head_after and positive drive_minutes telemetry.')
   }
-  const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${baseUrl}/api/herding/${encodeURIComponent(String(moveId))}/${action}`, {
+  const send = () => farmFetch(profile, `/api/herding/${encodeURIComponent(String(moveId))}/${action}`, {
     method: 'POST',
-    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
-    ...(telemetry ? { body: JSON.stringify(telemetry) } : {}),
+    body: { ...telemetry, ...(aircraftSerial ? { aircraft_serial: aircraftSerial } : {}), ...profileFarmBody(profile) },
   })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { message?: string, detail?: string }
+  const res = action === 'abort' ? await sendThroughConflict(send) : await send()
+  const body = await res.json().catch(() => ({})) as { message?: string, detail?: string, warnings?: unknown }
+  if (!res.ok)
     throw new HttpRejectionError(res.status, body.detail || body.message || `Could not ${action} herding move (HTTP ${res.status}).`)
-  }
-  return { ok: true }
+  return { ok: true, warnings: Array.isArray(body.warnings) ? body.warnings.map(String) : [] }
 }
 
-export function computeReadinessScore(detections: FarmDetection[], flights: FarmFlight[]): number {
+/** What the server would say about flying this drive now: reasons it would refuse, and notes on the animals' welfare. */
+export async function checkHerdingMove(profile: FarmProfile, move: HerdingMoveItem): Promise<{ blockReasons: string[], warnings: string[] }> {
+  const res = await farmFetch(profile, '/api/herding/preflight', {
+    method: 'POST',
+    body: { herd_id: move.herdId, destination_field_id: move.toFieldId, ...profileFarmBody(profile) },
+  })
+  const body = await res.json().catch(() => null) as { data?: { preflight?: { blockReasons?: unknown[], warnings?: unknown[] } }, message?: string } | null
+  const preflight = body?.data?.preflight
+  if (!res.ok || !preflight)
+    throw new HttpRejectionError(res.status, body?.message || 'the server did not check the conditions.')
+  return { blockReasons: (preflight.blockReasons ?? []).map(String), warnings: (preflight.warnings ?? []).map(String) }
+}
+
+/** Null until something was flown or found: an empty holding is unknown, not ready. */
+export function computeReadinessScore(detections: FarmDetection[], flights: FarmFlight[]): number | null {
+  if (detections.length === 0 && !flights.some(f => f.status === 'complete'))
+    return null
   const open = detections.filter(d => d.status === 'open')
   const high = open.filter(d => d.severity === 'high' || d.severity === 'critical').length
   const med = open.filter(d => d.severity === 'medium').length
@@ -961,7 +1228,8 @@ export interface FarmSecurityOverview {
 const ISLAND_CACHE_KEY_PREFIX = 'openfarming.island.snapshot.v2'
 
 function islandCacheKey(profile?: FarmProfile | null): string {
-  return `${ISLAND_CACHE_KEY_PREFIX}:${offlineQueueScope(profile)}`
+  const holding = shownHoldingId(profile ?? activeProfile())
+  return `${ISLAND_CACHE_KEY_PREFIX}:${offlineQueueScope(profile)}${holding === null ? '' : `:farm=${holding}`}`
 }
 
 export function cacheIslandSnapshot(snapshot: Record<string, unknown>, profile?: FarmProfile | null): void {
@@ -982,11 +1250,7 @@ export function loadCachedIslandSnapshot(profile?: FarmProfile | null): Record<s
 }
 
 export async function fetchFarmSecurity(profile: FarmProfile, signal?: AbortSignal): Promise<FarmSecurityOverview | null> {
-  const base = normalizeFarmUrl(profile.url)
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetchWithTimeout(`${base}/api/security${farmQuerySuffix(profile)}`, { headers, signal })
+  const res = await farmFetch(profile, `/api/security${farmQuerySuffix(profile)}`, { signal })
   if (!res.ok)
     throw new HttpRejectionError(res.status, `Security refresh failed (HTTP ${res.status}).`)
   const json = await res.json().catch(() => null) as { data?: FarmSecurityOverview } | null
@@ -994,17 +1258,9 @@ export async function fetchFarmSecurity(profile: FarmProfile, signal?: AbortSign
 }
 
 export async function setFarmSecurityMode(profile: FarmProfile, mode: string): Promise<void> {
-  const base = normalizeFarmUrl(profile.url)
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  const body: Record<string, unknown> = { mode }
-  if (Number.isSafeInteger(profile.farmId) && Number(profile.farmId) > 0)
-    body.farm_id = Number(profile.farmId)
-  const res = await fetchWithTimeout(`${base}/api/security/mode`, {
+  const res = await farmFetch(profile, '/api/security/mode', {
     method: 'POST',
-    headers,
-    body: JSON.stringify(body),
+    body: { mode, ...profileFarmBody(profile) },
   })
   if (!res.ok) {
     const reply = await res.json().catch(() => ({})) as { message?: string, detail?: string }
@@ -1018,15 +1274,21 @@ export interface EmergencyHaltResult {
   message: string
 }
 
+/**
+ * Halt the holding this profile has open. The server halts every holding the
+ * account can reach when none is named, so an account with several has to
+ * have picked one. Throws when the server could not be reached.
+ */
 export async function triggerFleetEmergencyHaltDetailed(profile: FarmProfile, reason: string): Promise<EmergencyHaltResult> {
-  const base = normalizeFarmUrl(profile.url)
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetchWithTimeout(`${base}/api/emergency/halt`, {
+  let target = profile
+  // This device has not loaded the account yet, so it does not know how many holdings a halt would stop.
+  if (profile.token && !profile.farms && chosenHoldingId(profile) === null)
+    target = { ...profile, farms: (await fetchFarmDashboard(profile)).farms }
+  if (needsHoldingChoice(target))
+    return { ok: false, status: 0, message: 'The halt was NOT sent: this account has several holdings. Pick the one to halt, then halt again.' }
+  const res = await farmFetch(target, '/api/emergency/halt', {
     method: 'POST',
-    headers,
-    body: JSON.stringify({ reason, ...profileFarmBody(profile) }),
+    body: { reason, ...profileFarmBody(target) },
   })
   const body = await res.json().catch(() => ({})) as { message?: string, detail?: string, error?: string }
   if (!res.ok) {
@@ -1084,14 +1346,9 @@ export async function submitNativeLoneWorkerOp(
   profile: FarmProfile,
   payload: Record<string, unknown>,
 ): Promise<{ ok: boolean, status?: number, data?: any, error?: string }> {
-  const base = normalizeFarmUrl(profile.url)
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetchWithTimeout(`${base}/api/security/lone-worker`, {
+  const res = await farmFetch(profile, '/api/security/lone-worker', {
     method: 'POST',
-    headers,
-    body: JSON.stringify({ ...profileFarmBody(profile), ...payload }),
+    body: { ...profileFarmBody(profile), ...payload },
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, data?: any, detail?: string, message?: string }
   if (!res.ok)
@@ -1114,11 +1371,7 @@ export async function fetchOwnLoneWorkerShift(profile: FarmProfile): Promise<str
 }
 
 export async function fetchNativeBreakGlass(profile: FarmProfile): Promise<Array<Record<string, any>>> {
-  const base = normalizeFarmUrl(profile.url)
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetchWithTimeout(`${base}/api/security/break-glass${farmQuerySuffix(profile)}`, { headers })
+  const res = await farmFetch(profile, `/api/security/break-glass${farmQuerySuffix(profile)}`)
   if (!res.ok)
     return []
   const body = await res.json().catch(() => ({})) as { data?: { grants?: Array<Record<string, any>> } }
@@ -1131,14 +1384,9 @@ export async function requestNativeBreakGlass(
   justification: string,
   durationMinutes = 30,
 ): Promise<{ ok: boolean, error?: string }> {
-  const base = normalizeFarmUrl(profile.url)
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetchWithTimeout(`${base}/api/security/break-glass`, {
+  const res = await farmFetch(profile, '/api/security/break-glass', {
     method: 'POST',
-    headers,
-    body: JSON.stringify({ scope, justification, durationMinutes, ...profileFarmBody(profile) }),
+    body: { scope, justification, durationMinutes, ...profileFarmBody(profile) },
   })
   const body = await res.json().catch(() => ({})) as { detail?: string, message?: string }
   if (!res.ok)
@@ -1161,13 +1409,9 @@ export interface NativeFleetSummary {
 }
 
 export async function fetchFarmFleetSummary(profile: FarmProfile, signal?: AbortSignal): Promise<NativeFleetSummary | null> {
-  const base = normalizeFarmUrl(profile.url)
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetchWithTimeout(`${base}/api/fleet/summary${farmQuerySuffix(profile)}`, { headers, signal })
+  const res = await farmFetch(profile, `/api/fleet/summary${farmQuerySuffix(profile)}`, { signal })
   if (!res.ok)
-    return null
+    throw new HttpRejectionError(res.status, `Fleet refresh failed (HTTP ${res.status}).`)
   const json = await res.json().catch(() => null) as { data?: Record<string, any> } | null
   const raw = json?.data
   if (!raw)
@@ -1208,13 +1452,10 @@ export interface QueuedOfflineMutation {
   profileScope?: string
 }
 
+/** One queue per sign-in and server. Each action carries the holding it is for in its body. */
 function offlineQueueScope(profile?: FarmProfile | null): string {
   const resolved = profile ?? activeProfile()
-  if (!resolved)
-    return 'default'
-  const base = normalizeFarmUrl(resolved.url).toLowerCase()
-  const farmPart = Number.isSafeInteger(resolved.farmId) && Number(resolved.farmId) > 0 ? `:farm=${resolved.farmId}` : ''
-  return `${resolved.id}@${base}${farmPart}`
+  return `${resolved.id}@${normalizeFarmUrl(resolved.url).toLowerCase()}`
 }
 
 function offlineQueueKey(profile?: FarmProfile | null): string {
@@ -1276,7 +1517,7 @@ export function queueHerdingAbort(profile: FarmProfile, moveId: number, err: unk
     return `Move #${moveId} was not aborted. ${err.message}`
   const stopByHand = 'The flight has NOT been stopped from here. Stop it with the controller or the emergency stop.'
   try {
-    enqueueOfflineMutation(`/api/herding/${moveId}/abort`, {}, profile)
+    enqueueOfflineMutation(`/api/herding/${moveId}/abort`, profileFarmBody(profile), profile)
   }
   catch {
     const lost = `The server did not confirm the abort of move #${moveId}, and this device could not save it to retry. ${stopByHand}`
@@ -1323,7 +1564,6 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
     if (queue.length === 0)
       return { flushed: 0, dropped: 0, remaining: 0, errors: [] }
 
-    const base = normalizeFarmUrl(profile.url)
     const remaining: QueuedOfflineMutation[] = []
     const processedKeys = new Set(queue.map(q => q.idempotencyKey))
     const errors: string[] = []
@@ -1338,18 +1578,12 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
         continue
       }
       try {
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'Idempotency-Key': item.idempotencyKey,
-        }
-        if (profile.token)
-          headers.Authorization = `Bearer ${profile.token}`
-        const res = await fetchWithTimeout(`${base}${item.path}`, {
+        // The server keeps a refusal for an hour under its key, so another try needs another key.
+        const res = await sendThroughConflict(attempt => farmFetch(profile, item.path, {
           method: 'POST',
-          headers,
-          body: JSON.stringify(item.body),
-        })
+          headers: { 'Idempotency-Key': attempt === 0 ? item.idempotencyKey : `${item.idempotencyKey}-${attempt}` },
+          body: item.body,
+        }))
         if (res.ok) {
           flushed += 1
           outcomes.push(`${describeMutation(item)} has now reached the server.`)
@@ -1367,7 +1601,7 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
           errors.push(`${item.path}: deferred (HTTP ${res.status})`)
         }
         else {
-          // The server will never accept it (404, 409, 422), so stop retrying and say so.
+          // The server will not accept it (404, 422, or 409 again and again), so stop retrying and say so.
           const reply = await res.json().catch(() => null) as { message?: string } | null
           dropped += 1
           errors.push(`${item.path}: rejected (HTTP ${res.status})`)
@@ -1446,29 +1680,35 @@ export interface NativeMorningBriefing {
   generatedAt: string
 }
 
-function nativeAuthHeaders(profile: FarmProfile, json = true): Record<string, string> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (json)
-    headers['Content-Type'] = 'application/json'
-  if (profile.token)
-    headers.Authorization = `Bearer ${profile.token}`
-  return headers
+/** Weather measured on site for the briefing. What was not measured is left out, never guessed. */
+export interface BriefingReadings {
+  ambientTempC?: number
+  relativeHumidityPct?: number
+  windSpeedMs?: number
+  gustSpeedMs?: number
+  rainMmH?: number
+  visibilityM?: number
+  dewPointC?: number
+  inversionPresent?: boolean
 }
 
+/** The briefing for one field. The server names fields by number, so the name is put in here. */
 export async function fetchGroundedMorningBriefing(
   profile: FarmProfile,
-  options: { fieldId?: number, ambientTempC?: number, relativeHumidityPct?: number, question?: string } = {},
-): Promise<NativeMorningBriefing | null> {
-  const base = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${base}/api/agronomy/briefing`, {
+  field?: Pick<FarmField, 'id' | 'name'> | null,
+  readings: BriefingReadings = {},
+): Promise<NativeMorningBriefing> {
+  const res = await farmFetch(profile, '/api/agronomy/briefing', {
     method: 'POST',
-    headers: nativeAuthHeaders(profile, true),
-    body: JSON.stringify({ ...profileFarmBody(profile), ...options }),
+    body: { ...profileFarmBody(profile), ...readings, ...(field ? { fieldId: field.id } : {}) },
   })
-  if (!res.ok)
-    return null
-  const json = await res.json().catch(() => null) as { data?: NativeMorningBriefing } | null
-  return json?.data ?? null
+  const json = await res.json().catch(() => null) as { data?: NativeMorningBriefing, message?: string, detail?: string, error?: string } | null
+  if (!res.ok || !json?.data)
+    throw new HttpRejectionError(res.status, json?.detail || json?.message || json?.error || 'the server sent no briefing.')
+  if (!field)
+    return json.data
+  const numbered = `Field ${field.id} `
+  return { ...json.data, items: json.data.items.map(item => item.headline.startsWith(numbered) ? { ...item, headline: `${field.name} ${item.headline.slice(numbered.length)}` } : item) }
 }
 
 export async function fetchPhiReiClearance(
@@ -1476,10 +1716,7 @@ export async function fetchPhiReiClearance(
   fieldId = 1,
   activity: 'human_scout' | 'livestock_graze' | 'harvest' = 'livestock_graze',
 ): Promise<Record<string, unknown> | null> {
-  const base = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${base}/api/agronomy/phi-rei?field_id=${fieldId}&activity=${activity}${farmQueryAppend(profile)}`, {
-    headers: nativeAuthHeaders(profile, false),
-  })
+  const res = await farmFetch(profile, `/api/agronomy/phi-rei?field_id=${fieldId}&activity=${activity}${farmQueryAppend(profile)}`)
   if (!res.ok)
     return null
   const json = await res.json().catch(() => null) as { data?: Record<string, unknown> } | null
@@ -1491,10 +1728,7 @@ export async function fetchVeterinaryClearance(
   herdId = 1,
   activity: 'milk_delivery' | 'slaughter_dispatch' = 'milk_delivery',
 ): Promise<Record<string, unknown> | null> {
-  const base = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${base}/api/herding/veterinary?herd_id=${herdId}&activity=${activity}${farmQueryAppend(profile)}`, {
-    headers: nativeAuthHeaders(profile, false),
-  })
+  const res = await farmFetch(profile, `/api/herding/veterinary?herd_id=${herdId}&activity=${activity}${farmQueryAppend(profile)}`)
   if (!res.ok)
     return null
   const json = await res.json().catch(() => null) as { data?: Record<string, unknown> } | null
@@ -1506,10 +1740,7 @@ export async function fetchRegionalAdvisories(
   lat: number,
   lon: number,
 ): Promise<Record<string, unknown> | null> {
-  const base = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${base}/api/security/regional-advisory?lat=${lat}&lon=${lon}${farmQueryAppend(profile)}`, {
-    headers: nativeAuthHeaders(profile, false),
-  })
+  const res = await farmFetch(profile, `/api/security/regional-advisory?lat=${lat}&lon=${lon}${farmQueryAppend(profile)}`)
   if (!res.ok)
     return null
   const json = await res.json().catch(() => null) as { data?: Record<string, unknown> } | null
@@ -1527,18 +1758,16 @@ export async function requestFeuerwehrEmergencyPass(
     waterSourceNote?: string
   },
 ): Promise<{ id: string, url: string, expiresAt?: string }> {
-  const base = normalizeFarmUrl(profile.url)
-  const res = await fetchWithTimeout(`${base}/api/security/emergency-pass`, {
+  const res = await farmFetch(profile, '/api/security/emergency-pass', {
     method: 'POST',
-    headers: nativeAuthHeaders(profile, true),
-    body: JSON.stringify({
+    body: {
       ...profileFarmBody(profile),
       responder_kind: options.responderKind ?? 'fire_brigade',
       gate_label: options.gateLabel,
       ...(options.gateLat !== undefined ? { gate_lat: options.gateLat } : {}),
       ...(options.gateLon !== undefined ? { gate_lon: options.gateLon } : {}),
       ...(options.waterSourceNote ? { water_source_note: options.waterSourceNote } : {}),
-    }),
+    },
   })
   const json = await res.json().catch(() => null) as { message?: string, data?: { id?: string, url?: string, expiresAt?: string } } | null
   if (!res.ok || !json?.data?.url || !json.data.id)
@@ -1548,10 +1777,9 @@ export async function requestFeuerwehrEmergencyPass(
 
 /** End a responder pass now. Its link stops working for everyone who has it. */
 export async function revokeEmergencyPass(profile: FarmProfile, passId: string): Promise<void> {
-  const res = await fetchWithTimeout(`${normalizeFarmUrl(profile.url)}/api/security/emergency-pass/${encodeURIComponent(passId)}/revoke`, {
+  const res = await farmFetch(profile, `/api/security/emergency-pass/${encodeURIComponent(passId)}/revoke`, {
     method: 'POST',
-    headers: nativeAuthHeaders(profile, true),
-    body: JSON.stringify(profileFarmBody(profile)),
+    body: profileFarmBody(profile),
   })
   // A pass the server no longer has cannot be opened either.
   if (!res.ok && res.status !== 404)

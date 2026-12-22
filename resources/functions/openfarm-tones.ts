@@ -59,9 +59,9 @@ export function airworthinessTone(dispatchPermitted: boolean | string): OpenFarm
     : { label: 'GROUNDED', color: '#dc2626', softBg: '#dc262624' }
 }
 
-export function formatConfidencePct(confidence?: number): string {
+export function formatConfidencePct(confidence?: number | null): string {
   if (typeof confidence !== 'number' || !Number.isFinite(confidence) || confidence <= 0)
-    return '92%'
+    return 'Not recorded'
   const pct = confidence <= 1 ? Math.round(confidence * 100) : Math.round(confidence)
   return `${Math.max(1, Math.min(100, pct))}%`
 }

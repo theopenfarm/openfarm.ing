@@ -5,16 +5,25 @@ import { join } from 'node:path'
 import process from 'node:process'
 import agentHandler from '../../app/Desktop/NativeAgent'
 import {
+  activeProfile,
+  answerSecondFactor,
+  chooseHolding,
   enqueueOfflineMutation,
+  fetchFarmDashboard,
   flushOfflineMutations,
   HttpRejectionError,
   loadProfiles,
+  needsHoldingChoice,
   pendingOfflineMutationCount,
   queueHerdingAbort,
   removeProfile,
+  runHerdingAction,
   saveFarmProfile,
+  signInToOpenFarming,
   startOfflineRetry,
   syncLocalFarmProjects,
+  triggerFleetEmergencyHaltDetailed,
+  updateDetectionStatus,
 } from '../../resources/native/openfarm-client'
 
 const PROFILES = 'openfarm.native.profiles.v1'
@@ -26,8 +35,8 @@ let plain: Map<string, string>
 let keychain: Map<string, string>
 let keychainWorks: boolean
 let alerts: string[]
-let requests: { url: string, headers: Headers }[]
-let answer: (url: string) => Response
+let requests: { url: string, headers: Headers, body: any }[]
+let answer: (url: string, headers: Headers) => Response
 let networkChanged: ((status: { isConnected: boolean }) => void) | null
 
 /** The parts of the native host this client uses: plain storage, the keychain, alerts and the network. */
@@ -68,8 +77,9 @@ beforeEach(() => {
   answer = () => Response.json({ ok: true })
   installHost()
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    requests.push({ url: String(url), headers: new Headers(init?.headers) })
-    return answer(String(url))
+    const headers = new Headers(init?.headers)
+    requests.push({ url: String(url), headers, body: init?.body ? JSON.parse(String(init.body)) : null })
+    return answer(String(url), headers)
   }) as unknown as typeof fetch
 })
 
@@ -174,6 +184,120 @@ describe('native token storage', () => {
   })
 })
 
+describe('signing in', () => {
+  it('sends the password only to the address that was typed, and to none it cannot read', async () => {
+    for (const address of ['openfarm ing', 'https://me:pw@farm.example', 'ftp://farm.example', 'me@farm.example'])
+      await expect(signInToOpenFarming(address, 'me@example.test', 'pw')).rejects.toThrow(/server address/)
+    expect(() => saveFarmProfile({ url: 'ftp://farm.example', token: 't' })).toThrow(/server address/)
+    expect(requests).toEqual([])
+
+    answer = () => Response.json({ token: 'x' })
+    await signInToOpenFarming('http://farm.example/login', 'me@example.test', 'pw')
+    expect(requests.map(r => r.url)).toEqual(['https://farm.example/api/auth/sign-in'])
+  })
+
+  it('asks for the second factor and finishes the sign-in with it', async () => {
+    answer = url => url.endsWith('/sign-in')
+      ? Response.json({ requires_two_factor: true, challenge_token: 'c1' })
+      : Response.json({ ok: true, token: 'after-code', refresh_token: 'r1' })
+    const first = await signInToOpenFarming('farm.example', 'Me@Example.test', 'pw')
+    if (!('challenge' in first))
+      throw new Error('expected a challenge')
+    expect(activeProfile().token).toBe('')
+
+    const done = await answerSecondFactor(first.challenge, ' 123456 ')
+    await settle()
+    expect(requests.at(-1)).toMatchObject({ url: 'https://farm.example/api/auth/two-factor', body: { challenge_token: 'c1', code: '123456' } })
+    expect([done.profile.url, activeProfile().token]).toEqual(['https://farm.example', 'after-code'])
+    expect(keychain.get(`openfarm.native.refresh.v1.${done.profile.id}`)).toBe('r1')
+
+    answer = () => Response.json({ message: 'Invalid 2FA verification code.' }, { status: 401 })
+    await expect(answerSecondFactor(first.challenge, '000000')).rejects.toThrow('Invalid 2FA')
+  })
+
+  it('renews a token that ran out once for all requests, and stores no secret in plain text', async () => {
+    const profile = saveFarmProfile({ url: 'https://openfarm.ing', token: 'old', refreshToken: 'r1', name: 'North' })
+    await settle()
+    answer = (url, headers) => {
+      if (url.endsWith('/api/auth/refresh'))
+        return Response.json({ token: 'new', refresh_token: 'r2' })
+      return headers.get('authorization') === 'Bearer new' ? Response.json({ ok: true, mode: 'live' }) : new Response(null, { status: 401 })
+    }
+    await Promise.all([fetchFarmDashboard(profile), updateDetectionStatus(profile, 9, 'treated')])
+    await settle()
+    expect(requests.filter(r => r.url.endsWith('/refresh')).map(r => r.body)).toEqual([{ refresh_token: 'r1' }])
+    expect([keychain.get(TOKEN + profile.id), keychain.get(`openfarm.native.refresh.v1.${profile.id}`)]).toEqual(['new', 'r2'])
+    expect([...plain.values()].join()).not.toMatch(/old|new|r1|r2/)
+
+    requests = []
+    await fetchFarmDashboard(profile)
+    expect(requests.map(r => r.headers.get('authorization'))).toEqual(['Bearer new'])
+  })
+
+  it('says a sign-in has ended instead of showing the sample farm', async () => {
+    const profile = saveFarmProfile({ url: 'https://openfarm.ing', token: 'old', refreshToken: 'r1', name: 'North' })
+    await settle()
+    answer = () => new Response(null, { status: 401 })
+    await expect(fetchFarmDashboard(profile)).rejects.toThrow('Your sign-in has ended.')
+    expect(keychain.has(`openfarm.native.refresh.v1.${profile.id}`)).toBe(false)
+    // An older server answered a refused token with the demo farm.
+    answer = () => Response.json({ ok: true, mode: 'demo', detections: [] })
+    await expect(fetchFarmDashboard(profile)).rejects.toThrow('Your sign-in has ended.')
+  })
+})
+
+describe('an account with several holdings', () => {
+  const both = [{ id: 4, name: 'Hill' }, { id: 9, name: 'Valley' }]
+  const signedIn = () => saveFarmProfile({ url: 'https://openfarm.ing', token: 't', name: 'North' })
+
+  it('halts no holding until one is picked, and then only that one', async () => {
+    const profile = signedIn()
+    answer = url => Response.json(url.includes('/native/dashboard') ? { mode: 'live', farms: both } : { ok: true })
+    const first = await triggerFleetEmergencyHaltDetailed(profile, 'fire')
+    expect(first.ok).toBe(false)
+    expect(first.message).toContain('NOT sent')
+    expect(requests.some(r => r.url.includes('/emergency/halt'))).toBe(false)
+    expect(needsHoldingChoice(activeProfile())).toBe(true)
+
+    chooseHolding(profile.id, 9)
+    expect((await triggerFleetEmergencyHaltDetailed(activeProfile(), 'fire')).ok).toBe(true)
+    expect(requests.at(-1)?.body).toEqual({ reason: 'fire', farm_id: 9 })
+  })
+
+  it('sends the holding with every write, live or queued', async () => {
+    const profile = signedIn()
+    answer = () => Response.json({ mode: 'live', farms: both, ok: true })
+    await fetchFarmDashboard(profile)
+    chooseHolding(profile.id, 9)
+    const open = activeProfile()
+    await fetchFarmDashboard(open)
+    expect(requests.at(-1)?.url).toBe('https://openfarm.ing/api/native/dashboard?farm_id=9')
+    await updateDetectionStatus(open, 3, 'treated')
+    await runHerdingAction(open, 7, 'start', { aircraftSerial: 'OF-1' })
+    expect(requests.slice(-2).map(r => r.body)).toEqual([{ intent: 'treated', farm_id: 9 }, { aircraft_serial: 'OF-1', farm_id: 9 }])
+
+    queueHerdingAbort(open, 7, new Error('network'))
+    // Another holding on screen must neither hide what waits nor redirect it.
+    chooseHolding(profile.id, 4)
+    expect(pendingOfflineMutationCount(activeProfile())).toBe(1)
+    await flushOfflineMutations(activeProfile())
+    expect(requests.at(-1)?.body).toEqual({ farm_id: 9 })
+  })
+
+  it('keeps the choice through a new sign-in, and drops a holding that was taken away', async () => {
+    const profile = signedIn()
+    answer = () => Response.json({ mode: 'live', farms: both })
+    await fetchFarmDashboard(profile)
+    chooseHolding(profile.id, 9)
+    expect(signedIn().farmId).toBe(9)
+
+    answer = url => url.includes('farm_id=9') ? new Response(null, { status: 403 }) : Response.json({ mode: 'live', farms: [both[0]] })
+    await fetchFarmDashboard(activeProfile())
+    expect(activeProfile().farmId).toBeUndefined()
+    expect(activeProfile().farms).toEqual([both[0]!])
+  })
+})
+
 describe('queued herding aborts', () => {
   const north = () => saveFarmProfile({ url: 'https://openfarm.ing', token: 't', name: 'North' })
   const offline = new Error('network')
@@ -217,6 +341,9 @@ describe('queued herding aborts', () => {
     answer = () => Response.json({ message: 'This move is already complete.' }, { status: 409 })
     expect((await flushOfflineMutations(profile)).dropped).toBe(1)
     expect(alerts).toEqual(['The queued abort of move #7 was not accepted: This move is already complete. Check the flight now.'])
+    // The server repeats a refusal for an hour under the same key, so each try had its own.
+    const keys = requests.slice(-3).map(r => r.headers.get('idempotency-key'))
+    expect(new Set(keys).size).toBe(3)
 
     alerts = []
     queueHerdingAbort(profile, 8, offline)
@@ -225,6 +352,16 @@ describe('queued herding aborts', () => {
     await flushOfflineMutations(profile)
     expect(alerts).toEqual(['The queued abort of move #8 has now reached the server.'])
     expect(pendingOfflineMutationCount(profile)).toBe(0)
+  })
+
+  it('gets an abort through that lands just as the drive changes state', async () => {
+    const profile = north()
+    let calls = 0
+    answer = () => ++calls % 2 ? Response.json({ message: 'Move state changed concurrently before abort.' }, { status: 409 }) : Response.json({ data: {} })
+    await runHerdingAction(profile, 7, 'abort')
+    expect(calls).toBe(2)
+    queueHerdingAbort(profile, 7, offline)
+    expect(await flushOfflineMutations(profile)).toMatchObject({ flushed: 1, dropped: 0, remaining: 0 })
   })
 
   it('retries on reconnect, for a holding that is not the open one', async () => {
