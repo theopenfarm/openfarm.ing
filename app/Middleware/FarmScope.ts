@@ -29,7 +29,7 @@ export default new Middleware({
 
     const ids = await ownedFarmIds(user)
     if (ids.length === 0)
-      throw new HttpError(403, 'This account has no holding yet. Book a field visit to get started.')
+      throw new HttpError(403, 'This account has no holding yet. Create one on the dashboard first.')
 
     const url = typeof request.url === 'string' ? parseUrlSafely(request.url) : null
     if (url) {
@@ -77,7 +77,9 @@ export default new Middleware({
           try {
             payload = JSON.parse(rawText)
           }
-          catch {}
+          catch {
+            throw new HttpError(400, 'The request body is not valid JSON.')
+          }
         }
         else {
           payload = typeof (request as { all?: () => unknown }).all === 'function'
