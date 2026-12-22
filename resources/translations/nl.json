@@ -3682,7 +3682,7 @@
     "sustainabilityLogs": "VLUCHTLOGS + TIJDSTEMPELS",
     "sustainabilityPrescription": "TAAKKAART ISOXML",
     "sustainabilityAsApplied": "AS-APPLIED-CONTROLE",
-    "sustainabilityExport": "EXPORT: PDF / CSV / CAP",
+    "sustainabilityExport": "EXPORT: PDF / CSV",
     "sustainabilityFoot": "SEIZOENSVERSLAG UIT VLUCHTEN & TAAKKAARTEN",
     "assistantLayers": "VLUCHTLAGEN",
     "assistantLayersSub": "RGB + NIR + THERMIEK",

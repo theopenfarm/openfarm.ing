@@ -3682,7 +3682,7 @@
     "sustainabilityLogs": "FLUGLOGS + ZEITSTEMPEL",
     "sustainabilityPrescription": "APPLIKATIONSKARTE ISOXML",
     "sustainabilityAsApplied": "AS-APPLIED-NACHWEIS",
-    "sustainabilityExport": "EXPORT: PDF / CSV / CAP",
+    "sustainabilityExport": "EXPORT: PDF / CSV",
     "sustainabilityFoot": "SAISONNACHWEISE AUS FLÜGEN & APPLIKATIONSKARTEN",
     "assistantLayers": "FLUGEBENEN",
     "assistantLayersSub": "RGB + NIR + THERMIK",

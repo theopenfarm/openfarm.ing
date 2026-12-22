@@ -3682,7 +3682,7 @@
     "sustainabilityLogs": "FLIGHT LOGS + TIMESTAMPS",
     "sustainabilityPrescription": "PRESCRIPTION ISOXML",
     "sustainabilityAsApplied": "AS-APPLIED VERIFICATION",
-    "sustainabilityExport": "EXPORT: PDF / CSV / CAP",
+    "sustainabilityExport": "EXPORT: PDF / CSV",
     "sustainabilityFoot": "SEASON RECORDS FROM FLIGHTS & PRESCRIPTIONS",
     "assistantLayers": "FLIGHT LAYERS",
     "assistantLayersSub": "RGB + NIR + THERM",
