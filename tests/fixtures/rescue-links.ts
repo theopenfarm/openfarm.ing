@@ -102,7 +102,11 @@ const [meadow, paddock] = [await cookieFor(3), await cookieFor(4)]
 const shared = await call('/api/wildlife/rescue-links', { cookie: meadow, body: { field_id: 1, pins } })
 assert.equal(shared.status, 201)
 const link = shared.body.data as { token: string, id: string }
-const revoke = (cookie: string, linkId: string, body: Record<string, unknown> = {}) => call(`/api/wildlife/rescue-links/${linkId}/revoke`, { cookie, body })
+const revoke = async (cookie: string, linkId: string, body: Record<string, unknown> = {}) => {
+  // Every refusal carries its own request ID; the rest must not differ.
+  const { status, body: { request_id: _requestId, ...answer } } = await call(`/api/wildlife/rescue-links/${linkId}/revoke`, { cookie, body })
+  return { status, body: answer }
+}
 const outOfReach = await revoke(paddock, link.id)
 const unknown = await revoke(paddock, 'no-such-link')
 assert.deepEqual([outOfReach.status, outOfReach.body], [404, { ok: false }], 'a grant for another field cannot end it')
