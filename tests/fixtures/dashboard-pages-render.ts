@@ -8,6 +8,8 @@ import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
+import { requestHoldingBreakGlass } from '../../app/Support/security/breakglass-dlp'
+import { hashSecurityPin, setHoldingDuressPins } from '../../app/Support/security/resilience'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
 import de from '../../resources/translations/de.json'
 import en from '../../resources/translations/en.json'
@@ -285,5 +287,29 @@ assert.deepEqual([effects[2]!.before.findings, effects[2]!.before.areaM2PerHa, e
 assert.deepEqual(await treatmentEffects(sprayFarm, []), [])
 assert.deepEqual(await treatmentEffects(sprayFarm + 1000, [seasonField]), [], 'another holding cannot ask for the field')
 assert.match(visibleText(await render('dashboard/seasons', 'en')), /Compared Mix[\s\S]*Findings: 2, 40 m²\/ha[\s\S]*Findings: 1, 10 m²\/ha[\s\S]*-75 %/)
+
+// Break-glass: a co-manager can ask, the owner sees who asks and can approve.
+// The PIN forms: only the owner sets PINs, and the page never says whether a duress PIN exists.
+assert(grantFarmTeamAccess({ farmId: Number(farm.id), email: 'night-watch@example.test', displayName: 'Night watch', role: 'co_manager', invitedByUserId: Number(user.id) }).ok)
+const securityAs = async (as: string) => (await render('dashboard/security', 'en', as)).replace(/<script\b[\s\S]*?<\/script>/g, '')
+const askForm = 'name="operation" value="request"'
+const approveForm = 'name="operation" value="approve"'
+const setPins = 'action="/api/security/pins"'
+const keypad = 'action="/api/security/duress-check"'
+assert((await securityAs(watcherToken)).includes(askForm), 'a co-manager can ask')
+assert(!(await securityAs(token)).includes(askForm), 'the owner has nothing to ask for')
+const asked = requestHoldingBreakGlass({ farmId: Number(farm.id), actorId: `user:${watcher.id}`, scope: 'legal_hold_release', reason: 'The insurer closed the case today.' })
+assert(asked.ok)
+const [ownerConsole, helperConsole] = [await securityAs(token), await securityAs(watcherToken)]
+assert(ownerConsole.includes(approveForm) && ownerConsole.includes('Night watch, 15 minutes'), 'the owner sees who asks, for how long, and can approve')
+assert(!helperConsole.includes(approveForm), 'the co-manager cannot approve')
+assert(ownerConsole.includes(setPins) && !helperConsole.includes(setPins), 'only the owner sets PINs')
+assert(!ownerConsole.includes(keypad), 'no keypad before there is a PIN')
+setHoldingDuressPins(Number(farm.id), { primaryHash: hashSecurityPin('246810'), duressHash: null })
+const plainConsole = await securityAs(token)
+assert(plainConsole.includes(keypad), 'the keypad appears with the PIN')
+setHoldingDuressPins(Number(farm.id), { primaryHash: hashSecurityPin('246810'), duressHash: hashSecurityPin('975310') })
+const forms = (html: string) => html.slice(html.indexOf(keypad), html.indexOf(setPins) + 1500)
+assert.equal(forms(await securityAs(token)), forms(plainConsole), 'a duress PIN changes nothing on the page')
 
 console.log(JSON.stringify({ oracle: 'dashboard-pages-render', rendered }))
