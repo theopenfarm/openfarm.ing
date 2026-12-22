@@ -68,12 +68,12 @@ db.exec(`
   INSERT INTO farms (id, name, slug, user_id) VALUES (5, 'Hof Eva', 'hof-eva', 5), (6, 'Hof Fay', 'hof-fay', 6);
   INSERT INTO account_preferences (user_id, locale, weekly_digest) VALUES (1, 'de', 1), (5, 'en', 0);
 `)
-/** One open detection, so the week has something to report. */
+/** One flight this week with a finding still open, so there is something to report. */
 function openDetection(on: Database, farmId: number) {
   on.exec(`
-    INSERT INTO fields (id, farm_id, name, status, hectares) VALUES (${farmId}, ${farmId}, 'Top Ten', 'active', 4);
-    INSERT INTO missions (id, uuid, farm_id, field_id, status, flown_at) VALUES (${farmId}, 'm${farmId}', ${farmId}, ${farmId}, 'complete', '2026-01-05T08:00:00.000Z');
-    INSERT INTO detections (uuid, farm_id, field_id, mission_id, kind, status) VALUES ('d${farmId}', ${farmId}, ${farmId}, ${farmId}, 'weed', 'open');
+    INSERT INTO fields (id, farm_id, name, slug, crop, status, hectares) VALUES (${farmId}, ${farmId}, 'Top Ten', 'top-ten-${farmId}', 'Wheat', 'active', 4);
+    INSERT INTO missions (id, farm_id, field_id, purpose, status, flown_at) VALUES (${farmId}, ${farmId}, ${farmId}, 'targeted-weed-control', 'complete', '${new Date(Date.now() - 86_400_000).toISOString()}');
+    INSERT INTO detections (mission_id, field_id, kind, label, status) VALUES (${farmId}, ${farmId}, 'weed', 'Thistle', 'open');
   `)
 }
 // Eva has news and wants none; Fay's week has nothing in it.
@@ -90,8 +90,8 @@ assert.deepEqual(first, { composedCount: 2, sentCount: 2, failedCount: 0 }, 'the
 assert.deepEqual(CaptureEmailDriver.all().map(m => String(m.to)).sort(), ['bea@farm.test', 'cas@farm.test'])
 assert(CaptureEmailDriver.all().every(m => String(m.html).length > 0 && String(m.subject).length > 0), 'every digest has a subject and a body')
 const [toBea, toCas] = ['bea@farm.test', 'cas@farm.test'].map(to => CaptureEmailDriver.all().find(m => String(m.to) === to)!)
-assert(String(toBea!.text).includes('Offene Erkennungen: 1') && String(toBea!.text).includes('/de/dashboard?farm=1'), 'Bea reads hers in German')
-assert(String(toCas!.text).includes('Open detections: 1'), 'Cas never chose, and gets English')
+assert(String(toBea!.text).includes('Noch offene Funde aus diesen Flügen: 1') && String(toBea!.text).includes('/de/dashboard?farm=1'), 'Bea reads hers in German')
+assert(String(toCas!.text).includes('Findings from these flights still open: 1'), 'Cas never chose, and gets English')
 assert.equal(toCas!.headers?.['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
 assert.match(String(toCas!.headers?.['List-Unsubscribe']), /^<https?:\/\/\S+\/api\/email\/unsubscribe\?token=\S+>$/)
 assert.match(String(toCas!.html), /\/unsubscribe\?token=/)

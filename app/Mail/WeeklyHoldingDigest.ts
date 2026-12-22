@@ -15,6 +15,7 @@ export interface WeeklyDigestInput {
   /** The day the digest is for, as an ISO date. */
   week: string
   flightsCompleted: number
+  /** Findings of those flights nobody has closed yet. */
   openDetections: number
   securityMode: string
   openSecurityIncidents: number

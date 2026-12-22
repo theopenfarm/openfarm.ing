@@ -4437,7 +4437,7 @@
     "greetingNoName": "Hello,",
     "intro": "here is what your holding recorded this week.",
     "flightsCompleted": "Flights completed this week",
-    "openDetections": "Open detections",
+    "openDetections": "Findings from these flights still open",
     "openIncidents": "Open security incidents",
     "securityMode": "Security mode",
     "attention": "Needs your attention",
