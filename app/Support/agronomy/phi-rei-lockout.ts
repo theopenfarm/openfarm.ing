@@ -10,7 +10,8 @@ import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
  * automatically blocked until statutory intervals expire.
  */
 
-export type FieldEntryActivity = 'human_scout' | 'livestock_graze' | 'harvest'
+export const FIELD_ENTRY_ACTIVITIES = ['human_scout', 'livestock_graze', 'harvest'] as const
+export type FieldEntryActivity = typeof FIELD_ENTRY_ACTIVITIES[number]
 
 export interface FieldSprayLockout {
   id: string
@@ -57,16 +58,15 @@ export function recordFieldSprayLockout(input: {
   productName: string
   activeIngredient?: string
   sprayedAt?: string
-  reiHours?: number
-  grazingBanDays?: number
-  phiDays?: number
+  /** The intervals on the product label. A default shorter than the label's would clear a field too early. */
+  reiHours: number
+  grazingBanDays: number
+  phiDays: number
 }): FieldSprayLockout {
   const baseMs = input.sprayedAt == null ? Date.now() : Date.parse(input.sprayedAt)
   if (!Number.isFinite(baseMs) || baseMs > Date.now())
     throw new RangeError('Application time must be valid and cannot be in the future.')
-  const reiHours = input.reiHours ?? 24
-  const phiDays = input.phiDays ?? 21
-  const grazing = input.grazingBanDays ?? Math.min(phiDays, 14)
+  const { reiHours, phiDays, grazingBanDays: grazing } = input
   if (![reiHours, phiDays, grazing].every(v => Number.isFinite(v) && v >= 0))
     throw new RangeError('REI hours, PHI days and grazing days must be finite and non-negative.')
   const grazingBanDays = Math.max(Math.ceil(reiHours / 24), grazing)
@@ -111,9 +111,8 @@ export function checkFieldEntryClearance(
   activity: FieldEntryActivity,
   atIso = new Date().toISOString(),
 ): FieldEntryClearance {
-  const validActivities: readonly FieldEntryActivity[] = ['human_scout', 'livestock_graze', 'harvest']
   const parsedAtMs = Date.parse(atIso)
-  if (!validActivities.includes(activity) || !Number.isFinite(parsedAtMs)) {
+  if (!FIELD_ENTRY_ACTIVITIES.includes(activity) || !Number.isFinite(parsedAtMs)) {
     return {
       cleared: false,
       activity,

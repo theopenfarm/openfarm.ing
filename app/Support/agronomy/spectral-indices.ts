@@ -1,6 +1,9 @@
 /**
  * Multispectral Vegetation Index Engine (NDVI, NDRE, NDWI, EVI, SAVI)
  * & Sentinel-2 / Drone Inter-Pass Change-Detection Priority Queue.
+ *
+ * Bands are surface reflectance (0 to 1). A band that was not measured is never
+ * estimated from another one: the index that needs it is null.
  */
 
 export interface SpectralZoneBands {
@@ -8,7 +11,7 @@ export interface SpectralZoneBands {
   fieldName: string
   areaHectares: number
   blue?: number
-  green: number
+  green?: number
   red: number
   redEdge: number
   nir: number
@@ -19,92 +22,95 @@ export interface SpectralZoneBands {
 export interface SpectralZoneAnalysis {
   zoneId: string
   fieldName: string
-  areaHectares: number
-  ndvi: number
-  ndre: number
+  areaHectares: number | null
+  ndvi: number | null
+  ndre: number | null
+  /** Null without a short-wave infrared band. */
   ndwi: number | null
-  evi: number
-  savi: number
+  /** Null without a blue band. */
+  evi: number | null
+  savi: number | null
   ndviDelta: number | null
-  vigorClass: 'bare_or_damaged' | 'stressed' | 'moderate' | 'vigorous'
+  vigorClass: 'bare_or_damaged' | 'stressed' | 'moderate' | 'vigorous' | 'not_assessed'
   anomalyFlag: boolean
-  scoutingPriority: 'urgent_drone_dispatch' | 'routine_check' | 'healthy'
+  scoutingPriority: 'urgent_drone_dispatch' | 'routine_check' | 'healthy' | 'not_assessed'
   diagnosis: string
 }
 
-function safeRatio(num: number, den: number): number {
-  if (!Number.isFinite(num) || !Number.isFinite(den) || Math.abs(den) < 1e-6)
-    return 0
-  return Number(Math.max(-1, Math.min(1, num / den)).toFixed(3))
+function band(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
 }
 
-function nonNeg(v: unknown, fallback = 0): number {
-  const n = Number(v)
-  return Number.isFinite(n) && n >= 0 ? n : fallback
+/** An index within -1 to 1, or null where the bands give none. */
+function ratio(num: number, den: number): number | null {
+  return Math.abs(den) < 1e-6 ? null : Math.max(-1, Math.min(1, num / den))
 }
+
+const shown = (value: number | null): number | null => value === null ? null : Number(value.toFixed(3))
 
 export function evaluateSpectralZone(zone: SpectralZoneBands): SpectralZoneAnalysis {
-  const red = nonNeg(zone.red)
-  const nir = nonNeg(zone.nir)
-  const re = nonNeg(zone.redEdge)
-  const green = nonNeg(zone.green)
-  const blue = zone.blue !== undefined && Number.isFinite(Number(zone.blue)) ? nonNeg(zone.blue) : red * 0.6
-  const hasSwir = zone.swir !== undefined && Number.isFinite(Number(zone.swir)) && Number(zone.swir) >= 0
-  const swir = hasSwir ? Number(zone.swir) : null
+  const red = band(zone.red)
+  const nir = band(zone.nir)
+  const redEdge = band(zone.redEdge)
+  const green = band(zone.green)
+  const blue = band(zone.blue)
+  const swir = band(zone.swir)
 
-  const ndvi = safeRatio(nir - red, nir + red)
-  const ndre = safeRatio(nir - re, nir + re)
-  // Do NOT fabricate a synthetic SWIR band from red * 0.9; omit NDWI when no SWIR band was measured.
-  const ndwi = swir !== null ? safeRatio(nir - swir, nir + swir) : null
-  const savi = safeRatio((nir - red) * 1.5, nir + red + 0.5)
-  const evi = safeRatio(2.5 * (nir - red), nir + 6 * red - 7.5 * blue + 1)
-  const ndviDelta = zone.previousNdvi !== undefined && Number.isFinite(Number(zone.previousNdvi))
-    ? Number((ndvi - Number(zone.previousNdvi)).toFixed(3))
-    : null
+  const ndvi = red === null || nir === null ? null : ratio(nir - red, nir + red)
+  const ndre = redEdge === null || nir === null ? null : ratio(nir - redEdge, nir + redEdge)
+  const ndwi = swir === null || nir === null ? null : ratio(nir - swir, nir + swir)
+  const savi = red === null || nir === null ? null : ratio((nir - red) * 1.5, nir + red + 0.5)
+  const evi = red === null || nir === null || blue === null ? null : ratio(2.5 * (nir - red), nir + 6 * red - 7.5 * blue + 1)
+  const ndviDelta = ndvi !== null && typeof zone.previousNdvi === 'number' && Number.isFinite(zone.previousNdvi) ? ndvi - zone.previousNdvi : null
 
-  let vigorClass: SpectralZoneAnalysis['vigorClass'] = 'vigorous'
-  if (ndvi < 0.25)
-    vigorClass = 'bare_or_damaged'
-  else if (ndvi < 0.5)
-    vigorClass = 'stressed'
-  else if (ndvi < 0.72)
-    vigorClass = 'moderate'
+  let vigorClass: SpectralZoneAnalysis['vigorClass'] = 'not_assessed'
+  let scoutingPriority: SpectralZoneAnalysis['scoutingPriority'] = 'not_assessed'
+  let diagnosis = 'The red, red-edge or near-infrared reading is missing: the canopy was not assessed.'
+  let anomalyFlag = false
 
-  const abruptDrop = ndviDelta !== null && ndviDelta <= -0.14
-  const waterDeficit = ndwi !== null && ndwi < 0.05 && ndvi > 0.3
-  const nitrogenStress = ndre < 0.22 && ndvi >= 0.45
-  const anomalyFlag = abruptDrop || vigorClass === 'bare_or_damaged' || waterDeficit
+  if (ndvi !== null && ndre !== null) {
+    vigorClass = ndvi < 0.25 ? 'bare_or_damaged' : ndvi < 0.5 ? 'stressed' : ndvi < 0.72 ? 'moderate' : 'vigorous'
+    const abruptDrop = ndviDelta !== null && ndviDelta <= -0.14 + 1e-9
+    const waterDeficit = ndwi !== null && ndwi < 0.05 && ndvi > 0.3
+    const nitrogenStress = ndre < 0.22 && ndvi >= 0.45
+    anomalyFlag = abruptDrop || vigorClass === 'bare_or_damaged' || waterDeficit
 
-  let scoutingPriority: SpectralZoneAnalysis['scoutingPriority'] = 'healthy'
-  let diagnosis = `Canopy vigorous (NDVI ${ndvi}, NDRE ${ndre}, green reflectance ${green.toFixed(2)}).`
-
-  if (abruptDrop) {
-    scoutingPriority = 'urgent_drone_dispatch'
-    diagnosis = `Abrupt NDVI drop (${ndviDelta}) detected between satellite passes: dispatch drone to inspect for lodging, hail strip, or wild-boar damage.`
-  }
-  else if (vigorClass === 'bare_or_damaged') {
-    scoutingPriority = 'urgent_drone_dispatch'
-    diagnosis = `Very low canopy cover (NDVI ${ndvi}, SAVI ${savi}): verify emergence gap or crop damage.`
-  }
-  else if (waterDeficit) {
-    scoutingPriority = 'urgent_drone_dispatch'
-    diagnosis = `Canopy moisture deficit detected (NDWI ${ndwi} < 0.05): verify irrigation or drought stress.`
-  }
-  else if (nitrogenStress || vigorClass === 'stressed') {
-    scoutingPriority = 'routine_check'
-    diagnosis = `Sub-optimal chlorophyll / nitrogen signal (NDRE ${ndre}, NDVI ${ndvi}): schedule variable-rate N assessment.`
+    if (abruptDrop) {
+      scoutingPriority = 'urgent_drone_dispatch'
+      diagnosis = `Abrupt NDVI drop (${shown(ndviDelta)}) detected between satellite passes: dispatch drone to inspect for lodging, hail strip, or wild-boar damage.`
+    }
+    else if (vigorClass === 'bare_or_damaged') {
+      scoutingPriority = 'urgent_drone_dispatch'
+      diagnosis = `Very low canopy cover (NDVI ${shown(ndvi)}, SAVI ${shown(savi)}): verify emergence gap or crop damage.`
+    }
+    else if (waterDeficit) {
+      scoutingPriority = 'urgent_drone_dispatch'
+      diagnosis = `Canopy moisture deficit detected (NDWI ${shown(ndwi)} < 0.05): verify irrigation or drought stress.`
+    }
+    else if (nitrogenStress || vigorClass === 'stressed') {
+      scoutingPriority = 'routine_check'
+      diagnosis = `Sub-optimal chlorophyll / nitrogen signal (NDRE ${shown(ndre)}, NDVI ${shown(ndvi)}): schedule variable-rate N assessment.`
+    }
+    else {
+      scoutingPriority = 'healthy'
+      const unchecked = [
+        ...(ndwi === null ? ['canopy water (no short-wave infrared band)'] : []),
+        ...(ndviDelta === null ? ['change since the last pass (no earlier NDVI)'] : []),
+      ]
+      diagnosis = `Canopy ${vigorClass} (NDVI ${shown(ndvi)}, NDRE ${shown(ndre)}${green === null ? '' : `, green reflectance ${green.toFixed(2)}`}).${unchecked.length > 0 ? ` Not assessed: ${unchecked.join('; ')}.` : ''}`
+    }
   }
 
   return {
     zoneId: zone.zoneId,
     fieldName: zone.fieldName,
-    areaHectares: Number(Math.max(0.01, nonNeg(zone.areaHectares, 0.01)).toFixed(2)),
-    ndvi,
-    ndre,
-    ndwi,
-    evi,
-    savi,
-    ndviDelta,
+    areaHectares: band(zone.areaHectares),
+    ndvi: shown(ndvi),
+    ndre: shown(ndre),
+    ndwi: shown(ndwi),
+    evi: shown(evi),
+    savi: shown(savi),
+    ndviDelta: shown(ndviDelta),
     vigorClass,
     anomalyFlag,
     scoutingPriority,
@@ -118,8 +124,8 @@ export function evaluateSpectralPass(zones: SpectralZoneBands[]): {
   priorityQueue: SpectralZoneAnalysis[]
 } {
   const analyzed = zones.map(evaluateSpectralZone)
-  const rank = { urgent_drone_dispatch: 0, routine_check: 1, healthy: 2 }
-  const priorityQueue = [...analyzed].sort((a, b) => rank[a.scoutingPriority] - rank[b.scoutingPriority] || a.ndvi - b.ndvi)
+  const rank = { urgent_drone_dispatch: 0, not_assessed: 1, routine_check: 2, healthy: 3 }
+  const priorityQueue = [...analyzed].sort((a, b) => rank[a.scoutingPriority] - rank[b.scoutingPriority] || (a.ndvi ?? 0) - (b.ndvi ?? 0))
   return {
     zones: analyzed,
     urgentCount: analyzed.filter(z => z.scoutingPriority === 'urgent_drone_dispatch').length,

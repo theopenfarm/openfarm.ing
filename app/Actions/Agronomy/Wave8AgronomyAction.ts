@@ -1,145 +1,149 @@
 import { db } from '@stacksjs/database'
-import type { DamageCause } from '../../Support/agronomy/damage-claim'
-import type { LotStage } from '../../Support/agronomy/lot-traceability'
-import type { FieldEntryActivity } from '../../Support/agronomy/phi-rei-lockout'
-import type { SoilTexture } from '../../Support/agronomy/soil-lab'
-import type { LivestockSpecies } from '../../Support/herding/thermal-welfare'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { buildAgriculturalDamageClaim } from '../../Support/agronomy/damage-claim'
-import { buildGroundedFarmBriefing } from '../../Support/agronomy/farm-copilot'
-import { listHarvestLots, recordHarvestLotEvent, verifyHarvestLot } from '../../Support/agronomy/lot-traceability'
-import { checkFieldEntryClearance, listFieldSprayLockouts, recordFieldSprayLockout } from '../../Support/agronomy/phi-rei-lockout'
-import { evaluateSoilLabReport } from '../../Support/agronomy/soil-lab'
+import { buildAgriculturalDamageClaim, DAMAGE_CAUSES } from '../../Support/agronomy/damage-claim'
+import { BRIEFING_CROPS, buildGroundedFarmBriefing } from '../../Support/agronomy/farm-copilot'
+import { listHarvestLots, LOT_STAGES, recordHarvestLotEvent, verifyHarvestLot } from '../../Support/agronomy/lot-traceability'
+import { checkFieldEntryClearance, FIELD_ENTRY_ACTIVITIES, listFieldSprayLockouts, recordFieldSprayLockout } from '../../Support/agronomy/phi-rei-lockout'
+import { evaluateSoilLabReport, SOIL_TEXTURES } from '../../Support/agronomy/soil-lab'
 import { evaluateSpectralPass } from '../../Support/agronomy/spectral-indices'
+import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
-import { parseStrictFiniteNumber } from '../../Support/validation-guards'
-import { evaluateLivestockThermalWelfare } from '../../Support/herding/thermal-welfare'
+import { evaluateLivestockThermalWelfare, LIVESTOCK_SPECIES, SOLAR_LOADS } from '../../Support/herding/thermal-welfare'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { requireScopedHolding } from '../../Support/session'
 import { wallTimeToIso } from '../../Support/local-time'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-}
-
-export const SoilLabAction = new Action({
+export const SoilLabAction = defineAssessment({
   name: 'SoilLabAction',
-  description: 'Evaluate VDLUFA soil classes (A-E), CaO variable-rate liming, and DueV P/K/Mg recommendations',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-soil-lab', 60).per('minute')
-    const body = getBody(request)
-    const ph = Number(body.ph ?? request.get('ph') ?? 6.1)
-    if (!Number.isFinite(ph) || ph < 3 || ph > 10)
-      return Response.json({ ok: false, message: 'Provide valid soil pH (3.0 to 10.0).' }, { status: 422 })
-
-    const data = evaluateSoilLabReport({
-      fieldName: String(body.fieldName ?? 'Sampled Parcel'),
-      soilTexture: (body.soilTexture ?? 'loam') as SoilTexture,
-      ph,
-      p2o5MgPer100g: Number(body.p2o5MgPer100g ?? 14),
-      k2oMgPer100g: Number(body.k2oMgPer100g ?? 16),
-      mgMgPer100g: Number(body.mgMgPer100g ?? 9),
-      humusPct: body.humusPct !== undefined ? Number(body.humusPct) : undefined,
-      expectedRemovalP2o5KgHa: body.expectedRemovalP2o5KgHa !== undefined ? Number(body.expectedRemovalP2o5KgHa) : undefined,
-      expectedRemovalK2oKgHa: body.expectedRemovalK2oKgHa !== undefined ? Number(body.expectedRemovalK2oKgHa) : undefined,
-    })
-    return Response.json({ ok: true, data })
+  description: 'Evaluate VDLUFA soil classes (A-E), CaO variable-rate liming, and DüV P/K/Mg recommendations',
+  path: '/api/agronomy/soil-lab',
+  limit: 'agronomy-soil-lab',
+  fields: {
+    fieldName: maybe.string({ maxLength: 120 }),
+    soilTexture: need.oneOf(SOIL_TEXTURES),
+    ph: need.number({ min: 3, max: 10 }),
+    p2o5MgPer100g: need.number({ min: 0 }),
+    k2oMgPer100g: need.number({ min: 0 }),
+    mgMgPer100g: need.number({ min: 0 }),
+    humusPct: maybe.number({ min: 0, max: 100 }),
+    // Left out, the engine gives the class and no dose.
+    expectedRemovalP2o5KgHa: maybe.number({ min: 0 }),
+    expectedRemovalK2oKgHa: maybe.number({ min: 0 }),
   },
+  evaluate: evaluateSoilLabReport,
 })
 
-export const SpectralPassAction = new Action({
+/** Surface reflectance; raw sensor counts are refused, because EVI and SAVI are not defined on them. */
+const REFLECTANCE = { min: 0, max: 1.5 }
+
+export const SpectralPassAction = defineAssessment({
   name: 'SpectralPassAction',
   description: 'Compute NDVI/NDRE/NDWI/EVI/SAVI indices and rank urgent drone scouting targets',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-spectral', 60).per('minute')
-    const body = getBody(request)
-    if (Array.isArray(body.zones) && body.zones.length === 0) {
-      return Response.json({ ok: false, message: 'Provide at least one spectral zone.' }, { status: 422 })
-    }
-    const zones = Array.isArray(body.zones)
-      ? body.zones.slice(0, 250)
-      : [{
-          zoneId: 'Z-1',
-          fieldName: String(body.fieldName ?? 'North Wheat'),
-          areaHectares: Number(body.areaHectares ?? 18),
-          green: Number(body.green ?? 0.09),
-          red: Number(body.red ?? 0.06),
-          redEdge: Number(body.redEdge ?? 0.21),
-          nir: Number(body.nir ?? 0.44),
-          swir: Number(body.swir ?? 0.16),
-          previousNdvi: body.previousNdvi !== undefined ? Number(body.previousNdvi) : undefined,
-        }]
-    return Response.json({ ok: true, data: evaluateSpectralPass(zones) })
+  path: '/api/agronomy/spectral',
+  limit: 'agronomy-spectral',
+  fields: {
+    zones: need.array(need.object({
+      zoneId: need.string({ maxLength: 80 }),
+      fieldName: need.string({ maxLength: 120 }),
+      areaHectares: need.number({ min: 0 }),
+      red: need.number(REFLECTANCE),
+      redEdge: need.number(REFLECTANCE),
+      nir: need.number(REFLECTANCE),
+      // Bands the engine reports as not measured: no EVI without blue, no NDWI without SWIR.
+      blue: maybe.number(REFLECTANCE),
+      green: maybe.number(REFLECTANCE),
+      swir: maybe.number(REFLECTANCE),
+      previousNdvi: maybe.number({ min: -1, max: 1 }),
+    }), { minItems: 1, maxItems: 250 }),
   },
+  evaluate: ({ zones }) => evaluateSpectralPass(zones),
 })
 
-export const DamageClaimAction = new Action({
+export const DamageClaimAction = defineAssessment({
   name: 'DamageClaimAction',
   description: 'Build SHA-256 sealed Wildschaden (BJagdG §29/§34) or hail loss-adjustment claim dossier',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-damage-claim', 40).per('minute')
-    const body = getBody(request)
-    // A claim states the farm's own loss: every figure comes from the request.
-    const missing = ['fieldName', 'crop', 'cause', 'discoveredAtIso', 'expectedYieldTonnesHa', 'marketPriceEurPerTonne']
-      .filter(key => body[key] === undefined || body[key] === null || String(body[key]).trim() === '')
-    if (!Array.isArray(body.polygons) || body.polygons.length === 0)
-      missing.push('polygons')
-    if (missing.length > 0)
-      return Response.json({ ok: false, message: `Required: ${missing.join(', ')}.` }, { status: 422 })
-
-    let data
+  path: '/api/agronomy/damage-claim',
+  limit: 'agronomy-damage-claim',
+  perMinute: 40,
+  // A claim states the farm's own loss: every figure comes from the request.
+  fields: {
+    farmName: need.string({ maxLength: 120 }),
+    fieldName: need.string({ maxLength: 120 }),
+    crop: need.string({ maxLength: 80 }),
+    cause: need.oneOf(DAMAGE_CAUSES),
+    discoveredAtIso: need.timestamp(),
+    expectedYieldTonnesHa: need.number({ min: 0 }),
+    marketPriceEurPerTonne: need.number({ min: 0 }),
+    // The engine asks for it once an area is lost outright.
+    savedHarvestCostEurPerHa: maybe.number({ min: 0 }),
+    polygons: need.array(need.object({
+      label: maybe.string(),
+      areaHectares: need.number({ min: 0 }),
+      severityPct: need.number({ min: 0, max: 100 }),
+      evidencePhotoSha256: maybe.string(),
+    }), { minItems: 1, maxItems: 200 }),
+    municipalityOrInsurer: maybe.string(),
+  },
+  evaluate: (input) => {
     try {
-      data = buildAgriculturalDamageClaim({
-        farmName: String(body.farmName ?? 'Open Farming Holding'),
-        fieldName: String(body.fieldName),
-        crop: String(body.crop),
-        cause: body.cause as DamageCause,
-        discoveredAtIso: String(body.discoveredAtIso),
-        expectedYieldTonnesHa: Number(body.expectedYieldTonnesHa),
-        marketPriceEurPerTonne: Number(body.marketPriceEurPerTonne),
-        savedHarvestCostEurPerHa: body.savedHarvestCostEurPerHa !== undefined ? Number(body.savedHarvestCostEurPerHa) : undefined,
-        polygons: body.polygons.slice(0, 200),
-        municipalityOrInsurer: body.municipalityOrInsurer ? String(body.municipalityOrInsurer) : undefined,
-      })
+      return buildAgriculturalDamageClaim(input)
     }
     catch (error) {
-      if (error instanceof RangeError)
-        return Response.json({ ok: false, message: error.message }, { status: 422 })
-      throw error
+      throw error instanceof RangeError ? new AssessmentRefusal(error.message) : error
     }
-    return Response.json({ ok: true, data })
   },
 })
 
-export const ThermalWelfareAction = new Action({
+export const ThermalWelfareAction = defineAssessment({
   name: 'ThermalWelfareAction',
   description: 'Evaluate livestock Temperature-Humidity Index (THI) heat stress and wind chill for herding',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-thermal-welfare', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateLivestockThermalWelfare({
-      species: (body.species ?? 'dairy_cattle') as LivestockSpecies,
-      ambientTempC: Number(body.ambientTempC ?? 27),
-      relativeHumidityPct: Number(body.relativeHumidityPct ?? 65),
-      windSpeedMs: Number(body.windSpeedMs ?? 2.2),
-      solarLoad: (body.solarLoad ?? 'full_sun') as 'shaded' | 'partly_cloudy' | 'full_sun',
-      headCount: Number(body.headCount ?? 45),
-      emergencyMove: Boolean(body.emergencyMove),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/thermal-welfare',
+  limit: 'herding-thermal-welfare',
+  fields: {
+    species: need.oneOf(LIVESTOCK_SPECIES),
+    ambientTempC: need.number({ min: -60, max: 60 }),
+    relativeHumidityPct: need.number({ min: 0, max: 100 }),
+    windSpeedMs: need.number({ min: 0, max: 100 }),
+    solarLoad: need.oneOf(SOLAR_LOADS),
+    headCount: maybe.integer({ min: 1 }),
+    // Left out, the move is a routine one, which the heat and cold limits stop.
+    emergencyMove: maybe.boolean(),
   },
+  evaluate: evaluateLivestockThermalWelfare,
 })
+
+/** Every reading is optional: the briefing says of each part it could not assess that it was not assessed. */
+const BRIEFING_FIELDS = {
+  question: maybe.string({ maxLength: 2000 }),
+  ambientTempC: maybe.number({ min: -60, max: 60 }),
+  relativeHumidityPct: maybe.number({ min: 0, max: 100 }),
+  gustSpeedMs: maybe.number({ min: 0 }),
+  rainMmH: maybe.number({ min: 0 }),
+  visibilityM: maybe.number({ min: 0 }),
+  dewPointC: maybe.number({ min: -80, max: 60 }),
+  inversionPresent: maybe.boolean(),
+  windSpeedMs: maybe.number({ min: 0 }),
+  crop: maybe.oneOf(BRIEFING_CROPS),
+  bbchStage: maybe.integer({ min: 0, max: 99 }),
+  rainfall48hMm: maybe.number({ min: 0 }),
+  leafWetnessHours48h: maybe.number({ min: 0, max: 48 }),
+  tMinC: maybe.number({ min: -60, max: 60 }),
+  tMaxC: maybe.number({ min: -60, max: 60 }),
+  effectiveRainfallMm7d: maybe.number({ min: 0 }),
+  soilAvailableWaterCapacityMm: maybe.number({ min: 1, max: 1000 }),
+  currentSoilWaterPercentNfk: maybe.number({ min: 0, max: 100 }),
+  slurryH2sPpm: maybe.number({ min: 0 }),
+  slurryO2Pct: maybe.number({ min: 0, max: 100 }),
+}
+
+/** The console's forms send snake_case names, API clients camelCase JSON. */
+function bodyOrForm(request: RequestInstance, names: Record<string, string>): Record<string, unknown> {
+  const body = jsonBodyOf(request)
+  return { ...body, ...Object.fromEntries(Object.entries(names).map(([key, formName]) => [key, body[key] ?? request.get(formName)])) }
+}
 
 export const GroundedBriefingAction = new Action({
   name: 'GroundedBriefingAction',
@@ -154,8 +158,10 @@ export const GroundedBriefingAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
-    const farmName = String(scoped.farmName ?? body.farmName ?? 'Open Farming Holding')
+    const body = jsonBodyOf(request)
+    const parsed = parseAssessmentInput(BRIEFING_FIELDS, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed, scoped.headers)
 
     // The briefing covers the field asked about, and only one on this holding.
     let fieldId: number | undefined
@@ -168,42 +174,22 @@ export const GroundedBriefingAction = new Action({
         return Response.json({ ok: false, error: 'No such field on this holding.' }, { status: 404, headers: scoped.headers })
       fieldId = requested!
     }
-    // Readings are passed on as sent, or not at all; a missing one is never filled in.
-    const measured = (key: string): number | undefined => {
-      const value = body[key]
-      if (value === undefined || value === null || String(value).trim() === '')
-        return undefined
-      return parseStrictFiniteNumber(value) ?? Number.NaN
-    }
 
     const data = buildGroundedFarmBriefing({
+      ...parsed.input,
       farmId: scoped.farmId,
-      farmName,
+      farmName: String(scoped.farmName ?? 'Open Farming Holding'),
       fieldId,
-      question: body.question ? String(body.question) : undefined,
-      ambientTempC: measured('ambientTempC'),
-      relativeHumidityPct: measured('relativeHumidityPct'),
-      gustSpeedMs: measured('gustSpeedMs'),
-      rainMmH: measured('rainMmH'),
-      visibilityM: measured('visibilityM'),
-      dewPointC: measured('dewPointC'),
-      inversionPresent: typeof body.inversionPresent === 'boolean' ? body.inversionPresent : undefined,
-      windSpeedMs: measured('windSpeedMs'),
-      crop: body.crop,
-      bbchStage: measured('bbchStage'),
-      rainfall48hMm: measured('rainfall48hMm'),
-      leafWetnessHours48h: measured('leafWetnessHours48h'),
-      tMinC: measured('tMinC'),
-      tMaxC: measured('tMaxC'),
-      effectiveRainfallMm7d: measured('effectiveRainfallMm7d'),
-      soilAvailableWaterCapacityMm: measured('soilAvailableWaterCapacityMm'),
-      currentSoilWaterPercentNfk: measured('currentSoilWaterPercentNfk'),
-      slurryH2sPpm: measured('slurryH2sPpm'),
-      slurryO2Pct: measured('slurryO2Pct'),
     })
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },
 })
+
+const CLEARANCE_FIELDS = {
+  field_id: need.integer({ min: 1 }),
+  // Scouting, grazing and harvest clear at different times, so the answer is for the one asked about.
+  activity: need.oneOf(FIELD_ENTRY_ACTIVITIES),
+}
 
 export const PhiReiClearanceCheckAction = new Action({
   name: 'PhiReiClearanceCheckAction',
@@ -216,13 +202,10 @@ export const PhiReiClearanceCheckAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const rawFieldId = request.get('field_id')
-    const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
-      ? holdingId(rawFieldId)
-      : null
-    if (fieldId === null) {
-      return Response.json({ ok: false, message: 'Provide a valid positive integer field_id.' }, { status: 422, headers: scoped.headers })
-    }
+    const parsed = parseAssessmentInput(CLEARANCE_FIELDS, { field_id: request.get('field_id'), activity: request.get('activity') })
+    if (!parsed.ok)
+      return assessmentRefusal(parsed, scoped.headers)
+    const { field_id: fieldId, activity } = parsed.input
     try {
       const existingField = await db.selectFrom('fields').selectAll().where('id', '=', fieldId).where('deleted_at', 'is', null).executeTakeFirst() as any
       if (!existingField || Number(existingField.farm_id) !== scoped.farmId) {
@@ -232,7 +215,6 @@ export const PhiReiClearanceCheckAction = new Action({
     catch {
       return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
     }
-    const activity = (request.get('activity') ?? 'livestock_graze') as FieldEntryActivity
     const clearance = checkFieldEntryClearance(scoped.farmId, fieldId, activity)
     if (clearance.unavailable)
       return Response.json({ ok: false, clearance }, { status: 503, headers: scoped.headers })
@@ -240,6 +222,20 @@ export const PhiReiClearanceCheckAction = new Action({
     return Response.json({ ok: true, data: { clearance, lockouts } }, { headers: scoped.headers })
   },
 })
+
+const LOCKOUT_FIELDS = {
+  fieldId: need.integer({ min: 1 }),
+  fieldName: maybe.string({ maxLength: 120 }),
+  productName: need.string({ maxLength: 120 }),
+  activeIngredient: maybe.string({ maxLength: 120 }),
+  // The intervals come from the product label. None is assumed: a default
+  // shorter than the label's would clear a field too early.
+  reiHours: need.number({ min: 0 }),
+  grazingBanDays: need.number({ min: 0 }),
+  phiDays: need.number({ min: 0 }),
+  // Left out, the intervals run from now, which is never too early.
+  sprayedAt: maybe.timestamp(),
+}
 
 export const PhiReiLockoutCreateAction = new Action({
   name: 'PhiReiLockoutCreateAction',
@@ -254,30 +250,22 @@ export const PhiReiLockoutCreateAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
     const { actor, farmId } = scoped
-    const productName = String(body.productName ?? request.get('product_name') ?? '').trim()
-    if (!productName) {
-      if (wantsHtml(request))
-        return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
-      return Response.json({ ok: false, message: 'Provide productName.' }, { status: 422, headers: scoped.headers })
+    const parsed = parseAssessmentInput(LOCKOUT_FIELDS, bodyOrForm(request, {
+      fieldId: 'field_id',
+      fieldName: 'field_name',
+      productName: 'product_name',
+      activeIngredient: 'active_ingredient',
+      reiHours: 'rei_hours',
+      grazingBanDays: 'grazing_ban_days',
+      phiDays: 'phi_days',
+    }))
+    if (!parsed.ok) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
+        : assessmentRefusal(parsed, scoped.headers)
     }
-
-    const reiRaw = body.reiHours ?? request.get('rei_hours')
-    const grazeRaw = body.grazingBanDays ?? request.get('grazing_ban_days')
-    const phiRaw = body.phiDays ?? request.get('phi_days')
-    const fieldNameRaw = body.fieldName ?? request.get('field_name')
-    const activeRaw = body.activeIngredient ?? request.get('active_ingredient')
-
-    const rawFieldId = body.fieldId ?? request.get('field_id')
-    const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
-      ? holdingId(rawFieldId)
-      : null
-    if (fieldId === null) {
-      if (wantsHtml(request))
-        return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
-      return Response.json({ ok: false, message: 'Provide a valid positive integer fieldId.' }, { status: 422, headers: scoped.headers })
-    }
+    const { fieldId } = parsed.input
     try {
       const existingField = await db.selectFrom('fields').selectAll().where('id', '=', fieldId).where('deleted_at', 'is', null).executeTakeFirst() as any
       if (!existingField || Number(existingField.farm_id) !== farmId) {
@@ -290,30 +278,9 @@ export const PhiReiLockoutCreateAction = new Action({
       return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
     }
 
-    // The intervals come from the product label. None is assumed: a default
-    // shorter than the label's would clear a field too early.
-    const parseRequiredStrict = (raw: unknown, label: string): number => {
-      if (raw === undefined || raw === null || raw === '')
-        throw new RangeError(`${label} is required: copy it from the product label.`)
-      const parsed = parseStrictFiniteNumber(raw, { min: 0 })
-      if (parsed === null)
-        throw new RangeError(`${label} must be a non-negative finite number.`)
-      return parsed
-    }
-
     let record
     try {
-      record = recordFieldSprayLockout({
-        farmId,
-        fieldId,
-        fieldName: fieldNameRaw ? String(fieldNameRaw) : undefined,
-        productName,
-        activeIngredient: activeRaw ? String(activeRaw) : undefined,
-        reiHours: parseRequiredStrict(reiRaw, 'reiHours'),
-        grazingBanDays: parseRequiredStrict(grazeRaw, 'grazingBanDays'),
-        phiDays: parseRequiredStrict(phiRaw, 'phiDays'),
-        sprayedAt: body.sprayedAt ? String(body.sprayedAt) : undefined,
-      })
+      record = recordFieldSprayLockout({ ...parsed.input, farmId })
     }
     catch (error) {
       const invalid = error instanceof RangeError
@@ -352,6 +319,22 @@ export const HarvestLotListAction = new Action({
   },
 })
 
+const LOT_FIELDS = {
+  lotCode: need.string({ maxLength: 48 }),
+  fieldId: need.integer({ min: 1 }),
+  stage: need.oneOf(LOT_STAGES),
+  crop: need.string({ maxLength: 64 }),
+  variety: maybe.string({ maxLength: 64 }),
+  // Which of these a stage needs is the ledger's rule; it refuses a delivery without tonnes, for example.
+  tonnes: maybe.number({ min: 0 }),
+  moisturePct: maybe.number({ min: 0, max: 100 }),
+  siloId: maybe.string(),
+  buyerRef: maybe.string(),
+  evidenceRef: maybe.string(),
+  occurredAt: maybe.string(),
+  sources: maybe.array(need.object({ lotCode: need.string({ maxLength: 48 }), tonnes: need.number({ min: 0 }) })),
+}
+
 export const HarvestLotRecordAction = new Action({
   name: 'HarvestLotRecordAction',
   description: 'Append a SHA-256 chained EU EC 178/2002 harvest, silo, or delivery lot event with automatic PHI verification',
@@ -365,20 +348,26 @@ export const HarvestLotRecordAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
-    const lotCode = String(body.lotCode ?? request.get('lot_code') ?? '').trim()
-    if (!lotCode) {
-      if (wantsHtml(request))
-        return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&e=lot`, request)
-      return Response.json({ ok: false, message: 'Provide lotCode.' }, { status: 422, headers: scoped.headers })
+    const body = bodyOrForm(request, {
+      lotCode: 'lot_code',
+      fieldId: 'field_id',
+      stage: 'stage',
+      crop: 'crop',
+      variety: 'variety',
+      tonnes: 'tonnes',
+      moisturePct: 'moisture_pct',
+      siloId: 'silo_id',
+      buyerRef: 'buyer_ref',
+      evidenceRef: 'evidence_ref',
+      occurredAt: 'occurred_at',
+    })
+    const parsed = parseAssessmentInput(LOT_FIELDS, { ...body, occurredAt: jsonBodyOf(request).occurredAt ?? body.timestampIso ?? body.occurredAt })
+    if (!parsed.ok) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&e=lot`, request)
+        : assessmentRefusal(parsed, scoped.headers)
     }
-
-    const requestedFieldId = Number(body.fieldId ?? request.get('field_id') ?? 0)
-    if (!Number.isSafeInteger(requestedFieldId) || requestedFieldId <= 0) {
-      if (wantsHtml(request))
-        return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&e=lot`, request)
-      return Response.json({ ok: false, message: 'Provide a valid owned fieldId.' }, { status: 422, headers: scoped.headers })
-    }
+    const { fieldId: requestedFieldId, occurredAt: enteredOccurred, ...lot } = parsed.input
     let verifiedFieldId = requestedFieldId
     try {
       const ownedField = await db.selectFrom('fields').selectAll().where('id', '=', requestedFieldId).where('farm_id', '=', scoped.farmId).where('deleted_at', 'is', null).executeTakeFirst() as any
@@ -393,39 +382,22 @@ export const HarvestLotRecordAction = new Action({
       return Response.json({ ok: false, message: 'Field lookup unavailable.' }, { status: 503, headers: scoped.headers })
     }
 
-    const tonnesRaw = body.tonnes ?? request.get('tonnes')
-    const moistureRaw = body.moisturePct ?? request.get('moisture_pct')
-    const siloRaw = body.siloId ?? request.get('silo_id')
-    const buyerRaw = body.buyerRef ?? request.get('buyer_ref')
-    const varietyRaw = body.variety ?? request.get('variety')
-
-    const stage = (body.stage ?? request.get('stage')) as LotStage
-    if (stage === 'harvest_review' && scoped.actor.apiKeyId)
+    if (lot.stage === 'harvest_review' && scoped.actor.apiKeyId)
       return Response.json({ ok: false, message: 'A human reviewer must sign in.' }, { status: 403, headers: scoped.headers })
     // The console's datetime-local field sends the holding's wall-clock time with no zone.
-    const enteredOccurred = body.occurredAt ?? body.timestampIso ?? request.get('occurred_at')
-    const occurred = typeof enteredOccurred === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(enteredOccurred.trim())
+    const occurred = enteredOccurred && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(enteredOccurred)
       ? (wallTimeToIso(enteredOccurred) ?? enteredOccurred)
       : enteredOccurred
     let event
     try {
-      if (occurred && (typeof occurred !== 'string' || !/T.*Z$/.test(occurred)))
+      if (occurred && !/T.*Z$/.test(occurred))
         throw new RangeError('Use an ISO timestamp in UTC.')
       event = recordHarvestLotEvent({
+        ...lot,
         farmId: scoped.farmId,
-        lotCode,
         fieldId: verifiedFieldId,
-        stage,
-        reviewedBy: stage === 'harvest_review' ? scoped.actor.userId : undefined,
-        evidenceRef: String(body.evidenceRef ?? request.get('evidence_ref') ?? ''),
-        crop: String(body.crop ?? request.get('crop') ?? ''),
-        variety: varietyRaw ? String(varietyRaw) : undefined,
-        tonnes: tonnesRaw !== undefined && tonnesRaw !== '' ? Number(tonnesRaw) : undefined,
-        moisturePct: moistureRaw !== undefined && moistureRaw !== '' ? Number(moistureRaw) : undefined,
-        siloId: siloRaw ? String(siloRaw) : undefined,
-        buyerRef: buyerRaw ? String(buyerRaw) : undefined,
-        timestampIso: occurred || undefined,
-        sources: body.sources,
+        reviewedBy: lot.stage === 'harvest_review' ? scoped.actor.userId : undefined,
+        timestampIso: occurred,
       })
     }
     catch (error) {

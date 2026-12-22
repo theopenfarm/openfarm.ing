@@ -14,6 +14,8 @@ import { evaluateDeltaTSprayWindow } from './spray-compliance'
  * application rates or overrides statutory REI/PHI/BienSchV/THI locks.
  */
 
+export const BRIEFING_CROPS = ['winter_wheat', 'winter_barley', 'winter_rapeseed', 'potato', 'sugar_beet', 'maize'] as const
+
 export interface GroundedBriefingInput {
   farmId: number
   farmName: string
@@ -27,7 +29,7 @@ export interface GroundedBriefingInput {
   visibilityM?: number
   dewPointC?: number
   inversionPresent?: boolean
-  crop?: 'winter_wheat' | 'winter_barley' | 'winter_rapeseed' | 'potato' | 'sugar_beet' | 'maize'
+  crop?: typeof BRIEFING_CROPS[number]
   bbchStage?: number
   /** Rain over the last 48 hours (mm), for the disease models. */
   rainfall48hMm?: number
@@ -174,6 +176,11 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
     items.push(notAssessed('livestock_welfare', 'No temperature and humidity reading: heat stress not assessed',
       'Supply the current temperature and humidity to assess the herd\'s heat load.', 'engine:thermal-welfare (NRC/NOAA THI)'))
   }
+  else if (windMs === null && tempC <= 10) {
+    // In the cold the wind decides: still air would hide the wind chill.
+    items.push(notAssessed('livestock_welfare', 'No wind reading: cold stress not assessed',
+      'Supply the current wind speed to assess wind chill on the herd.', 'engine:thermal-welfare (NRC/NOAA THI)'))
+  }
   else {
     // Without a wind reading the air is taken as still, the harder case for heat stress.
     const welfare = evaluateLivestockThermalWelfare({
@@ -186,7 +193,7 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
     items.push({
       category: 'livestock_welfare',
       severity: !welfare.herdingPermitted ? 'block' : welfare.band === 'comfortable' ? 'ok' : 'advisory',
-      headline: `Livestock THI ${welfare.thi} (${welfare.band.replace(/_/g, ' ')})`,
+      headline: welfare.thi === null ? 'Heat stress not assessed' : `Livestock THI ${welfare.thi} (${welfare.band.replace(/_/g, ' ')})`,
       recommendation: windMs === null ? `${welfare.recommendedWindow} No wind reading: assessed as still air.` : welfare.recommendedWindow,
       citation: 'engine:thermal-welfare (NRC/NOAA THI)',
     })

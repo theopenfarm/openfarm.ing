@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import * as wave6 from '../../app/Actions/Agronomy/Wave6AgronomyAction'
 import * as wave7 from '../../app/Actions/Agronomy/Wave7AgronomyAction'
+import * as wave8 from '../../app/Actions/Agronomy/Wave8AgronomyAction'
 import * as wave10 from '../../app/Actions/Agronomy/Wave10AgronomyAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { callAction } from '../support/call-action'
@@ -30,6 +31,13 @@ const CALCULATORS: [path: string, action: Calculator, body: Record<string, unkno
   ['/api/agronomy/water-balance', wave7.WaterBalanceAction, {
     crop: 'potato', bbchStage: 55, tMinC: 12, tMaxC: 27, effectiveRainfallMm7d: 4, soilAvailableWaterCapacityMm: 120, currentSoilWaterPercentNfk: 54,
   }],
+  ['/api/agronomy/soil-lab', wave8.SoilLabAction, { soilTexture: 'loam', ph: 6, p2o5MgPer100g: 14, k2oMgPer100g: 16, mgMgPer100g: 8 }],
+  ['/api/agronomy/spectral', wave8.SpectralPassAction, { zones: [{ zoneId: 'Z-1', fieldName: 'North', areaHectares: 18, red: 0.06, redEdge: 0.21, nir: 0.44 }] }],
+  ['/api/agronomy/damage-claim', wave8.DamageClaimAction, {
+    farmName: 'Hof', fieldName: 'South', crop: 'Maize', cause: 'hail', discoveredAtIso: '2026-06-10T08:00:00Z',
+    expectedYieldTonnesHa: 42, marketPriceEurPerTonne: 55, polygons: [{ areaHectares: 2.5, severityPct: 70 }],
+  }],
+  ['/api/herding/thermal-welfare', wave8.ThermalWelfareAction, { species: 'sheep', ambientTempC: 4, relativeHumidityPct: 80, windSpeedMs: 9, solarLoad: 'shaded' }],
   ['/api/agronomy/slurry-gate', wave10.SlurrySpreadingAction, {
     dateIso: '2026-04-12T08:00:00Z', landCover: 'permanent_grassland', applicationMethod: 'trailing_shoe', nRateKgHa: 60, soilFrozen: false,
     snowCovered: false, waterlogged: false, slopePercent: 2, distanceToWaterwayM: 25, nitratePollutedArea: false,

@@ -162,6 +162,7 @@ describe('Wave 8: Persistent Replay Safety, PHI/REI, Livestock THI & Storage Haz
       species: 'dairy_cattle',
       ambientTempC: 32,
       relativeHumidityPct: 70,
+      windSpeedMs: 2.5,
       solarLoad: 'full_sun',
       headCount: 60,
     })
@@ -175,6 +176,7 @@ describe('Wave 8: Persistent Replay Safety, PHI/REI, Livestock THI & Storage Haz
       ambientTempC: 2,
       relativeHumidityPct: 85,
       windSpeedMs: 9,
+      solarLoad: 'shaded',
     })
     expect(coldLambs.band).toBe('cold_danger')
     expect(coldLambs.herdingPermitted).toBe(false)
@@ -436,13 +438,13 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
   })
 
   it('serves all Wave 8 E2E API action handlers cleanly with scoped API key enforcement', async () => {
-    expect((await SoilLabAction.handle(makeMockRequest({ jsonBody: { ph: 6.0, soilTexture: 'loam' } }))).status).toBe(200)
-    expect((await SpectralPassAction.handle(makeMockRequest({ jsonBody: { red: 0.08, nir: 0.45 } }))).status).toBe(200)
+    expect((await SoilLabAction.handle(makeMockRequest({ jsonBody: { ph: 6.0, soilTexture: 'loam' } }))).status).toBe(422)
+    expect((await SpectralPassAction.handle(makeMockRequest({ jsonBody: { red: 0.08, nir: 0.45 } }))).status).toBe(422)
     expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: { areaHectares: 2.5, severityPct: 70 } }))).status).toBe(422)
-    const claimBody = { fieldName: 'South Maize', crop: 'Silage Maize', cause: 'wild_boar_wildschaden', discoveredAtIso: new Date(Date.now() - 86_400_000).toISOString(), expectedYieldTonnesHa: 42, marketPriceEurPerTonne: 55, polygons: [{ label: 'Strip', areaHectares: 2.5, severityPct: 70 }] }
+    const claimBody = { farmName: 'Hofgut Lindenbach', fieldName: 'South Maize', crop: 'Silage Maize', cause: 'wild_boar_wildschaden', discoveredAtIso: new Date(Date.now() - 86_400_000).toISOString(), expectedYieldTonnesHa: 42, marketPriceEurPerTonne: 55, polygons: [{ label: 'Strip', areaHectares: 2.5, severityPct: 70 }] }
     expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: claimBody }))).status).toBe(200)
     expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: { ...claimBody, discoveredAtIso: '31.02.2026' } }))).status).toBe(422)
-    expect((await ThermalWelfareAction.handle(makeMockRequest({ jsonBody: { ambientTempC: 29, relativeHumidityPct: 68 } }))).status).toBe(200)
+    expect((await ThermalWelfareAction.handle(makeMockRequest({ jsonBody: { ambientTempC: 29, relativeHumidityPct: 68 } }))).status).toBe(422)
     // GroundedBriefingAction requires authentication (no unauthenticated body.farmId IDOR).
     expect((await GroundedBriefingAction.handle(makeMockRequest({ jsonBody: { farmId: 1, ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(401)
     expect((await BatteryLifecycleAction.handle(makeMockRequest({ jsonBody: { nominalWh: 222 } }))).status).toBe(422)
@@ -477,14 +479,15 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
 
     await db.unsafe('CREATE TEMP TABLE fields (id INTEGER, farm_id INTEGER, head_count INTEGER, deleted_at TEXT)').execute()
     try {
-      const check = () => PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3 } }))
+      const check = () => PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3, activity: 'harvest' } }))
       expect((await check()).status).toBe(403)
       await db.unsafe('INSERT INTO temp.fields VALUES (3, 809, 40, NULL)').execute()
       expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(422)
       // The label's intervals are required: none is filled in for the farmer.
       expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14 } }))).status).toBe(422)
       expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14, reiHours: 8, grazingBanDays: 0 } }))).status).toBe(201)
-      expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3 } }))).status).toBe(200)
+      expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3 } }))).status).toBe(422)
+      expect((await check()).status).toBe(200)
       expect((await HarvestLotRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { lotCode: 'BAR-2026-01', fieldId: 3, stage: 'harvest', tonnes: 40, crop: 'Barley' } }))).status).toBe(201)
       expect((await HarvestLotListAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(200)
     }

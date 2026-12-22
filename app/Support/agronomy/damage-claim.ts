@@ -12,7 +12,7 @@ export const DAMAGE_CAUSES = ['wild_boar_wildschaden', 'deer_wildschaden', 'hail
 export type DamageCause = typeof DAMAGE_CAUSES[number]
 
 export interface DamagedPolygonInput {
-  label: string
+  label?: string
   areaHectares: number
   severityPct: number
   evidencePhotoSha256?: string
@@ -74,7 +74,7 @@ export function buildAgriculturalDamageClaim(
   // BJagdG §34 requires reporting within 1 week (7 days) of discovery; hail insurers typically 4 days.
   const statutoryDays = isWildschaden ? 7 : 4
   const deadlineMs = discoveredMs + statutoryDays * 86_400_000
-  const daysRemaining = Number(((deadlineMs - nowMs) / 86_400_000).toFixed(1))
+  const daysRemaining = (deadlineMs - nowMs) / 86_400_000
 
   let totalDamagedHa = 0
   let effectiveLostHa = 0
@@ -129,7 +129,7 @@ export function buildAgriculturalDamageClaim(
     municipalityOrInsurer: (input.municipalityOrInsurer ?? (isWildschaden ? 'Zustaendige Gemeinde (BJagdG §34)' : 'Hagelversicherung')).trim(),
     discoveredAt: new Date(discoveredMs).toISOString(),
     statutoryDeadlineAt: new Date(deadlineMs).toISOString(),
-    daysRemainingToReport: daysRemaining,
+    daysRemainingToReport: Number(daysRemaining.toFixed(1)),
     deadlineUrgent: daysRemaining <= 2,
     totalDamagedHectares: Number(totalDamagedHa.toFixed(2)),
     effectiveLostHectares: Number(effectiveLostHa.toFixed(2)),

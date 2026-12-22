@@ -127,7 +127,7 @@ test('traffic cannot erase pending reviews, expired history or aircraft holds', 
   expect(launchHold(farmId, 'A')).toBeNull()
   expect(launchHold(farmId, '')).toBeNull()
   for (let i = 0; i < 15; i++)
-    recordFieldSprayLockout({ farmId, fieldId: 1, productName: String(i), sprayedAt: new Date(Date.now() - 60 * 86400000).toISOString() })
+    recordFieldSprayLockout({ farmId, fieldId: 1, productName: String(i), reiHours: 24, grazingBanDays: 14, phiDays: 21, sprayedAt: new Date(Date.now() - 60 * 86400000).toISOString() })
   expect(listFieldSprayLockouts(farmId, 1)).toHaveLength(15)
 })
 

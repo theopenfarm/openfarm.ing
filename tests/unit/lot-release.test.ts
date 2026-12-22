@@ -28,7 +28,7 @@ test('linked transfers roll back together and later PHI evidence holds every des
   expect(verifyHarvestLot(base.farmId, 'A').steps).toBe(1)
   recordHarvestLotEvent(blend)
   expect(verifyHarvestLot(base.farmId, 'C').saleStatus).toBe('cleared_for_sale')
-  recordFieldSprayLockout({ farmId: base.farmId, fieldId: 46, productName: 'P', sprayedAt: new Date(Date.now() - 60000).toISOString() })
+  recordFieldSprayLockout({ farmId: base.farmId, fieldId: 46, productName: 'P', reiHours: 24, grazingBanDays: 14, phiDays: 21, sprayedAt: new Date(Date.now() - 60000).toISOString() })
   expect(verifyHarvestLot(base.farmId, 'C').saleStatus).toBe('quarantined_phi_active')
   expect(() => recordHarvestLotEvent({ ...source, lotCode: 'C', stage: 'buyer_delivery', buyerRef: 'X' })).toThrow()
 })

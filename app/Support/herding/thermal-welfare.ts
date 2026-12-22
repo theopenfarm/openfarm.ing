@@ -8,83 +8,75 @@
  * and escalates shade/water-trough checks.
  */
 
-export type LivestockSpecies = 'dairy_cattle' | 'beef_cattle' | 'sheep' | 'lambs' | 'goats'
-export type ThermalStressBand = 'cold_danger' | 'cold_alert' | 'comfortable' | 'heat_alert' | 'heat_danger' | 'heat_emergency'
+export const LIVESTOCK_SPECIES = ['dairy_cattle', 'beef_cattle', 'sheep', 'lambs', 'goats'] as const
+export type LivestockSpecies = typeof LIVESTOCK_SPECIES[number]
+export const SOLAR_LOADS = ['shaded', 'partly_cloudy', 'full_sun'] as const
+export type ThermalStressBand = 'not_assessed' | 'cold_danger' | 'cold_alert' | 'comfortable' | 'heat_alert' | 'heat_danger' | 'heat_emergency'
 
 export interface LivestockThermalInput {
-  species?: LivestockSpecies
+  species: LivestockSpecies
   ambientTempC: number
   relativeHumidityPct: number
-  windSpeedMs?: number
-  solarLoad?: 'shaded' | 'partly_cloudy' | 'full_sun'
+  windSpeedMs: number
+  solarLoad: typeof SOLAR_LOADS[number]
+  /** Scales the extra water to the herd; without it only the amount per head is given. */
   headCount?: number
   emergencyMove?: boolean
 }
 
 export interface LivestockThermalAssessment {
   species: LivestockSpecies
-  thi: number
-  windChillC: number
+  /** Null when a reading is missing or cannot be read. */
+  thi: number | null
+  windChillC: number | null
   band: ThermalStressBand
   herdingPermitted: boolean
   recommendedWindow: string
-  extraWaterLitersPerHeadDay: number
-  totalExtraWaterLitersDay: number
+  extraWaterLitersPerHeadDay: number | null
+  totalExtraWaterLitersDay: number | null
   warnings: string[]
   guidance: string[]
 }
 
-export function computeLivestockThi(ambientTempC: number, relativeHumidityPct: number): number {
-  const rh = Math.max(0, Math.min(100, relativeHumidityPct))
-  return Number((0.8 * ambientTempC + (rh / 100) * (ambientTempC - 14.4) + 46.4).toFixed(1))
+function livestockThi(ambientTempC: number, relativeHumidityPct: number): number {
+  return 0.8 * ambientTempC + (relativeHumidityPct / 100) * (ambientTempC - 14.4) + 46.4
 }
 
-export function computeWindChillC(ambientTempC: number, windSpeedMs: number): number {
-  const kmh = Math.max(0, windSpeedMs) * 3.6
+function windChill(ambientTempC: number, windSpeedMs: number): number {
+  const kmh = windSpeedMs * 3.6
   if (ambientTempC > 10 || kmh < 4.8)
-    return Number(ambientTempC.toFixed(1))
-  const wc = 13.12 + 0.6215 * ambientTempC - 11.37 * (kmh ** 0.16) + 0.3965 * ambientTempC * (kmh ** 0.16)
-  return Number(wc.toFixed(1))
+    return ambientTempC
+  return 13.12 + 0.6215 * ambientTempC - 11.37 * (kmh ** 0.16) + 0.3965 * ambientTempC * (kmh ** 0.16)
 }
-
-const VALID_SPECIES = new Set<LivestockSpecies>(['dairy_cattle', 'beef_cattle', 'sheep', 'lambs', 'goats'])
-const VALID_SOLAR = new Set(['shaded', 'partly_cloudy', 'full_sun'])
 
 export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): LivestockThermalAssessment {
-  const rawSpecies = input.species ?? 'dairy_cattle'
-  const validSpecies = VALID_SPECIES.has(rawSpecies)
-  const species: LivestockSpecies = validSpecies ? rawSpecies : 'dairy_cattle'
-  const rawWind = input.windSpeedMs ?? 2.5
-  const rawHead = input.headCount ?? 40
-  const validSolar = input.solarLoad === undefined || VALID_SOLAR.has(input.solarLoad)
+  const { species, headCount } = input
   if (
-    !validSpecies
-    || !validSolar
+    !LIVESTOCK_SPECIES.includes(species)
+    || !SOLAR_LOADS.includes(input.solarLoad)
     || !Number.isFinite(input.ambientTempC)
     || !Number.isFinite(input.relativeHumidityPct) || input.relativeHumidityPct < 0 || input.relativeHumidityPct > 100
-    || !Number.isFinite(rawWind) || rawWind < 0
-    || !Number.isFinite(rawHead) || rawHead <= 0
+    || !Number.isFinite(input.windSpeedMs) || input.windSpeedMs < 0
+    || (headCount !== undefined && (!Number.isSafeInteger(headCount) || headCount <= 0))
   ) {
     return {
       species,
-      thi: 100,
-      windChillC: -40,
-      band: 'heat_emergency',
+      thi: null,
+      windChillC: null,
+      band: 'not_assessed',
       herdingPermitted: false,
-      recommendedWindow: 'Hold herd: verify species, ambient temperature, humidity, and wind sensors',
-      extraWaterLitersPerHeadDay: 0,
-      totalExtraWaterLitersDay: 0,
-      warnings: ['Invalid species or non-finite thermal welfare sensor telemetry: automated herding blocked fail-closed.'],
+      recommendedWindow: 'Hold herd: verify species, sun, ambient temperature, humidity, wind and head count',
+      extraWaterLitersPerHeadDay: null,
+      totalExtraWaterLitersDay: null,
+      warnings: ['A reading the thermal check needs is missing or cannot be read: automated herding blocked fail-closed.'],
       guidance: ['Inspect weather station sensors before resuming automated livestock movement.'],
     }
   }
-  const windMs = Math.max(0, Number(rawWind))
-  const headCount = Math.max(1, Math.min(10_000, Math.floor(Number(input.headCount ?? 40))))
   const solarOffset = input.solarLoad === 'full_sun' ? 2.5 : input.solarLoad === 'partly_cloudy' ? 1.0 : 0
-
-  const baseThi = computeLivestockThi(input.ambientTempC, input.relativeHumidityPct)
-  const thi = Number((baseThi + solarOffset).toFixed(1))
-  const windChillC = computeWindChillC(input.ambientTempC, windMs)
+  const thi = livestockThi(input.ambientTempC, input.relativeHumidityPct) + solarOffset
+  const windChillC = windChill(input.ambientTempC, input.windSpeedMs)
+  const shownThi = Number(thi.toFixed(1))
+  const shownChill = Number(windChillC.toFixed(1))
 
   // Dairy cows experience heat stress earlier (THI >= 68); beef/sheep around 72.
   const alertFloor = species === 'dairy_cattle' ? 68 : 72
@@ -105,7 +97,7 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
     herdingPermitted = Boolean(input.emergencyMove)
     recommendedWindow = 'Hold herd in shade; only move after sunset (21:00-05:30)'
     extraWaterPerHead = species === 'dairy_cattle' ? 45 : species === 'beef_cattle' ? 30 : 4.5
-    warnings.push(`Severe livestock heat-stress emergency (THI ${thi} >= ${emergencyFloor}).`)
+    warnings.push(`Severe livestock heat-stress emergency (THI ${shownThi} >= ${emergencyFloor}).`)
     guidance.push('Verify shade access, active barn ventilation/sprinklers, and trough flow immediately.')
     if (!input.emergencyMove)
       guidance.push('Non-emergency autonomous herding is blocked to prevent hyperthermia.')
@@ -115,7 +107,7 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
     herdingPermitted = Boolean(input.emergencyMove)
     recommendedWindow = 'Defer to early dawn (04:30-07:30) or dusk (20:00-22:00)'
     extraWaterPerHead = species === 'dairy_cattle' ? 28 : species === 'beef_cattle' ? 18 : 2.8
-    warnings.push(`Heat-stress danger band (THI ${thi} >= ${dangerFloor}) for ${species.replace('_', ' ')}.`)
+    warnings.push(`Heat-stress danger band (THI ${shownThi} >= ${dangerFloor}) for ${species.replace('_', ' ')}.`)
     guidance.push('Defer routine pasture rotations to dawn/dusk and inspect field water troughs.')
   }
   else if (thi >= alertFloor) {
@@ -123,34 +115,34 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
     herdingPermitted = true
     recommendedWindow = 'Prefer morning hours before 11:00; cap walk speed <= 0.7 m/s'
     extraWaterPerHead = species === 'dairy_cattle' ? 14 : species === 'beef_cattle' ? 10 : 1.5
-    guidance.push(`Mild heat load (THI ${thi}): reduce herding pace and allow shade pauses.`)
+    guidance.push(`Mild heat load (THI ${shownThi}): reduce herding pace and allow shade pauses.`)
   }
   else if (windChillC <= coldDangerCeiling) {
     band = 'cold_danger'
     herdingPermitted = Boolean(input.emergencyMove)
     recommendedWindow = 'Shelter-only; move herd only toward windbreak/barn if needed'
-    warnings.push(`Cold-stress / hypothermia danger (wind chill ${windChillC} C) for ${species.replace('_', ' ')}.`)
+    warnings.push(`Cold-stress / hypothermia danger (wind chill ${shownChill} C) for ${species.replace('_', ' ')}.`)
     guidance.push('Prioritize sheltered paddocks, dry bedding, and heated water troughs.')
   }
   else if (windChillC <= coldAlertCeiling) {
     band = 'cold_alert'
     herdingPermitted = true
     recommendedWindow = 'Keep moves brief and sheltered from prevailing wind'
-    guidance.push(`Elevated wind chill (${windChillC} C): monitor young stock closely.`)
+    guidance.push(`Elevated wind chill (${shownChill} C): monitor young stock closely.`)
   }
   else {
-    guidance.push(`Thermal comfort optimal (THI ${thi}, wind chill ${windChillC} C).`)
+    guidance.push(`Thermal comfort optimal (THI ${shownThi}, wind chill ${shownChill} C).`)
   }
 
   return {
     species,
-    thi,
-    windChillC,
+    thi: shownThi,
+    windChillC: shownChill,
     band,
     herdingPermitted,
     recommendedWindow,
     extraWaterLitersPerHeadDay: extraWaterPerHead,
-    totalExtraWaterLitersDay: Number((extraWaterPerHead * headCount).toFixed(1)),
+    totalExtraWaterLitersDay: headCount === undefined ? null : Number((extraWaterPerHead * headCount).toFixed(1)),
     warnings,
     guidance,
   }

@@ -70,7 +70,7 @@ s.exec("update fields set status='active'")
 // A second map of the same product, approved before the spray below.
 s.exec(`INSERT INTO treatment_maps(id,mission_id,field_id,product,field_hectares,treated_hectares) VALUES(2,1,1,'P',${area},${area})`)
 const second = await approvePrescription(1, 1, 2, 7, data)
-const lock = recordFieldSprayLockout({ farmId: 1, fieldId: 1, productName: 'P' })
+const lock = recordFieldSprayLockout({ farmId: 1, fieldId: 1, productName: 'P', reiHours: 24, grazingBanDays: 14, phiDays: 21 })
 const evidence = { revision: approval.revision, lockoutId: lock.id, treatedHectares: area, rateLPerHa: 1.2, bvlRegistrationNo: 'B', operatorCertificateId: 'CERT', beeClass: 'B4', windSpeedMs: 3, deltaTC: 4, waterwayBufferM: 20 }
 await assert.rejects(confirmSpray(1, 1, 1, 8, { ...evidence, operatorCertificateId: '' }))
 const entry = await confirmSpray(1, 1, 1, 8, evidence)

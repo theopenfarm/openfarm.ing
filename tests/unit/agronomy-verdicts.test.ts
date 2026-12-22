@@ -6,6 +6,9 @@ import { computeSoilWaterBalance } from '../../app/Support/agronomy/evapotranspi
 import { buildGroundedFarmBriefing } from '../../app/Support/agronomy/farm-copilot'
 import { estimateGapEcoSchemeSubsidies, latestEcoSchemeYear } from '../../app/Support/agronomy/gap-subsidy'
 import { calculateGrainDrying } from '../../app/Support/agronomy/grain-drying'
+import { evaluateSoilLabReport } from '../../app/Support/agronomy/soil-lab'
+import { evaluateSpectralPass, evaluateSpectralZone } from '../../app/Support/agronomy/spectral-indices'
+import { evaluateLivestockThermalWelfare } from '../../app/Support/herding/thermal-welfare'
 import { computeFieldGrossMargin } from '../../app/Support/agronomy/gross-margin'
 import { computeNutrientBalance } from '../../app/Support/agronomy/nutrient-balance'
 import { evaluateHerbicideResistanceRisk } from '../../app/Support/agronomy/resistance-guard'
@@ -207,4 +210,70 @@ describe('disease and soil water', () => {
     const deeper = computeSoilWaterBalance({ ...potato, soilAvailableWaterCapacityMm: 30, currentSoilWaterPercentNfk: 100, effectiveRainfallMm7d: 25 })
     expect(shallow.projectedNfkPercent!).toBeLessThan(deeper.projectedNfkPercent!)
   })
+})
+
+describe('soil laboratory', () => {
+  const report = { soilTexture: 'loam', ph: 6, p2o5MgPer100g: 14, k2oMgPer100g: 16, mgMgPer100g: 8 } as const
+
+  it('gives no dose for a value it cannot read', () => {
+    const unread = evaluateSoilLabReport({ ...report, ph: Number.NaN, p2o5MgPer100g: Number.NaN, mgMgPer100g: undefined as never, expectedRemovalP2o5KgHa: 65, expectedRemovalK2oKgHa: 90 })
+    expect(unread).toMatchObject({
+      phDeficit: null, caoLimeKgHa: null, limingAction: 'not_assessed',
+      classes: { p2o5: null, k2o: 'C', mg: null }, recommendedKgHa: { p2o5: null, k2o: 90, mgo: null },
+    })
+    expect(() => evaluateSoilLabReport({ ...report, soilTexture: 'gravel' as never })).toThrow(RangeError)
+  })
+
+  it('gives a phosphate and potash dose only from the crop removal it was told', () => {
+    expect(evaluateSoilLabReport(report).recommendedKgHa).toEqual({ p2o5: null, k2o: null, mgo: 25 })
+    expect(evaluateSoilLabReport({ ...report, expectedRemovalP2o5KgHa: 40, expectedRemovalK2oKgHa: 60 }).recommendedKgHa).toEqual({ p2o5: 40, k2o: 60, mgo: 25 })
+    // Class E needs none, whatever the crop takes.
+    expect(evaluateSoilLabReport({ ...report, p2o5MgPer100g: 36 }).recommendedKgHa.p2o5).toBe(0)
+  })
+
+  it('reads a deficit of exactly 0.4 as urgent', () => {
+    expect(evaluateSoilLabReport({ ...report, ph: 6.2 }).limingAction).toBe('buildup_urgent')
+    expect(evaluateSoilLabReport({ ...report, ph: 6.204 }).limingAction).toBe('maintenance')
+  })
+})
+
+describe('satellite bands', () => {
+  const zone = { zoneId: 'Z', fieldName: 'North', areaHectares: 18, red: 0.04, redEdge: 0.2, nir: 0.46 }
+
+  it('never derives a band that was not measured from another one', () => {
+    expect(evaluateSpectralZone(zone)).toMatchObject({ evi: null, ndwi: null, ndviDelta: null, scoutingPriority: 'healthy' })
+    expect(evaluateSpectralZone(zone).diagnosis).toMatch(/Not assessed: canopy water .*; change since the last pass/)
+    expect(evaluateSpectralZone({ ...zone, blue: 0.03 }).evi).toBeGreaterThan(0)
+  })
+
+  it('does not read a missing band as bare soil or as healthy', () => {
+    for (const key of ['red', 'redEdge', 'nir'])
+      expect(evaluateSpectralZone({ ...zone, [key]: Number.NaN })).toMatchObject({ vigorClass: 'not_assessed', scoutingPriority: 'not_assessed', anomalyFlag: false })
+    expect(evaluateSpectralZone({ ...zone, red: 0, nir: 0 }).ndvi).toBeNull()
+    const queue = evaluateSpectralPass([zone, { ...zone, zoneId: 'unread', red: Number.NaN }]).priorityQueue
+    expect(queue.map(z => z.zoneId)).toEqual(['unread', 'Z'])
+  })
+})
+
+describe('livestock thermal welfare', () => {
+  const lambs = { species: 'lambs', ambientTempC: 4, relativeHumidityPct: 85, windSpeedMs: 10, solarLoad: 'shaded' } as const
+
+  it('holds the herd without inventing readings when one is missing', () => {
+    expect(evaluateLivestockThermalWelfare(lambs)).toMatchObject({ band: 'cold_danger', totalExtraWaterLitersDay: null })
+    for (const key of ['species', 'ambientTempC', 'relativeHumidityPct', 'windSpeedMs', 'solarLoad'])
+      expect(evaluateLivestockThermalWelfare({ ...lambs, [key]: undefined })).toMatchObject({ band: 'not_assessed', herdingPermitted: false, thi: null, windChillC: null })
+  })
+
+  it('does not call cold weather comfortable in the briefing when the wind is unknown', () => {
+    const welfare = (ambientTempC: number) => buildGroundedFarmBriefing({ farmId: 1, farmName: 'Hof', ambientTempC, relativeHumidityPct: 80 })
+      .items.find(item => item.category === 'livestock_welfare')!
+    expect(welfare(-2)).toMatchObject({ severity: 'advisory', headline: 'No wind reading: cold stress not assessed' })
+    expect(welfare(18).severity).toBe('ok')
+  })
+})
+
+it('does not clear a slurry pit on hydrogen sulphide alone', () => {
+  const pit = (slurryH2sPpm: number) => buildGroundedFarmBriefing({ farmId: 1, farmName: 'Hof', slurryH2sPpm }).items.find(item => item.category === 'storage_safety')!
+  expect(pit(0)).toMatchObject({ severity: 'block', headline: 'Slurry pit air not measured: do not enter' })
+  expect(pit(14).severity).toBe('block')
 })

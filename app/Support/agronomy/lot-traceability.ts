@@ -11,7 +11,8 @@ import { checkFieldEntryClearance } from './phi-rei-lockout'
  * existed at harvest time.
  */
 
-export type LotStage = 'seeding' | 'harvest' | 'silo_intake' | 'quality_lab' | 'buyer_delivery' | 'transfer_out' | 'blend' | 'harvest_review'
+export const LOT_STAGES = ['seeding', 'harvest', 'silo_intake', 'quality_lab', 'buyer_delivery', 'transfer_out', 'blend', 'harvest_review'] as const
+export type LotStage = typeof LOT_STAGES[number]
 
 export interface HarvestLotEvent {
   step: number
@@ -89,7 +90,7 @@ function mass(tonnes: number): number {
 function appendEvent(input: LotInput, targetLot?: string): HarvestLotEvent {
   const lotCode = normalizeLotCode(input.lotCode)
   if (!lotCode || !Number.isSafeInteger(input.fieldId) || input.fieldId <= 0 || !input.crop?.trim()
-    || !['seeding', 'harvest', 'silo_intake', 'quality_lab', 'buyer_delivery', 'blend', 'transfer_out', 'harvest_review'].includes(input.stage)
+    || !LOT_STAGES.includes(input.stage)
     || (input.stage === 'transfer_out' && !targetLot))
     throw new RangeError('Supply an unambiguous lot identifier, origin, crop and supported stage.')
   const nowMs = Date.now()
