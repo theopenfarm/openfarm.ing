@@ -49,7 +49,7 @@ await countAs(owner.token, id, { head: 36 })
 assert.equal(missingMails().length, 2)
 
 const page = await renderPage('dashboard/fields', { token: owner.token, query: `farm=${farm.id}` })
-assert(page.includes('4 animals are missing.') && page.includes('36 of 40 counted'), 'the page says how many are missing')
+assert(page.includes('4 animals are missing.') && page.includes('(36 of 40)'), 'the page says how many are missing')
 
 // Renaming the herd repeats the number it shows, and does not write the missing ones off.
 assert.equal((await submit(`/api/dashboard/herds/${id}`, { farm_id: farm.id, name: 'Hill ewes', head_count: 36 }, { token: owner.token })).status, 303)

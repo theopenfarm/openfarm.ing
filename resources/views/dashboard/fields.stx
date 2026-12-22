@@ -502,7 +502,7 @@ onDestroy(() => {
                       @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
                     </p>
                     @if (herd.missing > 0 && herd.status !== 'archived')
-                      <p class="m-0 mt-1 font-semibold text-[0.82rem] text-[var(--accent)]">{{ strings.countText(herd.missing, copy.fieldsConsole.missingOne, copy.fieldsConsole.missingOther) }} {{ strings.fillPlaceholders(copy.fieldsConsole.countedOf, { counted: herd.headCount, expected: herd.expected }) }}</p>
+                      <p class="m-0 mt-1 font-semibold text-[0.82rem] text-[var(--accent)]">{{ strings.countText(herd.missing, copy.fieldsConsole.missingOne, copy.fieldsConsole.missingOther) }} ({{ strings.fillPlaceholders(copy.fieldsConsole.countedOf, { counted: herd.headCount, expected: herd.expected }) }})</p>
                     @endif
                   </div>
                   @if (canWriteFields)

@@ -3305,15 +3305,15 @@
     "bannerGeoImportedSome": "Neue Schläge importiert. Bereits vorhandene Schläge dieses Betriebs blieben unverändert.",
     "missingOne": "{count} Tier fehlt.",
     "missingOther": "{count} Tiere fehlen.",
-    "countedOf": "{counted} von {expected} gezählt",
+    "countedOf": "{counted} von {expected}",
     "countHerd": "Herde zählen",
     "countHead": "Gezählte Tiere",
     "countSettled": "Das ist die neue Größe der Herde (verkauft, verendet)",
     "countSave": "Zählung speichern",
-    "countNote": "Sind es weniger als erwartet, bekommt der Eigentümer sofort eine E-Mail.",
+    "countNote": "Sind es weniger als erwartet, bekommt der Eigentümer sofort eine E-Mail, außer er hat selbst gezählt.",
     "countNone": "Noch keine Zählung erfasst.",
     "bannerHerdCounted": "Zählung gespeichert. Die Herde ist vollständig.",
-    "bannerHerdMissing": "Zählung gespeichert. Es fehlen Tiere, und der Betrieb wurde alarmiert.",
+    "bannerHerdMissing": "Zählung gespeichert. Es fehlen Tiere: Prüfen Sie die Zäune und die Straßen in der Nähe und zählen Sie noch einmal.",
     "errHerdCount": "Geben Sie als ganze Zahl ein, wie viele Tiere Sie gezählt haben."
   },
   "sustainabilityConsole": {

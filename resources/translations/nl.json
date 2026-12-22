@@ -3305,15 +3305,15 @@
     "bannerGeoImportedSome": "Nieuwe percelen geïmporteerd. Percelen die al bij dit bedrijf horen, zijn ongewijzigd gebleven.",
     "missingOne": "{count} dier ontbreekt.",
     "missingOther": "{count} dieren ontbreken.",
-    "countedOf": "{counted} van {expected} geteld",
+    "countedOf": "{counted} van {expected}",
     "countHerd": "Kudde tellen",
     "countHead": "Getelde dieren",
     "countSettled": "Dit is de nieuwe grootte van de kudde (verkocht, gestorven)",
     "countSave": "Telling opslaan",
-    "countNote": "Zijn het er minder dan verwacht, dan krijgt de eigenaar meteen een e-mail.",
+    "countNote": "Zijn het er minder dan verwacht, dan krijgt de eigenaar meteen een e-mail, tenzij die zelf heeft geteld.",
     "countNone": "Nog geen telling vastgelegd.",
     "bannerHerdCounted": "Telling opgeslagen. De kudde is compleet.",
-    "bannerHerdMissing": "Telling opgeslagen. Er ontbreken dieren en het bedrijf is gewaarschuwd.",
+    "bannerHerdMissing": "Telling opgeslagen. Er ontbreken dieren: controleer de afrasteringen en de wegen in de buurt en tel opnieuw.",
     "errHerdCount": "Vul als heel getal in hoeveel dieren u hebt geteld."
   },
   "sustainabilityConsole": {

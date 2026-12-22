@@ -3305,15 +3305,15 @@
     "bannerGeoImportedSome": "New parcels imported. Those already on this holding were left as they are.",
     "missingOne": "{count} animal is missing.",
     "missingOther": "{count} animals are missing.",
-    "countedOf": "{counted} of {expected} counted",
+    "countedOf": "{counted} of {expected}",
     "countHerd": "Count the herd",
     "countHead": "Animals counted",
     "countSettled": "This is the new size of the herd (sold, died)",
     "countSave": "Save the count",
-    "countNote": "If fewer are there than expected, the owner gets an email at once.",
+    "countNote": "If fewer are there than expected, the owner is emailed at once, unless they counted themselves.",
     "countNone": "No count recorded yet.",
     "bannerHerdCounted": "Count saved. The herd is complete.",
-    "bannerHerdMissing": "Count saved. Animals are missing, and the holding has been alerted.",
+    "bannerHerdMissing": "Count saved. Animals are missing: check the fences and the roads nearby, and count again.",
     "errHerdCount": "Enter how many animals you counted, as a whole number."
   },
   "sustainabilityConsole": {
