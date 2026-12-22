@@ -108,6 +108,7 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
       treatmentDays: 3,
       administeredAt: '2026-07-01T06:00:00Z',
       milkWithdrawalDays: 5,
+      meatWithdrawalDays: 28,
     })
 
     const blockedMilk = evaluateDairyTankPickup({

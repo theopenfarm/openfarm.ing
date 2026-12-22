@@ -5,8 +5,12 @@
  * Type-2 ventilated long-distance vehicle), and ambient heat transport ban (> 30 C).
  */
 
+import { isBelow, roundDown, roundUp } from '../limits'
+
+export const TRANSPORT_SPECIES = ['cattle', 'pigs', 'sheep', 'horses'] as const
+
 export interface LivestockTransportInput {
-  species: 'cattle' | 'pigs' | 'sheep' | 'horses'
+  species: typeof TRANSPORT_SPECIES[number]
   headCount: number
   averageLiveweightKg: number
   trailerFloorAreaM2: number
@@ -14,7 +18,7 @@ export interface LivestockTransportInput {
   ambientTempC: number
   type2VentilatedVehicle?: boolean
   fitToTravelVetChecked?: boolean
-  /** Unshorn wool or heavy-pregnant ewes require higher EU Reg. 1/2005 floor area. */
+  /** Unshorn or heavily pregnant ewes need more floor (EU Reg. 1/2005), and so do sheep nobody said this about. */
   unshornOrPregnant?: boolean
 }
 
@@ -30,16 +34,16 @@ export interface LivestockTransportVerdict {
 function minSpaceM2PerHead(
   species: LivestockTransportInput['species'],
   weightKg: number,
-  unshornOrPregnant = false,
+  unshornOrPregnant: boolean,
 ): number {
   if (species === 'cattle') {
     // EU Reg. 1/2005 Annex I Ch. VII: very heavy cattle > 700 kg require > 1.60 m^2/head
     if (weightKg > 700)
-      return Number((1.6 + ((weightKg - 700) / 100) * 0.25 + 0.2).toFixed(2))
+      return 1.6 + ((weightKg - 700) / 100) * 0.25 + 0.2
     return weightKg >= 550 ? 1.6 : weightKg >= 325 ? 1.3 : 0.95
   }
   if (species === 'pigs')
-    return Math.max(0.42, Number((weightKg / 235).toFixed(2)))
+    return Math.max(0.42, weightKg / 235)
   if (species === 'horses')
     return 1.75
   // sheep (shorn vs unshorn / heavily pregnant ewes per EU Reg. 1/2005 Annex I Ch. VII)
@@ -48,10 +52,8 @@ function minSpaceM2PerHead(
   return weightKg >= 55 ? 0.35 : 0.25
 }
 
-const VALID_TRANSPORT_SPECIES = new Set(['cattle', 'pigs', 'sheep', 'horses'])
-
 export function evaluateLivestockTransport(input: LivestockTransportInput): LivestockTransportVerdict {
-  const validSpecies = VALID_TRANSPORT_SPECIES.has(input.species)
+  const validSpecies = TRANSPORT_SPECIES.includes(input.species)
   const numericsOk = [
     input.headCount,
     input.averageLiveweightKg,
@@ -74,14 +76,16 @@ export function evaluateLivestockTransport(input: LivestockTransportInput): Live
       advisory: 'Do not load livestock until EU Reg. 1/2005 parameters are verified.',
     }
   }
-  const head = Math.max(1, Math.floor(Number(input.headCount)))
-  const area = Number(input.trailerFloorAreaM2)
-  const minPerHead = minSpaceM2PerHead(input.species, input.averageLiveweightKg, Boolean(input.unshornOrPregnant))
-  const requiredFloorAreaM2 = Number((head * minPerHead).toFixed(2))
-  const actualAreaPerHeadM2 = Number((area / head).toFixed(2))
+  const head = Math.ceil(input.headCount)
+  const area = input.trailerFloorAreaM2
+  const rawMinPerHead = minSpaceM2PerHead(input.species, input.averageLiveweightKg, input.unshornOrPregnant !== false)
+  const rawRequiredArea = head * rawMinPerHead
+  const minPerHead = roundUp(rawMinPerHead, 2)
+  const requiredFloorAreaM2 = roundUp(rawRequiredArea, 2)
+  const actualAreaPerHeadM2 = roundDown(area / head, 2)
   const blocks: string[] = []
 
-  if (area < requiredFloorAreaM2)
+  if (isBelow(area, rawRequiredArea))
     blocks.push(`EU Reg. 1/2005 stocking density breach: ${area} m^2 < required ${requiredFloorAreaM2} m^2 (${minPerHead} m^2/head).`)
 
   if (input.ambientTempC > 30 && !input.type2VentilatedVehicle)

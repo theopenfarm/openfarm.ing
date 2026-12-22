@@ -6,9 +6,13 @@
  * drops below species survival floors (carp < 5.0 mg/L, trout < 6.5 mg/L).
  */
 
+import { roundUp } from '../limits'
+
+export const POND_SPECIES = ['carp', 'trout', 'zander'] as const
+
 export interface AquaculturePondInput {
   pondName: string
-  species: 'carp' | 'trout' | 'zander'
+  species: typeof POND_SPECIES[number]
   waterTempC: number
   dissolvedOxygenMgL: number
   waterPh: number
@@ -25,7 +29,7 @@ export interface AquaculturePondVerdict {
 }
 
 export function evaluateAquaculturePond(input: AquaculturePondInput): AquaculturePondVerdict {
-  const validSpecies = input.species === 'carp' || input.species === 'trout' || input.species === 'zander'
+  const validSpecies = POND_SPECIES.includes(input.species)
   const tempC = Number(input.waterTempC)
   const ph = Number(input.waterPh)
   const rawTan = Number(input.totalAmmoniaTanMgL)
@@ -58,7 +62,8 @@ export function evaluateAquaculturePond(input: AquaculturePondInput): Aquacultur
   const pKa = 0.09018 + 2729.92 / (tempC + 273.15)
   const nh3Fraction = 1 / (1 + 10 ** (pKa - ph))
   const NH3_TO_N_MOLAR_RATIO = 17.031 / 14.007
-  const unionizedNh3MgL = Number((tan * nh3Fraction * NH3_TO_N_MOLAR_RATIO).toFixed(4))
+  const rawNh3MgL = tan * nh3Fraction * NH3_TO_N_MOLAR_RATIO
+  const unionizedNh3MgL = roundUp(rawNh3MgL, 4)
 
   const alerts: string[] = []
   let emergencyAeratorRequired = false
@@ -77,12 +82,12 @@ export function evaluateAquaculturePond(input: AquaculturePondInput): Aquacultur
   const nh3EmergencyLimit = input.species === 'trout' ? 0.02 : 0.05
   const nh3AdvisoryLimit = input.species === 'trout' ? 0.01 : 0.02
 
-  if (unionizedNh3MgL >= nh3EmergencyLimit) {
+  if (rawNh3MgL >= nh3EmergencyLimit) {
     status = 'emergency_aerate_now'
     emergencyAeratorRequired = true
     alerts.push(`Toxic unionized NH3 (${unionizedNh3MgL} mg/L >= ${nh3EmergencyLimit} mg/L ceiling for ${input.species} at pH ${ph}, ${tempC} C): flush pond with fresh inflow and halt feeding.`)
   }
-  else if (unionizedNh3MgL >= nh3AdvisoryLimit) {
+  else if (rawNh3MgL >= nh3AdvisoryLimit) {
     if (status === 'healthy')
       status = 'advisory'
     alerts.push(`Elevated unionized NH3 (${unionizedNh3MgL} mg/L): monitor pH swings closely.`)

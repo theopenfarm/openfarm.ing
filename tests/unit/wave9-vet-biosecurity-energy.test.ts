@@ -109,6 +109,7 @@ describe('Wave 9: TAMG Veterinary Withdrawals, Epidemic Biosecurity & Rotational
       dailyGrowthKgDmHa: 40,
       headCount: 30,
       averageLiveweightKg: 550,
+      intakePctLiveweight: 2.8,
     })
     expect(grazing.herdGve).toBe(33)
     expect(grazing.grazingDaysAvailable).toBeGreaterThan(20)
@@ -245,19 +246,26 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect((await TankMixAction.handle(makeMockRequest({ jsonBody: { waterHardnessDh: 16 } }))).status).toBe(200)
     expect((await EudrCarbonAction.handle(makeMockRequest({ jsonBody: { farmName: 'Hof' } }))).status).toBe(200)
     expect((await OrchardFrostAction.handle(makeMockRequest({ jsonBody: { crop: 'apple', forecastMinTempC: -2 } }))).status).toBe(200)
-    expect((await GrazingPlanAction.handle(makeMockRequest({ jsonBody: { paddockHectares: 8 } }))).status).toBe(200)
+    expect((await GrazingPlanAction.handle(makeMockRequest({ jsonBody: { paddockHectares: 8 } }))).status).toBe(422)
     expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(200)
     // A schedule needs the holding's own loads and prices.
     expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80 } }))).status).toBe(422)
     expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80, slots: [{ hour: 0, epexEurMwh: 90, pvSurplusKw: 0 }, { hour: 1, epexEurMwh: 40, pvSurplusKw: 0 }], loads: [{ loadId: 'f', name: 'Fan', powerKw: 3, durationHours: 1, priority: 'flexible' }] } }))).status).toBe(200)
     await db.unsafe('CREATE TEMP TABLE herds (id INTEGER, farm_id INTEGER, head_count INTEGER, deleted_at TEXT)').execute()
     try {
-      const check = () => VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2 } }))
+      const check = () => VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2, activity: 'milk_delivery' } }))
       expect((await check()).status).toBe(403)
       await db.unsafe('INSERT INTO temp.herds VALUES (2, 909, 40, NULL)').execute()
       expect((await VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(422)
-      expect((await VeterinaryTreatmentRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { herdId: 2, productName: 'PenStrep', treatedHeadCount: 3, totalHerdHeadCount: 40 } }))).status).toBe(201)
-      expect((await VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2 } }))).status).toBe(200)
+      const treat = (extra: Record<string, unknown>) => VeterinaryTreatmentRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { herdId: 2, productName: 'PenStrep', treatedHeadCount: 3, ...extra } }))
+      // The withdrawal periods come from the vet; none is assumed.
+      const unstated = await treat({ treatmentDays: 3 })
+      expect(unstated.status).toBe(422)
+      expect((await unstated.json()).missingFields).toEqual(['milkWithdrawalDays', 'meatWithdrawalDays'])
+      expect((await treat({ treatmentDays: 3, milkWithdrawalDays: 5, meatWithdrawalDays: 28 })).status).toBe(201)
+      expect((await (await check()).json()).data.clearance.cleared).toBe(false)
+      // Milk and slaughter have different periods, so the question has to say which.
+      expect((await VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2 } }))).status).toBe(422)
     }
     finally {
       await db.unsafe('DROP TABLE temp.herds').execute()

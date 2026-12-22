@@ -6,12 +6,18 @@
  * TA Laerm daytime (55 dB(A)) vs nighttime (40 dB(A) / 22:00-06:00) ceilings.
  */
 
+import { isAbove, roundUp } from '../limits'
+
+export const NOISE_ZONES = ['pure_residential', 'mixed_rural_dorfgebiet'] as const
+
 export interface NoiseBudgetInput {
   aircraftSourceLwaDb: number // typical agricultural quad/hex 82-92 dB(A) LwA
   distanceToNearestDwellingM: number
   localHour24: number
+  /** Without it the noise is rated as if the drone flew the whole time. */
   flightMinutesPerDay?: number
-  villageZone?: 'pure_residential' | 'mixed_rural_dorfgebiet'
+  /** The limit depends on it, by 10 dB, so there is no default. */
+  villageZone: typeof NOISE_ZONES[number]
 }
 
 export interface NoiseBudgetVerdict {
@@ -25,7 +31,7 @@ export interface NoiseBudgetVerdict {
 }
 
 export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVerdict {
-  const validZone = input.villageZone === undefined || input.villageZone === 'pure_residential' || input.villageZone === 'mixed_rural_dorfgebiet'
+  const validZone = NOISE_ZONES.includes(input.villageZone)
   const flightMinsProvided = input.flightMinutesPerDay !== undefined && input.flightMinutesPerDay !== null
   const flightMinsValid = !flightMinsProvided
     || (typeof input.flightMinutesPerDay === 'number' && Number.isFinite(input.flightMinutesPerDay) && input.flightMinutesPerDay >= 0 && input.flightMinutesPerDay <= 1440)
@@ -57,12 +63,12 @@ export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVe
   const isNightQuietHours = hour >= 22 || hour < 6
 
   // German TA Laerm 6.1 limits: Dorfgebiet (MI/MD) 60/45 dB(A), pure residential (WR) 50/35 dB(A)
-  const isPureRes = (input.villageZone ?? 'mixed_rural_dorfgebiet') === 'pure_residential'
+  const isPureRes = input.villageZone === 'pure_residential'
   const taLaermLimitDbA = isNightQuietHours ? (isPureRes ? 35 : 45) : (isPureRes ? 50 : 60)
 
   // Hemispherical spreading without clamping sub-1m distances upward: Lp = LwA - 20*log10(r) - 8 - 0.005*r
   const rawPeakSpl = lwa - 20 * Math.log10(distM) - 8 - 0.005 * distM
-  const peakDwellingSplDbA = Number(Math.max(20, rawPeakSpl).toFixed(1))
+  const peakDwellingSplDbA = roundUp(Math.max(20, rawPeakSpl), 1)
 
   // TA Laerm 6.5: +6 dB resting-time penalty in WR (pure residential) during 06:00-07:00 & 20:00-22:00
   const wrRestingPenaltyDb = isPureRes && !isNightQuietHours && (hour === 6 || (hour >= 20 && hour < 22)) ? 6 : 0
@@ -76,10 +82,10 @@ export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVe
       : rawPeakSpl + wrRestingPenaltyDb + 10 * Math.log10(activeMinutes / refMinutes)
   }
 
-  const estimatedDwellingSplDbA = Number(Math.max(20, ratingSpl).toFixed(1))
+  const estimatedDwellingSplDbA = roundUp(Math.max(20, ratingSpl), 1)
   // TA Laerm 6.1 short-term peak cap: Lmax <= limit + 30 dB (day) / +20 dB (night)
   const peakLimitDbA = taLaermLimitDbA + (isNightQuietHours ? 20 : 30)
-  const permitted = estimatedDwellingSplDbA <= taLaermLimitDbA && peakDwellingSplDbA <= peakLimitDbA
+  const permitted = !isAbove(ratingSpl, taLaermLimitDbA) && !isAbove(rawPeakSpl, peakLimitDbA)
 
   // Solve minimum compliant standoff ignoring small absorption term
   const minCompliantStandoffM = Math.max(10, Math.ceil(10 ** ((lwa + wrRestingPenaltyDb - 8 - taLaermLimitDbA) / 20)))

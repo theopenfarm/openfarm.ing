@@ -3,6 +3,8 @@
  * ADR Special Provision 188 / UN3481 Road-Transport Compliance Manifest.
  */
 
+import { roundDown, roundUp } from '../limits'
+
 export interface BatteryPackInput {
   packSerial: string
   nominalWh: number
@@ -69,8 +71,8 @@ export function evaluateBatteryPackSoH(input: BatteryPackInput): BatterySoHAsses
   const rawSoh = Math.max(0, Math.min(capacityPct, 100 - cyclePenalty - heatPenalty - irPenalty))
 
   // Rounded for display, and never up to a limit the pack is under.
-  const sohPercent = Math.floor(rawSoh * 10) / 10
-  const resistanceRatio = Math.ceil(Number((rawResistanceRatio * 100).toFixed(6))) / 100
+  const sohPercent = roundDown(rawSoh, 1)
+  const resistanceRatio = roundUp(rawResistanceRatio, 2)
   const remainingByCycles = Math.max(0, input.maxRatedCycles - input.cycleCount)
   const predictedRemainingCycles = input.swollenOrDamaged !== false || rawSoh < 75
     ? 0

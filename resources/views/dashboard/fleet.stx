@@ -72,8 +72,7 @@ const agriPvSnap = microgrid.evaluateMicrogridAgriPv({
   coldStorePreCoolHeadroomKw: 30,
 })
 const noiseSnap = noiseMod.evaluateDroneNoiseBudget({
-  droneCount: Math.max(1, assets.length),
-  sourceSoundPowerDbA: 82,
+  aircraftSourceLwaDb: 82,
   distanceToNearestDwellingM: 220,
   localHour24: now.getHours(),
   villageZone: 'mixed_rural_dorfgebiet',
@@ -419,7 +418,7 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:fleetConsole.noiseTitle}</p>
-              <p class="mt-1 font-semibold telemetry">{{ strings.formatFigure(noiseSnap.receivedDbA) }} dB(A) / {{ strings.formatFigure(noiseSnap.limitDbA) }} dB(A)</p>
+              <p class="mt-1 font-semibold telemetry">{{ strings.formatFigure(noiseSnap.estimatedDwellingSplDbA) }} dB(A) / {{ strings.formatFigure(noiseSnap.taLaermLimitDbA) }} dB(A)</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ noiseNote }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">

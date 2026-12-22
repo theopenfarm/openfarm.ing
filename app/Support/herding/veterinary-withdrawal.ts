@@ -10,7 +10,8 @@ import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
  * antibiotic therapy frequency (`Therapiehaeufigkeit`).
  */
 
-export type LivestockDispatchActivity = 'milk_delivery' | 'slaughter_dispatch'
+export const LIVESTOCK_DISPATCH_ACTIVITIES = ['milk_delivery', 'slaughter_dispatch'] as const
+export type LivestockDispatchActivity = typeof LIVESTOCK_DISPATCH_ACTIVITIES[number]
 
 export interface VeterinaryTreatmentRecord {
   id: string
@@ -65,16 +66,14 @@ export function recordVeterinaryTreatment(input: {
   isAntibiotic?: boolean
   treatedHeadCount: number
   totalHerdHeadCount: number
-  treatmentDays?: number
+  treatmentDays: number
   administeredAt?: string
-  milkWithdrawalDays?: number
-  meatWithdrawalDays?: number
+  milkWithdrawalDays: number
+  meatWithdrawalDays: number
   vetPrescriptionRef?: string
 }): VeterinaryTreatmentRecord {
   const adminMs = input.administeredAt == null ? Date.now() : Date.parse(input.administeredAt)
-  const treatmentDays = input.treatmentDays ?? 3
-  const milkDays = input.milkWithdrawalDays ?? 5
-  const meatDays = input.meatWithdrawalDays ?? 28
+  const { treatmentDays, milkWithdrawalDays: milkDays, meatWithdrawalDays: meatDays } = input
   const totalHead = input.totalHerdHeadCount
   const treatedHead = input.treatedHeadCount
   if (!Number.isFinite(adminMs) || adminMs > Date.now())
@@ -192,9 +191,8 @@ export function checkVeterinaryDispatchClearance(
   activity: LivestockDispatchActivity,
   atIso = new Date().toISOString(),
 ): VeterinaryDispatchClearance {
-  const validActivities: readonly LivestockDispatchActivity[] = ['milk_delivery', 'slaughter_dispatch']
   const parsedMs = Date.parse(atIso)
-  if (!validActivities.includes(activity) || !Number.isFinite(parsedMs)) {
+  if (!LIVESTOCK_DISPATCH_ACTIVITIES.includes(activity) || !Number.isFinite(parsedMs)) {
     return {
       cleared: false,
       activity,

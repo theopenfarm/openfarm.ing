@@ -36,7 +36,7 @@ test('absent, corrupt and inaccessible treatment evidence are distinct', () => {
 
 test('therapy includes all 60 courses plus both substances of a combined treatment', () => {
   const treatment = { farmId: 8421, herdId: 2, productName: 'test', treatedHeadCount: 1, totalHerdHeadCount: 10,
-    treatmentDays: 1, administeredAt: new Date(Date.now() - 55 * 86400000).toISOString() }
+    treatmentDays: 1, milkWithdrawalDays: 5, meatWithdrawalDays: 28, administeredAt: new Date(Date.now() - 55 * 86400000).toISOString() }
   for (let i = 0; i < 60; i++)
     recordVeterinaryTreatment(treatment)
   recordVeterinaryTreatment({ ...treatment, activeSubstances: ['A', 'B'] })

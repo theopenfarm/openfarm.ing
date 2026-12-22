@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'bun:test'
 import { BatteryLifecycleAction } from '../../app/Actions/Fleet/Wave8FleetAction'
 import { FarmGovernanceAction, MachineryEfficiencyAction, SwarmRouteAction } from '../../app/Actions/Fleet/Wave10FleetSecurityAction'
+import { AquaculturePondAction, LivestockTransportAction, NoiseBudgetAction } from '../../app/Actions/Fleet/Wave12LivestockSecurityAction'
+import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
 import { evaluateMachineryEfficiency } from '../../app/Support/fleet/machinery-efficiency'
 import { planSwarmFieldRoute } from '../../app/Support/fleet/swarm-router'
+import { evaluateDroneNoiseBudget } from '../../app/Support/fleet/noise-budget'
+import { evaluateAquaculturePond } from '../../app/Support/herding/aquaculture-pond'
+import { planRotationalGrazing } from '../../app/Support/herding/grazing-planner'
+import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
 import { evaluateFarmGovernance } from '../../app/Support/security/farm-governance'
 import { callAction } from '../support/call-action'
 
@@ -15,6 +21,10 @@ const pack = {
   cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false,
 }
 const field = { fieldId: 1, fieldName: 'Near', lat: 48.622, lon: 12.182, hectares: 12 }
+const transport = { species: 'cattle', headCount: 8, averageLiveweightKg: 600, trailerFloorAreaM2: 20, plannedJourneyHours: 3, ambientTempC: 18 } as const
+const pond = { species: 'carp', waterTempC: 20, dissolvedOxygenMgL: 7, waterPh: 7.6, totalAmmoniaTanMgL: 0.4 } as const
+const noise = { aircraftSourceLwaDb: 86, distanceToNearestDwellingM: 150, localHour24: 10, villageZone: 'pure_residential' } as const
+const grazing = { paddockHectares: 8, preGrazingCoverKgDmHa: 2850, targetResidualKgDmHa: 1500, dailyGrowthKgDmHa: 45, headCount: 16, averageLiveweightKg: 500, intakePctLiveweight: 2.8 }
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
 const calculators: Array<[path: string, action: Calculator, complete: Record<string, unknown>]> = [
@@ -22,6 +32,10 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/fleet/machinery-efficiency', MachineryEfficiencyAction, { machineKind: 'tractor_tillage', wheelSlipPct: 12, currentTirePressureBar: 1.6, fuelLitersPerHa: 14, idleTimePct: 10 }],
   ['/api/fleet/swarm-route', SwarmRouteAction, { dockLat: 48.62, dockLon: 12.18, windFromDeg: 270, hectaresPerBattery: 15, fields: [field] }],
   ['/api/security/governance', FarmGovernanceAction, { harvestShifts: [{ workerName: 'M. Weber', shiftHours: 9, breakMinutes: 45, hoursRestSinceLastShift: 12 }] }],
+  ['/api/herding/transport-check', LivestockTransportAction, transport],
+  ['/api/herding/aquaculture', AquaculturePondAction, pond],
+  ['/api/fleet/noise-budget', NoiseBudgetAction, noise],
+  ['/api/herding/grazing-plan', GrazingPlanAction, grazing],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -81,4 +95,46 @@ describe('what an engine does without a figure', () => {
     expect(evaluateFarmGovernance({ harvestShifts: [{ workerName: 'W', shiftHours: Number.NaN, breakMinutes: 45, hoursRestSinceLastShift: 12 }] }).arbzgCompliant).toBe(false)
     expect(() => evaluateFarmGovernance({ leases: [{ leaseId: 'L', parcelName: 'P', hectares: 1, annualRentEurHa: 1, leaseEndDateIso: 'soon' }] })).toThrow('cannot be read')
   })
+
+  it('gives sheep the larger floor area unless somebody said they are shorn and not pregnant', () => {
+    const sheep = { ...transport, species: 'sheep', headCount: 40, averageLiveweightKg: 60, trailerFloorAreaM2: 15, fitToTravelVetChecked: true } as const
+    expect(evaluateLivestockTransport(sheep)).toMatchObject({ cleared: false, minAreaPerHeadM2: 0.5 })
+    expect(evaluateLivestockTransport({ ...sheep, unshornOrPregnant: false }).cleared).toBe(true)
+  })
+
+  it('compares floor area before rounding, without tripping over floating point', () => {
+    const load = { ...transport, headCount: 3, fitToTravelVetChecked: true }
+    expect(evaluateLivestockTransport({ ...load, trailerFloorAreaM2: 4.8 }).cleared).toBe(true)
+    expect(evaluateLivestockTransport({ ...load, trailerFloorAreaM2: 4.799 }).cleared).toBe(false)
+    // 100 kg pigs need 0.4255 m2 each, not the 0.43 it prints or the 0.42 a rounding down would give.
+    expect(evaluateLivestockTransport({ ...load, species: 'pigs', averageLiveweightKg: 99.5, headCount: 100, trailerFloorAreaM2: 42.3 }).cleared).toBe(false)
+  })
+
+  it('judges pond ammonia and dwelling noise on the unrounded figure', () => {
+    // 0.04996 mg/L prints as 0.05 and is still under the emergency limit.
+    const tan = 0.4 * 0.04996 / evaluateRawNh3(0.4)
+    expect(evaluateAquaculturePond({ ...pond, pondName: '', totalAmmoniaTanMgL: tan })).toMatchObject({ status: 'advisory', unionizedNh3MgL: 0.05 })
+    // 40 cm nearer than the distance that gives exactly 50 dB(A) is over the limit, and does not print as 50.
+    let at = 150
+    while (evaluateDroneNoiseBudget({ ...noise, distanceToNearestDwellingM: at }).permitted) at -= 0.05
+    expect(evaluateDroneNoiseBudget({ ...noise, distanceToNearestDwellingM: at }).estimatedDwellingSplDbA).toBeGreaterThan(50)
+  })
+
+  it('does not assume the louder zone, and rates an unknown flight time as constant noise', () => {
+    const { villageZone: _, ...unzoned } = noise
+    expect(evaluateDroneNoiseBudget(unzoned as never).permitted).toBe(false)
+    expect(evaluateDroneNoiseBudget(noise).estimatedDwellingSplDbA).toBeGreaterThan(evaluateDroneNoiseBudget({ ...noise, flightMinutesPerDay: 60 }).estimatedDwellingSplDbA)
+  })
+
+  it('plans no grazing days on an unknown growth rate, and holds the nitrogen limit exactly', () => {
+    expect(planRotationalGrazing({ ...grazing, paddockName: '', dailyGrowthKgDmHa: undefined } as never)).toMatchObject({ grazingDaysAvailable: 0, duev170Compliant: false })
+    // 16 animals of 500 kg on 8 ha are 2.0 GVE/ha: exactly 170 kg N.
+    expect(planRotationalGrazing({ ...grazing, paddockName: '' })).toMatchObject({ duev170Compliant: true, estimatedAnnualOrganicNKgHa: 170 })
+    expect(planRotationalGrazing({ ...grazing, paddockName: '', averageLiveweightKg: 500.1 })).toMatchObject({ duev170Compliant: false, estimatedAnnualOrganicNKgHa: 170.1 })
+  })
 })
+
+function evaluateRawNh3(tan: number): number {
+  const pKa = 0.09018 + 2729.92 / (pond.waterTempC + 273.15)
+  return tan / (1 + 10 ** (pKa - pond.waterPh)) * 17.031 / 14.007
+}

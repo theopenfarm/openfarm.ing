@@ -6,15 +6,18 @@
  * organic manure ceiling (~2.0 GVE/ha equivalent).
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+import { isAbove, roundDown, roundUp } from '../limits'
+
 export interface GrazingPlanInput {
   paddockName: string
   paddockHectares: number
   preGrazingCoverKgDmHa: number
-  targetResidualKgDmHa?: number
-  dailyGrowthKgDmHa?: number
+  targetResidualKgDmHa: number
+  dailyGrowthKgDmHa: number
   headCount: number
   averageLiveweightKg: number
-  intakePctLiveweight?: number
+  intakePctLiveweight: number
   startDateIso?: string
   /** Total holding grassland area (ha) for annual DueV 170 kg N/ha/yr ceiling (prevents false flags on short rotational strips). */
   holdingGrasslandHectares?: number
@@ -38,18 +41,10 @@ export interface GrazingPlanVerdict {
 }
 
 export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdict {
-  const finiteOr = (v: unknown, fallback: number): number => {
-    const n = Number(v)
-    return Number.isFinite(n) ? n : fallback
-  }
-  const haRaw = Number(input.paddockHectares)
-  const preRaw = Number(input.preGrazingCoverKgDmHa)
-  const headRaw = Number(input.headCount)
-  const weightRaw = Number(input.averageLiveweightKg)
-  const validCore = Number.isFinite(haRaw) && haRaw > 0
-    && Number.isFinite(preRaw) && preRaw >= 0
-    && Number.isFinite(headRaw) && headRaw >= 1
-    && Number.isFinite(weightRaw) && weightRaw > 0
+  const { paddockHectares: ha, preGrazingCoverKgDmHa: preCover, dailyGrowthKgDmHa: dailyGrowth, averageLiveweightKg: avgWeight, intakePctLiveweight: intakePct } = input
+  const validCore = [ha, avgWeight, intakePct].every(v => Number.isFinite(v) && v > 0)
+    && [preCover, input.targetResidualKgDmHa, dailyGrowth].every(v => Number.isFinite(v) && v >= 0)
+    && Number.isFinite(input.headCount) && input.headCount >= 1
 
   if (!validCore) {
     return {
@@ -64,20 +59,17 @@ export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdi
       grazingDaysAvailable: 0,
       recommendedNextMoveDate: new Date().toISOString().slice(0, 10),
       overgrazingRisk: 'high_move_now',
-      advisory: 'Fail-closed grazing guard: invalid or non-finite paddock area, cover, head count, or liveweight telemetry.',
+      advisory: 'Fail-closed grazing guard: missing or unreadable paddock area, cover, residual, growth, head count, liveweight or intake.',
     }
   }
 
-  const ha = Math.max(0.1, haRaw)
-  const preCover = Math.max(0, preRaw)
-  const residual = Math.max(800, finiteOr(input.targetResidualKgDmHa ?? 1500, 1500))
-  const dailyGrowth = Math.max(0, finiteOr(input.dailyGrowthKgDmHa ?? 45, 45))
-  const head = Math.max(1, Math.floor(headRaw))
-  const avgWeight = Math.max(25, weightRaw)
-  const intakePct = Math.max(1.5, Math.min(4.5, finiteOr(input.intakePctLiveweight ?? 2.8, 2.8)))
+  // Grazing below 800 kg DM/ha damages the sward, whatever residual was asked for.
+  const residual = Math.max(800, input.targetResidualKgDmHa)
+  const head = Math.ceil(input.headCount)
 
-  const herdGve = Number(((head * avgWeight) / 500).toFixed(2))
-  const stockingDensityGveHa = Number((herdGve / ha).toFixed(2))
+  const rawGve = (head * avgWeight) / 500
+  const herdGve = roundUp(rawGve, 2)
+  const stockingDensityGveHa = roundUp(rawGve / ha, 2)
   // 1 GVE produces ~85 kg N/year. Evaluate DueV 170 kg N/ha/yr on annualized holding grassland or annual grazing days,
   // not instantaneous strip-grazing density when holding area or annual paddock grazing days are provided.
   const holdingHa = Number.isFinite(Number(input.holdingGrasslandHectares)) && Number(input.holdingGrasslandHectares) > 0
@@ -86,41 +78,42 @@ export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdi
   const annualDays = Number.isFinite(Number(input.annualGrazingDaysOnPaddock)) && Number(input.annualGrazingDaysOnPaddock) >= 0
     ? Math.min(365, Number(input.annualGrazingDaysOnPaddock))
     : 365
-  const annualGvePerHa = (herdGve / holdingHa) * (annualDays / 365)
-  const estimatedAnnualOrganicNKgHa = Number((annualGvePerHa * 85).toFixed(1))
-  const duev170Compliant = estimatedAnnualOrganicNKgHa <= 170
+  const annualGvePerHa = (rawGve / holdingHa) * (annualDays / 365)
+  const rawOrganicN = annualGvePerHa * 85
+  const estimatedAnnualOrganicNKgHa = roundUp(rawOrganicN, 1)
+  const duev170Compliant = !isAbove(rawOrganicN, 170)
 
   const netCoverPerHa = Math.max(0, preCover - residual)
-  const availableBiomassKgDm = Number((netCoverPerHa * ha).toFixed(0))
-  const herdDailyDemandKgDm = Number((head * avgWeight * (intakePct / 100)).toFixed(1))
-  const netDailyDrawKgDm = Math.max(1, herdDailyDemandKgDm - dailyGrowth * ha * 0.5)
+  const rawDailyDemand = head * avgWeight * (intakePct / 100)
+  const availableBiomassKgDm = roundDown(netCoverPerHa * ha, 0)
+  const herdDailyDemandKgDm = roundUp(rawDailyDemand, 1)
+  const netDailyDrawKgDm = Math.max(1, rawDailyDemand - dailyGrowth * ha * 0.5)
 
   // Cap grazingDaysAvailable to 3650 days (10 years) before Date math to prevent RangeError on Invalid Date.
-  const grazingDaysAvailable = netCoverPerHa <= 0
-    ? 0
-    : Math.min(3650, Math.max(0, Number((availableBiomassKgDm / netDailyDrawKgDm).toFixed(1))))
+  const rawGrazingDays = Math.min(3650, (netCoverPerHa * ha) / netDailyDrawKgDm)
+  const grazingDaysAvailable = roundDown(rawGrazingDays, 1)
 
-  const startMs = input.startDateIso && Number.isFinite(Date.parse(input.startDateIso))
-    ? Date.parse(input.startDateIso)
-    : Date.now()
-  const nextMoveMs = startMs + Math.floor(grazingDaysAvailable) * 86_400_000
+  const startMs = input.startDateIso ? Date.parse(input.startDateIso) : Date.now()
+  if (!Number.isFinite(startMs))
+    throw new AssessmentRefusal('The grazing start date cannot be read.')
+  const nextMoveMs = startMs + Math.floor(rawGrazingDays) * 86_400_000
   const recommendedNextMoveDate = new Date(nextMoveMs).toISOString().slice(0, 10)
 
   let overgrazingRisk: GrazingPlanVerdict['overgrazingRisk'] = 'low'
   let advisory = `Paddock supports ~${grazingDaysAvailable} grazing day(s) before reaching ${residual} kg DM/ha residual.`
 
-  if (grazingDaysAvailable < 1.5) {
+  if (rawGrazingDays < 1.5) {
     overgrazingRisk = 'high_move_now'
     advisory = `Cover (${preCover} kg DM/ha) is near or below target residual (${residual} kg DM/ha): rotate herd to next paddock immediately.`
   }
-  else if (grazingDaysAvailable < 3) {
+  else if (rawGrazingDays < 3) {
     overgrazingRisk = 'moderate'
     advisory = `Less than 3 grazing days remaining (${grazingDaysAvailable}d): prepare autonomous herding move for ${recommendedNextMoveDate}.`
   }
 
   return {
     paddockName: String(input.paddockName ?? '').trim().slice(0, 120),
-    paddockHectares: Number(ha.toFixed(2)),
+    paddockHectares: ha,
     herdGve,
     stockingDensityGveHa,
     estimatedAnnualOrganicNKgHa,

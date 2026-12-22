@@ -196,9 +196,9 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     expect((await ViticultureAction.handle(makeMockRequest({ jsonBody: { mustWeightOechsle: 82 } }))).status).toBe(200)
     expect((await StripTrialAction.handle(makeMockRequest({ jsonBody: {} }))).status).toBe(200)
     expect((await FertigationAction.handle(makeMockRequest({ jsonBody: { salts: ['calcium_nitrate'] } }))).status).toBe(200)
-    expect((await LivestockTransportAction.handle(makeMockRequest({ jsonBody: { headCount: 8, trailerFloorAreaM2: 20 } }))).status).toBe(200)
-    expect((await AquaculturePondAction.handle(makeMockRequest({ jsonBody: { species: 'carp' } }))).status).toBe(200)
-    expect((await NoiseBudgetAction.handle(makeMockRequest({ jsonBody: { distanceToNearestDwellingM: 150 } }))).status).toBe(200)
+    expect((await LivestockTransportAction.handle(makeMockRequest({ jsonBody: { headCount: 8, trailerFloorAreaM2: 20 } }))).status).toBe(422)
+    expect((await AquaculturePondAction.handle(makeMockRequest({ jsonBody: { species: 'carp' } }))).status).toBe(422)
+    expect((await NoiseBudgetAction.handle(makeMockRequest({ jsonBody: { distanceToNearestDwellingM: 150 } }))).status).toBe(422)
 
     const sdkRes = await TypeScriptSdkAction.handle(makeMockRequest())
     expect(sdkRes.status).toBe(200)

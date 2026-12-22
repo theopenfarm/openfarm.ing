@@ -55,7 +55,7 @@ const flightLog = (farmId: number, flightId: string) => analyzeAndRecordFlightBl
   flightId,
   flownAt: '2026-06-01T08:00:00.000Z',
 })
-const treatment = (farmId: number) => recordVeterinaryTreatment({ farmId, herdId: 1, productName: 'Product', activeSubstance: 'oxytetracycline', treatedHeadCount: 1, totalHerdHeadCount: 10, administeredAt: '2026-05-01T08:00:00.000Z' })
+const treatment = (farmId: number) => recordVeterinaryTreatment({ farmId, herdId: 1, productName: 'Product', activeSubstance: 'oxytetracycline', treatedHeadCount: 1, totalHerdHeadCount: 10, treatmentDays: 3, milkWithdrawalDays: 5, meatWithdrawalDays: 28, administeredAt: '2026-05-01T08:00:00.000Z' })
 const kvOf = (namespace: string, farmId: number) => opsKvRows(namespace).filter(row => row.key.split(':')[0] === String(farmId)).length
 
 const a = await insert('users', { name: 'Farmer a', email: 'farmer-a@example.test', password: 'x', email_verified_at: '2026-01-01 00:00:00' })
