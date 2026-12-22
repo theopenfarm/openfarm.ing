@@ -136,7 +136,7 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 
 ## What the calculators need
 
-The calculators of waves 13 to 20 below answer only from the figures they are sent. A deciding input that is missing or cannot be read returns `422` with `missingFields` and `invalidFields`, never an answer built on a sample value. The [OpenAPI document](/api-docs) lists what each one requires. Names of parcels, lots and silos are optional.
+The agronomy calculators on this page answer only from the figures they are sent. A deciding input that is missing or cannot be read returns `422` with `missingFields` and `invalidFields`, never an answer built on a sample value. The [OpenAPI document](/api-docs) lists what each one requires. Names of parcels, lots and silos are optional.
 
 ## Wave 13: Soil Compaction, Compost/Biochar, Cold Storage, Seed Passport, Flood Hydrology & Salinity
 
