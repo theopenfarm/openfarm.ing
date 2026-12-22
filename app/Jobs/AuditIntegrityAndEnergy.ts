@@ -71,6 +71,7 @@ export default new Job({
           baseLoadWatts: 35,
           ambientTempC: 6,
           plannedDroneCharges48h: 6,
+          energyPerDroneChargeWh: 380,
         })
 
     if (chain.brokenLinks > 0)

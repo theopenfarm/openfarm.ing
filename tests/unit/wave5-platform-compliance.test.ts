@@ -139,6 +139,7 @@ describe('Wave 5: Multi-sortie mission splitter, Solar dock energy & Geospatial 
         batteryEnduranceMinutes: 14 + (i % 12),
         coverageRateHaPerMin: 0.15 + (i % 5) * 0.05,
         minBatteryReservePercent: 25,
+        returnMinutes: 2,
       })
 
       expect(plan.sortieCount).toBeGreaterThanOrEqual(1)
@@ -159,6 +160,7 @@ describe('Wave 5: Multi-sortie mission splitter, Solar dock energy & Geospatial 
       baseLoadWatts: 40,
       ambientTempC: -4,
       plannedDroneCharges48h: 6,
+      energyPerDroneChargeWh: 380,
     })
     expect(critical.status).toBe('critical_security_only')
     expect(critical.throttleNonCriticalFlights).toBe(true)
@@ -172,6 +174,7 @@ describe('Wave 5: Multi-sortie mission splitter, Solar dock energy & Geospatial 
       baseLoadWatts: 30,
       ambientTempC: 18,
       plannedDroneCharges48h: 4,
+      energyPerDroneChargeWh: 380,
     })
     expect(sunny.status).toBe('healthy')
     expect(sunny.throttleNonCriticalFlights).toBe(false)
@@ -350,20 +353,33 @@ describe('Wave 5: SSE, Webhooks, Scoped API Keys, Team Delegation, Predator Doss
 
 describe('Wave 5: E2E Action handler checks', () => {
   it('serves WeatherWindowAction, MissionSplitAction, DockEnergyAction, and enriched OpenMetrics', async () => {
+    const refused = async (action: { handle: (request: never) => unknown }, jsonBody: Record<string, unknown>) => {
+      const res = await action.handle(makeMockRequest({ jsonBody }) as never) as Response
+      return [res.status, (await res.json() as { missingFields?: string[] }).missingFields]
+    }
+    const bees = { airTempC: 19, relativeHumidityPercent: 55, beeClass: 'B1', cropFloweringOrHoneydew: true, localHour24: 15 }
+    expect(await refused(WeatherWindowAction, bees)).toEqual([422, ['floweringWeedsInField', 'tankMixContainsPyrethroid', 'tankMixContainsAzoleFungicide', 'tankMixContainsOtherInsecticide']])
     const wRes = await WeatherWindowAction.handle(makeMockRequest({
-      jsonBody: { airTempC: 19, relativeHumidityPercent: 55, beeClass: 'B1', cropFloweringOrHoneydew: true, localHour24: 15 },
+      jsonBody: { ...bees, floweringWeedsInField: false, tankMixContainsPyrethroid: false, tankMixContainsAzoleFungicide: false, tankMixContainsOtherInsecticide: false },
     }))
     expect(wRes.status).toBe(200)
     const wJson = await wRes.json() as { ok: boolean, data: { deltaT: { sprayPermitted: boolean }, beeProtection: { allowed: boolean } } }
     expect(wJson.data.deltaT.sprayPermitted).toBe(true)
     expect(wJson.data.beeProtection.allowed).toBe(false)
 
-    const mRes = await MissionSplitAction.handle(makeMockRequest({ jsonBody: { fieldName: 'Nord', treatedHectares: 15 } }))
+    expect((await refused(MissionSplitAction, { fieldName: 'Nord', treatedHectares: 15 }))[0]).toBe(422)
+    const mRes = await MissionSplitAction.handle(makeMockRequest({
+      jsonBody: { fieldName: 'Nord', treatedHectares: 15, applicationRateLPerHa: 20, tankCapacityL: 30, batteryEnduranceMinutes: 18, coverageRateHaPerMin: 0.22, returnMinutes: 2 },
+    }))
     expect(mRes.status).toBe(200)
     const mJson = await mRes.json() as { ok: boolean, data: { sortieCount: number } }
     expect(mJson.data.sortieCount).toBeGreaterThan(1)
 
-    const dRes = await DockEnergyAction.handle(makeMockRequest({ jsonBody: { currentSocPercent: 25, expectedSunHoursNext48h: 1, ambientTempC: -2 } }))
+    const dock = { currentSocPercent: 25, expectedSunHoursNext48h: 1, ambientTempC: -2 }
+    expect((await refused(DockEnergyAction, dock))[0]).toBe(422)
+    const dRes = await DockEnergyAction.handle(makeMockRequest({
+      jsonBody: { ...dock, batteryCapacityWh: 5120, solarArrayWattsPeak: 800, baseLoadWatts: 35, plannedDroneCharges48h: 6, energyPerDroneChargeWh: 380 },
+    }))
     expect(dRes.status).toBe(200)
     const dJson = await dRes.json() as { ok: boolean, data: { throttleNonCriticalFlights: boolean } }
     expect(dJson.data.throttleNonCriticalFlights).toBe(true)

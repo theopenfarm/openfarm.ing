@@ -17,6 +17,8 @@ Wet-bulb depression (`Delta-T = T_dry - T_wet`, computed via Stull's empirical w
 | `8.0 - 10.0 C` | `marginal_evaporation` (permitted with caution) | Use coarse anti-drift nozzles and lower boom/flight height |
 | `> 10.0 C` | `prohibited_evaporation` (blocked) | Rapid evaporation causes poor coverage and vapor drift |
 
+Send `airTempC` and `relativeHumidityPercent` measured on site, or the field's `latitude` and `longitude`. With a `beeClass` the answer adds the pollinator check below, and then also requires `cropFloweringOrHoneydew`, `floweringWeedsInField`, `localHour24`, `tankMixContainsPyrethroid`, `tankMixContainsAzoleFungicide` and `tankMixContainsOtherInsecticide`.
+
 Live field-centroid weather is fetched from Open-Meteo, which picks the best model for the position (DWD ICON in Germany, with visibility from another model because ICON has none), behind a sliding-window circuit breaker with a 15-minute cache and a deterministic offline fallback so operations never fail during upstream outages.
 
 ## Pollinator protection (`Bienenschutzverordnung` `B1` / `B2` / `B4`)
@@ -31,11 +33,11 @@ Live field-centroid weather is fetched from Open-Meteo, which picks the best mod
 
 ## Multi-sortie tank-mix & battery mission splitter (`POST /api/agronomy/mission-split`)
 
-Splits large prescriptions (`> 10 ha`) into realistic multi-sortie plans that strictly honor payload tank capacity (L), aircraft battery endurance, and a mandatory `>= 25%` return-to-dock battery reserve.
+Splits large prescriptions (`> 10 ha`) into realistic multi-sortie plans that strictly honor payload tank capacity (L), aircraft battery endurance, and a mandatory `>= 25%` return-to-dock battery reserve. Requires `treatedHectares`, `applicationRateLPerHa`, `tankCapacityL`, `batteryEnduranceMinutes`, `coverageRateHaPerMin` and `returnMinutes`; none of them is assumed. The ground time between sorties is 5 minutes unless `refillTurnaroundMinutes` says otherwise, and the plan shows it.
 
 ## Off-grid solar & LiFePO4 dock autonomy (`POST /api/fleet/dock-energy`)
 
-Models 48-hour battery state-of-charge combining solar array Wp, expected sun hours, winter battery-heater load (`< 5 C`), always-on LTE/camera draw, and planned drone recharges. When projected reserve falls below 40% SoC or 30 hours of autonomy, Open Farming automatically flags `throttleNonCriticalFlights: true` to guarantee uninterrupted night-watch security power.
+Models 48-hour battery state-of-charge combining solar array Wp, expected sun hours, winter battery-heater load (`< 5 C`), always-on LTE/camera draw, and planned drone recharges. When projected reserve falls below 40% SoC or 30 hours of autonomy, Open Farming automatically flags `throttleNonCriticalFlights: true` to guarantee uninterrupted night-watch security power. Requires `batteryCapacityWh`, `currentSocPercent`, `solarArrayWattsPeak`, `expectedSunHoursNext48h`, `baseLoadWatts`, `ambientTempC`, `plannedDroneCharges48h` and `energyPerDroneChargeWh`.
 
 ## Livestock compliance: `Wolfsriss` dossier & `HI-Tier` / `VVVO` pasture register
 

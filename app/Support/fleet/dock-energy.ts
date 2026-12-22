@@ -16,24 +16,26 @@ export interface DockEnergyInput {
   baseLoadWatts: number
   ambientTempC: number
   plannedDroneCharges48h: number
-  energyPerDroneChargeWh?: number
+  /** What one recharge of the drone takes from the dock. */
+  energyPerDroneChargeWh: number
 }
 
 export interface DockEnergyForecast {
   dockName: string
-  status: 'healthy' | 'conserve_scouting' | 'critical_security_only'
-  startingWh: number
-  expectedSolarYieldWh: number
-  expectedTotalLoadWh: number
-  projected48hSocPercent: number
-  autonomyHoursRemaining: number
-  solarAssistedEnduranceHours: number
+  /** `not_assessed` when a figure is missing or cannot be read; then no reserve is stated and flights stay throttled. */
+  status: 'not_assessed' | 'healthy' | 'conserve_scouting' | 'critical_security_only'
+  startingWh: number | null
+  expectedSolarYieldWh: number | null
+  expectedTotalLoadWh: number | null
+  projected48hSocPercent: number | null
+  autonomyHoursRemaining: number | null
+  solarAssistedEnduranceHours: number | null
   throttleNonCriticalFlights: boolean
   advisory: string
 }
 
 export function forecastDockEnergyAutonomy(input: DockEnergyInput): DockEnergyForecast {
-  const perChargeWh = input.energyPerDroneChargeWh ?? 380
+  const perChargeWh = input.energyPerDroneChargeWh
   const inputsValid = Number.isFinite(input.batteryCapacityWh) && input.batteryCapacityWh > 0
     && Number.isFinite(input.currentSocPercent) && input.currentSocPercent >= 0 && input.currentSocPercent <= 100
     && Number.isFinite(input.solarArrayWattsPeak) && input.solarArrayWattsPeak >= 0
@@ -46,15 +48,15 @@ export function forecastDockEnergyAutonomy(input: DockEnergyInput): DockEnergyFo
   if (!inputsValid) {
     return {
       dockName: String(input.dockName ?? 'Edge Dock'),
-      status: 'critical_security_only',
-      startingWh: 0,
-      expectedSolarYieldWh: 0,
-      expectedTotalLoadWh: 0,
-      projected48hSocPercent: 0,
-      autonomyHoursRemaining: 0,
-      solarAssistedEnduranceHours: 0,
+      status: 'not_assessed',
+      startingWh: null,
+      expectedSolarYieldWh: null,
+      expectedTotalLoadWh: null,
+      projected48hSocPercent: null,
+      autonomyHoursRemaining: null,
+      solarAssistedEnduranceHours: null,
       throttleNonCriticalFlights: true,
-      advisory: 'Non-finite or out-of-range BMS/solar telemetry: fail-closed to critical_security_only and throttle non-critical flights.',
+      advisory: 'The dock reserve was not assessed: a battery, solar, load or temperature figure is missing or cannot be read. Hold non-critical flights until it is.',
     }
   }
 
@@ -72,23 +74,26 @@ export function forecastDockEnergyAutonomy(input: DockEnergyInput): DockEnergyFo
   const expectedTotalLoadWh = continuousLoadWh + droneChargeWh
 
   const net48hWh = Math.max(0, Math.min(capWh, startingWh + expectedSolarYieldWh - expectedTotalLoadWh))
-  const projected48hSocPercent = Math.round((net48hWh / capWh) * 100)
+  const projectedSoc = (net48hWh / capWh) * 100
+  // Shown rounded down: 39.7 % is below the 40 % limit and must not read as 40 %.
+  const projected48hSocPercent = Math.floor(projectedSoc)
 
   const avgHourlyDrawW = Math.max(5, expectedTotalLoadWh / 48)
   // Immediate dark-autonomy strictly from currently stored charge (never credit future solar to 0% SoC).
-  const autonomyHoursRemaining = Math.round((startingWh / avgHourlyDrawW) * 10) / 10
+  const darkHours = startingWh / avgHourlyDrawW
+  const autonomyHoursRemaining = Math.floor(darkHours * 10) / 10
   const solarAssistedEnduranceHours = Math.round(((startingWh + expectedSolarYieldWh) / avgHourlyDrawW) * 10) / 10
 
   let status: DockEnergyForecast['status'] = 'healthy'
   let throttleNonCriticalFlights = false
   let advisory = `Dock energy healthy (${projected48hSocPercent}% projected 48h SoC, ${autonomyHoursRemaining} h dark autonomy, ${solarAssistedEnduranceHours} h solar-assisted).`
 
-  if (projected48hSocPercent < 20 || autonomyHoursRemaining < 18) {
+  if (projectedSoc < 20 || darkHours < 18) {
     status = 'critical_security_only'
     throttleNonCriticalFlights = true
     advisory = `Critical off-grid reserve (${projected48hSocPercent}% 48h SoC, ${autonomyHoursRemaining} h dark autonomy): suspend all scouting flights and reserve remaining LiFePO4 charge strictly for perimeter security and UPS comms.`
   }
-  else if (projected48hSocPercent < 40 || autonomyHoursRemaining < 30) {
+  else if (projectedSoc < 40 || darkHours < 30) {
     status = 'conserve_scouting'
     throttleNonCriticalFlights = true
     advisory = `Low solar forecast (${projected48hSocPercent}% 48h SoC, ${autonomyHoursRemaining} h dark autonomy): throttle non-critical daytime scouting flights to preserve 24h+ night-watch power.`

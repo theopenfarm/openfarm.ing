@@ -19,9 +19,10 @@ export interface FrostInversionInput {
 }
 
 export interface FrostInversionVerdict {
-  risk: 'none' | 'watch' | 'critical_launch_mixing'
-  inversionStrengthC: number
-  estimatedCoolingRateCPerHr: number
+  /** `not_assessed` when a reading is missing or cannot be read; then no figure is given either. */
+  risk: 'not_assessed' | 'none' | 'watch' | 'critical_launch_mixing'
+  inversionStrengthC: number | null
+  estimatedCoolingRateCPerHr: number | null
   hoursUntilDamageThreshold: number | null
   mixingFlightEffective: boolean
   advisory: string
@@ -38,40 +39,42 @@ export function assessFrostInversionRisk(input: FrostInversionInput): FrostInver
 
   if (!validInputs) {
     return {
-      risk: 'critical_launch_mixing',
-      inversionStrengthC: 0,
-      estimatedCoolingRateCPerHr: 0,
-      hoursUntilDamageThreshold: 0,
+      risk: 'not_assessed',
+      inversionStrengthC: null,
+      estimatedCoolingRateCPerHr: null,
+      hoursUntilDamageThreshold: null,
       mixingFlightEffective: false,
-      advisory: 'Fail-closed frost alarm: non-finite or out-of-range orchard frost telemetry received; inspect sensors and ground frost protection.',
+      advisory: 'Frost risk was not assessed: a reading is missing or cannot be read. Check the sensors and keep ground frost protection ready.',
     }
   }
 
-  const inversionStrengthC = Math.round((input.inversionTempAt15mC - input.airTempAt1_5mC) * 10) / 10
+  // The limits below are compared with these figures as they are; rounding is for display only.
+  const inversion = input.inversionTempAt15mC - input.airTempAt1_5mC
+  const inversionStrengthC = Math.round(inversion * 10) / 10
   const clearSkyFactor = Math.max(0.15, (8 - Math.min(8, Math.max(0, input.cloudCoverOctas))) / 8)
   const calmFactor = input.windSpeedMs < 1.5 ? 1.0 : input.windSpeedMs < 3.0 ? 0.5 : 0.15
   // Dry air (sub-zero dew point) accelerates radiative heat loss because latent heat of condensation is absent.
   const dryRadiativeFreeze = input.dewPointC <= threshold - 1.0
   const dryAirMultiplier = dryRadiativeFreeze ? 1.25 : input.dewPointC < 0 ? 1.1 : 1.0
-  const estimatedCoolingRateCPerHr = Math.round((0.9 * clearSkyFactor * calmFactor * dryAirMultiplier) * 100) / 100
+  const coolingRate = 0.9 * clearSkyFactor * calmFactor * dryAirMultiplier
 
   const deltaToThreshold = input.airTempAt1_5mC - threshold
-  const hoursUntilDamageThreshold = deltaToThreshold <= 0
+  const hoursLeft = deltaToThreshold <= 0
     ? 0
-    : estimatedCoolingRateCPerHr > 0.05
-      ? Math.round((deltaToThreshold / estimatedCoolingRateCPerHr) * 10) / 10
-      : null
+    : coolingRate > 0.05 ? deltaToThreshold / coolingRate : null
+  const hoursUntilDamageThreshold = hoursLeft === null ? null : Math.round(hoursLeft * 10) / 10
 
-  const mixedCanopyTempC = input.airTempAt1_5mC + 0.45 * inversionStrengthC
-  const mixingFlightEffective = inversionStrengthC >= 1.5
+  const mixedCanopyTempC = input.airTempAt1_5mC + 0.45 * inversion
+  // The tolerance only absorbs binary rounding: 2.3 less 0.8 is 1.5 C.
+  const mixingFlightEffective = inversion >= 1.5 - 1e-9
     && input.windSpeedMs < 2.5
     && input.inversionTempAt15mC > threshold + 1.0
     && mixedCanopyTempC > threshold + 0.5
 
   let risk: FrostInversionVerdict['risk'] = 'none'
-  if (input.airTempAt1_5mC <= threshold + 0.8 || (hoursUntilDamageThreshold !== null && hoursUntilDamageThreshold <= 1.5))
+  if (input.airTempAt1_5mC <= threshold + 0.8 || (hoursLeft !== null && hoursLeft <= 1.5))
     risk = 'critical_launch_mixing'
-  else if (hoursUntilDamageThreshold !== null && hoursUntilDamageThreshold <= 4.0)
+  else if (hoursLeft !== null && hoursLeft <= 4.0)
     risk = 'watch'
 
   const dryNote = dryRadiativeFreeze ? ` Dry radiative freeze (dew point ${input.dewPointC} C): evaporative sprinkler startup cooling risk.` : ''
@@ -86,24 +89,27 @@ export function assessFrostInversionRisk(input: FrostInversionInput): FrostInver
   return {
     risk,
     inversionStrengthC,
-    estimatedCoolingRateCPerHr,
+    estimatedCoolingRateCPerHr: Math.round(coolingRate * 100) / 100,
     hoursUntilDamageThreshold,
     mixingFlightEffective,
     advisory,
   }
 }
 
+export const CWSI_CROPS = ['orchard', 'vineyard', 'winter_wheat', 'maize', 'potato'] as const
+
 export interface CropWaterStressInput {
   canopyTempC: number
   airTempC: number
   vaporPressureDeficitKpa: number
-  cropType: 'orchard' | 'vineyard' | 'winter_wheat' | 'maize' | 'potato'
+  cropType: typeof CWSI_CROPS[number]
 }
 
 export function computeCropWaterStress(input: CropWaterStressInput): {
-  cwsi: number
-  stressLevel: 'well_watered' | 'mild_deficit' | 'severe_stress'
-  recommendedIrrigationMm: number
+  /** Null when a reading is missing or cannot be read. */
+  cwsi: number | null
+  stressLevel: 'not_assessed' | 'well_watered' | 'mild_deficit' | 'severe_stress'
+  recommendedIrrigationMm: number | null
   advisory: string
 } {
   if (
@@ -111,26 +117,27 @@ export function computeCropWaterStress(input: CropWaterStressInput): {
     || !Number.isFinite(input.airTempC)
     || !Number.isFinite(input.vaporPressureDeficitKpa)
     || input.vaporPressureDeficitKpa < 0
+    || !CWSI_CROPS.includes(input.cropType)
   ) {
     return {
-      cwsi: 1,
-      stressLevel: 'severe_stress',
-      recommendedIrrigationMm: 0,
-      advisory: 'Fail-closed CWSI guard: non-finite canopy, air temperature, or VPD telemetry; inspect IR sensor before irrigating.',
+      cwsi: null,
+      stressLevel: 'not_assessed',
+      recommendedIrrigationMm: null,
+      advisory: 'Water stress was not assessed: the crop, or a canopy, air or VPD reading, is missing or cannot be read. Check the sensor before irrigating.',
     }
   }
   // Empirical Idso non-water-stressed baseline vs. upper dry canopy limit.
   const lowerBaseline = -1.8 * Math.max(0.2, input.vaporPressureDeficitKpa) + 0.5
   const upperLimit = 3.5
   const measuredDelta = input.canopyTempC - input.airTempC
-  const rawCwsi = (measuredDelta - lowerBaseline) / Math.max(0.5, upperLimit - lowerBaseline)
-  const cwsi = Math.round(Math.max(0, Math.min(1, rawCwsi)) * 100) / 100
+  const stress = Math.max(0, Math.min(1, (measuredDelta - lowerBaseline) / Math.max(0.5, upperLimit - lowerBaseline)))
+  const cwsi = Math.round(stress * 100) / 100
 
-  const stressLevel = cwsi >= 0.65 ? 'severe_stress' : cwsi >= 0.35 ? 'mild_deficit' : 'well_watered'
+  const stressLevel = stress >= 0.65 ? 'severe_stress' : stress >= 0.35 ? 'mild_deficit' : 'well_watered'
   const baseMm = input.cropType === 'vineyard' ? 12 : input.cropType === 'potato' ? 24 : 18
   const recommendedIrrigationMm = stressLevel === 'well_watered'
     ? 0
-    : Math.round(baseMm * cwsi)
+    : Math.round(baseMm * stress)
 
   return {
     cwsi,
@@ -150,10 +157,11 @@ export interface SoilTrafficabilityInput {
 }
 
 export function assessSoilTrafficability(input: SoilTrafficabilityInput): {
-  trafficabilityScore: number
+  /** Null when a reading is missing or cannot be read. */
+  trafficabilityScore: number | null
   heavyTractorSafe: boolean
-  ofr1OrDroneRecommended: boolean
-  compactionRisk: 'low' | 'moderate' | 'high_subsoil_damage'
+  ofr1OrDroneRecommended: boolean | null
+  compactionRisk: 'not_assessed' | 'low' | 'moderate' | 'high_subsoil_damage'
   advisory: string
 } {
   if (
@@ -163,20 +171,22 @@ export function assessSoilTrafficability(input: SoilTrafficabilityInput): {
     || !Number.isFinite(input.machineryAxleLoadTonnes) || input.machineryAxleLoadTonnes < 0
   ) {
     return {
-      trafficabilityScore: 0,
+      trafficabilityScore: null,
       heavyTractorSafe: false,
-      ofr1OrDroneRecommended: true,
-      compactionRisk: 'high_subsoil_damage',
-      advisory: 'Fail-closed soil trafficability block: non-finite or out-of-range rainfall, moisture, clay, or axle-load telemetry.',
+      ofr1OrDroneRecommended: null,
+      compactionRisk: 'not_assessed',
+      advisory: 'Trafficability was not assessed: rainfall, moisture, clay or axle load is missing or cannot be read. Keep heavy machinery off until it is.',
     }
   }
   const wetnessPenalty = Math.max(0, input.topsoilMoisturePercent - 22) * 1.4 + input.rainfallLast72hMm * 0.9
   const clayMultiplier = 1 + Math.max(0, input.clayPercent - 15) * 0.015
   const axlePenalty = Math.max(0, input.machineryAxleLoadTonnes - 4) * 3.2
-  const score = Math.round(Math.max(0, Math.min(100, 100 - wetnessPenalty * clayMultiplier - axlePenalty)))
+  const rawScore = Math.max(0, Math.min(100, 100 - wetnessPenalty * clayMultiplier - axlePenalty))
+  // Shown rounded down, so 54.6 does not read as the 55 it falls short of.
+  const score = Math.floor(rawScore)
 
-  const compactionRisk = score < 40 ? 'high_subsoil_damage' : score < 68 ? 'moderate' : 'low'
-  const heavyTractorSafe = score >= 55
+  const compactionRisk = rawScore < 40 ? 'high_subsoil_damage' : rawScore < 68 ? 'moderate' : 'low'
+  const heavyTractorSafe = rawScore >= 55
   const ofr1OrDroneRecommended = !heavyTractorSafe
 
   return {
@@ -200,15 +210,17 @@ export interface CarbonMrvInput {
 }
 
 export function computeCarbonMrvSummary(input: CarbonMrvInput, now = new Date()) {
-  const safeNonNeg = (n: number): number => (Number.isFinite(n) && n >= 0 ? n : 0)
-  const seasonYear = Number.isInteger(input.seasonYear) && input.seasonYear >= 2000 && input.seasonYear <= 2100
-    ? input.seasonYear
-    : now.getUTCFullYear()
+  const { seasonYear, coverCropHectares, reducedTillageHectares, avoidedHerbicidePassesHa, avoidedNitrogenKg } = input
+  // The figures are sealed with a digest, so one nobody gave must not be sealed as a zero.
+  if (!Number.isInteger(seasonYear) || seasonYear < 2000 || seasonYear > 2100)
+    throw new RangeError('The carbon summary needs the season year, 2000 to 2100.')
+  if (![coverCropHectares, reducedTillageHectares, avoidedHerbicidePassesHa, avoidedNitrogenKg].every(value => Number.isFinite(value) && value >= 0))
+    throw new RangeError('The carbon summary needs every area, pass and nitrogen figure as a number of 0 or more.')
   // Conservative EU CRCF indicative factors (t CO2e/ha/yr).
-  const coverCropTCo2e = Math.round(safeNonNeg(input.coverCropHectares) * 0.45 * 100) / 100
-  const reducedTillageTCo2e = Math.round(safeNonNeg(input.reducedTillageHectares) * 0.35 * 100) / 100
-  const avoidedPassesTCo2e = Math.round(safeNonNeg(input.avoidedHerbicidePassesHa) * 0.0145 * 100) / 100
-  const avoidedNitrogenTCo2e = Math.round(safeNonNeg(input.avoidedNitrogenKg) * 0.0056 * 100) / 100
+  const coverCropTCo2e = Math.round(coverCropHectares * 0.45 * 100) / 100
+  const reducedTillageTCo2e = Math.round(reducedTillageHectares * 0.35 * 100) / 100
+  const avoidedPassesTCo2e = Math.round(avoidedHerbicidePassesHa * 0.0145 * 100) / 100
+  const avoidedNitrogenTCo2e = Math.round(avoidedNitrogenKg * 0.0056 * 100) / 100
   const totalTCo2e = Math.round((coverCropTCo2e + reducedTillageTCo2e + avoidedPassesTCo2e + avoidedNitrogenTCo2e) * 100) / 100
 
   const body = {
@@ -245,13 +257,14 @@ export function analyzeRecurringHotspots(
   cellSize = 0.15,
 ): Array<{ gridKey: string, kind: string, count: number, seasons: string[], centerX: number, centerY: number }> {
   const buckets = new Map<string, { kind: string, count: number, seasons: Set<string>, sumX: number, sumY: number }>()
-  const size = Number.isFinite(cellSize) && cellSize > 0 ? Math.max(0.02, Math.min(1.0, cellSize)) : 0.15
+  if (!Number.isFinite(cellSize) || cellSize < 0.02 || cellSize > 1)
+    throw new RangeError('The hotspot grid cell must be 0.02 to 1 of the field.')
+  if (!points.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)))
+    throw new RangeError('Every detection needs a readable x and y.')
 
   for (const pt of points) {
-    if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y))
-      continue
-    const gx = Math.floor(pt.x / size)
-    const gy = Math.floor(pt.y / size)
+    const gx = Math.floor(pt.x / cellSize)
+    const gy = Math.floor(pt.y / cellSize)
     const key = `${pt.kind}:${gx}:${gy}`
     const existing = buckets.get(key)
     if (existing) {

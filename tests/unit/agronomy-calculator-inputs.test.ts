@@ -3,6 +3,8 @@ import * as wave6 from '../../app/Actions/Agronomy/Wave6AgronomyAction'
 import * as wave7 from '../../app/Actions/Agronomy/Wave7AgronomyAction'
 import * as wave8 from '../../app/Actions/Agronomy/Wave8AgronomyAction'
 import * as wave9 from '../../app/Actions/Agronomy/Wave9AgronomyAction'
+import FieldScienceAction from '../../app/Actions/Agronomy/FieldScienceAction'
+import * as spray from '../../app/Actions/Agronomy/SprayComplianceAction'
 import * as wave10 from '../../app/Actions/Agronomy/Wave10AgronomyAction'
 import * as wave11 from '../../app/Actions/Agronomy/Wave11AgronomyAction'
 import * as wave12 from '../../app/Actions/Agronomy/Wave12AgronomyAction'
@@ -75,6 +77,14 @@ const CALCULATORS: [path: string, action: Calculator, body: Record<string, unkno
     cropPriceEurPerDt: 22, extraTreatmentCostEurHa: 35, pairs: [{ controlYieldDtHa: 78, treatmentYieldDtHa: 83 }, { controlYieldDtHa: 76, treatmentYieldDtHa: 81.5 }],
   }],
   ['/api/agronomy/fertigation', wave12.FertigationAction, { targetEcMsCm: 2.2, sourceWaterEcMsCm: 0.5, dripLinePh: 5.9, singleStockTankMode: false, salts: ['calcium_nitrate', 'mkp_phosphate'] }],
+  ['/api/agronomy/assess', FieldScienceAction, { compaction: { rainfallLast72hMm: 5, topsoilMoisturePercent: 22, clayPercent: 20, machineryAxleLoadTonnes: 6 } }],
+  ['/api/agronomy/weather-window', spray.WeatherWindowAction, { airTempC: 18, relativeHumidityPercent: 60 }],
+  ['/api/agronomy/mission-split', spray.MissionSplitAction, {
+    treatedHectares: 15, applicationRateLPerHa: 20, tankCapacityL: 30, batteryEnduranceMinutes: 18, coverageRateHaPerMin: 0.22, returnMinutes: 2,
+  }],
+  ['/api/fleet/dock-energy', spray.DockEnergyAction, {
+    batteryCapacityWh: 5120, currentSocPercent: 70, solarArrayWattsPeak: 800, expectedSunHoursNext48h: 6, baseLoadWatts: 35, ambientTempC: 8, plannedDroneCharges48h: 4, energyPerDroneChargeWh: 380,
+  }],
   ['/api/agronomy/slurry-gate', wave10.SlurrySpreadingAction, {
     dateIso: '2026-04-12T08:00:00Z', landCover: 'permanent_grassland', applicationMethod: 'trailing_shoe', nRateKgHa: 60, soilFrozen: false,
     snowCovered: false, waterlogged: false, slopePercent: 2, distanceToWaterwayM: 25, nitratePollutedArea: false,

@@ -14,8 +14,10 @@ export interface MissionSplitInput {
   batteryEnduranceMinutes: number
   coverageRateHaPerMin: number
   minBatteryReservePercent?: number
+  /** Ground time between two sorties; 5 minutes when not given. */
   refillTurnaroundMinutes?: number
-  returnMinutes?: number
+  /** The flight back to the dock at the end of each sortie. It comes out of the battery, so it is never assumed. */
+  returnMinutes: number
 }
 
 export interface MissionSortie {
@@ -33,6 +35,7 @@ export interface MissionSplitPlan {
   requestedVolumeL: number
   unplannedVolumeL: number
   returnMinutes: number
+  refillTurnaroundMinutes: number
   totalTreatedHectares: number
   totalTankVolumeL: number
   sortieCount: number
@@ -47,7 +50,7 @@ export interface MissionSplitPlan {
 export function planMultiSortieMission(input: MissionSplitInput): MissionSplitPlan {
   const { treatedHectares, applicationRateLPerHa: rate, tankCapacityL: tank,
     batteryEnduranceMinutes: endurance, coverageRateHaPerMin: coverage,
-    refillTurnaroundMinutes: turnaround = 5, returnMinutes = 2 } = input
+    refillTurnaroundMinutes: turnaround = 5, returnMinutes } = input
   const reserve = Math.max(25, input.minBatteryReservePercent ?? 25)
   if (![treatedHectares, rate, tank, endurance, coverage, treatedHectares * rate, returnMinutes].every(v => Number.isFinite(v) && v > 0)
     || !Number.isFinite(turnaround) || turnaround < 0 || !Number.isFinite(reserve) || reserve >= 100)
@@ -85,6 +88,7 @@ export function planMultiSortieMission(input: MissionSplitInput): MissionSplitPl
     requestedHectares: treatedHectares,
     requestedVolumeL: treatedHectares * rate,
     returnMinutes,
+    refillTurnaroundMinutes: turnaround,
     totalTreatedHectares,
     totalTankVolumeL: totalTreatedHectares * rate,
     sortieCount: sorties.length,

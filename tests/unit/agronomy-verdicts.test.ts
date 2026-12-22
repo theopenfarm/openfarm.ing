@@ -7,6 +7,9 @@ import { computeVariableSeedingPlan } from '../../app/Support/agronomy/seeding-r
 import { evaluateTankMixPlan, type TankMixComponent } from '../../app/Support/agronomy/tank-mix'
 import { evaluateApiaryAndPollinators } from '../../app/Support/agronomy/apiary-pollinator'
 import { evaluateDrainageNitrate } from '../../app/Support/agronomy/drainage-nitrate'
+import { analyzeRecurringHotspots, assessFrostInversionRisk, assessSoilTrafficability, computeCarbonMrvSummary, computeCropWaterStress } from '../../app/Support/agronomy/field-science'
+import { planMultiSortieMission } from '../../app/Support/agronomy/mission-planner'
+import { forecastDockEnergyAutonomy } from '../../app/Support/fleet/dock-energy'
 import { evaluateFertigationMix } from '../../app/Support/agronomy/fertigation'
 import { evaluateForestryAndWildfire } from '../../app/Support/agronomy/forestry-wildfire'
 import { evaluateSoilErosion } from '../../app/Support/agronomy/soil-erosion'
@@ -524,5 +527,54 @@ describe('fertigation, erosion, forest, vineyard and strip-trial checks', () => 
     const trial = { trialName: 'N', cropPriceEurPerDt: 20, extraTreatmentCostEurHa: 30 }
     expect(() => analyzeStripTrial({ ...trial, pairs: [{ controlYieldDtHa: 70, treatmentYieldDtHa: 80 }] })).toThrow(RangeError)
     expect(() => analyzeStripTrial({ ...trial, pairs: [{ controlYieldDtHa: 70, treatmentYieldDtHa: 80 }, { controlYieldDtHa: 70, treatmentYieldDtHa: Number.NaN }] })).toThrow(RangeError)
+  })
+})
+
+describe('field-science checks', () => {
+  const night = { airTempAt1_5mC: 0, inversionTempAt15mC: 3, dewPointC: -1, windSpeedMs: 0.5, cloudCoverOctas: 0 }
+
+  it('compares the inversion and the cooling rate before rounding them', () => {
+    expect(assessFrostInversionRisk({ ...night, inversionTempAt15mC: 1.5 }).mixingFlightEffective).toBe(true)
+    // 1.46 C shows as 1.5 C and is still too weak to mix.
+    expect(assessFrostInversionRisk({ ...night, inversionTempAt15mC: 1.46 })).toMatchObject({ inversionStrengthC: 1.5, mixingFlightEffective: false })
+    // Exactly 1.5 C, which binary arithmetic lands just below.
+    expect(assessFrostInversionRisk({ ...night, airTempAt1_5mC: 0.8, inversionTempAt15mC: 2.3 }).mixingFlightEffective).toBe(true)
+    // 4.03 h shows as 4 h and is past the 4 h watch limit.
+    expect(assessFrostInversionRisk({ ...night, airTempAt1_5mC: 3.127, inversionTempAt15mC: 6, dewPointC: 2 })).toMatchObject({ hoursUntilDamageThreshold: 4, risk: 'none' })
+  })
+
+  it('does not assess frost, water stress or trafficability from a missing reading', () => {
+    expect(assessFrostInversionRisk({ ...night, dewPointC: Number.NaN })).toMatchObject({ risk: 'not_assessed', inversionStrengthC: null, hoursUntilDamageThreshold: null })
+    const canopy = { canopyTempC: 28, airTempC: 27, vaporPressureDeficitKpa: 2, cropType: 'potato' } as const
+    expect(computeCropWaterStress({ ...canopy, canopyTempC: Number.NaN })).toMatchObject({ cwsi: null, stressLevel: 'not_assessed', recommendedIrrigationMm: null })
+    expect(computeCropWaterStress({ ...canopy, cropType: 'hops' as never }).stressLevel).toBe('not_assessed')
+    const soil = { rainfallLast72hMm: 0, topsoilMoisturePercent: 20, clayPercent: 15, machineryAxleLoadTonnes: 4 }
+    expect(assessSoilTrafficability({ ...soil, clayPercent: Number.NaN })).toMatchObject({ trafficabilityScore: null, heavyTractorSafe: false, compactionRisk: 'not_assessed' })
+    // 54.6 falls short of the 55 a heavy tractor needs, and does not read as 55 either.
+    expect(assessSoilTrafficability({ ...soil, machineryAxleLoadTonnes: 4 + 45.4 / 3.2 })).toMatchObject({ trafficabilityScore: 54, heavyTractorSafe: false })
+  })
+
+  it('seals no carbon figure nobody gave, and drops no detection it cannot place', () => {
+    const season = { farmName: 'Hof', seasonYear: 2026, coverCropHectares: 10, reducedTillageHectares: 0, avoidedHerbicidePassesHa: 0, avoidedNitrogenKg: 0 }
+    expect(computeCarbonMrvSummary(season).totalTCo2e).toBe(4.5)
+    expect(() => computeCarbonMrvSummary({ ...season, avoidedNitrogenKg: Number.NaN })).toThrow(RangeError)
+    expect(() => computeCarbonMrvSummary({ ...season, seasonYear: undefined as never })).toThrow(RangeError)
+    expect(() => analyzeRecurringHotspots([{ season: '2026', kind: 'weed', x: Number.NaN, y: 0.2 }])).toThrow(RangeError)
+  })
+})
+
+describe('sortie and dock planning', () => {
+  it('plans no sortie without the flight back', () => {
+    const job = { fieldName: 'F', treatedHectares: 10, applicationRateLPerHa: 20, tankCapacityL: 30, batteryEnduranceMinutes: 18, coverageRateHaPerMin: 0.22 }
+    expect(planMultiSortieMission({ ...job, returnMinutes: 2 })).toMatchObject({ returnMinutes: 2, refillTurnaroundMinutes: 5 })
+    expect(() => planMultiSortieMission(job as never)).toThrow(RangeError)
+  })
+
+  it('states no dock reserve from a missing figure, and compares before rounding', () => {
+    const dock = { dockName: 'D', batteryCapacityWh: 10_000, currentSocPercent: 100, solarArrayWattsPeak: 0, expectedSunHoursNext48h: 0, baseLoadWatts: 100, ambientTempC: 15, plannedDroneCharges48h: 1, energyPerDroneChargeWh: 200 }
+    expect(forecastDockEnergyAutonomy(dock)).toMatchObject({ projected48hSocPercent: 50, status: 'healthy' })
+    // 39.7 % left is under the 40 % limit.
+    expect(forecastDockEnergyAutonomy({ ...dock, energyPerDroneChargeWh: 1230 })).toMatchObject({ projected48hSocPercent: 39, status: 'conserve_scouting' })
+    expect(forecastDockEnergyAutonomy({ ...dock, energyPerDroneChargeWh: undefined as never })).toMatchObject({ status: 'not_assessed', projected48hSocPercent: null, throttleNonCriticalFlights: true })
   })
 })

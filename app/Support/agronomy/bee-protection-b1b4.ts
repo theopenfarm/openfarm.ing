@@ -3,14 +3,16 @@
  * Pyrethroid + Azole Tank-Mix Synergism Lockout.
  */
 
-export type BeeHazardClass = 'B1' | 'B2' | 'B3' | 'B4'
+export const BEE_HAZARD_CLASSES = ['B1', 'B2', 'B3', 'B4'] as const
+export type BeeHazardClass = typeof BEE_HAZARD_CLASSES[number]
 
 /**
  * The note a B4 pyrethroid's approval carries for mixing it with an azole
  * fungicide: NB6623 makes the mix B2; NB6612 and NB6613 bar the mix from
  * flowering plants and where bees forage, which treats it as B1 there.
  */
-export type PyrethroidAzoleMixNote = 'NB6623' | 'NB6612' | 'NB6613'
+export const PYRETHROID_MIX_NOTES = ['NB6623', 'NB6612', 'NB6613'] as const
+export type PyrethroidAzoleMixNote = typeof PYRETHROID_MIX_NOTES[number]
 
 export interface BeeProtectionInput {
   parcelName: string
