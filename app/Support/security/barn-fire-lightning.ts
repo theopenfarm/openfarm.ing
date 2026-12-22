@@ -14,8 +14,10 @@ export interface BarnFireLightningInput {
   baleCoreTempC: number
   baleMoisturePct: number
   hasPvArray: boolean
-  pvSpdType12Installed: boolean
+  /** Unknown counts as not installed. */
+  pvSpdType12Installed?: boolean
   daysSinceLightningInspection: number
+  /** Unknown is held to the shortest inspection interval. */
   lightningClass?: 'LPS-I' | 'LPS-II' | 'LPS-III'
 }
 
@@ -60,13 +62,12 @@ export function evaluateBarnFireAndLightning(input: BarnFireLightningInput): Bar
     }
   }
 
-  const lpsClass = input.lightningClass ?? 'LPS-III'
-  const maxInspectionDays = Object.prototype.hasOwnProperty.call(LIGHTNING_MAX_DAYS, lpsClass)
-    ? LIGHTNING_MAX_DAYS[lpsClass]
-    : 730
+  const maxInspectionDays = input.lightningClass !== undefined && Object.prototype.hasOwnProperty.call(LIGHTNING_MAX_DAYS, input.lightningClass)
+    ? LIGHTNING_MAX_DAYS[input.lightningClass]
+    : LIGHTNING_MAX_DAYS['LPS-I']
   const nextLightningInspectionDueDays = maxInspectionDays - input.daysSinceLightningInspection
   const lightningCompliant = nextLightningInspectionDueDays >= 0
-  const pvSurgeCompliant = !input.hasPvArray || input.pvSpdType12Installed
+  const pvSurgeCompliant = input.hasPvArray === false || (input.hasPvArray === true && input.pvSpdType12Installed === true)
 
   let fireRiskLevel: BarnFireLightningResult['fireRiskLevel'] = 'normal'
   let doNotMoveBales = false
@@ -92,7 +93,9 @@ export function evaluateBarnFireAndLightning(input: BarnFireLightningInput): Bar
   }
 
   if (!pvSurgeCompliant) {
-    findings.push('Rooftop PV array lacks required Type 1+2 DC/AC Surge Protection Device (SPD) per DIN VDE 0100-712.')
+    findings.push(input.pvSpdType12Installed === false
+      ? 'Rooftop PV array lacks required Type 1+2 DC/AC Surge Protection Device (SPD) per DIN VDE 0100-712.'
+      : 'Whether the roof carries a PV array with the Type 1+2 Surge Protection Device (SPD) DIN VDE 0100-712 requires is not confirmed.')
     actions.push('Install Type 1+2 SPD arrestors and verify roof equipotential bonding before next thunderstorm season.')
   }
 

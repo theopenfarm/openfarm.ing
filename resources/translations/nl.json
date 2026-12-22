@@ -2624,7 +2624,7 @@
     "opSthDone": "Ed25519-checkpoint van de Signed Tree Head uitgegeven en opgeslagen.",
     "opReceipt": "Ondertekend auditbewijs verzegelen",
     "opReceiptDone": "Ed25519-onweerlegbaarheidsbewijs verzegeld.",
-    "opChaosDone": "Deterministische chaos-paraatheidsoefening voltooid.",
+    "opChaosDone": "De oefening is vastgelegd, maar de uitkomst is open: of uw machines een tweede positiesensor hebben, is hier niet bekend.",
     "playgroundSentence": "Hoe sensorfusie, observatie op veilige afstand, bescherming door kuddewaakhonden en de OFR-1-terugval bij mist zich gedragen, ziet u in de {link}.",
     "playgroundLink": "erfbeveiligingssimulator",
     "modeSummaries": {

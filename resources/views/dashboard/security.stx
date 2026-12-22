@@ -1209,7 +1209,7 @@ onMount(() => {
               type="button"
               :disabled="opsActionBusy()"
               class="capability-button"
-              @click="runWaveSecurityOp('/api/security/chaos-drill?farm={{ farm.id }}', { scenario: 'gnss_spoofing_failover', dryRun: true }, '{t:securityConsole.opChaosDone}')"
+              @click="runWaveSecurityOp('/api/security/chaos-drill?farm={{ farm.id }}', { scenario: 'gnss_spoof_spike', optInConfirmed: true }, '{t:securityConsole.opChaosDone}')"
             >
               {t:securityConsole.runGnssFailoverDrill}
             </button>

@@ -7,6 +7,8 @@
  * upper safety ceilings (<= 15,000 V peak, <= 15 J output into 500 Ohm).
  */
 
+import { isBelow, roundUp } from '../limits'
+
 export interface FenceEnergizerInput {
   paddockName: string
   fenceVoltageV: number
@@ -95,8 +97,9 @@ export function evaluateFenceEnergizer(input: FenceEnergizerInput): FenceEnergiz
     recommendations.push('Mow under-wire vegetation and verify gate handle spring insulators.')
   }
 
-  const requiredJoules = Math.max(1.5, Number((input.fenceLengthKm * 0.5).toFixed(2)))
-  if (input.outputEnergyJoules < requiredJoules) {
+  const joulesNeeded = Math.max(1.5, input.fenceLengthKm * 0.5)
+  const requiredJoules = roundUp(joulesNeeded, 2)
+  if (isBelow(input.outputEnergyJoules, joulesNeeded)) {
     status = status === 'critical' ? 'critical' : 'warning'
     findings.push(`Energizer output ${input.outputEnergyJoules} J is under-sized for ${input.fenceLengthKm} km loop (recommended >= ${requiredJoules} J).`)
     recommendations.push(`Upgrade energizer or split paddock into shorter isolated zones (>= ${requiredJoules} J).`)

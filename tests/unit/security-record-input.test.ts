@@ -3,6 +3,7 @@ import { AiActDecisionRecordAction, ConsentLedgerAction, LoneWorkerAction } from
 import { CommitRevealAction, EdgeEntitlementAction, InsuranceActuarialAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
 import { BloomRevocationAction, DpopVerifyAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
 import { CoopPrivacyBenchmarkAction, SecretLeaseAction, SlsaAttestAction } from '../../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
+import { ChaosDrillAction, MacaroonCapabilityAction } from '../../app/Actions/Fleet/Wave18SafetySecurityAction'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { callAction } from '../support/call-action'
 
@@ -94,6 +95,27 @@ describe('security records are written only from what was sent', () => {
     expect((await send(SecretLeaseAction, {})).body.missingFields).toEqual(['prefix', 'subjectId', 'scope'])
     expect((await send(SecretLeaseAction, { prefix: 'x', subjectId: 'c1', scope: 'telemetry:write' })).status).toBe(422)
     expect((await send(SecretLeaseAction, { prefix: 'contractor', subjectId: 'c1', scope: 'telemetry:write' })).status).toBe(201)
+  })
+
+  it('passes no drill without knowing what the holding falls back on', async () => {
+    const drill = async (body: Record<string, unknown>) => (await send(ChaosDrillAction, { optInConfirmed: true, ...body })).body.data
+    expect((await send(ChaosDrillAction, { scenario: 'gnss_spoofing_failover', dryRun: true })).status).toBe(422)
+    for (const scenario of ['gnss_spoof_spike', 'c2_latency_800ms', 'weather_api_503', 'ups_brownout'])
+      expect(await drill({ scenario }), scenario).toMatchObject({ executed: true, status: 'not_assessed', recoverySeconds: null })
+    expect((await drill({ scenario: 'gnss_spoof_spike', hasSecondaryImu: true })).status).toBe('passed')
+    expect((await drill({ scenario: 'gnss_spoof_spike', hasSecondaryImu: 'false' })).status).toBe('degraded')
+    expect((await drill({ scenario: 'c2_latency_800ms', hasHeartbeatDeadMan: false })).status).toBe('degraded')
+  })
+
+  it('mints a token only with the limits it was given', async () => {
+    const mint = (caveats: unknown, subject: unknown = 'vet-1') => send(MacaroonCapabilityAction, { subject, caveats })
+    expect((await send(MacaroonCapabilityAction, {})).body.missingFields).toEqual(['subject', 'caveats'])
+    expect((await mint(['action=read'])).status).toBe(201)
+    expect((await mint(['action=read'], '???')).status).toBe(422)
+    // A limit that cannot be read must not be left off the token.
+    expect((await mint(['action=read', { parcel: 'North' }])).status).toBe(422)
+    expect((await mint(['action=read', 'expires_before=friday'])).status).toBe(422)
+    expect((await mint([...Array.from({ length: 30 }, () => 'action=read'), 'parcel=North'])).status).toBe(422)
   })
 
   it('checks a licence only when it is given one', async () => {

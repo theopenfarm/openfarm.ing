@@ -2624,7 +2624,7 @@
     "opSthDone": "Ed25519-Checkpoint des Signed Tree Head ausgestellt und gespeichert.",
     "opReceipt": "Signierten Prüfbeleg versiegeln",
     "opReceiptDone": "Ed25519-Beleg zur Nichtabstreitbarkeit versiegelt.",
-    "opChaosDone": "Deterministische Chaos-Bereitschaftsübung abgeschlossen.",
+    "opChaosDone": "Die Übung ist protokolliert, ihr Ergebnis bleibt offen: Ob Ihre Maschinen einen zweiten Positionssensor haben, ist hier nicht hinterlegt.",
     "playgroundSentence": "Wie sich Sensorfusion, Beobachtung nur aus sicherem Abstand, der Schutz durch Herdenschutzhunde und der OFR-1-Ausweichbetrieb bei Nebel verhalten, zeigt der {link}.",
     "playgroundLink": "Hofsicherheits-Simulator",
     "modeSummaries": {

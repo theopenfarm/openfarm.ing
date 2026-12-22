@@ -82,7 +82,9 @@ export function mintHoldingMacaroon(input: {
   const derivedRoot = !input.rootKey
   const rootKey = input.rootKey ?? resolveHoldingMacaroonRootKey(input.farmId)
   const location = 'openfarm.ing'
-  const cleanSubject = String(input.subject ?? 'contractor').replace(/[^a-z0-9_-]/gi, '').slice(0, 32) || 'contractor'
+  const cleanSubject = input.subject.replace(/[^a-z0-9_-]/gi, '').slice(0, 32)
+  if (!cleanSubject)
+    throw new RangeError('A macaroon subject needs at least one letter or digit')
   const identifier = `ofm_${input.farmId}_${cleanSubject}_${randomBytes(6).toString('hex')}`
   let sig: string
   const caveats: string[] = [`farm=${input.farmId}`]
@@ -105,9 +107,10 @@ export function mintHoldingMacaroon(input: {
     if (!cleaned) continue
     if (cleaned.startsWith('expires_before=')) {
       const parsedMs = Date.parse(cleaned.slice('expires_before='.length).trim())
+      if (!Number.isFinite(parsedMs))
+        throw new RangeError('expires_before must be an ISO 8601 date or date-time')
       // Cap caller-supplied expires_before strictly below the 90-day revocation TTL so revoked macaroons can never resurrect.
-      const boundedMs = Number.isFinite(parsedMs) ? Math.min(parsedMs, maxExpiryMs) : nowMs + DEFAULT_MACAROON_TTL_MS
-      cleaned = `expires_before=${new Date(boundedMs).toISOString()}`
+      cleaned = `expires_before=${new Date(Math.min(parsedMs, maxExpiryMs)).toISOString()}`
       hasExpiry = true
     }
     if (caveats.length >= MAX_MACAROON_CAVEATS) {

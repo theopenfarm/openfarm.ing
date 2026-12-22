@@ -3,6 +3,8 @@
  * Piece-Rate Floor & ArbStV / SvEV Housing Compliance Auditor.
  */
 
+import { isBelow, roundDown } from '../limits'
+
 export interface SeasonalCrewInput {
   crewLabel: string
   workerCount: number
@@ -74,14 +76,14 @@ export function evaluateSeasonalCrewCompliance(input: SeasonalCrewInput): Season
 
   const rawHourlyWageEur = input.grossPayPerWorkerEur / input.hoursWorkedPerWorker
   const rawSqmPerWorker = input.bunkroomTotalSqm / input.workerCount
-  const effectiveHourlyWageEur = Number(rawHourlyWageEur.toFixed(2))
-  const sqmPerWorker = Number(rawSqmPerWorker.toFixed(2))
+  const effectiveHourlyWageEur = roundDown(rawHourlyWageEur, 2)
+  const sqmPerWorker = roundDown(rawSqmPerWorker, 2)
 
   // Compare unrounded statutory ratios before rounding for display so 13.896 EUR/h or 5.996 m^2 never rounds into compliance.
-  const wageCompliant = rawHourlyWageEur >= statutoryMinWageEur - 1e-9
+  const wageCompliant = !isBelow(rawHourlyWageEur, statutoryMinWageEur)
   const housingDeductionCompliant = input.monthlyHousingDeductionEur <= maxHousingDeduction
   // German ASR A4.4 / ArbStV guideline: minimum 6.0 m^2 sleeping area per worker
-  const arbStvSpaceCompliant = rawSqmPerWorker >= 6.0 - 1e-9
+  const arbStvSpaceCompliant = !isBelow(rawSqmPerWorker, 6)
   // Minimum 1 toilet per 8 seasonal workers
   const requiredToilets = Math.max(1, Math.ceil(input.workerCount / 8))
   const sanitaryCompliant = input.toiletCount >= requiredToilets

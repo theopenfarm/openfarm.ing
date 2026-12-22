@@ -7,6 +7,7 @@ import { ForageBalanceAction, NetworkThreatCheckAction, PumpHydraulicsAction, Sw
 import { AbacEvaluateAction, EquineWelfareAction, MilkingRobotAction, TractorBallastAction } from '../../app/Actions/Fleet/Wave15SecurityOpsAction'
 import { EasaRemoteIdAction, LoRaWanBudgetAction, RtkGnssAction, SmallRuminantAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
 import { BatterySwapPlannerAction, CalfColostrumAction, FGasComplianceAction } from '../../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
+import { BarnFireLightningAction, FenceEnergizerAction, NozzleCalibrationAction, SeasonalCrewAction } from '../../app/Actions/Fleet/Wave18SafetySecurityAction'
 import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
@@ -19,6 +20,7 @@ import { evaluatePumpHydraulics } from '../../app/Support/fleet/pump-hydraulics'
 import { evaluateMicrogridAgriPv } from '../../app/Support/fleet/microgrid-agripv'
 import { evaluateDroneNoiseBudget } from '../../app/Support/fleet/noise-budget'
 import { evaluateLoRaWanBudget } from '../../app/Support/fleet/lorawan-budget'
+import { evaluateNozzleCalibration } from '../../app/Support/fleet/nozzle-calibration'
 import { evaluateRtkGnss } from '../../app/Support/fleet/rtk-gnss'
 import { evaluateTractorBallast } from '../../app/Support/fleet/tractor-ballast'
 import { evaluateAquaculturePond } from '../../app/Support/herding/aquaculture-pond'
@@ -32,6 +34,8 @@ import { evaluatePoultryWelfare } from '../../app/Support/herding/poultry-welfar
 import { evaluateSmallRuminant } from '../../app/Support/herding/small-ruminant'
 import { evaluateSwineWelfare } from '../../app/Support/herding/swine-welfare'
 import { evaluateFarmGovernance } from '../../app/Support/security/farm-governance'
+import { evaluateBarnFireAndLightning } from '../../app/Support/security/barn-fire-lightning'
+import { evaluateSeasonalCrewCompliance } from '../../app/Support/security/seasonal-crew-compliance'
 import { evaluateHoldingAbac } from '../../app/Support/security/abac-bulkhead'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly } from '../../app/Support/security/network-threat-guard'
 import { callAction } from '../support/call-action'
@@ -101,6 +105,10 @@ const swap = {
 const chiller = {
   refrigerant: 'R134a', chargeKg: 3.4, hermeticallySealed: false, automaticLeakDetectionInstalled: false, monthsSinceLastLeakCheck: 20, planningVirginRefill: false,
 } as const
+const nozzles = { nominalFlowAt3BarLMin: 1.2, operatingPressureBar: 3, measuredNozzleFlowsLMin: [1.18, 1.21, 1.2] }
+const fence = { fenceVoltageV: 5200, earthRodVoltageV: 140, leakageCurrentMa: 12, outputEnergyJoules: 4.5, fenceLengthKm: 3.2 }
+const barn = { baleCoreTempC: 38, baleMoisturePct: 15, hasPvArray: false, daysSinceLightningInspection: 1000, lightningClass: 'LPS-III' } as const
+const crew = { workerCount: 12, hoursWorkedPerWorker: 160, grossPayPerWorkerEur: 2350, monthlyHousingDeductionEur: 110, bunkroomTotalSqm: 84, toiletCount: 2 }
 const noFailures = { distinctAccountsFailedByIp15m: 0, distinctIpsFailedForAccount15m: 0 }
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
@@ -132,6 +140,10 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/herding/calf-colostrum', CalfColostrumAction, calf],
   ['/api/fleet/battery-swap', BatterySwapPlannerAction, swap],
   ['/api/fleet/fgas-compliance', FGasComplianceAction, chiller],
+  ['/api/fleet/nozzle-calibration', NozzleCalibrationAction, nozzles],
+  ['/api/security/fence-energizer', FenceEnergizerAction, fence],
+  ['/api/security/barn-fire', BarnFireLightningAction, barn],
+  ['/api/security/seasonal-crew', SeasonalCrewAction, crew],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -350,6 +362,30 @@ describe('what an engine does without a figure', () => {
     expect(evaluateFGasCompliance({ ...chiller, chargeKg: 3.4965 })).toMatchObject({ requiredLeakCheckIntervalMonths: null, co2eTonnes: 4.99 })
     expect(evaluateFGasCompliance({ ...chiller, chargeKg: 3.497 })).toMatchObject({ requiredLeakCheckIntervalMonths: 12, compliant: false })
     expect(evaluateFGasCompliance({ ...chiller, refrigerant: 'R404A', chargeKg: 1, planningVirginRefill: undefined } as never).compliant).toBe(false)
+  })
+
+  it('passes a sprayer on every nozzle it has, as measured', async () => {
+    const sprayer = { ...nozzles, sprayerId: '', isoNozzleSize: '' }
+    // 1.32005 L/min is 10.004 % over, which used to print and pass as 10.
+    expect(evaluateNozzleCalibration({ ...sprayer, measuredNozzleFlowsLMin: [1.2, 1.32005] })).toMatchObject({ jkiInspectionPass: false, wornNozzleIndices: [2] })
+    expect(evaluateNozzleCalibration({ ...sprayer, measuredNozzleFlowsLMin: [1.2, 1.32] }).wornNozzleIndices).toEqual([])
+    const boom = [...Array.from({ length: 256 }, () => 1.2), 0]
+    expect(() => evaluateNozzleCalibration({ ...sprayer, measuredNozzleFlowsLMin: boom })).toThrow('At most 256 nozzles')
+    expect((await callAction(NozzleCalibrationAction, { ...nozzles, measuredNozzleFlowsLMin: boom })).status).toBe(422)
+  })
+
+  it('tells people to leave a stack alone when it was not probed, and trusts no unconfirmed protection', async () => {
+    const { baleCoreTempC: _, ...unprobed } = barn
+    expect((await callAction(BarnFireLightningAction, unprobed)).body.error).toContain('do not move or open bales')
+    expect(evaluateBarnFireAndLightning({ ...barn, barnName: '' }).lightningCompliant).toBe(true)
+    expect(evaluateBarnFireAndLightning({ ...barn, barnName: '', lightningClass: undefined }).lightningCompliant).toBe(false)
+    expect(evaluateBarnFireAndLightning({ ...barn, barnName: '', hasPvArray: undefined } as never).pvSurgeCompliant).toBe(false)
+    expect(evaluateBarnFireAndLightning({ ...barn, barnName: '', hasPvArray: true }).findings.join()).toContain('is not confirmed')
+  })
+
+  it('never prints a wage as the minimum it misses', () => {
+    // 13.896 EUR an hour is under the 13.90 floor.
+    expect(evaluateSeasonalCrewCompliance({ ...crew, crewLabel: '', grossPayPerWorkerEur: 2223.36 })).toMatchObject({ wageCompliant: false, effectiveHourlyWageEur: 13.89 })
   })
 })
 

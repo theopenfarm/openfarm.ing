@@ -7,7 +7,9 @@ import { recordHoldingAudit } from './holding-audit'
  * failover posture for four critical farm cyber-physical fault scenarios.
  */
 
-export type ChaosDrillScenario = 'gnss_spoof_spike' | 'c2_latency_800ms' | 'weather_api_503' | 'ups_brownout'
+export const CHAOS_DRILL_SCENARIOS = ['gnss_spoof_spike', 'c2_latency_800ms', 'weather_api_503', 'ups_brownout'] as const
+
+export type ChaosDrillScenario = typeof CHAOS_DRILL_SCENARIOS[number]
 
 export interface ChaosDrillInput {
   farmId: number
@@ -15,6 +17,7 @@ export interface ChaosDrillInput {
   optInConfirmed: boolean
   actor?: string
   hasSecondaryImu?: boolean
+  hasHeartbeatDeadMan?: boolean
   hasLocalFailSafeCache?: boolean
   upsRuntimeMinutes?: number
 }
@@ -22,10 +25,11 @@ export interface ChaosDrillInput {
 export interface ChaosDrillResult {
   executed: boolean
   scenario: ChaosDrillScenario
-  status: 'passed' | 'degraded' | 'blocked'
+  /** `not_assessed` when what the holding would fall back on was not given. */
+  status: 'passed' | 'degraded' | 'blocked' | 'not_assessed'
   injectedFault: string
   failoverAction: string
-  recoverySeconds: number
+  recoverySeconds: number | null
   recommendations: string[]
 }
 
@@ -37,21 +41,29 @@ export function runCyberPhysicalChaosDrill(input: ChaosDrillInput): ChaosDrillRe
       status: 'blocked',
       injectedFault: 'none',
       failoverAction: 'Drill aborted because optInConfirmed was not explicitly set to true.',
-      recoverySeconds: 0,
+      recoverySeconds: null,
       recommendations: ['Confirm optInConfirmed=true to execute scheduled chaos readiness drills.'],
     }
   }
 
   const recommendations: string[] = []
-  let status: 'passed' | 'degraded' = 'passed'
+  let status: 'passed' | 'degraded' | 'not_assessed' = 'passed'
   let injectedFault = ''
   let failoverAction = ''
-  let recoverySeconds = 2
+  let recoverySeconds: number | null = null
+  const notAssessed = (missing: string, question: string): void => {
+    status = 'not_assessed'
+    failoverAction = `Not assessed: ${question}`
+    recommendations.push(`Check it on the holding and run the drill again with ${missing}.`)
+  }
 
   switch (input.scenario) {
     case 'gnss_spoof_spike': {
       injectedFault = 'Synthetic +180 m GNSS position jump and CN0 carrier-to-noise anomaly'
-      if (input.hasSecondaryImu ?? true) {
+      if (input.hasSecondaryImu === undefined) {
+        notAssessed('hasSecondaryImu', 'whether the rover carries a secondary IMU is not known.')
+      }
+      else if (input.hasSecondaryImu) {
         failoverAction = 'Switched rover navigation to IMU dead-reckoning and engaged controlled geofence halt.'
         recoverySeconds = 1.5
       }
@@ -65,14 +77,27 @@ export function runCyberPhysicalChaosDrill(input: ChaosDrillInput): ChaosDrillRe
     }
     case 'c2_latency_800ms': {
       injectedFault = '800 ms synthetic uplink jitter on field C2 control plane'
-      failoverAction = 'Reduced teleoperation speed ceiling to 2 km/h and activated local heartbeat dead-man timer.'
-      recoverySeconds = 3.0
-      recommendations.push('Verify LoRaWAN or secondary LTE failover link stays under 250 ms p95.')
+      if (input.hasHeartbeatDeadMan === undefined) {
+        notAssessed('hasHeartbeatDeadMan', 'whether the machine stops by itself when its control link goes quiet is not known.')
+      }
+      else if (input.hasHeartbeatDeadMan) {
+        failoverAction = 'Reduced teleoperation speed ceiling to 2 km/h and activated local heartbeat dead-man timer.'
+        recoverySeconds = 3.0
+        recommendations.push('Verify LoRaWAN or secondary LTE failover link stays under 250 ms p95.')
+      }
+      else {
+        status = 'degraded'
+        failoverAction = 'No local heartbeat dead-man timer reported; teleoperation would have to be suspended by hand.'
+        recommendations.push('Fit a dead-man timer that stops the machine when its control link goes quiet.')
+      }
       break
     }
     case 'weather_api_503': {
       injectedFault = 'HTTP 503 upstream failure on regional meteorological feed'
-      if (input.hasLocalFailSafeCache ?? true) {
+      if (input.hasLocalFailSafeCache === undefined) {
+        notAssessed('hasLocalFailSafeCache', 'whether the holding has its own weather readings to fall back on is not known.')
+      }
+      else if (input.hasLocalFailSafeCache) {
         failoverAction = 'Fell back to on-farm Davis/SDI-12 anemometer and cached evapotranspiration baseline.'
         recoverySeconds = 0.8
       }
@@ -86,9 +111,11 @@ export function runCyberPhysicalChaosDrill(input: ChaosDrillInput): ChaosDrillRe
     }
     case 'ups_brownout': {
       injectedFault = 'Mains utility drop to 0 V on barn telemetry gateway and energizer feeder'
-      const rawRuntime = input.upsRuntimeMinutes ?? 45
-      const runtime = Number.isFinite(rawRuntime) && rawRuntime >= 0 ? rawRuntime : 0
-      if (runtime >= 30) {
+      const runtime = input.upsRuntimeMinutes
+      if (runtime === undefined || !(runtime >= 0)) {
+        notAssessed('upsRuntimeMinutes', 'how long the gateway UPS lasts is not known.')
+      }
+      else if (runtime >= 30) {
         failoverAction = `Gateway transferred cleanly to LiFePO4 UPS (${runtime} min autonomy) and shed non-critical cameras.`
         recoverySeconds = 0.2
       }
@@ -107,7 +134,7 @@ export function runCyberPhysicalChaosDrill(input: ChaosDrillInput): ChaosDrillRe
         status: 'blocked',
         injectedFault: 'none',
         failoverAction: `Unknown chaos drill scenario "${String(input.scenario)}" rejected fail-closed.`,
-        recoverySeconds: 0,
+        recoverySeconds: null,
         recommendations: ['Select a supported scenario: gnss_spoof_spike, c2_latency_800ms, weather_api_503, or ups_brownout.'],
       }
     }

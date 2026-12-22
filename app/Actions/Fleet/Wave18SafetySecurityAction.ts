@@ -1,11 +1,11 @@
-import type { ChaosDrillScenario } from '../../Support/security/chaos-drill'
 import type { HoldingMacaroon } from '../../Support/security/macaroon-delegation'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { evaluateNozzleCalibration } from '../../Support/fleet/nozzle-calibration'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { evaluateNozzleCalibration, MAX_NOZZLES } from '../../Support/fleet/nozzle-calibration'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { evaluateBarnFireAndLightning } from '../../Support/security/barn-fire-lightning'
-import { runCyberPhysicalChaosDrill } from '../../Support/security/chaos-drill'
+import { CHAOS_DRILL_SCENARIOS, runCyberPhysicalChaosDrill } from '../../Support/security/chaos-drill'
 import { evaluateFenceEnergizer } from '../../Support/security/fence-energizer'
 import {
   attenuateHoldingMacaroon,
@@ -17,96 +17,94 @@ import { evaluateSeasonalCrewCompliance } from '../../Support/security/seasonal-
 import { getLatestHoldingSignedTreeHead, issueHoldingSignedTreeHead } from '../../Support/security/sth-sequence'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+/** A token is minted for the person and the limits that were named; a limit that is not a text is refused, not skipped. */
+const macaroonFields = {
+  subject: need.string({ maxLength: 32 }),
+  caveats: need.array(need.string({ maxLength: 200 }), { minItems: 1, maxItems: 30 }),
 }
 
-export const NozzleCalibrationAction = new Action({
+const chaosDrillFields = {
+  scenario: need.oneOf(CHAOS_DRILL_SCENARIOS),
+  optInConfirmed: need.boolean(),
+  // Each is what one scenario falls back on. Left out, that scenario is reported as not assessed.
+  hasSecondaryImu: maybe.boolean(),
+  hasHeartbeatDeadMan: maybe.boolean(),
+  hasLocalFailSafeCache: maybe.boolean(),
+  upsRuntimeMinutes: maybe.number({ min: 0, max: 100_000 }),
+}
+
+export const NozzleCalibrationAction = defineAssessment({
   name: 'NozzleCalibrationAction',
   description: 'Check boom sprayer nozzle flow against JKI +/-10% wear tolerance and swath CV% <= 10%',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-nozzle-calibration', 60).per('minute')
-    const body = getBody(request)
-    const flows = Array.isArray(body.measuredNozzleFlowsLMin)
-      ? body.measuredNozzleFlowsLMin.slice(0, 256).map((v: unknown) => Number(v))
-      : [1.18, 1.21, 1.19, 1.22, 1.2]
-    const data = evaluateNozzleCalibration({
-      sprayerId: String(body.sprayerId ?? 'SPRAYER-24M-01'),
-      isoNozzleSize: String(body.isoNozzleSize ?? 'ISO-03-Blue'),
-      nominalFlowAt3BarLMin: Number(body.nominalFlowAt3BarLMin ?? 1.2),
-      operatingPressureBar: Number(body.operatingPressureBar ?? 3.0),
-      measuredNozzleFlowsLMin: flows,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/nozzle-calibration',
+  limit: 'fleet-nozzle-calibration',
+  fields: {
+    sprayerId: maybe.string(),
+    isoNozzleSize: maybe.string(),
+    nominalFlowAt3BarLMin: need.number({ min: 0.01, max: 100 }),
+    operatingPressureBar: need.number({ min: 0.1, max: 100 }),
+    measuredNozzleFlowsLMin: need.array(need.number({ min: 0, max: 100 }), { minItems: 2, maxItems: MAX_NOZZLES }),
   },
+  evaluate: input => evaluateNozzleCalibration({ ...input, sprayerId: input.sprayerId ?? '', isoNozzleSize: input.isoNozzleSize ?? '' }),
 })
 
-export const FenceEnergizerAction = new Action({
+export const FenceEnergizerAction = defineAssessment({
   name: 'FenceEnergizerAction',
   description: 'Audit electric fence loop voltage (>= 4000 V Wolfschutz), earthing loss (<= 300 V), leakage mA, and Joules',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('security-fence-energizer', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateFenceEnergizer({
-      paddockName: String(body.paddockName ?? 'Sheep-Pasture-East'),
-      fenceVoltageV: Number(body.fenceVoltageV ?? 5200),
-      earthRodVoltageV: Number(body.earthRodVoltageV ?? 140),
-      leakageCurrentMa: Number(body.leakageCurrentMa ?? 12),
-      outputEnergyJoules: Number(body.outputEnergyJoules ?? 4.5),
-      fenceLengthKm: Number(body.fenceLengthKm ?? 3.2),
-      wolfProtectionRequired: body.wolfProtectionRequired !== undefined ? Boolean(body.wolfProtectionRequired) : true,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/security/fence-energizer',
+  limit: 'security-fence-energizer',
+  fields: {
+    paddockName: maybe.string(),
+    fenceVoltageV: need.number({ min: 0, max: 100_000 }),
+    earthRodVoltageV: need.number({ min: 0, max: 100_000 }),
+    leakageCurrentMa: need.number({ min: 0, max: 100_000 }),
+    outputEnergyJoules: need.number({ min: 0, max: 1000 }),
+    fenceLengthKm: need.number({ min: 0.01, max: 10_000 }),
+    // Held to the wolf-protection voltage unless told it is not needed.
+    wolfProtectionRequired: maybe.boolean(),
   },
+  evaluate: input => evaluateFenceEnergizer({ ...input, paddockName: input.paddockName ?? '' }),
 })
 
-export const BarnFireLightningAction = new Action({
+export const BarnFireLightningAction = defineAssessment({
   name: 'BarnFireLightningAction',
   description: 'Monitor hay-barn spontaneous-combustion core probe (>= 70 C) and DIN EN 62305 lightning/PV SPD surge compliance',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('security-barn-fire', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateBarnFireAndLightning({
-      barnName: String(body.barnName ?? 'South-Hay-Barn'),
-      baleCoreTempC: Number(body.baleCoreTempC ?? 38),
-      baleMoisturePct: Number(body.baleMoisturePct ?? 15.5),
-      hasPvArray: body.hasPvArray === true,
-      pvSpdType12Installed: body.pvSpdType12Installed === true,
-      daysSinceLightningInspection: Number(body.daysSinceLightningInspection ?? 420),
-      lightningClass: (body.lightningClass ?? 'LPS-III') as 'LPS-I' | 'LPS-II' | 'LPS-III',
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/security/barn-fire',
+  limit: 'security-barn-fire',
+  fields: {
+    barnName: maybe.string(),
+    baleCoreTempC: need.number({ min: -50, max: 1000 }),
+    baleMoisturePct: need.number({ min: 0, max: 100 }),
+    hasPvArray: need.boolean(),
+    // Counts as missing until confirmed.
+    pvSpdType12Installed: maybe.boolean(),
+    daysSinceLightningInspection: need.integer({ min: 0, max: 100_000 }),
+    lightningClass: need.oneOf(['LPS-I', 'LPS-II', 'LPS-III']),
   },
+  refusalNote: 'The stack is not assessed: do not move or open bales until its core temperature has been measured.',
+  evaluate: input => evaluateBarnFireAndLightning({ ...input, barnName: input.barnName ?? '' }),
 })
 
-export const SeasonalCrewAction = new Action({
+export const SeasonalCrewAction = defineAssessment({
   name: 'SeasonalCrewAction',
   description: 'Audit seasonal harvest crew effective hourly pay (MiLoG), SvEV housing deduction cap, and ArbStV bunkroom standards',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('security-seasonal-crew', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateSeasonalCrewCompliance({
-      crewLabel: String(body.crewLabel ?? 'Asparagus-Crew-A'),
-      workerCount: Number(body.workerCount ?? 12),
-      hoursWorkedPerWorker: Number(body.hoursWorkedPerWorker ?? 160),
-      grossPayPerWorkerEur: Number(body.grossPayPerWorkerEur ?? 2350),
-      monthlyHousingDeductionEur: Number(body.monthlyHousingDeductionEur ?? 110),
-      bunkroomTotalSqm: Number(body.bunkroomTotalSqm ?? 84),
-      toiletCount: Number(body.toiletCount ?? 2),
-      sharedBunkroom: body.sharedBunkroom !== undefined ? Boolean(body.sharedBunkroom) : true,
-      statutoryMinWageEur: body.statutoryMinWageEur !== undefined ? Number(body.statutoryMinWageEur) : undefined,
-      maxMonthlyHousingDeductionEur: body.maxMonthlyHousingDeductionEur !== undefined ? Number(body.maxMonthlyHousingDeductionEur) : undefined,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/security/seasonal-crew',
+  limit: 'security-seasonal-crew',
+  fields: {
+    crewLabel: maybe.string(),
+    workerCount: need.integer({ min: 1, max: 100_000 }),
+    hoursWorkedPerWorker: need.number({ min: 0.1, max: 744 }),
+    grossPayPerWorkerEur: need.number({ min: 0, max: 1_000_000 }),
+    monthlyHousingDeductionEur: need.number({ min: 0, max: 100_000 }),
+    bunkroomTotalSqm: need.number({ min: 0, max: 1_000_000 }),
+    toiletCount: need.integer({ min: 0, max: 10_000 }),
+    // Held to the lower cap for shared rooms unless told each worker has their own.
+    sharedBunkroom: maybe.boolean(),
+    // Both can only make the check stricter than the statutory figures.
+    statutoryMinWageEur: maybe.number({ min: 0, max: 1000 }),
+    maxMonthlyHousingDeductionEur: maybe.number({ min: 0.01, max: 100_000 }),
   },
+  evaluate: input => evaluateSeasonalCrewCompliance({ ...input, crewLabel: input.crewLabel ?? '' }),
 })
 
 export const MacaroonCapabilityAction = new Action({
@@ -121,7 +119,7 @@ export const MacaroonCapabilityAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const op = String(body.operation ?? 'mint').trim()
     const actor = formatActorLabel(scoped.actor)
 
@@ -163,9 +161,10 @@ export const MacaroonCapabilityAction = new Action({
         return Response.json({ ok: false, error: 'Unsupported macaroon operation; expected mint, attenuate, verify, or revoke.' }, { status: 422, headers: scoped.headers })
       }
 
-      const caveats = Array.isArray(body.caveats)
-        ? body.caveats.slice(0, 30).map(c => String(c).trim()).filter(Boolean)
-        : ['action=read']
+      const parsed = parseAssessmentInput(macaroonFields, body)
+      if (!parsed.ok)
+        return assessmentRefusal(parsed)
+      const { subject, caveats } = parsed.input
       const hasActionCaveat = caveats.some(c => /^action=[a-z0-9:_-]{1,64}$/i.test(c))
       if (!hasActionCaveat) {
         return Response.json(
@@ -175,7 +174,7 @@ export const MacaroonCapabilityAction = new Action({
       }
       const minted = mintHoldingMacaroon({
         farmId: scoped.farmId,
-        subject: String(body.subject ?? 'contractor-1'),
+        subject,
         caveats,
         actor,
       })
@@ -237,16 +236,10 @@ export const ChaosDrillAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
-    const data = runCyberPhysicalChaosDrill({
-      farmId: scoped.farmId,
-      scenario: (body.scenario ?? 'gnss_spoof_spike') as ChaosDrillScenario,
-      optInConfirmed: Boolean(body.optInConfirmed),
-      actor: formatActorLabel(scoped.actor),
-      hasSecondaryImu: body.hasSecondaryImu !== undefined ? Boolean(body.hasSecondaryImu) : true,
-      hasLocalFailSafeCache: body.hasLocalFailSafeCache !== undefined ? Boolean(body.hasLocalFailSafeCache) : true,
-      upsRuntimeMinutes: body.upsRuntimeMinutes !== undefined ? Number(body.upsRuntimeMinutes) : 45,
-    })
+    const parsed = parseAssessmentInput(chaosDrillFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const data = runCyberPhysicalChaosDrill({ ...parsed.input, farmId: scoped.farmId, actor: formatActorLabel(scoped.actor) })
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },
 })

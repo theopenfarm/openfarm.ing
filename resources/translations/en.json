@@ -2624,7 +2624,7 @@
     "opSthDone": "Ed25519 Signed Tree Head checkpoint issued and persisted.",
     "opReceipt": "Seal signed audit receipt",
     "opReceiptDone": "Ed25519 non-repudiation receipt sealed.",
-    "opChaosDone": "Deterministic chaos readiness drill completed.",
+    "opChaosDone": "The drill is on record, but its result is open: whether your machines have a second position sensor is not stored here.",
     "playgroundSentence": "Test how multi-sensor fusion, observation-only standoff, guardian-dog protection, and OFR-1 fog fallback behave in {link}.",
     "playgroundLink": "the security playground",
     "modeSummaries": {
