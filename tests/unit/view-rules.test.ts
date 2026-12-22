@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { unbalancedTags } from '../support/html-balance'
 
 const ROOT = join(import.meta.dir, '../..')
 const views = [...new Bun.Glob('resources/**/*.stx').scanSync(ROOT)].sort()
@@ -42,5 +43,13 @@ describe('view rules', () => {
 
   it('reaches for no browser globals in a template, only signals and composables', () => {
     expect(offending(/\b(?:document|window)\.[A-Za-z]/g)).toEqual([])
+  })
+
+  it('closes every element it opens, and nothing else', () => {
+    // One stray `</div>` threw the rest of the security console out of its
+    // layout, only while an incident was open.
+    const problems = views.flatMap(({ path, source }) =>
+      unbalancedTags(source.replace(/\{\{[\s\S]*?\}\}|\{!![\s\S]*?!!\}/g, '')).map(problem => `${path} ${problem}`))
+    expect(problems).toEqual([])
   })
 })

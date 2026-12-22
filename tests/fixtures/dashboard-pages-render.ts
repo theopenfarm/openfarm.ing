@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
 import process from 'node:process'
 import { Auth, authCookieName } from '@stacksjs/auth'
 import { database } from '@stacksjs/config'
@@ -7,7 +6,6 @@ import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
-import { renderTemplate } from '@stacksjs/stx/render'
 import { registerHoldingWebhook } from '../../app/Support/integrations/webhooks'
 import { opsKvUpdate } from '../../app/Support/sqlite-kv'
 import { requestHoldingBreakGlass } from '../../app/Support/security/breakglass-dlp'
@@ -16,6 +14,8 @@ import { grantFarmTeamAccess } from '../../app/Support/team/access'
 import de from '../../resources/translations/de.json'
 import en from '../../resources/translations/en.json'
 import nl from '../../resources/translations/nl.json'
+import { unbalancedTags } from '../support/html-balance'
+import { renderPage, visibleText } from '../support/render-page'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -74,29 +74,7 @@ const PAGES = [
   'dashboard/weather',
 ]
 
-async function render(page: string, locale: keyof typeof LOCALES, as = token): Promise<string> {
-  const scope = globalThis as { requestContext?: unknown, __stxServeContext?: unknown }
-  const prefix = locale === 'en' ? '' : `/${locale}`
-  scope.requestContext = {
-    url: () => `${origin}${prefix}/${page}`,
-    cookie: (name: string) => name === authCookieName() ? as : null,
-  }
-  scope.__stxServeContext = { locale }
-  return await renderTemplate(resolve(`resources/views/${page}.stx`), {
-    options: { partialsDir: resolve('resources/partials'), layoutsDir: resolve('resources/views/layouts') },
-    processClientScripts: false,
-    templateOnly: true,
-  })
-}
-
-/** The page's text as a visitor sees it: markup, scripts and styles removed. */
-function visibleText(html: string): string {
-  return html
-    .replace(/<script\b[\s\S]*?<\/script>/g, ' ')
-    .replace(/<style\b[\s\S]*?<\/style>/g, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-}
+const render = (page: string, locale: keyof typeof LOCALES, as = token) => renderPage(page, { locale, token: as })
 
 let rendered = 0
 for (const page of PAGES) {
@@ -105,6 +83,7 @@ for (const page of PAGES) {
     const html = await render(page, locale)
     const where = `${locale} /${page}`
     assert(html.includes('console-shell'), `${where}: the signed-in console rendered`)
+    assert.deepEqual(unbalancedTags(html), [], `${where}: every tag has its partner`)
 
     // Every marker names a string this language has, as the server would substitute it.
     const missing = [...html.matchAll(/\{t!?:([a-z][\w.-]*)\}/gi)].map(m => m[1]!).filter(key => lookup(LOCALES[locale], key) === undefined)

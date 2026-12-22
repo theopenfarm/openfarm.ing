@@ -704,7 +704,6 @@ onMount(() => {
                     @endif
                   </div>
                   @endif
-                  </div>
                 </div>
 
                 <p class="m-0 mt-2 text-[0.85rem] text-[var(--text-2)]">{{ incident.summary }}</p>
