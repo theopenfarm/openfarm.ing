@@ -1,5 +1,6 @@
 {
   "globals": {
+    "AccountPreference": true,
     "Action": true,
     "Activity": true,
     "AnalyticsEvent": true,
@@ -45,6 +46,7 @@
     "DashboardPreference": true,
     "DashboardSetupToken": true,
     "DateTime": true,
+    "DeliverAlerts": true,
     "DeliverWebhookJob": true,
     "DeliveryRoute": true,
     "DeliveryStop": true,
@@ -103,6 +105,7 @@
     "MenuItem": true,
     "Middleware": true,
     "Mission": true,
+    "MonitorHerdDrives": true,
     "MonitorLoneWorkerCheckIns": true,
     "MonitorSecurityHeartbeats": true,
     "NewsletterConsent": true,
@@ -177,6 +180,8 @@
     "SendEmailJob": true,
     "SendNotificationJob": true,
     "SendPasswordResetEmailJob": true,
+    "SendPasswordResetLink": true,
+    "SendSignUpEmail": true,
     "SendWeeklyHoldingDigest": true,
     "SendWelcomeEmail": true,
     "SenderDomain": true,

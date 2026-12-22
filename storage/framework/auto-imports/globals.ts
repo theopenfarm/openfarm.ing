@@ -14,6 +14,8 @@ declare global {
   const copyAgronomyShareUrl: typeof autoImports.copyAgronomyShareUrl
   const normalizeAgronomyLocale: typeof autoImports.normalizeAgronomyLocale
   const humanizeAgronomyToken: typeof autoImports.humanizeAgronomyToken
+  const labSunsetHour: typeof autoImports.labSunsetHour
+  const buildAgronomyRequests: typeof autoImports.buildAgronomyRequests
   const buildAgronomyShareQuery: typeof autoImports.buildAgronomyShareQuery
   const parseAgronomyShareQuery: typeof autoImports.parseAgronomyShareQuery
   const readAgronomyClientContext: typeof autoImports.readAgronomyClientContext
@@ -29,6 +31,7 @@ declare global {
   const readPageFarmId: typeof autoImports.readPageFarmId
   const confirmFormSubmission: typeof autoImports.confirmFormSubmission
   const describeLiveEvent: typeof autoImports.describeLiveEvent
+  const describeRefusal: typeof autoImports.describeRefusal
   const formatQuantity: typeof autoImports.formatQuantity
   const formatDurationSeconds: typeof autoImports.formatDurationSeconds
   const formatInstant: typeof autoImports.formatInstant
@@ -39,6 +42,7 @@ declare global {
   const submitEnquiryForm: typeof autoImports.submitEnquiryForm
   const mountHerdingPlayground: typeof autoImports.mountHerdingPlayground
   const mountHerdingCompare: typeof autoImports.mountHerdingCompare
+  const mountKeptForms: typeof autoImports.mountKeptForms
   const detectionSeverityTone: typeof autoImports.detectionSeverityTone
   const farmStatusTone: typeof autoImports.farmStatusTone
   const securityModeLabel: typeof autoImports.securityModeLabel

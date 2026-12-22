@@ -1330,6 +1330,8 @@ declare module '@stacksjs/database' {
       purpose: string
       status: "scheduled" | "flying" | "processing" | "complete" | "weather_cancelled" | "cancelled" | "failed"
       flown_at: string
+      planned_from: string
+      planned_until: string
       planned_hectares: number
       hectares_covered: number
       duration_minutes: number
@@ -1339,8 +1341,6 @@ declare module '@stacksjs/database' {
       orthomosaic_bounds: string
       orthomosaic_resolution_cm: number
       cancellation_reason: string
-      planned_from: string
-      planned_until: string
     }
     newsletter_consents: {
       // columns
