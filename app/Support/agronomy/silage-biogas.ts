@@ -96,15 +96,18 @@ export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasV
   const clampVolumeM3 = Number((width * height * length).toFixed(1))
   const totalDmTonnes = fmT * (dmPct / 100)
   const totalDmKg = totalDmTonnes * 1000
-  const compactionDensityKgDmM3 = Math.round(totalDmKg / clampVolumeM3)
-  const compactionStatus: SilageBiogasVerdict['compactionStatus'] = compactionDensityKgDmM3 >= 220
+  // The raw figures decide; the rounded ones are for reading.
+  const density = totalDmKg / (width * height * length)
+  const compactionDensityKgDmM3 = Number(density.toFixed(1))
+  const compactionStatus: SilageBiogasVerdict['compactionStatus'] = density >= 220
     ? 'optimal'
     : 'undercompacted_heating_risk'
 
   const fmPerMeterLength = fmT / length
-  const weeklyFaceAdvanceM = Number(((dailyT * 7) / Math.max(0.01, fmPerMeterLength)).toFixed(2))
+  const weeklyAdvance = (dailyT * 7) / fmPerMeterLength
+  const weeklyFaceAdvanceM = Number(weeklyAdvance.toFixed(2))
   const minRequiredAdvanceM = input.season === 'summer' ? 2.5 : 1.5
-  const aerobicSpoilageRisk: SilageBiogasVerdict['aerobicSpoilageRisk'] = weeklyFaceAdvanceM >= minRequiredAdvanceM
+  const aerobicSpoilageRisk: SilageBiogasVerdict['aerobicSpoilageRisk'] = weeklyAdvance >= minRequiredAdvanceM
     ? 'low'
     : 'high_increase_feedout'
 

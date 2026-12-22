@@ -483,8 +483,8 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
       ambientTempC: Number.NaN,
       ambientRhPct: Number.NaN,
     })
-    expect(dryNan.ambientAerationSafe).toBe(false)
-    expect(Number.isFinite(dryNan.ambientEquilibriumMoisturePct)).toBe(true)
+    expect(dryNan.ambientAerationSafe).toBeNull()
+    expect(dryNan.ambientEquilibriumMoisturePct).toBeNull()
   })
 
   it('serializes concurrent idempotency keys, skips 401/429 caching, and supports SDK path/query/API-key options', async () => {

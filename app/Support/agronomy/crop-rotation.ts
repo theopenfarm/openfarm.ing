@@ -1,25 +1,35 @@
 /**
- * Multi-Year Crop Rotation & Phytosanitary Break-Crop Guard (Fruchtfolge + EU GAEC 7).
+ * Crop rotation check for one field: break intervals against soil-borne disease, and
+ * the field-level part of GLOEZ 7 (EU GAEC 7).
  *
- * Checks proposed crop against the parcel's prior 4-5 year history for soil-borne
- * disease break intervals (oilseed rape clubroot, sugar-beet cyst nematode, potato
- * blight/nematodes, wheat-after-maize Fusarium) and EU GAEC 7 rotation compliance.
+ * GLOEZ 7 in Germany (GAPKondV sec. 18, gesetze-im-internet.de, checked 2026-12-22):
+ * every arable field must carry at least two different main crops within three
+ * consecutive years, and on at least 33 % of the holding's arable land the main crop
+ * must change every year, or a catch crop must stand until 31 December before the same
+ * crop follows. The second part is a share of the whole holding, so a repeat without a
+ * catch crop cannot be judged from one field. Holdings up to 10 ha of arable and some
+ * crops are exempt; the check does not know the holding and says so.
  */
 
-export type RotationCrop = 'winter_wheat' | 'winter_barley' | 'oilseed_rape' | 'sugar_beet' | 'potato' | 'maize' | 'legumes' | 'oats'
+export const ROTATION_CROPS = ['winter_wheat', 'winter_barley', 'oilseed_rape', 'sugar_beet', 'potato', 'maize', 'legumes', 'oats'] as const
+export type RotationCrop = typeof ROTATION_CROPS[number]
 
 export interface CropRotationInput {
   fieldName: string
-  previousCropsOldestFirst: RotationCrop[] // e.g. ['oilseed_rape', 'winter_wheat', 'maize']
+  /** One main crop per year, last year last, e.g. ['oilseed_rape', 'winter_wheat', 'maize']. */
+  previousCropsOldestFirst: RotationCrop[]
   proposedNextCrop: RotationCrop
+  /** A catch crop stood between last year's crop and the proposed one until 31 December. */
   catchCropGrownBetween?: boolean
 }
 
 export interface CropRotationVerdict {
   fieldName: string
   proposedNextCrop: RotationCrop
-  gaec7Compliant: boolean
-  phytosanitaryStatus: 'healthy' | 'caution' | 'violation_break_interval'
+  yearsOfHistory: number
+  /** null when this field's history cannot decide it. */
+  gaec7Compliant: boolean | null
+  phytosanitaryStatus: 'healthy' | 'caution' | 'violation_break_interval' | 'not_assessed'
   warnings: string[]
   recommendedAlternatives: RotationCrop[]
 }
@@ -31,52 +41,67 @@ const MIN_BREAK_YEARS: Partial<Record<RotationCrop, { years: number, pest: strin
   legumes: { years: 4, pest: 'Pea/bean foot rot complex' },
 }
 
+/** Years of history the GLOEZ 7 check needs: the proposed crop is the third year. */
+const GAEC7_HISTORY_YEARS = 2
+
 export function evaluateCropRotation(input: CropRotationInput): CropRotationVerdict {
   const history = Array.isArray(input.previousCropsOldestFirst) ? input.previousCropsOldestFirst.slice(-25) : []
+  const next = input.proposedNextCrop
   const lastCrop = history[history.length - 1]
   const prevCrop = history[history.length - 2]
   const warnings: string[] = []
+
+  const rule = MIN_BREAK_YEARS[next]
+  const breakYears = rule ? rule.years - 1 : 1
+  const breakViolated = rule !== undefined && history.slice(-breakYears).includes(next)
   let phytosanitaryStatus: CropRotationVerdict['phytosanitaryStatus'] = 'healthy'
-
-  // EU GAEC 7 (GLOEEZ 7): Catch crop may bridge a single year (year 2), NEVER a 3rd consecutive monoculture year.
-  const thirdConsecutiveYear = lastCrop === input.proposedNextCrop && prevCrop === input.proposedNextCrop
-  const gaec7Compliant = !thirdConsecutiveYear && (lastCrop !== input.proposedNextCrop || Boolean(input.catchCropGrownBetween))
-  if (thirdConsecutiveYear) {
-    warnings.push(`EU GAEC 7 (GLOEEZ 7): 3rd consecutive year of ${input.proposedNextCrop} is prohibited even with an intervening catch crop.`)
+  if (breakViolated) {
     phytosanitaryStatus = 'violation_break_interval'
+    warnings.push(`Break-crop violation: ${next} requires a ${rule!.years}-year break to suppress ${rule!.pest}.`)
   }
-  else if (!gaec7Compliant) {
-    warnings.push(`EU GAEC 7 (GLOEEZ 7): Back-to-back ${input.proposedNextCrop} without an intervening catch crop risks CAP cross-compliance penalty.`)
-    phytosanitaryStatus = 'caution'
-  }
-
-  const rule = MIN_BREAK_YEARS[input.proposedNextCrop]
-  if (rule) {
-    const recentWindow = history.slice(-(rule.years - 1))
-    if (recentWindow.includes(input.proposedNextCrop)) {
-      phytosanitaryStatus = 'violation_break_interval'
-      warnings.push(`Break-crop violation: ${input.proposedNextCrop} requires a ${rule.years}-year break to suppress ${rule.pest}.`)
-    }
+  else if (history.length < breakYears) {
+    phytosanitaryStatus = 'not_assessed'
+    warnings.push(`Break interval not assessed: ${next} needs ${breakYears} year(s) of crop history, ${history.length} given.`)
   }
 
-  if (input.proposedNextCrop === 'winter_wheat' && lastCrop === 'maize') {
+  let gaec7Compliant: boolean | null = null
+  if (history.length < GAEC7_HISTORY_YEARS) {
+    warnings.push(`GLOEZ 7 (GAEC 7) not assessed: it needs the main crops of the last ${GAEC7_HISTORY_YEARS} years, ${history.length} given.`)
+  }
+  else if (lastCrop === next && prevCrop === next) {
+    gaec7Compliant = false
+    phytosanitaryStatus = 'violation_break_interval'
+    warnings.push(`GLOEZ 7 (GAEC 7): a third consecutive year of ${next} is not allowed, with or without a catch crop.`)
+  }
+  else if (lastCrop === next && input.catchCropGrownBetween !== true) {
+    warnings.push(`GLOEZ 7 (GAEC 7): ${next} after ${next} without a catch crop until 31 December only fits if the main crop changes on at least 33 % of the holding's arable land. Check the holding as a whole.`)
+    if (phytosanitaryStatus === 'healthy')
+      phytosanitaryStatus = 'caution'
+  }
+  else {
+    gaec7Compliant = true
+  }
+
+  if (next === 'winter_wheat' && lastCrop === 'maize') {
     if (phytosanitaryStatus === 'healthy')
       phytosanitaryStatus = 'caution'
     warnings.push('Winter wheat after maize carries high Fusarium head-blight & DON mycotoxin risk: shred/bury stubble cleanly and pick a resistant variety.')
   }
 
+  // Alternatives lean on the same history: without it there is nothing to recommend from.
   const recentSet = new Set(history.slice(-3))
   const candidates: RotationCrop[] = ['legumes', 'oats', 'winter_barley', 'winter_wheat', 'maize', 'oilseed_rape']
-  const recommendedAlternatives = candidates
-    .filter(c => c !== input.proposedNextCrop && c !== lastCrop && !recentSet.has(c))
-    .slice(0, 3)
+  const recommendedAlternatives = history.length < 3
+    ? []
+    : candidates.filter(c => c !== next && !recentSet.has(c)).slice(0, 3)
 
   return {
     fieldName: input.fieldName.trim().slice(0, 120),
-    proposedNextCrop: input.proposedNextCrop,
+    proposedNextCrop: next,
+    yearsOfHistory: history.length,
     gaec7Compliant,
     phytosanitaryStatus,
-    warnings: warnings.length > 0 ? warnings : ['Proposed rotation satisfies phytosanitary break intervals and EU GAEC 7.'],
+    warnings: warnings.length > 0 ? warnings : ['Proposed rotation keeps the break intervals and the field rule of GLOEZ 7 (GAEC 7).'],
     recommendedAlternatives,
   }
 }
