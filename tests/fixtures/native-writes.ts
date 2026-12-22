@@ -41,7 +41,7 @@ async function holding(owner: number, tag: string) {
   const farm = await insert('farms', { user_id: owner, name: `Holding ${tag}`, slug: `native-${tag}` })
   const field = await insert('fields', { farm_id: farm, name: `Field ${tag}`, slug: `field-${tag}`, crop: 'Wheat', hectares: 4, status: 'active' })
   const mission = await insert('missions', { farm_id: farm, field_id: field, purpose: 'field-mapping', status: 'complete' })
-  const detection = await insert('detections', { farm_id: farm, mission_id: mission, field_id: field, kind: 'weed', label: `Finding ${tag}`, severity: 'medium', status: 'open' })
+  const detection = await insert('detections', { farm_id: farm, mission_id: mission, field_id: field, kind: 'weed', label: `Finding ${tag}`, severity: 'medium', status: 'open', confidence: 0.81 })
   return { farm, field, detection }
 }
 
@@ -59,6 +59,26 @@ async function post(path: string, body: Record<string, unknown>, token: string |
   assert(response instanceof Response)
   return { status: response.status, body: await response.json() }
 }
+
+async function dashboard(headers: Record<string, string> = {}): Promise<{ status: number, body: any }> {
+  const response = await serverResponse(new Request('http://localhost/api/native/dashboard', { headers: { Accept: 'application/json', ...headers } }))
+  assert(response instanceof Response)
+  return { status: response.status, body: await response.json() }
+}
+
+// Reading: the stored confidence, null where none was recorded, and the demo farm only for a request that sends no sign-in.
+const unsure = await insert('detections', { farm_id: own.farm, mission_id: Number((await row('detections', own.detection)).mission_id), field_id: own.field, kind: 'weed', label: 'No confidence', severity: 'low', status: 'open' })
+const live = await dashboard({ Authorization: `Bearer ${ana.token}` })
+assert.deepEqual([live.status, live.body.mode, live.body.farms.map((farm: any) => farm.id)], [200, 'live', [own.farm]])
+assert.deepEqual(live.body.detections.map((item: any) => [item.id, item.confidence]), [[unsure, null], [own.detection, 0.81]])
+const refusedSignIns: Record<string, string>[] = [{ Authorization: 'Bearer not-a-token' }, { Authorization: 'Bearer ' }, { Cookie: 'auth-token=not-a-token' }]
+for (const headers of refusedSignIns) {
+  const refused = await dashboard(headers)
+  assert.equal(refused.status, 401, JSON.stringify(headers))
+  assert.equal(refused.body.detections, undefined, 'a refused sign-in gets no sample farm')
+}
+const demo = await dashboard()
+assert.deepEqual([demo.status, demo.body.mode], [200, 'demo'])
 
 // Findings: treated, dismissed and reopened, only in the farmer's own holding.
 for (const [intent, status] of [['treated', 'treated'], ['reopen', 'open'], ['dismiss', 'dismissed']] as const) {

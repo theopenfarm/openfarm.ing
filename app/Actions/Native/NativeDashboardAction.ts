@@ -8,7 +8,7 @@ import { movesFor } from '../../Support/herding/moves'
 import { nativeDetection } from '../../Support/detection-workflow'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { measuredReadiness } from '../../Support/security/measured-readiness'
-import { userFromNativeRequest } from '../../Support/session'
+import { requestSessionToken, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 
@@ -17,9 +17,9 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorizat
  *
  * When authenticated via Bearer token or session cookie, returns the farmer's
  * holding (their own or one shared with them, as far as their role reads), fields, flights, detections, capabilities, and herding log.
- * When unauthenticated, returns the public demonstration field report and
- * full capability catalog (`mode: 'demo'`) so the native app opens directly
- * into real operational telemetry rather than a blank login wall.
+ * A request that sends no sign-in at all gets the public demonstration field
+ * report and capability catalog (`mode: 'demo'`). A sign-in that has ended is
+ * refused: sample data in its place would look like the farmer's own holding.
  */
 export default new Action({
   name: 'NativeDashboardAction',
@@ -94,6 +94,10 @@ export default new Action({
       }, { headers: PRIVATE_JSON })
     }
 
+    const native = request as unknown as { headers: Headers }
+    if (native.headers?.get?.('authorization') || requestSessionToken(native))
+      return Response.json({ ok: false, message: 'Your sign-in has ended. Sign in again.' }, { status: 401, headers: PRIVATE_JSON })
+
     // Public demonstration holding backed by the real sample flight record.
     const report = await fieldReport()
     const demoFields = report
@@ -134,7 +138,7 @@ export default new Action({
           status: 'open',
           field: report.field,
           foundOn: report.flownAt,
-          confidence: Number(item.confidence ?? 0.92),
+          confidence: Number(item.confidence) > 0 ? Number(item.confidence) : null,
           hectares: Number(((item.area_m2 ?? 0) / 10_000).toFixed(3)),
         }))
       : []

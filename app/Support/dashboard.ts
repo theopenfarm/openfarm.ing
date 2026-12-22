@@ -57,7 +57,7 @@ const EXPORT_PAGE = 500
 export const RESOLVED_DETECTION_STATES: Array<'treated' | 'dismissed'> = ['treated', 'dismissed']
 
 export interface DashboardFlightRow { id: number, field: string, purpose: string, status: string, flownOn: string, plannedFrom: string, plannedUntil: string, hectares: number, detections: number }
-export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }
+export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string, /** From 0 to 1; null when the finding came without one. */ confidence: number | null }
 
 export interface FlightListOptions {
   /** `scheduled` for flights still to fly, `flown` for every other state. */
@@ -666,6 +666,7 @@ export async function detectionsFor(
           'detections.label as label',
           'detections.severity as severity',
           'detections.status as status',
+          'detections.confidence as confidence',
           'detections.field_id as field_id',
           'missions.flown_at as flown_at',
         ])
@@ -703,6 +704,8 @@ export async function detectionsFor(
     status: String(row.status ?? ''),
     field: names.get(Number(row.field_id)) ?? '',
     foundOn: isoDay(row.flown_at),
+    // The column defaults to 0, which means nothing was recorded.
+    confidence: Number(row.confidence) > 0 ? Number(row.confidence) : null,
   }))
 }
 
