@@ -681,6 +681,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
+      farm_id: number
       mission_id: number
       field_id: number
       kind: "weed" | "disease" | "pest" | "nutrient" | "moisture" | "compaction" | "wildlife" | "gap" | "livestock" | "fence" | "intruder" | "perimeter"
@@ -917,6 +918,23 @@ declare module '@stacksjs/database' {
       last_used_at: string
       created_by_user_id: number
       board_id: number
+    }
+    field_seasons: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      field_id: number
+      year: number
+      crop: string
+      yield_t_ha: number
+      price_eur_t: number
+      seed_eur_ha: number
+      fertiliser_eur_ha: number
+      protection_eur_ha: number
+      machinery_eur_ha: number
+      other_eur_ha: number
     }
     fields: {
       // columns
@@ -2305,6 +2323,7 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       approval_snapshot: string
+      farm_id: number
       mission_id: number
       field_id: number
       product: string
