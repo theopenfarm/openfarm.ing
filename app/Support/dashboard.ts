@@ -53,7 +53,7 @@ const EXPORT_PAGE = 500
 /** A detection in one of these states needs no more work. */
 export const RESOLVED_DETECTION_STATES: Array<'treated' | 'dismissed'> = ['treated', 'dismissed']
 
-export interface DashboardFlightRow { id: number, field: string, purpose: string, status: string, flownOn: string, hectares: number, detections: number }
+export interface DashboardFlightRow { id: number, field: string, purpose: string, status: string, flownOn: string, plannedFrom: string, plannedUntil: string, hectares: number, detections: number }
 export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }
 
 export interface FlightListOptions {
@@ -590,27 +590,30 @@ export interface DetectionTotals {
   open: number
   resolved: number
   highOpen: number
+  /** The newest open detection counted, so an action on "all open" covers these and no later find. */
+  newestOpenId: number
 }
 
 export async function detectionTotals(farmId: number, allowedFieldIds?: number[] | null): Promise<DetectionTotals> {
   const scopeIds = fieldScope(allowedFieldIds)
   if (scopeIds?.length === 0)
-    return { open: 0, resolved: 0, highOpen: 0 }
+    return { open: 0, resolved: 0, highOpen: 0, newestOpenId: 0 }
   const resolved = RESOLVED_DETECTION_STATES.map(() => '?').join(', ')
   const rows = await safely(
     () => db.unsafe<Record<string, unknown>>(
       `SELECT
         COALESCE(SUM(CASE WHEN detections.status IN (${resolved}) THEN 0 ELSE 1 END), 0) AS open,
         COALESCE(SUM(CASE WHEN detections.status IN (${resolved}) THEN 1 ELSE 0 END), 0) AS resolved,
-        COALESCE(SUM(CASE WHEN detections.status NOT IN (${resolved}) AND detections.severity = 'high' THEN 1 ELSE 0 END), 0) AS high_open
+        COALESCE(SUM(CASE WHEN detections.status NOT IN (${resolved}) AND detections.severity = 'high' THEN 1 ELSE 0 END), 0) AS high_open,
+        COALESCE(MAX(CASE WHEN detections.status IN (${resolved}) THEN 0 ELSE detections.id END), 0) AS newest_open_id
       FROM detections
       WHERE detections.farm_id = ?${scopeIds ? ` AND detections.field_id IN (${scopeIds.map(() => '?').join(', ')})` : ''}`,
-      [...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, farmId, ...(scopeIds ?? [])],
+      [...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, farmId, ...(scopeIds ?? [])],
     ),
     [] as Record<string, unknown>[],
   )
   const row = rows[0] ?? {}
-  return { open: Number(row.open ?? 0), resolved: Number(row.resolved ?? 0), highOpen: Number(row.high_open ?? 0) }
+  return { open: Number(row.open ?? 0), resolved: Number(row.resolved ?? 0), highOpen: Number(row.high_open ?? 0), newestOpenId: Number(row.newest_open_id ?? 0) }
 }
 
 /** Every detection on the holding, newest first, read a page at a time: for exports, which must be complete. */

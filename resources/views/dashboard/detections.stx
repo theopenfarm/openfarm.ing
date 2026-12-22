@@ -17,11 +17,18 @@ const railActive = 'detections'
 const farmer = await session.currentUser()
 const detUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(detUrl)
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+// A role that may read no field's detections gets the no-access panel: an
+// empty list would tell them everything is dealt with, when nobody looked.
+const detectionFieldIds = board.scopedFieldIds(accessibleFarm, 'detections:read')
+const roleBlocked = Boolean(accessibleFarm) && detectionFieldIds?.length === 0
+const farm = roleBlocked ? null : accessibleFarm
+const canChangeAll = Boolean(farm) && board.hasHoldingScopePermission(farm, 'detections:write')
+const canExport = Boolean(farm) && board.hasHoldingScopePermission(farm, 'detections:read')
 
 const nowMs = Date.now()
 const activeSprayLocks = farm
-  ? phiRei.listFieldSprayLockouts(farm.id).filter(l => Date.parse(l.phiExpiresAt) > nowMs || Date.parse(l.reiExpiresAt) > nowMs)
+  ? phiRei.listFieldSprayLockouts(farm.id).filter(l => detectionFieldIds === null || detectionFieldIds.includes(Number(l.fieldId))).filter(l => Date.parse(l.phiExpiresAt) > nowMs || Date.parse(l.reiExpiresAt) > nowMs)
   : []
 
 // Open work first, and the worst of it at the top: a dashboard that sorts by
@@ -30,17 +37,22 @@ const activeSprayLocks = farm
 // queue by newer ones; the counts cover every detection, not the page.
 const OPEN_PAGE = 250
 const RESOLVED_PAGE = 100
-const detectionFieldIds = board.scopedFieldIds(farm, 'detections:read')
-const totals = farm ? await board.detectionTotals(farm.id, detectionFieldIds) : { open: 0, resolved: 0, highOpen: 0 }
+const totals = farm ? await board.detectionTotals(farm.id, detectionFieldIds) : { open: 0, resolved: 0, highOpen: 0, newestOpenId: 0 }
 // A page past the end (the queue shrank since the link was made) shows the last one.
 const lastOpenPage = Math.max(1, Math.ceil(totals.open / OPEN_PAGE))
 const openPageNumber = Math.min(board.pageFromUrl(detUrl, 'open_page'), lastOpenPage)
 const resolvedBefore = board.beforeIdFromUrl(detUrl, 'resolved_before')
+// Each row's buttons are named after its finding, so a screen reader hears
+// which of 250 "Treated" buttons it is on.
+const withControls = detection => ({
+  ...detection,
+  canChange: board.hasHoldingScopePermission(farm, 'detections:write', detection.fieldId),
+  name: [detection.label, detection.field].filter(Boolean).join(', '),
+})
 const openRows = farm ? await board.detectionsFor(farm.id, OPEN_PAGE + 1, detectionFieldIds, { state: 'open', worstFirst: true, offset: (openPageNumber - 1) * OPEN_PAGE }) : []
-const open = openRows.slice(0, OPEN_PAGE)
+const open = openRows.slice(0, OPEN_PAGE).map(withControls)
 const resolvedRows = farm ? await board.detectionsFor(farm.id, RESOLVED_PAGE + 1, detectionFieldIds, { state: 'resolved', beforeId: resolvedBefore }) : []
-const resolved = resolvedRows.slice(0, RESOLVED_PAGE)
-const openIdsCsv = open.slice(0, 100).map(d => d.id).join(',')
+const resolved = resolvedRows.slice(0, RESOLVED_PAGE).map(withControls)
 const highSeverityOpen = totals.highOpen
 // Each list's links keep the other list where it is.
 const detPage = (openPage: number, before: number | undefined) => farm
@@ -90,6 +102,7 @@ const strings = await import(nodePath.join(process.cwd(), 'app/Support/translati
 const copy = strings.pageTranslations()
 const totalOpenNoteText = farm ? strings.fillPlaceholders(copy.detections.totalOpenNote, { farm: farm.name }) : ''
 const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: totals.open })
+const confirmAllText = strings.countText(totals.open, copy.detections.confirmAllTreatedOne, copy.detections.confirmAllTreatedOther)
 const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount, { count: totals.resolved })
 </script>
 
@@ -109,15 +122,17 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ openCountText }} · {{ resolvedCountText }}</p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
-            @if (openIdsCsv)
-              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{t:detections.confirmBulkTreated}">
+            @if (canChangeAll && totals.open > 0)
+              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{{ confirmAllText }}">
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <input type="hidden" name="detection_ids" value="{{ openIdsCsv }}">
+                <input type="hidden" name="all_open_through" value="{{ totals.newestOpenId }}">
                 <button type="submit" name="intent" value="treated" class="flight-submit">{t:detections.markAllTreated}</button>
               </form>
             @endif
-            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:detections.exportCsv}</a>
-            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=geojson" data-stx-no-router download class="capability-button">{t:detections.exportGeojson}</a>
+            @if (canExport)
+              <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:detections.exportCsv}</a>
+              <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=geojson" data-stx-no-router download class="capability-button">{t:detections.exportGeojson}</a>
+            @endif
           </div>
         </header>
 
@@ -195,12 +210,14 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
                         </form>
                       @endif
                     </div>
-                    <form method="POST" action="/api/dashboard/detection" class="capability-controls">
-                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <input type="hidden" name="detection_id" value="{{ detection.id }}">
-                      <button type="submit" name="intent" value="treated" class="capability-button">{t:detections.markTreated}</button>
-                      <button type="submit" name="intent" value="dismiss" class="capability-button">{t:detections.dismiss}</button>
-                    </form>
+                    @if (detection.canChange)
+                      <form method="POST" action="/api/dashboard/detection" class="capability-controls">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="detection_id" value="{{ detection.id }}">
+                        <button type="submit" name="intent" value="treated" class="capability-button" aria-label="{t:detections.markTreated}: {{ detection.name }}">{t:detections.markTreated}</button>
+                        <button type="submit" name="intent" value="dismiss" class="capability-button" aria-label="{t:detections.dismiss}: {{ detection.name }}">{t:detections.dismiss}</button>
+                      </form>
+                    @endif
                   </li>
                 @endforeach
               </ul>
@@ -233,11 +250,13 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
                       <p class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif</p>
                     </div>
-                    <form method="POST" action="/api/dashboard/detection" class="capability-controls">
-                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <input type="hidden" name="detection_id" value="{{ detection.id }}">
-                      <button type="submit" name="intent" value="reopen" class="capability-button">{t:detections.reopen}</button>
-                    </form>
+                    @if (detection.canChange)
+                      <form method="POST" action="/api/dashboard/detection" class="capability-controls">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="detection_id" value="{{ detection.id }}">
+                        <button type="submit" name="intent" value="reopen" class="capability-button" aria-label="{t:detections.reopen}: {{ detection.name }}">{t:detections.reopen}</button>
+                      </form>
+                    @endif
                   </li>
                 @endforeach
               </ul>
@@ -259,6 +278,8 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
       </div>
     </div>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   @include('console-no-holding.stx')
 @else

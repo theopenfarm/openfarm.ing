@@ -201,7 +201,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/dashboard/flight': { post: { summary: 'Schedule an ad-hoc flight' } },
       '/api/dashboard/flight-cancel': { post: { summary: 'Cancel a scheduled flight' } },
       '/api/dashboard/detection': { post: { summary: 'Resolve, dismiss, or reopen a single detection' } },
-      '/api/dashboard/detections/bulk': { post: { summary: 'Bulk mark detections treated or dismissed (max 100 IDs)' } },
+      '/api/dashboard/detections/bulk': { post: { summary: 'Bulk mark up to 100 listed detections, or every open one of a holding, treated or dismissed' } },
       '/api/dashboard/detections/export': { get: { summary: 'Export holding detections as safe CSV or GeoJSON' } },
       '/api/dashboard/fields': { post: { summary: 'Create a field parcel on an owned holding' } },
       '/api/dashboard/fields/{id}': { post: { summary: 'Update an owned field parcel' } },

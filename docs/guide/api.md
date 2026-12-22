@@ -81,7 +81,7 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `POST /api/dashboard/capability` | Enable, pause, reschedule, or disable a capability |
 | `POST /api/dashboard/flight`, `/flight-cancel` | Schedule or cancel an ad-hoc flight |
 | `POST /api/dashboard/detection` | Mark a detection treated, dismissed, or reopen it |
-| `POST /api/dashboard/detections/bulk` | Bulk update up to 100 detections on the caller's holding (`treated`, `dismissed`, `open`) |
+| `POST /api/dashboard/detections/bulk` | Bulk update up to 100 detections on the caller's holding (`treated`, `dismissed`, `open`), or, with `farm_id` and `all_open_through` (a detection id), close every open one up to that id |
 | `GET /api/dashboard/detections/export` | Export holding detections as formula-safe CSV (`?format=csv`) or WGS84 GeoJSON (`?format=geojson`) |
 | `POST /api/dashboard/seasons`, `/{id}`, `/{id}/delete` | Add, change or delete a field's crop season: `farm_id`, `field_id`, `year`, `crop` and optional `yield_t_ha`, `price_eur_t`, `seed_eur_ha`, `fertiliser_eur_ha`, `protection_eur_ha`, `machinery_eur_ha`, `other_eur_ha`. Needs `fields:write` on the field; a figure left out is stored as not entered |
 | `POST /api/dashboard/fields`, `/{id}`, `/import-geo` | Create/update owned field parcels or import IACS/InVeKoS GeoJSON/KML boundaries |

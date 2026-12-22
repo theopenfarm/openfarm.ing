@@ -1,9 +1,10 @@
 import { Action } from '@stacksjs/actions'
-import { coordinates, detectionIds, detectionStatus, updateDetections } from '../../Support/detection-workflow'
+import { closeOpenDetections, coordinates, detectionIds, detectionStatus, updateDetections } from '../../Support/detection-workflow'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { everyDetectionFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { holdingId } from '../../Support/farmer-ownership'
 import { holdingsForAction, refuseHolding } from '../../Support/holding-request'
 import { toSafeCsv } from '../../Support/interoperability'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -14,12 +15,14 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Au
 /**
  * `POST /api/dashboard/detections/bulk`
  *
- * Bounded bulk resolve/dismiss/reopen for up to 100 detections the signed-in
+ * Bulk resolve/dismiss/reopen for up to 100 listed detections the signed-in
  * person may triage, avoiding 100 individual clicks after a scouting flight.
+ * With `all_open_through` in place of a list, it closes every open detection
+ * they may triage on the named holding up to that id, however many there are.
  */
 export const DetectionBulkAction = new Action({
   name: 'DetectionBulkAction',
-  description: 'Bulk mark up to 100 owned detections as treated, dismissed, or open',
+  description: 'Bulk mark listed owned detections as treated, dismissed or open, or close every open one',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -40,6 +43,17 @@ export const DetectionBulkAction = new Action({
     const targetStatus = detectionStatus(intent)
     if (!targetStatus)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request) : Response.json({ ok: false, message: 'Invalid intent.' }, { status: 422, headers: PRIVATE_JSON })
+
+    if (request.get('all_open_through') != null) {
+      const throughId = holdingId(request.get('all_open_through'))
+      const holding = access.reach.find(item => item.id === redirectFarmId)
+      if ((targetStatus !== 'treated' && targetStatus !== 'dismissed') || throughId === null || !holding)
+        return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request) : Response.json({ ok: false, message: 'Name one of your holdings, the newest detection to include, and treated or dismissed.' }, { status: 422, headers: PRIVATE_JSON })
+      const closed = await closeOpenDetections(holding, throughId, targetStatus)
+      return wantsHtml(request)
+        ? seeOther(withFarmQuery(`/dashboard/detections?ok=${targetStatus}&updated=${closed.updated}&skipped=${closed.skipped}`, redirectFarmId), request)
+        : Response.json({ ok: true, ...closed, status: targetStatus }, { headers: PRIVATE_JSON })
+    }
 
     const rawIds = request.get('detection_ids')
     const parsedList = Array.isArray(rawIds)

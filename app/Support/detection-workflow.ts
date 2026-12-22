@@ -50,6 +50,30 @@ export async function updateDetections(reach: readonly HoldingReach[], ids: numb
   }, sqliteWriteOptions())
 }
 
+/** Rows per statement, well under SQLite's bound-variable limit. */
+const UPDATE_CHUNK = 400
+
+/**
+ * Close every open detection within reach on one holding, up to and including
+ * `throughId`: the newest one the person was shown. One found by a flight that
+ * lands while they are confirming stays open, because nobody has looked at it
+ * yet, and so does one on a field their grant leaves out.
+ */
+export async function closeOpenDetections(holding: HoldingReach, throughId: number, status: 'treated' | 'dismissed') {
+  return db.transaction(async () => {
+    const rows = await db.selectFrom('detections').innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
+      .select(['detections.id as id', 'detections.field_id as field_id'])
+      .where('missions.farm_id', '=', holding.id).where('detections.id', '<=', throughId)
+      .where('detections.status', 'not in', ['treated', 'dismissed']).execute()
+    const ids = rows
+      .filter(row => reachCovers([holding], holding.id, row.field_id === null ? null : Number(row.field_id)))
+      .map(row => Number(row.id))
+    for (let i = 0; i < ids.length; i += UPDATE_CHUNK)
+      await db.updateTable('detections').set({ status }).where('id', 'in', ids.slice(i, i + UPDATE_CHUNK)).execute()
+    return { updated: ids.length, skipped: 0, matched: ids.length }
+  }, sqliteWriteOptions())
+}
+
 export function coordinates(lat: unknown, lon: unknown): [number, number] | null {
   if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
     return null
