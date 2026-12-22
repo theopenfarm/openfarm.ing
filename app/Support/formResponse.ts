@@ -70,13 +70,17 @@ function trustedOriginsForRequest(request: unknown): Set<string> {
   try {
     origins.add(new URL(appOrigin).origin.toLowerCase())
   }
-  catch {}
+  catch {
+    // An APP_URL that is no address adds no trusted origin.
+  }
   const reqUrl = (request as { url?: unknown } | null | undefined)?.url
   if (typeof reqUrl === 'string' && /^https?:\/\//i.test(reqUrl)) {
     try {
       origins.add(new URL(reqUrl).origin.toLowerCase())
     }
-    catch {}
+    catch {
+      // Nor does a request without a usable address.
+    }
   }
   return origins
 }
@@ -104,7 +108,9 @@ export function localePrefixFromRequest(request: unknown): string {
         }
       }
     }
-    catch {}
+    catch {
+      // A Referer that is no address says nothing about the language.
+    }
   }
 
   const cookie = readHeader(request, 'cookie')

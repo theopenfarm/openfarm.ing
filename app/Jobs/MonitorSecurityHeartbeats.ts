@@ -31,7 +31,9 @@ export default new Job({
       try {
         recordScheduledJobHeartbeat('MonitorSecurityHeartbeats', 'failed', msg.slice(0, 200))
       }
-      catch {}
+      catch {
+        log.error('[security:watchdog] the failed run could not be recorded either')
+      }
       throw error
     }
   },

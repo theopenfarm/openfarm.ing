@@ -23,7 +23,9 @@ export default defineCommand({
         const m = /^Expires:\s*(.+)$/im.exec(raw)
         if (m) secTxtDays = Math.round((Date.parse(m[1]!.trim()) - Date.now()) / 86_400_000)
       }
-      catch {}
+      catch {
+        log.warn('[ops] public/.well-known/security.txt could not be read, so its expiry is unknown')
+      }
 
       let farms: Array<{ id?: number | string }> = []
       let dbFailed = false

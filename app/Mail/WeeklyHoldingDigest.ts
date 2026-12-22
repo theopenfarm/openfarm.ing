@@ -42,7 +42,9 @@ function safeUrl(rawUrl: string): string {
     if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && local))
       return parsed.toString()
   }
-  catch {}
+  catch {
+    // Not an address: the dashboard link below is used instead.
+  }
   return 'https://openfarm.ing/dashboard'
 }
 

@@ -161,7 +161,9 @@ export async function setIncidentLegalHold(
         metadata: { caseRef: legalHold ? cleanRef : '' },
       })
     }
-    catch {}
+    catch (error) {
+      log.error(`[security] the legal hold on incident ${row.id} changed but was not written to the audit trail: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   return { ok: true as const, id: Number(row.id), legalHold, caseRef: legalHold ? cleanRef : '' }

@@ -1,3 +1,4 @@
+import { log } from '@stacksjs/logging'
 import type { FarmTeamRole } from '../../Support/team/access'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
@@ -156,7 +157,9 @@ export const TeamRevokeAction = new Action({
           if (targetUser?.id)
             closeHoldingStreamsForUser(Number(targetUser.id), { farmId: farm.id })
         }
-        catch {}
+        catch (error) {
+          log.error(`[team] live streams of a removed member on farm ${farm.id} could not be closed: ${error instanceof Error ? error.message : String(error)}`)
+        }
       }
       auditHoldingAction(request, farmer, farm.id, {
         action: 'team.access_revoked',

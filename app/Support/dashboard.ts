@@ -1,3 +1,4 @@
+import { log } from '@stacksjs/logging'
 import { isNitrogenEvidence } from './agronomy/applications'
 import { passSummary, periodFor } from './agronomy/holding-report'
 import { coordinates } from './detection-workflow'
@@ -839,7 +840,9 @@ export async function dashboardFor(
           if (Number.isFinite(ha) && ha >= 0)
             passes.push({ fieldId, hectares: ha, nitrogenKg: null })
         }
-        catch {}
+        catch {
+          log.warn(`[dashboard] the evidence of a treatment map on field ${fieldId} could not be read; its area is left out of the totals`)
+        }
       }
       else {
         const ha = Number(row.treated_hectares)

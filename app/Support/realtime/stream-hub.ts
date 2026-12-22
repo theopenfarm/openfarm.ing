@@ -248,7 +248,9 @@ export function createHoldingSseResponse(
       try {
         options.signal.removeEventListener('abort', onAbort)
       }
-      catch {}
+      catch {
+        // The stream is ending either way.
+      }
       onAbort = null
     }
     if (sub) {
@@ -277,7 +279,9 @@ export function createHoldingSseResponse(
         try {
           controller.close()
         }
-        catch {}
+        catch {
+          // Already closed by the reader.
+        }
       }
 
       if (options.signal?.aborted) {
@@ -347,7 +351,9 @@ export function createHoldingSseResponse(
         try {
           send(': reconnect-required\n\n')
         }
-        catch {}
+        catch {
+          // The reader has gone; the stream is closed below.
+        }
         close()
       }, maxDurationMs)
 

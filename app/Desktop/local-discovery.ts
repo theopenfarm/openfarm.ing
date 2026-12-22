@@ -121,7 +121,9 @@ export function defaultScanRoots(): string[] {
       seen.add(real)
       roots.push(toTildePath(full))
     }
-    catch {}
+    catch {
+      // A folder that is gone or unreadable is simply not a place to search.
+    }
   }
   if (roots.length === 0)
     roots.push('~/Code', '~/Code/Apps')
@@ -266,13 +268,17 @@ function writePrivateJson(filePath: string, data: unknown): void {
   try {
     chmodSync(dir, 0o700)
   }
-  catch {}
+  catch {
+    // Some volumes have no permissions to set; the file is still written.
+  }
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}.tmp`
   writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })
   try {
     chmodSync(tmpPath, 0o600)
   }
-  catch {}
+  catch {
+    // As above: the volume may not support permissions.
+  }
   renameSync(tmpPath, filePath)
 }
 
@@ -368,7 +374,9 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
           updatedAt: new Date().toISOString(),
         })
       }
-      catch {}
+      catch {
+        // An unreadable .env file only means this project is not offered.
+      }
     }
 
     if (depth >= maxDepth)
@@ -380,7 +388,9 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
         visit(join(real, entry.name), depth + 1, realRoot)
       }
     }
-    catch {}
+    catch {
+      // A folder that cannot be listed is skipped, the others are still searched.
+    }
   }
 
   for (const root of roots) {
@@ -392,7 +402,9 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
       if (isWithinDirectory(realRoot, realHome))
         visit(realRoot, 0, realRoot)
     }
-    catch {}
+    catch {
+      // A root that cannot be resolved is skipped, the others are still searched.
+    }
   }
 
   return found

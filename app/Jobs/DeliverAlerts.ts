@@ -34,7 +34,9 @@ export default new Job({
       try {
         recordScheduledJobHeartbeat('DeliverAlerts', 'failed', message.slice(0, 200))
       }
-      catch {}
+      catch {
+        log.error('[alerts] the failed run could not be recorded either')
+      }
       throw error
     }
   },

@@ -68,7 +68,9 @@ export async function currentSessionTokenId(userId: number, request: { headers?:
     if (owned(current))
       return current
   }
-  catch {}
+  catch {
+    // No token in the framework's request scope: the request itself is read below.
+  }
 
   // Outside the framework's request scope: resolve the token the request carries.
   for (const raw of allSessionTokensFromRequest(request)) {
@@ -114,7 +116,9 @@ export function allSessionTokensFromRequest(request: { headers?: Headers } | nul
       if (value.length > 0)
         tokens.add(value)
     }
-    catch {}
+    catch {
+      // A cookie that does not decode was not set by this site.
+    }
   }
 
   const authHeader = request?.headers?.get?.('authorization')?.trim() ?? ''

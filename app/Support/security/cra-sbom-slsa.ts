@@ -1,3 +1,4 @@
+import { log } from '@stacksjs/logging'
 import { Buffer } from 'node:buffer'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -150,7 +151,9 @@ export function buildProjectCycloneDxSbom(rootDir = process.cwd()): HoldingSbomD
   try {
     pkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'))
   }
-  catch {}
+  catch (error) {
+    log.warn(`[sbom] package.json could not be read, so the project name and version are missing: ${error instanceof Error ? error.message : String(error)}`)
+  }
 
   const components = lockedRuntimeComponents(rootDir) ?? declaredComponents(pkg.dependencies ?? {})
 

@@ -323,7 +323,9 @@ export default new Job({
       try {
         recordScheduledJobHeartbeat('PlanHerdMoves', 'failed', msg.slice(0, 200))
       }
-      catch {}
+      catch {
+        log.error('[herding] the failed run could not be recorded either')
+      }
       throw error
     }
   },

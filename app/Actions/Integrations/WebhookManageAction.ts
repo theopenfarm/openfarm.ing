@@ -67,7 +67,9 @@ export const HoldingStreamAction = new Action({
         if (active?.id && Number.isSafeInteger(Number(active.id)))
           tokenId = Number(active.id)
       }
-      catch {}
+      catch {
+        // No token in the framework's scope: the stream is then closed by account, not by token.
+      }
     }
     return createHoldingSseResponse(farm.id, {
       lastEventId: lastEventId || null,

@@ -121,7 +121,9 @@ export const TypeScriptSdkAction = new Action({
         if (u.origin && u.origin !== 'null')
           baseUrl = u.origin
       }
-      catch {}
+      catch {
+        // The public address stays in the generated client.
+      }
     }
     const source = generateTypeScriptSdkSource(baseUrl)
     const etag = `W/"${createHash('sha256').update(source).digest('hex').slice(0, 20)}"`
