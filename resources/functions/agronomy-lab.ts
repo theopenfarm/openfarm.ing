@@ -188,6 +188,8 @@ export function buildAgronomyRequests(inputs: AgronomyInputs) {
       tankMixContainsPyrethroid: false,
       tankMixContainsAzoleFungicide: false,
       tankMixContainsOtherInsecticide: false,
+      // The page says it assumes no hive within 60 m, where the beekeeper would have to agree.
+      hiveDistanceM: 100,
     },
     '/api/agronomy/assess': {
       compaction: {

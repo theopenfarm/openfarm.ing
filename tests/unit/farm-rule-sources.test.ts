@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test'
+import type { TankMixComponent } from '../../app/Support/agronomy/tank-mix'
+import { evaluateBeeProtectionB1B4 } from '../../app/Support/agronomy/bee-protection-b1b4'
 import { evaluateCopperFungicideCap } from '../../app/Support/agronomy/copper-fungicide-cap'
 import { evaluateCrcfMrv } from '../../app/Support/agronomy/crcf-mrv'
 import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescriptions'
+import { evaluateTankMixPlan } from '../../app/Support/agronomy/tank-mix'
 import { evaluateFuelTankAwsv } from '../../app/Support/fleet/fuel-tank-awsv'
 import { evaluateCalfColostrum } from '../../app/Support/herding/calf-colostrum'
 import { evaluateDairyTankPickup } from '../../app/Support/herding/dairy-tank'
@@ -159,5 +162,33 @@ describe('pig housing forms, TierHaltKennzG Anlage 4', () => {
     expect(form(1.5, { organicCertified: true })).toBe(5)
     expect(form(1, { avgLiveWeightKg: 28 })).toBeNull()
     expect(form(0.7)).toBeNull()
+  })
+})
+
+describe('bees, BienSchV sec. 2', () => {
+  const pass = (extra: Partial<Parameters<typeof evaluateBeeProtectionB1B4>[0]>) => evaluateBeeProtectionB1B4({
+    parcelName: '', productBeeClass: 'B1', cropFlowering: false, floweringWeedsPresent: false, aphidHoneydewPresent: false, applicationHourLocal24: 12,
+    sunsetHourLocal24: 21, tankMixContainsPyrethroid: false, tankMixContainsAzoleFungicide: false, ...extra,
+  }).applicationPermitted
+
+  it('needs the beekeeper within 60 m of a hive while bees fly', () => {
+    expect([undefined, 0, 60, 61].map(hiveDistanceM => pass({ hiveDistanceM }))).toEqual([false, false, false, true])
+    expect(pass({ hiveDistanceM: 30, beekeeperConsent: true })).toBe(true)
+    expect(pass({ hiveDistanceM: 30, applicationHourLocal24: 21.5 })).toBe(true)
+    expect(pass({ hiveDistanceM: 30, applicationHourLocal24: 21.5, isAfterEveningBeeFlight: false })).toBe(false)
+    expect(pass({ productBeeClass: 'B2' })).toBe(false)
+    expect(pass({ productBeeClass: 'B4' })).toBe(true)
+  })
+
+  it('rates a tank mix as the bee check does', () => {
+    const mix = (families: string[], pyrethroidMixNote?: 'NB6623' | 'NB6612') => evaluateTankMixPlan({
+      waterVolumeLHa: 200, waterPh: 7, waterHardnessDh: 10, requiredDriftReductionPct: 75, pyrethroidMixNote,
+      components: families.map(chemicalFamily => ({ productName: chemicalFamily, formulation: 'SL', chemicalFamily, ratePerHa: 1, unit: 'L' } as TankMixComponent)),
+    }).beeClassOfMix
+    expect(mix(['pyrethroid', 'triazole'])).toBe('B1')
+    expect(mix(['pyrethroid', 'triazole'], 'NB6623')).toBe('B2')
+    expect(mix(['other_insecticide', 'triazole'], 'NB6623')).toBe('B1')
+    expect(mix(['pyrethroid', 'pyrethroid'])).toBe('B1')
+    expect(mix(['pyrethroid', 'copper'])).toBeNull()
   })
 })

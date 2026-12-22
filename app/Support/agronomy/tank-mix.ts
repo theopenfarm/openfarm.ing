@@ -2,11 +2,14 @@
  * Tank-Mix WALES Sequence, Water-Hardness/pH Conditioning & JKI Drift-Reduction Nozzle Selector.
  */
 
+import type { BeeHazardClass, PyrethroidAzoleMixNote } from './bee-protection-b1b4'
+import { tankMixRating } from './bee-protection-b1b4'
+
 export const FORMULATIONS = ['WP_WG_DF', 'SC_SE', 'SL', 'EC_EW', 'SURFACTANT_OIL'] as const
 export type FormulationType = typeof FORMULATIONS[number]
 
-/** The families the rules below know, and `other` for a product that is in none of them. */
-export const CHEMICAL_FAMILIES = ['glyphosate', 'sulfonylurea', 'copper', 'mineral_oil', 'triazole', 'pyrethroid', 'other'] as const
+/** The families the rules below know, `other_insecticide` for one that is not a pyrethroid, and `other` for a product that is in none of them. */
+export const CHEMICAL_FAMILIES = ['glyphosate', 'sulfonylurea', 'copper', 'mineral_oil', 'triazole', 'pyrethroid', 'other_insecticide', 'other'] as const
 export type ChemicalFamily = typeof CHEMICAL_FAMILIES[number]
 export const RATE_UNITS = ['L', 'kg', 'g', 'mL'] as const
 export const DRIFT_REDUCTION_CLASSES = [0, 50, 75, 90] as const
@@ -25,11 +28,15 @@ export interface TankMixInput {
   waterHardnessDh: number // German degrees of hardness (°dH)
   requiredDriftReductionPct: typeof DRIFT_REDUCTION_CLASSES[number]
   components: TankMixComponent[]
+  /** The pyrethroid's mixing note from its approval. Without it a mix with an azole is rated B1. */
+  pyrethroidMixNote?: PyrethroidAzoleMixNote
 }
 
 export interface TankMixVerdict {
   /** True only when every product and the water are known and no rule speaks against the mix. */
   compatible: boolean
+  /** The bee class the mix itself has, `null` when no mix rule applies. A product's own class can still be stricter. */
+  beeClassOfMix: BeeHazardClass | null
   walesMixingOrder: string[]
   waterConditioning: string[]
   incompatibilityWarnings: string[]
@@ -108,10 +115,18 @@ export function evaluateTankMixPlan(input: TankMixInput): TankMixVerdict {
   if (families.has('copper') && families.has('mineral_oil'))
     warnings.push('Incompatible mix: Copper formulations combined with mineral/paraffin oil risk severe phytotoxicity and tank flocculation.')
 
-  // German Bienenschutzverordnung (BienSchV) §2 Abs. 3 / BVL NB6612:
-  // Mixing B4 pyrethroids with EBI/triazole fungicides triggers synergistic bee toxicity (elevated to B1).
-  if (families.has('pyrethroid') && families.has('triazole'))
-    warnings.push('BienSchV B1 synergism hazard: Mixing a pyrethroid insecticide with an ergosterol-biosynthesis-inhibiting (triazole) fungicide elevates the tank mix to B1 (bee-hazardous); prohibited on flowering crops or honeydew-bearing stands during bee flight.')
+  // The bee class of the mix comes from the same rules as the bee protection check.
+  const beeRating = tankMixRating({
+    insecticides: normalized.filter(c => c.chemicalFamily === 'pyrethroid' || c.chemicalFamily === 'other_insecticide').length,
+    otherInsecticide: families.has('other_insecticide'),
+    azoleFungicide: families.has('triazole'),
+    pyrethroidMixNote: input.pyrethroidMixNote,
+  })
+  if (beeRating) {
+    warnings.push(`BienSchV bee hazard, mix rated ${beeRating.beeClass}: ${beeRating.reason} ${beeRating.beeClass === 'B1'
+      ? 'Never spray it on flowering plants or honeydew.'
+      : 'On flowering plants or honeydew spray it only after daily bee flight ends, until 23:00.'}`)
+  }
 
   if (families.has('glyphosate') && Number.isFinite(waterHardnessDh) && waterHardnessDh >= 14) {
     conditioning.push(`Hard water (${waterHardnessDh} dH): pre-condition spray tank with Ammonium Sulfate (AMS 2-4 kg/1000 L) before adding glyphosate to prevent Ca/Mg cation lockup.`)
@@ -141,6 +156,7 @@ export function evaluateTankMixPlan(input: TankMixInput): TankMixVerdict {
 
   return {
     compatible: warnings.length === 0,
+    beeClassOfMix: beeRating?.beeClass ?? null,
     walesMixingOrder,
     waterConditioning: conditioning.length > 0
       ? conditioning

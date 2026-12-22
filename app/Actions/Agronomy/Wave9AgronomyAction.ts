@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { PYRETHROID_MIX_NOTES } from '../../Support/agronomy/bee-protection-b1b4'
 import { buildEudrAndCarbonDds, EUDR_COMMODITIES, EUDR_LAND_USES } from '../../Support/agronomy/eudr-carbon'
 import { BLOOM_STAGES, evaluateOrchardFrostPlan, PERENNIAL_CROPS } from '../../Support/agronomy/orchard-frost'
 import { computeVariableSeedingPlan } from '../../Support/agronomy/seeding-rate'
@@ -59,6 +60,8 @@ export const TankMixAction = defineAssessment({
       ratePerHa: need.number({ min: 0 }),
       unit: need.oneOf(RATE_UNITS),
     }), { minItems: 1, maxItems: 64 }),
+    // Without the note a pyrethroid and azole mix is rated B1.
+    pyrethroidMixNote: maybe.oneOf(PYRETHROID_MIX_NOTES),
   },
   evaluate: evaluateTankMixPlan,
 })

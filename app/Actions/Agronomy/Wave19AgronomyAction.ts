@@ -1,5 +1,5 @@
 import { evaluateAsparagusRidge } from '../../Support/agronomy/asparagus-ridge'
-import { evaluateBeeProtectionB1B4 } from '../../Support/agronomy/bee-protection-b1b4'
+import { BEE_HAZARD_CLASSES, evaluateBeeProtectionB1B4, PYRETHROID_MIX_NOTES } from '../../Support/agronomy/bee-protection-b1b4'
 import { evaluateOilseedRapeAutumn } from '../../Support/agronomy/oilseed-rape-autumn'
 import { evaluateSlurryStorageCapacity } from '../../Support/agronomy/slurry-storage-capacity'
 import { evaluateThermalInversionSpray } from '../../Support/agronomy/thermal-inversion-spray'
@@ -81,7 +81,7 @@ export const BeeProtectionAction = defineAssessment({
   limit: 'agronomy-bee-protection',
   fields: {
     parcelName: maybe.string(),
-    productBeeClass: need.oneOf(['B1', 'B2', 'B3', 'B4']),
+    productBeeClass: need.oneOf(BEE_HAZARD_CLASSES),
     cropFlowering: need.boolean(),
     floweringWeedsPresent: need.boolean(),
     aphidHoneydewPresent: need.boolean(),
@@ -91,8 +91,11 @@ export const BeeProtectionAction = defineAssessment({
     isAfterEveningBeeFlight: maybe.boolean(),
     tankMixContainsPyrethroid: need.boolean(),
     tankMixContainsAzoleFungicide: need.boolean(),
-    pyrethroidMixNote: maybe.oneOf(['NB6623', 'NB6612', 'NB6613']),
+    pyrethroidMixNote: maybe.oneOf(PYRETHROID_MIX_NOTES),
     tankMixContainsOtherInsecticide: need.boolean(),
+    hiveDistanceM: need.number({ min: 0, max: 100_000, description: 'Metres to the nearest bee hive' }),
+    // Without a yes, a hive within 60 m closes a B1 or B2 pass during daily bee flight.
+    beekeeperConsent: maybe.boolean(),
   },
   evaluate: ({ parcelName = '', ...input }) => evaluateBeeProtectionB1B4({ parcelName, ...input }),
 })

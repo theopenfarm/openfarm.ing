@@ -30,6 +30,10 @@ export interface BeeProtectionInput {
   pyrethroidMixNote?: PyrethroidAzoleMixNote
   /** The tank mix holds an insecticide that is not a pyrethroid. */
   tankMixContainsOtherInsecticide?: boolean
+  /** Distance to the nearest bee hive. Without it a B1 or B2 pass during daily bee flight stays closed. */
+  hiveDistanceM?: number
+  /** The beekeeper agreed to this pass. Asked for within 60 m of a hive during daily bee flight (BienSchV § 2(3)). */
+  beekeeperConsent?: boolean
 }
 
 export interface BeeProtectionResult {
@@ -44,21 +48,34 @@ export interface BeeProtectionResult {
   recommendations: string[]
 }
 
+/** BienSchV § 2(3): this close to a hive, bee-hazardous products need the beekeeper's consent during daily bee flight. */
+const HIVE_CONSENT_M = 60
+
 const VALID_BEE_CLASSES = new Set<BeeHazardClass>(['B1', 'B2', 'B3', 'B4'])
 /** Strictest first. */
 const CLASS_ORDER: readonly BeeHazardClass[] = ['B1', 'B2', 'B3', 'B4']
 
-function tankMixRating(input: BeeProtectionInput): { beeClass: BeeHazardClass, reason: string } | null {
-  if (input.tankMixContainsPyrethroid && input.tankMixContainsOtherInsecticide)
+export interface TankMixMakeup {
+  /** How many products in the tank are insecticides. */
+  insecticides: number
+  /** One of them is not a pyrethroid. */
+  otherInsecticide: boolean
+  azoleFungicide: boolean
+  pyrethroidMixNote?: PyrethroidAzoleMixNote
+}
+
+/** The bee class the mix itself has, or `null` when no mix rule applies. A product's own class can still be stricter. */
+export function tankMixRating(mix: TankMixMakeup): { beeClass: BeeHazardClass, reason: string } | null {
+  if (mix.insecticides > 1)
     return { beeClass: 'B1', reason: 'A tank mix of two insecticides is bee-hazardous (B1).' }
-  if (input.tankMixContainsOtherInsecticide && input.tankMixContainsAzoleFungicide)
+  if (mix.otherInsecticide && mix.azoleFungicide)
     return { beeClass: 'B1', reason: 'A non-pyrethroid insecticide mixed with an azole fungicide is bee-hazardous (B1).' }
-  if (!(input.tankMixContainsPyrethroid && input.tankMixContainsAzoleFungicide))
+  if (!(mix.insecticides && mix.azoleFungicide))
     return null
-  if (input.pyrethroidMixNote === 'NB6623')
+  if (mix.pyrethroidMixNote === 'NB6623')
     return { beeClass: 'B2', reason: 'The pyrethroid\'s approval (NB6623) rates its mix with an azole fungicide B2.' }
-  if (input.pyrethroidMixNote === 'NB6612' || input.pyrethroidMixNote === 'NB6613')
-    return { beeClass: 'B1', reason: `The pyrethroid's approval (${input.pyrethroidMixNote}) bars its mix with an azole fungicide from flowering plants and where bees forage.` }
+  if (mix.pyrethroidMixNote === 'NB6612' || mix.pyrethroidMixNote === 'NB6613')
+    return { beeClass: 'B1', reason: `The pyrethroid's approval (${mix.pyrethroidMixNote}) bars its mix with an azole fungicide from flowering plants and where bees forage.` }
   return { beeClass: 'B1', reason: 'A pyrethroid mixed with an azole fungicide is treated as B1 unless the pyrethroid\'s approval carries NB6623, which makes the mix B2.' }
 }
 
@@ -101,7 +118,13 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
   // azole is B2 where its approval carries NB6623; NB6612 and NB6613 bar the mix where
   // bees forage, so it is B1 there. Without the note the mix is treated as B1. A mix never
   // makes a product milder than its own class.
-  const tank = tankMixRating(input)
+  const otherInsecticide = input.tankMixContainsOtherInsecticide === true
+  const tank = tankMixRating({
+    insecticides: Number(input.tankMixContainsPyrethroid) + Number(otherInsecticide),
+    otherInsecticide,
+    azoleFungicide: input.tankMixContainsAzoleFungicide,
+    pyrethroidMixNote: input.pyrethroidMixNote,
+  })
   const effectiveBeeClass: BeeHazardClass = tank && CLASS_ORDER.indexOf(tank.beeClass) < CLASS_ORDER.indexOf(input.productBeeClass)
     ? tank.beeClass
     : input.productBeeClass
@@ -145,6 +168,23 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
     allowedWindow = 'LOCKED on flowering crops/weeds: B3 requires non-exposure application mode per BVL approval (NB663)'
     violations.push('B3 product is non-bee-hazardous only under approved non-exposure application modes; foliar exposure on flowering crops or weeds is prohibited.')
     recommendations.push('Verify BVL NB663 label restrictions, eliminate flowering weeds, or switch to a B4 product for foliar application.')
+  }
+
+  const beeFlightOver = input.isAfterEveningBeeFlight
+    ?? (typeof input.sunsetHourLocal24 === 'number' && input.applicationHourLocal24 >= input.sunsetHourLocal24)
+  if ((effectiveBeeClass === 'B1' || effectiveBeeClass === 'B2') && !beeFlightOver) {
+    const hiveKnown = typeof input.hiveDistanceM === 'number' && input.hiveDistanceM >= 0
+    if (!hiveKnown || (input.hiveDistanceM! <= HIVE_CONSENT_M && input.beekeeperConsent !== true)) {
+      if (applicationPermitted)
+        allowedWindow = `After daily bee flight ends, or more than ${HIVE_CONSENT_M} m from every hive, or with the beekeeper's consent`
+      applicationPermitted = false
+      violations.push(hiveKnown
+        ? `BienSchV §2(3): a hive stands ${input.hiveDistanceM} m away. Within ${HIVE_CONSENT_M} m a ${effectiveBeeClass} application during daily bee flight needs the beekeeper's consent.`
+        : `BienSchV §2(3): the distance to the nearest hive is not known. Within ${HIVE_CONSENT_M} m a ${effectiveBeeClass} application during daily bee flight needs the beekeeper's consent.`)
+      recommendations.push(hiveKnown
+        ? 'Ask the beekeeper, or spray after daily bee flight ends.'
+        : 'Give the distance to the nearest hive, or spray after daily bee flight ends.')
+    }
   }
 
   if (applicationPermitted && violations.length === 0) {
