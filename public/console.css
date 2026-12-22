@@ -443,7 +443,9 @@ button.console-chip {
 
 /* The one-off booking form: three controls on a row, stacked on a phone. */
 .flight-form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; padding-top: 0.25rem; }
-.flight-field { display: grid; gap: 0.3rem; min-width: 12rem; flex: 1 1 12rem; }
+.flight-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; min-width: 12rem; flex: 1 1 12rem; }
+/* A select is as wide as its longest option unless told otherwise, and ran out of the panel. */
+.flight-field > .flight-input { width: 100%; }
 .flight-label { font-size: 0.78rem; color: var(--text-3); }
 
 .flight-input {
