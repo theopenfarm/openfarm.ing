@@ -40,7 +40,9 @@ export default defineCommand({
 
       const purge = await purgeExpiredIncidents()
       const beats = await checkSensorHeartbeats()
-      log.success(`Security ops complete: purged=${purge.purged}, legalHoldsSkipped=${purge.skippedLegalHold}, offlineFlagged=${beats.flaggedOffline}, jammingAlerts=${beats.jammingAlerts}`)
+      log.success(`Security ops complete: purged=${purge.purged}, legalHoldsSkipped=${purge.skippedLegalHold}, offlineFlagged=${beats.flaggedOffline}, jammingAlerts=${beats.jammingAlerts}, failedFarms=${beats.failedFarms}`)
+      if (beats.failedFarms > 0)
+        process.exitCode = 1
     }
     catch (error) {
       log.error(`[security:ops] Failed: ${error instanceof Error ? error.message : String(error)}`)

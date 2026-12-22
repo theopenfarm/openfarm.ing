@@ -8,7 +8,7 @@ import { checkSensorHeartbeats } from '../Support/security/incidents'
  * Perimeter sensor, UPS power, and RF/cellular jamming heartbeat watchdog.
  *
  * Flags stale sensors offline and raises a critical jamming/sabotage alert
- * when multiple sensors drop simultaneously during an armed night window.
+ * when several sensors of a holding fall silent within half an hour while it is armed.
  */
 export default new Job({
   name: 'MonitorSecurityHeartbeats',
@@ -23,7 +23,7 @@ export default new Job({
       const result = await checkSensorHeartbeats()
       if (result.flaggedOffline > 0 || result.jammingAlerts > 0)
         log.warn(`[security:watchdog] ${result.flaggedOffline} sensor(s) flagged offline, ${result.jammingAlerts} jamming alert(s) raised`)
-      recordScheduledJobHeartbeat('MonitorSecurityHeartbeats', 'ok', `${result.flaggedOffline} offline, ${result.jammingAlerts} jamming`)
+      recordScheduledJobHeartbeat('MonitorSecurityHeartbeats', result.failedFarms > 0 ? 'failed' : 'ok', `${result.flaggedOffline} offline, ${result.jammingAlerts} jamming, ${result.failedFarms} failed`)
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)

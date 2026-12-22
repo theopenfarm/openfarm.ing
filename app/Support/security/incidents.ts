@@ -18,6 +18,7 @@ import { planNonLethalResponse } from './deterrence'
 import { HOLDING_FEATURES, isHoldingFeatureEnabled } from './feature-killswitch'
 import { fuseSecurityTriggers } from './fusion'
 import { isValidSecurityMode, resolveSecurityMode, SECURITY_MODE_LIST } from './modes'
+import { fanOutSecurityEvent } from './fanout'
 import { recordHoldingAudit } from './holding-audit'
 import { amendIncident, DURESS_THREAT, purgedResponseLog, safeJsonArray } from './incident-record'
 import { requireAppKeyMaterial } from './key-material'
@@ -976,8 +977,6 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
     const deletionReceiptHash = incidentPurgeReceipt(String(row.evidence_sha256 ?? ''), 'gdpr.retention_purged', Number(row.id), Number(row.farm_id), nowIso)
 
     // Preserve `evidence_sha256` intact so the next incident's `prev_hash` chain remains valid.
-
-
     // Atomic WHERE legal_hold = false AND purged_at IS NULL prevents TOCTOU race with concurrent setIncidentLegalHold.
     const claimed = await db.updateTable('security_incidents')
       .set({
@@ -1010,6 +1009,35 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
   return { purged, skippedLegalHold }
 }
 
+interface HeartbeatSensor { id: number, status: string | null, name: string | null, zone_label: string | null, ups_on_battery: number | boolean | null }
+
+/** A power cut still being worked is not raised again within this time, whichever unit reports it next. */
+const POWER_CUT_REPEAT_MS = 60 * 60_000
+
+/** Raise one power-cut incident for the units that just went over to their battery. */
+async function raisePowerCut(farmId: number, units: HeartbeatSensor[], now: Date): Promise<void> {
+  if (units.length === 0)
+    return
+  const known = await db.selectFrom('security_incidents').select(['id'])
+    .where('farm_id', '=', farmId)
+    .where('threat_kind', '=', 'power_cut')
+    .where('status', 'in', [...OPEN_INCIDENT_STATUSES])
+    .where('created_at', '>', new Date(now.getTime() - POWER_CUT_REPEAT_MS).toISOString())
+    .limit(1).executeTakeFirst()
+  if (known)
+    return
+  await ingestSecurityTriggers(farmId, {
+    signals: units.slice(0, 4).map(unit => ({
+      sensorId: Number(unit.id),
+      sensorName: String(unit.name ?? 'UPS'),
+      kind: 'ups_power' as const,
+      zoneLabel: String(unit.zone_label ?? 'Yard'),
+      subject: 'mains_power_loss',
+      confidence: 0.99,
+    })),
+  }, now)
+}
+
 /**
  * Record heartbeats an edge dock reported for its holding's sensors. A sensor
  * of another holding is ignored and listed as unknown. A sensor the watchdog
@@ -1025,7 +1053,13 @@ export async function recordSensorHeartbeats(
   const ids = [...new Set(beats.map(b => b.sensorId))]
   const owned = ids.length === 0
     ? []
-    : await db.selectFrom('security_sensors').select(['id', 'status']).where('farm_id', '=', farmId).where('id', 'in', ids).execute() as Array<{ id: number, status: string | null }>
+    : await db.selectFrom('security_sensors').select(['id', 'status', 'name', 'zone_label', 'ups_on_battery']).where('farm_id', '=', farmId).where('id', 'in', ids).execute() as HeartbeatSensor[]
+
+  // Before the reading is stored: if raising the alarm fails the dock sends
+  // the beat again, and it still reads as a change.
+  const onBattery = new Set(beats.filter(beat => beat.upsOnBattery).map(beat => beat.sensorId))
+  await raisePowerCut(farmId, owned.filter(row => onBattery.has(Number(row.id)) && !row.ups_on_battery), now)
+
   const statusById = new Map(owned.map(row => [Number(row.id), String(row.status ?? 'online')]))
   let recorded = 0
   let backOnline = 0
@@ -1052,13 +1086,18 @@ export async function recordSensorHeartbeats(
   return { recorded, backOnline, unknown: ids.filter(id => !statusById.has(id)) }
 }
 
+/** Sensors lost within this long of each other count as one loss: docks report every few minutes, not together. */
+const JAMMING_WINDOW_MINUTES = 30
+
 /**
  * Flag sensors offline once their last heartbeat is older than the cutoff,
- * and raise a possible-jamming incident when two or more sensors of a holding
- * drop in the same run outside its working-day mode. A sensor that has never
- * reported is awaiting its first contact, not offline: it is left alone.
+ * tell the holding which ones, and raise a possible-jamming incident when two
+ * or more of its sensors fell silent within half an hour outside its
+ * working-day mode. A sensor that has never reported is awaiting its first
+ * contact, not offline: it is left alone. One holding's failure is reported
+ * and the others go on.
  */
-export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15): Promise<{ flaggedOffline: number, jammingAlerts: number }> {
+export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15): Promise<{ flaggedOffline: number, jammingAlerts: number, failedFarms: number }> {
   const cutoff = new Date(now.getTime() - staleMinutes * 60_000).toISOString()
   // One conditional update: a heartbeat that lands while the watchdog runs
   // moves last_heartbeat_at past the cutoff, and that sensor stays online.
@@ -1068,50 +1107,60 @@ export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15)
     .where('last_heartbeat_at', 'is not', null)
     .where('last_heartbeat_at', '<=', cutoff)
     .returning(['id', 'farm_id', 'name', 'kind', 'zone_label'])
-    .execute() as Array<{ id: number, farm_id: number, name: string | null, kind: string, zone_label: string | null }>
+    .execute() as OfflineSensor[]
 
-  const droppedByFarm = new Map<number, any[]>()
-  for (const sensor of droppedRows) {
-    const farmId = Number(sensor.farm_id)
-    droppedByFarm.set(farmId, [...(droppedByFarm.get(farmId) ?? []), sensor])
-  }
+  // Every sensor that fell silent lately, not only this run's: a jammer that
+  // takes them out one by one is seen, and so is one a failed run missed.
+  const silentSince = new Date(now.getTime() - (staleMinutes + JAMMING_WINDOW_MINUTES) * 60_000).toISOString()
+  const silentRows = await db.selectFrom('security_sensors').select(['id', 'farm_id', 'name', 'kind', 'zone_label'])
+    .where('status', '=', 'offline')
+    .where('last_heartbeat_at', '>', silentSince)
+    .orderBy('id', 'asc').execute() as OfflineSensor[]
 
-  const flaggedOffline = droppedRows.length
-  const jammingFarmIds = [...droppedByFarm.entries()].filter(([, list]) => list.length >= 2).map(([fid]) => fid)
-  const zoneByFarm = new Map<number, any>()
-  if (jammingFarmIds.length > 0) {
-    const zones = await safely(
-      () => PerimeterZone.whereIn('farm_id', jammingFarmIds).whereNull('superseded_by_id').get() as unknown as Promise<any[]>,
-      [],
-    )
-    for (const z of zones) {
-      if (!zoneByFarm.has(Number(z.farm_id)))
-        zoneByFarm.set(Number(z.farm_id), z)
+  const droppedByFarm = Map.groupBy(droppedRows, row => Number(row.farm_id))
+  const silentByFarm = Map.groupBy(silentRows, row => Number(row.farm_id))
+  let jammingAlerts = 0
+  let failedFarms = 0
+  for (const farmId of new Set([...droppedByFarm.keys(), ...silentByFarm.keys()])) {
+    try {
+      if (await raisePossibleJamming(farmId, silentByFarm.get(farmId) ?? [], silentSince, now))
+        jammingAlerts++
+      const dropped = droppedByFarm.get(farmId)
+      if (dropped)
+        await fanOutSecurityEvent('sensor.offline', { farm_id: farmId, sensors: dropped.map(({ id, name, kind, zone_label }) => ({ id, name, kind, zone_label })) }, { now })
+    }
+    catch (error) {
+      failedFarms++
+      log.error(`[security:watchdog] farm ${farmId} could not be worked through: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+  return { flaggedOffline: droppedRows.length, jammingAlerts, failedFarms }
+}
 
-  let jammingAlerts = 0
-  for (const farmId of jammingFarmIds) {
-    const dropped = droppedByFarm.get(farmId) ?? []
-    const zone = zoneByFarm.get(farmId) ?? null
-    const mode = resolveSecurityMode(zone?.security_mode).id
-    if (mode === 'working_day')
-      continue
+interface OfflineSensor { id: number, farm_id: number, name: string | null, kind: string, zone_label: string | null }
 
-    await ingestSecurityTriggers(farmId, {
-      signals: dropped.slice(0, 4).map(s => ({
-        sensorId: Number(s.id),
-        sensorName: String(s.name ?? 'Sensor'),
-        kind: s.kind,
-        zoneLabel: String(s.zone_label ?? 'Perimeter'),
-        subject: 'comms_loss_possible_jamming',
-        confidence: 0.94,
-      })),
-    }, now)
-    jammingAlerts++
-  }
-
-  return { flaggedOffline, jammingAlerts }
+async function raisePossibleJamming(farmId: number, silent: OfflineSensor[], since: string, now: Date): Promise<boolean> {
+  if (silent.length < 2)
+    return false
+  const zone = await PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any
+  if (resolveSecurityMode(zone?.security_mode).id === 'working_day')
+    return false
+  const raised = await db.selectFrom('security_incidents').select(['id'])
+    .where('farm_id', '=', farmId).where('threat_kind', '=', 'jamming').where('created_at', '>', since)
+    .limit(1).executeTakeFirst()
+  if (raised)
+    return false
+  await ingestSecurityTriggers(farmId, {
+    signals: silent.slice(0, 4).map(sensor => ({
+      sensorId: Number(sensor.id),
+      sensorName: String(sensor.name ?? 'Sensor'),
+      kind: sensor.kind as SensorTriggerSignal['kind'],
+      zoneLabel: String(sensor.zone_label ?? 'Perimeter'),
+      subject: 'comms_loss_possible_jamming',
+      confidence: 0.94,
+    })),
+  }, now)
+  return true
 }
 
 /**
