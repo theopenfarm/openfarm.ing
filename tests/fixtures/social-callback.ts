@@ -56,7 +56,7 @@ async function callback(code: string, options: { state?: string, cookieState?: s
     cookies.push(`of_oauth_locale_google=${options.locale}`)
   if (options.next)
     cookies.push(`of_oauth_next_google=${encodeURIComponent(options.next)}`)
-  const response = await serverResponse(new Request(`http://localhost/api/auth/google/callback?state=${state}&code=${code}`, { headers: { Cookie: cookies.join('; ') } }))
+  const response = await serverResponse(new Request(`http://localhost/api/auth/google/callback?state=${state}&code=${code}`, { headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', Cookie: cookies.join('; ') } }))
   assert(response instanceof Response)
   const setCookies = response.headers.getSetCookie()
   return {

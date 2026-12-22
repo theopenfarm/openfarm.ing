@@ -72,7 +72,7 @@ await audited(1, 2, 'security.evidence_exported', '/api/security/incidents/1/evi
 await audited(1, 2, 'security.dossier_exported', '/api/security/predator-dossier/1')
 await audited(1, 1, 'fleet.emergency_halt', '/api/emergency/halt', { farm_id: 1 })
 await audited(1, 1, 'team.access_granted', '/api/team/grants', { farm_id: 1, email: 'x@farm.test', role: 'contractor' })
-await audited(1, 1, 'api_key.created', '/api/account/api-keys', { farm_id: 1, label: 'Dock' })
+await audited(1, 1, 'api_key.created', '/api/account/api-keys', { farm_id: 1, label: 'Dock', scopes: ['edge:ingest'] })
 
 // What was refused is not recorded as done.
 assert.equal((await send(1, '/api/security/mode', { farm_id: 1, mode: 'party' })).status, 422)

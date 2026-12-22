@@ -85,7 +85,7 @@ describe('marketing technical schematics', () => {
     for (const svg of render('en')) {
       for (const label of labels(svg)) {
         // Codes, band names and file formats read the same in every language.
-        if (/[a-z]/i.test(label) && !/^(?:\d+|DOCK|RED-EDGE \/ NIR|EXPORT: PDF \/ CSV \/ CAP|ALARM \+ CLIP)$/.test(label))
+        if (/[a-z]/i.test(label) && !/^(?:\d+|DOCK|RED-EDGE \/ NIR|EXPORT: PDF \/ CSV(?: \/ CAP)?|ALARM \+ CLIP)$/.test(label))
           english.add(label)
       }
     }

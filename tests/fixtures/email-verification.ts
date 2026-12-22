@@ -44,7 +44,8 @@ async function call(path: string, init: { method?: string, body?: Record<string,
 }
 
 function linkFor(userId: number): { path: string, token: string } {
-  const mailed = sent.filter(message => message.to === email).at(-1)
+  // The welcome mail goes out beside it, in either order.
+  const mailed = sent.filter(message => message.to === email && message.text.includes('/api/auth/verify-email/')).at(-1)
   assert(mailed, 'a verification mail was sent to the new address')
   const match = `${mailed.text}\n${mailed.html}`.match(/https?:\/\/[^\s"'<>]+\/api\/auth\/verify-email\/(\d+)\/([a-f0-9]{64})/)
   assert(match, 'the mail carries the app verification link')

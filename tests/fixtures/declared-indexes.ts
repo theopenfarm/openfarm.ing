@@ -34,8 +34,10 @@ for (const file of readdirSync(modelsDir).filter(name => name.endsWith('.ts')).s
     declared.set(name, { columns: index.columns, unique: Boolean(index.unique), where: index.where })
   }
   for (const [column, attribute] of Object.entries(definition.attributes ?? {})) {
+    // Attributes are camelCase or snake_case; the column is always snake_case.
+    const stored = column.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`)
     if ((attribute as { unique?: boolean }).unique)
-      declared.set(`${table}_${column}_unique`, { columns: [column], unique: true })
+      declared.set(`${table}_${stored}_unique`, { columns: [stored], unique: true })
   }
   if (definition.traits?.useUuid)
     declared.set(`${table}_uuid_unique`, { columns: ['uuid'], unique: true })

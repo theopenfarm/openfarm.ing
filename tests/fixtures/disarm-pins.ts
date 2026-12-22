@@ -104,8 +104,13 @@ const probes: [string, (id: number) => Promise<{ status: number, text: string }>
   ['respond', id => send(1, `/api/security/incidents/${id}/respond`, { action: 'dismiss' })],
   ['dossier', id => send(1, `/api/security/predator-dossier/${id}`)],
 ]
+// Every refusal carries its own request ID; the rest must not differ.
+const answered = async (reply: Promise<{ status: number, text: string }>) => {
+  const { text, ...rest } = await reply
+  return { ...rest, text: text.replace(/,"request_id":"[^"]*"/, '') }
+}
 for (const [name, probe] of probes)
-  assert.deepEqual(await probe(alarm.id), await probe(missing), `${name}: a hidden alarm answers like one that does not exist`)
+  assert.deepEqual(await answered(probe(alarm.id)), await answered(probe(missing)), `${name}: a hidden alarm answers like one that does not exist`)
 const exported = await send(1, '/api/account/gdpr-export')
 assert.equal(exported.status, 200)
 assert(!/duress/i.test(exported.text), 'the account export does not mention it')

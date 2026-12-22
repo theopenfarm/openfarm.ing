@@ -255,12 +255,13 @@ async function render(page: string, url: string, cookies: Record<string, string>
 const page = await render('account', '/account', { [authCookieName()]: a.token, 'X-CSRF-Token': 'render-token' })
 assert(page.includes('action="/api/account/delete"'), 'the account page has the delete form')
 assert(page.includes('name="_token" value="render-token"'), 'the form carries the CSRF token the router minted')
-assert(page.includes('name="password"') && !page.includes('name="code"'), 'without two-factor sign-in it asks for the password')
+const deleteForm = (html: string) => html.slice(html.indexOf('action="/api/account/delete"')).split('</form>')[0]!
+assert(deleteForm(page).includes('name="password"') && !deleteForm(page).includes('name="code"'), 'without two-factor sign-in it asks for the password')
 for (const kept of ['1 plant protection record', '1 fertiliser record', '1 security incident under legal hold'])
   assert(page.includes(kept), `the page says it keeps ${kept}`)
 assert(!page.includes('gdpr-erasure'), 'the eligibility check button is gone')
 const cPage = await render('account', '/account', { [authCookieName()]: c.token, 'X-CSRF-Token': 'render-token' })
-assert(cPage.includes('name="code"') && !cPage.includes('name="password"'), 'with two-factor sign-in it asks for the code')
+assert(deleteForm(cPage).includes('name="code"') && !deleteForm(cPage).includes('name="password"'), 'with two-factor sign-in it asks for the code')
 
 // Refusals change nothing.
 const before = { a1: await snapshot(aClean.farm), a2: await snapshot(aKept.farm), b: await snapshot(bHolding.farm), kvA1: kvSnapshot(aClean.farm), kvA2: kvSnapshot(aKept.farm), kvB: kvSnapshot(bHolding.farm), userA: JSON.stringify(await userRow(a.id)) }

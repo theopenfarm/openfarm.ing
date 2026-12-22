@@ -5,7 +5,7 @@ import { Auth, authCookieName, generateTwoFactorSecret, generateTwoFactorToken, 
 import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
-import { serverResponse } from '@stacksjs/router'
+import { resetRateLimiters, serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { configureOperationalStorePath, opsKvTake } from '../../app/Support/sqlite-kv'
@@ -167,20 +167,25 @@ const challengeNow = async () => {
   const response = await post('/api/auth/sign-in', { email, password }, { as: 'form' })
   return `of_2fa_challenge=${(response.headers.get('set-cookie') ?? '').match(/of_2fa_challenge=([^;]+)/)![1]}`
 }
-const [mine, other] = [await challengeNow(), await challengeNow()]
-const signIn = async (code: string | null, challengeOf = mine) => (await post('/api/auth/two-factor', code === null ? {} : { code }, { cookie: challengeOf, as: 'form' })).headers.get('location')
+let challengeOf = await challengeNow()
+const signIn = async (code: string | null) => (await post('/api/auth/two-factor', code === null ? {} : { code }, { cookie: challengeOf, as: 'form' })).headers.get('location')
 assert.match((await broken('INSERT ON oauth_access_tokens', () => signIn(codes[0]!)))!, /\/login\?e=2fa_retry$/)
 assert.equal(await left(), 9)
-assert.match((await signIn(null, other))!, /\/login\?e=2fa_invalid$/, 'another sign-in still needs its own code')
+// A newer sign-in takes the place of the one waiting for its code, and needs a code of its own.
+challengeOf = await challengeNow()
+assert.match((await signIn(null))!, /\/login\?e=2fa_invalid$/, 'another sign-in still needs its own code')
+assert.match((await broken('INSERT ON oauth_access_tokens', () => signIn(codes[3]!)))!, /\/login\?e=2fa_retry$/)
 assert.match((await broken('DELETE ON two_factor_challenges', () => signIn(null)))!, /\/login\?e=2fa_retry$/, 'a challenge that cannot be used up signs nobody in')
 assert.match((await signIn(null))!, /\/dashboard$/)
 assert.match((await signIn(null))!, /\/login\?e=failed$/, 'the challenge itself works once')
-assert.equal(await left(), 9)
+assert.equal(await left(), 8)
 
 // Turning it off, as someone who lost the phone does. The password is still asked for.
+// The lockout above used up most of this minute's requests to turn it off.
+resetRateLimiters()
 assert.equal((await broken('UPDATE ON users', () => settings(disablePath, { code: codes[1]!, password }))).status, 503)
 assert.equal((await getTwoFactorState(userId)).enabled, true)
-assert.equal(await left(), 8)
+assert.equal(await left(), 7)
 const elsewhereAgain = `${authCookieName()}=${(await Auth.loginUsingId(userId))!.token}`
 assert.equal((await post(disablePath, { password }, { cookie: elsewhereAgain })).status, 422, 'another session cannot use it')
 assert.equal((await settings(disablePath, { password: 'wrong-password-0000' })).status, 401)

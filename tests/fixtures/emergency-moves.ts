@@ -51,7 +51,8 @@ for (const reason of ['rotation', 'gather', 'weather', 'manual']) {
 }
 const breach = await plan('fence_breach')
 assert.ok(breach.ok, breach.error ?? 'refused')
-assert.deepEqual(breach.warnings, [], 'a threat somebody has placed needs no warning')
+// At night the speakers are muted, and that is said whatever the reason for the drive.
+assert.deepEqual((breach.warnings ?? []).filter(warning => !warning.startsWith('Night quiet hours')), [], 'a threat somebody has placed needs no warning')
 
 // A threat on a block the mob would enter refuses the emergency too, at each
 // step: a fire that reaches the destination after planning stops the move.

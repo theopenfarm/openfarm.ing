@@ -10,7 +10,10 @@ import Mission from '../../app/Models/Mission'
 import SecurityIncident from '../../app/Models/SecurityIncident'
 import SecuritySensor from '../../app/Models/SecuritySensor'
 import SurveyEvidence from '../../app/Models/SurveyEvidence'
+import { LOT_STAGES } from '../../app/Support/agronomy/lot-traceability'
 import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
+import { WEBHOOK_EVENT_TYPES } from '../../app/Support/integrations/webhooks'
+import { EDGE_DEVICE_CLASSES } from '../../app/Support/security/edge-enrollment'
 import { EMERGENCY_RESPONDER_KINDS } from '../../app/Support/security/emergency-pass'
 import { INCIDENT_DISMISS_REASONS } from '../../app/Support/security/incidents'
 import { SOLO_TASK_TYPES } from '../../app/Support/security/lone-worker-safety'
@@ -70,19 +73,21 @@ const DOMAINS: Record<string, () => string[]> = {
   contractorTicketStatus: () => sourceUnion('app/Support/fleet/contractor-tickets.ts', 'status: '),
   ballastStatus: () => sourceUnion('app/Support/fleet/tractor-ballast.ts', 'status: '),
   edgeDeviceStatus: () => sourceUnion('app/Support/security/edge-enrollment.ts', 'status: '),
-  edgeDeviceClass: () => sourceUnion('app/Support/security/edge-enrollment.ts', 'type EdgeDeviceClass = '),
+  edgeDeviceClass: () => [...EDGE_DEVICE_CLASSES],
   auditOutcome: () => sourceUnion('app/Support/security/holding-audit.ts', 'outcome: '),
   advisoryCategory: () => sourceUnion('app/Support/security/regional-watch.ts', 'type RegionalAdvisoryCategory = '),
   teamRole: () => sourceUnion('app/Support/team/access.ts', 'type FarmTeamRole = '),
   accessVia: () => sourceUnion('app/Support/dashboard.ts', 'accessVia: '),
   certificateTier: () => sourceUnion('app/Support/security/insurance.ts', 'tier: '),
   lotSaleStatus: () => sourceUnion('app/Support/agronomy/lot-traceability.ts', 'saleStatus: '),
-  lotStage: () => sourceUnion('app/Support/agronomy/lot-traceability.ts', 'type LotStage = '),
+  lotStage: () => [...LOT_STAGES],
   surveyStatus: () => modelEnum(SurveyEvidence, 'status'),
   healthFlagKind: () => sourceUnion('app/Support/herding/welfare-report.ts', 'kind: '),
   agriPvDispatch: () => sourceUnion('app/Support/fleet/microgrid-agripv.ts', 'dispatchAction: '),
   incidentDismissReason: () => [...INCIDENT_DISMISS_REASONS],
   responderKind: () => [...EMERGENCY_RESPONDER_KINDS],
+  // A label's key cannot hold the dot an event name has.
+  webhookEvent: () => WEBHOOK_EVENT_TYPES.map(event => event.replace('.', '_')),
   soloTask: () => [...SOLO_TASK_TYPES],
   killSwitchReason: () => sourceUnion('app/Support/security/feature-killswitch.ts', 'type HoldingFeatureStateReason = '),
   deterrentCue: () => sourceUnion('app/Support/security/deterrence.ts', 'type DeterrentCueKind\n  = | '),
@@ -181,6 +186,6 @@ describe('form options', () => {
     const select = /<select name="device_class"[^>]*>([\s\S]*?)<\/select>/.exec(page)?.[1]
     expect(select).toBeDefined()
     const offered = [...select!.matchAll(/<option value="([\w-]+)"/g)].map(m => m[1]!)
-    expect(offered.sort()).toEqual(sourceUnion('app/Support/security/edge-enrollment.ts', 'type EdgeDeviceClass = ').sort())
+    expect(offered.sort()).toEqual([...EDGE_DEVICE_CLASSES].sort())
   })
 })
