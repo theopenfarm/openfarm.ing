@@ -2998,7 +2998,8 @@
       "security_write": "Vorfälle beantworten und Sicherheitseinstellungen ändern",
       "calendar_read": "Flugkalender lesen",
       "fleet_read": "Flotte und Lohnaufträge lesen",
-      "fleet_write": "Lohnaufträge anlegen und abschließen"
+      "fleet_write": "Lohnaufträge anlegen und abschließen",
+      "flights_write": "Flugergebnisse einreichen"
     },
     "rotate": "Rotieren",
     "revoke": "Widerrufen",

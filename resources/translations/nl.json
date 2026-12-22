@@ -2998,7 +2998,8 @@
       "security_write": "Incidenten afhandelen en beveiligingsinstellingen wijzigen",
       "calendar_read": "Vluchtkalender lezen",
       "fleet_read": "Vloot en loonwerkopdrachten lezen",
-      "fleet_write": "Loonwerkopdrachten aanmaken en afsluiten"
+      "fleet_write": "Loonwerkopdrachten aanmaken en afsluiten",
+      "flights_write": "Vluchtresultaten insturen"
     },
     "rotate": "Roteren",
     "revoke": "Intrekken",

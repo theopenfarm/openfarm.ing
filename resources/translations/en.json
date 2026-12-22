@@ -2998,7 +2998,8 @@
       "security_write": "Answer incidents and change security settings",
       "calendar_read": "Read the flight calendar",
       "fleet_read": "Read fleet and contractor tickets",
-      "fleet_write": "Create and close contractor tickets"
+      "fleet_write": "Create and close contractor tickets",
+      "flights_write": "Send in flight results"
     },
     "rotate": "Rotate",
     "revoke": "Revoke",
