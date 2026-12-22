@@ -103,6 +103,7 @@ describe('Sustainability ledger, Agronomic ROI & weather window planner', () => 
       humidityPercent: 55,
       dewPointC: 8,
       visibilityM: 6000,
+      inversionPresent: false,
     })
     expect(calm.scoutingPermitted).toBe(true)
     expect(calm.herdingPermitted).toBe(true)

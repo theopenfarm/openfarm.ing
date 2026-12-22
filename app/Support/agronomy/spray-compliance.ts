@@ -1,8 +1,10 @@
 import type { PyrethroidAzoleMixNote } from './bee-protection-b1b4'
+import type { SprayLimitBreach } from './spray-limits'
 import { evaluateBeeProtectionB1B4 } from './bee-protection-b1b4'
 import { toSafeCsv } from '../interoperability'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { wetBulbC } from './psychrometrics'
+import { deltaTOf, SPRAY_LIMITS, sprayBreachReason, sprayLimitBreaches } from './spray-limits'
 
 /**
  * European & German Precision Spraying Compliance Engines:
@@ -16,16 +18,17 @@ export interface DeltaTResult {
   relativeHumidityPercent: number
   wetBulbTempC: number
   deltaTC: number
+  /** Where the Delta-T itself falls; temperature and humidity have limits of their own. */
   band: 'inversion_drift_risk' | 'optimal' | 'marginal_evaporation' | 'prohibited_evaporation'
+  /** True only when Delta-T, temperature and humidity all keep the shared spray limits. Wind is not judged here. */
   sprayPermitted: boolean
+  limitsBroken: SprayLimitBreach[]
   advisory: string
 }
 
-/**
- * Stull (2011) empirical wet-bulb temperature approximation for field Delta-T.
- */
+/** Delta-T, temperature and humidity against the shared spray limits. */
 export function evaluateDeltaTSprayWindow(airTempC: number, relativeHumidityPercent: number): DeltaTResult {
-  if (!Number.isFinite(airTempC) || !Number.isFinite(relativeHumidityPercent)) {
+  if (!Number.isFinite(airTempC) || !Number.isFinite(relativeHumidityPercent) || relativeHumidityPercent < 0 || relativeHumidityPercent > 100) {
     return {
       airTempC: Number.NaN,
       relativeHumidityPercent: Number.NaN,
@@ -33,43 +36,35 @@ export function evaluateDeltaTSprayWindow(airTempC: number, relativeHumidityPerc
       deltaTC: Number.NaN,
       band: 'inversion_drift_risk',
       sprayPermitted: false,
-      advisory: 'Non-finite temperature or humidity sensor input: spraying blocked.',
+      limitsBroken: [],
+      advisory: 'Unreadable temperature or humidity: spraying blocked.',
     }
   }
-  const rh = Math.max(5, Math.min(100, relativeHumidityPercent))
-  const t = airTempC
-  const wetBulb = wetBulbC(t, rh)
+  const readings = { temperatureC: airTempC, humidityPct: relativeHumidityPercent }
+  const deltaT = deltaTOf(airTempC, relativeHumidityPercent)
+  const limitsBroken = sprayLimitBreaches(readings)
+  const deltaTC = Number(deltaT.toFixed(2))
 
-  const wetBulbTempC = Math.round(wetBulb * 10) / 10
-  const deltaTC = Math.round(Math.max(0, t - wetBulb) * 10) / 10
+  const band: DeltaTResult['band'] = deltaT < SPRAY_LIMITS.deltaTMinC
+    ? 'inversion_drift_risk'
+    : deltaT > SPRAY_LIMITS.deltaTMaxC
+      ? 'prohibited_evaporation'
+      : deltaT > SPRAY_LIMITS.deltaTCautionC ? 'marginal_evaporation' : 'optimal'
 
-  let band: DeltaTResult['band'] = 'optimal'
-  let sprayPermitted = true
-  let advisory = `Delta-T ${deltaTC} C is inside the optimal 2-8 C spray window.`
-
-  if (deltaTC < 2.0) {
-    band = 'inversion_drift_risk'
-    sprayPermitted = false
-    advisory = `Delta-T ${deltaTC} C (< 2.0 C): high humidity or temperature inversion risk; fine droplets can drift off-target. Delay application.`
-  }
-  else if (deltaTC > 10.0) {
-    band = 'prohibited_evaporation'
-    sprayPermitted = false
-    advisory = `Delta-T ${deltaTC} C (> 10.0 C): rapid droplet evaporation causes poor coverage and vapor drift. Wait for cooler evening air.`
-  }
-  else if (deltaTC > 8.0) {
-    band = 'marginal_evaporation'
-    sprayPermitted = true
-    advisory = `Delta-T ${deltaTC} C (8-10 C): marginal evaporation risk; use coarse anti-drift nozzles and low boom/flight height.`
-  }
+  const advisory = limitsBroken.length > 0
+    ? `${limitsBroken.map(breach => sprayBreachReason(breach, readings)).join(' ')} Do not spray.`
+    : band === 'marginal_evaporation'
+      ? `Delta-T ${deltaTC} C (${SPRAY_LIMITS.deltaTCautionC}-${SPRAY_LIMITS.deltaTMaxC} C): marginal evaporation risk; use coarse anti-drift nozzles and low boom/flight height.`
+      : `Delta-T ${deltaTC} C is inside the optimal ${SPRAY_LIMITS.deltaTMinC}-${SPRAY_LIMITS.deltaTCautionC} C spray window.`
 
   return {
-    airTempC: t,
-    relativeHumidityPercent: rh,
-    wetBulbTempC,
+    airTempC,
+    relativeHumidityPercent,
+    wetBulbTempC: Number(wetBulbC(airTempC, relativeHumidityPercent).toFixed(2)),
     deltaTC,
     band,
-    sprayPermitted,
+    sprayPermitted: limitsBroken.length === 0,
+    limitsBroken,
     advisory,
   }
 }

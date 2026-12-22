@@ -1,5 +1,5 @@
 import { toSafeCsv } from '../interoperability'
-import { wetBulbC } from './psychrometrics'
+import { sprayBreachReason, sprayLimitBreaches } from './spray-limits'
 
 /**
  * Farm Sustainability, Herbicide/Nitrogen Savings and Düngeverordnung Ledger, Agronomic ROI Payback Calculator, and Spray/Flight
@@ -177,7 +177,7 @@ export interface WeatherWindowInput {
   humidityPercent: number
   dewPointC: number
   visibilityM: number
-  /** True when temperature rises with altitude (thermal inversion -> high spray drift). */
+  /** True when temperature rises with altitude (thermal inversion -> high spray drift). Unknown closes the spray window. */
   inversionPresent?: boolean
 }
 
@@ -220,38 +220,29 @@ export function evaluateWeatherWindow(input: WeatherWindowInput): WeatherWindowV
   }
 
   const rh = input.humidityPercent
-  // Stull (2011) wet-bulb temperature for Delta-T spray window check (ideal 2..8 C; < 2 C risks inversion/runoff).
-  const t = input.temperatureC
-  const deltaTC = Number((t - wetBulbC(t, rh)).toFixed(2))
+  const sprayReadings = { temperatureC: input.temperatureC, humidityPct: rh, windSpeedMs: input.windSpeedMs, gustSpeedMs: input.gustSpeedMs }
+  const sprayBreaches = sprayLimitBreaches(sprayReadings)
 
   // NRC (1971) standard dairy/livestock THI scale (thresholds: >= 72 mild stress, >= 79 moderate, >= 89 emergency)
-  const thi = Math.round((0.8 * input.temperatureC + (rh / 100) * (input.temperatureC - 14.4) + 46.4) * 10) / 10
+  const thiRaw = 0.8 * input.temperatureC + (rh / 100) * (input.temperatureC - 14.4) + 46.4
+  const thi = Math.round(thiRaw * 10) / 10
 
   const scoutingPermitted = input.windSpeedMs <= 11 && input.gustSpeedMs <= 14 && input.rainMmH <= 2 && input.visibilityM >= 500
-  const herdingPermitted = scoutingPermitted && thi < 72 && input.temperatureC >= -5
-  const sprayingPermitted = input.windSpeedMs <= 5
-    && input.gustSpeedMs <= 7
-    && input.rainMmH === 0
-    && !input.inversionPresent
-    && rh >= 35
-    && rh <= 90
-    && deltaTC >= 2.0
-    && input.temperatureC <= 25
+  const herdingPermitted = scoutingPermitted && thiRaw < 72 && input.temperatureC >= -5
+  const sprayingPermitted = sprayBreaches.length === 0 && input.rainMmH === 0 && input.inversionPresent === false
   const ofr1GroundPermitted = input.rainMmH <= 15 && input.temperatureC >= -5 && input.temperatureC <= 40
 
   if (!scoutingPermitted)
     reasons.push(`Aerial scouting gated by wind (${input.windSpeedMs} m/s), rain (${input.rainMmH} mm/h), or visibility (${input.visibilityM} m).`)
-  if (!herdingPermitted && thi >= 72)
+  if (!herdingPermitted && thiRaw >= 72)
     reasons.push(`Livestock heat stress THI ${thi} >= 72: postpone automated herding.`)
-  if (!sprayingPermitted) {
-    reasons.push(
-      input.inversionPresent
-        ? 'Thermal inversion detected: spray drift hazard.'
-        : (deltaTC < 2.0 || rh > 90)
-            ? `Saturated air / low Delta-T (${deltaTC} C, RH ${rh}%): inversion drift and leaf runoff hazard.`
-            : `Spray window closed (wind ${input.windSpeedMs} m/s, RH ${rh}%, temp ${input.temperatureC} C).`,
-    )
-  }
+  if (input.inversionPresent === true)
+    reasons.push('Thermal inversion detected: spray drift hazard.')
+  else if (input.inversionPresent !== false)
+    reasons.push('Inversion not measured: the spray window stays closed until it is.')
+  if (input.rainMmH > 0)
+    reasons.push(`Rain (${input.rainMmH} mm/h) washes the spray off.`)
+  reasons.push(...sprayBreaches.map(breach => sprayBreachReason(breach, sprayReadings)))
 
   return {
     scoutingPermitted,

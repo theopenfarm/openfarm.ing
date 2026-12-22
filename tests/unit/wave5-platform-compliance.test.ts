@@ -75,13 +75,10 @@ describe('Wave 5: Spray microclimate, BienSchV pollinator gate, Spritzbuch & Wea
     })
     expect(b2Daytime.allowed).toBe(false)
 
-    const b2Evening = evaluateBeeProtectionGate({
-      beeClass: 'B2',
-      cropFloweringOrHoneydew: true,
-      floweringWeedsInField: false,
-      localHour24: 21,
-    })
-    expect(b2Evening.allowed).toBe(true)
+    const b2Evening = { beeClass: 'B2' as const, cropFloweringOrHoneydew: true, floweringWeedsInField: false, localHour24: 21 }
+    expect(evaluateBeeProtectionGate({ ...b2Evening, sunsetHourLocal24: 20.75 }).allowed).toBe(true)
+    // In June the sun is still up at 21:00, so the hour alone proves nothing.
+    expect(evaluateBeeProtectionGate(b2Evening).allowed).toBe(false)
 
     const b4 = evaluateBeeProtectionGate({
       beeClass: 'B4',

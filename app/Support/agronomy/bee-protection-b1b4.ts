@@ -21,7 +21,7 @@ export interface BeeProtectionInput {
   floweringWeedsPresent: boolean
   aphidHoneydewPresent: boolean
   applicationHourLocal24: number
-  /** Optional local sunset hour (0-23); defaults to 21 in summer / 20 otherwise. */
+  /** Local sunset hour (0-23.99). Without it a B2 pass where bees forage needs `isAfterEveningBeeFlight: true`. */
   sunsetHourLocal24?: number
   isAfterEveningBeeFlight?: boolean
   tankMixContainsPyrethroid: boolean
@@ -60,6 +60,12 @@ function tankMixRating(input: BeeProtectionInput): { beeClass: BeeHazardClass, r
   if (input.pyrethroidMixNote === 'NB6612' || input.pyrethroidMixNote === 'NB6613')
     return { beeClass: 'B1', reason: `The pyrethroid's approval (${input.pyrethroidMixNote}) bars its mix with an azole fungicide from flowering plants and where bees forage.` }
   return { beeClass: 'B1', reason: 'A pyrethroid mixed with an azole fungicide is treated as B1 unless the pyrethroid\'s approval carries NB6623, which makes the mix B2.' }
+}
+
+/** 20.75 as 20:45, so a sunset inside the hour reads as a time. */
+function clockTime(hour: number): string {
+  const minutes = Math.floor(hour * 60)
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
 }
 
 export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtectionResult {
@@ -116,16 +122,22 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
   }
   else if (effectiveBeeClass === 'B2' && beesForagingSite) {
     // B2 may only be applied after daily bee flight ends (after local sunset) until 23:00 local time.
-    // Never downgrade sunset to 18:00 when omitted; default conservatively to 21:00 if sunsetHourLocal24 is absent.
-    const sunsetHour = typeof input.sunsetHourLocal24 === 'number' && Number.isFinite(input.sunsetHourLocal24)
-      ? input.sunsetHourLocal24
-      : 21
-    const inEveningWindow = input.isAfterEveningBeeFlight !== false && input.applicationHourLocal24 >= sunsetHour && input.applicationHourLocal24 < 23
-    allowedWindow = `After daily bee flight ends (>= ${sunsetHour}:00 sunset) until 23:00 local time only`
-    if (!inEveningWindow) {
+    // Midsummer sunset in Germany is after 21:00, so an unknown sunset cannot open the window on its own:
+    // somebody has to have seen bee flight end, and even then not before 21:00.
+    const sunsetKnown = typeof input.sunsetHourLocal24 === 'number'
+    const sunsetHour = input.sunsetHourLocal24 ?? 21
+    const flightOver = sunsetKnown ? input.isAfterEveningBeeFlight !== false : input.isAfterEveningBeeFlight === true
+    const inEveningWindow = flightOver && input.applicationHourLocal24 >= sunsetHour && input.applicationHourLocal24 < 23
+    allowedWindow = `After daily bee flight ends (>= ${clockTime(sunsetHour)} sunset) until 23:00 local time only`
+    if (!inEveningWindow && !sunsetKnown && input.isAfterEveningBeeFlight === undefined && input.applicationHourLocal24 >= sunsetHour && input.applicationHourLocal24 < 23) {
       applicationPermitted = false
-      violations.push(`B2 application at ${input.applicationHourLocal24}:00 violates evening-only bee-flight window (${sunsetHour}:00 sunset to 23:00).`)
-      recommendations.push(`Reschedule B2 pass after daily bee flight ends (>= ${sunsetHour}:00) and complete strictly before 23:00.`)
+      violations.push('B2 application where bees forage: the end of daily bee flight is not known.')
+      recommendations.push('Give the local sunset hour, or confirm on site that bee flight has ended.')
+    }
+    else if (!inEveningWindow) {
+      applicationPermitted = false
+      violations.push(`B2 application at ${clockTime(input.applicationHourLocal24)} violates evening-only bee-flight window (${clockTime(sunsetHour)} sunset to 23:00).`)
+      recommendations.push(`Reschedule B2 pass after daily bee flight ends (>= ${clockTime(sunsetHour)}) and complete strictly before 23:00.`)
     }
   }
   else if (effectiveBeeClass === 'B3' && (input.cropFlowering || input.floweringWeedsPresent)) {
