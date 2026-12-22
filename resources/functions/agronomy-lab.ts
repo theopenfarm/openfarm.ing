@@ -269,15 +269,17 @@ export function buildAgronomyRequests(inputs: AgronomyInputs) {
       expectedRemovalK2oKgHa: 90,
     },
     '/api/agronomy/spectral': {
-      zoneId: 'example-zone',
-      fieldName: 'Example field',
-      areaHectares: 18,
-      green: 0.09,
-      red: 0.06,
-      redEdge: 0.21,
-      nir: 0.44,
-      swir: 0.16,
-      previousNdvi: 0.78,
+      zones: [{
+        zoneId: 'example-zone',
+        fieldName: 'Example field',
+        areaHectares: 18,
+        green: 0.09,
+        red: 0.06,
+        redEdge: 0.21,
+        nir: 0.44,
+        swir: 0.16,
+        previousNdvi: 0.78,
+      }],
     },
     '/api/herding/thermal-welfare': {
       species: 'dairy_cattle',
@@ -419,7 +421,7 @@ export async function runAgronomyAssessment(
   const capSent = sent['/api/agronomy/gap-subsidy']
   const waterSent = sent['/api/agronomy/water-balance']
   const soilSent = sent['/api/agronomy/soil-lab']
-  const spectralSent = sent['/api/agronomy/spectral']
+  const spectralSent = sent['/api/agronomy/spectral'].zones[0]!
   const tireSent = sent['/api/agronomy/soil-compaction']
   const floodSent = sent['/api/agronomy/flood-hydrology']
   const pvSent = sent['/api/fleet/microgrid-agripv']
