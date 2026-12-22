@@ -37,8 +37,8 @@ const primaryFarmId = farm?.id ?? 0
 const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const blackboxLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10) : []
 const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 1', [
-  { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, cellInternalResistanceMOhm: 5.1 },
-  { packSerial: 'BAT-A-02', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 8.8, cycleCount: 118, cellInternalResistanceMOhm: 6.2 },
+  { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, maxRatedCycles: 300, cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
+  { packSerial: 'BAT-A-02', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 8.8, cycleCount: 118, maxRatedCycles: 300, cellInternalResistanceMOhm: 6.2, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
 ])
 const contractorTickets = primaryFarmId ? contractor.listContractorTickets(primaryFarmId).slice(0, 8) : []
 const now = new Date()

@@ -13,7 +13,9 @@ export interface MachineryTelemetryInput {
   currentTirePressureBar: number
   fuelLitersPerHa: number
   idleTimePct: number
+  /** A combine cannot be judged without it. */
   combineGrainLossPct?: number
+  /** Both are needed to put a price on the loss; without them the cost is null. */
   expectedYieldTonnesHa?: number
   grainPriceEurPerTonne?: number
 }
@@ -23,36 +25,36 @@ export interface MachineryEfficiencyVerdict {
   efficiencyScore: number
   wheelSlipStatus: 'optimal' | 'high_slip_adjust_tires'
   recommendedFieldTireBar: number
-  combineLossEurPerHa: number
+  combineLossEurPerHa: number | null
   alerts: string[]
   recommendations: string[]
 }
 
-const VALID_MACHINE_KINDS = new Set<MachineryTelemetryInput['machineKind']>(['tractor_tillage', 'tractor_seeding', 'combine_harvester'])
+export const MACHINE_KINDS = ['tractor_tillage', 'tractor_seeding', 'combine_harvester'] as const
 
 export function evaluateMachineryEfficiency(input: MachineryTelemetryInput): MachineryEfficiencyVerdict {
   const alerts: string[] = []
   const recs: string[] = []
   const machineName = String(input.machineName ?? 'Machine').trim().slice(0, 120)
 
-  const validKind = VALID_MACHINE_KINDS.has(input.machineKind)
+  const validKind = MACHINE_KINDS.includes(input.machineKind)
   const slipRaw = Number(input.wheelSlipPct)
   const tireBarRaw = Number(input.currentTirePressureBar)
   const fuelRaw = Number(input.fuelLitersPerHa)
   const idleRaw = Number(input.idleTimePct)
-  const combineLossProvided = input.combineGrainLossPct !== undefined && input.combineGrainLossPct !== null
-  const combineLossRaw = combineLossProvided ? Number(input.combineGrainLossPct) : 0
-  const yieldRaw = input.expectedYieldTonnesHa !== undefined ? Number(input.expectedYieldTonnesHa) : 8.2
-  const priceRaw = input.grainPriceEurPerTonne !== undefined ? Number(input.grainPriceEurPerTonne) : 215
+  const isCombine = input.machineKind === 'combine_harvester'
+  const lossPct = Number(input.combineGrainLossPct)
+  const yieldTonnesHa = input.expectedYieldTonnesHa
+  const priceEurPerTonne = input.grainPriceEurPerTonne
 
   const invalid = !validKind
     || !Number.isFinite(slipRaw) || slipRaw < 0 || slipRaw > 100
     || !Number.isFinite(tireBarRaw) || tireBarRaw <= 0 || tireBarRaw > 12
     || !Number.isFinite(fuelRaw) || fuelRaw < 0
     || !Number.isFinite(idleRaw) || idleRaw < 0 || idleRaw > 100
-    || (combineLossProvided && (!Number.isFinite(combineLossRaw) || combineLossRaw < 0 || combineLossRaw > 100))
-    || !Number.isFinite(yieldRaw) || yieldRaw <= 0
-    || !Number.isFinite(priceRaw) || priceRaw < 0
+    || (isCombine && !(lossPct >= 0 && lossPct <= 100))
+    || (yieldTonnesHa !== undefined && !(Number.isFinite(yieldTonnesHa) && yieldTonnesHa > 0))
+    || (priceEurPerTonne !== undefined && !(Number.isFinite(priceEurPerTonne) && priceEurPerTonne >= 0))
 
   if (invalid) {
     return {
@@ -60,8 +62,8 @@ export function evaluateMachineryEfficiency(input: MachineryTelemetryInput): Mac
       efficiencyScore: 0,
       wheelSlipStatus: 'high_slip_adjust_tires',
       recommendedFieldTireBar: 0,
-      combineLossEurPerHa: 0,
-      alerts: ['Fail-closed machinery telemetry alert: unrecognized machineKind or non-finite/out-of-range slip, tire pressure, fuel, idle, or grain-loss reading.'],
+      combineLossEurPerHa: null,
+      alerts: ['Fail-closed machinery telemetry alert: unrecognized machineKind or missing, non-finite or out-of-range slip, tire pressure, fuel, idle, or grain-loss reading.'],
       recommendations: ['Inspect ISOBUS CAN gateway and wheel-radar/sieve-loss sensors before relying on efficiency telemetry.'],
     }
   }
@@ -89,13 +91,13 @@ export function evaluateMachineryEfficiency(input: MachineryTelemetryInput): Mac
     alerts.push(`High engine idle ratio (${idle}% > 18%): review headland turns and grain-cart logistics.`)
   }
 
-  let combineLossEurPerHa = 0
-  if (input.machineKind === 'combine_harvester' && combineLossProvided) {
-    const lossPct = combineLossRaw
-    combineLossEurPerHa = Number((yieldRaw * (lossPct / 100) * priceRaw).toFixed(2))
+  let combineLossEurPerHa: number | null = null
+  if (isCombine) {
+    if (yieldTonnesHa !== undefined && priceEurPerTonne !== undefined)
+      combineLossEurPerHa = Number((yieldTonnesHa * (lossPct / 100) * priceEurPerTonne).toFixed(2))
     if (lossPct > 1.5) {
       score -= Math.min(35, Math.round((lossPct - 1.0) * 15))
-      alerts.push(`Combine grain loss ${lossPct}% (> 1.5% threshold) costing EUR ${combineLossEurPerHa}/ha.`)
+      alerts.push(`Combine grain loss ${lossPct}% (> 1.5% threshold)${combineLossEurPerHa === null ? '' : ` costing EUR ${combineLossEurPerHa}/ha`}.`)
       recs.push('Reduce forward harvest speed by 1 km/h and verify rotor/concave clearance and upper sieve opening.')
     }
   }

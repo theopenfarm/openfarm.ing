@@ -1,43 +1,37 @@
 import type { ContractorWorkTicket } from '../../Support/fleet/contractor-tickets'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { defineAssessment, jsonBodyOf, maybe, need } from '../../Support/assessment'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../Support/fleet/battery-lifecycle'
 import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, listContractorTickets, resolveContractorTicketReview } from '../../Support/fleet/contractor-tickets'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-}
-
-export const BatteryLifecycleAction = new Action({
+export const BatteryLifecycleAction = defineAssessment({
   name: 'BatteryLifecycleAction',
   description: 'Evaluate LiPo battery State-of-Health (SoH) and generate an ADR UN3481 road-transport manifest',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-battery-adr', 60).per('minute')
-    const body = getBody(request)
-    const packs = Array.isArray(body.packs) && body.packs.length > 0
-      ? body.packs.slice(0, 100)
-      : [{
-          packSerial: String(body.packSerial ?? 'BAT-A-01'),
-          nominalWh: Number(body.nominalWh ?? 222),
-          nominalCapacityAh: Number(body.nominalCapacityAh ?? 10),
-          measuredCapacityAh: Number(body.measuredCapacityAh ?? 9.1),
-          cycleCount: Number(body.cycleCount ?? 85),
-          maxRatedCycles: body.maxRatedCycles !== undefined ? Number(body.maxRatedCycles) : undefined,
-          cellInternalResistanceMOhm: Number(body.cellInternalResistanceMOhm ?? 5.4),
-          baselineResistanceMOhm: body.baselineResistanceMOhm !== undefined ? Number(body.baselineResistanceMOhm) : undefined,
-          highTempStorageHours: body.highTempStorageHours !== undefined ? Number(body.highTempStorageHours) : undefined,
-          swollenOrDamaged: Boolean(body.swollenOrDamaged),
-        }]
-
-    const assessments = packs.map(evaluateBatteryPackSoH)
-    const manifest = buildAdrUn3481Manifest(String(body.vehicleLabel ?? 'Open Farming Service Van 1'), packs)
-    return Response.json({ ok: true, data: { assessments, manifest } })
+  path: '/api/fleet/battery-adr',
+  limit: 'fleet-battery-adr',
+  fields: {
+    vehicleLabel: maybe.string({ maxLength: 80 }),
+    packs: need.array(need.object({
+      packSerial: need.string({ maxLength: 80 }),
+      nominalWh: need.number({ min: 0.1, max: 100_000 }),
+      nominalCapacityAh: need.number({ min: 0.1, max: 10_000 }),
+      measuredCapacityAh: need.number({ min: 0, max: 10_000 }),
+      cycleCount: need.integer({ min: 0, max: 100_000 }),
+      maxRatedCycles: need.integer({ min: 1, max: 100_000 }),
+      cellInternalResistanceMOhm: need.number({ min: 0, max: 100_000 }),
+      baselineResistanceMOhm: need.number({ min: 0.01, max: 100_000 }),
+      highTempStorageHours: need.number({ min: 0, max: 1_000_000 }),
+      swollenOrDamaged: need.boolean(),
+    }), { minItems: 1, maxItems: 100 }),
   },
+  evaluate: ({ vehicleLabel, packs }) => ({
+    assessments: packs.map(evaluateBatteryPackSoH),
+    manifest: buildAdrUn3481Manifest(vehicleLabel ?? '', packs),
+  }),
 })
 
 export const ContractorTicketListAction = new Action({
@@ -79,7 +73,7 @@ export const ContractorTicketCreateAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const contractorName = String(body.contractorName ?? request.get('contractor_name') ?? '').trim()
     if (!contractorName) {
       if (wantsHtml(request))
@@ -123,7 +117,7 @@ export const ContractorTicketCompleteAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const ticketId = String(body.ticketId ?? request.get('ticket_id') ?? '').trim()
     if (!ticketId) {
       if (wantsHtml(request))
@@ -173,7 +167,7 @@ export const ContractorTicketReviewAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const ticketId = String(body.ticketId ?? request.get('ticket_id') ?? '').trim()
     const decision = String(body.decision ?? request.get('decision') ?? '').trim()
     if (!ticketId || (decision !== 'accept' && decision !== 'reject')) {

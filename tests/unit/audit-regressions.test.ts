@@ -376,7 +376,11 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
       nominalCapacityAh: 10,
       measuredCapacityAh: 9,
       cycleCount: 10,
+      maxRatedCycles: 300,
       cellInternalResistanceMOhm: 5,
+      baselineResistanceMOhm: 4.5,
+      highTempStorageHours: 0,
+      swollenOrDamaged: false,
     })
     expect(badBattery.roadTransportAllowed).toBe(false)
     expect(badBattery.status).toBe('retire_quarantine')

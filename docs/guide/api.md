@@ -435,7 +435,7 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 ## Wave 10 Slurry, Dairy, Rotation, Drying, Machinery & Firmware Endpoints
 
 - `POST /api/agronomy/slurry-gate` (`DueV §6` slurry spreading gate), `POST /api/agronomy/crop-rotation` (`Fruchtfolge` + EU `GAEC 7`), `POST /api/agronomy/grain-drying` (shrinkage + `EMC` aeration safety), `POST /api/agronomy/silage-biogas` (`Fahrsilo` compaction + biogas yield), `POST /api/herding/dairy-tank` (bulk-tank `SCC`/`TBC`/cooling + TAMG milk withdrawal pickup gate).
-- `POST /api/fleet/machinery-efficiency` (ISOBUS wheel slip & combine grain loss), `POST /api/fleet/swarm-route` (TSP + 2-opt multi-field drone routing & crosswind heading), `POST /api/security/firmware-attest` (Ed25519 firmware + CVE pre-takeoff gate), `POST /api/security/governance` (`BGB §594a` land leases + `ArbZG` harvest crew shifts).
+- `POST /api/fleet/machinery-efficiency` (ISOBUS wheel slip & combine grain loss), `POST /api/fleet/swarm-route` (TSP + 2-opt multi-field drone routing & crosswind heading, at most 40 fields per route), `POST /api/security/firmware-attest` (Ed25519 firmware + CVE pre-takeoff gate), `POST /api/security/governance` (`BGB §594a` land leases + `ArbZG` harvest crew shifts).
 
 ## Wave 11 CEA, Organic, Hofladen Recall, Drainage, TMR, Obstacle & Kill-Switch Endpoints
 

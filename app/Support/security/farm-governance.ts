@@ -5,6 +5,8 @@
  *    breaks (30/45 min), and 11-hour uninterrupted rest period validator
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
 export interface LandLeaseItem {
   leaseId: string
   parcelName: string
@@ -30,7 +32,8 @@ export interface FarmGovernanceReport {
     daysUntilNoticeDeadline: number
     urgency: 'green' | 'due_90d' | 'due_30d' | 'missed_auto_renewed'
   }>
-  arbzgCompliant: boolean
+  /** Null when no shift was given: nothing was checked. */
+  arbzgCompliant: boolean | null
   arbzgViolations: string[]
 }
 
@@ -42,10 +45,12 @@ export function evaluateFarmGovernance(
   nowMs = Date.now(),
 ): FarmGovernanceReport {
   const leases = (input.leases ?? []).map((l) => {
-    const endMs = Number.isFinite(Date.parse(l.leaseEndDateIso)) ? Date.parse(l.leaseEndDateIso) : nowMs
+    const endMs = Date.parse(l.leaseEndDateIso)
+    if (!Number.isFinite(endMs))
+      throw new AssessmentRefusal(`The end date of lease ${l.leaseId} cannot be read.`)
     const leadDays = Math.max(30, Number(l.noticeLeadDays ?? 730))
     const noticeMs = endMs - leadDays * 86_400_000
-    const daysLeft = Number(((noticeMs - nowMs) / 86_400_000).toFixed(1))
+    const daysLeft = (noticeMs - nowMs) / 86_400_000
 
     let urgency: FarmGovernanceReport['leases'][number]['urgency'] = 'green'
     if (daysLeft < 0)
@@ -60,13 +65,16 @@ export function evaluateFarmGovernance(
       parcelName: l.parcelName,
       annualRentTotalEur: Number((l.hectares * l.annualRentEurHa).toFixed(2)),
       noticeDeadlineIso: new Date(noticeMs).toISOString().slice(0, 10),
-      daysUntilNoticeDeadline: daysLeft,
+      daysUntilNoticeDeadline: Math.floor(daysLeft * 10) / 10,
       urgency,
     }
   })
 
   const arbzgViolations: string[] = []
-  for (const s of input.harvestShifts ?? []) {
+  const shifts = input.harvestShifts ?? []
+  for (const s of shifts) {
+    if (![s.shiftHours, s.breakMinutes, s.hoursRestSinceLastShift].every(Number.isFinite))
+      arbzgViolations.push(`${s.workerName}: the shift, break or rest time cannot be read, so the shift was not assessed.`)
     if (s.shiftHours > 10)
       arbzgViolations.push(`ArbZG §3: ${s.workerName} worked ${s.shiftHours}h (> 10.0h statutory daily maximum).`)
     if (s.shiftHours > 9 && s.breakMinutes < 45)
@@ -79,7 +87,7 @@ export function evaluateFarmGovernance(
 
   return {
     leases,
-    arbzgCompliant: arbzgViolations.length === 0,
+    arbzgCompliant: shifts.length === 0 ? null : arbzgViolations.length === 0,
     arbzgViolations,
   }
 }

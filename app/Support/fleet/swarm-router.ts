@@ -6,7 +6,11 @@
  * flight track heading perpendicular to prevailing wind to reduce drift.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
 import { greatCircleKm } from '../geospatial/great-circle'
+
+/** The route search compares every pair of fields, so one plan covers at most this many. */
+export const MAX_ROUTE_FIELDS = 40
 
 export interface FieldWaypoint {
   fieldId: number
@@ -50,22 +54,29 @@ function tourDistanceKm(dockLat: number, dockLon: number, seq: FieldWaypoint[]):
 export function planSwarmFieldRoute(input: {
   dockLat: number
   dockLon: number
-  windFromDeg?: number
-  hectaresPerBattery?: number
+  windFromDeg: number
+  hectaresPerBattery: number
   fields: FieldWaypoint[]
 }): SwarmRoutePlan {
   if (!(Number.isFinite(input.dockLat) && input.dockLat >= -90 && input.dockLat <= 90 && Number.isFinite(input.dockLon) && input.dockLon >= -180 && input.dockLon <= 180))
-    throw new RangeError('Give the dock\'s latitude and longitude.')
+    throw new AssessmentRefusal('Give the dock\'s latitude and longitude.')
+  if (!Number.isFinite(input.windFromDeg))
+    throw new AssessmentRefusal('Give the direction the wind comes from, in degrees.')
+  if (!(Number.isFinite(input.hectaresPerBattery) && input.hectaresPerBattery > 0))
+    throw new AssessmentRefusal('Give the hectares one battery covers.')
   const dockLat = input.dockLat
   const dockLon = input.dockLon
-  const fields = (Array.isArray(input.fields) ? input.fields : [])
-    .filter(f =>
-      f
-      && Number.isFinite(f.lat) && f.lat >= -90 && f.lat <= 90
-      && Number.isFinite(f.lon) && f.lon >= -180 && f.lon <= 180
-      && Number.isFinite(f.hectares) && f.hectares >= 0,
-    )
-    .slice(0, 40)
+  // A plan that quietly left a field out would look complete, so a field it cannot place refuses the plan.
+  const fields = input.fields
+  if (fields.length > MAX_ROUTE_FIELDS)
+    throw new AssessmentRefusal(`One route covers at most ${MAX_ROUTE_FIELDS} fields and ${fields.length} were given. Split them into several routes.`)
+  const unusable = fields.findIndex(f => !(
+    Number.isFinite(f?.lat) && f.lat >= -90 && f.lat <= 90
+    && Number.isFinite(f.lon) && f.lon >= -180 && f.lon <= 180
+    && Number.isFinite(f.hectares) && f.hectares >= 0
+  ))
+  if (unusable !== -1)
+    throw new AssessmentRefusal(`Field ${unusable + 1} (${fields[unusable]?.fieldName || 'unnamed'}) needs a latitude, a longitude and its hectares.`)
   const naiveDistanceKm = Number(tourDistanceKm(dockLat, dockLon, fields).toFixed(2))
 
   // Nearest-neighbor construction
@@ -123,14 +134,11 @@ export function planSwarmFieldRoute(input: {
   const distanceSavedKm = Number(Math.max(0, naiveDistanceKm - totalFerryDistanceKm).toFixed(2))
 
   // Align track perpendicular to wind direction (0..179 deg) to minimize cross-swath drift.
-  const rawWind = Number(input.windFromDeg ?? 270)
-  const windDeg = Number.isFinite(rawWind) ? ((rawWind % 360) + 360) % 360 : 270
+  const windDeg = ((input.windFromDeg % 360) + 360) % 360
   const recommendedTrackHeadingDeg = (windDeg + 90) % 180
 
-  const totalHa = ordered.reduce((s, f) => s + Math.max(0, f.hectares), 0)
-  const rawHaPerPack = Number(input.hectaresPerBattery ?? 18)
-  const haPerPack = Number.isFinite(rawHaPerPack) && rawHaPerPack > 0 ? Math.max(2, rawHaPerPack) : 18
-  const estimatedBatterySwaps = ordered.length === 0 ? 0 : Math.max(1, Math.ceil(totalHa / haPerPack))
+  const totalHa = ordered.reduce((s, f) => s + f.hectares, 0)
+  const estimatedBatterySwaps = ordered.length === 0 ? 0 : Math.max(1, Math.ceil(totalHa / input.hectaresPerBattery))
 
   let pLat = dockLat
   let pLon = dockLon

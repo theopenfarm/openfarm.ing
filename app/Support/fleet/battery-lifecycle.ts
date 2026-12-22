@@ -9,11 +9,12 @@ export interface BatteryPackInput {
   nominalCapacityAh: number
   measuredCapacityAh: number
   cycleCount: number
-  maxRatedCycles?: number
+  maxRatedCycles: number
   cellInternalResistanceMOhm: number
-  baselineResistanceMOhm?: number
-  highTempStorageHours?: number
-  swollenOrDamaged?: boolean
+  baselineResistanceMOhm: number
+  highTempStorageHours: number
+  /** Somebody looked at the pack: true or false. Anything else counts as not inspected. */
+  swollenOrDamaged: boolean
 }
 
 export interface BatterySoHAssessment {
@@ -41,13 +42,14 @@ export interface AdrUn3481TransportManifest {
   generatedAt: string
 }
 
+/**
+ * A pack is cleared for the road only on its own measurements: one that is
+ * missing or unreadable quarantines it, and none has a typical value here.
+ */
 export function evaluateBatteryPackSoH(input: BatteryPackInput): BatterySoHAssessment {
-  const nominalWh = Number(input.nominalWh)
-  const nominalAh = Number(input.nominalCapacityAh)
-  const measuredAh = Number(input.measuredCapacityAh)
-  const cellIr = Number(input.cellInternalResistanceMOhm)
-  const cycles = Number(input.cycleCount)
-  if (!Number.isFinite(nominalWh) || nominalWh <= 0 || !Number.isFinite(nominalAh) || !Number.isFinite(measuredAh) || !Number.isFinite(cellIr) || !Number.isFinite(cycles) || nominalAh <= 0 || measuredAh < 0 || cellIr < 0 || cycles < 0) {
+  const readable = [input.nominalWh, input.nominalCapacityAh, input.maxRatedCycles, input.baselineResistanceMOhm].every(v => Number.isFinite(v) && v > 0)
+    && [input.measuredCapacityAh, input.cellInternalResistanceMOhm, input.cycleCount, input.highTempStorageHours].every(v => Number.isFinite(v) && v >= 0)
+  if (!readable) {
     return {
       packSerial: String(input.packSerial ?? 'UNKNOWN').trim(),
       sohPercent: 0,
@@ -55,37 +57,24 @@ export function evaluateBatteryPackSoH(input: BatteryPackInput): BatterySoHAsses
       predictedRemainingCycles: 0,
       status: 'retire_quarantine',
       roadTransportAllowed: false,
-      reasons: ['Invalid or non-finite battery telemetry; defaulting to quarantine and road-transport ban (fail-closed).'],
+      reasons: ['Missing or unreadable battery measurements; defaulting to quarantine and road-transport ban (fail-closed).'],
     }
   }
 
-  const rawMaxCycles = input.maxRatedCycles ?? 300
-  const rawBaseIr = input.baselineResistanceMOhm ?? 4.5
-  const rawHighTemp = input.highTempStorageHours ?? 0
-  if (!Number.isFinite(rawMaxCycles) || !Number.isFinite(rawBaseIr) || !Number.isFinite(rawHighTemp) || rawMaxCycles <= 0 || rawBaseIr <= 0 || rawHighTemp < 0) {
-    return {
-      packSerial: String(input.packSerial ?? 'UNKNOWN').trim(),
-      sohPercent: 0,
-      resistanceRatio: 9.99,
-      predictedRemainingCycles: 0,
-      status: 'retire_quarantine',
-      roadTransportAllowed: false,
-      reasons: ['Invalid optional battery parameters (maxRatedCycles/baselineResistanceMOhm/highTempStorageHours); quarantined fail-closed.'],
-    }
-  }
-  const maxCycles = Math.max(50, Number(rawMaxCycles))
-  const baseIr = Math.max(1, Number(rawBaseIr))
-  const capacityPct = Math.max(0, Math.min(100, (measuredAh / Math.max(0.1, nominalAh)) * 100))
-  const resistanceRatio = Number((cellIr / baseIr).toFixed(2))
-  const cyclePenalty = (cycles / maxCycles) * 18
-  const heatPenalty = Math.min(15, Number(rawHighTemp) * 0.04)
-  const irPenalty = Math.max(0, (resistanceRatio - 1.2) * 15)
+  const capacityPct = Math.min(100, (input.measuredCapacityAh / input.nominalCapacityAh) * 100)
+  const rawResistanceRatio = input.cellInternalResistanceMOhm / input.baselineResistanceMOhm
+  const cyclePenalty = (input.cycleCount / input.maxRatedCycles) * 18
+  const heatPenalty = Math.min(15, input.highTempStorageHours * 0.04)
+  const irPenalty = Math.max(0, (rawResistanceRatio - 1.2) * 15)
+  const rawSoh = Math.max(0, Math.min(capacityPct, 100 - cyclePenalty - heatPenalty - irPenalty))
 
-  const sohPercent = Number(Math.max(0, Math.min(100, Math.min(capacityPct, 100 - cyclePenalty - heatPenalty - irPenalty))).toFixed(1))
-  const remainingByCycles = Math.max(0, maxCycles - input.cycleCount)
-  const predictedRemainingCycles = input.swollenOrDamaged || sohPercent < 75
+  // Rounded for display, and never up to a limit the pack is under.
+  const sohPercent = Math.floor(rawSoh * 10) / 10
+  const resistanceRatio = Math.ceil(Number((rawResistanceRatio * 100).toFixed(6))) / 100
+  const remainingByCycles = Math.max(0, input.maxRatedCycles - input.cycleCount)
+  const predictedRemainingCycles = input.swollenOrDamaged !== false || rawSoh < 75
     ? 0
-    : Math.max(0, Math.round(remainingByCycles * (sohPercent / 100)))
+    : Math.floor(remainingByCycles * (rawSoh / 100))
 
   const reasons: string[] = []
   let status: BatterySoHAssessment['status'] = 'healthy'
@@ -96,16 +85,21 @@ export function evaluateBatteryPackSoH(input: BatteryPackInput): BatterySoHAsses
     roadTransportAllowed = false
     reasons.push('Pack flagged swollen or physically damaged: immediate fireproof quarantine and road-transport ban (ADR SV 376).')
   }
-  if (sohPercent < 75) {
+  else if (input.swollenOrDamaged !== false) {
+    status = 'retire_quarantine'
+    roadTransportAllowed = false
+    reasons.push('Nobody has checked the pack for swelling or damage: inspect it before it goes on the road.')
+  }
+  if (rawSoh < 75) {
     status = 'retire_quarantine'
     reasons.push(`State-of-Health ${sohPercent}% is below 75% agricultural aviation safety floor.`)
   }
-  if (resistanceRatio >= 2.2) {
+  if (rawResistanceRatio >= 2.2) {
     status = 'retire_quarantine'
     roadTransportAllowed = false
     reasons.push(`Cell internal resistance (${input.cellInternalResistanceMOhm} mOhm, ${resistanceRatio}x baseline) signals thermal-sag hazard; road transport prohibited (ADR SV 376).`)
   }
-  else if (sohPercent < 84 || resistanceRatio >= 1.6 || predictedRemainingCycles < 40) {
+  else if (rawSoh < 84 || rawResistanceRatio >= 1.6 || predictedRemainingCycles < 40) {
     if (status === 'healthy')
       status = 'monitor'
     reasons.push(`Aging pack (SoH ${sohPercent}%, ${predictedRemainingCycles} cycles remaining): schedule replacement order.`)
@@ -141,7 +135,9 @@ export function buildAdrUn3481Manifest(
   const checklist = [
     'Verify all packs are discharged to <= 30% state-of-charge (SoC) before road transit.',
     `Pack batteries in ${fireproofContainmentCasesRequired} fireproof LiPo containment case(s) with terminal short-circuit protection.`,
-    exceedsSp188CellLimit
+    packs.length === 0
+      ? 'No packs were listed, so nothing is approved for the road.'
+      : exceedsSp188CellLimit
       ? 'Packs exceed 100 Wh (ADR SP 188 limit): carry Class 9 lithium-battery placard, UN3481 transport document, and 2 kg ABC fire extinguisher.'
       : 'All packs <= 100 Wh: ADR Special Provision 188 exemption applies with lithium-battery handling mark.',
   ]
@@ -158,7 +154,7 @@ export function buildAdrUn3481Manifest(
     totalEnergyWh,
     exceedsSp188CellLimit,
     fireproofContainmentCasesRequired,
-    roadTransportApproved: blockedDamagedPacks.length === 0,
+    roadTransportApproved: packs.length > 0 && blockedDamagedPacks.length === 0,
     checklist,
     generatedAt: nowIso,
   }
