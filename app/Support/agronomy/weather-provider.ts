@@ -1,4 +1,5 @@
 import { log } from '@stacksjs/logging'
+import type { FrostInversionVerdict } from './field-science'
 import { assessFrostInversionRisk } from './field-science'
 import { evaluateDeltaTSprayWindow } from './spray-compliance'
 import { evaluateWeatherWindow } from './sustainability'
@@ -24,7 +25,8 @@ export interface FieldWeatherSnapshot {
   cloudCoverOctas: number
   deltaT: ReturnType<typeof evaluateDeltaTSprayWindow>
   flightWindow: ReturnType<typeof evaluateWeatherWindow>
-  frostRisk: ReturnType<typeof assessFrostInversionRisk>
+  /** `not_assessed` when the figures are a sample and no live observation was available. */
+  frostRisk: Omit<FrostInversionVerdict, 'risk'> & { risk: FrostInversionVerdict['risk'] | 'not_assessed' }
 }
 
 interface CacheItem {
@@ -86,13 +88,14 @@ export function buildDeterministicFallbackWeather(latitude: number, longitude: n
       scoutingPermitted: false, sprayingPermitted: false, herdingPermitted: false, ofr1GroundPermitted: false,
       thiHeatIndex: Number.NaN, reasons: ['Live observations unavailable. Sample weather cannot clear dispatch.'],
     },
-    frostRisk: assessFrostInversionRisk({
-      airTempAt1_5mC: airTempC,
-      inversionTempAt15mC: airTempC + (isNight ? 1.2 : -0.4),
-      dewPointC: airTempC - 4,
-      windSpeedMs,
-      cloudCoverOctas,
-    }),
+    frostRisk: {
+      risk: 'not_assessed',
+      inversionStrengthC: Number.NaN,
+      estimatedCoolingRateCPerHr: Number.NaN,
+      hoursUntilDamageThreshold: null,
+      mixingFlightEffective: false,
+      advisory: 'Live observations unavailable. Frost risk was not assessed.',
+    },
   }
 }
 
