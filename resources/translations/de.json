@@ -3410,6 +3410,7 @@
       "harvest_review": "Ernteprüfung"
     },
     "sloAlertState": {
+      "no_data": "Noch keine Daten",
       "healthy": "Stabil",
       "slow_burn": "Langsamer Verbrauch",
       "fast_burn": "Schneller Verbrauch",

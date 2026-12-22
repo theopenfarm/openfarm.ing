@@ -3410,6 +3410,7 @@
       "harvest_review": "Harvest review"
     },
     "sloAlertState": {
+      "no_data": "No data yet",
       "healthy": "Healthy",
       "slow_burn": "Slow burn",
       "fast_burn": "Fast burn",

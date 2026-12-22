@@ -3410,6 +3410,7 @@
       "harvest_review": "Oogstbeoordeling"
     },
     "sloAlertState": {
+      "no_data": "Nog geen gegevens",
       "healthy": "Gezond",
       "slow_burn": "Langzaam verbruik",
       "fast_burn": "Snel verbruik",

@@ -34,7 +34,7 @@ function buddy(command: string, env: Record<string, string> = {}): { exitCode: n
 
 const expectations: Record<string, RegExp> = {
   'ops:audit': /\[ops:audit\] Completed across 1 holding\(s\): 0 finding\(s\) \(0 critical\)/,
-  'ops:readiness': /\[ops:readiness\] SLO=100% \(healthy\), security\.txt=\d+d, prodPosture=PASS, ktBroken=0, aiPendingHitl=0/,
+  'ops:readiness': /\[ops:readiness\] SLO=100% \(no_data\), security\.txt=\d+d, prodPosture=PASS, ktBroken=0, aiPendingHitl=0/,
   'ops:slo-siem': /\[ops:slo-siem\] farm 1 OCSF events=0 sha256=/,
   'ops:resilience': /\[ops:resilience\] farm 1 grade=C score=\d+\/100/,
   'ops:sbom': new RegExp(`\\[ops:sbom\\] CycloneDX 1\\.5 application=openfarming@\\S+ components=${buildProjectCycloneDxSbom().components.length} `),

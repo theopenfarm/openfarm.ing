@@ -275,6 +275,7 @@ import {
 import { BiosecurityEvaluateAction, EnergyOptimizeAction, EvidenceSanitizeAction } from '../app/Actions/Security/Wave9SecurityAction'
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
+import { recordSloObservation } from '../app/Support/security/slo-quota'
 import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
 
 void ensureSqlitePragmas()
@@ -282,7 +283,15 @@ void ensureSqlitePragmas()
 route.use(async (req, next) => {
   const reqId = resolveSafeRequestId(req.headers)
   ;(req as unknown as Record<string, unknown>).requestId = reqId
-  const res = await next()
+  let res: Awaited<ReturnType<typeof next>>
+  try {
+    res = await next()
+  }
+  catch (error) {
+    recordSloObservation(false)
+    throw error
+  }
+  recordSloObservation(!(res instanceof Response) || res.status < 500)
   if (res instanceof Response && !res.headers.has('X-Request-Id')) {
     const headers = new Headers(res.headers)
     headers.set('X-Request-Id', reqId)
