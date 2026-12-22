@@ -495,11 +495,11 @@ describe('drainage, greenhouse, apiary and organic checks', () => {
   })
 
   it('passes an organic audit only when inputs and parallel production are stated', () => {
-    const audit = { farmName: 'Hof', cropKind: 'arable', conversionStartIso: '2020-01-01', proposedInputSubstances: [], conventionalNeighborBufferM: 10, parallelConventionalSameCrop: false } as const
+    const audit = { farmName: 'Hof', crops: [{ crop: 'Weizen', kind: 'arable' as const, sowingDateIso: '2026-10-05' }], conversionStartIso: '2020-01-01', proposedInputSubstances: [], conventionalNeighborBufferM: 10, parallelConventionalSameCrop: false }
     expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [] }).compliant).toBe(true)
     for (const key of ['proposedInputSubstances', 'parallelConventionalSameCrop', 'conventionalNeighborBufferM'])
       expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [], [key]: undefined }).compliant).toBe(false)
-    expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [], conversionStartIso: 'spring' })).toMatchObject({ certificationPhase: 'not_assessed', monthsInConversion: null })
+    expect(evaluateOrganicCertificationAudit({ ...audit, proposedInputSubstances: [], conversionStartIso: 'spring' })).toMatchObject({ compliant: false, crops: [{ status: 'not_assessed' }], monthsInConversion: null })
   })
 })
 

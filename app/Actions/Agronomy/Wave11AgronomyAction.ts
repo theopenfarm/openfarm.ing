@@ -49,7 +49,13 @@ export const OrganicAuditAction = defineAssessment({
   limit: 'agronomy-organic-audit',
   fields: {
     farmName: maybe.string({ maxLength: 120 }),
-    cropKind: need.oneOf(ORGANIC_CROP_KINDS),
+    crops: need.array(need.object({
+      crop: need.string({ maxLength: 80 }),
+      kind: need.oneOf(ORGANIC_CROP_KINDS),
+      // The engine asks for the one that decides: the sowing of an arable crop, the harvest or first use of a perennial.
+      sowingDateIso: maybe.timestamp(),
+      harvestDateIso: maybe.timestamp(),
+    }), { minItems: 1, maxItems: 100 }),
     conversionStartIso: need.timestamp(),
     // An empty list is an answer: no input is planned.
     proposedInputSubstances: need.array(need.string()),

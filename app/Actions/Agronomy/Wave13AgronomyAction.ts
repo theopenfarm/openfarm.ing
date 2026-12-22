@@ -33,6 +33,7 @@ export const CompostBiocharAction = defineAssessment({
     moisturePct: need.number({ min: 0, max: 100 }),
     peakCoreTempC: need.number({ min: -40, max: 120 }),
     daysAbove55C: need.number({ min: 0 }),
+    daysAbove60C: maybe.number({ min: 0 }),
     daysAbove65C: need.number({ min: 0 }),
     // Only for a biochar claim; without both lab values no durable carbon is credited.
     biocharDryTonnes: maybe.number({ min: 0 }),

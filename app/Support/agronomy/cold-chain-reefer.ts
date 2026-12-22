@@ -3,7 +3,10 @@
  * & Arrhenius Mean Kinetic Temperature (MKT) Guard.
  */
 
-export type ColdChainProduct = 'raw_milk' | 'fresh_meat' | 'frozen_produce' | 'soft_fruit_asparagus'
+/** Meat by the classes of Reg. 853/2004 Annex III, which each have their own limit. */
+const MEAT = ['carcass_meat', 'poultry_meat', 'offal', 'minced_meat', 'meat_preparations'] as const
+export const COLD_CHAIN_PRODUCTS = ['raw_milk', ...MEAT, 'frozen_produce', 'soft_fruit_asparagus'] as const
+export type ColdChainProduct = typeof COLD_CHAIN_PRODUCTS[number]
 
 export interface ColdChainReeferInput {
   product: ColdChainProduct
@@ -25,14 +28,22 @@ export interface ColdChainReeferEvaluation {
 
 const MAX_TEMP_LIMIT: Record<ColdChainProduct, number> = {
   raw_milk: 6.0,
-  fresh_meat: 4.0,
+  carcass_meat: 7.0,
+  poultry_meat: 4.0,
+  offal: 3.0,
+  minced_meat: 2.0,
+  meat_preparations: 4.0,
   frozen_produce: -18.0,
   soft_fruit_asparagus: 2.0,
 }
 
 const MIN_TEMP_FLOOR: Record<ColdChainProduct, number> = {
   raw_milk: -0.5,
-  fresh_meat: -2.0,
+  carcass_meat: -2.0,
+  poultry_meat: -2.0,
+  offal: -2.0,
+  minced_meat: -2.0,
+  meat_preparations: -2.0,
   frozen_produce: -50.0,
   soft_fruit_asparagus: -0.5,
 }
@@ -95,7 +106,7 @@ export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainR
   }
   const excursionDegreeMinutes = Number(degreeMinutes.toFixed(1))
 
-  const estimatedShelfLifeLossPct = Number(Math.min(100, degreeMinutes * (input.product === 'raw_milk' || input.product === 'fresh_meat' ? 0.35 : 0.2)).toFixed(1))
+  const estimatedShelfLifeLossPct = Number(Math.min(100, degreeMinutes * (input.product === 'raw_milk' || MEAT.some(meat => meat === input.product) ? 0.35 : 0.2)).toFixed(1))
   const notes: string[] = []
 
   let minRaw = samples[0]!

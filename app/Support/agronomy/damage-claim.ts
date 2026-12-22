@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
  *
  * Calculates net EUR crop loss from drone-measured damaged polygons, enforces
  * Germany's strict 1-week statutory reporting deadline (BJagdG §34) for wildlife
- * crop damage, and produces a SHA-256 sealed evidence dossier.
+ * crop damage, and produces a SHA-256 sealed evidence dossier. Insurance has no
+ * statutory deadline: there it counts the four days policies usually allow.
  */
 
 export const DAMAGE_CAUSES = ['wild_boar_wildschaden', 'deer_wildschaden', 'hail', 'storm_lodging', 'flood'] as const
@@ -39,7 +40,10 @@ export interface AgriculturalDamageClaimDossier {
   cause: DamageCause
   municipalityOrInsurer: string
   discoveredAt: string
-  statutoryDeadlineAt: string
+  /** The deadline of BJagdG §34. `null` for insured damage, whose deadline is in the policy. */
+  statutoryDeadlineAt: string | null
+  reportingDeadlineAt: string
+  deadlineBasis: 'bjagdg_34' | 'typical_policy_term'
   daysRemainingToReport: number
   deadlineUrgent: boolean
   totalDamagedHectares: number
@@ -72,8 +76,7 @@ export function buildAgriculturalDamageClaim(
     throw new RangeError(`The cause must be one of: ${DAMAGE_CAUSES.join(', ')}.`)
   const isWildschaden = input.cause === 'wild_boar_wildschaden' || input.cause === 'deer_wildschaden'
   // BJagdG §34 requires reporting within 1 week (7 days) of discovery; hail insurers typically 4 days.
-  const statutoryDays = isWildschaden ? 7 : 4
-  const deadlineMs = discoveredMs + statutoryDays * 86_400_000
+  const deadlineMs = discoveredMs + (isWildschaden ? 7 : 4) * 86_400_000
   const daysRemaining = (deadlineMs - nowMs) / 86_400_000
 
   let totalDamagedHa = 0
@@ -95,12 +98,13 @@ export function buildAgriculturalDamageClaim(
       throw new RangeError(`Damaged area "${String(poly.label ?? '').slice(0, 60)}" needs an area above 0 ha and a severity from 0 to 100 %.`)
     const sev = severity / 100
     totalDamagedHa += ha
-    effectiveLostHa += ha * sev
     // Under German agricultural loss adjustment (BJagdG §29 / Hagelversicherung),
     // combine harvest costs are only saved on polygons with total loss (severity >= 90%)
     // that are abandoned rather than harvested; partial damage still requires running the combine.
+    // Nothing is harvested there, so the whole area is lost.
     if (sev >= 0.9)
       unharvestableTotalLossHa += ha
+    effectiveLostHa += sev >= 0.9 ? ha : ha * sev
     if (typeof poly.evidencePhotoSha256 === 'string' && poly.evidencePhotoSha256.trim())
       evidenceHashes.push(poly.evidencePhotoSha256.trim())
   }
@@ -128,7 +132,9 @@ export function buildAgriculturalDamageClaim(
     cause: input.cause,
     municipalityOrInsurer: (input.municipalityOrInsurer ?? (isWildschaden ? 'Zustaendige Gemeinde (BJagdG §34)' : 'Hagelversicherung')).trim(),
     discoveredAt: new Date(discoveredMs).toISOString(),
-    statutoryDeadlineAt: new Date(deadlineMs).toISOString(),
+    statutoryDeadlineAt: isWildschaden ? new Date(deadlineMs).toISOString() : null,
+    reportingDeadlineAt: new Date(deadlineMs).toISOString(),
+    deadlineBasis: isWildschaden ? 'bjagdg_34' as const : 'typical_policy_term' as const,
     daysRemainingToReport: Number(daysRemaining.toFixed(1)),
     deadlineUrgent: daysRemaining <= 2,
     totalDamagedHectares: Number(totalDamagedHa.toFixed(2)),
@@ -140,7 +146,7 @@ export function buildAgriculturalDamageClaim(
     evidenceHashes,
     legalNotice: isWildschaden
       ? 'BJagdG §29/§34: Submit written Wildschaden notification to the municipality within 7 days of discovery.'
-      : 'Submit geotagged orthomosaic damage polygons and photo digests to the crop insurer within the policy reporting window.',
+      : 'Submit geotagged orthomosaic damage polygons and photo digests to the crop insurer within the policy reporting window. The deadline shown is the four days policies usually allow: check your own policy.',
     generatedAt: new Date(nowMs).toISOString(),
   }
 

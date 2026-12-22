@@ -1,9 +1,9 @@
-import { evaluateBiodiversityHedgerow } from '../../Support/agronomy/biodiversity-hedgerow'
+import { evaluateBiodiversityHedgerow, PRUNING_SCOPES } from '../../Support/agronomy/biodiversity-hedgerow'
 import { evaluateFarmSuccessionDscr } from '../../Support/agronomy/farm-succession-dscr'
 import { evaluateGypsumLime } from '../../Support/agronomy/gypsum-lime'
 import { evaluateManureSeparator } from '../../Support/agronomy/manure-separator'
 import { evaluateSoftFruitTunnel } from '../../Support/agronomy/soft-fruit-tunnel'
-import { defineAssessment, need } from '../../Support/assessment'
+import { defineAssessment, maybe, need } from '../../Support/assessment'
 
 export const GypsumLimeAction = defineAssessment({
   name: 'GypsumLimeAction',
@@ -56,7 +56,7 @@ export const ManureSeparatorAction = defineAssessment({
 
 export const BiodiversityHedgerowAction = defineAssessment({
   name: 'BiodiversityHedgerowAction',
-  description: 'Enforce German BNatSchG §39 hedgerow pruning ban, CAP OZ 1a share, and pollinator corridor connectivity',
+  description: 'Enforce German BNatSchG §39 hedgerow pruning ban, GAPKondV §19 hedge removal ban, CAP OZ 1a share, and pollinator corridor connectivity',
   path: '/api/agronomy/biodiversity',
   limit: 'agronomy-biodiversity',
   fields: {
@@ -64,7 +64,9 @@ export const BiodiversityHedgerowAction = defineAssessment({
     nonProductiveFlowerStripAndHedgeHa: need.number({ min: 0 }),
     maxDistanceBetweenHabitatsM: need.number({ min: 0 }),
     plannedPruningMonth: need.integer({ min: 1, max: 12 }),
-    pruningScope: need.oneOf(['light_form_trim', 'heavy_coppice_or_removal']),
+    pruningScope: need.oneOf(PRUNING_SCOPES),
+    // Left out, the holding counts as one that receives CAP payments.
+    capPaymentRecipient: maybe.boolean(),
   },
   evaluate: evaluateBiodiversityHedgerow,
 })

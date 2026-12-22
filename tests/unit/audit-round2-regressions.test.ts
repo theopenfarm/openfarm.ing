@@ -215,7 +215,7 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
 
     const syntheticOrganic = evaluateOrganicCertificationAudit({
       farmName: 'Biohof Test',
-      cropKind: 'arable',
+      crops: [{ crop: 'Weizen', kind: 'arable', sowingDateIso: '2023-10-01' }],
       conversionStartIso: '2020-01-01',
       proposedInputSubstances: ['novel-synthetic-xyz'],
       conventionalNeighborBufferM: 12,

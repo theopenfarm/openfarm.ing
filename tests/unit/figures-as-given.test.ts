@@ -48,11 +48,11 @@ describe('evaluations use the figures as given', () => {
       nonProductiveFlowerStripAndHedgeHa: 0.01,
       maxDistanceBetweenHabitatsM: 100,
       plannedPruningMonth: 11,
-      pruningScope: 'heavy_coppice_or_removal',
+      pruningScope: 'heavy_coppice',
     })
     expect(small.nonProductiveSharePct).toBe(3.33)
     // Late February is not rounded into March, nor anything else guessed.
-    const fractional = evaluateBiodiversityHedgerow({ arableHectares: 100, nonProductiveFlowerStripAndHedgeHa: 3, maxDistanceBetweenHabitatsM: 100, plannedPruningMonth: 2.6, pruningScope: 'heavy_coppice_or_removal' })
+    const fractional = evaluateBiodiversityHedgerow({ arableHectares: 100, nonProductiveFlowerStripAndHedgeHa: 3, maxDistanceBetweenHabitatsM: 100, plannedPruningMonth: 2.6, pruningScope: 'heavy_coppice' })
     expect(fractional.advisories[0]).toContain('Invalid')
   })
 

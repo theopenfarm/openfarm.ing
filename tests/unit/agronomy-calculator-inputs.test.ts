@@ -59,7 +59,7 @@ const CALCULATORS: [path: string, action: Calculator, body: Record<string, unkno
   ['/api/agronomy/greenhouse-vpd', wave11.GreenhouseVpdAction, { airTempC: 21, leafTempC: 20, relativeHumidityPct: 72, co2Ppm: 650, roofVentOpenPct: 10 }],
   ['/api/agronomy/apiary', wave11.ApiaryPollinatorAction, { hiveCount: 12, naturalMiteDropPerDay: 3, monthNumber: 8, nearbySprayScheduledWithin48h: false }],
   ['/api/agronomy/organic-audit', wave11.OrganicAuditAction, {
-    cropKind: 'arable', conversionStartIso: '2024-03-01', proposedInputSubstances: ['neem_extract'], conventionalNeighborBufferM: 8, parallelConventionalSameCrop: false,
+    crops: [{ crop: 'Weizen', kind: 'arable', sowingDateIso: '2026-10-05' }], conversionStartIso: '2024-03-01', proposedInputSubstances: ['neem_extract'], conventionalNeighborBufferM: 8, parallelConventionalSameCrop: false,
   }],
   ['/api/agronomy/hofladen-recall', wave11.HofladenRecallAction, {
     mode: 'label', productName: 'Quark', producerName: 'Hof', lotCode: 'Q-1', packedAtIso: '2026-06-10T08:00:00Z', shelfLifeDays: 7, ingredients: ['Milch'], allergens: ['milk'], netWeightGrams: 250,

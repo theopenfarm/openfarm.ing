@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'bun:test'
 import type { TankMixComponent } from '../../app/Support/agronomy/tank-mix'
 import { evaluateBeeProtectionB1B4 } from '../../app/Support/agronomy/bee-protection-b1b4'
+import { evaluateBiodiversityHedgerow } from '../../app/Support/agronomy/biodiversity-hedgerow'
+import { evaluateColdChainReefer } from '../../app/Support/agronomy/cold-chain-reefer'
+import { evaluateCompostAndBiochar } from '../../app/Support/agronomy/compost-biochar'
 import { evaluateCopperFungicideCap } from '../../app/Support/agronomy/copper-fungicide-cap'
 import { evaluateCrcfMrv } from '../../app/Support/agronomy/crcf-mrv'
+import { buildAgriculturalDamageClaim } from '../../app/Support/agronomy/damage-claim'
+import { evaluateOrganicCertificationAudit } from '../../app/Support/agronomy/organic-audit'
 import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescriptions'
 import { evaluateTankMixPlan } from '../../app/Support/agronomy/tank-mix'
 import { evaluateFuelTankAwsv } from '../../app/Support/fleet/fuel-tank-awsv'
@@ -190,5 +195,81 @@ describe('bees, BienSchV sec. 2', () => {
     expect(mix(['other_insecticide', 'triazole'], 'NB6623')).toBe('B1')
     expect(mix(['pyrethroid', 'pyrethroid'])).toBe('B1')
     expect(mix(['pyrethroid', 'copper'])).toBeNull()
+  })
+})
+
+describe('compost hygiene, BioAbfV Anhang 2 Nr. 2.2.2.1', () => {
+  const clean = (peakCoreTempC: number, daysAbove55C: number, daysAbove60C: number | undefined, daysAbove65C: number) => evaluateCompostAndBiochar({
+    carbonPct: 36, nitrogenPct: 1.3, moisturePct: 55, peakCoreTempC, daysAbove55C, daysAbove60C, daysAbove65C,
+  }).bioAbfvHygienized
+
+  it('takes two weeks at 55 C, 6 days at 60 C or 3 days at 65 C', () => {
+    expect([clean(58, 13, 0, 0), clean(58, 14, 0, 0)]).toEqual([false, true])
+    expect([clean(62, 8, 5, 0), clean(62, 8, 6, 0)]).toEqual([false, true])
+    expect([clean(66, 5, undefined, 2), clean(66, 5, undefined, 3)]).toEqual([false, true])
+  })
+})
+
+describe('hedges, BNatSchG sec. 39 and GAPKondV sec. 19', () => {
+  const work = (pruningScope: 'light_form_trim' | 'heavy_coppice' | 'removal', plannedPruningMonth: number, capPaymentRecipient?: boolean) => evaluateBiodiversityHedgerow({
+    arableHectares: 100, nonProductiveFlowerStripAndHedgeHa: 5, maxDistanceBetweenHabitatsM: 100, plannedPruningMonth, pruningScope, capPaymentRecipient,
+  }).blockedBy
+
+  it('allows coppicing in winter and gentle cuts all year', () => {
+    expect([2, 3, 9, 10].map(month => work('heavy_coppice', month).length)).toEqual([0, 1, 1, 0])
+    expect(work('light_form_trim', 6)).toEqual([])
+  })
+
+  it('never lets a holding with CAP payments remove a hedge', () => {
+    expect(work('removal', 12)).toEqual(['gapkondv_19'])
+    expect(work('removal', 5, true)).toEqual(['bnatschg_39', 'gapkondv_19'])
+    expect(work('removal', 12, false)).toEqual([])
+  })
+})
+
+describe('damage claims, BJagdG sec. 34', () => {
+  const claim = (cause: 'wild_boar_wildschaden' | 'hail', severityPct: number) => buildAgriculturalDamageClaim({
+    farmName: 'Hof', fieldName: 'West', crop: 'Weizen', cause, discoveredAtIso: '2026-07-01T00:00:00Z', expectedYieldTonnesHa: 8, marketPriceEurPerTonne: 200,
+    savedHarvestCostEurPerHa: 150, polygons: [{ areaHectares: 1, severityPct }],
+  }, '2026-07-02T00:00:00Z')
+
+  it('counts an abandoned hectare as lost whole when its harvest is saved', () => {
+    expect(claim('hail', 95).netClaimEur).toBe(1450)
+    expect(claim('hail', 89).netClaimEur).toBe(1424)
+  })
+
+  it('calls a deadline statutory only where the law sets one', () => {
+    expect(claim('wild_boar_wildschaden', 50)).toMatchObject({ statutoryDeadlineAt: '2026-07-08T00:00:00.000Z', deadlineBasis: 'bjagdg_34' })
+    expect(claim('hail', 50)).toMatchObject({ statutoryDeadlineAt: null, reportingDeadlineAt: '2026-07-05T00:00:00.000Z', deadlineBasis: 'typical_policy_term' })
+  })
+})
+
+describe('cold chain, Reg. 853/2004 Annex III', () => {
+  it('holds each kind of meat to its own limit', () => {
+    const limit = (product: Parameters<typeof evaluateColdChainReefer>[0]['product']) => evaluateColdChainReefer({ product, tempSamplesC: [1], sampleIntervalMinutes: 10 }).maxAllowedTempC
+    expect((['carcass_meat', 'poultry_meat', 'offal', 'minced_meat', 'meat_preparations'] as const).map(limit)).toEqual([7, 4, 3, 2, 4])
+  })
+})
+
+describe('organic conversion, Reg. 2018/848 Annex II Part I 1.7.1 and Art. 10(4)', () => {
+  const rate = (kind: 'arable' | 'perennial_forage' | 'perennial_orchard', sowingDateIso?: string, harvestDateIso?: string) => evaluateOrganicCertificationAudit({
+    farmName: 'Hof', crops: [{ crop: 'X', kind, sowingDateIso, harvestDateIso }], conversionStartIso: '2024-03-01', proposedInputSubstances: [],
+    conventionalNeighborBufferM: 10, parallelConventionalSameCrop: false, checkedAtIso: '2027-06-01',
+  }).crops[0]!.status
+
+  it('judges an arable crop by its sowing, however old the conversion is at harvest', () => {
+    expect(rate('arable', '2026-03-01', '2026-08-01')).toBe('organic')
+    expect(rate('arable', '2025-10-01', '2026-08-01')).toBe('in_conversion')
+    expect(rate('arable', '2024-04-01', '2024-09-01')).toBe('conventional')
+    expect(rate('arable', '2025-10-01')).toBe('conventional')
+  })
+
+  it('judges perennials by harvest or first use, and asks for the date', () => {
+    expect(rate('perennial_orchard', undefined, '2027-02-28')).toBe('in_conversion')
+    expect(rate('perennial_orchard', undefined, '2027-03-01')).toBe('organic')
+    expect(rate('perennial_forage', undefined, '2026-03-01')).toBe('organic')
+    expect(rate('perennial_orchard', '2020-01-01')).toBe('not_assessed')
+    expect(rate('arable')).toBe('not_assessed')
+    expect(rate('arable', '2026-04-01', '2026-03-01')).toBe('not_assessed')
   })
 })

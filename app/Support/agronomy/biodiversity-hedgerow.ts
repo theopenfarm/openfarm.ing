@@ -1,52 +1,65 @@
 import { oz1aPayableHectares } from './gap-subsidy'
 
 /**
- * Farmland Biodiversity, Pollinator Corridor Connectivity & German BNatSchG §39
- * Seasonal Hedgerow / Reed Pruning Ban Guard.
+ * Farmland Biodiversity, Pollinator Corridor Connectivity & German Hedgerow Rules:
+ * the BNatSchG §39 seasonal cutting ban and the GAPKondV §19 removal ban.
  */
+
+export const PRUNING_SCOPES = ['light_form_trim', 'heavy_coppice', 'removal'] as const
 
 export interface BiodiversityHedgerowInput {
   arableHectares: number
   nonProductiveFlowerStripAndHedgeHa: number
   maxDistanceBetweenHabitatsM: number
   plannedPruningMonth: number // 1..12
-  pruningScope: 'light_form_trim' | 'heavy_coppice_or_removal'
+  pruningScope: typeof PRUNING_SCOPES[number]
+  /** The holding receives CAP payments. Left out, it counts as one that does. */
+  capPaymentRecipient?: boolean
 }
 
 export interface BiodiversityHedgerowEvaluation {
-  bnatschg39PruningPermitted: boolean
+  hedgeWorkPermitted: boolean
+  blockedBy: ('bnatschg_39' | 'gapkondv_19')[]
   nonProductiveSharePct: number
   capOz1aEligible: boolean
   pollinatorConnectivity: 'connected' | 'fragmented_add_stepping_stone'
   advisories: string[]
 }
 
-const VALID_SCOPES = new Set(['light_form_trim', 'heavy_coppice_or_removal'])
-
 export function evaluateBiodiversityHedgerow(input: BiodiversityHedgerowInput): BiodiversityHedgerowEvaluation {
   const advisories: string[] = []
   const validMonth = Number.isInteger(input.plannedPruningMonth) && input.plannedPruningMonth >= 1 && input.plannedPruningMonth <= 12
-  const validScope = VALID_SCOPES.has(input.pruningScope)
+  const validScope = PRUNING_SCOPES.includes(input.pruningScope)
   const validArea = Number.isFinite(input.arableHectares) && input.arableHectares > 0
     && Number.isFinite(input.nonProductiveFlowerStripAndHedgeHa) && input.nonProductiveFlowerStripAndHedgeHa >= 0
     && Number.isFinite(input.maxDistanceBetweenHabitatsM) && input.maxDistanceBetweenHabitatsM >= 0
 
   if (!validMonth || !validScope || !validArea) {
     return {
-      bnatschg39PruningPermitted: false,
+      hedgeWorkPermitted: false,
+      blockedBy: [],
       nonProductiveSharePct: 0,
       capOz1aEligible: false,
       pollinatorConnectivity: 'fragmented_add_stepping_stone',
-      advisories: ['Invalid biodiversity or pruning schedule input (month 1-12, scope, or acreage); pruning blocked fail-closed under BNatSchG §39.'],
+      advisories: ['Invalid biodiversity or pruning schedule input (month 1-12, scope, or acreage); hedge work stays blocked.'],
     }
   }
 
   const month = input.plannedPruningMonth
-  // German BNatSchG §39(5): heavy cutting/removal of hedges/bushes/reeds banned 1 March through 30 September (months 3..9)
-  const inBanWindow = month >= 3 && month <= 9
-  const bnatschg39PruningPermitted = !(inBanWindow && input.pruningScope === 'heavy_coppice_or_removal')
-  if (!bnatschg39PruningPermitted) {
+  const blockedBy: BiodiversityHedgerowEvaluation['blockedBy'] = []
+  // BNatSchG §39(5) Nr. 2: no cutting off, coppicing or removal from 1 March to 30 September. Gentle form cuts stay allowed.
+  if (month >= 3 && month <= 9 && input.pruningScope !== 'light_form_trim') {
+    blockedBy.push('bnatschg_39')
     advisories.push(`BNatSchG §39 statutory bird-nesting ban active (1 Mar - 30 Sep, month ${month}): defer heavy hedge/Knick cutting until October.`)
+  }
+  if (input.pruningScope === 'removal') {
+    if (input.capPaymentRecipient !== false) {
+      blockedBy.push('gapkondv_19')
+      advisories.push('GAPKondV §19: a holding with CAP payments may not remove a hedge or Knick at any time of year. That covers hedges at least 10 m long and up to 15 m wide on average. The state authority can allow an exception.')
+    }
+    else {
+      advisories.push('State nature protection law can protect hedges and Knicks too: ask the nature conservation authority before removing one.')
+    }
   }
 
   const share = (input.nonProductiveFlowerStripAndHedgeHa / input.arableHectares) * 100
@@ -71,7 +84,8 @@ export function evaluateBiodiversityHedgerow(input: BiodiversityHedgerowInput): 
   }
 
   return {
-    bnatschg39PruningPermitted,
+    hedgeWorkPermitted: blockedBy.length === 0,
+    blockedBy,
     nonProductiveSharePct,
     capOz1aEligible,
     pollinatorConnectivity,

@@ -83,9 +83,9 @@ describe('Wave 17 CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Co
       nonProductiveFlowerStripAndHedgeHa: 3,
       maxDistanceBetweenHabitatsM: 450,
       plannedPruningMonth: 5,
-      pruningScope: 'heavy_coppice_or_removal',
+      pruningScope: 'heavy_coppice',
     })
-    expect(bio.bnatschg39PruningPermitted).toBe(false)
+    expect(bio.hedgeWorkPermitted).toBe(false)
     expect(bio.pollinatorConnectivity).toBe('fragmented_add_stepping_stone')
 
     const dscr = evaluateFarmSuccessionDscr({

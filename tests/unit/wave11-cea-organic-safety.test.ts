@@ -75,26 +75,26 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
 
     const org = evaluateOrganicCertificationAudit({
       farmName: 'Bio-Hof',
-      cropKind: 'arable',
+      crops: [{ crop: 'Weizen', kind: 'arable', sowingDateIso: '2025-10-01' }],
       conversionStartIso: '2023-01-01T00:00:00Z',
       proposedInputSubstances: ['neem_extract', 'glyphosate'],
       conventionalNeighborBufferM: 3,
       parallelConventionalSameCrop: true,
       checkedAtIso: '2026-06-01T00:00:00Z',
     })
-    expect(org.certificationPhase).toBe('fully_organic_certified')
+    expect(org.crops[0]!.status).toBe('organic')
     expect(org.compliant).toBe(false)
     expect(org.prohibitedSubstances).toContain('glyphosate')
     expect(org.violations.length).toBeGreaterThanOrEqual(3)
 
     // 24 months run to the same date two years on, not to 730.6 average days.
     const audit = (checkedAtIso: string) => evaluateOrganicCertificationAudit({
-      farmName: 'Bio-Hof', cropKind: 'arable', conversionStartIso: '2024-03-01T00:00:00Z',
+      farmName: 'Bio-Hof', crops: [{ crop: 'Weizen', kind: 'arable', sowingDateIso: checkedAtIso }], conversionStartIso: '2024-03-01T00:00:00Z',
       proposedInputSubstances: [], conventionalNeighborBufferM: 10, parallelConventionalSameCrop: false, checkedAtIso,
     })
-    expect(audit('2026-02-28T12:00:00Z').certificationPhase).toBe('in_conversion_year_2_3')
+    expect(audit('2026-02-28T12:00:00Z').crops[0]!.status).toBe('conventional')
     expect(audit('2026-02-28T12:00:00Z').monthsInConversion).toBe(23)
-    expect(audit('2026-03-01T00:00:00Z').certificationPhase).toBe('fully_organic_certified')
+    expect(audit('2026-03-01T00:00:00Z').crops[0]!.status).toBe('organic')
     expect(audit('not a date').compliant).toBe(false)
   })
 
@@ -214,7 +214,7 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     expect((await GreenhouseVpdAction.handle(makeMockRequest({ jsonBody: { airTempC: 22, relativeHumidityPct: 75 } }))).status).toBe(422)
     expect((await ApiaryPollinatorAction.handle(makeMockRequest({ jsonBody: { hiveCount: 10 } }))).status).toBe(422)
     expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { proposedInputSubstances: ['neem_extract'] } }))).status).toBe(422)
-    expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { cropKind: 'arable', conversionStartIso: '2024-03-01', conventionalNeighborBufferM: 8, proposedInputSubstances: ['neem_extract'] } }))).status).toBe(422)
+    expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { crops: [{ crop: 'Weizen', kind: 'arable' }], conversionStartIso: '2024-03-01', conventionalNeighborBufferM: 8, proposedInputSubstances: ['neem_extract'] } }))).status).toBe(422)
     const refusedShop = async (jsonBody: Record<string, unknown>) => {
       const res = await HofladenRecallAction.handle(makeMockRequest({ jsonBody }))
       return [res.status, (await res.json()).missingFields]

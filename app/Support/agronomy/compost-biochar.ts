@@ -8,6 +8,8 @@ export interface CompostBiocharInput {
   moisturePct: number
   peakCoreTempC: number
   daysAbove55C: number
+  /** Left out, the days above 65 C count. */
+  daysAbove60C?: number
   daysAbove65C: number
   /** Left out when no biochar is claimed. A claim needs both lab values below. */
   biocharDryTonnes?: number
@@ -36,6 +38,7 @@ export function evaluateCompostAndBiochar(input: CompostBiocharInput): CompostBi
     || !Number.isFinite(input.moisturePct) || input.moisturePct < 0 || input.moisturePct > 100
     || !Number.isFinite(input.peakCoreTempC) || input.peakCoreTempC < -40 || input.peakCoreTempC > 120
     || !Number.isFinite(input.daysAbove55C) || input.daysAbove55C < 0
+    || (input.daysAbove60C !== undefined && !(input.daysAbove60C >= 0))
     || !Number.isFinite(input.daysAbove65C) || input.daysAbove65C < 0
     || !Number.isFinite(dryTRaw) || dryTRaw < 0
     || (orgCRaw !== undefined && (!Number.isFinite(orgCRaw) || orgCRaw < 0 || orgCRaw > 100))
@@ -78,12 +81,14 @@ export function evaluateCompostAndBiochar(input: CompostBiocharInput): CompostBi
     warnings.push(`Windrow moisture (${input.moisturePct}%) exceeds 65%; turn pile to prevent anaerobic CH4/N2O emissions.`)
   }
 
-  // German BioAbfV §3a thermophilic hygienization: >=55 C for 14 days OR >=65 C for 7 days
+  // German BioAbfV Anhang 2 Nr. 2.2.2.1: >= 55 C for two weeks, >= 60 C for 6 days or >= 65 C for 3 days, without a break.
+  const daysAbove60C = Math.max(input.daysAbove60C ?? 0, input.daysAbove65C)
   const bioAbfvHygienized = (input.peakCoreTempC >= 55 && input.daysAbove55C >= 14)
-    || (input.peakCoreTempC >= 65 && input.daysAbove65C >= 7)
+    || (input.peakCoreTempC >= 60 && daysAbove60C >= 6)
+    || (input.peakCoreTempC >= 65 && input.daysAbove65C >= 3)
 
   if (!bioAbfvHygienized) {
-    warnings.push('BioAbfV thermophilic hygienization not yet satisfied (require >= 55 C for 14 d or >= 65 C for 7 d).')
+    warnings.push('BioAbfV thermophilic hygienization not yet satisfied (require >= 55 C for 14 d, >= 60 C for 6 d or >= 65 C for 3 d, without a break).')
   }
 
   const dryT = dryTRaw

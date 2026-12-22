@@ -1,4 +1,4 @@
-import { evaluateColdChainReefer } from '../../Support/agronomy/cold-chain-reefer'
+import { COLD_CHAIN_PRODUCTS, evaluateColdChainReefer } from '../../Support/agronomy/cold-chain-reefer'
 import { evaluateCoverCropBiology } from '../../Support/agronomy/cover-crop-biology'
 import { evaluateDecarbonizationScope3 } from '../../Support/agronomy/decarbonization-scope3'
 import { evaluateGrainHedging } from '../../Support/agronomy/grain-hedging'
@@ -32,7 +32,7 @@ export const ColdChainReeferAction = defineAssessment({
   path: '/api/agronomy/cold-chain',
   limit: 'agronomy-cold-chain',
   fields: {
-    product: need.oneOf(['raw_milk', 'fresh_meat', 'frozen_produce', 'soft_fruit_asparagus']),
+    product: need.oneOf(COLD_CHAIN_PRODUCTS),
     tempSamplesC: need.array(need.number(), { minItems: 1, maxItems: 10_000 }),
     sampleIntervalMinutes: need.number({ min: 0.01 }),
   },
