@@ -5,3 +5,9 @@ export const RECEIPT_MIGRATIONS = [
   '0000000215-index-operation-receipt-owners.sql',
   '0000000223-create-operation_receipts_expires_at_index-index-in-operation_receipts.sql',
 ] as const
+
+/** The error and failed-job tables, which the retention sweep prunes. */
+export const DIAGNOSTIC_MIGRATIONS = [
+  '0000000012-create-failed_jobs-table.sql',
+  '0000000038-create-errors-table.sql',
+] as const

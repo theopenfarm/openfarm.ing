@@ -1,7 +1,8 @@
 import type { Job } from '@stacksjs/queue'
 import type { FlightBlackboxRecord } from '../../app/Support/fleet/flight-blackbox'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import RunRetentionSweep, { evaluateRetentionSweep } from '../../app/Jobs/RunRetentionSweep'
+import { db } from '@stacksjs/database'
+import RunRetentionSweep, { evaluateRetentionSweep, purgeDiagnostics, sweepUnownedStatutoryRecords } from '../../app/Jobs/RunRetentionSweep'
 import { analyzeAndRecordFlightBlackbox, FLEET_BLACKBOX_NS, listFlightBlackboxRecords } from '../../app/Support/fleet/flight-blackbox'
 import { VETERINARY_TREATMENTS_NS } from '../../app/Support/herding/veterinary-withdrawal'
 import { configureOperationalStorePath, opsKvDelete, opsKvGet, opsKvRows, opsKvSet } from '../../app/Support/sqlite-kv'
@@ -96,5 +97,30 @@ describe('statutory retention', () => {
       { id: 'spray', category: 'spray_record', createdAt: at(1095), legalHold: false },
     ], now)
     expect(decision.retainStatutoryIds.sort()).toEqual(['flight', 'spray', 'vet'])
+  })
+
+  test('on a holding without an owner only a legal hold outlasts the legal period', () => {
+    const grounded = { ...flight(35, 0), logId: 'g', flownAt: daysAgo(STATUTORY_RETENTION.flightLogs.minDays + 5), groundingRequired: true }
+    opsKvSet(FLEET_BLACKBOX_NS, '35:grounded', grounded, null)
+    opsKvSet(FLEET_BLACKBOX_NS, '35:held', { ...grounded, legalHold: true }, null)
+    opsKvSet(FLEET_BLACKBOX_NS, '35:recent', { ...grounded, flownAt: daysAgo(20) }, null)
+    opsKvSet(FLEET_BLACKBOX_NS, '36:grounded', grounded, null)
+
+    expect(sweepUnownedStatutoryRecords(new Set(['36']))).toEqual({ scanned: 3, purged: 1, held: 1 })
+    expect(opsKvRows(FLEET_BLACKBOX_NS).map(row => row.key).sort()).toEqual(['35:held', '35:recent', '36:grounded'])
+  })
+
+  test('errors and failed jobs go after 90 days, whichever way their time was stored', async () => {
+    const now = Date.now()
+    const marker = `retention-test-${now}`
+    const sqlite = (days: number) => new Date(now - days * 86_400_000).toISOString().slice(0, 19).replace('T', ' ')
+    for (const created_at of [sqlite(91), daysAgo(91), sqlite(89), daysAgo(89)])
+      await db.insertInto('errors').values({ type: marker, message: 'x', created_at }).execute()
+    await db.insertInto('failed_jobs').values({ queue: marker, exception: 'x', created_at: daysAgo(91) }).execute()
+
+    expect(await purgeDiagnostics(now)).toBeGreaterThanOrEqual(3)
+    expect(await db.selectFrom('errors').select(['id']).where('type', '=', marker).execute()).toHaveLength(2)
+    expect(await db.selectFrom('failed_jobs').select(['id']).where('queue', '=', marker).execute()).toHaveLength(0)
+    await db.deleteFrom('errors').where('type', '=', marker).execute()
   })
 })

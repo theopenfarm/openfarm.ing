@@ -9,7 +9,7 @@ import { WEBHOOK_RECEIPTS_NS } from '../Support/integrations/webhooks'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { HOLDING_SSE_RING_NS } from '../Support/realtime/stream-hub'
 import { AI_ACT_LEDGER_NS } from '../Support/security/ai-act-ledger'
-import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction } from '../Support/sqlite-kv'
+import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction, requireOperationalStore } from '../Support/sqlite-kv'
 import { LIVE_HOLDING_CEILING_DAYS, STATUTORY_RETENTION } from '../Support/statutory-retention'
 
 /**
@@ -139,61 +139,82 @@ const KV_SWEEP_SPECS: KvArraySweepSpec[] = [
 /** Categories a law keeps (statutory-retention.ts), as opposed to working data. */
 const STATUTORY_CATEGORIES: ReadonlySet<RetentionItem['category']> = new Set(['ai_decision', 'spray_record', 'flight_log', 'veterinary_treatment'])
 
+type SweepBucket = ReturnType<typeof opsKvList<Array<Record<string, unknown>> | Record<string, unknown>>>[number]
+
+/** One row's entries and which of them are due. A row is a list of entries, or one entry (the flight log keeps a row per flight). */
+function assessBucket(spec: KvArraySweepSpec, bucket: SweepBucket, nowMs: number, detached: boolean) {
+  const entries = (Array.isArray(bucket.value) ? bucket.value : [bucket.value]).filter(entry => entry && typeof entry === 'object')
+  const items: RetentionItem[] = entries.map((entry, idx) => ({
+    id: `${bucket.key}:${spec.getId(entry, idx)}:${idx}`,
+    category: spec.category,
+    createdAt: spec.getCreatedAt(entry),
+    // Nobody is left to finish a review or release an aircraft on a holding
+    // without an owner, so only a legal hold keeps its records past their term.
+    legalHold: detached ? Boolean(entry.legalHold) : spec.isLegalHold?.(entry) ?? false,
+    holdingDetached: detached,
+  }))
+  const decision = evaluateRetentionSweep(items, nowMs)
+  const purge = new Set(decision.purgeIds)
+  return {
+    scanned: items.length,
+    held: decision.heldLegalIds.length,
+    kept: entries.filter((_, idx) => !purge.has(items[idx]!.id)),
+    due: decision.purgeIds.length,
+  }
+}
+
 /**
  * Sweep the operational records the specs list. With `ownedFarmIds`, only the
  * statutory records of holdings outside it (no owner, or no holding left) are
- * swept, each going when its legal minimum ends. Runs inside the caller's
- * transaction.
+ * swept, each going when its legal minimum ends.
+ *
+ * Rows are assessed without a lock. Each row with something due is read again
+ * and rewritten in a short transaction of its own, so an entry added meanwhile
+ * is kept and no other writer waits for the whole sweep.
  */
 function sweepKvSpecs(nowMs: number, ownedFarmIds?: ReadonlySet<string>): { scanned: number, purged: number, held: number } {
+  requireOperationalStore()
   let scanned = 0
   let purged = 0
   let held = 0
+  const detached = ownedFarmIds !== undefined
   for (const spec of KV_SWEEP_SPECS) {
-    if (ownedFarmIds && !STATUTORY_CATEGORIES.has(spec.category))
+    if (detached && !STATUTORY_CATEGORIES.has(spec.category))
       continue
-    const rows = opsKvList<Array<Record<string, unknown>> | Record<string, unknown>>(spec.namespace, nowMs)
-    for (const row of rows) {
-      if (ownedFarmIds && ownedFarmIds.has(row.key.split(':')[0] ?? ''))
+    for (const row of opsKvList<SweepBucket['value']>(spec.namespace, nowMs)) {
+      if (ownedFarmIds?.has(row.key.split(':')[0] ?? ''))
         continue
-      // A row is a list of entries, or one entry (the flight log keeps a row per flight).
-      const single = !Array.isArray(row.value)
-      const bucket = { ...row, value: single ? (row.value && typeof row.value === 'object' ? [row.value as Record<string, unknown>] : []) : row.value as Array<Record<string, unknown>> }
-      if (bucket.value.length === 0)
-        continue
-      const items: RetentionItem[] = bucket.value.map((entry, idx) => ({
-        id: `${bucket.key}:${spec.getId(entry, idx)}:${idx}`,
-        category: spec.category,
-        createdAt: spec.getCreatedAt(entry),
-        legalHold: spec.isLegalHold ? spec.isLegalHold(entry) : false,
-        holdingDetached: Boolean(ownedFarmIds),
-      }))
-      scanned += items.length
-      const decision = evaluateRetentionSweep(items, nowMs)
-      held += decision.heldLegalIds.length
-      if (decision.purgeIds.length === 0)
-        continue
-
-      const purgeSet = new Set(decision.purgeIds)
-      const kept = bucket.value.filter((_, idx) => !purgeSet.has(items[idx]!.id))
-      const removed = bucket.value.length - kept.length
-      if (removed > 0) {
-        if (kept.length === 0) {
-          opsKvDelete(spec.namespace, bucket.key)
-        }
-        else {
-          // Preserve remaining bucket TTL on write-back instead of stripping TTL to null.
-          const remainingTtlSeconds = bucket.expiresAtMs !== null
-            ? Math.max(1, Math.ceil((bucket.expiresAtMs - nowMs) / 1000))
-            : null
-          opsKvSet(spec.namespace, bucket.key, kept, remainingTtlSeconds, nowMs)
-        }
-        purged += removed
-      }
+      const assessed = assessBucket(spec, row, nowMs, detached)
+      scanned += assessed.scanned
+      held += assessed.held
+      if (assessed.due > 0)
+        purged += purgeBucket(spec, row.key, nowMs, detached)
     }
   }
 
   return { scanned, purged, held }
+}
+
+function purgeBucket(spec: KvArraySweepSpec, key: string, nowMs: number, detached: boolean): number {
+  return opsKvTransaction(() => {
+    const row = opsKvList<SweepBucket['value']>(spec.namespace, nowMs, false, key).find(candidate => candidate.key === key)
+    if (!row)
+      return 0
+    const { due, kept } = assessBucket(spec, row, nowMs, detached)
+    if (due === 0)
+      return 0
+    if (kept.length === 0) {
+      opsKvDelete(spec.namespace, key)
+    }
+    else {
+      // Preserve remaining bucket TTL on write-back instead of stripping TTL to null.
+      const remainingTtlSeconds = row.expiresAtMs !== null
+        ? Math.max(1, Math.ceil((row.expiresAtMs - nowMs) / 1000))
+        : null
+      opsKvSet(spec.namespace, key, kept, remainingTtlSeconds, nowMs)
+    }
+    return due
+  })
 }
 
 /**
@@ -204,7 +225,29 @@ function sweepKvSpecs(nowMs: number, ownedFarmIds?: ReadonlySet<string>): { scan
  * PurgeDetachedHoldings.
  */
 export function sweepUnownedStatutoryRecords(ownedFarmIds: ReadonlySet<string>, nowMs = Date.now()): { scanned: number, purged: number, held: number } {
-  return opsKvTransaction(() => sweepKvSpecs(nowMs, ownedFarmIds))
+  return sweepKvSpecs(nowMs, ownedFarmIds)
+}
+
+/** How long a recorded error or a failed job stays for diagnosis. Both can hold request details. */
+export const DIAGNOSTIC_RETENTION_DAYS = 90
+const DIAGNOSTIC_BATCH = 500
+
+/** Delete old rows of the error and failed-job tables, a batch per statement. */
+export async function purgeDiagnostics(nowMs = Date.now()): Promise<number> {
+  // Rows hold SQLite's `YYYY-MM-DD HH:MM:SS` or ISO 8601. Both sort after the
+  // bare date of their own day, so comparing with a date reads them alike.
+  const before = new Date(nowMs - DIAGNOSTIC_RETENTION_DAYS * 86_400_000).toISOString().slice(0, 10)
+  let deleted = 0
+  for (const table of ['errors', 'failed_jobs'] as const) {
+    for (;;) {
+      const rows = await db.selectFrom(table).select(['id']).where('created_at', '<', before).orderBy('id', 'asc').limit(DIAGNOSTIC_BATCH).execute()
+      if (rows.length === 0)
+        break
+      await db.deleteFrom(table).where('id', 'in', rows.map(row => Number(row.id))).execute()
+      deleted += rows.length
+    }
+  }
+  return deleted
 }
 
 export default new Job({
@@ -219,14 +262,12 @@ export default new Job({
     const nowMs = Date.now()
     try {
       await db.deleteFrom('operation_receipts').where('expires_at', '<=', new Date(nowMs).toISOString()).execute()
-      const { scanned, purged, expiredKvRows, held } = opsKvTransaction(() => {
-        const expiredKvRows = opsKvPurgeExpired(nowMs)
-        const { scanned, purged, held } = sweepKvSpecs(nowMs)
-        return { scanned, purged, expiredKvRows, held }
-      })
-      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held}`)
-      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held`)
-      return { scanned, purged, expiredKvRows, held }
+      const diagnostics = await purgeDiagnostics(nowMs)
+      const expiredKvRows = opsKvPurgeExpired(nowMs)
+      const { scanned, purged, held } = sweepKvSpecs(nowMs)
+      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held} diagnostics=${diagnostics}`)
+      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held, ${diagnostics} old errors and failed jobs`)
+      return { scanned, purged, expiredKvRows, held, diagnostics }
     }
     catch (err) {
       const message = err instanceof Error ? err.message : String(err)
