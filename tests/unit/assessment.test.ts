@@ -77,6 +77,25 @@ describe('defineAssessment', () => {
     expect((await callAction(action, { value: 11 })).body.error).toBe('value is outside the table.')
   })
 
+  it('names inputs that only this case needs, and ends each refusal with its note', async () => {
+    const pit = defineAssessment({
+      name: 'PitProbeAction',
+      description: 'probe',
+      path: '/api/test/pit-probe',
+      limit: 'assessment-probe',
+      fields: { kind: need.oneOf(['pit', 'store']), gas: maybe.number() },
+      refusalNote: 'Do not enter.',
+      evaluate: ({ kind, gas }) => {
+        if (kind === 'pit' && gas === undefined)
+          throw new AssessmentRefusal('Required: gas.', ['gas'])
+        return { kind }
+      },
+    })
+    expect((await callAction(pit, { kind: 'pit' })).body).toMatchObject({ error: 'Required: gas. Do not enter.', missingFields: ['gas'] })
+    expect((await callAction(pit, {})).body.error).toBe('Required: kind. Do not enter.')
+    expect((await callAction(pit, { kind: 'store' })).status).toBe(200)
+  })
+
   it('publishes the same requirements in the OpenAPI document', () => {
     const declared = assessmentRequestSchema('/api/agronomy/tank-mix')
     const spec = buildOpenApi31Spec('https://openfarm.ing') as any

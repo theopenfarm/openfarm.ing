@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { AssessmentRefusal } from './assessment-refusal'
 import { registerAssessmentSchema } from './assessment-schemas'
 import { isValidIsoTimestamp, parseStrictFiniteNumber } from './validation-guards'
 
@@ -221,8 +222,7 @@ export function parseAssessmentInput<F extends AssessmentFields>(fields: F, body
     : { ok: true, input: input as AssessmentInput<F> }
 }
 
-/** Raised by an engine or `evaluate` when the figures are readable but cannot be assessed together. */
-export class AssessmentRefusal extends Error {}
+export { AssessmentRefusal }
 
 export function assessmentRefusal(problem: { error: string, missingFields?: string[], invalidFields?: Record<string, string> }): Response {
   return Response.json({
@@ -248,6 +248,8 @@ export interface AssessmentDefinition<F extends AssessmentFields> {
   limit: string
   perMinute?: number
   fields: F
+  /** Ends every refusal, for a check where "no answer" must not read as "go ahead". */
+  refusalNote?: string
   evaluate: (input: AssessmentInput<F>, request: RequestInstance) => unknown
 }
 
@@ -260,16 +262,20 @@ export function defineAssessment<const F extends AssessmentFields>(definition: A
 
     async handle(request: RequestInstance) {
       await rateLimit(definition.limit, definition.perMinute ?? 60).per('minute')
+      const refuse = (problem: Parameters<typeof assessmentRefusal>[0]) => assessmentRefusal({
+        ...problem,
+        error: definition.refusalNote ? `${problem.error} ${definition.refusalNote}` : problem.error,
+      })
       const parsed = parseAssessmentInput(definition.fields, jsonBodyOf(request))
       if (!parsed.ok)
-        return assessmentRefusal(parsed)
+        return refuse(parsed)
       try {
         const data = await definition.evaluate(parsed.input, request)
         return data instanceof Response ? data : Response.json({ ok: true, data })
       }
       catch (error) {
         if (error instanceof AssessmentRefusal)
-          return assessmentRefusal({ error: error.message })
+          return refuse({ error: error.message, missingFields: error.missingFields })
         throw error
       }
     },
