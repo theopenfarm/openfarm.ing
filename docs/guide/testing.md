@@ -137,6 +137,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/field-seasons.test.ts` | Crop seasons: what counts as entered, and no margin while a cost is missing |
 | `tests/unit/farm-security.test.ts` | Farm and property security modes |
 | `tests/unit/alert-delivery.test.ts` | An alert that needs a person: owner, deputy and control room once each, outages, quiet hours, the silent coercion alarm, and a real sender for every webhook event |
+| `tests/unit/security-records.test.ts` | Permit saves, alert routing, webhook test and resume, response logs under a legal hold, and what a purge leaves behind |
 | `tests/unit/webhook-delivery.test.ts` | Webhook retries, leases, pause and resume, sealed secrets and the delivery ledger |
 | `tests/unit/security-fanout.test.ts` | Incident fan-out: every event streamed, only serious ones delivered to the webhook |
 | `tests/unit/security-chain.test.ts` | `security:verify-chain` passes intact incident chains and fails on every kind of tampering |

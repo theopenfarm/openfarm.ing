@@ -29,24 +29,22 @@ export default new Action({
       return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
     const primary = access.farm
 
-    const boolFlag = (key: string) => {
-      const val = request.get(key)
-      return val === true || val === 'true' || val === '1' || val === 'on'
+    // A field the request leaves out keeps its saved value; one sent as "no" is a no.
+    const flag = (key: string) => {
+      const value = request.get(key)
+      return value === undefined || value === null ? undefined : [true, 'true', '1', 'on'].includes(value)
+    }
+    const text = (key: string) => {
+      const value = request.get(key)
+      return value === undefined || value === null ? undefined : String(value).trim().slice(0, 2048)
     }
 
-    const rawDpia = request.get('dpia_completed')
-    const rawWebhook = request.get('control_room_webhook_url')
-    const rawEscalate = Number(request.get('auto_escalate_seconds') ?? 90)
     // The console sends a calendar day: the permit runs to the end of it on the holding's clock.
-    const enteredExpiry = String(request.get('sora_expires_at') ?? '').trim()
-    const rawExpires = /^\d{4}-\d{2}-\d{2}$/.test(enteredExpiry)
+    const enteredExpiry = text('sora_expires_at')
+    const rawExpires = enteredExpiry && /^\d{4}-\d{2}-\d{2}$/.test(enteredExpiry)
       ? (wallTimeToIso(enteredExpiry, { hour: 23, minute: 59, second: 59 }) ?? 'invalid')
       : enteredExpiry
-    if (!Number.isFinite(rawEscalate) || rawEscalate < 15 || rawEscalate > 600) {
-      return wantsHtml(request)
-        ? seeOther(`/dashboard/security?farm=${primary.id}&e=permit`, request)
-        : Response.json({ ok: false, message: 'auto_escalate_seconds must be a finite number between 15 and 600.' }, { status: 422, headers: PRIVATE_JSON })
-    }
+    const seconds = text('auto_escalate_seconds')
     if (rawExpires && !Number.isFinite(Date.parse(rawExpires))) {
       return wantsHtml(request)
         ? seeOther(`/dashboard/security?farm=${primary.id}&e=permit`, request)
@@ -54,26 +52,29 @@ export default new Action({
     }
 
     const permit = {
-      soraPermitRef: String(request.get('sora_permit_ref') ?? '').trim().slice(0, 120),
+      soraPermitRef: text('sora_permit_ref'),
       soraExpiresAt: rawExpires,
-      nightStrobeVerified: boolFlag('night_strobe_verified'),
-      gdprSignageVerified: boolFlag('gdpr_signage_verified'),
-      ...(rawDpia !== undefined ? { dpiaCompleted: boolFlag('dpia_completed') } : {}),
-      controlRoomProvider: String(request.get('control_room_provider') ?? '').trim().slice(0, 120),
-      ...(rawWebhook !== undefined ? { controlRoomWebhookUrl: String(rawWebhook).trim() } : {}),
-      autoEscalateSeconds: Math.round(rawEscalate),
+      nightStrobeVerified: flag('night_strobe_verified'),
+      gdprSignageVerified: flag('gdpr_signage_verified'),
+      dpiaCompleted: flag('dpia_completed'),
+      controlRoomProvider: text('control_room_provider'),
+      controlRoomWebhookUrl: text('control_room_webhook_url'),
+      removeControlRoom: flag('control_room_remove'),
+      autoEscalateSeconds: seconds === undefined ? undefined : Number(seconds || Number.NaN),
     }
     const result = await updateSecurityPermit(primary.id, permit)
 
     if (!result.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/security?farm=${primary.id}&e=permit`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
-    // The webhook address can carry a token, so the trail says only whether one is set.
-    const { controlRoomWebhookUrl, ...recorded } = permit
+    // The trail names the fields that were sent. The webhook address can carry a
+    // token, so it says only that one was set or removed; an empty one changes nothing.
+    const { controlRoomWebhookUrl, removeControlRoom, ...sent } = permit
+    const controlRoomWebhook = controlRoomWebhookUrl ? 'set' : removeControlRoom ? 'cleared' : undefined
     auditHoldingAction(request, farmer, primary.id, {
       action: 'security.permit_updated',
       target: `farm:${primary.id}`,
-      metadata: { ...recorded, ...(controlRoomWebhookUrl === undefined ? {} : { controlRoomWebhook: controlRoomWebhookUrl ? 'set' : 'cleared' }) },
+      metadata: Object.fromEntries(Object.entries({ ...sent, controlRoomWebhook }).filter(([, value]) => value !== undefined)),
     })
 
     if (wantsHtml(request))

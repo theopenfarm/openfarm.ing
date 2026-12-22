@@ -890,7 +890,7 @@ onMount(() => {
             </label>
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.autoEscalate}</span>
-              <input type="number" inputmode="numeric" name="auto_escalate_seconds" class="flight-input" value="{{ overview.permit.autoEscalateSeconds }}" min="15" max="600">
+              <input type="number" inputmode="numeric" name="auto_escalate_seconds" class="flight-input" value="{{ overview.permit.autoEscalateSeconds }}" min="30" max="600">
             </label>
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.nightStrobe}</span>
@@ -915,8 +915,18 @@ onMount(() => {
             </label>
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.webhookLabel}</span>
-              <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="control_room_webhook_url" class="flight-input" value="{{ overview.permit.controlRoomWebhookUrl }}" placeholder="https://nsl.example.de/alerts">
+              <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="control_room_webhook_url" class="flight-input" placeholder="https://nsl.example.de/alerts">
+              <span class="text-[0.76rem] text-[var(--text-3)]">{{ overview.permit.controlRoomConfigured ? '{t:securityConsole.controlRoomSaved}' : '{t:securityConsole.controlRoomNone}' }}</span>
             </label>
+            @if (overview.permit.controlRoomConfigured)
+              <label class="flight-field">
+                <span class="flight-label">{t:securityConsole.controlRoomRemoveLabel}</span>
+                <select name="control_room_remove" class="flight-input">
+                  <option value="false" selected>{t:securityConsole.controlRoomKeep}</option>
+                  <option value="true">{t:securityConsole.controlRoomRemove}</option>
+                </select>
+              </label>
+            @endif
             <button type="submit" class="flight-submit">{t:securityConsole.saveCompliance}</button>
           </form>
         </section>
