@@ -63,15 +63,9 @@ const activeGrazingLocks = farm
   ? phiRei.listFieldSprayLockouts(farm.id).filter(l => Date.parse(l.grazingExpiresAt) > nowMs)
   : []
 const lockUntilByFieldId = new Map<number, string>()
-for (const lock of activeGrazingLocks) {
-  const fid = Number(lock.fieldId)
-  const exp = new Date(lock.grazingExpiresAt)
-  const hhmm = Number.isFinite(exp.getTime())
-    ? exp.toISOString().slice(11, 16)
-    : ''
-  if (fid > 0 && hhmm)
-    lockUntilByFieldId.set(fid, `${hhmm} UTC`)
-}
+// The longest lock on a field decides; it can run for weeks, so it needs its day.
+for (const lock of [...activeGrazingLocks].sort((a, b) => Date.parse(a.grazingExpiresAt) - Date.parse(b.grazingExpiresAt)))
+  lockUntilByFieldId.set(Number(lock.fieldId), strings.formatDateTime(lock.grazingExpiresAt))
 const planFields = fields.map(field => ({
   ...field,
   lockedUntil: lockUntilByFieldId.get(Number(field.id)) ?? '',
@@ -137,8 +131,19 @@ if (farm) {
           stragglers: m.outcome?.stragglers ?? 0,
         }))
       const trend = moves.analyseHerdWelfareTrends(mobHistory, mob.profile)
-      if (trend.recommendedProfile)
-        advisories.push({ mob: mob.name, advisory: trend.advisory })
+      if (trend.recommendedProfile) {
+        const gentler = trend.recommendedProfile === 'standard' && mob.profile === 'shy'
+        advisories.push({
+          mob: mob.name,
+          advisory: strings.fillPlaceholders(gentler ? copy.herdingConsole.adviceEase : copy.herdingConsole.adviceTighten, {
+            moves: trend.movesAnalysed,
+            aborted: trend.abortedCount,
+            easeOffs: trend.avgEaseOffs,
+            level: trend.avgPeakSplDb,
+            profile: copy.enums.pressureProfile[trend.recommendedProfile],
+          }),
+        })
+      }
     }
   }
   catch {
