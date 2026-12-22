@@ -410,7 +410,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/security/emergency-pass': { post: { summary: 'Issue a revocable first-responder pass with the gate and the site notes the farmer recorded' } },
       '/api/security/emergency-pass/{passId}/revoke': { post: { summary: 'End a first-responder pass before it expires' } },
       '/api/security/emergency-pass/{token}': { get: { summary: 'Read a first-responder pass' } },
-      '/api/fleet/summary': { get: { summary: 'Airframe/battery/OFR-1 maintenance status and multi-farm contractor billing' } },
+      '/api/fleet/summary': { get: { summary: 'Airframe/battery/OFR-1 maintenance status and the contractor bill from completed work tickets' } },
       '/api/fleet/conflicts': { post: { summary: 'Detect equipment double-booking conflicts across holdings' } },
       '/api/fleet/dock-energy': { post: { summary: 'Forecast 48-hour off-grid solar and LiFePO4 dock autonomy' } },
       '/api/compliance/prescription-evidence': { post: { summary: 'Approve a surveyed map revision or confirm spray or nitrogen application evidence' } },

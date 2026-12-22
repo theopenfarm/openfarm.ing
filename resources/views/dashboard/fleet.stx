@@ -108,21 +108,7 @@ const fleetErr = qs.queryParam(reqUrl, 'e') === 'ticket'
   ? '{t:fleetConsole.errTicket}'
   : ''
 
-const billing = farmer
-  ? await Promise.all(holdings.map(async (h) => {
-      // Billed on every completed flight, not the newest page of them.
-      const totals = await board.flightTotals(h.id, board.scopedFieldIds(h, 'flights:read'))
-      const billableHectares = Math.round(totals.completedHectares * 10) / 10
-      return {
-        farmId: h.id,
-        farmName: h.name,
-        flightsCompleted: totals.completed,
-        billableHectares,
-        rateEurPerHa: 18,
-        totalEur: Math.round(billableHectares * 18),
-      }
-    }))
-  : []
+const billing = holdings.flatMap(contractor.contractorBilling)
 
 // Sentences with a value inside, filled for the locale this page renders in.
 const fleetLede = [
@@ -241,20 +227,26 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                 <thead>
                   <tr>
                     <th scope="col">{t:fleetConsole.colHolding}</th>
-                    <th scope="col">{t:fleetConsole.colFlightsCompleted}</th>
+                    <th scope="col">{t:fleetConsole.labelContractor}</th>
+                    <th scope="col">{t:fleetConsole.colTicketsCompleted}</th>
                     <th scope="col">{t:fleetConsole.colBillableHectares}</th>
                     <th scope="col">{t:fleetConsole.colRate}</th>
-                    <th scope="col">{t:fleetConsole.colEstimatedTotal}</th>
+                    <th scope="col">{t:fleetConsole.colTotal}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @foreach (billing as row)
                     <tr>
                       <td><a href="/dashboard?farm={{ row.farmId }}" class="underline">{{ row.farmName }}</a></td>
-                      <td class="telemetry">{{ row.flightsCompleted }}</td>
-                      <td class="telemetry">{{ strings.formatFigure(row.billableHectares) }} ha</td>
-                      <td class="telemetry">EUR {{ strings.formatFigure(row.rateEurPerHa) }}/ha</td>
-                      <td class="telemetry">EUR {{ strings.formatFigure(row.totalEur) }}</td>
+                      @if (row.status === 'billable')
+                        <td>{{ row.contractorName }}</td>
+                        <td class="telemetry">{{ row.ticketsCompleted }}</td>
+                        <td class="telemetry">{{ strings.formatFigure(row.billableHectares) }} ha</td>
+                        <td class="telemetry">EUR {{ strings.formatFixed(row.rateEurPerHa, 2) }}/ha</td>
+                        <td class="telemetry">EUR {{ strings.formatFixed(row.totalEur, 2) }}</td>
+                      @else
+                        <td colspan="5" class="text-[var(--text-3)]">{t:fleetConsole.noCompletedTickets}</td>
+                      @endif
                     </tr>
                   @endforeach
                 </tbody>

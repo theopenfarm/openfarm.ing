@@ -129,6 +129,7 @@ await db.deleteFrom('drones').where('farm_id', '=', Number(ownHolding.id)).execu
 const fleetEmpty = await render('dashboard/fleet', 'en')
 assert(fleetEmpty.includes('{t:fleetConsole.noDronesYet}'), 'fleet: no drone, so the logbook says none is registered')
 assert(!fleetEmpty.includes('OF-CLASSB-01') && !fleetEmpty.includes('OFR1-ROVER-01'), 'fleet: no reference drones are listed')
+assert(fleetEmpty.includes('{t:fleetConsole.noCompletedTickets}'), 'fleet: with no completed ticket there is nothing to bill')
 assert(fleetEmpty.includes('{t:dashboard.workedExample}'), 'fleet: sample-input panels are labelled')
 await db.insertInto('drones').values({ farm_id: Number(ownHolding.id), callsign: 'HS-01', model: 'Survey Class B', payload: 'rgb', status: 'docked', station: 'Barn', battery_percent: 80, flight_hours: 12 }).execute()
 const fleetOne = await render('dashboard/fleet', 'en')

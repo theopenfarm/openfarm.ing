@@ -1,3 +1,4 @@
+import type { ContractorBillingRow } from './maintenance'
 import { createHash, randomBytes } from 'node:crypto'
 import { toSafeCsv } from '../interoperability'
 import { opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
@@ -226,6 +227,41 @@ export function listContractorTickets(farmId: number): ContractorWorkTicket[] {
   return opsKvList<ContractorWorkTicket>(NS, Date.now(), false, prefix)
     .map(item => normaliseTicket(item.value as ContractorWorkTicket & LegacyTicketFields))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+/**
+ * What a holding owes for completed work tickets: one row for each contractor
+ * and agreed rate, the sum of the ticket bills to the cent. Work in review,
+ * rejected or not yet done is not billed. A holding without a completed ticket
+ * gets one row that says so, with no rate and no amount.
+ */
+export function contractorBilling(farm: { id: number, name: string }): ContractorBillingRow[] {
+  const groups = new Map<string, { contractorName: string, rateEurPerHa: number, tickets: number, hectaresHundredths: number, cents: number }>()
+  for (const ticket of listContractorTickets(farm.id)) {
+    if (ticket.status !== 'completed' || ticket.actualHectares === null)
+      continue
+    const { contractorName, rateEurPerHa, actualHectares } = ticket
+    const key = JSON.stringify([contractorName, rateEurPerHa])
+    const group = groups.get(key) ?? { contractorName, rateEurPerHa, tickets: 0, hectaresHundredths: 0, cents: 0 }
+    group.tickets += 1
+    group.hectaresHundredths += Math.round(actualHectares * 100)
+    group.cents += Math.round((ticket.totalEur ?? billFor(actualHectares, rateEurPerHa)) * 100)
+    groups.set(key, group)
+  }
+  const holding = { farmId: farm.id, farmName: farm.name }
+  if (groups.size === 0)
+    return [{ ...holding, contractorName: null, ticketsCompleted: 0, billableHectares: 0, rateEurPerHa: null, totalEur: null, status: 'no_completed_tickets' }]
+  return [...groups.values()]
+    .sort((a, b) => a.contractorName.localeCompare(b.contractorName) || a.rateEurPerHa - b.rateEurPerHa)
+    .map(group => ({
+      ...holding,
+      contractorName: group.contractorName,
+      ticketsCompleted: group.tickets,
+      billableHectares: group.hectaresHundredths / 100,
+      rateEurPerHa: group.rateEurPerHa,
+      totalEur: group.cents / 100,
+      status: 'billable',
+    }))
 }
 
 export function contractorTicketsToCsv(tickets: ContractorWorkTicket[]): string {

@@ -214,15 +214,19 @@ export function detectFleetConflicts(slots: readonly FleetBookingSlot[]): FleetC
 export interface ContractorBillingRow {
   farmId: number
   farmName: string
-  flightsCompleted: number
+  /** `null` when the holding has no completed ticket, and so nothing to bill. */
+  contractorName: string | null
+  ticketsCompleted: number
   billableHectares: number
-  rateEurPerHa: number
-  totalEur: number
+  /** The rate agreed on the tickets; `null` when there is none. */
+  rateEurPerHa: number | null
+  totalEur: number | null
+  status: 'billable' | 'no_completed_tickets'
 }
 
 export function buildContractorBillingCsv(rows: readonly ContractorBillingRow[]): string {
   return toSafeCsv(
-    ['farm_id', 'farm_name', 'flights_completed', 'billable_hectares', 'rate_eur_per_ha', 'total_eur'],
-    rows.map(r => [r.farmId, r.farmName, r.flightsCompleted, r.billableHectares, r.rateEurPerHa, r.totalEur]),
+    ['farm_id', 'farm_name', 'contractor', 'tickets_completed', 'billable_hectares', 'rate_eur_per_ha', 'total_eur', 'status'],
+    rows.map(r => [r.farmId, r.farmName, r.contractorName ?? '', r.ticketsCompleted, r.billableHectares, r.rateEurPerHa ?? '', r.totalEur ?? '', r.status]),
   )
 }

@@ -13,6 +13,7 @@ import {
   computeCarbonMrvSummary,
   computeCropWaterStress,
 } from '../../app/Support/agronomy/field-science'
+import { completeContractorTicket, contractorBilling, createContractorTicket } from '../../app/Support/fleet/contractor-tickets'
 import {
   buildContractorBillingCsv,
   detectFleetConflicts,
@@ -132,11 +133,31 @@ describe('Wave 4: Fleet maintenance, conflict detection, and contractor billing'
 
   it('builds formula-safe contractor billing CSV neutralizing spreadsheet DDE payloads', () => {
     const csv = buildContractorBillingCsv([
-      { farmId: 1, farmName: '=CMD("calc")', flightsCompleted: 4, billableHectares: 48.5, rateEurPerHa: 14, totalEur: 679 },
-      { farmId: 2, farmName: 'Hofgut, Nord', flightsCompleted: 2, billableHectares: 20, rateEurPerHa: 14, totalEur: 280 },
+      { farmId: 1, farmName: '=CMD("calc")', contractorName: 'MR Bayern', ticketsCompleted: 4, billableHectares: 48.5, rateEurPerHa: 14, totalEur: 679, status: 'billable' },
+      { farmId: 2, farmName: 'Hofgut, Nord', contractorName: null, ticketsCompleted: 0, billableHectares: 0, rateEurPerHa: null, totalEur: null, status: 'no_completed_tickets' },
     ])
     expect(csv).toContain('"\'=CMD(""calc"")"')
     expect(csv).toContain('"Hofgut, Nord"')
+    expect(csv).not.toContain('null')
+  })
+
+  it('bills completed contractor tickets at their agreed rate, to the cent, and nothing else', () => {
+    const farm = { id: 9402, name: 'Lindenbach' }
+    expect(contractorBilling(farm)).toEqual([{ farmId: 9402, farmName: 'Lindenbach', contractorName: null, ticketsCompleted: 0, billableHectares: 0, rateEurPerHa: null, totalEur: null, status: 'no_completed_tickets' }])
+    const work = (contractorName: string, rateEurPerHa: number, plannedHectares: number, actualHectares: number | null) => {
+      const ticket = createContractorTicket({ farmId: farm.id, contractorName, taskKind: 'spot_spraying', fieldName: 'North', plannedHectares, rateEurPerHa })
+      if (actualHectares !== null)
+        completeContractorTicket({ farmId: farm.id, ticketId: ticket.ticketId, actualHectares, geofenceDeclared: true, windDeclared: true, declaredBy: 'owner@hof.de' })
+    }
+    work('MR Bayern', 24.35, 10, 10.13) // 246.67 (246.6655)
+    work('MR Bayern', 24.35, 3, 3.01) // 73.29 (73.2935)
+    work('MR Bayern', 31.5, 2, 2)
+    work('Agrar Nord', 18, 5, null) // not done yet
+    work('Agrar Nord', 18, 5, 9) // far over plan, so in review
+    expect(contractorBilling(farm).map(r => [r.contractorName, r.ticketsCompleted, r.billableHectares, r.rateEurPerHa, r.totalEur])).toEqual([
+      ['MR Bayern', 2, 13.14, 24.35, 319.96],
+      ['MR Bayern', 1, 2, 31.5, 63],
+    ])
   })
 })
 

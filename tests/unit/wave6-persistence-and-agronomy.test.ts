@@ -126,7 +126,9 @@ describe('Wave 6: SQLite Crash-Safe Persistence & Restart Survival', () => {
       }))
       expect(fleetRes.status).toBe(200)
       expect(fleetRes.headers.get('x-ratelimit-remaining')).toBeTruthy()
-      expect(((await fleetRes.json()) as { data: { assets: unknown[] } }).data.assets).toEqual([])
+      const empty = (await fleetRes.json()) as { data: { assets: unknown[], billing: Array<Record<string, unknown>> } }
+      expect(empty.data.assets).toEqual([])
+      expect(empty.data.billing).toMatchObject([{ farmId: 402, status: 'no_completed_tickets', rateEurPerHa: null, totalEur: null }])
 
       await db.unsafe('INSERT INTO temp.drones VALUES (1, 402, \'HS-01\', \'Survey Class B\', 12)').execute()
       const withDrone = await (await FleetSummaryAction.handle(makeMockRequest({

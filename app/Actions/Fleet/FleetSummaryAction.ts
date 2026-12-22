@@ -2,8 +2,9 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import { AssessmentRefusal, assessmentRefusal, jsonBodyOf, need, parseAssessmentInput } from '../../Support/assessment'
-import { farmsFor, flightTotals } from '../../Support/dashboard'
-import type { ContractorBillingRow, FleetAssetRecord } from '../../Support/fleet/maintenance'
+import { farmsFor } from '../../Support/dashboard'
+import type { FleetAssetRecord } from '../../Support/fleet/maintenance'
+import { contractorBilling } from '../../Support/fleet/contractor-tickets'
 import { buildContractorBillingCsv, detectFleetConflicts, evaluateAssetAirworthiness, fleetAssetFromDrone } from '../../Support/fleet/maintenance'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
@@ -23,7 +24,7 @@ const conflictFields = {
 
 /**
  * `GET /api/fleet/summary`
- * Multi-farm contractor & cooperative fleet lifecycle and billable hectares summary.
+ * Multi-farm contractor & cooperative fleet lifecycle, and the bill from completed contractor tickets.
  */
 export const FleetSummaryAction = new Action({
   name: 'FleetSummaryAction',
@@ -47,20 +48,7 @@ export const FleetSummaryAction = new Action({
         return new Response(null, { status: 401, headers: PRIVATE_JSON })
       holdings = await farmsFor(Number(farmer.id))
     }
-    const billing: ContractorBillingRow[] = await Promise.all(holdings.map(async (h) => {
-      // Billed on every completed flight, not the newest page of them.
-      const totals = await flightTotals(h.id)
-      const billableHectares = Math.round(totals.completedHectares * 10) / 10
-      const rateEurPerHa = 18
-      return {
-        farmId: h.id,
-        farmName: h.name,
-        flightsCompleted: totals.completed,
-        billableHectares,
-        rateEurPerHa,
-        totalEur: Math.round(billableHectares * rateEurPerHa),
-      }
-    }))
+    const billing = holdings.flatMap(contractorBilling)
 
     if (String(request.get('format') ?? '').toLowerCase() === 'csv') {
       return new Response(buildContractorBillingCsv(billing), {
