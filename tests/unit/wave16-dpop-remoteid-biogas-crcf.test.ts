@@ -200,10 +200,6 @@ describe('Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, 
     expect(fleetView).toContain('DIN SPEC 91434 Agri-PV')
     expect(fleetView).toContain('{t:fleetConsole.rtkTitle}')
 
-    const susView = readFileSync(join(process.cwd(), 'resources/views/dashboard/sustainability.stx'), 'utf8')
-    expect(susView).toContain('{t:sustainabilityConsole.carbonTitle}')
-    expect(susView).toContain('{t:sustainabilityConsole.ghgIntensity}')
-
     const sdk = generateTypeScriptSdkSource()
     expect(sdk).toContain('/api/fleet/remote-id')
     expect(sdk).toContain('/api/agronomy/crcf-mrv')

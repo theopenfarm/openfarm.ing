@@ -8,27 +8,28 @@ Implementation and physical-operation limits are recorded in the [capability sta
 
 Signed-in farmers can open the dashboard and its field tools from the dashboard rail.
 
-![The dashboard: hectares treated, fields, hectares and detections across the top, with the latest treatment map, the field list and recent flights below](/screenshots/dashboard.webp)
+![The dashboard: hectares treated, fields, hectares and detections across the top, with a treatment map, the field list and recent flights below](/screenshots/dashboard.webp)
 
-The four figures are derived from the holding's own records. The map beside
-them is the demonstration field rather than theirs, which is why it carries
-"Demonstration field, modelled data" under the legend.
+The figures are derived from the holding's own records. Until its first flight
+is complete, the overview also shows the demonstration field's map, titled as
+an example and marked as not the farmer's land. Each team role sees the cards
+and panels it may read, and only the forms it may send.
 
 | Page | Shows |
 |---|---|
-| `/dashboard` | Holding overview (fields, hectares, detections, treated area, flights) plus live Executive Cyber-Physical & Compliance Posture (Actuarial Resilience Grade, EU AI Act HITL queue, SLO budget, Merkle Audit Root) |
+| `/dashboard` | Holding overview (fields, hectares, detections, treated area, flights) plus, for the owner, protection and records: the risk grade, automated decisions waiting for a person, and the activity log's root hash |
 | `/dashboard/capabilities` | All 21 marketed capabilities (`8 Detect`, `8 Act`, `5 Operate`), Holding Capability & Statutory Clamp Summary (`PflSchG §18`, signed ISOXML), and per-holding cadence controls |
-| `/dashboard/flights` | Flight schedule, `.ics` calendar export, and Pre-Flight Airspace, RTK-GNSS & EASA Remote ID Readiness (thermal-inversion drift & JKI nozzle tolerance) |
+| `/dashboard/flights` | Flight schedule with an optional preferred day or window, `.ics` calendar export, and Pre-Flight Airspace, RTK-GNSS & EASA Remote ID Readiness (thermal-inversion drift & JKI nozzle tolerance) |
 | `/dashboard/weather` | Spray windows and frost nights for one field over the next five days, judged by the limits of the spray check. Shows nothing when no forecast can be read |
 | `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
 | `/dashboard/surveys` | Saved simulated survey coverage, source identities, and private original-file downloads |
 | `/dashboard/detections` | Findings with single/bulk resolution, safe CSV/GeoJSON exports, and Precision Treatment & Regulatory Compliance bar (active PHI/REI locks, `BienenschutzV` B1-B4, copper cap, `Phytobac` wash-pad) |
 | `/dashboard/herding` | Proposed, authorised, active, and historical mob moves with Livestock Biosecurity, Grazing PHI, TAMG Withdrawals & `Wolfschutz` Fence Readiness |
 | `/dashboard/security` | Property security modes, Fleet Emergency Halt, sensors, incidents, Legal Hold, delivery passes, SORA/GDPR permits, Key Transparency, Shamir Escrow, ABAC, FIM, and Island Mode snapshots; who is working alone now, with check-in and end buttons |
-| `/dashboard/sustainability` | Herbicide and nitrogen savings, `DueV` headroom, EU GAP CSV export, EU CRCF (Reg. 2024/3012) MRV, Scope 3 decarbonization, plastics recycling, and 0-100 Agricultural Insurer Risk Certificate |
+| `/dashboard/sustainability` | Herbicide and nitrogen savings, `DueV` headroom, EU GAP CSV export, harvest lots and spray lockouts, two worked examples with every assumption listed, and 0-100 Agricultural Insurer Risk Certificate |
 | `/dashboard/fleet` | Aircraft and rover airworthiness, battery cycles, EASA Direct Remote ID, LoRaWAN EU868, RTK-GNSS/SAPOS, tractor ballast, and the contractor bill from completed work tickets with CSV export |
 | `/dashboard/seasons` | Crop history: what each field grew per harvest year, its yield, and income, costs and margin per hectare. Money shows only to people who may edit the field, and a margin only once every cost is entered. Below it, what each confirmed spray did: affected area per hectare on the survey it was planned from against the next flight of the same kind |
-| `/dashboard/fields` | Self-service parcel & herd management, IACS/InVeKoS GeoJSON/KML importer, `HI-Tier`/`VVVO` pasture export, gypsum/lime, manure separator, and `BNatSchG §39` biodiversity links |
+| `/dashboard/fields` | Self-service parcel & herd management, IACS/InVeKoS GeoJSON/KML importer, `HI-Tier`/`VVVO` pasture export, and whether hedges may be cut back now (`BNatSchG §39`) |
 | `/dashboard/team` | Multi-user holding delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`) plus the number of approved break-glass grants, Macaroon capabilities, and `MiLoG`/`ArbStV` seasonal crew compliance |
 | `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, live SSE stream, EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 provenance, `k`-anonymity benchmarks, and ephemeral secret leases |
 | `/dashboard/portfolio` | Cooperative multi-holding rollup, `Hofübergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |

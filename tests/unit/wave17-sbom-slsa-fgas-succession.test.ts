@@ -148,7 +148,6 @@ describe('Wave 17 CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Co
     expect(fgas.compliant).toBe(false)
 
     expect(readFileSync(join(process.cwd(), 'resources/views/dashboard/integrations.stx'), 'utf8')).toContain('/api/security/sbom')
-    expect(readFileSync(join(process.cwd(), 'resources/views/dashboard/fields.stx'), 'utf8')).toContain('{t:fieldsConsole.ctfTitle}')
     expect(readFileSync(join(process.cwd(), 'resources/views/dashboard/portfolio.stx'), 'utf8')).toContain('copy.portfolioConsole.benchmarkTitle')
 
     const sdk = generateTypeScriptSdkSource()

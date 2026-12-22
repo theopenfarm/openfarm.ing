@@ -8,10 +8,6 @@ const gapSub = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/g
 const gmCalc = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/gross-margin.ts'))
 const lotsMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/lot-traceability.ts'))
 const phiMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
-const decarbMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/decarbonization-scope3.ts'))
-const biocharMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/compost-biochar.ts'))
-const rainMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/rainwater-harvest.ts'))
-const crcfMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/crcf-mrv.ts'))
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const latestLotTime = localTime.isoToWallMinute(new Date().toISOString())
@@ -55,80 +51,36 @@ const susErr = qs.queryParam(reqUrl, 'e') === 'lot'
   : qs.queryParam(reqUrl, 'e') === 'lockout'
     ? '{t:sustainabilityConsole.errLockout}'
     : ''
+// The two worked examples start from the recorded area; everything else in them
+// is assumed, so each assumption is listed under the figure it produced.
+const EXAMPLE = { stripPercent: 4, chemicalFreePercent: 20, yieldTonnes: 8.2, price: 215, seed: 95, fertiliser: 240, protection: 165, machinery: 140, treatedPercent: 25, service: 28, uplift: 2.5 }
 const gapEstimate = farm && totalHaForCalc > 0
   ? gapSub.estimateGapEcoSchemeSubsidies({
       farmName: farm.name,
       applicationYear: gapSub.latestEcoSchemeYear(new Date().getFullYear()),
       arableHectares: totalHaForCalc,
-      nonProductiveStripHectares: Math.round(totalHaForCalc * 0.04 * 10) / 10,
+      nonProductiveStripHectares: totalHaForCalc * EXAMPLE.stripPercent / 100,
       diverseCropRotationEligible: true,
-      chemicalFreeArableHectares: Math.round(totalHaForCalc * 0.2 * 10) / 10,
+      chemicalFreeArableHectares: totalHaForCalc * EXAMPLE.chemicalFreePercent / 100,
     })
   : null
 const grossMargin = farm && totalHaForCalc > 0
   ? gmCalc.computeFieldGrossMargin({
       crop: 'Arable blend',
       hectares: totalHaForCalc,
-      expectedYieldTonnesHa: 8.2,
-      marketPriceEurPerTonne: 215,
-      seedCostEurHa: 95,
-      blanketFertiliserEurHa: 240,
-      blanketPlantProtectionEurHa: 165,
-      blanketMachineryFuelEurHa: 140,
-      targetedAreaShare: 0.25,
-      droneServiceCostEurHa: 28,
-      expectedYieldUpliftPercent: 0,
+      expectedYieldTonnesHa: EXAMPLE.yieldTonnes,
+      marketPriceEurPerTonne: EXAMPLE.price,
+      seedCostEurHa: EXAMPLE.seed,
+      blanketFertiliserEurHa: EXAMPLE.fertiliser,
+      blanketPlantProtectionEurHa: EXAMPLE.protection,
+      blanketMachineryFuelEurHa: EXAMPLE.machinery,
+      targetedAreaShare: EXAMPLE.treatedPercent / 100,
+      droneServiceCostEurHa: EXAMPLE.service,
+      expectedYieldUpliftPercent: EXAMPLE.uplift,
     })
   : null
-const scope3Snap = farm && totalHaForCalc > 0
-  ? decarbMod.evaluateDecarbonizationScope3({
-      commodity: 'wheat_tonnes',
-      annualOutputTonnes: Math.max(50, Math.round(totalHaForCalc * 8.2)),
-      dieselLitersPerYear: Math.round(totalHaForCalc * 115),
-      hvo100SharePct: 50,
-      electricTractorKwhPerYear: Math.round(totalHaForCalc * 45),
-      gridEmissionFactorGCo2PerKwh: 180,
-      syntheticNitrogenKgPerYear: Math.round(totalHaForCalc * 110),
-      entericMethaneTonnesCo2e: 0,
-      purchasedFeedScope3TonnesCo2e: 0,
-      processorBonusEurPerTonne: 14,
-    })
-  : null
-const biocharSnap = farm && totalHaForCalc > 0
-  ? biocharMod.evaluateCompostAndBiochar({
-      carbonPct: 36,
-      nitrogenPct: 1.3,
-      moisturePct: 55,
-      peakCoreTempC: 66,
-      daysAbove55C: 16,
-      daysAbove65C: 8,
-      biocharDryTonnes: Math.max(2, Math.round(totalHaForCalc * 0.08)),
-      biocharOrganicCarbonPct: 78,
-      biocharHToCorgMolarRatio: 0.48,
-    })
-  : null
-const rainwaterSnap = farm && totalHaForCalc > 0
-  ? rainMod.evaluateRainwaterHarvest({
-      roofAreaM2: 1800,
-      roofMaterial: 'metal_or_glass',
-      annualRainfallMm: 760,
-      cisternCapacityM3: 120,
-      currentCisternFillM3: 84,
-      dailyWaterDemandM3: 4.5,
-      potableWaterEurPerM3: 2.4,
-    })
-  : null
-const crcfSnap = farm && totalHaForCalc > 0
-  ? crcfMod.evaluateCrcfMrv({
-      practiceType: 'soil_carbon_farming',
-      grossRemovedTonnesCo2e: Math.round(totalHaForCalc * 1.4),
-      baselineVerifiedByLabOrModel: true,
-      additionalityProven: true,
-      monitoringCommitmentYears: 7,
-      coBenefitBiodiversityPositive: true,
-      tillageReversalEventDetected: false,
-    })
-  : null
+// Lots and lockouts are the holding's own records, whatever area it recorded.
+const canRecord = Boolean(farm) && board.hasHoldingScopePermission(farm, 'sustainability:write')
 
 // Sentences with a value inside are filled here, in the request's locale.
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
@@ -144,17 +96,25 @@ const treatmentLine = summary && report
       unique: summary.totals.uniqueCoveredHectares ?? copy.sustainabilityConsole.unknownLower,
     })
   : ''
-const ecoSchemeLine = gapEstimate ? strings.fillPlaceholders(copy.sustainabilityConsole.ecoSchemeNote, { year: String(gapEstimate.applicationYear) }) : ''
 const controlsHeading = cert ? strings.fillPlaceholders(copy.sustainabilityConsole.controlsHeading, { id: cert.certificateId }) : ''
-const durableCo2eLine = biocharSnap ? strings.fillPlaceholders(copy.sustainabilityConsole.durableCo2e, { tonnes: biocharSnap.durableCo2eTonnes }) : ''
-const biocharCreditsLine = biocharSnap ? strings.fillPlaceholders(copy.sustainabilityConsole.biocharCredits, { amount: biocharSnap.estimatedCarbonCreditEur }) : ''
-const autonomyLine = rainwaterSnap
-  ? strings.fillPlaceholders(rainwaterSnap.droughtAutonomyDays === 1 ? copy.sustainabilityConsole.autonomyDaysOne : copy.sustainabilityConsole.autonomyDaysOther, {
-      days: rainwaterSnap.droughtAutonomyDays,
-      cubicMetres: rainwaterSnap.annualHarvestableM3,
+const ecoAssumptions = gapEstimate ? strings.fillPlaceholders(copy.sustainabilityConsole.ecoSchemeAssumptions, { area: totalHaForCalc, strip: EXAMPLE.stripPercent, chemicalFree: EXAMPLE.chemicalFreePercent, year: String(gapEstimate.applicationYear) }) : ''
+const marginAssumptions = grossMargin
+  ? strings.fillPlaceholders(copy.sustainabilityConsole.marginAssumptions, {
+      area: totalHaForCalc,
+      yield: EXAMPLE.yieldTonnes,
+      price: EXAMPLE.price,
+      seed: EXAMPLE.seed,
+      fertiliser: EXAMPLE.fertiliser,
+      protection: EXAMPLE.protection,
+      machinery: EXAMPLE.machinery,
+      treated: EXAMPLE.treatedPercent,
+      uplift: EXAMPLE.uplift,
+      service: EXAMPLE.service,
     })
   : ''
-const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabilityConsole.rainwaterSavings, { amount: rainwaterSnap.estimatedAnnualSavingsEur }) : ''
+const breakEvenLine = grossMargin?.breakEvenHectaresForOwnDock
+  ? strings.fillPlaceholders(copy.sustainabilityConsole.breakEvenDock, { hectares: grossMargin.breakEvenHectaresForOwnDock, cost: grossMargin.annualDockCostEur })
+  : ''
 </script>
 
 @layout('layouts/site')
@@ -208,7 +168,7 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.mineralNitrogen}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ report.nutrient.mineralNitrogenKg ?? '{t:sustainabilityConsole.unknown}' }} kg N</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">@if (report.nutrient.mineralNitrogenKg != null){{ strings.formatFigure(report.nutrient.mineralNitrogenKg) }} kg N@else{t:sustainabilityConsole.unknown}@endif</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:sustainabilityConsole.annualBalanceNote}</p>
           </div>
           <div class="p-4 console-panel">
@@ -252,191 +212,162 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
         </section>
 
         @endif
-        @if (gapEstimate && grossMargin)
-          <p class="mt-4 text-[0.78rem] text-[var(--text-3)]"><span class="chip">{t:dashboard.workedExample}</span> {t:sustainabilityConsole.estimateNote}</p>
-          <div class="grid gap-3 sm:grid-cols-2 mt-2">
-            <section class="p-4 console-panel">
-              <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.ecoSchemeEstimate}</p>
-              <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ strings.formatFigure(gapEstimate.totalEstimatedAnnualEur) }} {t:sustainabilityConsole.perYear}</p>
-              <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{{ ecoSchemeLine }}</p>
-            </section>
-            <section class="p-4 console-panel">
-              <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.grossMarginLift}</p>
-              <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">+EUR {{ strings.formatFigure(grossMargin.marginGainEurHa) }} / ha (+EUR {{ strings.formatFigure(grossMargin.totalHoldingGainEur) }})</p>
-              <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{t:sustainabilityConsole.spotVsBlanket} · {t:sustainabilityConsole.breakEvenDock} {{ strings.formatFigure(grossMargin.breakEvenHectaresForOwnDock) }} ha</p>
-            </section>
-          </div>
-
-          <div class="grid gap-4 md:grid-cols-2 mt-4">
-            <section class="p-4 console-panel">
-              <div class="console-panel-head">
-                <h2 class="console-panel-title">{t:sustainabilityConsole.lotTraceability}</h2>
-                <span class="console-panel-meta">{{ harvestLots.length }}</span>
-              </div>
-              <form method="POST" action="/api/agronomy/lots" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
-                <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.lotCode}</span>
-                  <input type="text" name="lot_code" required placeholder="LOT-2026-WW-01" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.stage}</span>
-                  <select name="stage" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    <option value="seeding">{t:sustainabilityConsole.stageSeed}</option>
-                    <option value="harvest" selected>{t:enums.lotStage.harvest}</option>
-                    <option value="silo_intake">{t:enums.lotStage.silo_intake}</option>
-                    <option value="quality_lab">{t:enums.lotStage.quality_lab}</option>
-                    <option value="harvest_review">{t:sustainabilityConsole.stageReviewLateHarvest}</option>
-                    <option value="buyer_delivery">{t:enums.lotStage.buyer_delivery}</option>
+        <div class="grid gap-4 md:grid-cols-2 mt-4">
+          <section class="p-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">{t:sustainabilityConsole.lotTraceability}</h2>
+              <span class="console-panel-meta">{{ harvestLots.length }}</span>
+            </div>
+            @if (canRecord)
+            <form method="POST" action="/api/agronomy/lots" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.lotCode}</span>
+                <input type="text" name="lot_code" required placeholder="LOT-2026-WW-01" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.stage}</span>
+                <select name="stage" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <option value="seeding">{t:sustainabilityConsole.stageSeed}</option>
+                  <option value="harvest" selected>{t:enums.lotStage.harvest}</option>
+                  <option value="silo_intake">{t:enums.lotStage.silo_intake}</option>
+                  <option value="quality_lab">{t:enums.lotStage.quality_lab}</option>
+                  <option value="harvest_review">{t:sustainabilityConsole.stageReviewLateHarvest}</option>
+                  <option value="buyer_delivery">{t:enums.lotStage.buyer_delivery}</option>
+                </select>
+              </label>
+              @if (holdingFields.length > 0)
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.parcel}</span>
+                  <select name="field_id" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                    @foreach (holdingFields as f)
+                      <option value="{{ f.id }}">{{ f.name }} ({{ f.crop }})</option>
+                    @endforeach
                   </select>
                 </label>
-                @if (holdingFields.length > 0)
-                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:sustainabilityConsole.parcel}</span>
-                    <select name="field_id" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                      @foreach (holdingFields as f)
-                        <option value="{{ f.id }}">{{ f.name }} ({{ f.crop }})</option>
-                      @endforeach
-                    </select>
-                  </label>
-                @else
-                  <div class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:sustainabilityConsole.parcel}</span>
-                    <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">{t:sustainabilityConsole.addParcelFirst}</a>
-                  </div>
-                @endif
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.crop}</span>
-                  <input type="text" name="crop" value="{{ holdingFields[0]?.crop || '{t:sustainabilityConsole.defaultCrop}' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.tonnes}</span>
-                  <input type="number" inputmode="decimal" min="0.000001" step="0.000001" name="tonnes" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.eventTime}</span>
-                  <input type="datetime-local" name="occurred_at" max="{{ latestLotTime }}" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.receivingSilo}</span>
-                  <input type="text" name="silo_id" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.buyerReference}</span>
-                  <input type="text" name="buyer_ref" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.evidenceReference}</span>
-                  <input type="text" maxlength="200" name="evidence_ref" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-fit flight-submit">{t:sustainabilityConsole.recordLotEvent}</button>
-              </form>
-              @if (harvestLots.length > 0)
-                <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
-                  @foreach (harvestLots as lot)
-                    <li class="flex justify-between py-1.5">
-                      <span><strong>{{ lot.lotCode }}</strong> · {{ lot.crop }} ({t:enums.lotStage.{{ lot.latestStage }}})</span>
-                      <span class="telemetry">{t:enums.lotSaleStatus.{{ lot.saleStatus }}}</span>
-                    </li>
-                  @endforeach
-                </ul>
               @else
-                <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLots}</p>
-              @endif
-            </section>
-            <section class="p-4 console-panel">
-              <div class="console-panel-head">
-                <h2 class="console-panel-title">{t:sustainabilityConsole.lockoutsTitle}</h2>
-                <span class="console-panel-meta">{{ activeLockouts.length }}</span>
-              </div>
-              <form method="POST" action="/api/agronomy/phi-rei" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
-                <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                @if (holdingFields.length > 0)
-                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:sustainabilityConsole.parcel}</span>
-                    <select name="field_id" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                      @foreach (holdingFields as f)
-                        <option value="{{ f.id }}">{{ f.name }}</option>
-                      @endforeach
-                    </select>
-                  </label>
-                @else
-                  <div class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:sustainabilityConsole.parcel}</span>
-                    <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">{t:sustainabilityConsole.addParcelFirst}</a>
-                  </div>
-                @endif
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.productName}</span>
-                  <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <div class="grid gap-2 grid-cols-1 sm:col-span-2 sm:grid-cols-3">
-                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:sustainabilityConsole.rei} (h)</span>
-                    <input type="number" inputmode="numeric" min="0" name="rei_hours" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                  </label>
-                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:sustainabilityConsole.grazingBan} (d)</span>
-                    <input type="number" inputmode="numeric" min="0" name="grazing_ban_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                  </label>
-                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:sustainabilityConsole.phi} (d)</span>
-                    <input type="number" inputmode="numeric" min="0" name="phi_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                  </label>
+                <div class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.parcel}</span>
+                  <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">{t:sustainabilityConsole.addParcelFirst}</a>
                 </div>
-                <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sustainabilityConsole.recordLockout}</button>
-              </form>
-              @if (activeLockouts.length > 0)
-                <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
-                  @foreach (activeLockouts as lk)
-                    <li class="flex justify-between py-1.5">
-                      <span><strong>{{ lk.fieldName }}</strong> · {{ lk.productName }}</span>
-                      <span class="telemetry">{t:sustainabilityConsole.phi} {{ strings.formatFigure(lk.phiDays) }}d · {t:sustainabilityConsole.rei} {{ strings.formatFigure(lk.reiHours) }}h</span>
-                    </li>
-                  @endforeach
-                </ul>
-              @else
-                <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLockouts}</p>
               @endif
-            </section>
-          </div>
-
-          <section class="mt-4 p-4 console-panel">
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.crop}</span>
+                <input type="text" name="crop" value="{{ holdingFields[0]?.crop || '{t:sustainabilityConsole.defaultCrop}' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.tonnes}</span>
+                <input type="number" inputmode="decimal" min="0.000001" step="0.000001" name="tonnes" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.eventTime}</span>
+                <input type="datetime-local" name="occurred_at" max="{{ latestLotTime }}" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.receivingSilo}</span>
+                <input type="text" name="silo_id" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.buyerReference}</span>
+                <input type="text" name="buyer_ref" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.evidenceReference}</span>
+                <input type="text" maxlength="200" name="evidence_ref" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-fit flight-submit">{t:sustainabilityConsole.recordLotEvent}</button>
+            </form>
+            @endif
+            @if (harvestLots.length > 0)
+              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                @foreach (harvestLots as lot)
+                  <li class="flex justify-between py-1.5">
+                    <span><strong>{{ lot.lotCode }}</strong> · {{ lot.crop }} ({t:enums.lotStage.{{ lot.latestStage }}})</span>
+                    <span class="telemetry">{t:enums.lotSaleStatus.{{ lot.saleStatus }}}</span>
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLots}</p>
+            @endif
+          </section>
+          <section class="p-4 console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:sustainabilityConsole.carbonTitle}</h2>
-              @if (crcfSnap)
-                <span class="console-panel-meta">{{ crcfSnap.qualityCriteriaPassed ? '{t:sustainabilityConsole.crcfReady}' : '{t:sustainabilityConsole.crcfReview}' }}</span>
-              @endif
+              <h2 class="console-panel-title">{t:sustainabilityConsole.lockoutsTitle}</h2>
+              <span class="console-panel-meta">{{ activeLockouts.length }}</span>
             </div>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
-              @if (scope3Snap)
-                <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                  <p class="text-[var(--text-3)]">{t:sustainabilityConsole.ghgIntensity}</p>
-                  <p class="mt-1 font-semibold telemetry">{{ strings.formatFigure(scope3Snap.carbonIntensityKgCo2ePerTonne) }} kg CO2e/t</p>
-                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:sustainabilityConsole.hvoSaved} {{ strings.formatFigure(scope3Snap.hvo100SavingsTonnesCo2e) }} t CO2e</p>
+            @if (canRecord)
+            <form method="POST" action="/api/agronomy/phi-rei" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              @if (holdingFields.length > 0)
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.parcel}</span>
+                  <select name="field_id" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                    @foreach (holdingFields as f)
+                      <option value="{{ f.id }}">{{ f.name }}</option>
+                    @endforeach
+                  </select>
+                </label>
+              @else
+                <div class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.parcel}</span>
+                  <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">{t:sustainabilityConsole.addParcelFirst}</a>
                 </div>
               @endif
-              @if (biocharSnap)
-                <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                  <p class="text-[var(--text-3)]">{t:sustainabilityConsole.biocharTitle}</p>
-                  <p class="mt-1 font-semibold telemetry">{{ durableCo2eLine }}</p>
-                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ biocharCreditsLine }}</p>
-                </div>
-              @endif
-              @if (rainwaterSnap)
-                <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                  <p class="text-[var(--text-3)]">{t:sustainabilityConsole.rainwaterTitle}</p>
-                  <p class="mt-1 font-semibold telemetry">{{ autonomyLine }}</p>
-                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ rainSavingsLine }}</p>
-                </div>
-              @endif
-              @if (crcfSnap)
-                <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                  <p class="text-[var(--text-3)]">{t:sustainabilityConsole.crcfUnits}</p>
-                  <p class="mt-1 font-semibold telemetry">{{ crcfSnap.netIssuableTonnesCo2e }} t CO2e</p>
-                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:sustainabilityConsole.bufferWithheld} {{ strings.formatFigure(crcfSnap.bufferPoolWithholdingPct) }}%</p>
-                </div>
-              @endif
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.productName}</span>
+                <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <div class="grid gap-2 grid-cols-1 sm:col-span-2 sm:grid-cols-3">
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.rei} (h)</span>
+                  <input type="number" inputmode="numeric" min="0" name="rei_hours" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.grazingBan} (d)</span>
+                  <input type="number" inputmode="numeric" min="0" name="grazing_ban_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.phi} (d)</span>
+                  <input type="number" inputmode="numeric" min="0" name="phi_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                </label>
+              </div>
+              <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sustainabilityConsole.recordLockout}</button>
+            </form>
+            @endif
+            @if (activeLockouts.length > 0)
+              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                @foreach (activeLockouts as lk)
+                  <li class="flex justify-between py-1.5">
+                    <span><strong>{{ lk.fieldName }}</strong> · {{ lk.productName }}</span>
+                    <span class="telemetry">{t:sustainabilityConsole.phi} {{ strings.formatFigure(lk.phiDays) }}d · {t:sustainabilityConsole.rei} {{ strings.formatFigure(lk.reiHours) }}h</span>
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLockouts}</p>
+            @endif
+          </section>
+        </div>
+
+        @if (gapEstimate && grossMargin)
+          <section class="mt-4 p-4 console-panel" aria-labelledby="worked-example-title">
+            <div class="console-panel-head">
+              <h2 id="worked-example-title" class="console-panel-title">{t:sustainabilityConsole.exampleTitle}</h2>
+              <span class="console-panel-meta">{t:dashboard.workedExample}</span>
+            </div>
+            <p class="m-0 mt-2 text-[0.82rem] text-[var(--text-2)]">{t:sustainabilityConsole.estimateNote}</p>
+            <div class="grid gap-3 sm:grid-cols-2 mt-3 text-[0.82rem]">
+              <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                <p class="text-[var(--text-3)]">{t:sustainabilityConsole.ecoSchemeEstimate}</p>
+                <p class="mt-1 font-semibold telemetry">EUR {{ strings.formatFigure(gapEstimate.totalEstimatedAnnualEur) }} {t:sustainabilityConsole.perYear}</p>
+                <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ecoAssumptions }}</p>
+              </div>
+              <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                <p class="text-[var(--text-3)]">{t:sustainabilityConsole.grossMarginLift}</p>
+                <p class="mt-1 font-semibold telemetry">EUR {{ strings.formatFigure(grossMargin.marginGainEurHa) }} / ha (EUR {{ strings.formatFigure(grossMargin.totalHoldingGainEur) }} {t:sustainabilityConsole.perYear})</p>
+                <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ marginAssumptions }}@if (breakEvenLine) {{ breakEvenLine }}@endif</p>
+              </div>
             </div>
           </section>
         @endif

@@ -3,9 +3,7 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
-const ctfMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/ctf-tramline.ts'))
-const compMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/soil-compaction.ts'))
-const bioMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/biodiversity-hedgerow.ts'))
+const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 
 const title = '{t:pageMeta.dashFieldsTitle}'
@@ -36,30 +34,10 @@ const rescueLinks = farm
   ? kitz.listKitzrettungLinks(farm.id).filter(link => canShareFinds(link.fieldId)).map(link => ({ ...link, rescuedCount: link.pins.filter(pin => pin.rescued).length }))
   : []
 const fields = parcels.map(field => ({ ...field, prescriptions: choices?.[field.id] ?? [] }))
-const totalFieldHa = fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0) || 45
-const ctfSnap = ctfMod.evaluateCtfTramline({
-  baseModuleWidthM: 9,
-  combineHeaderWidthM: 9,
-  seedDrillWidthM: 9,
-  sprayerBoomWidthM: 27,
-  tireTrackWidthM: 0.6,
-  arableHectares: totalFieldHa,
-})
-const compSnap = compMod.evaluateSoilCompaction({
-  wheelLoadKn: 42,
-  tirePressureBar: 1.3,
-  tireWidthMm: 650,
-  soilTexture: 'loam',
-  soilMoisturePctFieldCapacity: 72,
-  passesCount: 1,
-})
-const hedgeSnap = bioMod.evaluateBiodiversityHedgerow({
-  arableHectares: totalFieldHa,
-  nonProductiveFlowerStripAndHedgeHa: Number((totalFieldHa * 0.045).toFixed(2)),
-  maxDistanceBetweenHabitatsM: 240,
-  plannedPruningMonth: new Date().getMonth() + 1,
-  pruningScope: 'heavy_coppice_or_removal',
-})
+// Paragraph 39 BNatSchG forbids cutting hedges back hard from 1 March to 30 September,
+// on every holding, so the month alone decides it.
+const month = Number(localTime.isoToWallDay(new Date().toISOString()).slice(5, 7))
+const hedgeCutAllowed = month < 3 || month > 9
 
 let herds = []
 if (farm && canSeeHerds) {
@@ -118,10 +96,6 @@ const strings = await import(nodePath.join(process.cwd(), 'app/Support/translati
 const copy = strings.pageTranslations()
 const parcelCountText = strings.countText(fields.length, copy.fieldsConsole.parcelsOne, copy.fieldsConsole.parcelsOther)
 const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOne, copy.fieldsConsole.herdsOther)
-const ctfSoilText = strings.fillPlaceholders(copy.fieldsConsole.ctfUncompacted, { percent: ctfSnap.untrackedSoilPct })
-const ctfDieselText = strings.fillPlaceholders(copy.fieldsConsole.ctfDieselSavings, { litres: ctfSnap.estimatedDieselSavingsLitersPerYear })
-const compPressureText = strings.fillPlaceholders(copy.fieldsConsole.compactionMaxPressure, { bar: compSnap.recommendedMaxTirePressureBar })
-const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy.fieldsConsole.hedgeShareEligible : copy.fieldsConsole.hedgeShareReview, { percent: hedgeSnap.nonProductiveSharePct })
 </script>
 
 @layout('layouts/site')
@@ -372,26 +346,10 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:fieldsConsole.engineeringTitle}</h2>
-            <span class="console-panel-meta">{{ ctfSnap.aligned ? '{t:fieldsConsole.ctfAligned}' : '{t:fieldsConsole.ctfCheckWidths}' }}</span>
+            <h2 class="console-panel-title">{t:fieldsConsole.hedgeTitle}</h2>
+            <span class="console-panel-meta">{{ hedgeCutAllowed ? '{t:fieldsConsole.pruningOpen}' : '{t:fieldsConsole.pruningBan}' }}</span>
           </div>
-          <div class="grid gap-3 sm:grid-cols-3 mt-3 text-[0.82rem]">
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">{t:fieldsConsole.ctfTitle}</p>
-              <p class="mt-1 font-semibold telemetry">{{ ctfSoilText }}</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ ctfDieselText }}</p>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">{t:fieldsConsole.subsoilTitle}</p>
-              <p class="mt-1 font-semibold telemetry">{t:enums.compactionStatus.{{ compSnap.status }}} (SF {{ compSnap.safetyFactor }})</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ compPressureText }}</p>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">{t:fieldsConsole.hedgeTitle}</p>
-              <p class="mt-1 font-semibold telemetry">{{ hedgeSnap.bnatschg39PruningPermitted ? '{t:fieldsConsole.pruningOpen}' : '{t:fieldsConsole.pruningBan}' }}</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ hedgeShareText }}</p>
-            </div>
-          </div>
+          <p class="mt-2 text-[0.82rem] text-[var(--text-2)]">{t:fieldsConsole.hedgeRule}</p>
         </section>
       </div>
     </div>
