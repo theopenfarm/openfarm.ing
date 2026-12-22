@@ -668,14 +668,17 @@ export function analyseHerdWelfareTrends(
  * from a recently completed or aborted move.
  */
 async function restCooldownMinutesRemaining(herdId: number, now: Date): Promise<number> {
-  const recent = await HerdMove
-    .where('herd_id', herdId)
-    .whereIn('status', ['complete', 'aborted'])
-    .get() as any[]
+  // Only the drives whose rest still runs, and only the columns it is worked
+  // out from: a mob keeps every move it has ever made, each with a corridor of
+  // several kilobytes.
+  const recent = await db.unsafe<{ completed_at: string, rest_after_minutes: number | null }>(
+    `SELECT completed_at, rest_after_minutes FROM herd_moves
+     WHERE herd_id = ? AND status IN ('complete', 'aborted') AND started_at IS NOT NULL
+       AND unixepoch(completed_at) + COALESCE(NULLIF(rest_after_minutes, 0), 120) * 60 >= unixepoch(?)`,
+    [herdId, now.toISOString()],
+  )
   let remaining = 0
   for (const drive of recent) {
-    if (!drive.started_at || !drive.completed_at)
-      continue
     const end = Date.parse(drive.completed_at)
     const minutes = Number(drive.rest_after_minutes) || 120
     if (Number.isFinite(end))

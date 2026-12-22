@@ -1,3 +1,5 @@
+import type { FinishedMoveRow } from '../Support/herding/move-due'
+import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
@@ -195,22 +197,29 @@ export default new Job({
             return false
           }
 
-          // One query for the move history of every grazing mob on the farm.
+          // Each grazing mob's latest finished and latest completed move: two
+          // rows a mob at most, found through the (herd_id, status) index,
+          // never the whole history with its stored corridors.
           const herdIds = grazing.map(h => Number(h.id)).filter(id => Number.isSafeInteger(id) && id > 0)
-          const latestFinishedByHerd = new Map<number, any>()
-          const latestCompleteByHerd = new Map<number, any>()
-          if (herdIds.length > 0) {
-            const farmHistory = await HerdMove
-              .where('farm_id', farmId)
-              .whereIn('herd_id', herdIds)
-              .whereIn('status', ['aborted', 'complete'])
-              .orderByDesc('id')
-              .get() as any[]
-            for (const row of farmHistory) {
+          const latestFinishedByHerd = new Map<number, FinishedMoveRow>()
+          const latestCompleteByHerd = new Map<number, FinishedMoveRow>()
+          for (let i = 0; i < herdIds.length; i += 500) {
+            const chunk = herdIds.slice(i, i + 500)
+            const latest = await db.unsafe<FinishedMoveRow & { herd_id: unknown, status: unknown }>(
+              `SELECT herd_id, status, completed_at, rest_after_minutes FROM herd_moves
+               WHERE farm_id = ? AND id IN (
+                 SELECT MAX(id) FROM herd_moves
+                 WHERE herd_id IN (${chunk.map(() => '?').join(', ')}) AND status IN ('aborted', 'complete')
+                 GROUP BY herd_id, status
+               )
+               ORDER BY id DESC`,
+              [farmId, ...chunk],
+            )
+            for (const row of latest) {
               const hid = Number(row.herd_id)
               if (!latestFinishedByHerd.has(hid))
                 latestFinishedByHerd.set(hid, row)
-              if (row.status === 'complete' && !latestCompleteByHerd.has(hid))
+              if (row.status === 'complete')
                 latestCompleteByHerd.set(hid, row)
             }
           }

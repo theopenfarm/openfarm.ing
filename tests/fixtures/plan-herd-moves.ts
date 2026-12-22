@@ -150,5 +150,29 @@ db.exec(readFileSync('database/migrations/0000000233-lapse-unanswered-herd-move-
 assert.equal((db.query(`SELECT expires_at FROM herd_moves WHERE herd_id = 11 AND status = 'planned'`).get() as { expires_at: string }).expires_at, '2026-12-21T02:00:00.000Z')
 assert.equal(await expireStaleMoves(2, new Date('2026-12-21T02:00:00Z')), 1)
 
+// The rest a mob is owed runs from whichever finished drive asks the longest,
+// not only the latest. A stop before launch asks none.
+db.exec(`DELETE FROM security_incidents; DELETE FROM herd_moves WHERE herd_id = 11; UPDATE herds SET birthing_active = 0 WHERE id = 11`)
+const finished = db.query(`INSERT INTO herd_moves(farm_id, herd_id, from_field_id, to_field_id, status, started_at, completed_at, rest_after_minutes) VALUES (2, 11, 13, 11, ?, ?, ?, ?)`)
+const at = new Date()
+const ago = (minutes: number) => new Date(at.getTime() - minutes * 60_000).toISOString()
+finished.run('complete', ago(20_000), ago(19_990), 240)
+finished.run('complete', ago(200), ago(180), 240)
+finished.run('aborted', ago(110), ago(100), 90)
+finished.run('aborted', null, ago(5), 240)
+const resting = await planMove({ farmId: 2, herdId: 11, toFieldId: 13, reason: 'rotation', weather: mild }, at)
+assert.match(resting.error ?? '', /60 minute\(s\) remaining/)
+const rested = await planMove({ farmId: 2, herdId: 11, toFieldId: 13, reason: 'rotation', weather: mild }, new Date(at.getTime() + 60 * 60_000))
+assert.ok(rested.ok, rested.error ?? 'refused once rested')
+
+// The planner reads the same history: a mob completed a move within its
+// cadence, so it is not due, whatever was aborted since.
+db.exec(`DELETE FROM herd_moves WHERE herd_id = 11 AND status = 'planned'; UPDATE herd_moves SET completed_at = '${ago(1000)}' WHERE herd_id = 11 AND status = 'aborted'`)
+await run(PlanHerdMoves)
+assert.equal(wethers().some(m => m.status === 'planned'), false, 'moved three hours ago, so not due')
+db.exec(`UPDATE herd_moves SET completed_at = '${ago(60 * 24 * 40)}' WHERE herd_id = 11 AND status = 'complete'`)
+await run(PlanHerdMoves)
+assert.equal(wethers().some(m => m.status === 'planned'), true, 'last moved forty days ago, so due')
+
 db.close()
 console.log(JSON.stringify({ oracle: 'plan-herd-moves', planned: first.length, oneMovePerMob: true, throughSurveyedGates: true, rerunPlansNothing: true, routeIsData: true, abortReasonsAreCodes: true, fieldScopeGoverns: true, triesNextBlock: true, unansweredLapse: true, emergencyTakesOver: true }))
