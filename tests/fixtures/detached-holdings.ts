@@ -63,7 +63,7 @@ const b = await insert('users', { name: 'Farmer b', email: 'farmer-b@example.tes
 const kept = await holding(a, 'a')
 const live = await holding(b, 'b')
 
-const spray = await application(kept, a, 'spray', '2026-06-01T08:00:00.000Z') // kept until 2029-06-01
+const spray = await application(kept, a, 'spray', '2026-06-01T08:00:00.000Z') // kept until 2029-12-31
 const nitrogen = await application(kept, a, 'nitrogen', '2026-03-01T08:00:00.000Z') // kept until 2033-12-31
 await application(live, b, 'spray', '2020-06-01T08:00:00.000Z')
 const incident = await ingestSecurityTriggers(kept.farm, { signals: [{ sensorName: 'Gate', kind: 'gate_contact', zoneLabel: 'Yard', subject: 'human', confidence: 0.9 }] }, new Date('2026-06-01T02:00:00Z'))
@@ -99,18 +99,21 @@ await sweep('2029-05-31T12:00:00.000Z')
 assert.deepEqual(await applications(), [spray, nitrogen].sort((x, y) => x - y), 'both records are inside their retention')
 assert.equal(kvOf(FLEET_BLACKBOX_NS, kept.farm), 1, 'the flight log is inside its three years')
 
-// The spray record's three years and the flight log's end: both go, the rest stays.
-const day1 = await sweep('2029-06-03T12:00:00.000Z')
+// The flight log's three years end with the flight's own date; the spray record's run from the end of its year.
+await sweep('2029-06-03T12:00:00.000Z')
+assert.equal(kvOf(FLEET_BLACKBOX_NS, kept.farm), 0, 'the flight log goes when its three years end')
+await sweep('2029-12-31T12:00:00.000Z')
+assert.deepEqual(await applications(), [spray, nitrogen].sort((x, y) => x - y), 'the spray record stays to the last day of its third year')
+const day1 = await sweep('2030-01-02T12:00:00.000Z')
 assert.deepEqual(await applications(), [nitrogen], 'the spray record goes when its three years end')
 assert.equal(day1.erased.confirmed_applications, 1)
 assert.equal(day1.erased.treatment_maps, 1, 'and its map, which nothing kept names any more')
-assert.equal(kvOf(FLEET_BLACKBOX_NS, kept.farm), 0, 'the flight log goes when its three years end')
 assert.equal(kvOf(VETERINARY_TREATMENTS_NS, kept.farm), 1, 'the treatment record has five years')
 assert(await db.selectFrom('farms').select(['id']).where('id', '=', kept.farm).executeTakeFirst(), 'the holding stays while it keeps records')
 assert(await db.selectFrom('missions').select(['id']).where('id', '=', kept.mission).executeTakeFirst(), 'and the flight the fertiliser record stands on')
 
 // A second run the same day changes nothing.
-const again = await sweep('2029-06-03T12:00:00.000Z')
+const again = await sweep('2030-01-02T12:00:00.000Z')
 assert.deepEqual(again.erased, {}, 'rerunning finds nothing left to do')
 
 // After every period, a legal hold still keeps its incident and the holding.

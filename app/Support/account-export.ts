@@ -160,8 +160,8 @@ export async function collectAccountExport(subject: ExportSubject): Promise<Reco
     notificationPreferences: await db.selectFrom('notification_preferences').selectAll().where('user_id', '=', subject.id).execute(),
     mailPreferences: await db.selectFrom('account_preferences').selectAll().where('user_id', '=', subject.id).execute(),
     gdprRequests: await db.selectFrom('gdpr_requests').selectAll().where('subject_id', '=', subject.id).orderBy('id', 'asc').execute(),
-    // Access other farmers gave this address to their holdings.
-    accessGrantedToYou: address ? listDelegatedGrantsForEmail(address) : [],
+    // Access other farmers gave this address to their holdings, once it is proven to be this person's.
+    accessGrantedToYou: subject.emailVerified && address ? listDelegatedGrantsForEmail(address) : [],
     holdings,
   }
 }

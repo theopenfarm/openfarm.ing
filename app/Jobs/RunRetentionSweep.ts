@@ -1,3 +1,4 @@
+import type { StatutoryRetention } from '../Support/statutory-retention'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
@@ -11,7 +12,7 @@ import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { HOLDING_SSE_RING_NS } from '../Support/realtime/stream-hub'
 import { AI_ACT_LEDGER_NS } from '../Support/security/ai-act-ledger'
 import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction, requireOperationalStore } from '../Support/sqlite-kv'
-import { LIVE_HOLDING_CEILING_DAYS, STATUTORY_RETENTION } from '../Support/statutory-retention'
+import { legalMinimumEndsMs, LIVE_HOLDING_CEILING_DAYS, STATUTORY_RETENTION } from '../Support/statutory-retention'
 
 /**
  * Declarative GDPR Art. 5(1)(e) Legal-Hold-Aware Retention Sweep Evaluator & Job.
@@ -27,7 +28,8 @@ export interface RetentionItem {
 }
 
 export interface RetentionRule {
-  minRetentionDays: number
+  /** The legal minimum, or null where the law asks for none. */
+  minimum: StatutoryRetention | null
   maxTtlDays: number
 }
 
@@ -35,13 +37,13 @@ export interface RetentionRule {
 // on a holding with an owner, stay as the farmer's history up to a ceiling.
 // Detached holdings lose them at the minimum (PurgeDetachedHoldings).
 const DEFAULT_RULES: Record<RetentionItem['category'], RetentionRule> = {
-  security_clip: { minRetentionDays: 0, maxTtlDays: 3 },
-  webhook_receipt: { minRetentionDays: 7, maxTtlDays: 90 },
-  telemetry_snapshot: { minRetentionDays: 0, maxTtlDays: 30 },
-  ai_decision: { minRetentionDays: STATUTORY_RETENTION.automatedDecisions.minDays, maxTtlDays: 1825 },
-  spray_record: { minRetentionDays: STATUTORY_RETENTION.plantProtection.minDays, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
-  flight_log: { minRetentionDays: STATUTORY_RETENTION.flightLogs.minDays, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
-  veterinary_treatment: { minRetentionDays: STATUTORY_RETENTION.veterinaryTreatments.minDays, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
+  security_clip: { minimum: null, maxTtlDays: 3 },
+  webhook_receipt: { minimum: { minDays: 7, basis: 'operational' }, maxTtlDays: 90 },
+  telemetry_snapshot: { minimum: null, maxTtlDays: 30 },
+  ai_decision: { minimum: STATUTORY_RETENTION.automatedDecisions, maxTtlDays: 1825 },
+  spray_record: { minimum: STATUTORY_RETENTION.plantProtection, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
+  flight_log: { minimum: STATUTORY_RETENTION.flightLogs, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
+  veterinary_treatment: { minimum: STATUTORY_RETENTION.veterinaryTreatments, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
 }
 
 export function evaluateRetentionSweep(items: RetentionItem[], nowMs = Date.now()): {
@@ -68,10 +70,11 @@ export function evaluateRetentionSweep(items: RetentionItem[], nowMs = Date.now(
       continue
     }
     const ageDays = Math.max(0, (nowMs - parsedMs) / 86_400_000)
-    if (ageDays < rule.minRetentionDays) {
+    const minimumEndsMs = rule.minimum ? legalMinimumEndsMs(rule.minimum, item.createdAt) : parsedMs
+    if (nowMs < minimumEndsMs) {
       retainStatutoryIds.push(item.id)
     }
-    else if (ageDays > (item.holdingDetached ? rule.minRetentionDays : rule.maxTtlDays)) {
+    else if (item.holdingDetached ? nowMs > minimumEndsMs : ageDays > rule.maxTtlDays) {
       purgeIds.push(item.id)
     }
     else {

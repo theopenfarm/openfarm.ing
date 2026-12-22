@@ -47,8 +47,10 @@ describe('account erasure', () => {
     expect(unclassified).toEqual([])
   })
 
-  test('plant protection records are kept three years, fertiliser records seven after their year', () => {
-    expect(applicationRetainUntil({ lockout_id: 'lock-1', applied_at: '2026-06-01T08:00:00.000Z' })).toBe('2029-06-01')
+  test('plant protection records are kept three years after their year, fertiliser records seven', () => {
+    expect(applicationRetainUntil({ lockout_id: 'lock-1', applied_at: '2026-06-01T08:00:00.000Z' })).toBe('2029-12-31')
+    // New Year's Eve in UTC is already the next year on the farm's clock.
+    expect(applicationRetainUntil({ lockout_id: 'lock-1', applied_at: '2026-12-31T23:30:00.000Z' })).toBe('2030-12-31')
     expect(applicationRetainUntil({ lockout_id: 'N:7', applied_at: '2020-03-01T08:00:00.000Z' })).toBe('2027-12-31')
     // An unreadable date is kept rather than guessed at.
     expect(applicationRetainUntil({ lockout_id: 'lock-2', applied_at: 'not a date' })).toBeNull()

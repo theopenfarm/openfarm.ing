@@ -1,5 +1,6 @@
 import { db } from '@stacksjs/database'
 import { holdingsOwnedOutright } from '../farmer-ownership'
+import { keptUntilYearEnd, STATUTORY_RETENTION } from '../statutory-retention'
 
 /**
  * What GDPR Art. 17 erasure of one account keeps, and why.
@@ -17,11 +18,6 @@ import { holdingsOwnedOutright } from '../farmer-ownership'
  * the statutory ones (a flight's legal record is its flight log), so they go,
  * unless a kept record stands on them.
  */
-
-/** Plant protection records: three years from the application (PflSchG sec. 11, EU 1107/2009 Art. 67). */
-export const PLANT_PROTECTION_RETENTION_YEARS = 3
-/** Fertiliser records: seven years after the end of the fertilising year (DüV sec. 10(4)). */
-export const FERTILISER_RETENTION_YEARS = 7
 
 export type KeptCategory = 'plant_protection_records' | 'fertiliser_records' | 'legal_hold_incidents'
 
@@ -43,14 +39,8 @@ export interface AccountErasurePlan {
 
 /** The day a confirmed application may be deleted, or null when its date is unreadable (kept, to be safe). */
 export function applicationRetainUntil(row: { lockout_id: string, applied_at: string }): string | null {
-  const applied = new Date(row.applied_at)
-  if (!Number.isFinite(applied.getTime()))
-    return null
-  if (row.lockout_id.startsWith('N:'))
-    return new Date(Date.UTC(applied.getUTCFullYear() + FERTILISER_RETENTION_YEARS, 11, 31)).toISOString().slice(0, 10)
-  const until = new Date(applied)
-  until.setUTCFullYear(until.getUTCFullYear() + PLANT_PROTECTION_RETENTION_YEARS)
-  return until.toISOString().slice(0, 10)
+  const law = row.lockout_id.startsWith('N:') ? STATUTORY_RETENTION.fertiliser : STATUTORY_RETENTION.plantProtection
+  return keptUntilYearEnd(row.applied_at, law.yearsAfterYear)
 }
 
 function stillRetained(retainUntil: string | null, now: Date): boolean {

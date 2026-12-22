@@ -219,7 +219,7 @@ function scrubAddress(value: unknown, address: string): { value: unknown, change
  * One transaction on the operational store: it either all goes or none of it
  * does, and a rerun finds nothing left to do.
  */
-export function eraseHoldingKv(farmIds: readonly number[], userId: number, email: string): HoldingKvErasure {
+export function eraseHoldingKv(farmIds: readonly number[], userId: number, email: string, emailVerified: boolean): HoldingKvErasure {
   const farms = new Set(farmIds.map(String))
   const address = email.trim().toLowerCase()
   const result: HoldingKvErasure = { deleted: {}, rewritten: {}, retained: {}, grantsEnded: 0, before: { deleted: [], rewritten: [] } }
@@ -287,7 +287,8 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
       if (policy.kind === 'key') {
         const doomed = rows.filter(row => [...farms].some(farm => kvRowBelongsToHolding(namespace, policy, row, farm)))
         count(result.deleted, namespace, remove(namespace, doomed))
-        if (namespace === 'team:grants' && address)
+        // An address nobody proved is theirs may be somebody else's, whose access stays.
+        if (namespace === 'team:grants' && address && emailVerified)
           endGrantsToAddress(rows.filter(row => !doomed.includes(row)))
       }
       else if (policy.kind === 'value') {
@@ -303,7 +304,7 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
       else if (policy.kind === 'rewrite') {
         for (const row of rows) {
           const value = parse(row.valueJson)
-          if (namespace === 'team:email_index' && address && row.key === address) {
+          if (namespace === 'team:email_index' && address && emailVerified && row.key === address) {
             // The person's own index row: which holdings granted them access.
             count(result.deleted, namespace, remove(namespace, [row]))
           }

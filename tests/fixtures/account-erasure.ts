@@ -377,6 +377,8 @@ for (const row of incidents) {
   assert(row.purged_at, 'the others are purged')
   assert.equal(row.fused_triggers, '[]', 'and keep none of their triggers')
   assert.equal(row.field_id, null, 'or the field they named')
+  assert.deepEqual([row.zone_label, row.feedback_label, row.legal_hold_case_ref, row.legal_hold_by], ['', '', '', null], 'nor what the farmer typed')
+  assert(!String(row.response_log).includes('user:'), 'nor which account acted')
 }
 assert.equal((await auditAllSecurityChains()).brokenLinks, 0, 'erasure leaves every hash chain intact')
 const keptMaps = await db.selectFrom('treatment_maps').selectAll().where('field_id', '=', aKept.field).execute() as Array<Record<string, unknown>>
@@ -408,7 +410,7 @@ assert.equal(receipt.holdingsDetached, 1)
 assert.equal(receipt.accountAnonymized, true)
 assert.equal(receipt.credentialsRevoked, true)
 assert.deepEqual(receipt.kept, [
-  { category: 'plant_protection_records', count: 1, retainUntil: '2029-06-01' },
+  { category: 'plant_protection_records', count: 1, retainUntil: '2029-12-31' },
   { category: 'fertiliser_records', count: 1, retainUntil: '2027-12-31' },
   { category: 'legal_hold_incidents', count: 1, retainUntil: '2027-06-30' },
 ])

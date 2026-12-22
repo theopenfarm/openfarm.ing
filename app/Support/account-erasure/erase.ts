@@ -4,7 +4,7 @@ import { disableTwoFactor, disableUser, revokeTwoFactorRecoveryCodes } from '@st
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { eraseSubject } from '@stacksjs/orm'
 import { closeHoldingStreamsForUser } from '../realtime/stream-hub'
-import { purgedResponseLog } from '../security/incident-record'
+import { anonymousResponseLog } from '../security/incident-record'
 import { canonicalJson, incidentPurgeReceipt, sha256Hex } from '../security/privacy'
 import { requireOperationalStore } from '../sqlite-kv'
 import { eraseHoldingKv, restoreHoldingKv } from './holding-kv'
@@ -111,17 +111,18 @@ async function idsOn(table: 'detections' | 'treatment_maps', missionIds: number[
 async function purgeIncidentsInPlace(incidentIds: number[], now: string): Promise<number> {
   let purged = 0
   for (let i = 0; i < incidentIds.length; i += 500) {
-    const rows = await db.selectFrom('security_incidents').select(['id', 'farm_id', 'evidence_sha256', 'purged_at', 'field_id', 'response_log'])
+    const rows = await db.selectFrom('security_incidents').select(['id', 'farm_id', 'evidence_sha256', 'purged_at', 'field_id', 'zone_label', 'feedback_label', 'legal_hold_case_ref', 'legal_hold_by', 'response_log'])
       .where('id', 'in', incidentIds.slice(i, i + 500)).execute()
     for (const row of rows) {
-      // Purged and unlinked by an earlier run: nothing left to change.
-      if (row.purged_at && row.field_id == null)
+      // What the farmer named or typed, and who acted, goes whether or not
+      // the retention purge took the rest earlier.
+      const log = anonymousResponseLog(row.response_log)
+      const personal: Record<string, unknown> = { field_id: null, zone_label: '', feedback_label: '', legal_hold_case_ref: '', legal_hold_by: null, response_log: log }
+      if (row.purged_at && Object.entries(personal).every(([column, value]) => (row as Record<string, unknown>)[column] === value))
         continue
-      const values: Record<string, unknown> = { field_id: null, updated_at: now }
+      const values: Record<string, unknown> = { ...personal, updated_at: now }
       if (!row.purged_at) {
         values.fused_triggers = '[]'
-        values.response_log = purgedResponseLog(row.response_log)
-        values.feedback_label = ''
         values.summary = 'Erased at the account holder\'s request under GDPR Art. 17.'
         values.purged_at = now
         values.purge_receipt_sha256 = incidentPurgeReceipt(String(row.evidence_sha256 ?? ''), 'gdpr.erasure_purged', Number(row.id), Number(row.farm_id), now)
@@ -292,7 +293,7 @@ export async function eraseAccount(subject: ErasureSubject, options: { now?: Dat
   try {
     requireOperationalStore()
     const { holdings } = await planAccountErasure(userId, now)
-    kv = eraseHoldingKv(holdings.map(h => h.farmId), userId, address)
+    kv = eraseHoldingKv(holdings.map(h => h.farmId), userId, address, subject.emailVerified)
   }
   catch (err) {
     throw new AccountErasureError(err instanceof Error ? err.message : String(err), 'operational')

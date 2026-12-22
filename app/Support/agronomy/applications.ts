@@ -4,6 +4,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
 import type { LonLat } from '../geospatial/parcel-import'
 import { ringRelation } from '../geospatial/parcel-import'
 import { canonicalJson, sha256Hex } from '../security/privacy'
+import { keptUntilYearEnd, STATUTORY_RETENTION } from '../statutory-retention'
 import { generateSignedIsoxmlBundle } from './isoxml'
 import { listFieldSprayLockouts } from './phi-rei-lockout'
 import { buildSprayJournal } from './spray-compliance'
@@ -17,6 +18,14 @@ interface Approval {
   seasonHistoryRef: string
   setbackSurveyRef: string
   revision: string
+}
+
+/** The last day the law wants the record of a spray kept. */
+function sprayKeptUntil(sprayedAt: string): string {
+  const day = keptUntilYearEnd(sprayedAt, STATUTORY_RETENTION.plantProtection.yearsAfterYear)
+  if (!day)
+    throw new RangeError('Supply the time of the spray.')
+  return day
 }
 
 function required(value: unknown, label: string): string {
@@ -161,8 +170,6 @@ export async function confirmSpray(farmId: number, fieldId: number, mapId: numbe
     const rateLPerHa = measure(data.rateLPerHa, 'litres per hectare')
     if (!treatedHectares || treatedHectares > p.fieldHectares! || !rateLPerHa || !['B1', 'B2', 'B3', 'B4'].includes(data.beeClass))
       throw new RangeError('Verify actual area, application rate and bee class.')
-    const retention = new Date(lock.sprayedAt)
-    retention.setUTCFullYear(retention.getUTCFullYear() + 3)
     const entry: SprayJournalEntry = {
       entryId: lock.id, mapId, revision, operatorId, appliedAt: lock.sprayedAt,
       fieldName: p.fieldName, crop: p.crop, productName: p.productName, treatedHectares, rateLPerHa,
@@ -170,7 +177,7 @@ export async function confirmSpray(farmId: number, fieldId: number, mapId: numbe
       operatorCertificateId: required(data.operatorCertificateId, 'operator certificate'),
       beeClass: data.beeClass, windSpeedMs: measure(data.windSpeedMs, 'wind speed'),
       deltaTC: measure(data.deltaTC, 'Delta-T'), waterwayBufferM: measure(data.waterwayBufferM, 'waterway buffer'),
-      retainUntil: retention.toISOString().slice(0, 10),
+      retainUntil: sprayKeptUntil(lock.sprayedAt),
     }
     const updated = await db.updateTable('treatment_maps').set({ status: 'applied', treated_hectares: treatedHectares })
       .where('id', '=', mapId).where('status', '=', 'ready').returning(['id']).executeTakeFirst()
@@ -273,7 +280,8 @@ export async function applicationHistory(farmId: number, name: string, from?: st
             || ![entry.rateLPerHa, entry.windSpeedMs, entry.deltaTC, entry.waterwayBufferM].every(n => Number.isFinite(n) && n >= 0)
             || !['B1', 'B2', 'B3', 'B4'].includes(entry.beeClass) || !entry.rateLPerHa || !entry.retainUntil)
             throw new Error('Incomplete spray application.')
-          entries.push(entry)
+          // Entries recorded before the period was counted from the year's end say too early a day.
+          entries.push({ ...entry, retainUntil: sprayKeptUntil(entry.appliedAt) })
           passes.push({ fieldId: row.field_id, hectares: entry.treatedHectares, nitrogenKg: null })
         }
         cursor = row.id

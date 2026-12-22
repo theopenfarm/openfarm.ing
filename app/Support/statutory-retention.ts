@@ -1,3 +1,5 @@
+import { isoToWallDay } from './local-time'
+
 /**
  * The records a law makes a holding keep, for how long, and on what basis.
  *
@@ -5,14 +7,16 @@
  * (what a deleted account leaves behind), the operational store's erasure
  * policy, the daily retention sweep, and the sweep of detached holdings.
  *
- * `minDays` is the legal minimum in days, rounded up so that it covers the
+ * `minDays` or `yearsAfterYear` is the legal minimum. `minDays` is in days, rounded up so that it covers the
  * period in calendar years whatever leap days fall inside it: a record is
  * never deleted a day early.
  */
 
 export interface StatutoryRetention {
   /** The legal minimum, in days counted from the record's own date. */
-  minDays: number
+  minDays?: number
+  /** The legal minimum, in whole years counted from the end of the record's own year. */
+  yearsAfterYear?: number
   /** The law, for receipts and the erasure policy. */
   basis: string
 }
@@ -22,15 +26,30 @@ export function daysCovering(years: number): number {
   return 365 * years + Math.ceil(years / 4)
 }
 
+/**
+ * The last day the law wants a record kept, when the period runs from the end
+ * of the record's year: 31 December, that many years on. The year is the one
+ * on the farm's clock. Null when the record's date cannot be read.
+ */
+export function keptUntilYearEnd(recordedAt: string, years: number): string | null {
+  const year = Number(isoToWallDay(recordedAt).slice(0, 4))
+  return year > 0 ? `${year + years}-12-31` : null
+}
+
+/** When a record's legal minimum has passed, in milliseconds; NaN when its date cannot be read. */
+export function legalMinimumEndsMs(retention: StatutoryRetention, recordedAt: string): number {
+  if (retention.yearsAfterYear === undefined)
+    return Date.parse(recordedAt) + (retention.minDays ?? 0) * 86_400_000
+  const lastDay = keptUntilYearEnd(recordedAt, retention.yearsAfterYear)
+  // The day after the last one, a day later still so no time zone cuts it short.
+  return lastDay ? Date.parse(lastDay) + 2 * 86_400_000 : Number.NaN
+}
+
 export const STATUTORY_RETENTION = {
-  /** Plant protection records: three years from the application. */
-  plantProtection: { minDays: daysCovering(3), basis: 'plant protection records (PflSchG sec. 11, Reg. (EC) 1107/2009 Art. 67)' },
-  /**
-   * Fertiliser records: seven years after the end of the fertilising year.
-   * Counted from the year's end, not the record's date, so its day is worked
-   * out by `applicationRetainUntil` in account-erasure/plan.ts.
-   */
-  fertiliser: { minDays: daysCovering(7), basis: 'fertiliser records (DüV sec. 10(4))' },
+  /** Plant protection records: three years, counted from the start of the year after the application. */
+  plantProtection: { yearsAfterYear: 3, basis: 'plant protection records (PflSchG sec. 11, Reg. (EC) 1107/2009 Art. 67)' },
+  /** Fertiliser records: seven years after the end of the fertilising year. */
+  fertiliser: { yearsAfterYear: 7, basis: 'fertiliser records (DüV sec. 10(4))' },
   /**
    * Drone flight logs: Implementing Reg. (EU) 2019/947 UAS.SPEC.050(1)(g)
    * requires the record and sets no period; EASA's AMC for the specific

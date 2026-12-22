@@ -170,7 +170,7 @@ raw.close()
 // 7. Deleting the holding deletes its alerts with it.
 assert(waitingDeliveries(farmId).length > 0)
 opsKvSet('alerts:streamed', `${farmId}:herd_move.overdue:1`, true, 60)
-eraseHoldingKv([farmId], userId, 'records@farm.test')
+eraseHoldingKv([farmId], userId, 'records@farm.test', true)
 for (const namespace of ['alerts:outbox', 'alerts:outcomes', 'alerts:escalations', 'alerts:streamed'])
   assert.deepEqual(opsKvList(namespace).filter(item => item.key.startsWith(`${farmId}:`)), [], `${namespace} is emptied`)
 
