@@ -218,6 +218,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/server-header-rules.test.ts` | Path header rules in `config/server.ts` match, keep private pages out of caches, and leave API caching to each action |
 | `tests/unit/platform-slo.test.ts` | The error budget counts real API answers over 28 days, and says so when there are none |
 | `tests/unit/farm-rule-sources.test.ts` | Milk, copper, carbon removal and water distance rules, each as the law it cites states it |
+| `tests/unit/native-actions.test.ts` | The phone and desktop screens: second taps, offline changes, live incidents, error wording and shared lone-worker shifts |
+| `tests/unit/lone-worker-devices.test.ts` | A lone-worker shift started on one device is found and ended from another |
 | `tests/unit/operator-flights.test.ts` | An operator lists a holding's open flights and closes one with findings and a map, whole or not at all |
 | `tests/unit/form-origin.test.ts` | A real browser can submit the forms on private pages: their `Referrer-Policy` passes the same-origin check |
 

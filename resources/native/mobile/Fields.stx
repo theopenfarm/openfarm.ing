@@ -11,6 +11,7 @@ import {
   scheduleFarmFlight,
   triggerHaptic,
 } from '../openfarm-client'
+import { nativeErrorText, secondTap, sendOrQueue, sendQueued } from '../native-actions'
 
 const loading = state(false)
 const actionBusy = state(false)
@@ -20,6 +21,8 @@ const totals = state({ fields: 0, hectares: 0, detections: 0, treatedHectares: 0
 const schedulePurpose = state('targeted-weed-control')
 const actionNotice = state('')
 const errorText = state('')
+const cancelToConfirm = state('')
+const cancelTap = secondTap(key => cancelToConfirm.set(key))
 
 const scheduledCount = derived(() => flights().filter(f => f.status === 'scheduled').length)
 
@@ -28,6 +31,9 @@ async function refresh(): Promise<void> {
   loading.set(true)
   errorText.set('')
   try {
+    const refusedChanges = await sendQueued(activeProfile())
+    if (refusedChanges)
+      actionNotice.set(refusedChanges)
     const data = await fetchFarmDashboard(activeProfile())
     fields.set(data.fields)
     flights.set(data.flights)
@@ -56,7 +62,7 @@ async function scheduleFlightForField(field: FarmField): Promise<void> {
     await refresh()
   }
   catch (err) {
-    actionNotice.set(err instanceof Error ? err.message : 'Sign in under Settings to schedule flights.')
+    actionNotice.set(nativeErrorText(err, 'The flight was not booked'))
     triggerHaptic('error')
   }
   finally {
@@ -68,16 +74,25 @@ async function cancelFlight(flight: FarmFlight): Promise<void> {
   if (actionBusy())
     return
   triggerHaptic('selection')
+  if (!cancelTap.confirmed(String(flight.id))) {
+    actionNotice.set(`Tap Confirm cancel within 10 seconds to cancel the flight over ${flight.field}.`)
+    return
+  }
   actionBusy.set(true)
   actionNotice.set('')
   try {
-    await cancelFarmFlight(activeProfile(), flight.id)
-    flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
-    actionNotice.set(`Cancelled flight for ${flight.field}.`)
+    const current = activeProfile()
+    const outcome = await sendOrQueue(current, `/api/native/flights/${flight.id}/cancel`, {}, () => cancelFarmFlight(current, flight.id))
+    if (outcome === 'sent')
+      flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
+    // Until the server has it the flight can still go ahead, so it is not shown as cancelled.
+    actionNotice.set(outcome === 'sent'
+      ? `Cancelled flight for ${flight.field}.`
+      : `No connection. The flight over ${flight.field} is still booked: the cancellation is saved on this phone and sent when you refresh with a connection.`)
     triggerHaptic('success')
   }
   catch (err) {
-    actionNotice.set(err instanceof Error ? err.message : 'Could not cancel scheduled flight.')
+    actionNotice.set(nativeErrorText(err, 'The flight was not cancelled'))
     triggerHaptic('error')
   }
   finally {
@@ -87,6 +102,7 @@ async function cancelFlight(flight: FarmFlight): Promise<void> {
 
 onMount(() => {
   void refresh()
+  return () => cancelTap.clear()
 })
 </script>
 
@@ -97,7 +113,7 @@ onMount(() => {
         <text class="font-bold text-2xl text-white">Fields &amp; Flights</text>
         <text class="text-white/80 text-xs" :text="formatCount(totals().fields) + ' parcels · ' + formatHectares(totals().hectares)"></text>
       </view>
-      <a class="px-3.5 py-2 bg-white/20 rounded-full" @click="refresh">
+      <a class="px-3.5 py-2 bg-white/20 rounded-full" aria-label="Refresh" @click="refresh">
         <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Refresh'"></text>
       </a>
     </view>
@@ -134,13 +150,13 @@ onMount(() => {
     <view class="gap-2.5 p-3.5 bg-white dark:bg-[#151a13] rounded-2xl">
       <text class="font-semibold text-neutral-900 text-xs dark:text-white">Quick Scout Purpose</text>
       <view class="flex-row flex-wrap gap-1.5">
-        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'targeted-weed-control' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" @click="schedulePurpose.set('targeted-weed-control')">
+        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'targeted-weed-control' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" :aria-pressed="schedulePurpose() === 'targeted-weed-control'" @click="schedulePurpose.set('targeted-weed-control')">
           <text class="font-medium text-[11px]" :class="schedulePurpose() === 'targeted-weed-control' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Weed Control</text>
         </a>
-        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'plant-disease-detection' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" @click="schedulePurpose.set('plant-disease-detection')">
+        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'plant-disease-detection' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" :aria-pressed="schedulePurpose() === 'plant-disease-detection'" @click="schedulePurpose.set('plant-disease-detection')">
           <text class="font-medium text-[11px]" :class="schedulePurpose() === 'plant-disease-detection' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Disease Scouting</text>
         </a>
-        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'field-mapping' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" @click="schedulePurpose.set('field-mapping')">
+        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'field-mapping' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" :aria-pressed="schedulePurpose() === 'field-mapping'" @click="schedulePurpose.set('field-mapping')">
           <text class="font-medium text-[11px]" :class="schedulePurpose() === 'field-mapping' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Field Mapping</text>
         </a>
       </view>
@@ -166,7 +182,7 @@ onMount(() => {
               <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="field.name"></text>
               <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="field.crop + ' · ' + formatHectares(field.hectares) + ' · ' + formatCount(field.detections) + ' detections'"></text>
             </view>
-            <a class="px-3 py-1.5 bg-[#b34614] rounded-lg" @click="scheduleFlightForField(field)">
+            <a class="px-3 py-1.5 bg-[#b34614] rounded-lg" :aria-label="'Book a flight over ' + field.name" @click="scheduleFlightForField(field)">
               <text class="font-semibold text-[11px] text-white" :text="actionBusy() ? '...' : 'Fly'"></text>
             </a>
           </view>
@@ -197,8 +213,8 @@ onMount(() => {
             <view class="flex-row gap-1.5 items-center">
               <OpenFarmStatusBadge kind="status" :value="fl.status" />
               @if(fl.status === 'scheduled')
-                <a class="px-2 py-1 bg-red-500/15 rounded-lg" @click="cancelFlight(fl)">
-                  <text class="font-semibold text-[#991b1b] text-[10px] dark:text-red-400">Cancel</text>
+                <a class="px-2 py-1 bg-red-500/15 rounded-lg" :aria-label="(cancelToConfirm() === String(fl.id) ? 'Confirm: cancel the flight over ' : 'Cancel the flight over ') + fl.field" @click="cancelFlight(fl)">
+                  <text class="font-semibold text-[#991b1b] text-[10px] dark:text-red-400" :text="cancelToConfirm() === String(fl.id) ? 'Confirm cancel' : 'Cancel'"></text>
                 </a>
               @endif
             </view>

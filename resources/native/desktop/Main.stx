@@ -23,6 +23,7 @@ import {
   fetchFarmDashboard,
   fetchFarmFleetSummary,
   fetchFarmSecurity,
+  fetchOwnLoneWorkerShift,
   fetchGroundedMorningBriefing,
   flushOfflineMutations,
   formatCount,
@@ -35,6 +36,7 @@ import {
   pendingOfflineMutationCount,
   readEventText,
   requestFeuerwehrEmergencyPass,
+  revokeEmergencyPass,
   runHerdingAction,
   saveLoneWorkerSessionId,
   scheduleFarmFlight,
@@ -50,6 +52,7 @@ import {
   updateDetectionStatus,
   updateFarmCapability,
 } from '../openfarm-client'
+import { disarmsPerimeter, nativeErrorText, refusedText, secondTap, sendOrQueue } from '../native-actions'
 import { securityModeLabel } from '../../functions/openfarm-tones'
 import {
   copyToClipboard,
@@ -151,6 +154,12 @@ const SECTION_THEMES: Record<Section, SectionTheme> = {
 const securityOverview = state<FarmSecurityOverview | null>(null)
 const fleetSummary = state<NativeFleetSummary | null>(null)
 const securityActionMsg = state('')
+// Why the last refresh failed. What was loaded before it stays on screen.
+const securityError = state('')
+const modeToConfirm = state('')
+const modeTap = secondTap(key => modeToConfirm.set(key))
+const cancelToConfirm = state('')
+const cancelTap = secondTap(key => cancelToConfirm.set(key))
 const fleetFilter = state<'all' | 'airworthy' | 'grounded'>('all')
 const pendingOfflineCount = state(pendingOfflineMutationCount(activeProfile()))
 const loneWorkerSessionId = state(loadLoneWorkerSessionId(activeProfile()))
@@ -166,12 +175,27 @@ const briefingData = state<NativeMorningBriefing | null>(null)
 const briefingLoading = state(false)
 const briefingNotice = state('')
 const emergencyPassUrl = state('')
+const emergencyPassId = state('')
+const emergencyPassGate = state('')
+const passFormOpen = state(false)
+const passStep = state('')
+const passTap = secondTap(key => passStep.set(key))
 const passCopied = state(false)
 const resetPassCopied = useTimeout(() => passCopied.set(false), 1800)
 resetPassCopied.stop()
 
 let secRefreshSeq = 0
 let secAbortController: AbortController | null = null
+
+// A shift belongs to the person, not to the computer: one started on a phone shows here too.
+async function syncLoneWorkerShift(cur: FarmProfile): Promise<void> {
+  const before = loneWorkerSessionId()
+  const own = await fetchOwnLoneWorkerShift(cur).catch(() => null)
+  if (own === null || loneWorkerBusy() || loneWorkerSessionId() !== before || profile().id !== cur.id)
+    return
+  loneWorkerSessionId.set(own)
+  saveLoneWorkerSessionId(cur, own)
+}
 
 async function refreshSecurityAndFleet(): Promise<void> {
   const cur = profile()
@@ -187,13 +211,20 @@ async function refreshSecurityAndFleet(): Promise<void> {
     pendingOfflineCount.set(flushed.remaining)
   else
     pendingOfflineCount.set(pendingOfflineMutationCount(cur))
+  let failed: unknown = null
+  void syncLoneWorkerShift(cur)
   const [sec, flt] = await Promise.all([
-    fetchFarmSecurity(cur, signal).catch(() => null),
+    fetchFarmSecurity(cur, signal).catch((error) => {
+      failed = error
+      return null
+    }),
     fetchFarmFleetSummary(cur, signal).catch(() => null),
   ])
   if (seq !== secRefreshSeq)
     return
-  securityOverview.set(sec)
+  if (sec)
+    securityOverview.set(sec)
+  securityError.set(sec ? '' : nativeErrorText(failed, 'Could not refresh security'))
   fleetSummary.set(flt)
 }
 
@@ -214,10 +245,10 @@ async function refreshBriefing(): Promise<void> {
     if (!data)
       briefingNotice.set('Sign in to a live holding to load grounded agronomy safety gates.')
   }
-  catch {
+  catch (error) {
     if (seq !== briefingRefreshSeq)
       return
-    briefingNotice.set('Unable to reach holding server for Morning Briefing.')
+    briefingNotice.set(nativeErrorText(error, 'Could not refresh the briefing'))
   }
   finally {
     if (seq === briefingRefreshSeq)
@@ -230,23 +261,52 @@ async function issueDesktopFeuerwehrPass(): Promise<void> {
   if (!cur)
     return
   briefingNotice.set('')
-  try {
-    const pass = await requestFeuerwehrEmergencyPass(cur, { gateLabel: 'Main Yard Entrance' })
-    if (pass?.url) {
-      emergencyPassUrl.set(pass.url)
-      const copied = await copyToClipboard(pass.url)
-      if (copied) {
-        passCopied.set(true)
-        resetPassCopied.start()
-      }
-      briefingNotice.set(`Feuerwehr 4h gate pass issued${copied ? ' and copied to clipboard' : ''}.`)
-    }
-    else {
-      briefingNotice.set('Could not generate Feuerwehr emergency pass.')
-    }
+  if (!passFormOpen()) {
+    passFormOpen.set(true)
+    return
   }
-  catch {
-    briefingNotice.set('Network error generating Feuerwehr emergency pass.')
+  const gateLabel = emergencyPassGate().trim()
+  if (!gateLabel) {
+    briefingNotice.set('Say which gate they should use first.')
+    return
+  }
+  if (!passTap.confirmed('issue')) {
+    briefingNotice.set('Anyone with the link can open this pass for 4 hours. Click again within 10 seconds to create it.')
+    return
+  }
+  try {
+    const pass = await requestFeuerwehrEmergencyPass(cur, { gateLabel })
+    emergencyPassUrl.set(pass.url)
+    emergencyPassId.set(pass.id)
+    passFormOpen.set(false)
+    const copied = await copyToClipboard(pass.url)
+    if (copied) {
+      passCopied.set(true)
+      resetPassCopied.start()
+    }
+    briefingNotice.set(`Fire brigade pass for ${gateLabel} created for 4 hours${copied ? ' and copied to the clipboard' : ''}.`)
+  }
+  catch (error) {
+    briefingNotice.set(nativeErrorText(error, 'No pass was created'))
+  }
+}
+
+async function endEmergencyPass(): Promise<void> {
+  const cur = profile()
+  if (!cur || !emergencyPassId())
+    return
+  if (!passTap.confirmed('end')) {
+    briefingNotice.set('The link will stop working for everyone who has it. Click again within 10 seconds to end it.')
+    return
+  }
+  try {
+    await revokeEmergencyPass(cur, emergencyPassId())
+    emergencyPassUrl.set('')
+    emergencyPassId.set('')
+    briefingNotice.set('The pass has ended. Its link no longer works.')
+  }
+  catch (error) {
+    briefingNotice.set(nativeErrorText(error, 'The pass still works'))
   }
 }
 
@@ -307,8 +367,8 @@ async function startOrCheckInDesktopLoneWorker(): Promise<void> {
       securityActionMsg.set(res.error || 'Could not start lone-worker shift.')
     }
   }
-  catch {
-    securityActionMsg.set('Network error updating lone-worker status.')
+  catch (error) {
+    securityActionMsg.set(nativeErrorText(error, 'The lone-worker timer was not updated'))
   }
   finally {
     loneWorkerBusy.set(false)
@@ -323,7 +383,7 @@ async function endDesktopLoneWorkerShift(): Promise<void> {
   loneWorkerBusy.set(true)
   try {
     const res = await submitNativeLoneWorkerOp(cur, {
-      operation: 'end',
+      operation: 'close',
       sessionId: activeId,
     })
     if (res.ok || res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? '')) {
@@ -335,8 +395,8 @@ async function endDesktopLoneWorkerShift(): Promise<void> {
       securityActionMsg.set(res.error || 'Could not end lone-worker shift.')
     }
   }
-  catch {
-    securityActionMsg.set('Network error ending lone-worker shift.')
+  catch (error) {
+    securityActionMsg.set(nativeErrorText(error, 'The shift is still running'))
   }
   finally {
     loneWorkerBusy.set(false)
@@ -344,10 +404,19 @@ async function endDesktopLoneWorkerShift(): Promise<void> {
 }
 
 async function switchNativeSecurityMode(mode: string): Promise<void> {
-  const ok = await setFarmSecurityMode(profile(), mode).catch(() => false)
-  securityActionMsg.set(ok ? `Security mode updated to ${mode}.` : 'Could not switch mode.')
-  if (ok)
+  if (disarmsPerimeter(securityOverview()?.mode, mode) && !modeTap.confirmed(mode)) {
+    securityActionMsg.set(`This stops watching the perimeter. Click ${securityModeLabel(mode)} again within 10 seconds to confirm.`)
+    return
+  }
+  modeTap.clear()
+  try {
+    await setFarmSecurityMode(profile(), mode)
+    securityActionMsg.set(`Security mode updated to ${securityModeLabel(mode)}.`)
     await refreshSecurityAndFleet()
+  }
+  catch (error) {
+    securityActionMsg.set(nativeErrorText(error, 'Could not change the security mode'))
+  }
 }
 
 const haltConfirmArmed = state(false)
@@ -377,7 +446,7 @@ async function runNativeEmergencyHalt(force = false): Promise<void> {
   const res = await triggerFleetEmergencyHaltDetailed(profile(), 'Emergency Fleet Halt triggered from macOS Open Farming app.').catch(() => ({
     ok: false,
     status: 0,
-    message: 'Network error sending Emergency Halt.',
+    message: 'The halt was NOT sent: no connection to the server.',
   }))
   securityActionMsg.set(res.message)
   if (res.ok)
@@ -673,6 +742,8 @@ function chooseProfile(id: string): void {
   fleetSummary.set(null)
   briefingData.set(null)
   emergencyPassUrl.set('')
+  emergencyPassId.set('')
+  securityError.set('')
   loneWorkerSessionId.set(loadLoneWorkerSessionId(picked))
   pendingOfflineCount.set(pendingOfflineMutationCount(picked))
   switcherOpen.set(false)
@@ -729,6 +800,8 @@ async function refresh(): Promise<void> {
   errorText.set('')
   try {
     const flushed = await flushOfflineMutations(current).catch(() => null)
+    if (flushed?.dropped)
+      notifyAction(refusedText(flushed.dropped))
     if (flushed)
       pendingOfflineCount.set(flushed.remaining)
     else
@@ -824,12 +897,15 @@ async function handleDetectionIntent(item: FarmDetection, intent: 'treated' | 'd
     return
   actionBusy.set(true)
   try {
-    const res = await updateDetectionStatus(profile(), item.id, intent)
-    detections.set(detections().map(d => d.id === item.id ? { ...d, status: res.status } : d))
-    notifyAction(`Marked "${item.label}" as ${res.status}.`)
+    const cur = profile()
+    const status = ({ treated: 'treated', dismiss: 'dismissed', reopen: 'open' } as const)[intent]
+    const outcome = await sendOrQueue(cur, `/api/native/detections/${item.id}`, { intent }, () => updateDetectionStatus(cur, item.id, intent))
+    pendingOfflineCount.set(pendingOfflineMutationCount(cur))
+    detections.set(detections().map(d => d.id === item.id ? { ...d, status, needsReview: false } : d))
+    notifyAction(outcome === 'sent' ? `Marked "${item.label}" as ${status}.` : `No connection. "${item.label}" is marked as ${status} on this computer and sent later.`)
   }
   catch (err) {
-    notifyAction(err instanceof Error ? err.message : 'Could not update detection.')
+    notifyAction(nativeErrorText(err, 'The detection was not changed'))
   }
   finally {
     actionBusy.set(false)
@@ -856,14 +932,22 @@ async function handleScheduleFlight(field: FarmField): Promise<void> {
 async function handleCancelFlight(flight: FarmFlight): Promise<void> {
   if (actionBusy())
     return
+  if (!cancelTap.confirmed(String(flight.id))) {
+    notifyAction(`Click Confirm Cancel within 10 seconds to cancel the flight over ${flight.field}.`)
+    return
+  }
   actionBusy.set(true)
   try {
-    await cancelFarmFlight(profile(), flight.id)
-    flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
-    notifyAction(`Cancelled scheduled flight for ${flight.field}.`)
+    const cur = profile()
+    const outcome = await sendOrQueue(cur, `/api/native/flights/${flight.id}/cancel`, {}, () => cancelFarmFlight(cur, flight.id))
+    pendingOfflineCount.set(pendingOfflineMutationCount(cur))
+    if (outcome === 'sent')
+      flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
+    // Until the server has it the flight can still go ahead, so it is not shown as cancelled.
+    notifyAction(outcome === 'sent' ? `Cancelled scheduled flight for ${flight.field}.` : `No connection. The flight over ${flight.field} is still booked: the cancellation is saved and sent later.`)
   }
   catch (err) {
-    notifyAction(err instanceof Error ? err.message : 'Could not cancel flight.')
+    notifyAction(nativeErrorText(err, 'The flight was not cancelled'))
   }
   finally {
     actionBusy.set(false)
@@ -958,6 +1042,12 @@ const autoPoller = useInterval(() => {
   }
 }, 15_000)
 
+// The incident list says it is live, so it refreshes while the section is open.
+const securityPoller = useInterval(() => {
+  if (activeSection() === 'security')
+    void refreshSecurityAndFleet()
+}, 30_000)
+
 function registerMenus(): void {
   setNativeAppMenus([
     {
@@ -1039,6 +1129,10 @@ onMount(() => {
   return () => {
     clearHaltDisarmTimer()
     clearHerdingAbortTimer()
+    securityPoller.pause()
+    modeTap.clear()
+    cancelTap.clear()
+    passTap.clear()
     dashboardAbortController?.abort()
     secAbortController?.abort()
     autoPoller.pause()
@@ -1837,7 +1931,7 @@ onMount(() => {
               </View>
               <View :if="selectedFlight()?.status === 'scheduled'" class="flex-row gap-[8px]">
                 <Pressable class="items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="cancelSelectedFlight()">
-                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Cancel Scheduled Flight'" />
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="cancelToConfirm() === String(selectedFlight()?.id) ? 'Confirm Cancel' : 'Cancel Scheduled Flight'" />
                 </Pressable>
               </View>
             </View>
@@ -2130,6 +2224,9 @@ onMount(() => {
             </Pressable>
           </View>
 
+          <View :if="securityError()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #dc262618; border-color: #dc262644">
+            <Text class="font-medium text-[12px]" style="color: label" :text="securityError() + (securityOverview() ? ' The last loaded state is shown.' : '')" />
+          </View>
           <View :if="securityActionMsg()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #f0762f18; border-color: #f0762f44">
             <Text class="font-medium text-[12px]" style="color: #f0762f" :text="securityActionMsg()" />
           </View>
@@ -2148,10 +2245,10 @@ onMount(() => {
                 <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'night_armed' ? 'color: #ffffff' : 'color: label'" :text="'Night Armed'" />
               </Pressable>
               <Pressable testID="sec-mode-day" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'working_day' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('working_day')">
-                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'working_day' ? 'color: #ffffff' : 'color: label'" :text="'Working Day'" />
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'working_day' ? 'color: #ffffff' : 'color: label'" :text="modeToConfirm() === 'working_day' ? 'Confirm Working Day' : 'Working Day'" />
               </Pressable>
               <Pressable testID="sec-mode-lambing" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'lambing_calving' ? 'background-color: #d97706; border-color: #d97706' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('lambing_calving')">
-                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'lambing_calving' ? 'color: #ffffff' : 'color: label'" :text="'Lambing Quiet'" />
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'lambing_calving' ? 'color: #ffffff' : 'color: label'" :text="modeToConfirm() === 'lambing_calving' ? 'Confirm Lambing Quiet' : 'Lambing Quiet'" />
               </Pressable>
               <Pressable testID="sec-mode-away" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'away_holiday' ? 'background-color: #991b1b; border-color: #991b1b' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('away_holiday')">
                 <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'away_holiday' ? 'color: #ffffff' : 'color: label'" :text="'Away Holiday'" />
@@ -2182,11 +2279,11 @@ onMount(() => {
                 <Text class="text-[11px]" :style="loneTask() === task.value ? 'color: #ffffff' : 'color: label'" :text="task.label" />
               </Pressable>
             </View>
-            <TextInput testID="lone-location" class="px-[10px] h-[30px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Where you will be (e.g. Hill paddock)" :value="loneLocation()" @input="loneLocation.set(readEventText($event))" />
-            <Pressable testID="lone-rops-pto" class="flex-row gap-[6px] items-center" @click="loneRopsChecked.set(!loneRopsChecked())">
+            <TextInput testID="lone-location" aria-label="Where you will be" class="px-[10px] h-[30px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Where you will be (e.g. Hill paddock)" :value="loneLocation()" @input="loneLocation.set(readEventText($event))" />
+            <Pressable testID="lone-rops-pto" role="checkbox" :aria-checked="loneRopsChecked()" aria-label="I have checked the rollover protection and PTO guard" class="flex-row gap-[6px] items-center" @click="loneRopsChecked.set(!loneRopsChecked())">
               <Text class="text-[12px]" style="color: label" :text="(loneRopsChecked() ? '[x] ' : '[ ] ') + 'I have checked the rollover protection and PTO guard.'" />
             </Pressable>
-            <Pressable testID="lone-gas-monitor" class="flex-row gap-[6px] items-center" @click="loneGasMonitor.set(!loneGasMonitor())">
+            <Pressable testID="lone-gas-monitor" role="checkbox" :aria-checked="loneGasMonitor()" aria-label="I am wearing a gas monitor" class="flex-row gap-[6px] items-center" @click="loneGasMonitor.set(!loneGasMonitor())">
               <Text class="text-[12px]" style="color: label" :text="(loneGasMonitor() ? '[x] ' : '[ ] ') + 'I am wearing a gas monitor (slurry pit and silo work).'" />
             </Pressable>
           </View>
@@ -2194,7 +2291,10 @@ onMount(() => {
           <!-- Live Perimeter Incidents -->
           <View class="flex-col gap-[8px]">
             <Text class="font-semibold text-[13px]" style="color: label" :text="'Live Perimeter Incidents'" />
-            <View :if="(securityOverview()?.incidents ?? []).length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+            <View :if="!securityOverview()" class="p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+              <Text class="text-[12px]" style="color: label" :text="securityError() ? 'Incidents could not be loaded, so this list does not say whether the perimeter is clear.' : 'Loading incidents...'" />
+            </View>
+            <View :if="securityOverview() && (securityOverview()?.incidents ?? []).length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
               <OpenFarmEmptyState
                 symbol="checkmark.shield.fill"
                 title="Perimeter clear"
@@ -2296,6 +2396,13 @@ onMount(() => {
             </View>
           </View>
 
+          <View :if="passFormOpen()" class="flex-row gap-[8px] items-center p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+            <TextInput testID="pass-gate" aria-label="Which gate they should use" class="flex-1 px-[10px] h-[30px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Which gate they should use" :value="emergencyPassGate()" @input="emergencyPassGate.set(readEventText($event))" />
+            <Pressable testID="btn-create-pass" class="items-center justify-center px-[14px] h-[30px] rounded-[8px]" style="background-color: #b45309" @click="void issueDesktopFeuerwehrPass()">
+              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passStep() === 'issue' ? 'Confirm: Create Pass' : 'Create 4-Hour Pass'" />
+            </Pressable>
+          </View>
+
           <View :if="briefingNotice()" class="flex-row gap-[10px] items-center justify-between px-[12px] py-[9px] border rounded-[10px]" style="background-color: #f0762f18; border-color: #f0762f44">
             <Text class="flex-1 font-medium text-[12px]" style="color: #f0762f" :text="briefingNotice()" />
             <Pressable testID="btn-copy-pass" :if="emergencyPassUrl()" class="flex-row gap-[4px] items-center justify-center px-[10px] h-[24px] rounded-[6px]" style="background-color: #b45309" @click="void copyEmergencyPassUrl()">
@@ -2307,6 +2414,9 @@ onMount(() => {
           <View :if="emergencyPassUrl()" class="flex-col gap-[3px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
             <Text class="font-semibold text-[10px]" style="color: secondaryLabel" :text="'ACTIVE FEUERWEHR 4H GATE PASS'" />
             <Text class="font-mono text-[11px]" style="color: label" :text="emergencyPassUrl()" />
+            <Pressable testID="btn-end-pass" class="items-center justify-center self-start mt-[6px] px-[12px] h-[26px] rounded-[8px]" style="background-color: #991b1b" @click="void endEmergencyPass()">
+              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passStep() === 'end' ? 'Confirm: End Pass' : 'End Pass'" />
+            </Pressable>
           </View>
 
           <View :if="briefingItems().length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">

@@ -601,7 +601,7 @@ export async function updateDetectionStatus(
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
-    throw new Error(body.message || 'Sign in to your holding to update detections.')
+    throw new HttpRejectionError(res.status, body.message || 'Could not update the detection.')
   return { ok: true, status: body.status || intent }
 }
 
@@ -618,7 +618,7 @@ export async function scheduleFarmFlight(
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
-    throw new Error(body.message || 'Sign in to your holding to schedule flights.')
+    throw new HttpRejectionError(res.status, body.message || 'Could not schedule the flight.')
   return { ok: true, status: body.status || 'scheduled' }
 }
 
@@ -633,7 +633,7 @@ export async function cancelFarmFlight(
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, message?: string }
   if (!res.ok || !body.ok)
-    throw new Error(body.message || 'Could not cancel scheduled flight.')
+    throw new HttpRejectionError(res.status, body.message || 'Could not cancel the flight.')
   return { ok: true }
 }
 
@@ -876,7 +876,7 @@ export async function fetchFarmSecurity(profile: FarmProfile, signal?: AbortSign
   return json?.data ?? null
 }
 
-export async function setFarmSecurityMode(profile: FarmProfile, mode: string): Promise<boolean> {
+export async function setFarmSecurityMode(profile: FarmProfile, mode: string): Promise<void> {
   const base = normalizeFarmUrl(profile.url)
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
   if (profile.token)
@@ -889,7 +889,10 @@ export async function setFarmSecurityMode(profile: FarmProfile, mode: string): P
     headers,
     body: JSON.stringify(body),
   })
-  return res.ok
+  if (!res.ok) {
+    const reply = await res.json().catch(() => ({})) as { message?: string, detail?: string }
+    throw new HttpRejectionError(res.status, reply.detail || reply.message || 'the server refused the change.')
+  }
 }
 
 export interface EmergencyHaltResult {
@@ -977,6 +980,20 @@ export async function submitNativeLoneWorkerOp(
   if (!res.ok)
     return { ok: false, status: res.status, error: body.detail || body.message || `Lone-worker request failed (HTTP ${res.status}).` }
   return { ok: true, status: res.status, data: body.data }
+}
+
+/**
+ * The shift this person has running on the holding, whichever device started
+ * it: its id, '' when there is none, or null when the server does not say.
+ */
+export async function fetchOwnLoneWorkerShift(profile: FarmProfile): Promise<string | null> {
+  const res = await submitNativeLoneWorkerOp(profile, { operation: 'list' })
+  const worker = String(res.data?.worker ?? '').trim().toLowerCase()
+  if (!res.ok || !worker || !Array.isArray(res.data?.sessions))
+    return null
+  const own = (res.data.sessions as Array<{ id: string, workerId: string, status: string }>)
+    .findLast(session => session.status !== 'closed' && session.workerId.trim().toLowerCase() === worker)
+  return own?.id ?? ''
 }
 
 export async function fetchNativeBreakGlass(profile: FarmProfile): Promise<Array<Record<string, any>>> {
@@ -1315,30 +1332,42 @@ export async function fetchRegionalAdvisories(
 
 export async function requestFeuerwehrEmergencyPass(
   profile: FarmProfile,
-  options: string | {
+  options: {
     responderKind?: 'fire_brigade' | 'emergency_vet' | 'police'
-    gateLabel?: string
+    /** The gate the farmer named. Responders drive to it, so nothing is assumed. */
+    gateLabel: string
     gateLat?: number
     gateLon?: number
     waterSourceNote?: string
-  } = {},
-): Promise<{ url?: string, expiresAt?: string } | null> {
+  },
+): Promise<{ id: string, url: string, expiresAt?: string }> {
   const base = normalizeFarmUrl(profile.url)
-  const opts = typeof options === 'string' ? { gateLabel: options } : options
   const res = await fetchWithTimeout(`${base}/api/security/emergency-pass`, {
     method: 'POST',
     headers: nativeAuthHeaders(profile, true),
     body: JSON.stringify({
       ...profileFarmBody(profile),
-      responder_kind: opts.responderKind ?? 'fire_brigade',
-      gate_label: opts.gateLabel ?? 'Main Yard Gate',
-      ...(opts.gateLat !== undefined ? { gate_lat: opts.gateLat } : {}),
-      ...(opts.gateLon !== undefined ? { gate_lon: opts.gateLon } : {}),
-      ...(opts.waterSourceNote ? { water_source_note: opts.waterSourceNote } : {}),
+      responder_kind: options.responderKind ?? 'fire_brigade',
+      gate_label: options.gateLabel,
+      ...(options.gateLat !== undefined ? { gate_lat: options.gateLat } : {}),
+      ...(options.gateLon !== undefined ? { gate_lon: options.gateLon } : {}),
+      ...(options.waterSourceNote ? { water_source_note: options.waterSourceNote } : {}),
     }),
   })
-  if (!res.ok)
-    return null
-  const json = await res.json().catch(() => null) as { data?: { url?: string, expiresAt?: string } } | null
-  return json?.data ?? null
+  const json = await res.json().catch(() => null) as { message?: string, data?: { id?: string, url?: string, expiresAt?: string } } | null
+  if (!res.ok || !json?.data?.url || !json.data.id)
+    throw new HttpRejectionError(res.status, json?.message || 'the pass was not issued.')
+  return { id: json.data.id, url: json.data.url, expiresAt: json.data.expiresAt }
+}
+
+/** End a responder pass now. Its link stops working for everyone who has it. */
+export async function revokeEmergencyPass(profile: FarmProfile, passId: string): Promise<void> {
+  const res = await fetchWithTimeout(`${normalizeFarmUrl(profile.url)}/api/security/emergency-pass/${encodeURIComponent(passId)}/revoke`, {
+    method: 'POST',
+    headers: nativeAuthHeaders(profile, true),
+    body: JSON.stringify(profileFarmBody(profile)),
+  })
+  // A pass the server no longer has cannot be opened either.
+  if (!res.ok && res.status !== 404)
+    throw new HttpRejectionError(res.status, 'the pass was not ended.')
 }

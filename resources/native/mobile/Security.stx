@@ -1,9 +1,10 @@
 <script client>
-import type { FarmSecurityOverview } from '../openfarm-client'
+import type { FarmProfile, FarmSecurityOverview } from '../openfarm-client'
 import {
   activeProfile,
   cacheIslandSnapshot,
   fetchFarmSecurity,
+  fetchOwnLoneWorkerShift,
   loadCachedIslandSnapshot,
   loadLoneWorkerSessionId,
   NATIVE_SOLO_TASKS,
@@ -15,6 +16,7 @@ import {
   triggerFleetEmergencyHaltDetailed,
   triggerHaptic,
 } from '../openfarm-client'
+import { disarmsPerimeter, nativeErrorText, secondTap, sendQueued } from '../native-actions'
 import { securityModeLabel } from '../../functions/openfarm-tones'
 
 const loading = state(false)
@@ -22,6 +24,9 @@ const statusBanner = state('')
 const security = state<FarmSecurityOverview | null>(null)
 const offlineSnapshot = state<Record<string, unknown> | null>(null)
 const confirmHaltArmed = state(false)
+const modeToConfirm = state('')
+const modeTap = secondTap(key => modeToConfirm.set(key))
+const loneWorkerBusy = state(false)
 const loneWorkerSessionId = state(loadLoneWorkerSessionId(activeProfile()))
 // The shift starts only once the worker has filled this in themself.
 const loneSetupOpen = state(false)
@@ -41,14 +46,27 @@ function clearHaltDisarmTimer() {
   }
 }
 
-async function refreshSecurity() {
+// A shift belongs to the person, not to the phone: one started elsewhere shows here too.
+async function syncLoneWorkerShift(profile: FarmProfile) {
+  const before = loneWorkerSessionId()
+  const own = await fetchOwnLoneWorkerShift(profile).catch(() => null)
+  if (own === null || loneWorkerBusy() || loneWorkerSessionId() !== before || activeProfile().id !== profile.id)
+    return
+  loneWorkerSessionId.set(own)
+  saveLoneWorkerSessionId(profile, own)
+}
+
+/** `quiet` is the timed refresh: it updates the screen but leaves the last message standing. */
+async function refreshSecurity(quiet = false) {
   const profile = activeProfile()
-  if (!profile)
+  if (!profile || loading())
     return
   loneWorkerSessionId.set(loadLoneWorkerSessionId(profile))
   loading.set(true)
   try {
+    const refusedChanges = await sendQueued(profile)
     const res = await fetchFarmSecurity(profile)
+    void syncLoneWorkerShift(profile)
     if (res) {
       security.set(res)
       offlineSnapshot.set(null)
@@ -57,12 +75,15 @@ async function refreshSecurity() {
         openIncidents: res.metrics.openIncidents,
         syncedAt: new Date().toISOString(),
       }, profile)
-      statusBanner.set(`Mode: ${securityModeLabel(res.mode)} · ${res.metrics.openIncidents} open incident(s)`)
+      if (refusedChanges)
+        statusBanner.set(refusedChanges)
+      else if (!quiet)
+        statusBanner.set(`Mode: ${securityModeLabel(res.mode)} · ${res.metrics.openIncidents} open incident(s)`)
     }
   }
-  catch {
+  catch (error) {
     offlineSnapshot.set(loadCachedIslandSnapshot(profile))
-    statusBanner.set('Offline Island Mode cache active.')
+    statusBanner.set(nativeErrorText(error, 'Could not refresh security'))
   }
   finally {
     loading.set(false)
@@ -74,15 +95,22 @@ async function switchMode(mode: string) {
   if (!profile)
     return
   triggerHaptic('selection')
-  try {
-    const ok = await setFarmSecurityMode(profile, mode)
-    statusBanner.set(ok ? `Security mode updated to ${securityModeLabel(mode)}.` : 'Could not update security mode.')
-    triggerHaptic(ok ? 'success' : 'error')
-    if (ok)
-      await refreshSecurity()
+  if (disarmsPerimeter(security()?.mode, mode) && !modeTap.confirmed(mode)) {
+    statusBanner.set(`This stops watching the perimeter. Tap ${securityModeLabel(mode)} again within 10 seconds to confirm.`)
+    return
   }
-  catch {
-    statusBanner.set('Network error updating security mode.')
+  modeTap.clear()
+  try {
+    await setFarmSecurityMode(profile, mode)
+    triggerHaptic('success')
+    const shown = security()
+    if (shown)
+      security.set({ ...shown, mode })
+    await refreshSecurity(true)
+    statusBanner.set(`Security mode updated to ${securityModeLabel(mode)}.`)
+  }
+  catch (error) {
+    statusBanner.set(nativeErrorText(error, 'Could not change the security mode'))
     triggerHaptic('error')
   }
 }
@@ -111,16 +139,17 @@ async function emergencyHalt() {
     triggerHaptic(res.ok ? 'success' : 'error')
   }
   catch {
-    statusBanner.set('Network error sending Emergency Halt.')
+    statusBanner.set('The halt was NOT sent: no connection to the server.')
     triggerHaptic('error')
   }
 }
 
 async function startOrCheckInLoneWorker() {
   const profile = activeProfile()
-  if (!profile)
+  if (!profile || loneWorkerBusy())
     return
   triggerHaptic('selection')
+  loneWorkerBusy.set(true)
   try {
     if (loneWorkerSessionId()) {
       const res = await submitNativeLoneWorkerOp(profile, {
@@ -167,21 +196,25 @@ async function startOrCheckInLoneWorker() {
       triggerHaptic('error')
     }
   }
-  catch {
-    statusBanner.set('Network error updating lone-worker status.')
+  catch (error) {
+    statusBanner.set(nativeErrorText(error, 'The lone-worker timer was not updated'))
     triggerHaptic('error')
+  }
+  finally {
+    loneWorkerBusy.set(false)
   }
 }
 
 async function endLoneWorkerShift() {
   const profile = activeProfile()
   const activeId = loneWorkerSessionId()
-  if (!profile || !activeId)
+  if (!profile || !activeId || loneWorkerBusy())
     return
   triggerHaptic('selection')
+  loneWorkerBusy.set(true)
   try {
     const res = await submitNativeLoneWorkerOp(profile, {
-      operation: 'end',
+      operation: 'close',
       sessionId: activeId,
     })
     if (res.ok || res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? '')) {
@@ -195,15 +228,23 @@ async function endLoneWorkerShift() {
       triggerHaptic('error')
     }
   }
-  catch {
-    statusBanner.set('Network error ending lone-worker shift.')
+  catch (error) {
+    statusBanner.set(nativeErrorText(error, 'The shift is still running'))
     triggerHaptic('error')
   }
+  finally {
+    loneWorkerBusy.set(false)
+  }
 }
+
+// The incident list says it is live, so it refreshes while the screen is open.
+const securityPoller = useInterval(() => void refreshSecurity(true), 30_000)
 
 onMount(() => {
   void refreshSecurity()
   return () => {
+    securityPoller.pause()
+    modeTap.clear()
     clearHaltDisarmTimer()
   }
 })
@@ -217,10 +258,10 @@ onMount(() => {
         <text class="text-white/80 text-xs" :text="security() ? ('Mode: ' + securityModeLabel(activeMode()) + ' · ' + security()?.metrics?.sensorsOnline + '/' + security()?.metrics?.sensorsTotal + ' sensors') : 'Perimeter fusion & fleet kill switch'"></text>
       </view>
       <view class="flex-row gap-1.5 items-center">
-        <a class="px-3 py-2 bg-white/20 rounded-full" @click="refreshSecurity">
+        <a class="px-3 py-2 bg-white/20 rounded-full" aria-label="Refresh security" @click="refreshSecurity(false)">
           <text class="font-semibold text-white text-xs" :text="loading() ? '...' : 'Sync'"></text>
         </a>
-        <a class="px-3.5 py-2 bg-[#dc2626] rounded-full" @click="emergencyHalt">
+        <a class="px-3.5 py-2 bg-[#dc2626] rounded-full" :aria-label="confirmHaltArmed() ? 'Confirm: halt the whole fleet' : 'Halt the whole fleet'" @click="emergencyHalt">
           <text class="font-bold text-white text-xs" :text="confirmHaltArmed() ? 'Confirm Halt' : 'Halt'"></text>
         </a>
       </view>
@@ -229,15 +270,15 @@ onMount(() => {
     <view class="flex-row gap-2.5 mt-4">
       <view class="flex-1 p-3 bg-white/15 rounded-2xl">
         <text class="text-white/75 text-xs">Sensors</text>
-        <text class="mt-0.5 font-bold text-lg text-white" :text="security() ? (security()?.metrics?.sensorsOnline + '/' + security()?.metrics?.sensorsTotal) : '0/0'"></text>
+        <text class="mt-0.5 font-bold text-lg text-white" :text="security() ? (security()?.metrics?.sensorsOnline + '/' + security()?.metrics?.sensorsTotal) : '-'"></text>
       </view>
       <view class="flex-1 p-3 bg-white/15 rounded-2xl">
         <text class="text-white/75 text-xs">Incidents</text>
-        <text class="mt-0.5 font-bold text-lg text-white" :text="String(security()?.metrics?.openIncidents ?? 0)"></text>
+        <text class="mt-0.5 font-bold text-lg text-white" :text="security() ? String(security()?.metrics?.openIncidents ?? 0) : '-'"></text>
       </view>
       <view class="flex-1 p-3 bg-white/15 rounded-2xl">
         <text class="text-white/75 text-xs">Legal Holds</text>
-        <text class="mt-0.5 font-bold text-lg text-white" :text="String(security()?.metrics?.legalHolds ?? 0)"></text>
+        <text class="mt-0.5 font-bold text-lg text-white" :text="security() ? String(security()?.metrics?.legalHolds ?? 0) : '-'"></text>
       </view>
     </view>
   </view>
@@ -257,18 +298,18 @@ onMount(() => {
 
     <view class="gap-2.5">
       <view class="flex-row gap-2.5">
-        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'night_armed' ? 'bg-[#991b1b] border-[#991b1b]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" @click="switchMode('night_armed')">
+        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'night_armed' ? 'bg-[#991b1b] border-[#991b1b]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" :aria-pressed="activeMode() === 'night_armed'" aria-label="Night Armed" @click="switchMode('night_armed')">
           <text class="font-semibold text-xs" :class="activeMode() === 'night_armed' ? 'text-white' : 'text-[#111510] dark:text-white'">Night Armed</text>
         </a>
-        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'working_day' ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" @click="switchMode('working_day')">
-          <text class="font-semibold text-xs" :class="activeMode() === 'working_day' ? 'text-white' : 'text-[#111510] dark:text-white'">Working Day</text>
+        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'working_day' ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" :aria-pressed="activeMode() === 'working_day'" aria-label="Working Day" @click="switchMode('working_day')">
+          <text class="font-semibold text-xs" :class="activeMode() === 'working_day' ? 'text-white' : 'text-[#111510] dark:text-white'" :text="modeToConfirm() === 'working_day' ? 'Confirm Working Day' : 'Working Day'"></text>
         </a>
       </view>
       <view class="flex-row gap-2.5">
-        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'lambing_calving' ? 'bg-[#d97706] border-[#d97706]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" @click="switchMode('lambing_calving')">
-          <text class="font-semibold text-xs" :class="activeMode() === 'lambing_calving' ? 'text-white' : 'text-[#111510] dark:text-white'">Lambing Quiet</text>
+        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'lambing_calving' ? 'bg-[#d97706] border-[#d97706]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" :aria-pressed="activeMode() === 'lambing_calving'" aria-label="Lambing Quiet" @click="switchMode('lambing_calving')">
+          <text class="font-semibold text-xs" :class="activeMode() === 'lambing_calving' ? 'text-white' : 'text-[#111510] dark:text-white'" :text="modeToConfirm() === 'lambing_calving' ? 'Confirm Lambing Quiet' : 'Lambing Quiet'"></text>
         </a>
-        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'away_holiday' ? 'bg-[#991b1b] border-[#991b1b]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" @click="switchMode('away_holiday')">
+        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'away_holiday' ? 'bg-[#991b1b] border-[#991b1b]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" :aria-pressed="activeMode() === 'away_holiday'" aria-label="Away Holiday" @click="switchMode('away_holiday')">
           <text class="font-semibold text-xs" :class="activeMode() === 'away_holiday' ? 'text-white' : 'text-[#111510] dark:text-white'">Away Holiday</text>
         </a>
       </view>
@@ -286,15 +327,15 @@ onMount(() => {
         <view class="gap-2 p-3 bg-white dark:bg-[#161b14] rounded-xl">
           <text class="font-semibold text-[#111510] text-xs dark:text-white">Before you start</text>
           <view class="flex-row flex-wrap gap-1.5">
-            <a :for="task in NATIVE_SOLO_TASKS" :key="'lone-task-' + task.value" class="px-2.5 py-1.5 border rounded-lg" :class="loneTask() === task.value ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-black/10 dark:border-white/10'" @click="loneTask.set(task.value)">
+            <a :for="task in NATIVE_SOLO_TASKS" :key="'lone-task-' + task.value" class="px-2.5 py-1.5 border rounded-lg" :class="loneTask() === task.value ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-black/10 dark:border-white/10'" :aria-pressed="loneTask() === task.value" :aria-label="task.label" @click="loneTask.set(task.value)">
               <text class="text-xs" :class="loneTask() === task.value ? 'text-white' : 'text-[#111510] dark:text-white'" :text="task.label"></text>
             </a>
           </view>
-          <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="Where you will be (e.g. Hill paddock)" :value="loneLocation()" @input="loneLocation.set(readEventText($event))"></text-input>
-          <a class="py-1" @click="loneRopsChecked.set(!loneRopsChecked())">
+          <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" aria-label="Where you will be" placeholder="Where you will be (e.g. Hill paddock)" :value="loneLocation()" @input="loneLocation.set(readEventText($event))"></text-input>
+          <a class="py-1" role="checkbox" :aria-checked="loneRopsChecked()" aria-label="I have checked the rollover protection and PTO guard" @click="loneRopsChecked.set(!loneRopsChecked())">
             <text class="text-[#111510] text-xs dark:text-white" :text="(loneRopsChecked() ? '[x] ' : '[ ] ') + 'I have checked the rollover protection and PTO guard.'"></text>
           </a>
-          <a class="py-1" @click="loneGasMonitor.set(!loneGasMonitor())">
+          <a class="py-1" role="checkbox" :aria-checked="loneGasMonitor()" aria-label="I am wearing a gas monitor" @click="loneGasMonitor.set(!loneGasMonitor())">
             <text class="text-[#111510] text-xs dark:text-white" :text="(loneGasMonitor() ? '[x] ' : '[ ] ') + 'I am wearing a gas monitor (slurry pit and silo work).'"></text>
           </a>
         </view>
@@ -311,7 +352,12 @@ onMount(() => {
 
     <view class="gap-2.5">
       <text class="font-semibold text-[#111510] text-sm dark:text-white">Live Perimeter Incidents</text>
-      @if(incidents().length === 0)
+      @if(!security())
+        <view class="p-4 bg-white dark:bg-[#161b14] rounded-2xl">
+          <text class="text-[#111510] text-xs dark:text-white" :text="loading() ? 'Loading incidents...' : 'Incidents could not be loaded, so this list does not say whether the perimeter is clear.'"></text>
+        </view>
+      @endif
+      @if(security() && incidents().length === 0)
         <view class="p-4 bg-white dark:bg-[#161b14] rounded-2xl">
           <OpenFarmEmptyState
             symbol="checkmark.shield.fill"

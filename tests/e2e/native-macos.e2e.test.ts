@@ -343,7 +343,9 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
             loneWorkerCheckIns += 1
             return Response.json({ ok: true, data: { id: 'lw-e2e-42', checkIns: loneWorkerCheckIns } })
           }
-          if (body.operation === 'end') {
+          if (body.operation === 'list')
+            return Response.json({ ok: true, data: { worker: 'e2e@example.test', sessions: loneWorkerActive ? [{ id: 'lw-e2e-42', workerId: 'e2e@example.test', status: 'active' }] : [] } })
+          if (body.operation === 'close') {
             loneWorkerActive = false
             return Response.json({ ok: true, data: { ended: true } })
           }
@@ -373,6 +375,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
         if (url.pathname === '/api/security/emergency-pass' && req.method === 'POST') {
           return Response.json({
             data: {
+              id: 'pass-e2e',
               url: `${url.origin}/emergency/pass/feuerwehr-e2e-4h`,
               expiresAt: nowIso,
             },
@@ -564,7 +567,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           await app.waitForText('Property Security Console')
           await app.waitForText('East Barn Gate Opened')
           await app.press('sec-mode-night')
-          await app.waitForText('Security mode updated to night_armed.')
+          await app.waitForText('Security mode updated to Night Armed.')
           // The first press opens the checklist; nothing starts until the worker fills it in.
           await app.press('btn-lone-worker-primary')
           await app.waitForText('Before you start')
@@ -609,7 +612,12 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           const prevPassClip = Bun.spawnSync(['pbpaste']).stdout.toString()
           try {
             await app.press('btn-feuerwehr-pass')
-            await app.waitForText('Feuerwehr 4h gate pass issued')
+            await app.fill('pass-gate', 'North gate')
+            // The first press asks; only the second one creates the pass.
+            await app.press('btn-create-pass')
+            await app.waitForText('Confirm: Create Pass')
+            await app.press('btn-create-pass')
+            await app.waitForText('Fire brigade pass for North gate created')
             const passClip = Bun.spawnSync(['pbpaste']).stdout.toString()
             expect(passClip).toContain('/emergency/pass/feuerwehr-e2e-4h')
           }

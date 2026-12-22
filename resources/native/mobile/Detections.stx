@@ -1,5 +1,6 @@
 <script client>
 import type { DetectionSortMode, FarmDetection, FarmProfile } from '../openfarm-client'
+import { nativeErrorText, sendOrQueue, sendQueued } from '../native-actions'
 import { copyToClipboard } from '../desktop-sync'
 import {
   activeProfile,
@@ -108,6 +109,9 @@ async function refresh(): Promise<void> {
   loading.set(true)
   errorText.set('')
   try {
+    const refusedChanges = await sendQueued(current)
+    if (refusedChanges)
+      actionNotice.set(refusedChanges)
     const data = await fetchFarmDashboard(current)
     if (seq !== refreshSeq)
       return
@@ -134,6 +138,9 @@ function toggleDetection(item: FarmDetection): void {
   selectedId.set(selectedId() === item.id ? 0 : item.id)
 }
 
+// What a decision looks like on this phone before the server has it.
+const LOCAL_STATUS = { treated: 'treated', dismiss: 'dismissed', reopen: 'open' } as const
+
 async function applyIntent(item: FarmDetection, intent: 'treated' | 'dismiss' | 'reopen'): Promise<void> {
   if (actionBusy())
     return
@@ -141,13 +148,15 @@ async function applyIntent(item: FarmDetection, intent: 'treated' | 'dismiss' | 
   actionBusy.set(true)
   actionNotice.set('')
   try {
-    const res = await updateDetectionStatus(profile(), item.id, intent)
-    detections.set(detections().map(d => d.id === item.id ? { ...d, status: res.status } : d))
-    actionNotice.set(`Marked as ${res.status}.`)
+    const current = profile()
+    const status = LOCAL_STATUS[intent]
+    const outcome = await sendOrQueue(current, `/api/native/detections/${item.id}`, { intent }, () => updateDetectionStatus(current, item.id, intent))
+    detections.set(detections().map(d => d.id === item.id ? { ...d, status, needsReview: false } : d))
+    actionNotice.set(outcome === 'sent' ? `Marked as ${status}.` : `No connection. Marked as ${status} on this phone, and sent when you refresh with a connection.`)
     triggerHaptic('success')
   }
   catch (err) {
-    actionNotice.set(err instanceof Error ? err.message : 'Sign in under Settings to update detections.')
+    actionNotice.set(nativeErrorText(err, 'The detection was not changed'))
     triggerHaptic('error')
   }
   finally {
@@ -183,7 +192,7 @@ onMount(() => {
         </a>
         <text class="text-white/80 text-xs" :text="fetchedAt() ? ('Updated ' + fetchedAt()) : 'Autonomous drone scouting'"></text>
       </view>
-      <a class="px-3.5 py-2 bg-white/20 rounded-full" @click="refresh">
+      <a class="px-3.5 py-2 bg-white/20 rounded-full" aria-label="Refresh" @click="refresh">
         <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Refresh'"></text>
       </a>
     </view>
@@ -223,28 +232,28 @@ onMount(() => {
     @endif
 
     <view class="flex-row flex-wrap gap-2 mb-3">
-      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'open' ? 'bg-[#b34614]' : 'bg-white dark:bg-[#151a13]'" @click="statusFilter.set('open')">
+      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'open' ? 'bg-[#b34614]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="statusFilter() === 'open'" @click="statusFilter.set('open')">
         <text class="font-semibold text-xs" :class="statusFilter() === 'open' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'Open (' + formatCount(openCount()) + ')'"></text>
       </a>
-      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'treated' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" @click="statusFilter.set('treated')">
+      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'treated' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="statusFilter() === 'treated'" @click="statusFilter.set('treated')">
         <text class="font-semibold text-xs" :class="statusFilter() === 'treated' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'Treated (' + formatCount(treatedCount()) + ')'"></text>
       </a>
-      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'dismissed' ? 'bg-[#6b7280]' : 'bg-white dark:bg-[#151a13]'" @click="statusFilter.set('dismissed')">
+      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'dismissed' ? 'bg-[#6b7280]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="statusFilter() === 'dismissed'" @click="statusFilter.set('dismissed')">
         <text class="font-semibold text-xs" :class="statusFilter() === 'dismissed' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'Dismissed (' + formatCount(dismissedCount()) + ')'"></text>
       </a>
-      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'all' ? 'bg-[#b34614]' : 'bg-white dark:bg-[#151a13]'" @click="statusFilter.set('all')">
+      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'all' ? 'bg-[#b34614]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="statusFilter() === 'all'" @click="statusFilter.set('all')">
         <text class="font-semibold text-xs" :class="statusFilter() === 'all' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'All'"></text>
       </a>
     </view>
 
     <view class="flex-row flex-wrap gap-1.5 mb-3">
-      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'high' ? 'bg-[#e2571e]' : 'bg-white dark:bg-[#151a13]'" @click="severityFilter.set(severityFilter() === 'high' ? 'all' : 'high')">
+      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'high' ? 'bg-[#e2571e]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="severityFilter() === 'high'" @click="severityFilter.set(severityFilter() === 'high' ? 'all' : 'high')">
         <text class="font-medium text-[11px]" :class="severityFilter() === 'high' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'">High</text>
       </a>
-      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'medium' ? 'bg-[#d97706]' : 'bg-white dark:bg-[#151a13]'" @click="severityFilter.set(severityFilter() === 'medium' ? 'all' : 'medium')">
+      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'medium' ? 'bg-[#d97706]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="severityFilter() === 'medium'" @click="severityFilter.set(severityFilter() === 'medium' ? 'all' : 'medium')">
         <text class="font-medium text-[11px]" :class="severityFilter() === 'medium' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'">Medium</text>
       </a>
-      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'low' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" @click="severityFilter.set(severityFilter() === 'low' ? 'all' : 'low')">
+      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'low' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="severityFilter() === 'low'" @click="severityFilter.set(severityFilter() === 'low' ? 'all' : 'low')">
         <text class="font-medium text-[11px]" :class="severityFilter() === 'low' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'">Low</text>
       </a>
       <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" @click="cycleMobileSort()">
@@ -277,7 +286,7 @@ onMount(() => {
       @else
         @foreach(filteredDetections() as det)
           <view class="px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
-            <a class="flex-row items-center justify-between" @click="toggleDetection(det)">
+            <a class="flex-row items-center justify-between" :aria-expanded="selectedId() === det.id" :aria-label="det.label + ', ' + det.severity + ', ' + det.field" @click="toggleDetection(det)">
               <view class="flex-1 gap-0.5 pr-3">
                 <text class="font-semibold text-neutral-900 text-sm dark:text-white" :numberOfLines="2" :text="det.label"></text>
                 <text class="text-neutral-500 text-xs dark:text-neutral-400" :numberOfLines="1" :text="det.kind + ' · ' + det.field + (det.foundOn ? (' · ' + det.foundOn) : '')"></text>
@@ -300,11 +309,11 @@ onMount(() => {
                   <text class="font-medium text-neutral-700 text-xs dark:text-neutral-300">The model was unsure. Look at this one before you treat it.</text>
                 @endif
                 <view class="flex-row gap-2">
-                  <a class="flex-1 items-center py-2 bg-[#b34614] rounded-xl" @click="applyIntent(det, det.status === 'open' ? 'treated' : 'reopen')">
+                  <a class="flex-1 items-center py-2 bg-[#b34614] rounded-xl" :aria-label="(det.status === 'open' ? 'Mark treated: ' : 'Reopen: ') + det.label" @click="applyIntent(det, det.status === 'open' ? 'treated' : 'reopen')">
                     <text class="font-semibold text-white text-xs" :text="actionBusy() ? 'Saving...' : (det.status === 'open' ? 'Mark Treated' : 'Reopen')"></text>
                   </a>
                   @if(det.status === 'open')
-                    <a class="items-center justify-center px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-xl" @click="applyIntent(det, 'dismiss')">
+                    <a class="items-center justify-center px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-xl" :aria-label="'Dismiss: ' + det.label" @click="applyIntent(det, 'dismiss')">
                       <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200">Dismiss</text>
                     </a>
                   @endif

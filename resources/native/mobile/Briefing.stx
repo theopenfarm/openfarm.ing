@@ -4,14 +4,22 @@ import { copyToClipboard } from '../desktop-sync'
 import {
   activeProfile,
   fetchGroundedMorningBriefing,
+  readEventText,
   requestFeuerwehrEmergencyPass,
+  revokeEmergencyPass,
   triggerHaptic,
 } from '../openfarm-client'
+import { nativeErrorText, secondTap } from '../native-actions'
 
 const loading = state(false)
 const briefing = state<NativeMorningBriefing | null>(null)
 const banner = state('')
 const passUrl = state('')
+const passId = state('')
+const passGate = state('')
+const passFormOpen = state(false)
+const passStep = state('')
+const passTap = secondTap(key => passStep.set(key))
 const passCopied = state(false)
 const resetPassCopied = useTimeout(() => passCopied.set(false), 1800)
 resetPassCopied.stop()
@@ -28,8 +36,8 @@ async function refreshBriefing() {
     banner.set(data ? data.summary : 'Could not load holding morning briefing.')
     triggerHaptic(data ? 'success' : 'error')
   }
-  catch {
-    banner.set('Offline: reconnect to refresh live safety gates.')
+  catch (error) {
+    banner.set(nativeErrorText(error, 'Could not refresh the briefing'))
     triggerHaptic('error')
   }
   finally {
@@ -42,25 +50,58 @@ async function issueFeuerwehrPass() {
   if (!profile)
     return
   triggerHaptic('selection')
-  try {
-    const pass = await requestFeuerwehrEmergencyPass(profile, { gateLabel: 'Main Yard Entrance' })
-    if (pass?.url) {
-      passUrl.set(pass.url)
-      const copied = await copyToClipboard(pass.url)
-      if (copied) {
-        passCopied.set(true)
-        resetPassCopied.start()
-      }
-      banner.set(`Feuerwehr 4h pass issued${copied ? ' and copied' : ''}.`)
-      triggerHaptic('success')
-    }
-    else {
-      banner.set('Could not generate emergency pass.')
-      triggerHaptic('error')
-    }
+  if (!passFormOpen()) {
+    passFormOpen.set(true)
+    banner.set('')
+    return
   }
-  catch {
-    banner.set('Network error generating Feuerwehr emergency pass.')
+  const gateLabel = passGate().trim()
+  if (!gateLabel) {
+    banner.set('Say which gate they should use first.')
+    triggerHaptic('error')
+    return
+  }
+  if (!passTap.confirmed('issue')) {
+    banner.set('Anyone with the link can open this pass for 4 hours. Tap again within 10 seconds to create it.')
+    return
+  }
+  try {
+    const pass = await requestFeuerwehrEmergencyPass(profile, { gateLabel })
+    passUrl.set(pass.url)
+    passId.set(pass.id)
+    passFormOpen.set(false)
+    const copied = await copyToClipboard(pass.url)
+    if (copied) {
+      passCopied.set(true)
+      resetPassCopied.start()
+    }
+    banner.set(`Fire brigade pass for ${gateLabel} created for 4 hours${copied ? ' and copied' : ''}.`)
+    triggerHaptic('success')
+  }
+  catch (error) {
+    banner.set(nativeErrorText(error, 'No pass was created'))
+    triggerHaptic('error')
+  }
+}
+
+async function endPass() {
+  const profile = activeProfile()
+  if (!profile || !passId())
+    return
+  triggerHaptic('selection')
+  if (!passTap.confirmed('end')) {
+    banner.set('The link will stop working for everyone who has it. Tap again within 10 seconds to end it.')
+    return
+  }
+  try {
+    await revokeEmergencyPass(profile, passId())
+    passUrl.set('')
+    passId.set('')
+    banner.set('The pass has ended. Its link no longer works.')
+    triggerHaptic('success')
+  }
+  catch (error) {
+    banner.set(nativeErrorText(error, 'The pass still works'))
     triggerHaptic('error')
   }
 }
@@ -77,6 +118,7 @@ async function copyPassUrl() {
 
 onMount(() => {
   void refreshBriefing()
+  return () => passTap.clear()
 })
 </script>
 
@@ -88,10 +130,10 @@ onMount(() => {
         <text class="text-white/80 text-xs">Grounded safety gates &amp; Feuerwehr access</text>
       </view>
       <view class="flex-row gap-2">
-        <a class="px-3 py-2 bg-white/20 rounded-full" @click="refreshBriefing">
+        <a class="px-3 py-2 bg-white/20 rounded-full" aria-label="Refresh the briefing" @click="refreshBriefing">
           <text class="font-semibold text-white text-xs" :text="loading() ? 'Loading...' : 'Refresh'"></text>
         </a>
-        <a class="px-3 py-2 bg-[#b45309] rounded-full" @click="issueFeuerwehrPass">
+        <a class="px-3 py-2 bg-[#b45309] rounded-full" aria-label="Create a fire brigade pass" @click="issueFeuerwehrPass">
           <text class="font-semibold text-white text-xs">Feuerwehr</text>
         </a>
       </view>
@@ -106,14 +148,29 @@ onMount(() => {
       </view>
     @endif
 
-    @if(banner())
+    @if(passFormOpen())
+      <view class="gap-2 p-3 bg-white dark:bg-[#161b14] rounded-xl">
+        <text class="font-semibold text-[#111510] text-xs dark:text-white">Fire brigade pass</text>
+        <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" aria-label="Which gate they should use" placeholder="Which gate they should use" :value="passGate()" @input="passGate.set(readEventText($event))"></text-input>
+        <a class="items-center p-3 bg-[#b45309] rounded-xl" @click="issueFeuerwehrPass">
+          <text class="font-semibold text-white text-xs" :text="passStep() === 'issue' ? 'Confirm: create pass' : 'Create 4-hour pass'"></text>
+        </a>
+      </view>
+    @endif
+
+    @if(banner() || passUrl())
       <view class="gap-2 p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
-        <text class="text-[#111510] text-xs dark:text-white" :text="banner()"></text>
+        @if(banner())
+          <text class="text-[#111510] text-xs dark:text-white" :text="banner()"></text>
+        @endif
         @if(passUrl())
           <view class="flex-row gap-2 items-center justify-between pt-1">
             <text class="flex-1 font-mono text-[#576054] text-[10px] dark:text-white/70" :numberOfLines="1" :text="passUrl()"></text>
             <a class="px-2.5 py-1 bg-[#b45309] rounded-lg" @click="copyPassUrl">
               <text class="font-semibold text-[11px] text-white" :text="passCopied() ? 'Copied' : 'Copy URL'"></text>
+            </a>
+            <a class="px-2.5 py-1 bg-[#991b1b] rounded-lg" @click="endPass">
+              <text class="font-semibold text-[11px] text-white" :text="passStep() === 'end' ? 'Confirm end' : 'End pass'"></text>
             </a>
           </view>
         @endif
