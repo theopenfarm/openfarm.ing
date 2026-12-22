@@ -3,6 +3,8 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { resolveSafeRequestId } from '../../Middleware/RequestCorrelation'
 import { weatherCircuitState } from '../../Support/agronomy/weather-provider'
+import type { BackgroundHealth } from '../../Support/background-health'
+import { backgroundHealth } from '../../Support/background-health'
 import { opsKvPing, resolveSqliteWalPath } from '../../Support/sqlite-kv'
 
 /**
@@ -36,6 +38,11 @@ export const HealthLiveAction = new Action({
  * `GET /api/health/ready`
  * Dependency readiness probe verifying SQLite operational store, WAL size
  * headroom (< 128 MiB), and non-critical external circuit-breaker state.
+ *
+ * The deploy probes this, and a 503 rolls the release back. So a stopped
+ * scheduler or queue worker only shows here as `degraded`: a new server has
+ * run no job yet, and the website serves its farmers without them while
+ * somebody looks. `GET /api/health/jobs` is the one that fails for them.
  */
 export const HealthReadyAction = new Action({
   name: 'HealthReadyAction',
@@ -86,6 +93,26 @@ export const HealthReadyAction = new Action({
       detail: weatherCb.state === 'open' ? 'circuit open (offline fallback active)' : 'closed',
     })
 
+    try {
+      const background = await backgroundHealth()
+      const troubled = background.jobs.filter(job => job.status !== 'ok').map(job => `${job.name} ${job.status}`)
+      checks.push({
+        name: 'scheduled_jobs',
+        status: background.scheduler === 'running' && troubled.length === 0 ? 'ok' : 'degraded',
+        critical: false,
+        detail: background.scheduler === 'stopped' ? 'the scheduler is not reporting' : troubled.join(', ') || undefined,
+      })
+      checks.push({
+        name: 'queue_worker',
+        status: background.queueWorker === 'stopped' ? 'degraded' : 'ok',
+        critical: false,
+        detail: background.queueWorker === 'stopped' ? 'no queue worker is reporting' : undefined,
+      })
+    }
+    catch {
+      checks.push({ name: 'background_work', status: 'degraded', critical: false, detail: 'unknown' })
+    }
+
     const hasFail = checks.some(c => c.status === 'fail')
     const hasDegraded = checks.some(c => c.status === 'degraded')
     const status = hasFail ? 'fail' : hasDegraded ? 'degraded' : 'ok'
@@ -102,6 +129,42 @@ export const HealthReadyAction = new Action({
         'X-Request-Id': requestId,
       },
     })
+  },
+})
+
+/**
+ * `GET /api/health/jobs`
+ *
+ * For an outside monitor: answers 503 when background work has stopped, which
+ * is when the scheduler or the queue worker is not reporting or a job has
+ * missed two runs. Nothing about the deploy depends on it.
+ *
+ * A job whose last run failed, or that has not come round for the first time
+ * yet, is `degraded` and answers 200: one holding's broken webhook fails a
+ * watchdog run, and that is not the platform being down.
+ */
+export const HealthJobsAction = new Action({
+  name: 'HealthJobsAction',
+  description: 'Background work probe checking the scheduler, its jobs and the queue worker',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const requestId = resolveSafeRequestId((request as unknown as { headers?: Headers | null }).headers)
+    const headers = { 'Cache-Control': 'no-store', 'X-Request-Id': requestId }
+    const checkedAt = new Date().toISOString()
+    let background: BackgroundHealth
+    try {
+      background = await backgroundHealth()
+    }
+    catch {
+      return Response.json({ ok: false, status: 'fail', checkedAt, scheduler: 'unknown', queueWorker: 'unknown', jobs: [] }, { status: 503, headers })
+    }
+
+    const ok = background.scheduler === 'running'
+      && background.queueWorker !== 'stopped'
+      && !background.jobs.some(job => job.status === 'overdue')
+    const status = !ok ? 'fail' : background.jobs.some(job => job.status !== 'ok') ? 'degraded' : 'ok'
+    return Response.json({ ok, status, checkedAt, ...background }, { status: ok ? 200 : 503, headers })
   },
 })
 

@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **300 documented HTTP operations across 284 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **301 documented HTTP operations across 285 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -30,7 +30,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | **Agronomy & EU compliance** | `/api/agronomy/*`, `/api/compliance/*`, `/api/prescriptions/*`, `/api/wildlife/*` | Cookie / Bearer / API Key |
 | **Fleet & protocols** | `/api/fleet/*` (Remote ID, LoRaWAN EU868, RTK-GNSS, battery swap, nozzles, AwSV, StVZO, black-box) | Cookie / Bearer / API Key |
 | **Farm & cyber-physical security** | `/api/security/*`, `/api/emergency/halt` (fusion, preflight, DPoP, Macaroons, STH, Detached JWS, Envelope KMS, receipts, SBOM, SLSA, SIEM, AI Act) | Cookie / Bearer / API Key |
-| **Health & observability** | `/api/health/live`, `/api/health/ready`, `/api/health/metrics` | Public (probes) / Scoped |
+| **Health & observability** | `/api/health/live`, `/api/health/ready`, `/api/health/jobs`, `/api/health/metrics` | Public (probes) / Scoped |
 
 - **Authentication schemes:** Session cookie (`auth-token`, `SameSite=Lax`), `Authorization: Bearer of_live_...` (scoped API key or native token), or `X-API-Key: of_live_...`.
 - **Choosing a holding:** Name it in `farm_id` (or `farm` in the address). With none named, the first holding your role covers is used; Fleet Emergency Halt then stops every holding you may halt. A value that is not a holding id, or two that disagree, answers `422` and changes nothing; a holding outside your access answers `403`.
@@ -175,7 +175,7 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | `POST /api/security/emergency-pass`, `POST /emergency-pass/{passId}/revoke`, `GET /emergency-pass/{token}` | First-responder pass (`/emergency/{token}`, 15 minutes to 12 hours) showing the gate and the notes the farmer recorded; a note left empty shows as not recorded. Revocable, and removed when the holding is erased |
 | `GET /api/security/predator-dossier/{incidentId}` | Signed `Wolfsriss` predator-loss state compensation dossier with fence voltage and hash-chain proof |
 | `GET /api/compliance/export` | Export unified Annual Regulator & Insurer Compliance Archive with SHA-256 hash and 0-100 Insurer Risk Certificate |
-| `GET /api/health/live`, `/ready`, `/metrics` | Fast liveness probe, SQLite/WAL readiness probe (`200`/`503`), and sanitized OpenMetrics telemetry |
+| `GET /api/health/live`, `/ready`, `/jobs`, `/metrics` | Fast liveness probe, SQLite/WAL readiness probe (`200`/`503`), background work probe for an outside monitor (`503` when the scheduler, a job or the queue worker has stopped), and sanitized OpenMetrics telemetry |
 
 See [Farm and property security](/guide/farm-security),
 [Cyber-physical security](/guide/cyber-physical-security), and

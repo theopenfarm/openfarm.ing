@@ -440,6 +440,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/wildlife/rescue/{token}/confirm': { post: { summary: 'Confirm a fawn pin has been safely rescued' } },
       '/api/health/live': { get: { summary: 'Fast process liveness probe' } },
       '/api/health/ready': { get: { summary: 'Dependency readiness probe checking SQLite store and WAL headroom' } },
+      '/api/health/jobs': { get: { summary: 'Background work probe: 503 when the scheduler, a scheduled job or the queue worker has stopped' } },
       '/api/health/metrics': { get: { summary: 'Sanitized OpenMetrics / Prometheus process, SSE, WAL & job-heartbeat telemetry' } },
       '/api/auth/sign-in': { post: { summary: 'Sign in with farmer credentials' } },
       '/api/auth/two-factor': { post: { summary: 'Complete TOTP 2FA verification challenge' } },

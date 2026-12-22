@@ -228,7 +228,7 @@ import {
   SignedReceiptAction,
   SilageFermentationAction,
 } from '../app/Actions/Fleet/Wave20SafetySecurityAction'
-import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
+import { HealthJobsAction, HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
 import NativeDashboardAction from '../app/Actions/Native/NativeDashboardAction'
@@ -522,6 +522,7 @@ route.post('/wildlife/rescue/{token}/confirm', KitzrettungConfirmAction).skipCsr
 route.get('/compliance/export', CompliancePackExportAction).rateLimit(30, 'minute')
 route.get('/health/live', HealthLiveAction).rateLimit(240, 'minute')
 route.get('/health/ready', HealthReadyAction).rateLimit(120, 'minute')
+route.get('/health/jobs', HealthJobsAction).rateLimit(120, 'minute')
 route.get('/health/metrics', HealthMetricsAction).rateLimit(120, 'minute')
 route.post('/emergency/halt', EmergencyHaltAction).skipCsrf()
 

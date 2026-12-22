@@ -159,12 +159,23 @@ A job whose process died leaves a lock behind that holds back the next run.
 Each lock expires by itself: after 10 minutes for the five-minute jobs, 30
 minutes for the hourly one and an hour for the rest.
 
-## Liveness & readiness probes (`GET /api/health/live`, `GET /api/health/ready`)
+## Liveness, readiness & background work probes (`GET /api/health/live`, `/ready`, `/jobs`)
 
 - **`GET /api/health/live`:** Fast `< 5 ms` process liveness probe returning HTTP `200` and a validated `X-Request-Id` correlation header.
-- **`GET /api/health/ready`:** Dependency readiness probe verifying SQLite operational store availability, WAL headroom (`< 128 MiB`), and external weather circuit-breaker state (HTTP `200` when `ok`/`degraded`, HTTP `503` when a critical dependency fails).
+- **`GET /api/health/ready`:** Dependency readiness probe verifying SQLite operational store availability, WAL headroom (`< 128 MiB`), and external weather circuit-breaker state (HTTP `200` when `ok`/`degraded`, HTTP `503` when a critical dependency fails). The deploy probes this and rolls a release back on `503`, so a stopped scheduler or queue worker shows only as `degraded`: a new server has run no job yet.
+- **`GET /api/health/jobs`:** Background work probe for an outside monitor. HTTP `503` when the scheduler has reported no five-minute job for 15 minutes, no queue worker has reported for a minute, or a job has missed two runs. HTTP `200` with `status: "degraded"` when a job's last run failed or it has not run for the first time yet; `jobs` names each one.
+
+Point an uptime monitor outside this server at `https://openfarm.ing/api/health/jobs` and
+have it alert after two failed checks in a row, since a deploy restarts the
+scheduler and the worker. Without one, nobody is told when they stop: the
+alerts that would say so are sent by those same two processes.
 
 ## OpenMetrics / Prometheus telemetry (`GET /api/health/metrics`)
+
+In production this answers `401` until `METRICS_SCRAPE_TOKEN` is set in
+`.env.production` (a long random value, `openssl rand -hex 32`), except to a
+signed-in platform administrator. The scraper sends it as
+`Authorization: Bearer <token>`. `/api/health/jobs` needs no token.
 
 Sanitized metrics exported without PII or tenant identifiers:
 
