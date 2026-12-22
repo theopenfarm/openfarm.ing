@@ -1,11 +1,11 @@
-import type { EdgeDeviceClass } from '../../Support/security/edge-enrollment'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { readTextBody } from '@stacksjs/router/body'
 import { gates } from '../../Gates'
-import { AssessmentRefusal, defineAssessment, maybe, need } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import {
+  EDGE_DEVICE_CLASSES,
   enrollEdgeDevice,
   issueEdgeBootstrapToken,
   listEdgeDevices,
@@ -27,8 +27,24 @@ import { requireScopedHolding } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+const bootstrapFields = {
+  deviceClass: need.oneOf(EDGE_DEVICE_CLASSES),
+  label: maybe.string({ maxLength: 120 }),
+  ttlSeconds: maybe.integer({ min: 60, max: 3600, description: '900 when left out' }),
+}
+
+const enrollFields = {
+  bootstrapToken: need.string(),
+  deviceId: need.string({ maxLength: 80 }),
+  publicKeyPem: need.string({ maxLength: 4096 }),
+  challengeSignatureBase64Url: need.string({ maxLength: 512 }),
+}
+
+const rotateFields = {
+  deviceId: need.string({ maxLength: 80 }),
+  revoke: maybe.boolean(),
+  newPublicKeyPem: maybe.string({ maxLength: 4096 }),
+  graceSeconds: maybe.integer({ min: 0, max: 86_400, description: '3600 when left out' }),
 }
 
 /** A number a sensor could really have reported; which ones are required depends on the facility. */
@@ -92,14 +108,11 @@ export const EdgeBootstrapAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
+    const parsed = parseAssessmentInput(bootstrapFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
     const { actor, farmId } = scoped
-    const token = issueEdgeBootstrapToken({
-      farmId,
-      deviceClass: (body.deviceClass ?? 'dock_v2') as EdgeDeviceClass,
-      label: String(body.label ?? 'North Dock Node'),
-      ttlSeconds: body.ttlSeconds !== undefined ? Number(body.ttlSeconds) : 900,
-    })
+    const token = issueEdgeBootstrapToken({ ...parsed.input, farmId, label: parsed.input.label ?? '' })
     recordHoldingAudit(farmId, {
       actor: actor.email ?? `key:${actor.apiKeyId ?? 'api'}`,
       action: 'edge.bootstrap_issued',
@@ -117,13 +130,10 @@ export const EdgeEnrollAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('security-edge-enroll', 30).per('hour')
-    const body = getBody(request)
-    const res = enrollEdgeDevice({
-      bootstrapToken: String(body.bootstrapToken ?? ''),
-      deviceId: String(body.deviceId ?? ''),
-      publicKeyPem: String(body.publicKeyPem ?? ''),
-      challengeSignatureBase64Url: String(body.challengeSignatureBase64Url ?? ''),
-    })
+    const parsed = parseAssessmentInput(enrollFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const res = enrollEdgeDevice(parsed.input)
     if (!res.ok) {
       const status = ['device_id_already_enrolled', 'device_id_revoked_cannot_reenroll', 'device_key_enrolled_elsewhere'].includes(res.reason) ? 409 : 403
       return Response.json({ ok: false, reason: res.reason }, { status, headers: PRIVATE_JSON })
@@ -152,13 +162,13 @@ export const EdgeRotateKeyAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
+    const parsed = parseAssessmentInput(rotateFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
     const { actor, farmId } = scoped
-    const deviceId = String(body.deviceId ?? '').trim()
-    if (!deviceId)
-      return Response.json({ ok: false, message: 'Provide deviceId.' }, { status: 422, headers: scoped.headers })
+    const { deviceId, revoke, newPublicKeyPem, graceSeconds } = parsed.input
 
-    if (body.revoke === true) {
+    if (revoke) {
       const revoked = revokeEdgeDevice(farmId, deviceId)
       if (!revoked)
         return Response.json({ ok: false, message: 'Device not found.' }, { status: 404, headers: scoped.headers })
@@ -171,7 +181,9 @@ export const EdgeRotateKeyAction = new Action({
       return Response.json({ ok: true, data: { deviceId, status: 'revoked' } }, { headers: scoped.headers })
     }
 
-    const rotated = rotateEdgeDeviceKey(farmId, deviceId, String(body.newPublicKeyPem ?? ''), Number(body.graceSeconds ?? 3600))
+    if (!newPublicKeyPem)
+      return assessmentRefusal({ error: 'Required: newPublicKeyPem, or revoke as true.', missingFields: ['newPublicKeyPem'] })
+    const rotated = rotateEdgeDeviceKey(farmId, deviceId, newPublicKeyPem, graceSeconds)
     if (!rotated.ok)
       return Response.json({ ok: false, reason: rotated.reason }, { status: 422, headers: scoped.headers })
 

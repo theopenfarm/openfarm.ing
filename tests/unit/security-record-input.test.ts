@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { generateKeyPairSync } from 'node:crypto'
 import { AiActDecisionRecordAction, ConsentLedgerAction, LoneWorkerAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
 import { CommitRevealAction, EdgeEntitlementAction, InsuranceActuarialAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
 import { BloomRevocationAction, DpopVerifyAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
@@ -7,7 +8,9 @@ import { ChaosDrillAction, MacaroonCapabilityAction } from '../../app/Actions/Fl
 import { DetachedJwsManifestAction, FpeAttestationAction } from '../../app/Actions/Fleet/Wave19SafetySecurityAction'
 import { ClockCertGuardAction, EnvelopeKmsAction, SignedReceiptAction } from '../../app/Actions/Fleet/Wave20SafetySecurityAction'
 import { FeatureKillSwitchUpdateAction } from '../../app/Actions/Fleet/Wave11LivestockSafetyAction'
+import { EdgeBootstrapAction, EdgeEnrollAction, EdgeRotateKeyAction } from '../../app/Actions/Security/Wave8SecurityAction'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { enrollEdgeDevice, issueEdgeBootstrapToken, revokeEdgeDevice, signEdgeEnrollmentChallenge } from '../../app/Support/security/edge-enrollment'
 import { isHoldingFeatureEnabled } from '../../app/Support/security/feature-killswitch'
 import { setHoldingAttestationPolicy } from '../../app/Support/security/fpe-attestation'
 import { callAction } from '../support/call-action'
@@ -169,6 +172,37 @@ describe('security records are written only from what was sent', () => {
     expect(running()).toBe(false)
     expect((await switchTo({ enabled: true })).status).toBe(200)
     expect(running()).toBe(true)
+  })
+
+  it('onboards only a kind of edge device it knows', async () => {
+    const unknown = await send(EdgeBootstrapAction, { deviceClass: 'toaster', label: 'Dock' })
+    expect(unknown.status).toBe(422)
+    expect(unknown.body.message).toContain('ofr1_rover')
+    expect((await send(EdgeBootstrapAction, { label: 'Dock' })).body.missingFields).toEqual(['deviceClass'])
+    expect((await send(EdgeBootstrapAction, { deviceClass: 'silo_sensor' })).status).toBe(201)
+    expect((await send(EdgeEnrollAction, {})).status).toBe(422)
+    expect((await send(EdgeRotateKeyAction, { deviceId: 'dock-1' })).body.missingFields).toEqual(['newPublicKeyPem'])
+    expect((await send(EdgeRotateKeyAction, { deviceId: 'dock-1', revoke: 'yes' })).status).toBe(422)
+  })
+
+  it('counts only devices in use towards the holding\'s limit', () => {
+    const farmId = 8811
+    const enroll = (deviceId: string) => {
+      const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+      const { token } = issueEdgeBootstrapToken({ farmId, deviceClass: 'silo_sensor', label: deviceId })
+      return enrollEdgeDevice({
+        bootstrapToken: token,
+        deviceId,
+        publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+        challengeSignatureBase64Url: signEdgeEnrollmentChallenge(token, deviceId, privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()),
+      })
+    }
+    for (let i = 0; i < 100; i++)
+      expect(enroll(`silo-${i}`).ok).toBe(true)
+    expect(enroll('silo-new')).toEqual({ ok: false, reason: 'farm_device_limit_reached' })
+    expect(revokeEdgeDevice(farmId, 'silo-7')).toBe(true)
+    expect(enroll('silo-new').ok).toBe(true)
+    expect(enroll('silo-newer').ok).toBe(false)
   })
 
   it('checks a licence only when it is given one', async () => {

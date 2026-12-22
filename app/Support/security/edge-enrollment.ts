@@ -12,7 +12,8 @@ import { appendHoldingKeyTransparency } from './shamir-key-transparency'
  * pinning, dual-key grace-window rotation, and immediate revocation.
  */
 
-export type EdgeDeviceClass = 'dock_v2' | 'ofr1_rover' | 'thermal_cam' | 'weather_station' | 'silo_sensor'
+export const EDGE_DEVICE_CLASSES = ['dock_v2', 'ofr1_rover', 'thermal_cam', 'weather_station', 'silo_sensor'] as const
+export type EdgeDeviceClass = typeof EDGE_DEVICE_CLASSES[number]
 
 export interface EdgeBootstrapToken {
   token: string
@@ -47,13 +48,6 @@ const DEV_NS = 'edge_enroll_dev'
  */
 const KEY_OWNER_NS = 'edge_enroll_key_owner'
 const MAX_DEVICES_PER_FARM = 100
-const VALID_EDGE_DEVICE_CLASSES = new Set<EdgeDeviceClass>([
-  'dock_v2',
-  'ofr1_rover',
-  'thermal_cam',
-  'weather_station',
-  'silo_sensor',
-])
 
 function scopedDeviceKey(farmId: number, deviceId: string): string {
   return `farm:${farmId}:${deviceId}`
@@ -100,7 +94,7 @@ export function issueEdgeBootstrapToken(input: {
   ttlSeconds?: number
   nowMs?: number
 }): EdgeBootstrapToken {
-  if (!VALID_EDGE_DEVICE_CLASSES.has(input.deviceClass)) {
+  if (!EDGE_DEVICE_CLASSES.includes(input.deviceClass)) {
     throw new RangeError(`Unsupported edge deviceClass "${String(input.deviceClass)}"`)
   }
   const nowMs = input.nowMs !== undefined && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
@@ -166,11 +160,12 @@ export function enrollEdgeDevice(
 
     if (!boot)
       return { ok: false, reason: 'invalid_or_expired_bootstrap_token' }
-    if (!VALID_EDGE_DEVICE_CLASSES.has(boot.deviceClass))
+    if (!EDGE_DEVICE_CLASSES.includes(boot.deviceClass))
       return { ok: false, reason: 'invalid_device_class' }
 
-    const farmDevices = listEdgeDevices(boot.farmId)
-    if (farmDevices.length >= MAX_DEVICES_PER_FARM)
+    // A revoked device keeps its record, but it no longer takes a place.
+    const active = listEdgeDevices(boot.farmId).filter(device => device.status === 'active')
+    if (active.length >= MAX_DEVICES_PER_FARM)
       return { ok: false, reason: 'farm_device_limit_reached' }
 
     const keyOwner = opsKvGet<{ farmId: number, deviceId: string }>(KEY_OWNER_NS, fingerprintSha256, nowMs)
