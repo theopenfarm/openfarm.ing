@@ -269,7 +269,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/herding/grazing-plan': { post: { summary: 'Plan rotational pasture grazing days, GVE/ha density, and DueV 170 kg N compliance' } },
       '/api/herding/veterinary': { get: { summary: 'Check TAMG veterinary milk/meat withdrawal clearance and 6-month therapy frequency' }, post: { summary: 'Record TAMG veterinary/antibiotic treatment withdrawal lock' } },
       '/api/security/biosecurity': { post: { summary: 'Evaluate ASF/HPAI/BTV-3 Sperrzone biosecurity quarantine protocols' } },
-      '/api/security/evidence/sanitize': { post: { summary: 'Verify binary magic bytes, reject polyglot scripts, and strip JPEG EXIF GPS metadata' } },
+      '/api/security/evidence/sanitize': { post: { summary: 'Verify binary magic bytes, reject polyglot scripts, and strip JPEG EXIF GPS metadata (files up to 750 kB)' } },
       '/api/fleet/energy-optimize': { post: { summary: 'Optimize deferrable farm electrical loads across Agri-PV surplus and EPEX SPOT tariffs' } },
       '/api/agronomy/slurry-gate': { post: { summary: 'Evaluate German DueV §6 slurry Sperrfrist, 1h bare-arable incorporation, strip-hose, and slope rules' } },
       '/api/agronomy/crop-rotation': { post: { summary: 'Audit multi-year Fruchtfolge break-crop intervals and EU GAEC 7 compliance' } },

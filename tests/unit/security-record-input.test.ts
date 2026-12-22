@@ -9,10 +9,13 @@ import { DetachedJwsManifestAction, FpeAttestationAction } from '../../app/Actio
 import { ClockCertGuardAction, EnvelopeKmsAction, SignedReceiptAction } from '../../app/Actions/Fleet/Wave20SafetySecurityAction'
 import { FeatureKillSwitchUpdateAction } from '../../app/Actions/Fleet/Wave11LivestockSafetyAction'
 import { EdgeBootstrapAction, EdgeEnrollAction, EdgeRotateKeyAction } from '../../app/Actions/Security/Wave8SecurityAction'
+import { EvidenceSanitizeAction } from '../../app/Actions/Security/Wave9SecurityAction'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { enrollEdgeDevice, issueEdgeBootstrapToken, revokeEdgeDevice, signEdgeEnrollmentChallenge } from '../../app/Support/security/edge-enrollment'
+import { MAX_EVIDENCE_BYTES } from '../../app/Support/security/evidence-sanitizer'
 import { isHoldingFeatureEnabled } from '../../app/Support/security/feature-killswitch'
 import { setHoldingAttestationPolicy } from '../../app/Support/security/fpe-attestation'
+import serverConfig from '../../config/server'
 import { callAction } from '../support/call-action'
 
 const key = createFarmApiKey({ farmId: 8810, userId: 1, label: 'Record input', scopes: ['security:read', 'security:write'] })
@@ -203,6 +206,22 @@ describe('security records are written only from what was sent', () => {
     expect(revokeEdgeDevice(farmId, 'silo-7')).toBe(true)
     expect(enroll('silo-new').ok).toBe(true)
     expect(enroll('silo-newer').ok).toBe(false)
+  })
+
+  it('takes evidence up to the size it states, which the server lets through', async () => {
+    const photo = (bytes: number) => {
+      const file = Buffer.alloc(bytes, 0x20)
+      file.set([0xFF, 0xD8, 0xFF, 0xDA])
+      return file.toString('base64')
+    }
+    const largest = photo(MAX_EVIDENCE_BYTES)
+    expect(JSON.stringify({ base64: largest, stripExif: true, includeBase64: false }).length).toBeLessThan(serverConfig.maxRequestBodySize)
+    expect((await send(EvidenceSanitizeAction, { base64: largest })).body.data.originalBytes).toBe(MAX_EVIDENCE_BYTES)
+    const tooLarge = await send(EvidenceSanitizeAction, { base64: photo(MAX_EVIDENCE_BYTES + 1) })
+    expect(tooLarge.status).toBe(413)
+    expect(tooLarge.body.detail).toContain('750 kB')
+    expect((await send(EvidenceSanitizeAction, { base64: `data:image/jpeg;base64,${photo(99)}` })).body.code).toBe('invalid_base64')
+    expect((await send(EvidenceSanitizeAction, { base64: photo(99), includeBase64: 'false' })).body.data.sanitizedBase64).toBeUndefined()
   })
 
   it('checks a licence only when it is given one', async () => {

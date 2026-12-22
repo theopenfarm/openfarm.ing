@@ -251,11 +251,14 @@ function pdfHasActiveContentInCompressedStreams(bytes: Uint8Array, pdfActiveRe: 
   return false
 }
 
+/** The largest file whose base64 text fits in a request body of 1 MiB (`config/server.ts`). */
+export const MAX_EVIDENCE_BYTES = 750_000
+
 export function sanitizeFieldEvidenceBinary(
   bytes: Uint8Array,
   options: { stripExif?: boolean, maxBytes?: number, includeBase64?: boolean } = {},
 ): SanitizedEvidenceResult {
-  const maxBytes = options.maxBytes ?? 16 * 1024 * 1024
+  const maxBytes = options.maxBytes ?? MAX_EVIDENCE_BYTES
   const detectedType = detectEvidenceMagic(bytes)
 
   if (bytes.length === 0 || bytes.length > maxBytes) {

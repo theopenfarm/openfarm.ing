@@ -430,7 +430,7 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 
 - `GET/POST /api/herding/veterinary` (TAMG milk/meat withdrawal locks & 6-month antibiotic therapy frequency), `POST /api/herding/grazing-plan` (rotational pasture biomass, `GVE/ha`, and `DueV` 170 kg N ceiling).
 - `POST /api/agronomy/seeding-plan` (`TKG` variable-rate seeding), `POST /api/agronomy/tank-mix` (`WALES` mixing sequence, water pH/hardness conditioning, JKI anti-drift nozzles), `GET/POST /api/agronomy/water-permits` (`Wasserrechtliche Erlaubnis` quota ledger), `POST /api/agronomy/eudr-carbon` (EU EUDR 2023/1115 DDS + soil carbon credits), `POST /api/agronomy/orchard-frost` (winter chill & late-frost protection sizing).
-- `POST /api/security/biosecurity` (ASF/HPAI/BTV-3 `Sperrzone` protocols), `POST /api/security/evidence/sanitize` (magic-byte + polyglot check + lossless JPEG EXIF GPS stripper), `POST /api/fleet/energy-optimize` (Agri-PV & `EPEX SPOT` dynamic load scheduling).
+- `POST /api/security/biosecurity` (ASF/HPAI/BTV-3 `Sperrzone` protocols), `POST /api/security/evidence/sanitize` (magic-byte + polyglot check + lossless JPEG EXIF GPS stripper, for a file of up to 750 kB sent as base64 text), `POST /api/fleet/energy-optimize` (Agri-PV & `EPEX SPOT` dynamic load scheduling).
 
 ## Wave 10 Slurry, Dairy, Rotation, Drying, Machinery & Firmware Endpoints
 

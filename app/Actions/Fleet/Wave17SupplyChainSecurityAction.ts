@@ -1,27 +1,27 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
-import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, MAX_REQUEST_TEXT, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateBatterySwapPlan } from '../../Support/fleet/battery-swap-planner'
 import { evaluateFGasCompliance, REFRIGERANT_TYPES } from '../../Support/fleet/fgas-refrigerant'
 import { evaluateCalfColostrum } from '../../Support/herding/calf-colostrum'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { MAX_BENCHMARK_BUCKETS, protectCooperativeBenchmarks } from '../../Support/security/coop-privacy'
-import { attestArtifactSlsa, buildProjectCycloneDxSbom, MAX_SLSA_ARTIFACT_BYTES, verifyArtifactSlsa } from '../../Support/security/cra-sbom-slsa'
+import { attestArtifactSlsa, buildProjectCycloneDxSbom, verifyArtifactSlsa } from '../../Support/security/cra-sbom-slsa'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { issueHoldingSecretLease, revokeHoldingLeasesByPrefix } from '../../Support/security/lease-ssrf'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 const attestFields = {
   artifactName: need.string({ maxLength: 255 }),
-  artifactContent: need.string({ maxLength: MAX_SLSA_ARTIFACT_BYTES }),
+  artifactContent: need.string({ maxLength: MAX_REQUEST_TEXT }),
   gitCommitSha: need.string({ maxLength: 64 }),
 }
 
 const attestationCheckFields = {
-  payloadBase64: need.string({ maxLength: 2 * MAX_SLSA_ARTIFACT_BYTES }),
+  payloadBase64: need.string({ maxLength: MAX_REQUEST_TEXT }),
   signatureBase64: need.string({ maxLength: 256 }),
-  expectedContent: maybe.string({ maxLength: MAX_SLSA_ARTIFACT_BYTES }),
+  expectedContent: maybe.string({ maxLength: MAX_REQUEST_TEXT }),
 }
 
 const benchmarkFields = {

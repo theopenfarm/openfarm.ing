@@ -134,7 +134,7 @@ function declaredComponents(dependencies: Record<string, string>): CycloneDxComp
     .map(name => componentFor(name, String(dependencies[name] ?? '0.0.0').replace(/^[\^~>=<\s]+/, '') || '0.0.0'))
 }
 
-export const MAX_SLSA_ARTIFACT_BYTES = 2 * 1024 * 1024 // 2 MiB
+const MAX_SLSA_ARTIFACT_BYTES = 2 * 1024 * 1024 // 2 MiB
 const NS_SLSA_KEY = 'platform_slsa_keypair'
 const IN_TOTO_PAYLOAD_TYPE = 'application/vnd.in-toto+json'
 

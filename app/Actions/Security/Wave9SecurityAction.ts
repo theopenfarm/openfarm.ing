@@ -1,11 +1,11 @@
 import { Buffer } from 'node:buffer'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { defineAssessment, jsonBodyOf, maybe, need } from '../../Support/assessment'
+import { defineAssessment, jsonBodyOf, MAX_REQUEST_TEXT, maybe, need } from '../../Support/assessment'
 import { FARM_LOAD_PRIORITIES, optimizeFarmEnergySchedule } from '../../Support/fleet/energy-optimizer'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { EPIDEMIC_DISEASE_KINDS, evaluateBiosecurityQuarantine, HOLDING_LIVESTOCK_KINDS } from '../../Support/security/biosecurity-quarantine'
-import { openFarmProblemResponse, sanitizeFieldEvidenceBinary } from '../../Support/security/evidence-sanitizer'
+import { MAX_EVIDENCE_BYTES, openFarmProblemResponse, sanitizeFieldEvidenceBinary } from '../../Support/security/evidence-sanitizer'
 import { requireScopedHolding } from '../../Support/session'
 
 export const BiosecurityEvaluateAction = defineAssessment({
@@ -41,7 +41,7 @@ export const EvidenceSanitizeAction = new Action({
       return scoped.response
 
     const body = jsonBodyOf(request)
-    const base64 = String(body.base64 ?? '').trim()
+    const base64 = typeof body.base64 === 'string' ? body.base64.replace(/\s/g, '') : ''
     if (!base64) {
       return openFarmProblemResponse({
         status: 422,
@@ -50,19 +50,27 @@ export const EvidenceSanitizeAction = new Action({
         detail: 'Provide base64 field evidence bytes.',
       })
     }
-    // Cap base64 payload before decoding (~16 MiB raw max) to prevent memory DoS
-    if (base64.length > 22_000_000) {
+    if (base64.length > MAX_REQUEST_TEXT) {
       return openFarmProblemResponse({
         status: 413,
         code: 'payload_too_large',
         title: 'Uploaded binary exceeds maximum size',
-        detail: 'Field evidence payload must not exceed 16 MiB.',
+        detail: `Field evidence must not exceed ${MAX_EVIDENCE_BYTES / 1000} kB.`,
+      })
+    }
+    // Decoding skips characters it does not know, which would check and hash a different file.
+    if (base64.length % 4 !== 0 || !/^[A-Z0-9+/]+={0,2}$/i.test(base64)) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'invalid_base64',
+        title: 'Unreadable base64 payload',
+        detail: 'base64 must be the plain base64 text of the file, without a data: prefix.',
       })
     }
     const bytes = new Uint8Array(Buffer.from(base64, 'base64'))
     const result = sanitizeFieldEvidenceBinary(bytes, {
-      stripExif: body.stripExif !== false,
-      includeBase64: Boolean(body.includeBase64),
+      stripExif: String(body.stripExif) !== 'false',
+      includeBase64: String(body.includeBase64) === 'true',
     })
     if (!result.allowed) {
       return openFarmProblemResponse({

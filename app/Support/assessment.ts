@@ -241,6 +241,12 @@ export function assessmentRefusal(problem: { error: string, missingFields?: stri
   }, { status: 422, headers: { 'Cache-Control': 'no-store' } })
 }
 
+/**
+ * The most text one field of a request can carry. The server refuses a body
+ * over 1 MiB (`config/server.ts`), so a higher limit would never be reached.
+ */
+export const MAX_REQUEST_TEXT = 1_000_000
+
 export function jsonBodyOf(request: RequestInstance): Record<string, unknown> {
   const body = (request as unknown as { jsonBody?: unknown }).jsonBody
   return body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}

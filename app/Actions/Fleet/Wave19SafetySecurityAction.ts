@@ -1,14 +1,13 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { auditRegulatoryPolicySunsets } from '../../Commands/OpsSunsetAudit'
-import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, MAX_REQUEST_TEXT, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateFuelTankAwsv } from '../../Support/fleet/fuel-tank-awsv'
 import { evaluateTransitionCowDcad } from '../../Support/herding/transition-cow-dcad'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import {
   buildSignedChunkedArtifactManifest,
   getHoldingDetachedJwsPublicKey,
-  MAX_ARTIFACT_BYTES,
   MAX_CHUNK_SIZE_BYTES,
   signHoldingDetachedJws,
   verifyHoldingDetachedJws,
@@ -24,18 +23,18 @@ import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 const jwsVerifyFields = {
   detachedJws: need.string({ maxLength: 8192 }),
-  payload: need.string({ maxLength: MAX_ARTIFACT_BYTES }),
+  payload: need.string({ maxLength: MAX_REQUEST_TEXT }),
 }
 
 const jwsSignFields = {
-  payload: need.string({ maxLength: MAX_ARTIFACT_BYTES }),
+  payload: need.string({ maxLength: MAX_REQUEST_TEXT }),
   typ: maybe.string({ maxLength: 80 }),
   target: maybe.string({ maxLength: 120 }),
 }
 
 const manifestFields = {
   filename: need.string({ maxLength: 255 }),
-  data: need.string({ maxLength: MAX_ARTIFACT_BYTES }),
+  data: need.string({ maxLength: MAX_REQUEST_TEXT }),
   chunkSizeBytes: maybe.integer({ min: 1024, max: MAX_CHUNK_SIZE_BYTES, description: '262144 when left out' }),
 }
 
