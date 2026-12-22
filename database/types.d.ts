@@ -5,6 +5,15 @@
 
 declare module '@stacksjs/database' {
   interface DatabaseSchema {
+    account_preferences: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      locale: "en" | "de" | "nl"
+      weekly_digest: number
+    }
     activities: {
       // columns
       id: number

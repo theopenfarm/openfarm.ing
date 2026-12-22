@@ -2,16 +2,15 @@ import type { PasswordResetDelivery } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { mail, template } from '@stacksjs/email'
 import type { SiteLocale } from '../Support/translations'
-import { fillPlaceholders, translationsFor } from '../Support/translations'
+import { fillPlaceholders, formatDateTime, translationsFor } from '../Support/translations'
 
 /**
  * The account emails the app sends itself, in the language of the page the
  * person used. The templates (`resources/emails/*.stx`) read their own text
  * from the translations; these senders pass the language and the links.
  *
- * The framework still sends the address confirmation and the password-changed
- * notice. It passes no language, so those arrive in English, through the same
- * templates.
+ * The framework still sends the address confirmations and the notice after a
+ * password reset. It passes no language, so those arrive in English.
  */
 
 function appName(): string {
@@ -67,4 +66,14 @@ export async function sendPasswordResetEmail(delivery: PasswordResetDelivery, lo
     },
   })
   await mail.sendOrFail({ tag: 'transactional', to: delivery.email, subject, html, text })
+}
+
+/** The notice after a password is changed from the account page, in the account's language. */
+export async function sendPasswordChangedEmail(to: string, locale: SiteLocale): Promise<void> {
+  const subject = fillPlaceholders(translationsFor(locale).passwordChangedEmail.subject, { appName: appName() }, locale)
+  const { html, text } = await template('password-changed', {
+    subject,
+    variables: { lang: locale, changedAt: formatDateTime(new Date().toISOString(), locale), supportEmail: config.app.supportEmail || config.email.from?.address || '' },
+  })
+  await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
 }

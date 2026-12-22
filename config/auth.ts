@@ -145,4 +145,14 @@ export default {
     // Queued by the sign-up action, so the page answers a new address as fast as a known one.
     sendOnRegister: false,
   },
+
+  /**
+   * Changing the address from the account page. The link goes to the new
+   * address and is served by `Actions/Account/AccountEmailConfirmAction`; the
+   * old address is told once the change is made.
+   */
+  emailChange: {
+    expire: 24 * 60,
+    url: '/api/account/email/confirm/{token}',
+  },
 } satisfies AuthConfig

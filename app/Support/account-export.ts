@@ -157,6 +157,7 @@ export async function collectAccountExport(subject: ExportSubject): Promise<Reco
     visitRequests: await byAddress('demo_requests'),
     newsletter: { subscriptions: await byAddress('subscribers'), consents: await byAddress('newsletter_consents') },
     notificationPreferences: await db.selectFrom('notification_preferences').selectAll().where('user_id', '=', subject.id).execute(),
+    mailPreferences: await db.selectFrom('account_preferences').selectAll().where('user_id', '=', subject.id).execute(),
     gdprRequests: await db.selectFrom('gdpr_requests').selectAll().where('subject_id', '=', subject.id).orderBy('id', 'asc').execute(),
     // Access other farmers gave this address to their holdings.
     accessGrantedToYou: address ? listDelegatedGrantsForEmail(address) : [],

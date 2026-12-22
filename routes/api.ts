@@ -428,6 +428,12 @@ route.get('/herding/register-export', HerdRegisterExportAction).rateLimit(60, 'm
 route.get('/herding/{id}/welfare-report', HerdingWelfareReportAction).rateLimit(60, 'minute')
 route.post('/account/onboarding', OnboardingHoldingAction).skipCsrf()
 route.post('/account/farm', FarmProfileUpdateAction).skipCsrf()
+route.post('/account/name', 'Actions/Account/AccountNameAction').skipCsrf()
+route.post('/account/email', 'Actions/Account/AccountEmailAction').skipCsrf()
+// A GET because a mail client opens it; the signed token is its credential.
+route.get('/account/email/confirm/{token}', 'Actions/Account/AccountEmailConfirmAction')
+route.post('/account/password', 'Actions/Account/AccountPasswordAction').skipCsrf()
+route.post('/account/preferences', 'Actions/Account/AccountPreferencesAction').skipCsrf()
 route.post('/account/api-keys', ApiKeyManageAction).skipCsrf()
 route.get('/account/gdpr-export', GdprExportAction).rateLimit(10, 'hour')
 route.post('/account/gdpr-erasure', GdprErasureAction).skipCsrf()
