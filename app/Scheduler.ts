@@ -1,3 +1,6 @@
+import { join } from 'node:path'
+import process from 'node:process'
+import { alertOnFailure } from '@stacksjs/notifications'
 import { schedule } from '@stacksjs/scheduler'
 import { bootOpenFarmRuntime } from './Support/runtime-boot'
 
@@ -99,4 +102,16 @@ export default function () {
     .at('03:45')
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping()
+
+  // Left to itself the framework restores the newest dump once a month. A dump
+  // is only known to be good once it has restored, and this database restores
+  // in seconds, so every night's dump is tried. In server time, like the
+  // framework's `db:backup` at 02:30 that it checks.
+  schedule
+    .command(`${join(process.cwd(), 'buddy')} db:restore-test`)
+    .daily()
+    .at('05:00')
+    .environments('production')
+    .withoutOverlapping()
+    .onFailure(alertOnFailure('Database restore test', { source: 'backup' }))
 }

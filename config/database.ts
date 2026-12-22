@@ -13,9 +13,10 @@ export default {
 
   /**
    * Nightly backups, run by the scheduler: `db:backup` at 02:30 and
-   * `db:restore-test` at 05:00, which restores the newest dump into a scratch
-   * database and fails (and alerts) if its checksum or any table's row count
-   * differs from the dump's manifest.
+   * `db:restore-test` at 05:00 (app/Scheduler.ts; the framework alone would do
+   * it monthly), which restores the newest dump into a scratch database and
+   * fails if its checksum or any table's row count differs from the dump's
+   * manifest. A failure of either is mailed to `alerts` in config/notification.ts.
    *
    * The deploy points `DB_BACKUP_DIR` beside the live database, outside the
    * release folders it rotates. A copy on the same disk is not a backup of the

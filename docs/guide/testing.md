@@ -213,7 +213,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
 | `tests/unit/query-fallback.test.ts` | A failed read answers with its fallback and logs the failure under its scope |
 | `tests/unit/db-backup.test.ts` | `db:backup`, `db:restore-test` and `db:verify-backup` |
-| `tests/unit/ops-commands.test.ts` | The ops reports run through buddy, and the readiness gate refuses production without its keys |
+| `tests/unit/scheduler.test.ts` | The production scheduler takes the nightly backup and restores that dump every day |
+| `tests/unit/ops-commands.test.ts` | The ops reports run through buddy, the readiness gate refuses production without its keys, and a broken key log is alerted without failing it |
 | `tests/unit/demo-account.test.ts` | `demo:account` attaches the busiest farm, detaches, and `--dry-run` changes nothing |
 | `tests/unit/app-command-names.test.ts` | No app command registers or declares a name a built-in command already has |
 | `tests/unit/sbom-lockfile.test.ts` | The CycloneDX SBOM built from `bun.lock` |
