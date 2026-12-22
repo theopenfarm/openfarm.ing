@@ -34,6 +34,9 @@ The boot job builds `serve.js` and `api.js` exactly as `preStart` does, runs
 processes with production posture, and fails unless both listen within 30
 seconds and `.github/scripts/smoke.ts` passes: the home page renders, every
 capability is published at `/api/features`, and `/api/health/ready` answers.
+It then signs in as an account seeded into that file and opens the dashboard,
+and starts the scheduler and the queue worker as the server does: the scheduler
+has to load `app/Scheduler.ts` and the worker has to finish a job on each queue.
 After a production deploy the same smoke test runs against
 `https://openfarm.ing`, with `/docs/` added.
 
