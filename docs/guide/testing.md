@@ -242,6 +242,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/ci-fim-review.test.ts` | Flagging integrity-watched files a pull request changes |
 | `tests/unit/native-desktop.test.ts` | Native macOS/iOS API client normalization, auth error surfacing, and offline mutation queue |
 | `tests/unit/native-client-storage.test.ts` | Native sign-in tokens kept in the keychain and ended on removal, and queued herding aborts never lost silently |
+| `tests/unit/native-writes.test.ts` | The native apps change their own findings, flights and capabilities over the real routes, and never another holding's |
 | `tests/unit/native-screens.test.ts` | Every native desktop and mobile screen bundles, and an abort that did not get through says the flight was not stopped |
 
 ### Outside `tests/unit/`
