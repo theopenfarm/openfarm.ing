@@ -31,6 +31,9 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, the per-language web manifests, `security.txt` freshness, the `app/` folder lists in the architecture guide, and `docs:audit` failing on a gap |
 | `tests/unit/docs-figures.test.ts` | The docs state the numbers the code produces |
 | `tests/unit/assessment.test.ts` | Calculators refuse a missing or unreadable input, and publish the inputs they require |
+| `tests/unit/agronomy-calculator-inputs.test.ts` | Every agronomy calculator of waves 6 to 12 refuses an empty request, answers a complete one, and refuses it again without any one required input |
+| `tests/unit/agronomy-verdicts.test.ts` | Agronomy engines report what was not measured as unknown, and compare raw figures with their limits |
+| `tests/unit/slurry-gate.test.ts` | Slurry spreading under the DüV: closed periods, autumn exceptions, red areas, slopes and water, and holding back when a fact is missing |
 | `tests/unit/figures-as-given.test.ts` | Evaluations use the figures as the farmer gave them, unrounded and unclamped |
 | `tests/unit/og-cards.test.ts` | `og:generate` share card copy |
 | `tests/unit/share-cards.test.ts` | Open Graph share card presence, <= 300 KB size budget, and PWA icons across `en`, `de`, `nl` |

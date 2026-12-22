@@ -83,7 +83,7 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
       applicationMethod: 'trailing_hose',
       plannedIncorporationMinutes: 120,
       slopePercent: 12,
-      distanceToWaterwayM: 6,
+      distanceToWaterwayM: 4.5,
     })
     expect(winterBlock.permitted).toBe(false)
     expect(winterBlock.inBlockingPeriod).toBe(true)
@@ -96,6 +96,13 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
       slopePercent: 2,
       distanceToWaterwayM: 25,
       airTempC: 11,
+      nRateKgHa: 70,
+      soilFrozen: false,
+      snowCovered: false,
+      waterlogged: false,
+      nitratePollutedArea: false,
+      crop: 'spring_sown_crop',
+      lastMainCropHarvestDateIso: '2025-08-02',
     })
     expect(springOk.permitted).toBe(true)
 
@@ -177,6 +184,7 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
       wetTonnes: 100,
       initialMoisturePct: 19,
       targetMoisturePct: 14,
+      energyPriceEurPerKwh: 0.11,
       ambientTempC: 10,
       ambientRhPct: 95,
     })
@@ -273,18 +281,28 @@ describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Govern
   })
 
   it('serves all Wave 10 E2E API action handlers cleanly', async () => {
-    expect((await SlurrySpreadingAction.handle(makeMockRequest({ jsonBody: { dateIso: '2026-04-15T08:00:00Z', landCover: 'bare_arable', applicationMethod: 'direct_injection' } }))).status).toBe(200)
-    expect((await CropRotationAction.handle(makeMockRequest({ jsonBody: { proposedNextCrop: 'winter_barley' } }))).status).toBe(200)
-    expect((await GrainDryingAction.handle(makeMockRequest({ jsonBody: { wetTonnes: 80, initialMoisturePct: 18 } }))).status).toBe(200)
-    expect((await SilageBiogasAction.handle(makeMockRequest({ jsonBody: { freshMassTonnes: 900 } }))).status).toBe(200)
+    // Half a request is refused: agronomy-calculator-inputs.test.ts sends the complete ones.
+    expect((await SlurrySpreadingAction.handle(makeMockRequest({ jsonBody: { dateIso: '2026-04-15T08:00:00Z', landCover: 'bare_arable', applicationMethod: 'direct_injection' } }))).status).toBe(422)
+    expect((await CropRotationAction.handle(makeMockRequest({ jsonBody: { proposedNextCrop: 'winter_barley' } }))).status).toBe(422)
+    expect((await CropRotationAction.handle(makeMockRequest({ jsonBody: { previousCropsOldestFirst: ['oats', 'maize'], proposedNextCrop: 'winter_barley' } }))).status).toBe(200)
+    expect((await GrainDryingAction.handle(makeMockRequest({ jsonBody: { wetTonnes: 80, initialMoisturePct: 18 } }))).status).toBe(422)
+    expect((await GrainDryingAction.handle(makeMockRequest({ jsonBody: { crop: 'barley', wetTonnes: 80, initialMoisturePct: 18 } }))).status).toBe(200)
+    expect((await SilageBiogasAction.handle(makeMockRequest({ jsonBody: { freshMassTonnes: 900 } }))).status).toBe(422)
     expect((await DairyTankPickupAction.handle(makeMockRequest({ jsonBody: { farmId: 1099, herdId: 9 } }))).status).toBe(401)
     const dairyKey = createFarmApiKey({ farmId: 1099, userId: 1, label: 'Dairy Tank Key', scopes: ['fmis:read'] })
     await db.unsafe('CREATE TEMP TABLE herds (id INTEGER, farm_id INTEGER, deleted_at TEXT)').execute()
     try {
-      const pickup = () => DairyTankPickupAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${dairyKey.plaintext}` }, jsonBody: { herdId: 9, tankId: 'TANK-1', sampledAtIso: '2026-06-15T06:00:00Z' } }))
+      const complete = {
+        herdId: 9, tankId: 'TANK-1', sampledAtIso: new Date(Date.now() - 60_000).toISOString(), volumeLiters: 4200, tankTempC: 3.8,
+        minutesSinceMilkingEnd: 60, somaticCellCountPerMl: 110_000, totalBacterialCountPerMl: 15_000,
+      }
+      const pickup = (jsonBody: Record<string, unknown> = complete) => DairyTankPickupAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${dairyKey.plaintext}` }, jsonBody }))
+      const unmeasured = await pickup({ herdId: 9, tankId: 'TANK-1', sampledAtIso: '2026-06-15T06:00:00Z' })
+      expect(unmeasured.status).toBe(422)
+      expect((await unmeasured.json()).missingFields).toEqual(['volumeLiters', 'tankTempC', 'minutesSinceMilkingEnd', 'somaticCellCountPerMl', 'totalBacterialCountPerMl'])
       expect((await pickup()).status).toBe(403)
       await db.unsafe('INSERT INTO temp.herds VALUES (9, 1099, NULL)').execute()
-      expect((await (await pickup()).json()).data.qualityGrade).toBe('unknown')
+      expect((await (await pickup()).json()).data).toMatchObject({ clearedForDairyTanker: true, qualityGrade: 'grade_s_bonus' })
     }
     finally {
       await db.unsafe('DROP TABLE temp.herds').execute()

@@ -271,7 +271,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/security/biosecurity': { post: { summary: 'Evaluate ASF/HPAI/BTV-3 Sperrzone biosecurity quarantine protocols' } },
       '/api/security/evidence/sanitize': { post: { summary: 'Verify binary magic bytes, reject polyglot scripts, and strip JPEG EXIF GPS metadata (files up to 750 kB)' } },
       '/api/fleet/energy-optimize': { post: { summary: 'Optimize deferrable farm electrical loads across Agri-PV surplus and EPEX SPOT tariffs' } },
-      '/api/agronomy/slurry-gate': { post: { summary: 'Evaluate German DueV §6 slurry Sperrfrist, 1h bare-arable incorporation, strip-hose, and slope rules' } },
+      '/api/agronomy/slurry-gate': { post: { summary: 'Check slurry spreading against the German DueV: closed periods, red areas, incorporation, technique, slope and water distance' } },
       '/api/agronomy/crop-rotation': { post: { summary: 'Audit multi-year Fruchtfolge break-crop intervals and EU GAEC 7 compliance' } },
       '/api/agronomy/grain-drying': { post: { summary: 'Compute grain drying shrinkage, thermal kWh/EUR cost, and safe EMC aeration gate' } },
       '/api/agronomy/silage-biogas': { post: { summary: 'Evaluate Fahrsilo silage compaction density, aerobic feed-out speed, and biogas CH4 yield' } },

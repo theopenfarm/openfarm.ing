@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'bun:test'
+import * as wave10 from '../../app/Actions/Agronomy/Wave10AgronomyAction'
+import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
+import { callAction } from '../support/call-action'
+
+type Calculator = Parameters<typeof callAction>[0]
+
+/** Every calculator that needs no sign-in: its path, its action, and a body it can answer. */
+const CALCULATORS: [path: string, action: Calculator, body: Record<string, unknown>][] = [
+  ['/api/agronomy/slurry-gate', wave10.SlurrySpreadingAction, {
+    dateIso: '2026-04-12T08:00:00Z', landCover: 'permanent_grassland', applicationMethod: 'trailing_shoe', nRateKgHa: 60, soilFrozen: false,
+    snowCovered: false, waterlogged: false, slopePercent: 2, distanceToWaterwayM: 25, nitratePollutedArea: false,
+  }],
+  ['/api/agronomy/crop-rotation', wave10.CropRotationAction, { previousCropsOldestFirst: ['oats', 'maize'], proposedNextCrop: 'winter_barley' }],
+  ['/api/agronomy/grain-drying', wave10.GrainDryingAction, { crop: 'wheat', wetTonnes: 80, initialMoisturePct: 18 }],
+  ['/api/agronomy/silage-biogas', wave10.SilageBiogasAction, {
+    substrate: 'maize_silage', clampWidthM: 10, clampHeightM: 3, clampLengthM: 40, freshMassTonnes: 900, dryMatterPct: 34, dailyFeedOutTonnes: 9, season: 'winter',
+  }],
+]
+
+describe('agronomy calculators, waves 6 to 12', () => {
+  it.each(CALCULATORS)('%s refuses an empty request and answers a complete one', async (path, action, body) => {
+    const required = (assessmentRequestSchema(path) as { required?: string[] } | undefined)?.required ?? []
+    const empty = await callAction(action, {})
+    expect(empty.status).toBe(422)
+    expect(empty.body.ok).toBe(false)
+    expect(empty.body.missingFields).toEqual(required)
+    expect(empty.body.data).toBeUndefined()
+
+    const complete = await callAction(action, body)
+    expect([complete.status, complete.body.error]).toEqual([200, undefined])
+    expect(complete.body.data).toBeDefined()
+
+    // Each one it calls required is one it cannot answer without.
+    for (const key of required)
+      expect([key, (await callAction(action, { ...body, [key]: undefined })).status]).toEqual([key, 422])
+  })
+})

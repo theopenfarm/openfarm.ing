@@ -346,10 +346,10 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
     expect(strip.tStatistic).toBeLessThan(-1)
     expect(strip.meanDeltaDtHa).toBeLessThan(0)
 
-    // 2026-09-30T22:30:00Z is 2026-10-01 00:30 Europe/Berlin -> DueV §6 Sperrfrist active!
+    // 2026-10-31T23:30:00Z is 2026-11-01 00:30 in Germany, where the closed period on grassland has started.
     const slurry = evaluateSlurrySpreadingGate({
-      dateIso: '2026-09-30T22:30:00Z',
-      landCover: 'bare_arable',
+      dateIso: '2026-10-31T23:30:00Z',
+      landCover: 'permanent_grassland',
       applicationMethod: 'direct_injection',
     })
     expect(slurry.inBlockingPeriod).toBe(true)
