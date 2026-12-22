@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
+import { defineAssessment, maybe, need } from '../../Support/assessment'
 import { evaluateObstacleClearance } from '../../Support/fleet/obstacle-clearance'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { evaluateFeedRationAndMethane } from '../../Support/herding/feed-ration'
@@ -20,47 +21,45 @@ function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
 }
 
-export const FeedRationAction = new Action({
+export const FeedRationAction = defineAssessment({
   name: 'FeedRationAction',
   description: 'Evaluate dairy/beef TMR balance, SARA acidosis risk, and enteric CH4 intensity',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-feed-ration', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateFeedRationAndMethane({
-      herdName: String(body.herdName ?? 'High-Yield Dairy'),
-      cowCount: Number(body.cowCount ?? 80),
-      dailyMilkYieldKgEcmPerCow: Number(body.dailyMilkYieldKgEcmPerCow ?? 34),
-      dryMatterIntakeKgPerCow: Number(body.dryMatterIntakeKgPerCow ?? 22.5),
-      rationNelMjPerKgDm: Number(body.rationNelMjPerKgDm ?? 6.9),
-      rationCrudeProteinPct: Number(body.rationCrudeProteinPct ?? 16.2),
-      rationNdfPct: Number(body.rationNdfPct ?? 31),
-      methaneInhibitor3NopUsed: Boolean(body.methaneInhibitor3NopUsed),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/feed-ration',
+  limit: 'herding-feed-ration',
+  fields: {
+    herdName: maybe.string(),
+    cowCount: need.integer({ min: 1 }),
+    dailyMilkYieldKgEcmPerCow: need.number({ min: 0 }),
+    dryMatterIntakeKgPerCow: need.number({ min: 0 }),
+    rationNelMjPerKgDm: need.number({ min: 0 }),
+    rationCrudeProteinPct: need.number({ min: 0, max: 100 }),
+    rationNdfPct: need.number({ min: 0, max: 100 }),
+    methaneInhibitor3NopUsed: maybe.boolean(),
   },
+  evaluate: input => evaluateFeedRationAndMethane({
+    ...input,
+    herdName: input.herdName ?? '',
+    methaneInhibitor3NopUsed: input.methaneInhibitor3NopUsed ?? false,
+  }),
 })
 
-export const ObstacleClearanceAction = new Action({
+export const ObstacleClearanceAction = defineAssessment({
   name: 'ObstacleClearanceAction',
   description: 'Verify VDE 0105 overhead power-line electrical clearance and headland boom turning safety',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-obstacle-clearance', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateObstacleClearance({
-      assetKind: (body.assetKind ?? 'sprayer_boom') as 'sprayer_boom' | 'drone_sprayer' | 'combine_auger',
-      operatingHeightM: Number(body.operatingHeightM ?? 4.2),
-      boomOrSpanWidthM: Number(body.boomOrSpanWidthM ?? 24),
-      lineVoltageKv: (Number(body.lineVoltageKv ?? 20) as 0 | 20 | 110 | 220 | 380),
-      lineHeightM: Number(body.lineHeightM ?? 9.5),
-      horizontalDistanceToLineM: Number(body.horizontalDistanceToLineM ?? 6),
-      headlandWidthM: body.headlandWidthM !== undefined ? Number(body.headlandWidthM) : 14,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/obstacle-clearance',
+  limit: 'fleet-obstacle-clearance',
+  fields: {
+    assetKind: need.oneOf(['sprayer_boom', 'drone_sprayer', 'combine_auger']),
+    operatingHeightM: need.number({ min: 0 }),
+    boomOrSpanWidthM: need.number({ min: 0 }),
+    // 0 kV means the voltage is unknown, and the widest clearance applies.
+    lineVoltageKv: need.number({ min: 0 }),
+    lineHeightM: need.number({ min: 0 }),
+    horizontalDistanceToLineM: need.number({ min: 0 }),
+    headlandWidthM: maybe.number({ min: 0 }),
+    noOverheadLine: maybe.boolean(),
   },
+  evaluate: evaluateObstacleClearance,
 })
 
 export const FeatureKillSwitchListAction = new Action({

@@ -10,10 +10,14 @@ export interface ObstacleClearanceInput {
   assetKind: 'sprayer_boom' | 'drone_sprayer' | 'combine_auger'
   operatingHeightM: number
   boomOrSpanWidthM: number
-  lineVoltageKv: 0 | 20 | 110 | 220 | 380
+  /** Nominal voltage. 0 is an unknown voltage, never a dead line. */
+  lineVoltageKv: number
   lineHeightM: number
   horizontalDistanceToLineM: number
+  /** Needed for ground machines, which turn on the headland. */
   headlandWidthM?: number
+  /** Somebody has confirmed there is no overhead line on the route. */
+  noOverheadLine?: boolean
 }
 
 export interface ObstacleClearanceVerdict {
@@ -26,8 +30,9 @@ export interface ObstacleClearanceVerdict {
 }
 
 function vde0105ClearanceM(voltageKv: number): number {
+  // An unknown voltage gets the clearance of the highest one.
   if (voltageKv <= 0)
-    return 0
+    return 5.0
   if (voltageKv <= 30)
     return 3.0
   if (voltageKv <= 110)
@@ -63,7 +68,9 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
     }
   }
 
-  const reqM = vde0105ClearanceM(voltageKv)
+  const linePresent = input.noOverheadLine !== true
+  const reqM = linePresent ? vde0105ClearanceM(voltageKv) : 0
+  const lineLabel = voltageKv > 0 ? `${voltageKv} kV line` : 'line of unknown voltage'
   // Ground booms/augers extend continuously from 0 to operatingHeightM: if operatingHeightM >= lineHeightM,
   // vertical clearance is 0 (never |lineHeightM - operatingHeightM|, which treats taller booms as "above" the wire).
   const verticalGap = input.assetKind === 'drone_sprayer'
@@ -71,13 +78,14 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
     : Math.max(0, lineHeightM - operatingHeightM)
   // Measure horizontal gap to the closest boom or wing tip, not the machine centerline.
   const effectiveHorizGap = Math.max(0, horizontalDistM - boomWidthM / 2)
-  const measuredClearanceM = Number(Math.hypot(verticalGap, effectiveHorizGap).toFixed(2))
+  const clearanceM = Math.hypot(verticalGap, effectiveHorizGap)
+  const measuredClearanceM = Number(clearanceM.toFixed(2))
   const blocks: string[] = []
 
-  if (voltageKv > 0 && measuredClearanceM < reqM) {
-    blocks.push(`VDE 0105 electrical hazard: ${measuredClearanceM} m boom-tip clearance to ${voltageKv} kV line is below mandatory ${reqM} m minimum.`)
+  if (linePresent && clearanceM < reqM) {
+    blocks.push(`VDE 0105 electrical hazard: ${measuredClearanceM} m boom-tip clearance to ${lineLabel} is below mandatory ${reqM} m minimum.`)
   }
-  if (voltageKv > 0 && operatingHeightM >= lineHeightM - 1.0 && effectiveHorizGap < reqM) {
+  if (linePresent && operatingHeightM >= lineHeightM - 1.0 && effectiveHorizGap < reqM) {
     blocks.push('Boom or drone span risks direct contact with overhead conductor during folding or turning.')
   }
 
@@ -85,9 +93,11 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
   let headlandClearanceOk = true
   if (input.assetKind !== 'drone_sprayer') {
     const requiredHeadlandM = Math.max(6, boomWidthM * 0.5)
-    const headland = input.headlandWidthM !== undefined ? Number(input.headlandWidthM) : Math.max(requiredHeadlandM, boomWidthM)
+    const headland = Number(input.headlandWidthM)
     headlandClearanceOk = Number.isFinite(headland) && headland >= requiredHeadlandM
-    if (!headlandClearanceOk)
+    if (input.headlandWidthM === undefined)
+      blocks.push('Headland width was not given, so the turn cannot be cleared.')
+    else if (!headlandClearanceOk)
       blocks.push(`Headland width ${headland} m is too narrow for safe ${boomWidthM} m boom turn near ditch/hedgerow.`)
   }
   else if (input.headlandWidthM !== undefined) {
@@ -104,7 +114,9 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
     headlandClearanceOk,
     blocks,
     advisory: blocks.length === 0
-      ? `Electrical (${measuredClearanceM} m >= ${reqM} m VDE 0105) and headland clearances verified.`
+      ? linePresent
+        ? `Electrical (${measuredClearanceM} m >= ${reqM} m VDE 0105) and headland clearances verified.`
+        : 'No overhead line on the route, as confirmed; headland clearance verified.'
       : 'Lock boom fold / hold drone mission until safe clearance corridor is confirmed.',
   }
 }

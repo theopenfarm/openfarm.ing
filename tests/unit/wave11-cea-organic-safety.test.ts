@@ -220,8 +220,10 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     // No certificate for a policy that was not sent.
     expect((await ParametricInsuranceAction.handle(makeMockRequest({ jsonBody: { seasonalRainMm: 100, baseline30YrRainMm: 240 } }))).status).toBe(422)
     expect((await ParametricInsuranceAction.handle(makeMockRequest({ jsonBody: { policyNumber: 'WIX-99', insuredHectares: 12, sumInsuredEurPerHa: 900, seasonalRainMm: 100, baseline30YrRainMm: 240, floweringHeatDaysAbove32C: 2 } }))).status).toBe(200)
-    expect((await FeedRationAction.handle(makeMockRequest({ jsonBody: { cowCount: 70 } }))).status).toBe(200)
-    expect((await ObstacleClearanceAction.handle(makeMockRequest({ jsonBody: { lineVoltageKv: 20, lineHeightM: 12, operatingHeightM: 4, horizontalDistanceToLineM: 10 } }))).status).toBe(200)
+    expect((await FeedRationAction.handle(makeMockRequest({ jsonBody: { cowCount: 70 } }))).status).toBe(422)
+    expect((await FeedRationAction.handle(makeMockRequest({ jsonBody: { cowCount: 70, dailyMilkYieldKgEcmPerCow: 34, dryMatterIntakeKgPerCow: 22, rationNelMjPerKgDm: 6.9, rationCrudeProteinPct: 16, rationNdfPct: 31 } }))).status).toBe(200)
+    expect((await ObstacleClearanceAction.handle(makeMockRequest({ jsonBody: { lineVoltageKv: 20 } }))).status).toBe(422)
+    expect((await ObstacleClearanceAction.handle(makeMockRequest({ jsonBody: { assetKind: 'sprayer_boom', boomOrSpanWidthM: 24, headlandWidthM: 14, lineVoltageKv: 20, lineHeightM: 12, operatingHeightM: 4, horizontalDistanceToLineM: 10 } }))).status).toBe(200)
 
     const key = createFarmApiKey({ farmId: 1109, userId: 1, label: 'Wave 11 Key', scopes: ['security:read', 'security:write'] })
     const headers = { Authorization: `Bearer ${key.plaintext}` }

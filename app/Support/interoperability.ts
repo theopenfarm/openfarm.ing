@@ -1,4 +1,5 @@
 import type { FawnPin } from './wildlife/kitzrettung'
+import { assessmentRequestSchema } from './assessment-schemas'
 import { escapeMarkup } from './markup'
 
 /**
@@ -781,11 +782,12 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       if (parameters.length > 0)
         op.parameters = parameters
       if (m === 'post' || m === 'put' || m === 'patch') {
+        const schema = assessmentRequestSchema(pathKey)
         op.requestBody = {
-          required: false,
+          required: Array.isArray(schema?.required),
           content: {
             'application/json': {
-              schema: { type: 'object', additionalProperties: true },
+              schema: schema ?? { type: 'object', additionalProperties: true },
             },
           },
         }
