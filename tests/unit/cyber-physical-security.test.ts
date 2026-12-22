@@ -26,15 +26,11 @@ import {
 } from '../../app/Support/security/positioning'
 import { canonicalJson, sha256Hex } from '../../app/Support/security/privacy'
 import {
-  acknowledgeFarmEscalation,
-  advanceFarmEscalation,
   buildIslandModeSnapshot,
-  createFarmEscalationLadder,
   hashSecurityPin,
   runSecurityReadinessDrill,
   verifyArmingCode,
 } from '../../app/Support/security/resilience'
-import type { FarmEscalationState } from '../../app/Support/security/resilience'
 import { checkAirGroundDeconfliction } from '../../app/Support/security/rover-safety'
 
 describe('GNSS, RTK and NTRIP integrity', () => {
@@ -249,7 +245,7 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     expect(rogue.countermeasurePolicy).toBe('passive_log_and_alert_only')
   })
 
-  test('enforces silent duress, escalation ladder, Island Mode and readiness drill', () => {
+  test('enforces silent duress, Island Mode and readiness drill', () => {
     const keys = generateC2KeyPair()
     const primaryHash = hashSecurityPin('135790')
     const duressHash = hashSecurityPin('991100')
@@ -257,16 +253,6 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     expect(verifyArmingCode('991100', { primaryHash, duressHash }).matched).toBe('duress')
 
     const now = new Date('2026-12-17T12:00:00.000Z')
-
-    const rungs = createFarmEscalationLadder({ farmerPushId: 'f1', farmerPhone: '+491700001', backupPhone: '+491700002', controlRoomProvider: 'VdS-NSL' })
-    let esc: FarmEscalationState = { incidentId: 10, createdAt: now.toISOString(), dispatchedIds: [] }
-    const step1 = advanceFarmEscalation(rungs, esc, now)
-    expect(step1.due.map(r => r.channel)).toEqual(['critical_push'])
-    esc = step1.nextState
-    const step2 = advanceFarmEscalation(rungs, esc, new Date(now.getTime() + 100_000))
-    expect(step2.due.map(r => r.channel)).toEqual(['sms', 'voice_call'])
-    esc = acknowledgeFarmEscalation(step2.nextState, 'farmer-1', new Date(now.getTime() + 110_000))
-    expect(esc.ackReceiptSha256).toHaveLength(64)
 
     const island = buildIslandModeSnapshot({
       farmId: 1,

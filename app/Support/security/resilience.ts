@@ -5,8 +5,8 @@ import { opsKvGet, opsKvSet } from '../sqlite-kv'
 import { canonicalJson, sha256Hex } from './privacy'
 
 /**
- * Operational resilience, Island Mode offline sync, guaranteed-ACK escalation
- * ladder, silent duress/coercion mode, and weekly silent Readiness Drills.
+ * Operational resilience: silent duress/coercion mode, Island Mode offline
+ * sync, and weekly silent Readiness Drills.
  */
 
 // ---------------------------------------------------------------------------
@@ -125,73 +125,7 @@ export async function verifyArmingCodeAsync(
 }
 
 // ---------------------------------------------------------------------------
-// 2. Guaranteed-ACK Multi-Path Escalation Ladder (#42)
-// ---------------------------------------------------------------------------
-
-export interface FarmEscalationRung {
-  id: string
-  channel: 'critical_push' | 'sms' | 'voice_call' | 'backup_contact' | 'lorawan_relay' | 'control_room'
-  delaySeconds: number
-  target: string
-}
-
-export interface FarmEscalationState {
-  incidentId: number
-  createdAt: string
-  dispatchedIds: string[]
-  acknowledgedBy?: string
-  acknowledgedAt?: string
-  ackReceiptSha256?: string
-}
-
-export function createFarmEscalationLadder(targets: {
-  farmerPushId: string
-  farmerPhone: string
-  backupPhone?: string | null
-  lorawanNeighbourRelay?: string | null
-  controlRoomProvider?: string | null
-}): FarmEscalationRung[] {
-  const rungs: FarmEscalationRung[] = [
-    { id: 'r1-push', channel: 'critical_push', delaySeconds: 0, target: targets.farmerPushId },
-    { id: 'r2-sms', channel: 'sms', delaySeconds: 45, target: targets.farmerPhone },
-    { id: 'r3-voice', channel: 'voice_call', delaySeconds: 90, target: targets.farmerPhone },
-  ]
-  if (targets.backupPhone)
-    rungs.push({ id: 'r4-backup', channel: 'backup_contact', delaySeconds: 150, target: targets.backupPhone })
-  if (targets.lorawanNeighbourRelay)
-    rungs.push({ id: 'r5-lora', channel: 'lorawan_relay', delaySeconds: 180, target: targets.lorawanNeighbourRelay })
-  if (targets.controlRoomProvider)
-    rungs.push({ id: 'r6-nsl', channel: 'control_room', delaySeconds: 210, target: targets.controlRoomProvider })
-  return rungs
-}
-
-export function advanceFarmEscalation(
-  rungs: readonly FarmEscalationRung[],
-  state: FarmEscalationState,
-  now = new Date(),
-): { due: FarmEscalationRung[], nextState: FarmEscalationState } {
-  if (state.acknowledgedAt)
-    return { due: [], nextState: state }
-  const startMs = new Date(state.createdAt).getTime()
-  const sent = new Set(state.dispatchedIds)
-  const due = rungs.filter(r => !sent.has(r.id) && now.getTime() >= startMs + r.delaySeconds * 1000)
-  return {
-    due,
-    nextState: {
-      ...state,
-      dispatchedIds: [...state.dispatchedIds, ...due.map(d => d.id)],
-    },
-  }
-}
-
-export function acknowledgeFarmEscalation(state: FarmEscalationState, actorId: string, now = new Date()): FarmEscalationState {
-  const acknowledgedAt = now.toISOString()
-  const ackReceiptSha256 = sha256Hex(canonicalJson({ incidentId: state.incidentId, actorId, acknowledgedAt, dispatched: state.dispatchedIds }))
-  return { ...state, acknowledgedBy: actorId, acknowledgedAt, ackReceiptSha256 }
-}
-
-// ---------------------------------------------------------------------------
-// 3. Offline "Island Mode" Signed Edge Snapshot (#41)
+// 2. Offline "Island Mode" Signed Edge Snapshot (#41)
 // ---------------------------------------------------------------------------
 
 export interface IslandModeSnapshot {
@@ -232,7 +166,7 @@ export function buildIslandModeSnapshot(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Weekly Silent Readiness / Chaos Drill (#46)
+// 3. Weekly Silent Readiness / Chaos Drill (#46)
 // ---------------------------------------------------------------------------
 
 export interface ReadinessDrillInput {

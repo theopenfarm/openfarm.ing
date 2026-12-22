@@ -51,7 +51,7 @@ async function audited(user: 1 | 2, farmId: number, action: string, path: string
 assert.deepEqual((await audited(1, 1, 'security.mode_changed', '/api/security/mode', { farm_id: 1, mode: 'away_holiday' })).metadata, { from: 'night_armed', to: 'away_holiday' })
 assert.deepEqual((await audited(2, 2, 'security.mode_changed', '/api/security/mode', { mode: 'working_day', rural_watch_opt_in: true })).metadata, { from: 'night_armed', to: 'working_day', ruralWatch: true })
 
-const permit = await audited(1, 1, 'security.permit_updated', '/api/security/permits', { farm_id: 1, sora_permit_ref: 'LBA-1', auto_escalate_seconds: 90, control_room_webhook_url: '' })
+const permit = await audited(1, 1, 'security.permit_updated', '/api/security/permits', { farm_id: 1, sora_permit_ref: 'LBA-1', auto_escalate_seconds: 90, control_room_webhook_url: '', control_room_remove: true })
 assert.equal(permit.metadata.soraPermitRef, 'LBA-1')
 assert.equal(permit.metadata.controlRoomWebhook, 'cleared')
 assert(!('controlRoomWebhookUrl' in permit.metadata))
