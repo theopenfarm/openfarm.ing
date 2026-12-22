@@ -8,7 +8,10 @@ export interface CrcfMrvInput {
   grossRemovedTonnesCo2e: number
   baselineVerifiedByLabOrModel: boolean
   additionalityProven: boolean
+  /** Carbon farming: the activity period in years. */
   monitoringCommitmentYears: number
+  /** Biochar: evidence that the carbon stays stored for several centuries. */
+  centuriesOfStorageDemonstrated?: boolean
   coBenefitBiodiversityPositive: boolean
   tillageReversalEventDetected: boolean
 }
@@ -49,10 +52,15 @@ export function evaluateCrcfMrv(input: CrcfMrvInput): CrcfMrvEvaluation {
 
   if (!input.baselineVerifiedByLabOrModel) failedCriteria.push('Quantification: verified soil/biomass baseline required.')
   if (!input.additionalityProven) failedCriteria.push('Additionality: practice must exceed statutory CAP/GAEC baseline.')
-  // EU CRCF Reg. 2024/3012 Art. 6: permanent removals (biochar) require >= 200-year durability; carbon farming >= 5 years
-  const minYears = input.practiceType === 'biochar_permanent' ? 200 : 5
-  if (input.monitoringCommitmentYears < minYears) {
-    failedCriteria.push(`Long-term storage: durability/monitoring commitment (${input.monitoringCommitmentYears} yr) below ${minYears} yr CRCF floor.`)
+  // Reg. 2024/3012 Art. 2(9): a permanent removal stores carbon for several centuries. How long it is monitored is
+  // set by the certification methodology (Art. 2(8)), not by a number of years in the regulation.
+  // Art. 2(10): carbon farming runs over an activity period of at least five years.
+  if (input.practiceType === 'biochar_permanent') {
+    if (input.centuriesOfStorageDemonstrated !== true)
+      failedCriteria.push('Long-term storage: show that the biochar stores its carbon for several centuries (Reg. 2024/3012 Art. 2(9)).')
+  }
+  else if (input.monitoringCommitmentYears < 5) {
+    failedCriteria.push(`Long-term storage: an activity period of ${input.monitoringCommitmentYears} years is below the 5 years carbon farming needs (Reg. 2024/3012 Art. 2(10)).`)
   }
   if (!input.coBenefitBiodiversityPositive) {
     failedCriteria.push('Sustainability: EU CRCF requires neutral-or-positive biodiversity/soil co-benefits.')
