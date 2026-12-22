@@ -60,6 +60,11 @@ function loadFarmKeys(farmId: number): FarmApiKeyRecord[] {
   return opsKvGet<FarmApiKeyRecord[]>(NS_KEYS, String(farmId)) ?? []
 }
 
+/** Still usable: neither revoked nor past its end date, by the same rule `verifyFarmApiKey` applies. */
+function isKeyLive(key: FarmApiKeyRecord, nowMs: number): boolean {
+  return !key.revokedAt && !(key.expiresAt && new Date(key.expiresAt).getTime() <= nowMs)
+}
+
 function saveFarmKeys(farmId: number, keys: FarmApiKeyRecord[]): void {
   opsKvSet(NS_KEYS, String(farmId), keys)
 }
@@ -102,7 +107,7 @@ export function createFarmApiKey(input: {
 
   return opsKvTransaction(() => {
     const list = loadFarmKeys(input.farmId)
-    const activeCount = list.filter(k => !k.revokedAt).length
+    const activeCount = list.filter(k => isKeyLive(k, now.getTime())).length
     if (activeCount >= MAX_ACTIVE_KEYS_PER_FARM)
       throw new RangeError(`Maximum of ${MAX_ACTIVE_KEYS_PER_FARM} active API keys per holding reached.`)
     const { keyId, prefix } = claimKeyPrefix(input.farmId, now.getTime())
@@ -142,10 +147,10 @@ export function listFarmApiKeys(farmId: number): Array<Omit<FarmApiKeyRecord, 't
   }))
 }
 
-export function activeApiKeyCount(): number {
+export function activeApiKeyCount(nowMs = Date.now()): number {
   let total = 0
   for (const row of opsKvList<FarmApiKeyRecord[]>(NS_KEYS))
-    total += row.value.filter(k => !k.revokedAt).length
+    total += row.value.filter(k => isKeyLive(k, nowMs)).length
   return total
 }
 
@@ -154,12 +159,15 @@ export function rotateFarmApiKey(
   keyId: string,
   graceMinutes = 60,
   now = new Date(),
-): { ok: true, plaintext: string, prefix: string } | { ok: false, error: string } {
+): { ok: true, plaintext: string, prefix: string } | { ok: false, reason: 'not_found' | 'expired', error: string } {
   return opsKvTransaction(() => {
     const list = loadFarmKeys(farmId)
     const key = list.find(k => k.id === keyId && !k.revokedAt)
     if (!key)
-      return { ok: false, error: 'Active API key not found on this holding.' }
+      return { ok: false, reason: 'not_found', error: 'Active API key not found on this holding.' }
+    // Rotation keeps the end date, so the new secret of an expired key would never work.
+    if (!isKeyLive(key, now.getTime()))
+      return { ok: false, reason: 'expired', error: 'This API key has expired. Create a new one instead.' }
 
     const next = claimKeyPrefix(farmId, now.getTime())
     const plaintext = `${next.prefix}_${randomBytes(24).toString('base64url')}`
@@ -205,9 +213,7 @@ export function verifyFarmApiKey(
 
   const checkList = (list: FarmApiKeyRecord[]): { valid: boolean, farmId?: number, keyId?: string, usedPreviousKey?: boolean, reason?: string } | null => {
     for (const key of list) {
-      if (key.revokedAt)
-        continue
-      if (key.expiresAt && new Date(key.expiresAt).getTime() <= now.getTime())
+      if (!isKeyLive(key, now.getTime()))
         continue
 
       const primary = digestEqual(candidate, key.tokenHash)

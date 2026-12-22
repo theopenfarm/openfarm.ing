@@ -125,7 +125,7 @@ export const ApiKeyManageAction = new Action({
       const keyId = String(request.get('key_id') ?? '').trim()
       const rotated = rotateFarmApiKey(farm.id, keyId)
       if (!rotated.ok)
-        return wantsHtml(request) ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=key`, request) : Response.json(rotated, { status: 404, headers: PRIVATE_JSON })
+        return wantsHtml(request) ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=${rotated.reason === 'expired' ? 'key_expired' : 'key'}`, request) : Response.json(rotated, { status: rotated.reason === 'expired' ? 409 : 404, headers: PRIVATE_JSON })
       recordHoldingAudit(farm.id, {
         actor: farmer.email || `user:${farmer.id}`,
         action: 'api_key.rotated',

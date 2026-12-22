@@ -54,7 +54,7 @@ const serverRevealLabels = {
 const serverRevealLabel = serverReveal ? serverRevealLabels[serverReveal.kind] : ''
 const serverRevealSecret = serverReveal ? serverReveal.secret : ''
 const routing = isOwner ? wh.getAlertRoutingRule(farm.id) : null
-const apiKeys = isOwner ? keys.listFarmApiKeys(farm.id) : []
+const apiKeys = (isOwner ? keys.listFarmApiKeys(farm.id) : []).map(k => ({ ...k, expired: !k.revokedAt && Boolean(k.expiresAt) && Date.parse(k.expiresAt) <= Date.now() }))
 
 // The key-format note carries a <code> element inside a translated sentence,
 // so the sentence is escaped here and the element put in its placeholder.
@@ -82,6 +82,8 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'webhook'
   ? '{t:integrationsConsole.errWebhook}'
   : qs.queryParam(reqUrl, 'e') === 'key'
     ? '{t:integrationsConsole.errKey}'
+    : qs.queryParam(reqUrl, 'e') === 'key_expired'
+    ? '{t:integrationsConsole.errKeyExpired}'
     : qs.queryParam(reqUrl, 'e') === 'noholding'
       ? '{t:integrationsConsole.errNoHolding}'
       : qs.queryParam(reqUrl, 'e') === 'routing'
@@ -281,16 +283,18 @@ async function copyRevealedSecret() {
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div>
                       <p class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
-                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopes.join(', ') }} @if (k.revokedAt) · {t:integrationsConsole.keyRevoked} @endif</p>
+                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopes.join(', ') }} @if (k.revokedAt) · {t:integrationsConsole.keyRevoked} @elseif (k.expired) · {t:integrationsConsole.keyExpired} @endif</p>
                     </div>
                     @if (!k.revokedAt)
                       <div class="flex gap-1.5">
+                        @if (!k.expired)
                         <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRotateApiKey}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelRotatedKey}')">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="rotate">
                           <input type="hidden" name="key_id" value="{{ k.id }}">
                           <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotate}</button>
                         </form>
+                        @endif
                         <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRevokeApiKey}">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="revoke">
