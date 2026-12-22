@@ -11,8 +11,10 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
+import { macosBuildRecordFile } from '@stacksjs/desktop-build'
+import { releaseBuildProblem } from './home-app-bundle'
 
 const root = process.cwd()
 const args = new Set(process.argv.slice(2))
@@ -74,6 +76,10 @@ async function main() {
   const appBundle = resolve(root, `storage/framework/desktop/macos/${appName}.app`)
   if (!existsSync(appBundle))
     throw new Error(`Built app bundle not found at ${appBundle}`)
+  const recordFile = macosBuildRecordFile(dirname(appBundle), appName)
+  const problem = releaseBuildProblem(existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, 'utf8')) : {})
+  if (problem)
+    throw new Error(`${appBundle} cannot be published: ${problem}.`)
 
   if (process.platform === 'darwin')
     execFileSync('codesign', ['--verify', '--deep', '--strict', appBundle], { stdio: 'inherit' })

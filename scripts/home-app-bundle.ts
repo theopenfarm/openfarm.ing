@@ -350,6 +350,40 @@ int main(int argc, char **argv) {
 }
 `
 
+export interface DesktopLauncher {
+  runtime: 'home-app' | 'thin-bun'
+  binary: string
+}
+
+/**
+ * The launcher a macOS build carries. The thin launcher needs Bun installed on
+ * the farmer's Mac, so only a development build may fall back to it: a
+ * Developer ID build without the Home runtime fails instead.
+ */
+export async function resolveLauncher(
+  distribution: 'development' | 'developer-id',
+  homeApp: () => Promise<string>,
+  thin: () => string,
+): Promise<DesktopLauncher> {
+  try {
+    return { runtime: 'home-app', binary: await homeApp() }
+  }
+  catch (error) {
+    if (distribution === 'developer-id')
+      throw new Error(`A release needs the Home runtime, and it could not be resolved: ${error instanceof Error ? error.message : String(error)}`)
+    return { runtime: 'thin-bun', binary: thin() }
+  }
+}
+
+/** Why a build must not be published, from the record beside it, or null. */
+export function releaseBuildProblem(record: { distribution?: string, runtime?: string }): string | null {
+  if (record.distribution !== 'developer-id')
+    return `it is a ${record.distribution || 'unrecorded'} build, not a Developer ID one`
+  if (record.runtime !== 'home-app')
+    return `its launcher is ${record.runtime || 'unrecorded'}, not the Home runtime`
+  return null
+}
+
 export function compileThinMacosLauncher(outBinary: string, scratch: string, minimumSystemVersion = '13.0'): string {
   fs.mkdirSync(scratch, { recursive: true })
   const srcPath = path.join(scratch, 'launcher.c')

@@ -49,6 +49,7 @@ import {
   ensurePackagedApiUrl,
   HOME_APP_VERSION,
   resolveHomeAppRuntime,
+  resolveLauncher,
 } from './home-app-bundle'
 
 const root = process.cwd()
@@ -237,19 +238,15 @@ async function main(): Promise<void> {
   }
 
   // 3. Resolve slim `home-app` v0.3.6 runtime or fall back to local thin launcher in dev
-  let launcherRuntime: 'home-app' | 'thin-bun' = 'home-app'
-  let launcherBinary: string
-  try {
-    launcherBinary = await resolveHomeAppRuntime('darwin-arm64', { root })
+  const { runtime: launcherRuntime, binary: launcherBinary } = await resolveLauncher(
+    distribution,
+    () => resolveHomeAppRuntime('darwin-arm64', { root }),
+    () => compileThinMacosLauncher(join(work, 'openfarming-thin-launcher'), join(work, 'launcher-src'), config.minimumSystemVersion),
+  )
+  if (launcherRuntime === 'home-app')
     console.log(`[home-desktop] Using Home runtime v${HOME_APP_VERSION}: ${basename(launcherBinary)} (${formatMB(statSync(launcherBinary).size)})`)
-  }
-  catch (err) {
-    if (distribution === 'developer-id' && process.env.OPENFARM_DESKTOP_ALLOW_THIN_LAUNCHER !== '1')
-      throw err
-    launcherRuntime = 'thin-bun'
-    launcherBinary = compileThinMacosLauncher(join(work, 'openfarming-thin-launcher'), join(work, 'launcher-src'), config.minimumSystemVersion)
+  else
     console.log(`[home-desktop] home-app unavailable locally; compiled ~${formatKB(statSync(launcherBinary).size)} native Mach-O thin launcher.`)
-  }
 
   // 4. Bundle NativeAgent.ts + desktop-build launcher
   const launcherModule = Bun.resolveSync('@stacksjs/desktop-build/agent-launcher', root)
