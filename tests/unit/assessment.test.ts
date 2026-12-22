@@ -56,6 +56,13 @@ describe('assessment input', () => {
     expect(parseAssessmentInput({ payload: need.json() }, {})).toMatchObject({ ok: false, missingFields: ['payload'] })
   })
 
+  it('reads a map position in GeoJSON order, and refuses one off the globe', () => {
+    const at = (raw: unknown) => parseAssessmentInput({ at: need.position() }, { at: raw })
+    expect(at([11.5, 48.1, 520])).toEqual({ ok: true, input: { at: [11.5, 48.1] } })
+    for (const bad of [[11.5], [181, 48], [11, 91], ['x', 48], [1, 2, 3, 4], '11,48'])
+      expect(at(bad)).toMatchObject({ ok: false, invalidFields: { at: 'a position as [longitude, latitude]' } })
+  })
+
   it('does not take a field from the prototype', () => {
     expect(parseAssessmentInput({ toString: need.string() }, {})).toMatchObject({ ok: false, missingFields: ['toString'] })
   })

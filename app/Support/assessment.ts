@@ -112,6 +112,20 @@ function timestampField<R extends boolean>(required: R): AssessmentField<string,
   }
 }
 
+function positionField<R extends boolean>(required: R): AssessmentField<[number, number], R> {
+  return {
+    kind: 'array',
+    required,
+    schema: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 3, description: 'WGS84 position: longitude, latitude (GeoJSON order)' },
+    parse: (raw) => {
+      const [lon, lat] = Array.isArray(raw) && raw.length <= 3
+        ? [parseStrictFiniteNumber(raw[0], { min: -180, max: 180 }), parseStrictFiniteNumber(raw[1], { min: -90, max: 90 })]
+        : [null, null]
+      return lon === null || lat === null ? { invalid: 'a position as [longitude, latitude]' } : [lon, lat]
+    },
+  }
+}
+
 function arrayField<T, R extends boolean>(item: AssessmentField<T, boolean>, required: R, options: { minItems?: number, maxItems?: number } = {}): AssessmentField<T[], R> {
   const minItems = options.minItems ?? 0
   const maxItems = options.maxItems ?? 200
@@ -162,6 +176,7 @@ export const need = {
   boolean: () => booleanField(true),
   string: (options?: { maxLength?: number }) => stringField(true, options),
   timestamp: () => timestampField(true),
+  position: () => positionField(true),
   array: <T>(item: AssessmentField<T, boolean>, options?: { minItems?: number, maxItems?: number }) => arrayField(item, true, options),
   object: <F extends AssessmentFields>(fields: F) => objectField(fields, true),
   json: (description?: string) => jsonField(true, description),
@@ -179,6 +194,7 @@ export const maybe = {
   boolean: () => booleanField(false),
   string: (options?: { maxLength?: number }) => stringField(false, options),
   timestamp: () => timestampField(false),
+  position: () => positionField(false),
   array: <T>(item: AssessmentField<T, boolean>, options?: { minItems?: number, maxItems?: number }) => arrayField(item, false, options),
   object: <F extends AssessmentFields>(fields: F) => objectField(fields, false),
   json: (description?: string) => jsonField(false, description),
