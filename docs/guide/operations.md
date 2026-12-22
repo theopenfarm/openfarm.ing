@@ -138,7 +138,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 
 | Job | Schedule (`Europe/Berlin`) | Purpose |
 |---|---|---|
-| `AuditIntegrityAndEnergy` | Daily `02:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy |
+| `AuditIntegrityAndEnergy` | Daily `01:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy |
 | `db:backup` (framework) | Daily `02:30`, server time | Dumps the database to `/var/lib/openfarming/backups/nightly` (newest 14 kept) and, when `DB_BACKUP_DESTINATION` is set, copies it offsite encrypted with `DB_BACKUP_KEY` |
 | `db:restore-test` (framework command) | Daily `05:00`, server time, in production | Restores the newest dump into a scratch database and fails if its checksum or any row count differs from the manifest |
 | `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
@@ -154,6 +154,10 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
 | `MonitorLoneWorkerCheckIns` | Every 5 minutes | Escalates overdue SVLFG lone-worker dead-man switch check-ins to SSE streams and webhooks |
 | `MonitorHerdDrives` | Every 5 minutes | Raises `herd_move.overdue` for a drone drive still flying 10 minutes past its longest allowed time, and never changes the move: a person has to find the mob and report it |
+
+A job whose process died leaves a lock behind that holds back the next run.
+Each lock expires by itself: after 10 minutes for the five-minute jobs, 30
+minutes for the hourly one and an hour for the rest.
 
 ## Liveness & readiness probes (`GET /api/health/live`, `GET /api/health/ready`)
 

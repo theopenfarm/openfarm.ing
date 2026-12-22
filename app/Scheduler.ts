@@ -10,6 +10,16 @@ import { bootOpenFarmRuntime } from './Support/runtime-boot'
  * Define scheduled jobs for daily capability planning and herding proposals.
  * Signal shutdown is owned by `@stacksjs/scheduler`'s built-in `stopOnSignals()`
  * so there are no competing `SIGINT`/`SIGTERM` listeners.
+ *
+ * Every job names how long its lock may stand. This process never starts a job
+ * that is still running, however long it takes; the lock is what a second
+ * process sees, and one left by a process that died holds the job back until
+ * it expires. The default is a whole day, which would have silenced a
+ * five-minute watchdog until tomorrow. Each value is well past the job's
+ * longest run and short enough that a crash costs at most the next run or two.
+ *
+ * Nothing runs between 02:00 and 03:00: that hour does not exist on the night
+ * the clocks go forward and comes round twice on the night they go back.
  */
 export default function () {
   void bootOpenFarmRuntime()
@@ -19,59 +29,59 @@ export default function () {
     .daily()
     .at('05:30')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('PlanHerdMoves')
     .daily()
     .at('06:00')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('PurgeExpiredSecurityClips')
     .hourly()
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(30)
 
   schedule
     .job('MonitorSecurityHeartbeats')
     .everyFiveMinutes()
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(10)
 
   schedule
     .job('MonitorLoneWorkerCheckIns')
     .everyFiveMinutes()
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(10)
 
   schedule
     .job('MonitorHerdDrives')
     .everyFiveMinutes()
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(10)
 
   schedule
     .job('RunSecurityReadinessDrill')
     .weekly()
     .at('03:00')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('CheckSecurityExpiries')
     .daily()
     .at('07:00')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('AuditIntegrityAndEnergy')
     .daily()
-    .at('02:30')
+    .at('01:30')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('SendWeeklyHoldingDigest')
@@ -79,35 +89,35 @@ export default function () {
     .onDays([1])
     .at('06:30')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('RunWave9ComplianceWatchdog')
     .daily()
     .at('06:45')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('RunRetentionSweep')
     .daily()
     .at('03:30')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('PurgeDetachedHoldings')
     .daily()
     .at('03:40')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   schedule
     .job('PurgeUnconfirmedSignups')
     .daily()
     .at('03:45')
     .setTimeZone('Europe/Berlin')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
 
   // Left to itself the framework restores the newest dump once a month. A dump
   // is only known to be good once it has restored, and this database restores
@@ -118,6 +128,6 @@ export default function () {
     .daily()
     .at('05:00')
     .environments('production')
-    .withoutOverlapping()
+    .withoutOverlapping(60)
     .onFailure(alertOnFailure('Database restore test', { source: 'backup' }))
 }

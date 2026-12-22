@@ -44,6 +44,21 @@ async function ranDespiteLock(name: string, ageMs: number): Promise<boolean> {
   return Schedule.getLastRunOutcome(name)?.skipped === false
 }
 
+// 1. A crashed run costs a job its next run or two at most, and a lock a
+//    running process has just taken is respected.
+assert.deepEqual(jobs.map(job => job.name).sort(), Object.keys(SCHEDULED_JOB_CADENCE_MS).sort())
+for (const [name, cadence] of Object.entries(SCHEDULED_JOB_CADENCE_MS)) {
+  assert.equal(await ranDespiteLock(name, minutes(1)), false, `${name} leaves a run in another process alone`)
+  const later = Math.max(cadence - minutes(1), minutes(11))
+  assert.equal(await ranDespiteLock(name, later), true, `${name} runs again ${later / 60_000} minutes after a crash`)
+}
+
+// 2. Nothing is due in the hour the clocks skip or repeat.
+for (const job of jobs) {
+  const hour = String(job.pattern).trim().split(/\s+/)[1]
+  assert.notEqual(hour, '2', `${job.name} runs at ${job.pattern}`)
+}
+
 // 3. A drive that stops reporting is raised, and left as it is.
 const db = new Database(privateDatabase, { readwrite: true })
 const ago = (count: number) => new Date(Date.now() - minutes(count)).toISOString()
@@ -72,5 +87,5 @@ assert.equal(getScheduledJobHeartbeats().find(job => job.jobName === 'MonitorHer
 
 db.close()
 
-console.log(JSON.stringify({ oracle: 'scheduled-jobs', overdueDriveRaised: true }))
+console.log(JSON.stringify({ oracle: 'scheduled-jobs', staleLocksExpire: true, clockChangeSafe: true, overdueDriveRaised: true }))
 process.exit(0)
