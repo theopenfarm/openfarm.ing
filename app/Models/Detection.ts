@@ -4,7 +4,8 @@ import * as seed from '../Support/factories'
 import { schema } from '@stacksjs/validation'
 
 /**
- * One thing found on one flight, located to a patch of ground.
+ * One thing found on a flight or by a person walking the field, located to a
+ * patch of ground.
  *
  * Positions are stored in normalised field space (0..1 on each axis) alongside
  * the real coordinate, so a detection can be drawn on the field map without
@@ -61,9 +62,9 @@ export default defineModel({
       factory: () => null,
     },
 
-    /** The flight that found it. */
+    /** The flight that found it, or null when a person added it by hand. */
     mission_id: {
-      required: true,
+      required: false,
       order: 0,
       fillable: true,
       validation: { rule: schema.number() },

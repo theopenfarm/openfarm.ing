@@ -684,6 +684,17 @@ declare module '@stacksjs/database' {
       url: string
       error_log: string
     }
+    detection_photos: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      detection_id: number
+      sha256: string
+      byte_length: number
+      content_base64: string
+    }
     detections: {
       // columns
       id: number
@@ -1044,6 +1055,18 @@ declare module '@stacksjs/database' {
       last_used_date: string
       template_id: string
       customer_id: number
+    }
+    herd_counts: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      herd_id: number
+      counted_at: string
+      head: number
+      expected: number
+      source: "size" | "count" | "drive"
     }
     herd_moves: {
       // columns

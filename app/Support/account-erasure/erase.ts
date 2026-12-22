@@ -209,8 +209,10 @@ export async function eraseHolding(farmId: number, keptApplications: Set<number>
   }
 
   // Children before parents, so no foreign key is left pointing at a deleted row.
+  await deleteIds('detection_photos', await ids(db.selectFrom('detection_photos').select(['id']).where('farm_id', '=', farmId)), tally)
   await deleteIds('detections', await idsOn('detections', missionIds, fieldIds), tally)
   await deleteIds('herd_moves', await ids(db.selectFrom('herd_moves').select(['id']).where('farm_id', '=', farmId)), tally)
+  await deleteIds('herd_counts', await ids(db.selectFrom('herd_counts').select(['id']).where('farm_id', '=', farmId)), tally)
   await deleteIds('herds', await ids(db.selectFrom('herds').select(['id']).where('farm_id', '=', farmId)), tally)
   const evidenceIds = await ids(db.selectFrom('survey_evidence').select(['id']).where('farm_id', '=', farmId))
   if (evidenceIds.length > 0)

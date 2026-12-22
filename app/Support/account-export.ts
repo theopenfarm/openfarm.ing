@@ -29,6 +29,7 @@ const HOLDING_TABLES = [
   'field_seasons',
   'drones',
   'herds',
+  'herd_counts',
   'missions',
   'herd_moves',
   'farm_capabilities',
@@ -110,6 +111,9 @@ async function holdingExport(farmId: number): Promise<Record<string, unknown>> {
   }
   tables.detections = await byMissionOrField('detections')
   tables.treatment_maps = await byMissionOrField('treatment_maps')
+  tables.detection_photos = (await db.selectFrom('detection_photos').select(['id', 'detection_id', 'sha256', 'byte_length', 'created_at'])
+    .where('farm_id', '=', farmId).orderBy('id', 'asc').execute())
+    .map(photo => ({ ...photo, download: `/api/dashboard/detections/${photo.detection_id}/photo` }))
 
   // The survey files themselves can run to megabytes each: the export lists
   // them with their digest and where to download each one.
