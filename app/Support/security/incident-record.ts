@@ -87,3 +87,13 @@ export async function amendIncident(
   }
   return { ok: false, status: 409, error: 'The incident changed at the same moment. Reload and try again.' }
 }
+
+export function isFutureIso(value: unknown, now: Date): boolean {
+  if (!value)
+    return false
+  const date = new Date(String(value))
+  return !Number.isNaN(date.getTime()) && date.getTime() > now.getTime()
+}
+
+/** An incident still being worked: not yet resolved, dismissed or purged. */
+export const OPEN_INCIDENT_STATUSES = ['open', 'verifying', 'escalated'] as const

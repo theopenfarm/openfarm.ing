@@ -16,7 +16,7 @@ export const HOLDING_FEATURES = {
   /** Scheduled capability flights (`Jobs/ScheduleCapabilityFlights.ts`). */
   automatedFlightDispatch: 'automated_flight_dispatch',
   /**
-   * Active deterrence cues at the perimeter (`security/incidents.ts`). The key
+   * Active deterrence cues at the perimeter (`security/incident-ingest.ts`). The key
    * keeps its first name so overrides already stored still apply.
    */
   activeDeterrence: 'night_deterrence',
