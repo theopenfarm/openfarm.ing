@@ -3,6 +3,8 @@
  * Quarter Conductivity Mastitis Early-Warning & Fetch-Cow Optimizer.
  */
 
+import { isBelow } from '../limits'
+
 export interface MilkingRobotInput {
   cowsAssignedToBox: number
   dailyMilkingsCompleted: number
@@ -43,9 +45,10 @@ export function evaluateMilkingRobot(input: MilkingRobotInput): MilkingRobotEval
       advisories: ['Fail-closed AMS alarm: non-finite milking robot or quarter-conductivity sensor telemetry.'],
     }
   }
-  const cows = Math.max(1, input.cowsAssignedToBox)
+  const cows = input.cowsAssignedToBox
   const milkingsPerCowPerDay = Number((Math.max(0, input.dailyMilkingsCompleted) / cows).toFixed(2))
-  const conductivityRatio = Number((input.quarterConductivityMsCm / Math.max(1, input.baselineConductivityMsCm)).toFixed(2))
+  const rawRatio = input.quarterConductivityMsCm / input.baselineConductivityMsCm
+  const conductivityRatio = Number(rawRatio.toFixed(2))
   const advisories: string[] = []
 
   let boxStatus: MilkingRobotEvaluation['boxStatus'] = 'optimal'
@@ -64,7 +67,7 @@ export function evaluateMilkingRobot(input: MilkingRobotInput): MilkingRobotEval
   }
 
   // Clinical mastitis early indicator: quarter EC >= 1.15x baseline AND/OR yield drop >= 20%
-  const mastitisEarlyWarning = conductivityRatio >= 1.15 || (conductivityRatio >= 1.08 && input.cowYieldDropPct >= 20)
+  const mastitisEarlyWarning = !isBelow(rawRatio, 1.15) || (!isBelow(rawRatio, 1.08) && input.cowYieldDropPct >= 20)
   if (mastitisEarlyWarning) {
     advisories.push(`Early mastitis alert (quarter EC ${conductivityRatio}x baseline, yield drop ${input.cowYieldDropPct}%): divert milk and run California Mastitis Test (CMT).`)
   }

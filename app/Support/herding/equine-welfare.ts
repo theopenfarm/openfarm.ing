@@ -3,6 +3,8 @@
  * & Selective Deworming (FEC) Guard.
  */
 
+import { isBelow, roundUp } from '../limits'
+
 export interface EquineWelfareInput {
   withersHeightCm: number
   boxFloorAreaM2: number
@@ -38,6 +40,7 @@ export function evaluateEquineWelfare(input: EquineWelfareInput): EquineWelfareE
     && input.boxFloorAreaM2 >= 0
     && input.dailyTurnoutHours >= 0
     && input.fecalEggCountEpg >= 0
+    && [input.morningSunny, input.ragwortDetectedInPaddock, input.metabolicLaminitisProne].every(v => typeof v === 'boolean')
 
   if (!numericsOk) {
     return {
@@ -46,15 +49,15 @@ export function evaluateEquineWelfare(input: EquineWelfareInput): EquineWelfareE
       fructanLaminitisRisk: 'high',
       paddockSafeForGrazing: false,
       dewormingIndicated: false,
-      violations: ['Fail-closed BMEL equine welfare block: non-finite or negative stall, turnout, temperature, or FEC parameters.'],
+      violations: ['Fail-closed BMEL equine welfare block: missing, non-finite or negative stall, turnout, temperature, pasture, or FEC parameters.'],
       advisories: [],
     }
   }
 
   // German BMEL Leitlinien Pferdehaltung: box area >= (2 * withers_m)^2 and daily free-movement turnout >= 2h
-  const withersM = Math.max(0.8, input.withersHeightCm / 100)
-  const minRequiredBoxM2 = Number(((2 * withersM) ** 2).toFixed(2))
-  const boxAreaOk = input.boxFloorAreaM2 >= minRequiredBoxM2
+  const requiredBoxM2 = (2 * input.withersHeightCm / 100) ** 2
+  const minRequiredBoxM2 = roundUp(requiredBoxM2, 2)
+  const boxAreaOk = !isBelow(input.boxFloorAreaM2, requiredBoxM2)
   const turnoutOk = input.dailyTurnoutHours >= 2
   const bmelStallCompliant = boxAreaOk && turnoutOk
   if (!boxAreaOk) {

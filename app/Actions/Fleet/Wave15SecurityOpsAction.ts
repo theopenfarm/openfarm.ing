@@ -1,12 +1,10 @@
-import type { ImplementHitchType } from '../../Support/fleet/tractor-ballast'
-import type { HoldingAbacRequest } from '../../Support/security/abac-bulkhead'
-import type { HoldingShamirShare } from '../../Support/security/shamir-key-transparency'
 import { Buffer } from 'node:buffer'
 import { createPublicKey, verify } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { getEnrolledDevice } from '../../Support/security/edge-enrollment'
 import { rateLimit } from '@stacksjs/router'
-import { evaluateTractorBallast } from '../../Support/fleet/tractor-ballast'
+import { evaluateTractorBallast, IMPLEMENT_HITCH_TYPES } from '../../Support/fleet/tractor-ballast'
 import { evaluateEquineWelfare } from '../../Support/herding/equine-welfare'
 import { evaluateMilkingRobot } from '../../Support/herding/milking-robot'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -21,71 +19,78 @@ import {
 } from '../../Support/security/shamir-key-transparency'
 import { requireScopedHolding } from '../../Support/session'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+const splitFields = {
+  secret: need.string({ maxLength: 4096 }),
+  totalShares: need.integer({ min: 2, max: 32 }),
+  threshold: need.integer({ min: 2, max: 32 }),
 }
 
-export const EquineWelfareAction = new Action({
+const combineFields = {
+  shares: need.array(need.object({
+    id: need.integer({ min: 1, max: 255 }),
+    threshold: need.integer({ min: 2, max: 32 }),
+    totalShares: maybe.integer({ min: 2, max: 32 }),
+    commitmentHex: maybe.string(),
+    dataHex: need.string({ maxLength: 8192 }),
+  }), { minItems: 2, maxItems: 32 }),
+}
+
+const keyTransparencyFields = {
+  deviceId: need.string(),
+  publicKeyMaterial: need.string({ maxLength: 4096 }),
+  action: need.oneOf(['register', 'rotate', 'revoke']),
+  proofSignatureBase64Url: maybe.string({ maxLength: 1000 }),
+}
+
+export const EquineWelfareAction = defineAssessment({
   name: 'EquineWelfareAction',
   description: 'Evaluate German BMEL equine stall sizing, pasture fructan laminitis risk, ragwort, and FEC deworming',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-equine-welfare', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateEquineWelfare({
-      withersHeightCm: Number(body.withersHeightCm ?? 168),
-      boxFloorAreaM2: Number(body.boxFloorAreaM2 ?? 12.5),
-      dailyTurnoutHours: Number(body.dailyTurnoutHours ?? 6),
-      overnightMinTempC: Number(body.overnightMinTempC ?? 6),
-      morningSunny: body.morningSunny !== false,
-      ragwortDetectedInPaddock: Boolean(body.ragwortDetectedInPaddock),
-      fecalEggCountEpg: Number(body.fecalEggCountEpg ?? 120),
-      metabolicLaminitisProne: Boolean(body.metabolicLaminitisProne),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/equine-welfare',
+  limit: 'herding-equine-welfare',
+  fields: {
+    withersHeightCm: need.number({ min: 50, max: 230 }),
+    boxFloorAreaM2: need.number({ min: 0, max: 1000 }),
+    dailyTurnoutHours: need.number({ min: 0, max: 24 }),
+    overnightMinTempC: need.number({ min: -60, max: 50 }),
+    morningSunny: need.boolean(),
+    ragwortDetectedInPaddock: need.boolean(),
+    fecalEggCountEpg: need.number({ min: 0, max: 100_000 }),
+    metabolicLaminitisProne: need.boolean(),
   },
+  evaluate: evaluateEquineWelfare,
 })
 
-export const MilkingRobotAction = new Action({
+export const MilkingRobotAction = defineAssessment({
   name: 'MilkingRobotAction',
   description: 'Evaluate AMS milking robot saturation, quarter conductivity mastitis alerts, and overdue fetch cows',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-milking-robot', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateMilkingRobot({
-      cowsAssignedToBox: Number(body.cowsAssignedToBox ?? 58),
-      dailyMilkingsCompleted: Number(body.dailyMilkingsCompleted ?? 162),
-      robotFreeTimePct: Number(body.robotFreeTimePct ?? 18),
-      hoursSinceLongestCowMilking: Number(body.hoursSinceLongestCowMilking ?? 11.5),
-      quarterConductivityMsCm: Number(body.quarterConductivityMsCm ?? 5.1),
-      baselineConductivityMsCm: Number(body.baselineConductivityMsCm ?? 4.9),
-      cowYieldDropPct: Number(body.cowYieldDropPct ?? 4),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/milking-robot',
+  limit: 'herding-milking-robot',
+  fields: {
+    cowsAssignedToBox: need.integer({ min: 1, max: 500 }),
+    dailyMilkingsCompleted: need.integer({ min: 0, max: 2000 }),
+    robotFreeTimePct: need.number({ min: 0, max: 100 }),
+    hoursSinceLongestCowMilking: need.number({ min: 0, max: 1000 }),
+    quarterConductivityMsCm: need.number({ min: 0.1, max: 30 }),
+    baselineConductivityMsCm: need.number({ min: 0.1, max: 30 }),
+    cowYieldDropPct: need.number({ min: -100, max: 100 }),
   },
+  evaluate: evaluateMilkingRobot,
 })
 
-export const TractorBallastAction = new Action({
+export const TractorBallastAction = defineAssessment({
   name: 'TractorBallastAction',
   description: 'Optimize 4WD tractor static front/rear axle weight split, ballast kg, and annual diesel savings',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-tractor-ballast', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateTractorBallast({
-      enginePowerKw: Number(body.enginePowerKw ?? 185),
-      currentFrontAxleKg: Number(body.currentFrontAxleKg ?? 3400),
-      currentRearAxleKg: Number(body.currentRearAxleKg ?? 6600),
-      hitchType: (body.hitchType ?? 'semi_mounted_pulled') as ImplementHitchType,
-      annualHeavyDraftHours: Number(body.annualHeavyDraftHours ?? 420),
-      dieselEurPerLiter: body.dieselEurPerLiter !== undefined ? Number(body.dieselEurPerLiter) : 1.55,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/tractor-ballast',
+  limit: 'fleet-tractor-ballast',
+  fields: {
+    enginePowerKw: need.number({ min: 1, max: 1000 }),
+    currentFrontAxleKg: need.number({ min: 1, max: 50_000 }),
+    currentRearAxleKg: need.number({ min: 1, max: 50_000 }),
+    hitchType: need.oneOf(IMPLEMENT_HITCH_TYPES),
+    annualHeavyDraftHours: need.number({ min: 0, max: 8784 }),
+    dieselEurPerLiter: maybe.number({ min: 0, max: 20, description: 'Without it no saving is quoted' }),
   },
+  evaluate: evaluateTractorBallast,
 })
 
 export const ShamirEscrowAction = new Action({
@@ -109,11 +114,17 @@ export const ShamirEscrowAction = new Action({
       })
     }
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
+    const asked = parseAssessmentInput({ operation: maybe.oneOf(['split', 'combine']) }, body)
+    if (!asked.ok)
+      return assessmentRefusal(asked)
     const actor = String(scoped.actor.email ?? `user:${scoped.actor.userId}`)
     try {
-      if (String(body.operation ?? 'split') === 'combine') {
-        const shares = Array.isArray(body.shares) ? body.shares.slice(0, 32) as HoldingShamirShare[] : []
+      if (asked.input.operation === 'combine') {
+        const parsed = parseAssessmentInput(combineFields, body)
+        if (!parsed.ok)
+          return assessmentRefusal(parsed)
+        const { shares } = parsed.input
         const recovered = combineHoldingRecoveryShares(shares)
         recordHoldingAudit(scoped.farmId, {
           actor,
@@ -124,17 +135,17 @@ export const ShamirEscrowAction = new Action({
         })
         return Response.json({ ok: true, data: { recoveredLength: recovered.length, recovered } }, { headers: scoped.headers })
       }
-      const shares = splitHoldingRecoveryKey(
-        String(body.secret ?? ''),
-        Number(body.totalShares ?? 3),
-        Number(body.threshold ?? 2),
-      )
+      const parsed = parseAssessmentInput(splitFields, body)
+      if (!parsed.ok)
+        return assessmentRefusal(parsed)
+      // The secret is split exactly as sent: a space at its end is part of it.
+      const shares = splitHoldingRecoveryKey(String(body.secret), parsed.input.totalShares, parsed.input.threshold)
       recordHoldingAudit(scoped.farmId, {
         actor,
         action: 'security.shamir_split',
         target: `holding:${scoped.farmId}`,
         outcome: 'warn',
-        metadata: { totalShares: shares.length, threshold: shares[0]?.threshold ?? 2 },
+        metadata: { totalShares: shares.length, threshold: parsed.input.threshold },
       })
       return Response.json({ ok: true, data: { shares } }, { status: 201, headers: scoped.headers })
     }
@@ -184,19 +195,16 @@ export const KeyTransparencyAppendAction = new Action({
       })
     }
 
-    const body = getBody(request)
-    const deviceId = String(body.deviceId ?? '').trim()
-    const publicKeyMaterial = String(body.publicKeyMaterial ?? '').trim()
-    const rawAction = String(body.action ?? 'register')
-    const proofSig = String(body.proofSignatureBase64Url ?? '').trim()
-    if (!deviceId || !publicKeyMaterial || !['register', 'rotate', 'revoke'].includes(rawAction)) {
+    const parsed = parseAssessmentInput(keyTransparencyFields, jsonBodyOf(request))
+    if (!parsed.ok) {
       return openFarmProblemResponse({
         status: 422,
         code: 'invalid_kt_entry',
         title: 'Invalid Key Transparency entry',
-        detail: 'Provide enrolled deviceId, valid Ed25519 publicKeyMaterial, and action in register|rotate|revoke.',
+        detail: parsed.error,
       })
     }
+    const { deviceId, publicKeyMaterial, action: rawAction, proofSignatureBase64Url: proofSig } = parsed.input
 
     const enrolled = getEnrolledDevice(scoped.farmId, deviceId)
     if (!enrolled) {
@@ -276,50 +284,46 @@ export const KeyTransparencyAppendAction = new Action({
       farmId: scoped.farmId,
       deviceId,
       publicKeyMaterial,
-      action: rawAction as 'register' | 'rotate' | 'revoke',
+      action: rawAction,
       actor: String(scoped.actor.email ?? `user:${scoped.actor.userId}`),
     })
     return Response.json({ ok: true, data: entry }, { status: 201, headers: scoped.headers })
   },
 })
 
-export const AbacEvaluateAction = new Action({
+export const AbacEvaluateAction = defineAssessment({
   name: 'AbacEvaluateAction',
   description: 'Evaluate explicit-deny holding ABAC policy and validate safe redirect URLs',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('security-abac-eval', 60).per('minute')
-    const body = getBody(request)
-    const VALID_ROLES = new Set(['owner', 'manager', 'contractor', 'auditor', 'emergency_responder'])
-    const VALID_CLASSES = new Set(['public', 'internal', 'confidential', 'restricted_pii', 'critical_infra'])
-    const VALID_ACTIONS = new Set(['read', 'write', 'delete', 'emergency_halt', 'export_evidence'])
-    const role = String(body.role ?? 'contractor')
-    const classification = String(body.classification ?? 'internal')
-    const action = String(body.action ?? 'read')
-    if (!VALID_ROLES.has(role) || !VALID_CLASSES.has(classification) || !VALID_ACTIONS.has(action)) {
-      return Response.json({ ok: false, error: 'Invalid ABAC role, classification, or action.' }, { status: 422 })
-    }
+  path: '/api/security/abac-evaluate',
+  limit: 'security-abac-eval',
+  fields: {
+    role: need.oneOf(['owner', 'manager', 'contractor', 'auditor', 'emergency_responder']),
+    subjectFarmId: need.integer({ min: 1 }),
+    resourceFarmId: need.integer({ min: 1 }),
+    classification: need.oneOf(['public', 'internal', 'confidential', 'restricted_pii', 'critical_infra']),
+    action: need.oneOf(['read', 'write', 'delete', 'emergency_halt', 'export_evidence']),
+    // The policy denies where the answer turns on one of these and it was not sent.
+    mfaVerified: maybe.boolean(),
+    breakGlassActive: maybe.boolean(),
+    insideGeofence: maybe.boolean(),
+    legalHold: maybe.boolean(),
+    localHour24: maybe.number({ min: 0, max: 24 }),
+    redirectUrl: maybe.string({ maxLength: 2000 }),
+  },
+  evaluate: (input) => {
     const abac = evaluateHoldingAbac({
       subject: {
-        role: role as HoldingAbacRequest['subject']['role'],
-        farmId: Number(body.subjectFarmId ?? 1),
-        mfaVerified: Boolean(body.mfaVerified),
-        breakGlassActive: Boolean(body.breakGlassActive),
-        insideGeofence: body.insideGeofence !== false,
+        role: input.role,
+        farmId: input.subjectFarmId,
+        mfaVerified: input.mfaVerified === true,
+        breakGlassActive: input.breakGlassActive,
+        insideGeofence: input.insideGeofence,
       },
-      resource: {
-        farmId: Number(body.resourceFarmId ?? 1),
-        classification: classification as HoldingAbacRequest['resource']['classification'],
-        legalHold: Boolean(body.legalHold),
-      },
-      action: action as HoldingAbacRequest['action'],
-      localHour24: body.localHour24 !== undefined ? Number(body.localHour24) : 12,
+      resource: { farmId: input.resourceFarmId, classification: input.classification, legalHold: input.legalHold },
+      action: input.action,
+      localHour24: input.localHour24,
     })
-    const redirectCheck = body.redirectUrl !== undefined
-      ? validateHoldingRedirect(String(body.redirectUrl))
-      : undefined
-    return Response.json({ ok: true, data: { abac, ...(redirectCheck ? { redirectCheck } : {}) } })
+    return { abac, ...(input.redirectUrl ? { redirectCheck: validateHoldingRedirect(input.redirectUrl) } : {}) }
   },
 })
 

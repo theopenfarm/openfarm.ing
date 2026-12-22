@@ -45,11 +45,16 @@ export function evaluateHoldingAbac(req: HoldingAbacRequest): HoldingAbacVerdict
     }
     return { allowed: true, matchedRuleId: 'allow-emergency-halt', reason: 'Zero-friction Emergency Halt permitted for authorized operational holding members.' }
   }
-  if (req.action === 'delete' && req.resource.legalHold) {
-    return { allowed: false, matchedRuleId: 'deny-legal-hold-delete', reason: 'Active GDPR/forensic Legal Hold forbids record deletion.' }
+  if (req.action === 'delete' && req.resource.legalHold !== false) {
+    return req.resource.legalHold === undefined
+      ? { allowed: false, matchedRuleId: 'deny-legal-hold-unknown', reason: 'Whether the record is under a Legal Hold is not known, so it may not be deleted.' }
+      : { allowed: false, matchedRuleId: 'deny-legal-hold-delete', reason: 'Active GDPR/forensic Legal Hold forbids record deletion.' }
   }
   if (req.subject.role === 'contractor') {
-    const hour = req.localHour24 ?? 12
+    const hour = req.localHour24
+    if (hour === undefined) {
+      return { allowed: false, matchedRuleId: 'deny-contractor-hour-unknown', reason: 'Contractor access is limited to 06:00-22:00 and the local hour is not known.' }
+    }
     if (!Number.isFinite(hour) || hour < 0 || hour >= 24 || hour < 6 || hour >= 22) {
       return { allowed: false, matchedRuleId: 'deny-contractor-night-hours', reason: 'Contractor write/read outside 06:00-22:00 operating window denied.' }
     }

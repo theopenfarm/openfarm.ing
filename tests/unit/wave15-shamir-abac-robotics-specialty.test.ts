@@ -175,6 +175,7 @@ describe('Wave 15 Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Spe
       currentRearAxleKg: 7200,
       hitchType: 'three_point_mounted',
       annualHeavyDraftHours: 500,
+      dieselEurPerLiter: 1.55,
     })
     expect(ballast.status).toBe('add_front_ballast')
     expect(ballast.estimatedAnnualDieselSavingsEur).toBeGreaterThan(0)

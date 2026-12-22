@@ -4,6 +4,7 @@ import { FarmGovernanceAction, MachineryEfficiencyAction, SwarmRouteAction } fro
 import { AquaculturePondAction, LivestockTransportAction, NoiseBudgetAction } from '../../app/Actions/Fleet/Wave12LivestockSecurityAction'
 import { EgressDlpCheckAction, MachineryRingAction, MicrogridAgriPvAction, PoultryWelfareAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
 import { ForageBalanceAction, NetworkThreatCheckAction, PumpHydraulicsAction, SwineWelfareAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
+import { AbacEvaluateAction, EquineWelfareAction, MilkingRobotAction, TractorBallastAction } from '../../app/Actions/Fleet/Wave15SecurityOpsAction'
 import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
@@ -13,13 +14,17 @@ import { computeMachineryRingSettlement } from '../../app/Support/fleet/machiner
 import { evaluatePumpHydraulics } from '../../app/Support/fleet/pump-hydraulics'
 import { evaluateMicrogridAgriPv } from '../../app/Support/fleet/microgrid-agripv'
 import { evaluateDroneNoiseBudget } from '../../app/Support/fleet/noise-budget'
+import { evaluateTractorBallast } from '../../app/Support/fleet/tractor-ballast'
 import { evaluateAquaculturePond } from '../../app/Support/herding/aquaculture-pond'
+import { evaluateEquineWelfare } from '../../app/Support/herding/equine-welfare'
 import { evaluateForageBalance } from '../../app/Support/herding/forage-balance'
 import { planRotationalGrazing } from '../../app/Support/herding/grazing-planner'
 import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
+import { evaluateMilkingRobot } from '../../app/Support/herding/milking-robot'
 import { evaluatePoultryWelfare } from '../../app/Support/herding/poultry-welfare'
 import { evaluateSwineWelfare } from '../../app/Support/herding/swine-welfare'
 import { evaluateFarmGovernance } from '../../app/Support/security/farm-governance'
+import { evaluateHoldingAbac } from '../../app/Support/security/abac-bulkhead'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly } from '../../app/Support/security/network-threat-guard'
 import { callAction } from '../support/call-action'
 
@@ -58,6 +63,16 @@ const pump = {
   flowRateM3PerHour: 55, nominalFlowRateM3PerHour: 55, dischargePressureBar: 6.5, nominalPressureBar: 6.5, staticElevationHeadM: 12, pipeLengthM: 400,
   pipeInternalDiameterMm: 110, electricalInputKw: 15,
 }
+const horse = {
+  withersHeightCm: 165, boxFloorAreaM2: 12, dailyTurnoutHours: 6, overnightMinTempC: 2, morningSunny: true, ragwortDetectedInPaddock: false, fecalEggCountEpg: 80,
+  metabolicLaminitisProne: true,
+}
+const robot = {
+  cowsAssignedToBox: 58, dailyMilkingsCompleted: 162, robotFreeTimePct: 18, hoursSinceLongestCowMilking: 11, quarterConductivityMsCm: 5, baselineConductivityMsCm: 5,
+  cowYieldDropPct: 0,
+}
+const tractor = { enginePowerKw: 200, currentFrontAxleKg: 2800, currentRearAxleKg: 7200, hitchType: 'three_point_mounted', annualHeavyDraftHours: 500 } as const
+const access = { role: 'contractor', subjectFarmId: 7, resourceFarmId: 7, classification: 'internal', action: 'read' } as const
 const noFailures = { distinctAccountsFailedByIp15m: 0, distinctIpsFailedForAccount15m: 0 }
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
@@ -78,6 +93,10 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/herding/forage-balance', ForageBalanceAction, forage],
   ['/api/fleet/pump-hydraulics', PumpHydraulicsAction, pump],
   ['/api/security/network-threat', NetworkThreatCheckAction, { clientIp: '203.0.113.55', ...noFailures }],
+  ['/api/herding/equine-welfare', EquineWelfareAction, horse],
+  ['/api/herding/milking-robot', MilkingRobotAction, robot],
+  ['/api/fleet/tractor-ballast', TractorBallastAction, tractor],
+  ['/api/security/abac-evaluate', AbacEvaluateAction, access],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -224,6 +243,35 @@ describe('what an engine does without a figure', () => {
     const berlinToSydney = { ...noFailures, prevLat: 52.52, prevLon: 13.4, currLat: -33.87, currLon: 151.2 }
     expect(evaluateLoginAnomaly({ ...berlinToSydney, minutesBetweenLogins: 0 })).toMatchObject({ impossibleTravelDetected: true, travelSpeedKmh: null, action: 'step_up_mfa' })
     expect((await callAction(NetworkThreatCheckAction, noFailures)).body.missingFields).toEqual(['clientIp'])
+  })
+
+  it('keeps a horse off grass nobody inspected, and measures its box before rounding', () => {
+    expect(evaluateEquineWelfare({ ...horse, metabolicLaminitisProne: false }).paddockSafeForGrazing).toBe(true)
+    expect(evaluateEquineWelfare({ ...horse, ragwortDetectedInPaddock: undefined } as never).paddockSafeForGrazing).toBe(false)
+    // 165.1 cm at the withers needs 10.9032 m2, which prints as 10.91.
+    expect(evaluateEquineWelfare({ ...horse, withersHeightCm: 165.1, boxFloorAreaM2: 10.9 })).toMatchObject({ bmelStallCompliant: false, minRequiredBoxM2: 10.91 })
+  })
+
+  it('compares udder conductivity as measured', () => {
+    // 1.1498 times the baseline prints as 1.15 and is still under it.
+    expect(evaluateMilkingRobot({ ...robot, quarterConductivityMsCm: 5.749 })).toMatchObject({ mastitisEarlyWarning: false, conductivityRatio: 1.15 })
+    expect(evaluateMilkingRobot({ ...robot, quarterConductivityMsCm: 5.75 }).mastitisEarlyWarning).toBe(true)
+  })
+
+  it('quotes a diesel saving only with a diesel price', () => {
+    expect(evaluateTractorBallast(tractor)).toMatchObject({ status: 'add_front_ballast', estimatedAnnualDieselSavingsEur: null })
+    expect(evaluateTractorBallast({ ...tractor, dieselEurPerLiter: 1.5 }).estimatedAnnualDieselSavingsEur).toBeGreaterThan(0)
+    expect(() => evaluateTractorBallast({ ...tractor, currentRearAxleKg: Number.NaN })).toThrow('weigh each axle')
+  })
+
+  it('denies access that turns on something it was not told', async () => {
+    const decide = async (rest: Record<string, unknown>) => (await callAction(AbacEvaluateAction, { ...access, ...rest })).body.data.abac.matchedRuleId
+    expect(await decide({ insideGeofence: true })).toBe('deny-contractor-hour-unknown')
+    expect(await decide({ localHour24: 10 })).toBe('deny-contractor-outside-geofence')
+    expect(await decide({ localHour24: 10, insideGeofence: true })).toBe('allow-contractor-scoped')
+    expect(await decide({ role: 'owner', classification: 'critical_infra', mfaVerified: 'false' })).toBe('deny-critical-without-mfa')
+    expect(await decide({ role: 'owner', action: 'delete' })).toBe('deny-legal-hold-unknown')
+    expect(evaluateHoldingAbac({ subject: { role: 'owner', farmId: 7, mfaVerified: true }, resource: { farmId: 7, classification: 'internal', legalHold: false }, action: 'delete' }).allowed).toBe(true)
   })
 })
 
