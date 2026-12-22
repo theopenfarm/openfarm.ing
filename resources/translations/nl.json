@@ -2993,6 +2993,7 @@
     "grantAccess": "Toegang verlenen",
     "grantsTitle": "Actieve & eerdere toegangen",
     "expiresOn": "Verloopt op {date}",
+    "expiredOn": "Toegang eindigde op {date}",
     "grantRevoked": "Ingetrokken",
     "revoke": "Intrekken",
     "revokeAll": "Alle toegang intrekken",
@@ -3004,8 +3005,8 @@
     "breakGlassNote": "Door de eigenaar goedgekeurd, voor enkele minuten",
     "activeGrantsLabel": "Actieve teamtoegangen",
     "activeGrantsNote": "Mede-bedrijfsleiders, gewasadviseurs en loonwerkers met afgebakende toegang",
-    "revokedGrantsLabel": "Ingetrokken toegangen",
-    "revokedGrantsNote": "Eerdere toegangsgegevens blijven bewaard voor de audit van het bedrijf"
+    "revokedGrantsLabel": "Beëindigde toegang",
+    "revokedGrantsNote": "Verlopen of ingetrokken, bewaard als bewijs van wie toegang had"
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Perceel aangemaakt.",

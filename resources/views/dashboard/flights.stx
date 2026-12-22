@@ -40,7 +40,6 @@ const beforeId = board.beforeIdFromUrl(flUrl)
 // retired has no name to show, so it says so rather than printing a key.
 const purposeName = (slug: string) => copy.features?.[slug]?.name ? `{t:features.${slug}.name}` : '{t:flights.retiredCapability}'
 const upcoming = (farm ? await board.flightsFor(farm.id, undefined, flightFieldIds, { status: 'scheduled' }) : [])
-  
   .map(flight => ({ ...flight, purposeName: purposeName(flight.purpose), dayText: strings.formatDayRange(flight.plannedFrom, flight.plannedUntil) }))
   // Nearest day first; the ones without a day follow.
   .sort((a, b) => (a.plannedFrom || '9999').localeCompare(b.plannedFrom || '9999'))

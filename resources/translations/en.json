@@ -2993,6 +2993,7 @@
     "grantAccess": "Grant access",
     "grantsTitle": "Active & historical grants",
     "expiresOn": "Expires {date}",
+    "expiredOn": "Access ended on {date}",
     "grantRevoked": "Revoked",
     "revoke": "Revoke",
     "revokeAll": "Revoke all access",
@@ -3004,8 +3005,8 @@
     "breakGlassNote": "Approved by the owner, for a few minutes",
     "activeGrantsLabel": "Active Team Grants",
     "activeGrantsNote": "Scoped co-managers, agronomists, and contractors",
-    "revokedGrantsLabel": "Revoked Grants",
-    "revokedGrantsNote": "Historical access records retained for holding audit"
+    "revokedGrantsLabel": "Ended access",
+    "revokedGrantsNote": "Expired or revoked, kept as a record of who had access"
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Field parcel created.",

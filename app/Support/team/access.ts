@@ -73,7 +73,7 @@ const MAX_ACTIVE_GRANTS_PER_FARM = 50
 const MAX_FIELDS_PER_GRANT = 100
 export const MAX_GRANT_DAYS = 365
 
-function isGrantExpired(expiresAt: string | null | undefined, nowMs: number): boolean {
+export function isGrantExpired(expiresAt: string | null | undefined, nowMs: number): boolean {
   if (!expiresAt)
     return false
   const expMs = Date.parse(expiresAt)

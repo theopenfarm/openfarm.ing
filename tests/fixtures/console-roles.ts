@@ -6,10 +6,12 @@ import { mail } from '@stacksjs/email'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { ingestSecurityTriggers } from '../../app/Support/security/incidents'
 import type { FarmTeamRole } from '../../app/Support/team/access'
-import { grantFarmTeamAccess } from '../../app/Support/team/access'
-import { holding, visitor } from '../support/console-visitor'
+import { FARM_ROLE_PERMISSIONS, grantFarmTeamAccess } from '../../app/Support/team/access'
+import { recordHoldingAudit } from '../../app/Support/security/holding-audit'
+import { countText, fillPlaceholders, formatDay, translationsFor } from '../../app/Support/translations'
+import { holding, read, visitor } from '../support/console-visitor'
 import { unbalancedTags } from '../support/html-balance'
-import { renderPage } from '../support/render-page'
+import { renderPage, visibleText } from '../support/render-page'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -62,9 +64,9 @@ for (const handler of HANDLERS) {
   assert(markup(security).includes(handler), `owner: ${handler}`)
   assert(!markup(watchSecurity).includes(handler), `night watch: no ${handler}`)
 }
-// A co-manager runs security, but the role matrix leaves the fleet halt to the owner and the night watch.
 const managerSecurity = await renderPage('dashboard/security', { token: manager.token })
-assert(posts(managerSecurity).includes('/api/security/mode') && !posts(managerSecurity).includes('/api/emergency/halt'))
+assert(posts(managerSecurity).includes('/api/security/mode'))
+assert.equal(posts(managerSecurity).includes('/api/emergency/halt'), FARM_ROLE_PERMISSIONS.co_manager.includes('emergency:halt'), 'the halt is offered exactly when the role may send it')
 
 // Nobody who was not allowed to look is told there is nothing to see.
 const cannotRead = {
@@ -95,9 +97,9 @@ assert(oneField.includes(`Thistle ${farm.fields[0]}`) && !oneField.includes(`Thi
 assert.deepEqual(posts(oneField), ['/api/dashboard/detection'])
 assert(!oneField.includes('/api/dashboard/detections/export'), 'one field: no export of the whole holding')
 // Each button is named after its finding, so 250 of them are not all called "Treated".
-const names = [...agronomistDetections.matchAll(/value="treated"[^>]*aria-label="([^"]+)"/g)].map(match => match[1])
-assert.equal(names.length, 2)
-assert.equal(new Set(names).size, 2, 'the buttons have different names')
+const buttonNames = [...agronomistDetections.matchAll(/value="treated"[^>]*aria-label="([^"]+)"/g)].map(match => match[1])
+assert.equal(buttonNames.length, 2)
+assert.equal(new Set(buttonNames).size, 2, 'the buttons have different names')
 
 // Fields, flights and capabilities: forms only for who may send them.
 assert.deepEqual(posts(await renderPage('dashboard/fields', { token: contractor.token })), [])
@@ -123,5 +125,45 @@ const newcomer = await visitor('newcomer@example.test')
 await holding(newcomer, 'Newfield', [{ name: 'First', hectares: 3 }])
 const newcomerOverview = await renderPage('dashboard', { token: newcomer.token })
 assert(newcomerOverview.includes('fieldmap') && newcomerOverview.includes('{t:dashboard.exampleMapNote}'), 'before the first flight the sample is shown, and says it is not their land')
+
+// The fleet page's forms are the owner's, and its calendar link follows the calendar permission.
+const contractorFleet = await renderPage('dashboard/fleet', { token: contractor.token })
+assert.deepEqual(posts(contractorFleet), [])
+assert(!contractorFleet.includes('/api/calendar/holding.ics'))
+assert.deepEqual(posts(await renderPage('dashboard/fleet', { token: owner.token })), ['/api/fleet/contractor-tickets'])
+assert.deepEqual(posts(await renderPage('dashboard/sustainability', { token: agronomist.token })), [], 'agronomist: reads the lots, records none')
+
+// The portfolio leaves a dash where this person was not allowed to look, on the page and in the API.
+const watchPortfolio = visibleText(await renderPage('dashboard/portfolio', { token: watch.token }))
+const agronomistPortfolio = visibleText(await renderPage('dashboard/portfolio', { token: agronomist.token }))
+const names = translationsFor('en').portfolioConsole
+assert(!watchPortfolio.includes(countText(0, names.detectionsOne, names.detectionsOther)) && watchPortfolio.includes(countText(1, names.incidentsOne, names.incidentsOther)))
+assert(agronomistPortfolio.includes(countText(2, names.detectionsOne, names.detectionsOther)) && !agronomistPortfolio.includes(countText(0, names.incidentsOne, names.incidentsOther)))
+const rollup = async (token: string) => (await (await read('/api/portfolio/summary', token)).json() as { data: { totalOpenIncidents: number | null, holdings: { openSecurityIncidents: number | null }[] } }).data
+assert.equal((await rollup(agronomist.token)).totalOpenIncidents, null)
+assert.equal((await rollup(agronomist.token)).holdings[0]!.openSecurityIncidents, null)
+assert.equal((await rollup(watch.token)).totalOpenIncidents, 1)
+
+// Access that has ended does not look current.
+const past = await visitor('past@example.test')
+grantFarmTeamAccess({ farmId: farm.id, email: past.email, displayName: 'Last season', role: 'contractor', validDays: 14, invitedByUserId: owner.id, now: new Date(Date.now() - 30 * 86_400_000) })
+const team = await renderPage('dashboard/team', { token: owner.token })
+const row = team.match(/<li[^>]*>(?:(?!<\/li>)[\s\S])*Last season(?:(?!<\/li>)[\s\S])*<\/li>/)?.[0] ?? ''
+const ended = fillPlaceholders(translationsFor('en').teamConsole.expiredOn, { date: formatDay(new Date(Date.now() - 16 * 86_400_000).toISOString(), 'en') })
+assert(row.includes(ended), 'the grant says when access ended')
+assert(!row.includes('/revoke'), 'and offers nothing to revoke')
+assert.equal((team.match(/\/api\/team\/grants\/[^/"]+\/revoke/g) ?? []).length, 5, 'the live grants can be revoked')
+assert.match(visibleText(team).replace(/\s+/g, ' '), /activeGrantsLabel\} 5 /, 'and the count is of live access')
+
+// The account page: the owner's activity log and holding profile are the owner's alone.
+recordHoldingAudit(farm.id, { actor: owner.email, action: 'team.access_granted', target: 'secret-target' })
+const ownAccount = await renderPage('account', { token: owner.token })
+assert(ownAccount.includes('secret-target') && posts(ownAccount).includes('/api/account/farm'))
+assert(ownAccount.includes(translationsFor('en').enums.auditAction.team_access_granted) && !ownAccount.includes('team.access_granted'), 'in words, not as a code')
+for (const person of [manager, agronomist, watch]) {
+  const account = await renderPage('account', { token: person.token })
+  assert(!account.includes('secret-target') && !posts(account).includes('/api/account/farm') && !account.includes('{t:account.hashChainLabel}'), `${person.email}: no log and no profile form`)
+  assert(posts(account).includes('/api/account/sessions/revoke-others'), 'but their own sessions')
+}
 
 console.log(JSON.stringify({ oracle: 'console-roles' }))

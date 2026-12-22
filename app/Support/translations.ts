@@ -171,6 +171,13 @@ export function countText(count: number, one: string, other: string, values: Rec
   return fillPlaceholders(Number(count) === 1 ? one : other, { ...values, count })
 }
 
+/** What an audit log entry's action code (`team.access_revoked`) means, in the page's words. A code without a name yet is shown beside "Other activity". */
+export function auditActionText(action: string, locale: SiteLocale = pageLocale()): string {
+  const names: Record<string, string> = translationsFor(locale).enums.auditAction
+  const key = action.replace(/\W+/g, '_')
+  return Object.hasOwn(names, key) && key !== 'other' ? names[key]! : `${names.other} (${action})`
+}
+
 /**
  * Split a translated sentence at its one `{name}` placeholder and fill the
  * others, so markup (a link, an emphasised figure) sits wherever each

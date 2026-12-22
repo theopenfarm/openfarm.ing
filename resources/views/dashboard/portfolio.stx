@@ -25,9 +25,11 @@ for (const h of holdings) {
   // Each figure follows the permission it needs, so a team member sees
   // only the fields, findings and security state their role covers.
   const canSeeSecurity = board.hasHoldingScopePermission(h, 'security:read')
+  const fieldIds = board.scopedFieldIds(h, 'fields:read')
+  const detectionIds = board.scopedFieldIds(h, 'detections:read')
   const [fields, detections, overview] = await Promise.all([
-    board.fieldsFor(h.id, board.scopedFieldIds(h, 'fields:read')),
-    board.detectionTotals(h.id, board.scopedFieldIds(h, 'detections:read')),
+    board.fieldsFor(h.id, fieldIds),
+    board.detectionTotals(h.id, detectionIds),
     canSeeSecurity ? sec.securityOverviewFor(h.id) : Promise.resolve(null),
   ])
   portfolioRows.push({
@@ -37,6 +39,8 @@ for (const h of holdings) {
     role: h.role,
     accessVia: h.accessVia,
     hectares: h.hectares || fields.reduce((a, f) => a + Number(f.hectares ?? 0), 0),
+    canSeeFields: fieldIds?.length !== 0,
+    canSeeDetections: detectionIds?.length !== 0,
     fieldCount: fields.length,
     openDetections: detections.open,
     canSeeSecurity,
@@ -56,8 +60,15 @@ const totalOpenDetections = portfolioRows.reduce((a, r) => a + r.openDetections,
 
 const holdingsText = strings.countText(portfolioRows.length, copy.portfolioConsole.holdingsOne, copy.portfolioConsole.holdingsOther)
 const totalHaText = strings.fillPlaceholders(copy.portfolioConsole.haTotal, { hectares: totalHa })
+// Totals cover what this person may read, and are left out when that is nothing.
 const detectionsText = strings.countText(totalOpenDetections, copy.portfolioConsole.detectionsOne, copy.portfolioConsole.detectionsOther)
 const incidentsText = strings.countText(totalOpenIncidents, copy.portfolioConsole.incidentsOne, copy.portfolioConsole.incidentsOther)
+const summaryText = [
+  holdingsText,
+  totalHaText,
+  ...(portfolioRows.some(r => r.canSeeDetections) ? [detectionsText] : []),
+  ...(portfolioRows.some(r => r.canSeeSecurity) ? [incidentsText] : []),
+].join(' · ')
 const benchmarkTitleText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkTitle, { minK: benchmarkPolicy.minK })
 const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkBody, { minK: benchmarkPolicy.minK, epsilon: benchmarkPolicy.epsilon })
 const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkNone, { minK: benchmarkPolicy.minK })
@@ -77,7 +88,7 @@ const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchma
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:portfolioConsole.title}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ holdingsText }} · {{ totalHaText }} · {{ detectionsText }} · {{ incidentsText }}
+              {{ summaryText }}
             </p>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -112,8 +123,8 @@ const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchma
                         <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.region }}</span>
                       </td>
                       <td>{t:enums.teamRole.{{ row.role }}} ({t:enums.accessVia.{{ row.accessVia }}})</td>
-                      <td class="telemetry">{{ row.fieldCount }} / {{ strings.formatFigure(row.hectares) }} ha</td>
-                      <td class="telemetry">{{ row.openDetections }}</td>
+                      <td class="telemetry">@if (row.canSeeFields){{ row.fieldCount }}@else-@endif / {{ strings.formatFigure(row.hectares) }} ha</td>
+                      <td class="telemetry">@if (row.canSeeDetections){{ row.openDetections }}@else-@endif</td>
                       @if (row.canSeeSecurity)
                         <td>{t:enums.securityMode.{{ row.securityMode }}}</td>
                         <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>

@@ -307,14 +307,16 @@ export const PortfolioSummaryAction = new Action({
         openDetections,
         scheduledFlights,
         securityMode: sec ? sec.mode : null,
-        openSecurityIncidents: sec ? sec.openIncidents : 0,
+        openSecurityIncidents: sec ? sec.openIncidents : null,
         sensorsOnline: sec ? sec.sensorsOnline : null,
         sensorsTotal: sec ? sec.sensorsTotal : null,
       }
     }))
 
     const totalHectares = Math.round(rows.reduce((acc, r) => acc + Number(r.hectares ?? 0), 0) * 10) / 10
-    const totalOpenIncidents = rows.reduce((acc, r) => acc + r.openSecurityIncidents, 0)
+    // Null when this person may look at no holding's security: that is not "none open".
+    const counted = rows.filter(r => r.openSecurityIncidents !== null)
+    const totalOpenIncidents = counted.length > 0 ? counted.reduce((acc, r) => acc + Number(r.openSecurityIncidents), 0) : null
 
     return Response.json({
       ok: true,

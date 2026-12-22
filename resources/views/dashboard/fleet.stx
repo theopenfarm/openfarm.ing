@@ -34,8 +34,13 @@ const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id),
 const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'fleet:read')
 const farm = roleBlocked ? null : accessibleFarm
 const primaryFarmId = farm?.id ?? 0
+const canWriteFleet = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fleet:write')
+const canSubscribe = Boolean(farm) && board.hasHoldingScopePermission(farm, 'calendar:read')
 const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
-const blackboxLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10) : []
+const blackboxLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10).map(log => ({
+  ...log,
+  purposeText: copy.features?.[log.missionPurpose]?.name ?? log.missionPurpose,
+})) : []
 const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 1', [
   { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, maxRatedCycles: 300, cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
   { packSerial: 'BAT-A-02', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 8.8, cycleCount: 118, maxRatedCycles: 300, cellInternalResistanceMOhm: 6.2, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
@@ -156,7 +161,9 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
           @if (primaryFarmId > 0)
             <div class="flex flex-wrap gap-2">
               <a href="/api/fleet/summary?farm={{ primaryFarmId }}&amp;format=csv" data-stx-no-router download class="flight-submit">{t:fleetConsole.exportBillingCsv}</a>
+              @if (canSubscribe)
               <a href="/api/calendar/holding.ics?farm={{ primaryFarmId }}" data-stx-no-router download class="capability-button">{t:fleetConsole.downloadIcs}</a>
+              @endif
             </div>
           @else
             <div class="flex flex-wrap gap-2">
@@ -278,9 +285,9 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                   @foreach (blackboxLogs as logItem)
                     <tr>
                       <td class="telemetry">{{ logItem.logId }}</td>
-                      <td>{{ logItem.assetSerial }} ({{ logItem.missionPurpose }})</td>
-                      <td class="telemetry">{{ logItem.maxCellVoltageSagV }} V / {{ logItem.maxMotorTempDeltaC }} °C</td>
-                      <td class="telemetry">{{ logItem.rmsVibrationMs2 }} m/s² / {{ strings.formatFigure(logItem.rtkFixLossPercent) }}%</td>
+                      <td>{{ logItem.assetSerial }} ({{ logItem.purposeText }})</td>
+                      <td class="telemetry">{{ strings.formatFigure(logItem.maxCellVoltageSagV) }} V / {{ strings.formatFigure(logItem.maxMotorTempDeltaC) }} °C</td>
+                      <td class="telemetry">{{ strings.formatFigure(logItem.rmsVibrationMs2) }} m/s² / {{ strings.formatFigure(logItem.rtkFixLossPercent) }}%</td>
                       <td class="telemetry">@if (logItem.groundingRequired) {t:fleetConsole.verdictGrounded} @else {t:fleetConsole.verdictAirworthy} @endif</td>
                     </tr>
                   @endforeach
@@ -310,7 +317,7 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
               <h2 class="console-panel-title">{t:fleetConsole.ticketsTitle}</h2>
               <span class="console-panel-meta">{{ contractorTickets.length }}</span>
             </div>
-            @if (primaryFarmId > 0)
+            @if (canWriteFleet)
               <form method="POST" action="/api/fleet/contractor-tickets" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b">
                 <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                 <label class="grid gap-1 text-[0.78rem]">
@@ -351,7 +358,7 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                     <span><strong>{{ tk.ticketId }}</strong> · {{ tk.contractorName }} ({{ tk.fieldName }})</span>
                     <div class="flex flex-wrap gap-2 items-center telemetry">
                       <span>@if (tk.status === 'completed'){t:dashboard.ticketPayable}@else{t:dashboard.ticketQuote}@endif EUR {{ strings.formatFigure(tk.status === 'completed' ? tk.totalEur : tk.quotedEur) }} · {t:enums.contractorTicketStatus.{{ tk.status }}}</span>
-                      @if (tk.status === 'dispatched')
+                      @if (canWriteFleet && tk.status === 'dispatched')
                         <form method="POST" action="/api/fleet/contractor-tickets/complete" class="flex flex-wrap gap-2 items-end">
                           <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                           <input type="hidden" name="ticket_id" value="{{ tk.ticketId }}">
@@ -371,7 +378,7 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                           <button type="submit" class="capability-button">{t:fleetConsole.recordOutcome}</button>
                         </form>
                       @endif
-                      @if (tk.status === 'review')
+                      @if (canWriteFleet && tk.status === 'review')
                         <form method="POST" action="/api/fleet/contractor-tickets/review" class="flex flex-wrap gap-2 items-center">
                           <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                           <input type="hidden" name="ticket_id" value="{{ tk.ticketId }}">

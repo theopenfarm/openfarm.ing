@@ -83,10 +83,13 @@ const acctErr = Object.hasOwn(acctErrMessages, errKey)
 // page, and a redirect from inside a server script is not something it can do.
 const visits = farmer ? await account.visitsFor(farmer.email, { verified: farmer.emailVerified }) : []
 const report = farmer ? await catalog.fieldReport() : null
-const securityAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 6) : []
-const securityAuditChain = farm ? auditFeed.verifyHoldingAuditChain(farm.id) : { valid: true, count: 0 }
-const keyTransparency = farm ? ktMod.verifyHoldingKeyTransparency(farm.id) : { valid: true, epochCount: 0, latestEpoch: 0, equivocationDetected: false }
-const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 100) : null
+// The profile, the activity log and its proofs are the owner's. Someone who only
+// works on the holding reads and changes none of them here.
+const ownFarm = farm?.accessVia === 'owner' ? farm : null
+const securityAuditEntries = ownFarm ? auditFeed.listHoldingAudit(ownFarm.id, 6) : []
+const securityAuditChain = ownFarm ? auditFeed.verifyHoldingAuditChain(ownFarm.id) : { valid: true, count: 0 }
+const keyTransparency = ownFarm ? ktMod.verifyHoldingKeyTransparency(ownFarm.id) : { valid: true, epochCount: 0, latestEpoch: 0, equivocationDetected: false }
+const accountMerkle = ownFarm ? merkleMod.buildHoldingAuditMerkleAnchor(ownFarm.id, 100) : null
 
 // Account deletion: the records a law keeps, read from the same plan the
 // deletion runs, and which factor re-authenticates the account holder.
@@ -175,7 +178,7 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
           </section>
         @endif
 
-        @if (farm)
+        @if (ownFarm)
           <section class="mt-6 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
             <h2 class="m-0 text-[1.1rem]">{t:account.holdingProfileTitle}</h2>
             <form method="POST" action="/api/account/farm" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
@@ -268,6 +271,7 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
               <a href="/dashboard/security{{ farm ? `?farm=${farm.id}` : '' }}" class="btn btn-ghost">{t:account.openSecurity}</a>
             </div>
           </div>
+          @if (ownFarm)
           <dl class="grid gap-4 sm:grid-cols-3 mt-4">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
               <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.keyTransparencyLabel}</dt>
@@ -288,15 +292,18 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
               </dd>
             </div>
           </dl>
+          @endif
         </section>
 
         <section class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
           <div class="flex flex-wrap gap-3 items-center justify-between">
             <div>
               <h2 class="m-0 text-[1.1rem]">{t:account.sessionTitle}</h2>
+              @if (ownFarm)
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
                 {t:account.hashChainLabel}: @if (securityAuditChain.valid) {t:account.hashChainVerified} ({{ strings.countText(securityAuditChain.count, copy.account.hashChainEntriesOne, copy.account.hashChainEntriesOther) }}) @else {t:account.hashChainCheckRequired} @endif
               </p>
+              @endif
             </div>
             <div class="flex flex-wrap gap-2">
               <form method="POST" action="/api/account/sessions/revoke-others" data-confirm="{t:account.revokeOthersConfirm}">
@@ -308,7 +315,7 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
             <ul class="m-0 mt-4 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (securityAuditEntries as aRow)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
-                  <span><strong>{{ aRow.action }}</strong> · {{ aRow.target }}</span>
+                  <span><strong>{{ strings.auditActionText(aRow.action) }}</strong> · {{ aRow.target }}</span>
                   <span class="font-mono text-[var(--text-3)]">{t:enums.auditOutcome.{{ aRow.outcome }}} · {{ aRow.ipMasked }}</span>
                 </li>
               @endforeach

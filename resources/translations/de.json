@@ -2993,6 +2993,7 @@
     "grantAccess": "Zugriff gewähren",
     "grantsTitle": "Aktive & frühere Freigaben",
     "expiresOn": "Läuft ab am {date}",
+    "expiredOn": "Zugriff endete am {date}",
     "grantRevoked": "Widerrufen",
     "revoke": "Widerrufen",
     "revokeAll": "Gesamten Zugriff widerrufen",
@@ -3004,8 +3005,8 @@
     "breakGlassNote": "Vom Eigentümer für wenige Minuten freigegeben",
     "activeGrantsLabel": "Aktive Teamfreigaben",
     "activeGrantsNote": "Mitbetriebsleitung, Pflanzenbauberater und Lohnunternehmer mit eingeschränktem Zugriff",
-    "revokedGrantsLabel": "Widerrufene Freigaben",
-    "revokedGrantsNote": "Frühere Zugriffsnachweise bleiben für die Prüfung des Betriebs erhalten"
+    "revokedGrantsLabel": "Beendete Zugriffe",
+    "revokedGrantsNote": "Abgelaufen oder widerrufen, als Nachweis der früheren Zugriffe aufbewahrt"
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Schlag angelegt.",

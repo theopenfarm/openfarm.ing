@@ -27,12 +27,16 @@ const farm = roleBlocked ? null : accessibleFarm
 const allGrants = farm ? team.listTeamGrants(farm.id) : []
 const grants = allGrants.map(grant => ({
   ...grant,
-  // More than one grant in force for the same person: offer to end them all at once.
-  holdsSeveral: !grant.revokedAt && allGrants.filter(other => other.email === grant.email && !other.revokedAt).length > 1,
-  expiresText: grant.expiresAt ? strings.fillPlaceholders(copy.teamConsole.expiresOn, { date: strings.formatDay(grant.expiresAt) }) : '',
+  ended: Boolean(grant.revokedAt) || team.isGrantExpired(grant.expiresAt, Date.now()),
 }))
-const activeGrantsCount = grants.filter(g => !g.revokedAt).length
-const revokedGrantsCount = grants.filter(g => Boolean(g.revokedAt)).length
+  .map((grant, _index, every) => ({
+    ...grant,
+    // More than one grant in force for the same person: offer to end them all at once.
+    holdsSeveral: !grant.ended && every.filter(other => other.email === grant.email && !other.ended).length > 1,
+    expiresText: grant.expiresAt ? strings.fillPlaceholders(grant.ended && !grant.revokedAt ? copy.teamConsole.expiredOn : copy.teamConsole.expiresOn, { date: strings.formatDay(grant.expiresAt) }) : '',
+  }))
+const activeGrantsCount = grants.filter(g => !g.ended).length
+const endedGrantsCount = grants.length - activeGrantsCount
 const activeBreakGlass = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g => g.status === 'active') : []
 
 const bannerOk = qs.queryParam(reqUrl, 'ok') === 'granted'
@@ -105,7 +109,7 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:teamConsole.grantsTitle}</h2>
-            <span class="console-panel-meta">{{ grants.length }}</span>
+            <span class="console-panel-meta">{{ activeGrantsCount }}</span>
           </div>
           @if (grants.length > 0)
             <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
@@ -115,11 +119,10 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
                     <p class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
                       {t:teamConsole.roleLabel}: {t:enums.teamRole.{{ grant.role }}}
-                      @if (grant.expiresAt) · {{ grant.expiresText }} @endif
-                      @if (grant.revokedAt) · {t:teamConsole.grantRevoked} @endif
+                      @if (grant.revokedAt) · {t:teamConsole.grantRevoked} @elseif (grant.expiresAt) · {{ grant.expiresText }} @endif
                     </p>
                   </div>
-                  @if (!grant.revokedAt)
+                  @if (!grant.ended)
                     <div class="flex flex-wrap gap-1.5">
                       <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeGrant}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -163,7 +166,7 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
             </article>
             <article class="console-card">
               <p class="console-card-label">{t:teamConsole.revokedGrantsLabel}</p>
-              <p class="console-metric">{{ revokedGrantsCount }}</p>
+              <p class="console-metric">{{ endedGrantsCount }}</p>
               <p class="console-note">{t:teamConsole.revokedGrantsNote}</p>
             </article>
           </div>
