@@ -30,6 +30,7 @@ declare global {
   const reloadPage: typeof autoImports.reloadPage
   const readPageFarmId: typeof autoImports.readPageFarmId
   const confirmFormSubmission: typeof autoImports.confirmFormSubmission
+  const mountFilePickers: typeof autoImports.mountFilePickers
   const describeLiveEvent: typeof autoImports.describeLiveEvent
   const describeRefusal: typeof autoImports.describeRefusal
   const formatQuantity: typeof autoImports.formatQuantity
