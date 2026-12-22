@@ -10,7 +10,7 @@ import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher
 import type { SecurityPosture } from '../Support/security/incidents'
 import { securityPostures, securitySummaryFor } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
-import { opsKvGet, opsKvSet } from '../Support/sqlite-kv'
+import { opsKvDelete, opsKvGet, opsKvSetIfAbsent } from '../Support/sqlite-kv'
 
 function resolveDashboardBaseUrl(): string {
   const raw = (process.env.APP_URL || 'https://openfarm.ing').trim().replace(/\/+$/, '')
@@ -39,13 +39,20 @@ function isoWeekKey(date: Date): string {
  * Composes and delivers each owned holding's operations, herbicide savings,
  * security mode, and permit/battery expiry summary and records its heartbeat
  * for OpenMetrics.
+ *
+ * The scheduler puts it on the queue rather than running it, because the
+ * queue is what honours `tries`: a run that could not reach the mail provider
+ * fails, and the worker runs it again until every digest is out. A holding
+ * whose digest went out is marked for the week, so a retry skips it.
  */
 export default new Job({
   name: 'SendWeeklyHoldingDigest',
   description: 'Compose and dispatch weekly holding operations, sustainability, and security digests',
   queue: 'emails',
-  tries: 2,
-  backoff: 60,
+  // 5 and 15 minutes, 1, 3, 6, 12 and 24 hours: an outage of two days, and
+  // still the same ISO week the digest was marked for.
+  tries: 8,
+  backoff: [300, 900, 3_600, 10_800, 21_600, 43_200, 86_400],
 
   async handle() {
     let farms: LiveHolding[]
@@ -69,6 +76,8 @@ export default new Job({
     let composedCount = 0
     let sentCount = 0
     let failedCount = 0
+    // Failures another run can mend. A missing address is not one of them.
+    let retryCount = 0
 
     // Batch-load all holding owners in a single query; fail explicitly if owner batch lookup errors.
     const activeFarms = farms.filter(f => f.userId !== null)
@@ -131,9 +140,12 @@ export default new Job({
           log.warn(`[digest] missing recipient email for farm ${farmId}; skipping digest:sent marker`)
           continue
         }
+        // Marked before sending and unmarked if the send fails: the other way
+        // round, a mark that could not be written would send it again.
+        if (!opsKvSetIfAbsent('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400))
+          continue
         try {
-          // sendOrFail throws when the provider refuses or cannot be reached,
-          // so a digest that did not go out is never marked sent.
+          // sendOrFail throws when the provider refuses or cannot be reached.
           await mail.sendOrFail({
             to: recipientEmail,
             subject: digest.subject,
@@ -141,15 +153,17 @@ export default new Job({
             html: digest.html,
           })
           sentCount += 1
-          opsKvSet('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400)
         }
         catch (err) {
           failedCount += 1
+          retryCount += 1
+          opsKvDelete('digest:sent', idempotencyKey)
           log.warn(`[digest] failed sending digest to farm ${farmId}: ${err instanceof Error ? err.message : String(err)}`)
         }
       }
       catch (err) {
         failedCount += 1
+        retryCount += 1
         log.warn(`[digest] failed processing farm ${farmId}: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
@@ -159,6 +173,8 @@ export default new Job({
       failedCount > 0 ? 'failed' : 'ok',
       `${composedCount} composed, ${sentCount} sent, ${failedCount} failed`,
     )
+    if (retryCount > 0)
+      throw new Error(`${retryCount} weekly digest(s) could not be sent; the queue runs this job again for them.`)
     return { composedCount, sentCount, failedCount }
   },
 })

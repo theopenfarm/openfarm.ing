@@ -85,7 +85,39 @@ assert.equal(overdue(1).length, 2, 'every run raises it again')
 assert.deepEqual(stored(), before, 'the move is never changed')
 assert.equal(getScheduledJobHeartbeats().find(job => job.jobName === 'MonitorHerdDrives')?.status, 'ok')
 
+// 4. The weekly digest goes through the queue, whose worker sends it again
+//    after an outage: once each, however often it had to try.
+db.exec('DELETE FROM jobs')
+const waiting = () => db.query('SELECT queue, attempts, reserved_at, available_at FROM jobs').all() as { queue: string, attempts: number, reserved_at: number | null, available_at: number }[]
+await Schedule.runNow('SendWeeklyHoldingDigest')
+assert.deepEqual(waiting().map(job => [job.queue, job.attempts]), [['emails', 0]])
+assert.equal(CaptureEmailDriver.count(), 0, 'nothing is sent by the scheduler itself')
+
+async function until(what: string, done: () => boolean): Promise<void> {
+  const deadline = Date.now() + 20_000
+  while (!done()) {
+    assert(Date.now() < deadline, `timed out waiting until ${what}: ${JSON.stringify(waiting())}`)
+    await new Promise(resolve => setTimeout(resolve, 25))
+  }
+}
+const send = CaptureEmailDriver.prototype.send
+let refuseTo: string | null = 'cas@farm.test'
+CaptureEmailDriver.prototype.send = async function (message) {
+  return String(message.to) === refuseTo ? { success: false, message: 'Mailbox unavailable', provider: 'capture' } : send.call(this, message)
+}
+const worker = startProcessor('emails', { pollIntervalMs: 20 })
+await until('the first try has failed', () => waiting().some(job => job.attempts === 1 && job.reserved_at === null))
+assert.deepEqual(CaptureEmailDriver.all().map(mail => String(mail.to)), ['bea@farm.test'])
+const wait = waiting()[0]!.available_at - Date.now() / 1000
+assert(wait > 200 && wait < 400, `the first retry waits about five minutes, not ${wait} s`)
+refuseTo = null
+db.exec('UPDATE jobs SET available_at = 0')
+await until('the retry has finished', () => waiting().length === 0)
+assert.deepEqual(CaptureEmailDriver.all().map(mail => String(mail.to)), ['bea@farm.test', 'cas@farm.test'], 'the retry sends only what was refused')
+assert.equal((db.query('SELECT COUNT(*) AS n FROM failed_jobs').get() as { n: number }).n, 0)
+await stopProcessor()
+await worker
 db.close()
 
-console.log(JSON.stringify({ oracle: 'scheduled-jobs', staleLocksExpire: true, clockChangeSafe: true, overdueDriveRaised: true }))
+console.log(JSON.stringify({ oracle: 'scheduled-jobs', staleLocksExpire: true, clockChangeSafe: true, overdueDriveRaised: true, digestRetried: true }))
 process.exit(0)

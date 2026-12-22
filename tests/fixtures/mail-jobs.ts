@@ -66,7 +66,7 @@ db.exec(`
 db.close()
 
 // A refused delivery is a failure, and leaves the digest unmarked for the retry.
-assert.deepEqual(await refusingDelivery(() => run(SendWeeklyHoldingDigest)), { composedCount: 2, sentCount: 0, failedCount: 2 })
+await assert.rejects(refusingDelivery(() => run(SendWeeklyHoldingDigest)), /2 weekly digest/, 'refused digests fail the job, so the queue retries them')
 assert.equal(CaptureEmailDriver.count(), 0)
 
 const first = await run(SendWeeklyHoldingDigest)

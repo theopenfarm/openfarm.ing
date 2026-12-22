@@ -159,7 +159,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/herd-move-due.test.ts` | When a herd move is due |
 | `tests/unit/emergency-moves.test.ts` | A mob is planned, authorised and driven out of a threatened block for an emergency only, and never into a threatened one |
 | `tests/unit/drive-weather-lock.test.ts` | A drive's forecast is read with the database free for other writers, and refused when the mob has changed block since |
-| `tests/unit/scheduled-jobs.test.ts` | A drive that stops reporting is raised and left as it is, a crashed run holds its job back for the next run or two at most, and nothing is due in the hour the clocks change |
+| `tests/unit/scheduled-jobs.test.ts` | A drive that stops reporting is raised and left as it is, a crashed run holds its job back for the next run or two at most, nothing is due in the hour the clocks change, and a digest the mail provider refused is sent once on the retry |
 | `tests/unit/plan-herd-moves.test.ts` | The `PlanHerdMoves` job plans one move per due herd, stamps only the capabilities it acted on, adds nothing on a rerun, lapses an unanswered proposal, and lets a way out of a threatened block replace one |
 
 ### Drones, imagery, planning and operations

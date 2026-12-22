@@ -89,6 +89,8 @@ export default function () {
     .onDays([1])
     .at('06:30')
     .setTimeZone('Europe/Berlin')
+    // On the queue, whose worker retries it: a job run here runs once.
+    .onQueue('emails')
     .withoutOverlapping(60)
 
   schedule
