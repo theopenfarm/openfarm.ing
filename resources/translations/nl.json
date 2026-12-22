@@ -2758,7 +2758,7 @@
     "emergencyPassUntil": "tot",
     "emergencyPassEnd": "Pas beëindigen",
     "okEmergencyPassRevoked": "De pas is beëindigd. De link opent niet meer.",
-    "errEmergencyPass": "De pas kon niet worden gemaakt. Noem de poort en geef de breedte- en lengtegraad, bijvoorbeeld 52.12345 en 5.12345. Een telefoonnummer heeft 6 tot 15 cijfers nodig.",
+    "errEmergencyPass": "De pas kon niet worden aangemaakt. Noem het hek en geef de breedte- en lengtegraad op, bijvoorbeeld 52.12345 en 5.12345. Een telefoonnummer heeft 6 tot 15 cijfers nodig.",
     "errEmergencyPassRevoked": "Die pas was al beëindigd.",
     "actEscalate": "Meldkamer inschakelen",
     "actResolve": "Afgehandeld",
