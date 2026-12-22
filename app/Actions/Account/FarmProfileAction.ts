@@ -143,7 +143,8 @@ export const ApiKeyManageAction = new Action({
     const rawScopes = request.get('scopes')
     const scopes = Array.isArray(rawScopes)
       ? rawScopes.map(String)
-      : String(rawScopes ?? 'fmis:read,security:read').split(',').map(s => s.trim()).filter(Boolean)
+      // A key opens only what was named: with nothing named, creation is refused below.
+      : String(rawScopes ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
     const rawExpires = request.get('expires_days')
     const parsedExpires = rawExpires !== undefined && rawExpires !== null && String(rawExpires).trim() !== ''

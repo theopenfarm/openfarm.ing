@@ -67,7 +67,27 @@ const serverRevealLabel = serverReveal ? serverRevealLabels[serverReveal.kind] :
 const serverRevealSecret = serverReveal ? serverReveal.secret : ''
 const routing = isOwner ? alertRouting.getAlertRoutingRule(farm.id) : null
 const channels = isOwner ? await alerts.alertChannelsFor(farm.id) : null
-const apiKeys = (isOwner ? keys.listFarmApiKeys(farm.id) : []).map(k => ({ ...k, expired: !k.revokedAt && Boolean(k.expiresAt) && Date.parse(k.expiresAt) <= Date.now() }))
+// A key stops working on its end date, and renewing it takes a new key, so the
+// page says so before the dock or the control room falls silent.
+const KEY_NOTICE_DAYS = 14
+const apiKeys = (isOwner ? keys.listFarmApiKeys(farm.id) : []).map((k) => {
+  const endsMs = k.expiresAt ? Date.parse(k.expiresAt) : Number.NaN
+  const expired = !k.revokedAt && Number.isFinite(endsMs) && endsMs <= Date.now()
+  const day = strings.formatDay(k.expiresAt)
+  return {
+    ...k,
+    expired,
+    endsSoon: !k.revokedAt && !expired && Number.isFinite(endsMs) && endsMs - Date.now() <= KEY_NOTICE_DAYS * 86_400_000,
+    endsText: day ? strings.fillPlaceholders(expired ? copy.integrationsConsole.keyExpiredOn : copy.integrationsConsole.keyExpiresOn, { date: day }) : copy.integrationsConsole.keyNoEnd,
+    scopesText: k.scopes.map(scope => copy.integrationsConsole.scope[scope.replace(':', '_')] ?? scope).join(', '),
+  }
+})
+const keysEndingSoon = apiKeys.filter(k => k.endsSoon)
+const keysEndingText = keysEndingSoon.length > 0
+  ? strings.countText(keysEndingSoon.length, copy.integrationsConsole.keysEndingOne, copy.integrationsConsole.keysEndingOther, { names: keysEndingSoon.map(k => k.label).join(', ') })
+  : ''
+const keyScopes = keys.API_KEY_SCOPES.map(value => ({ value, label: `{t:integrationsConsole.scope.${value.replace(':', '_')}}` }))
+const keyDays = [30, 90, 180, 365].map(days => ({ days, label: strings.fillPlaceholders(copy.integrationsConsole.keyDays, { days }) }))
 
 // The key-format note carries a <code> element inside a translated sentence,
 // so the sentence is escaped here and the element put in its placeholder.
@@ -199,6 +219,9 @@ async function copyRevealedSecret() {
         @if (bannerErr)
           <p role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
         @endif
+        @if (keysEndingText)
+          <p role="status" class="console-banner">{{ keysEndingText }}</p>
+        @endif
         @if (clientError())
           <p role="alert" class="console-banner console-banner-error">{{ clientError() }}</p>
         @endif
@@ -309,9 +332,22 @@ async function copyRevealedSecret() {
                 <span>{t:integrationsConsole.keyLabel}</span>
                 <input type="text" name="label" required placeholder="{t:integrationsConsole.keyLabelPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
+              <fieldset class="grid gap-1.5 m-0 p-0 border-0 text-[0.82rem]">
+                <legend class="mb-1 p-0">{t:integrationsConsole.scopesLabel}</legend>
+                @foreach (keyScopes as scope)
+                  <label class="flex gap-2 items-start">
+                    <input type="checkbox" name="scopes" value="{{ scope.value }}" class="mt-0.5">
+                    <span>{{ scope.label }} <code class="text-[0.74rem] text-[var(--text-3)]">{{ scope.value }}</code></span>
+                  </label>
+                @endforeach
+              </fieldset>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:integrationsConsole.scopesLabel}</span>
-                <input type="text" name="scopes" value="edge:ingest,security:read,fmis:read" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <span>{t:integrationsConsole.keyLifetime}</span>
+                <select name="expires_days" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  @foreach (keyDays as option)
+                    <option value="{{ option.days }}" @if (option.days === 180) selected @endif>{{ option.label }}</option>
+                  @endforeach
+                </select>
               </label>
               <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.mintKey}</button>
             </form>
@@ -322,7 +358,7 @@ async function copyRevealedSecret() {
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div>
                       <p class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
-                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopes.join(', ') }} @if (k.revokedAt) · {t:integrationsConsole.keyRevoked} @elseif (k.expired) · {t:integrationsConsole.keyExpired} @endif</p>
+                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopesText }} · @if (k.revokedAt){t:integrationsConsole.keyRevoked}@else{{ k.endsText }}@endif</p>
                     </div>
                     @if (!k.revokedAt)
                       <div class="flex gap-1.5">
