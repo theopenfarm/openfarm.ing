@@ -34,6 +34,11 @@ function isSignInPage(address: string): boolean {
   return /^https?:\/\/[^/]+\/(?:[a-z]{2}\/)?login(?:\?|$)/.test(address)
 }
 
+/** The sign-in page with good news on it (`?ok=`), as a finished sign-up gives. */
+function isSignInNotice(address: string): boolean {
+  return isSignInPage(address) && new URL(address).searchParams.has('ok')
+}
+
 async function submitKeepingValues(form: HTMLFormElement, refusal: HTMLElement): Promise<void> {
   if (form.getAttribute('aria-busy') === 'true')
     return
@@ -50,7 +55,7 @@ async function submitKeepingValues(form: HTMLFormElement, refusal: HTMLElement):
       credentials: 'same-origin',
     })
     // The session ended while the form was being filled in.
-    const signedOut = response.status === 401 || (isSignInPage(response.url) && !isSignInPage(globalThis.location.href))
+    const signedOut = response.status === 401 || (isSignInPage(response.url) && !isSignInNotice(response.url) && !isSignInPage(globalThis.location.href))
     if (signedOut) {
       reason = refusal.dataset.signedOut ?? ''
     }

@@ -105,7 +105,7 @@ assert.equal((await db.selectFrom('fields').select(['id']).where('farm_id', '=',
 const saved = await fillIn('/dashboard/fields', owner.token, '/api/dashboard/fields', { name: 'North', crop: 'Rye', hectares: '4' })
 assert.equal(saved.visited, `/dashboard/fields?farm=${farm.id}&ok=field_created`)
 const joined = await fillIn('/register', null, '/api/auth/sign-up', { ...account, password: 'long-enough-for-this-1234' })
-assert.equal(joined.visited, '/dashboard')
+assert.equal(joined.visited, '/login?ok=check_email', 'a finished sign-up is not mistaken for an ended session')
 
 // Every page that asks a visitor to sign in brings them back to it, without its one-time notices.
 const signInLink = async (page: string, query: string) => translateTokens(await renderPage(page, { query }), 'en').match(/href="(\/login[^"]*)" class="(?:btn|inline-flex mt-4)/)?.[1]?.replaceAll('&amp;', '&')
