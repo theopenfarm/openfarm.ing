@@ -7,7 +7,7 @@ import { canonicalJson, sha256Hex } from '../../app/Support/security/privacy'
 import { database } from '@stacksjs/config'
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
-import { startMove,completeMove,abortMove,reconcileMove,planMove,authoriseMove } from '../../app/Support/herding/moves'
+import { startMove,completeMove,abortMove,reconcileMove,planMove,authoriseMove,auditMoveRecord,movesFor } from '../../app/Support/herding/moves'
 // Only ever a disposable database in a fresh directory under the system temp
 // directory, and the one the app's config resolved, never a real one.
 const path = process.env.DB_DATABASE_PATH ?? ''
@@ -89,7 +89,13 @@ assert.equal((await reconcileMove(1,1,2,18,1)).ok,false,'a reconciled drive is n
 s.exec("update herd_moves set status='authorised',mission_id=null,started_at=null;update herds set field_id=1,head_count=20")
 recordFieldSprayLockout({farmId:1,fieldId:2,productName:'example',reiHours:24,grazingBanDays:10,phiDays:21})
 await refuse(/lockout/)
-assert.equal((await abortMove(1,1,'cancel')).ok,true)
+assert.equal((await abortMove(1,1,'cancel',new Date(),{ peakMobSpeedMs: 1.2, stragglers: 3 })).ok,true)
+// Only what was sent counts as measured. The rest is unknown: not 0 m, 0 left behind or a full battery.
+const stopped = (await movesFor(1)).find(m => m.id === 1)!.outcome as Record<string, number | null>
+assert.deepEqual([stopped.peakMobSpeedMs, stopped.stragglers, stopped.closestApproachM, stopped.batteryEndPct, stopped.easeOffs, stopped.headAfter], [1.2, 3, null, null, null, null])
+const stoppedAudit = await auditMoveRecord(1, 1)
+assert(stoppedAudit.ok)
+assert.deepEqual(stoppedAudit.audit.outcome, { ...stopped, abortReason: 'cancel' })
 s.exec("insert into fields(id,farm_id,name,slug,crop,hectares) values(3,1,'C','C','grass',1),(4,1,'D','D','grass',1);insert into herds(id,farm_id,field_id,name,slug,head_count) values(2,1,4,'other','other',20)")
 s.exec("update fields set boundary=case when id=3 then '[[0.5,0],[1,0],[1,1],[0.5,1]]' else '[[0,0],[0.5,0],[0.5,1],[0,1]]' end")
 // Weather known to be unsafe stops even a proposal.

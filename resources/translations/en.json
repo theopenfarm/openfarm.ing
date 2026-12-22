@@ -2934,7 +2934,9 @@
     "routeNoHazards": "No recorded hazards along the corridor.",
     "routeCheckGate": "Check the gate before authorising.",
     "headOne": "{count} head",
-    "headOther": "{count} head"
+    "headOther": "{count} head",
+    "notMeasured": "Not measured",
+    "notScored": "Not scored"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Rotate this webhook HMAC signing secret? The previous secret stays valid during the 24-hour grace window.",

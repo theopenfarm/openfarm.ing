@@ -125,10 +125,10 @@ if (farm) {
         .filter(m => m.herdId === mob.id)
         .map(m => ({
           status: m.status,
-          easeOffs: m.outcome?.easeOffs ?? 0,
-          peakReceivedSplDb: m.outcome?.peakReceivedSplDb ?? 0,
-          headBefore: m.outcome?.headBefore ?? mob.head,
-          stragglers: m.outcome?.stragglers ?? 0,
+          easeOffs: m.outcome.easeOffs,
+          peakReceivedSplDb: m.outcome.peakReceivedSplDb,
+          headBefore: m.outcome.headBefore ?? mob.head,
+          stragglers: m.outcome.stragglers,
         }))
       const trend = moves.analyseHerdWelfareTrends(mobHistory, mob.profile)
       if (trend.recommendedProfile) {
@@ -166,7 +166,12 @@ const unplacedThreat = farm && waiting.some(move => move.reason === 'hazard' || 
   ? await moves.hasUnplacedThreat(farm.id)
   : false
 const flying = all.filter(move => move.status === 'flying')
-const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(move.status))
+// A reading nobody took is said to be missing, never shown as zero.
+const readingText = (value, unit = '') => value === null ? copy.herdingConsole.notMeasured : `${strings.formatFigure(value)}${unit}`
+const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(move.status)).map(move => ({
+  ...move,
+  scoreText: move.stockmanshipScore === null ? copy.herdingConsole.notScored : `${move.stockmanshipScore} / 100`,
+}))
 const herdOk = qs.queryParam(herdUrl, 'ok') === 'planned'
   ? '{t:herdingConsole.bannerPlanned}'
   : qs.queryParam(herdUrl, 'ok') === 'authorised'
@@ -506,14 +511,14 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                           <span class="block text-[0.78rem] text-[var(--text-3)]">{{ move.abortReason }}</span>
                         @endif
                       </td>
-                      <td class="telemetry"><strong>{{ move.stockmanshipScore }} / 100</strong></td>
+                      <td class="telemetry"><strong>{{ move.scoreText }}</strong></td>
                       <td class="telemetry">{t:enums.fleetMode.{{ move.fleetMode }}}</td>
-                      <td class="telemetry">{{ strings.formatFigure(move.outcome.closestApproachM) }} m</td>
-                      <td class="telemetry">{{ strings.formatFigure(move.outcome.peakMobSpeedMs) }} m/s</td>
-                      <td class="telemetry">{{ strings.formatFigure(move.outcome.peakReceivedSplDb) }} dB</td>
-                      <td class="telemetry">{{ strings.formatFigure(move.outcome.peakAltitudeM) }} m</td>
-                      <td class="telemetry">{{ move.outcome.easeOffs }}</td>
-                      <td class="telemetry">{{ move.outcome.stragglers }}</td>
+                      <td class="telemetry">{{ readingText(move.outcome.closestApproachM, ' m') }}</td>
+                      <td class="telemetry">{{ readingText(move.outcome.peakMobSpeedMs, ' m/s') }}</td>
+                      <td class="telemetry">{{ readingText(move.outcome.peakReceivedSplDb, ' dB') }}</td>
+                      <td class="telemetry">{{ readingText(move.outcome.peakAltitudeM, ' m') }}</td>
+                      <td class="telemetry">{{ readingText(move.outcome.easeOffs) }}</td>
+                      <td class="telemetry">{{ readingText(move.outcome.stragglers) }}</td>
                       <td class="whitespace-nowrap">
                         <a href="/api/herding/{{ move.id }}/audit?download=1" data-stx-no-router download class="text-[0.8rem] text-[var(--accent)]">JSON</a>
                         @if (move.geoExportable)

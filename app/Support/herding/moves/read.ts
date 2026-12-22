@@ -70,6 +70,32 @@ export function renderMovePreviewSvg(
   ].join('')
 }
 
+/**
+ * What was measured on a drive. null is "nobody measured it": a stopped drive
+ * keeps only the readings that were sent, and one that never flew has none,
+ * though its row starts out with zeros and a full battery.
+ */
+function measuredOutcome(move: Record<string, unknown>) {
+  const flown = ['flying', 'complete', 'aborted'].includes(String(move.status))
+  const reading = (value: unknown): number | null => flown && value !== null && value !== undefined ? Number(value) : null
+  return {
+    peakMobSpeedMs: reading(move.peak_mob_speed_ms),
+    driveMinutes: reading(move.drive_minutes),
+    closestApproachM: reading(move.closest_approach_m),
+    peakAltitudeM: reading(move.peak_altitude_m),
+    peakDistress: reading(move.peak_distress),
+    peakReceivedSplDb: reading(move.peak_received_spl_db),
+    easeOffs: reading(move.ease_offs),
+    speakerCues: reading(move.speaker_cues),
+    observedFlightZoneM: reading(move.observed_flight_zone_m),
+    headBefore: move.head_before === null || move.head_before === undefined ? null : Number(move.head_before),
+    headAfter: reading(move.head_after),
+    stragglers: reading(move.head_stragglers),
+    batteryEndPct: reading(move.battery_end_pct),
+    reliefSwaps: reading(move.relief_swaps),
+  }
+}
+
 const EXPORT_PAGE = 500
 
 /** Every move on the holding, newest first, read a page at a time: for exports, which must be complete. */
@@ -188,22 +214,7 @@ export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 2
         maxDroneSpeedMs: Number(move.max_drone_speed_ms ?? 0),
         maxEaseOffs: Number(move.max_ease_offs ?? 0),
       },
-      outcome: {
-        peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
-        driveMinutes: Number(move.drive_minutes ?? 0),
-        closestApproachM: Number(move.closest_approach_m ?? 0),
-        peakAltitudeM: Number(move.peak_altitude_m ?? 0),
-        peakDistress: Number(move.peak_distress ?? 0),
-        peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
-        easeOffs: Number(move.ease_offs ?? 0),
-        speakerCues: Number(move.speaker_cues ?? 0),
-        observedFlightZoneM: Number(move.observed_flight_zone_m ?? 0),
-        headBefore: Number(move.head_before ?? 0),
-        headAfter: Number(move.head_after ?? 0),
-        stragglers: Number(move.head_stragglers ?? 0),
-        batteryEndPct: Number(move.battery_end_pct ?? 100),
-        reliefSwaps: Number(move.relief_swaps ?? 0),
-      },
+      outcome: measuredOutcome(move),
       authorisedAt: String(move.authorised_at ?? ''),
       expiresAt: String(move.expires_at ?? ''),
       startedAt: String(move.started_at ?? ''),
@@ -311,23 +322,7 @@ export async function auditMoveRecord(
       scoreBreakdown: scored?.scoreBreakdown ?? null,
       acousticHeadroomDb: scored?.acousticHeadroomDb ?? null,
       envelope,
-      outcome: {
-        headBefore: Number(move.head_before ?? 0),
-        headAfter: Number(move.head_after ?? 0),
-        stragglers: Number(move.head_stragglers ?? 0),
-        closestApproachM: Number(move.closest_approach_m ?? 0),
-        peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
-        peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
-        peakAltitudeM: Number(move.peak_altitude_m ?? 0),
-        peakDistress: Number(move.peak_distress ?? 0),
-        easeOffs: Number(move.ease_offs ?? 0),
-        speakerCues: Number(move.speaker_cues ?? 0),
-        observedFlightZoneM: Number(move.observed_flight_zone_m ?? 0),
-        driveMinutes: Number(move.drive_minutes ?? 0),
-        batteryEndPct: Number(move.battery_end_pct ?? 100),
-        reliefSwaps: Number(move.relief_swaps ?? 0),
-        abortReason: String(move.abort_reason ?? ''),
-      },
+      outcome: { ...measuredOutcome(move), abortReason: String(move.abort_reason ?? '') },
       complianceChecks: scored?.checks ?? null,
       summary: String(move.summary ?? ''),
     },

@@ -2934,7 +2934,9 @@
     "routeNoHazards": "Keine erfassten Gefahren entlang des Korridors.",
     "routeCheckGate": "Bitte das Tor vor der Freigabe prüfen.",
     "headOne": "{count} Tier",
-    "headOther": "{count} Tiere"
+    "headOther": "{count} Tiere",
+    "notMeasured": "Nicht gemessen",
+    "notScored": "Nicht bewertet"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dieses Webhook-HMAC-Signaturgeheimnis rotieren? Das bisherige Geheimnis bleibt 24 Stunden lang gültig.",

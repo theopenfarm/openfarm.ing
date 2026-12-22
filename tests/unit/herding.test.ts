@@ -757,6 +757,14 @@ describe('Round 2: livestock audiograms, Kalman tracker, failsafe, ENU setpoint,
     expect(calm.recommendedProfile).toBeNull()
     expect(calm.advisory).toContain('habituation')
   })
+
+  it('leaves readings nobody took out of the averages', () => {
+    const trend = analyseHerdWelfareTrends([
+      { status: 'aborted', easeOffs: null, peakReceivedSplDb: null, headBefore: 60, stragglers: null },
+      { status: 'complete', easeOffs: 2, peakReceivedSplDb: 52, headBefore: 60, stragglers: 0 },
+    ], 'standard')
+    expect(trend).toMatchObject({ movesAnalysed: 2, abortedCount: 1, avgEaseOffs: 2, avgPeakSplDb: 52, recommendedProfile: 'shy' })
+  })
 })
 
 describe('Round 3: wind shear, downwash, FOV, 3D obstacles, SpatialGrid, chained corridors, biology and reports', () => {

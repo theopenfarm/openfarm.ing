@@ -2934,7 +2934,9 @@
     "routeNoHazards": "Geen vastgelegde gevaren langs de corridor.",
     "routeCheckGate": "Controleer het hek voordat u goedkeurt.",
     "headOne": "{count} dier",
-    "headOther": "{count} dieren"
+    "headOther": "{count} dieren",
+    "notMeasured": "Niet gemeten",
+    "notScored": "Niet beoordeeld"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dit webhook-HMAC-ondertekeningsgeheim roteren? Het vorige geheim blijft 24 uur geldig.",

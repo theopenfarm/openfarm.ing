@@ -207,10 +207,11 @@ export function envelopeContextForHerd(herd: Record<string, unknown> | null | un
 export function analyseHerdWelfareTrends(
   recentMoves: {
     status: string
-    easeOffs?: number
-    peakReceivedSplDb?: number
-    headBefore?: number
-    stragglers?: number
+    /** null when nobody measured it: such a move does not count towards that average. */
+    easeOffs?: number | null
+    peakReceivedSplDb?: number | null
+    headBefore?: number | null
+    stragglers?: number | null
   }[],
   currentProfile: PressureProfile = 'standard',
 ): HerdWelfareTrend {
@@ -231,12 +232,13 @@ export function analyseHerdWelfareTrends(
   }
 
   const abortedCount = window.filter(m => m.status === 'aborted').length
-  const avgEaseOffs = window.reduce((s, m) => s + (m.easeOffs ?? 0), 0) / window.length
-  const avgPeakSplDb = window.reduce((s, m) => s + (m.peakReceivedSplDb ?? 0), 0) / window.length
-  const avgStragglerRate = window.reduce((s, m) => {
-    const head = Math.max(m.headBefore ?? 1, 1)
-    return s + (m.stragglers ?? 0) / head
-  }, 0) / window.length
+  const mean = (readings: (number | null | undefined)[]) => {
+    const taken = readings.filter(value => value !== null && value !== undefined)
+    return taken.length > 0 ? taken.reduce((sum, value) => sum + value, 0) / taken.length : 0
+  }
+  const avgEaseOffs = mean(window.map(m => m.easeOffs))
+  const avgPeakSplDb = mean(window.map(m => m.peakReceivedSplDb))
+  const avgStragglerRate = mean(window.map(m => typeof m.stragglers === 'number' ? m.stragglers / Math.max(m.headBefore ?? 1, 1) : null))
 
   let recommendedProfile: PressureProfile | null = null
   let advisory = 'Recent moves stayed calm and within the mob welfare envelope.'
