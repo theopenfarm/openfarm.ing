@@ -217,7 +217,45 @@ function surveyRevision(fields: any[]) {
   })).sort((a, b) => a.id - b.id)))
 }
 
-async function checkRoute(farmId: number, herd: any, ids: number[], corridor: Corridor, now: Date, moveId?: number): Promise<string | null> {
+/** Unresolved incidents that keep a drive out of a block. */
+function openThreats(farmId: number): Promise<any[]> {
+  return SecurityIncident.where('farm_id', farmId)
+    .whereIn('status', ['open', 'verifying', 'escalated'])
+    .whereIn('threat_kind', ['predator', 'fence_fault', 'theft_livestock', 'fire_hotspot', 'gate_stuck_open']).get() as Promise<any[]>
+}
+
+/**
+ * Whether an open threat refuses this route.
+ *
+ * A threat on a block the mob would enter always does. The block it stands on
+ * is different: with a fire or a broken fence there, leaving is the point, so
+ * an emergency move ignores a threat on the origin, and only on the origin.
+ *
+ * A threat with no block recorded could be anywhere. An ordinary move can wait
+ * until somebody has placed it, so it refuses. An emergency move cannot: the
+ * report nobody has placed is often the same fire, and holding the animals in
+ * it is the worse mistake. It goes ahead with a warning, and a person who can
+ * see the ground still has to authorise it.
+ */
+function threatRefuses(threat: any, ids: number[], emergency: boolean): boolean {
+  const fieldId = Number(threat.field_id)
+  if (!fieldId)
+    return !emergency
+  return (emergency ? ids.slice(1) : ids).includes(fieldId)
+}
+
+/** Whether the holding has an open threat nobody has placed on a block. */
+export async function hasUnplacedThreat(farmId: number): Promise<boolean> {
+  return (await openThreats(farmId)).some(threat => !Number(threat.field_id))
+}
+
+const UNPLACED_THREAT_WARNING = 'An open incident on this holding has no block recorded. Check the route and the destination before the drones fly.'
+
+async function emergencyWarnings(farmId: number, reason: string): Promise<string[]> {
+  return EMERGENCY_REASONS.has(reason) && await hasUnplacedThreat(farmId) ? [UNPLACED_THREAT_WARNING] : []
+}
+
+async function checkRoute(farmId: number, herd: any, ids: number[], corridor: Corridor, now: Date, reason: string, moveId?: number): Promise<string | null> {
   if (!isHoldingFeatureEnabled('autonomous_herding', farmId).enabled)
     return 'Automated herding is disabled.'
   if (!ids.length)
@@ -234,10 +272,8 @@ async function checkRoute(farmId: number, herd: any, ids: number[], corridor: Co
   const scale = frame.scale ?? 1000
   if (!(corridorClearanceM(corridor, exclusions, scale) > (corridor.width ?? 0) * scale / 2))
     return 'The route crosses a recorded hazard.'
-  const threats = await SecurityIncident.where('farm_id', farmId)
-    .whereIn('status', ['open', 'verifying', 'escalated'])
-    .whereIn('threat_kind', ['predator', 'fence_fault', 'theft_livestock', 'fire_hotspot', 'gate_stuck_open']).get() as any[]
-  if (threats.some(t => !t.field_id || ids.includes(Number(t.field_id))))
+  const emergency = EMERGENCY_REASONS.has(reason)
+  if ((await openThreats(farmId)).some(threat => threatRefuses(threat, ids, emergency)))
     return 'An unresolved security incident blocks this route.'
   const others = await Herd.where('farm_id', farmId).whereIn('status', ['grazing', 'moving']).get() as any[]
   for (const other of others) {
@@ -819,7 +855,7 @@ async function reserveMove(request: PlanRequest, now: Date): Promise<MoveResult>
 
   if (planned.corridor.points.length < 2 || planned.gateAssumed || !(planned.clearanceM > 0))
     return { ok: false, status: 422, error: 'Confirm an unobstructed gate before reserving this route.' }
-  const blocked = await checkRoute(farmId, herd, hopFieldIds, planned.corridor, now)
+  const blocked = await checkRoute(farmId, herd, hopFieldIds, planned.corridor, now, reason)
   if (blocked)
     return { ok: false, status: 409, error: blocked }
 
@@ -885,7 +921,7 @@ function isUniqueViolation(err: unknown): boolean {
     throw err
   }
 
-  return { ok: true, move: move as any, warnings: preflight.warnings }
+  return { ok: true, move: move as any, warnings: [...preflight.warnings, ...await emergencyWarnings(farmId, reason)] }
 }
 
 /**
@@ -922,7 +958,7 @@ export async function authoriseMove(
     return { ok: false, status: 403, error: 'Automated herding requires active on-site ops approval covering all traversed blocks before authorising moves.' }
 
   const blocked = await checkRoute(Number(move.farm_id), herd, traversedBlocks,
-    traversedBlocks.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, moveId)
+    traversedBlocks.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, String(move.reason ?? ''), moveId)
   if (blocked)
     return { ok: false, status: 409, error: blocked }
 
@@ -975,7 +1011,7 @@ export async function authoriseMove(
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   emitMoveUpdated(updated)
-  return { ok: true, move: updated as any, warnings: preflight.warnings }
+  return { ok: true, move: updated as any, warnings: [...preflight.warnings, ...await emergencyWarnings(Number(move.farm_id), String(move.reason ?? ''))] }
 }
 
 /**
@@ -1024,7 +1060,7 @@ export async function startMove(
     if (!approvalsCoverAllBlocks(approvals, ids))
       throw new MoveConflict('Active approval is required across the entire route.')
     const blocked = await checkRoute(farmId, herd, ids,
-      ids.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, moveId)
+      ids.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, String(move.reason ?? ''), moveId)
     if (blocked)
       throw new MoveConflict(blocked)
     if (Number(move.head_before) !== Number(herd.head_count))

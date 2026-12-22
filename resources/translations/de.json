@@ -2775,6 +2775,7 @@
     "errAuthorise": "Dieser Umtrieb kann in seinem aktuellen Zustand nicht freigegeben werden.",
     "errReject": "Dieser Umtrieb kann in seinem aktuellen Zustand nicht abgelehnt werden.",
     "errAbort": "Dieser Umtrieb kann in seinem aktuellen Zustand nicht gestoppt werden.",
+    "unplacedThreat": "Ein offener Vorfall auf diesem Betrieb ist keiner Fläche zugeordnet. Prüfen Sie Weg und Ziel selbst, bevor Sie einen Notfall-Umtrieb freigeben.",
     "grazingLockOne": "Aktive REI- und Weidesperre nach Pflanzenschutz auf {count} Schlag. Die Vorflugprüfung blockiert das Treiben auf gesperrte Weiden automatisch.",
     "grazingLockOther": "Aktive REI- und Weidesperre nach Pflanzenschutz auf {count} Schlägen. Die Vorflugprüfung blockiert das Treiben auf gesperrte Weiden automatisch.",
     "vetWithdrawalOne": "Aktive TAMG-Wartezeitsperre für {count} Behandlung in der Herde. Milchabholung aus dem Tank und Abgabe zur Schlachtung bleiben bis zur Freigabe gesperrt.",

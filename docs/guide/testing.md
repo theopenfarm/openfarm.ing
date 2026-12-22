@@ -157,6 +157,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/herding-precomputed-runs.test.ts` | Precomputed herding runs written at deploy and read by the server |
 | `tests/unit/herding-upgrades.test.ts` | Herding playground localisation, physics and routing, exports, baseline comparison and farm-move scoring |
 | `tests/unit/herd-move-due.test.ts` | When a herd move is due |
+| `tests/unit/emergency-moves.test.ts` | A mob is planned, authorised and driven out of a threatened block for an emergency only, and never into a threatened one |
 | `tests/unit/plan-herd-moves.test.ts` | The `PlanHerdMoves` job plans one move per due herd, stamps only the capabilities it acted on, and adds nothing on a rerun |
 
 ### Drones, imagery, planning and operations

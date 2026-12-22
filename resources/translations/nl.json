@@ -2775,6 +2775,7 @@
     "errAuthorise": "Deze verplaatsing kan in de huidige status niet worden goedgekeurd.",
     "errReject": "Deze verplaatsing kan in de huidige status niet worden geweigerd.",
     "errAbort": "Deze verplaatsing kan in de huidige status niet worden gestopt.",
+    "unplacedThreat": "Een open incident op dit bedrijf is niet aan een perceel gekoppeld. Controleer route en bestemming zelf voordat u een noodverplaatsing goedkeurt.",
     "grazingLockOne": "Actieve REI- en beweidingsblokkade na bespuiting op {count} perceel. De controle vóór de vlucht blokkeert drijven naar geblokkeerde weiden automatisch.",
     "grazingLockOther": "Actieve REI- en beweidingsblokkade na bespuiting op {count} percelen. De controle vóór de vlucht blokkeert drijven naar geblokkeerde weiden automatisch.",
     "vetWithdrawalOne": "Actieve TAMG-wachttijdblokkade voor {count} behandeling in de kudde. Ophalen van tankmelk en afvoer naar de slacht blijven geblokkeerd tot vrijgave.",

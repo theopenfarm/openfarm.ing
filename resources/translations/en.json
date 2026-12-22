@@ -2775,6 +2775,7 @@
     "errAuthorise": "That move could not be authorised in its current state.",
     "errReject": "That move could not be declined in its current state.",
     "errAbort": "That move could not be stopped in its current state.",
+    "unplacedThreat": "An open incident on this holding has no block recorded. Check the route and the destination yourself before you authorise an emergency move.",
     "grazingLockOne": "Active spray REI/grazing lockout on {count} parcel. Preflight automatically blocks herding onto locked paddocks.",
     "grazingLockOther": "Active spray REI/grazing lockout on {count} parcels. Preflight automatically blocks herding onto locked paddocks.",
     "vetWithdrawalOne": "Active TAMG veterinary withdrawal lock on {count} herd treatment. Dairy bulk-tank pickup and slaughter dispatch stay gated until clearance.",

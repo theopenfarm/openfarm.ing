@@ -202,6 +202,19 @@ const reviewPage = await render('dashboard/detections', 'en')
 assert.equal(reviewPage.split('{t:detections.needsReview}').length - 1, 1, 'only the unsure finding is marked for review')
 assert.match(reviewPage, /name="intent" value="confirm"/, 'and it can be confirmed')
 assert.equal(reviewPage.split('destination=52.61,10.07').length - 1, 1, 'the finding with a position has a way there; the other has none')
+// An emergency move waiting for an answer, while an incident nobody has placed
+// on a block is open: whoever authorises it is told. A rotation is not, as the
+// open incident holds it back anyway.
+const holdingFields = await db.selectFrom('fields').select(['id']).where('farm_id', '=', Number(ownHolding.id)).execute()
+const mob = await db.insertInto('herds').values({ farm_id: Number(ownHolding.id), field_id: Number(holdingFields[0]!.id), name: 'Ewes', slug: 'ewes', head_count: 40 } as any).returningAll().executeTakeFirst()
+assert(mob?.id)
+const waitingMove = await db.insertInto('herd_moves').values({ farm_id: Number(ownHolding.id), herd_id: Number(mob.id), from_field_id: Number(holdingFields[0]!.id), to_field_id: Number(holdingFields[0]!.id), reason: 'hazard', status: 'planned' } as any).returningAll().executeTakeFirst()
+assert(waitingMove?.id)
+assert(!(await render('dashboard/herding', 'en')).includes('{t:herdingConsole.unplacedThreat}'), 'herding: no incident, no warning')
+await db.insertInto('security_incidents').values({ farm_id: Number(ownHolding.id), threat_kind: 'fire_hotspot', severity: 'high', status: 'open' } as any).execute()
+assert((await render('dashboard/herding', 'en')).includes('{t:herdingConsole.unplacedThreat}'), 'herding: the person deciding is told an incident has no block')
+await db.updateTable('herd_moves').set({ reason: 'rotation' }).where('id', '=', Number(waitingMove.id)).execute()
+assert(!(await render('dashboard/herding', 'en')).includes('{t:herdingConsole.unplacedThreat}'))
 
 // A night watch sees the security console and nothing their role leaves out:
 // no team list, no integrations, no herding, and no field of the holding.

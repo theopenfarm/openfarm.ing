@@ -155,6 +155,11 @@ if (farm) {
  * point of the page. Everything already decided is history and sorts below it.
  */
 const waiting = all.filter(move => move.status === 'planned' || move.status === 'authorised')
+// An emergency move may go ahead past an incident nobody has placed on a
+// block, so the person deciding is told there is one.
+const unplacedThreat = farm && waiting.some(move => move.reason === 'hazard' || move.reason === 'fence_breach')
+  ? await moves.hasUnplacedThreat(farm.id)
+  : false
 const flying = all.filter(move => move.status === 'flying')
 const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(move.status))
 const herdOk = qs.queryParam(herdUrl, 'ok') === 'planned'
@@ -372,6 +377,9 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:herdingConsole.waitingTitle}</h2>
             </div>
+            @if (unplacedThreat)
+              <p role="alert" class="console-banner console-banner-error">{t:herdingConsole.unplacedThreat}</p>
+            @endif
 
             @foreach (waiting as move)
               <div class="herd-move">
