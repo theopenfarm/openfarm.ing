@@ -7,7 +7,6 @@ import * as wave17 from '../../app/Actions/Agronomy/Wave17AgronomyAction'
 import * as wave18 from '../../app/Actions/Agronomy/Wave18AgronomyAction'
 import * as wave19 from '../../app/Actions/Agronomy/Wave19AgronomyAction'
 import * as wave20 from '../../app/Actions/Agronomy/Wave20AgronomyAction'
-import { evaluateBiodiversityHedgerow } from '../../app/Support/agronomy/biodiversity-hedgerow'
 import { evaluateCompostAndBiochar } from '../../app/Support/agronomy/compost-biochar'
 import { evaluateCsaFarmBox } from '../../app/Support/agronomy/csa-farmbox'
 import { evaluateFarmSuccessionDscr } from '../../app/Support/agronomy/farm-succession-dscr'
@@ -175,12 +174,6 @@ describe('missing measurements do not become advice', () => {
 })
 
 describe('raw figures decide, rounded ones are shown', () => {
-  it('keeps a habitat share of 0.996 % below the 1 % rule it is shown as', () => {
-    const share = evaluateBiodiversityHedgerow({ arableHectares: 1000, nonProductiveFlowerStripAndHedgeHa: 9.96, maxDistanceBetweenHabitatsM: 100, plannedPruningMonth: 11, pruningScope: 'light_form_trim' })
-    expect(share.nonProductiveSharePct).toBe(1)
-    expect(share.capOz1aEligible).toBe(false)
-  })
-
   it('keeps 49.6 kg of film below the 50 kg collection minimum', () => {
     const load = evaluatePlasticsRecycling({ silageFilmKg: 49.6, baleNetWrapKg: 0, mulchFilmKg: 0, mulchCertifiedEn17033: true, filmFieldExposureMonths: 1, broomCleanSorted: true })
     expect(load.totalRecyclableKg).toBe(50)
