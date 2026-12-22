@@ -55,9 +55,13 @@ const all = (farm ? await moves.movesFor(farm.id) : []).map(move => ({
   abortCode: moves.systemAbortReason(move.abortReason),
   routeText: strings.fillPlaceholders(copy.herdingConsole.moveRoute, { from: String(move.from ?? ''), to: String(move.to ?? '') }),
   lapseText: strings.fillPlaceholders(move.status === 'planned' ? copy.herdingConsole.proposalLapses : copy.herdingConsole.authorisationLapses, { time: strings.formatDateTime(String(move.expiresAt ?? '')) }),
+  finishText: strings.fillPlaceholders(copy.herdingConsole.finishBody, { count: move.head }),
   startedText: strings.fillPlaceholders(copy.herdingConsole.startedAt, { time: strings.formatDateTime(String(move.startedAt ?? '')) }),
 }))
 const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
+// Animals can only be driven onto a block in use.
+const activeFields = fields.filter(field => field.status === 'active')
+const canAuthorise = Boolean(farm) && board.hasHoldingScopePermission(farm, 'herding:authorise')
 const nowMs = Date.now()
 const activeGrazingLocks = farm
   ? phiRei.listFieldSprayLockouts(farm.id).filter(l => Date.parse(l.grazingExpiresAt) > nowMs)
@@ -66,7 +70,7 @@ const lockUntilByFieldId = new Map<number, string>()
 // The longest lock on a field decides; it can run for weeks, so it needs its day.
 for (const lock of [...activeGrazingLocks].sort((a, b) => Date.parse(a.grazingExpiresAt) - Date.parse(b.grazingExpiresAt)))
   lockUntilByFieldId.set(Number(lock.fieldId), strings.formatDateTime(lock.grazingExpiresAt))
-const planFields = fields.map(field => ({
+const planFields = activeFields.map(field => ({
   ...field,
   lockedUntil: lockUntilByFieldId.get(Number(field.id)) ?? '',
   lockedText: strings.fillPlaceholders(copy.herdingConsole.sprayLockedUntil, { time: lockUntilByFieldId.get(Number(field.id)) ?? '' }),
@@ -76,11 +80,19 @@ const activeVetWithdrawals = farm
   : []
 
 let mobs = []
+// Herds whose drive ended early: on no block, and stuck there, until somebody counts them.
+let uncounted = []
 let advisories = []
 if (farm) {
   try {
     const rows = await Herd.where('farm_id', farm.id).orderBy('name').get()
     const lockedFieldIds = new Set(activeGrazingLocks.map(l => Number(l.fieldId)))
+    uncounted = rows.filter(row => String(row.status) === 'moving' && !row.field_id).flatMap((row) => {
+      const drive = all.find(move => move.herdId === Number(row.id))
+      return drive?.status === 'aborted' && drive.startedAt
+        ? [{ moveId: drive.id, name: String(row.name ?? ''), head: drive.head, toFieldId: drive.toFieldId, headText: strings.fillPlaceholders(copy.herdingConsole.recountBody, { herd: String(row.name ?? ''), count: drive.head }) }]
+        : []
+    })
     mobs = rows.map((row) => {
       const id = Number(row.id)
       const currentFieldId = Number(row.field_id ?? 0)
@@ -97,7 +109,7 @@ if (farm) {
         if (Number.isFinite(elapsedMin) && elapsedMin < restReqMin)
           restMinutesLeft = Math.ceil(restReqMin - elapsedMin)
       }
-      const candidateField = fields.find(f => Number(f.id) !== currentFieldId && !lockedFieldIds.has(Number(f.id)))
+      const candidateField = activeFields.find(f => Number(f.id) !== currentFieldId && !lockedFieldIds.has(Number(f.id)))
       const observedFlightZoneM = Number(row.observed_flight_zone_m ?? 0)
       return {
         id,
@@ -172,30 +184,32 @@ const history = all.filter(move => !['planned', 'authorised', 'flying'].includes
   ...move,
   scoreText: move.stockmanshipScore === null ? copy.herdingConsole.notScored : `${move.stockmanshipScore} / 100`,
 }))
-const herdOk = qs.queryParam(herdUrl, 'ok') === 'planned'
-  ? '{t:herdingConsole.bannerPlanned}'
-  : qs.queryParam(herdUrl, 'ok') === 'authorised'
-    ? '{t:herdingConsole.bannerAuthorised}'
-    : qs.queryParam(herdUrl, 'ok') === 'rejected'
-      ? '{t:herdingConsole.bannerRejected}'
-      : qs.queryParam(herdUrl, 'ok') === 'aborted'
-        ? '{t:herdingConsole.bannerAborted}'
-        : ''
-const herdErr = qs.queryParam(herdUrl, 'e') === 'birthing'
-  ? '{t:herdingConsole.errBirthing}'
-  : qs.queryParam(herdUrl, 'e') === 'rest'
-    ? '{t:herdingConsole.errRest}'
-    : qs.queryParam(herdUrl, 'e') === 'welfare'
-      ? '{t:herdingConsole.errWelfare}'
-      : qs.queryParam(herdUrl, 'e') === 'plan'
-        ? '{t:herdingConsole.errPlan}'
-        : qs.queryParam(herdUrl, 'e') === 'authorise'
-          ? '{t:herdingConsole.errAuthorise}'
-          : qs.queryParam(herdUrl, 'e') === 'reject'
-            ? '{t:herdingConsole.errReject}'
-            : qs.queryParam(herdUrl, 'e') === 'abort'
-              ? '{t:herdingConsole.errAbort}'
-              : ''
+const herdOkCode = qs.queryParam(herdUrl, 'ok')
+const herdOk = {
+  planned: '{t:herdingConsole.bannerPlanned}',
+  authorised: '{t:herdingConsole.bannerAuthorised}',
+  rejected: '{t:herdingConsole.bannerRejected}',
+  aborted: '{t:herdingConsole.bannerAborted}',
+  started: '{t:herdingConsole.bannerStarted}',
+  finished: '{t:herdingConsole.bannerFinished}',
+  finished_missing: '{t:herdingConsole.bannerFinishedMissing}',
+  recounted: '{t:herdingConsole.bannerRecounted}',
+}[herdOkCode] ?? ''
+const herdErrCode = qs.queryParam(herdUrl, 'e')
+const herdErr = {
+  birthing: '{t:herdingConsole.errBirthing}',
+  rest: '{t:herdingConsole.errRest}',
+  welfare: '{t:herdingConsole.errWelfare}',
+  plan: '{t:herdingConsole.errPlan}',
+  authorise: '{t:herdingConsole.errAuthorise}',
+  reject: '{t:herdingConsole.errReject}',
+  abort: '{t:herdingConsole.errAbort}',
+  start: '{t:herdingConsole.errStart}',
+  start_serial: '{t:herdingConsole.errStartSerial}',
+  start_grounded: '{t:herdingConsole.errStartGrounded}',
+  finish: '{t:herdingConsole.errFinish}',
+  recount: '{t:herdingConsole.errRecount}',
+}[herdErrCode] ?? ''
 
 const mobsText = strings.countText(mobs.length, copy.herdingConsole.mobsOne, copy.herdingConsole.mobsOther)
 const waitingText = strings.countText(waiting.length, copy.herdingConsole.waitingOne, copy.herdingConsole.waitingOther)
@@ -206,6 +220,21 @@ const completedNoteText = strings.fillPlaceholders(copy.herdingConsole.cardCompl
 const awaitingSignOffText = strings.countText(waiting.length, copy.herdingConsole.awaitingSignOffOne, copy.herdingConsole.awaitingSignOffOther)
 // The playground link sits where each language puts it in the sentence.
 const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgroundSentence, 'link')
+</script>
+
+<script client>
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
 </script>
 
 @layout('layouts/site')
@@ -231,7 +260,7 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
           <p role="status" class="console-banner">{{ herdOk }}</p>
         @endif
         @if (herdErr)
-          <p role="alert" class="console-banner console-banner-error">{{ herdErr }}</p>
+          <p data-form-notice role="alert" class="console-banner console-banner-error">{{ herdErr }}</p>
         @endif
         @if (activeGrazingLocks.length > 0)
           <p role="alert" class="console-banner console-banner-error">
@@ -287,14 +316,43 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
           </div>
         </section>
 
-        <!-- Nothing here can start an aircraft. A move only becomes flyable
-            when somebody authorises it, which is what the panel below is. -->
+        @if (canAuthorise && uncounted.length > 0)
+          <section class="mt-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">{t:herdingConsole.recountTitle}</h2>
+            </div>
+            @foreach (uncounted as herd)
+              <form method="POST" action="/api/herding/{{ herd.moveId }}/complete" class="flight-form">
+                @include('form-refusal.stx')
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <p class="col-span-full m-0 text-[0.85rem] text-[var(--text-2)]">{{ herd.headText }}</p>
+                <label class="flight-field">
+                  <span class="flight-label">{t:herdingConsole.recountField}</span>
+                  <select name="confirmed_field_id" class="flight-input" required>
+                    <option value="">{t:herdingConsole.recountPick}</option>
+                    @foreach (activeFields as field)
+                      <option value="{{ field.id }}">{{ field.name }}</option>
+                    @endforeach
+                  </select>
+                </label>
+                <label class="flight-field">
+                  <span class="flight-label">{t:herdingConsole.recountHead}</span>
+                  <input type="number" inputmode="numeric" name="confirmed_head" min="1" max="{{ herd.head }}" step="1" required class="flight-input">
+                </label>
+                <button type="submit" class="flight-submit">{t:herdingConsole.recountButton}</button>
+              </form>
+            @endforeach
+          </section>
+        @endif
+
+        <!-- Planning only proposes a drive. A person authorises it, and only
+            then can somebody at the herd start it. -->
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:herdingConsole.planTitle}</h2>
           </div>
 
-          @if (mobs.length > 0 && fields.length > 1)
+          @if (mobs.length > 0 && activeFields.length > 1)
             <form method="POST" action="/api/herding/plan" class="flight-form">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="flight-field">
@@ -402,7 +460,7 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                     </p>
                   </div>
                   <div class="flex gap-2">
-                    @if (move.status === 'planned')
+                    @if (canAuthorise && move.status === 'planned')
                       <form method="POST" action="/api/herding/{{ move.id }}/authorise" data-confirm="{t:herdingConsole.confirmAuthoriseMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <button type="submit" class="flight-submit">{t:herdingConsole.authoriseButton}</button>
@@ -411,7 +469,7 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <button type="submit" class="capability-button capability-button-off">{t:herdingConsole.declineButton}</button>
                       </form>
-                    @else
+                    @elseif (move.status !== 'planned')
                       <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <button type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
@@ -438,6 +496,18 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                   <div><dt>{t:herdingConsole.envMaxEaseOffs}</dt><dd class="telemetry">{{ move.envelope.maxEaseOffs }}</dd></div>
                   <div><dt>{t:herdingConsole.envRestAfter}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.restAfterMinutes) }} min</dd></div>
                 </dl>
+
+                @if (canAuthorise && move.status === 'authorised')
+                  <form method="POST" action="/api/herding/{{ move.id }}/start" data-confirm="{t:herdingConsole.confirmStartMove}" class="flight-form">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    <label class="flight-field">
+                      <span class="flight-label">{t:herdingConsole.startSerial}</span>
+                      <input type="text" name="aircraft_serial" maxlength="64" autocomplete="off" spellcheck="false" class="flight-input" aria-describedby="start-serial-{{ move.id }}">
+                      <span id="start-serial-{{ move.id }}" class="console-note">{t:herdingConsole.startSerialHint}</span>
+                    </label>
+                    <button type="submit" class="flight-submit">{t:herdingConsole.startButton}</button>
+                  </form>
+                @endif
 
                 @if (move.expiresAt)
                   <p class="m-0 mt-2 text-[0.78rem] text-[var(--text-3)]">
@@ -474,6 +544,53 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                   <div><dt>{t:herdingConsole.envNoiseCap}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxReceivedSplDb) }} dB(A)</dd></div>
                   <div><dt>{t:herdingConsole.envLongestDrive}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxDriveMinutes) }} min</dd></div>
                 </dl>
+                @if (canAuthorise)
+                  <details class="mt-3">
+                    <summary class="text-[0.85rem] cursor-pointer">{t:herdingConsole.finishTitle}</summary>
+                    <form method="POST" action="/api/herding/{{ move.id }}/complete" class="flight-form">
+                      @include('form-refusal.stx')
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <p class="col-span-full m-0 text-[0.82rem] text-[var(--text-2)]">{{ move.finishText }}</p>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishArrived}</span>
+                        <input type="number" name="head_after" inputmode="numeric" min="0" max="{{ move.head }}" step="1" required class="flight-input">
+                      </label>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishMissing}</span>
+                        <input type="number" name="head_stragglers" inputmode="numeric" min="0" max="{{ move.head }}" step="1" required class="flight-input">
+                      </label>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishMinutes}</span>
+                        <input type="number" name="drive_minutes" inputmode="decimal" min="0.1" step="any" required class="flight-input">
+                      </label>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishClosest}</span>
+                        <input type="number" name="closest_approach_m" inputmode="decimal" min="0.1" step="any" required class="flight-input">
+                      </label>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishSpeed}</span>
+                        <input type="number" name="peak_mob_speed_ms" inputmode="decimal" min="0.01" step="any" required class="flight-input">
+                      </label>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishAltitude}</span>
+                        <input type="number" name="peak_altitude_m" inputmode="decimal" min="0.1" step="any" required class="flight-input">
+                      </label>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishNoise}</span>
+                        <input type="number" name="peak_received_spl_db" inputmode="decimal" min="0.1" step="any" required class="flight-input">
+                      </label>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishDistress}</span>
+                        <input type="number" name="peak_distress" inputmode="decimal" min="0" max="1" step="any" required class="flight-input">
+                      </label>
+                      <label class="flight-field">
+                        <span class="flight-label">{t:herdingConsole.finishEaseOffs}</span>
+                        <input type="number" name="ease_offs" inputmode="numeric" min="0" step="1" required class="flight-input">
+                      </label>
+                      <button type="submit" class="flight-submit">{t:herdingConsole.finishButton}</button>
+                    </form>
+                  </details>
+                @endif
               </div>
             @endforeach
           </section>

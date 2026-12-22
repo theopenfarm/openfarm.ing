@@ -29,6 +29,8 @@ const canBook = Boolean(farm) && board.hasHoldingScopePermission(farm, 'flights:
 const canSubscribe = Boolean(farm) && board.hasHoldingScopePermission(farm, 'calendar:read')
 
 const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
+// Only a field in use can be flown.
+const bookable = fields.filter(field => field.status === 'active')
 const capabilities = catalog.capabilityOptions()
 
 // Scheduled first: what is coming is the part a farmer can still change.
@@ -149,14 +151,14 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
             <h2 class="console-panel-title">{t:flights.bookOne}</h2>
           </div>
 
-          @if (fields.length > 0)
+          @if (bookable.length > 0)
             <p id="planned-days-help" class="pt-3 px-4 console-note">{t:flights.plannedHelp}</p>
             <form method="POST" action="/api/dashboard/flight" class="flight-form">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="flight-field">
                 <span class="flight-label">{t:dashboard.field}</span>
                 <select name="field_id" class="flight-input" required>
-                  @foreach (fields as field)
+                  @foreach (bookable as field)
                     <option value="{{ field.id }}">{{ field.name }} · {{ field.crop }}</option>
                   @endforeach
                 </select>

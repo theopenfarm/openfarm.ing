@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { completeMove, reconcileMove } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -28,15 +29,22 @@ export default new Action({
 
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
-      return new Response(null, { status: 401, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 
     const ownedIds = await farmIdsWithScope(farmer, 'herding:authorise')
-    if (ownedIds.length === 0)
-      return Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+    if (ownedIds.length === 0) {
+      return wantsHtml(request)
+        ? seeOther('/dashboard?e=noholding', request)
+        : Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+    }
+
+    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+    /** Back to the herding page of the holding the form was on. */
+    const back = (answer: string) => seeOther(withFarmQuery(`/dashboard/herding?${answer}`, requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null), request)
 
     const moveId = holdingId(request.getParam('id') ?? request.get('id'))
     if (moveId === null)
-      return Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? back('e=finish') : Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
 
     const isPresent = (raw: unknown): boolean => raw != null && String(raw).trim() !== ''
     const num = (key: string): number => {
@@ -45,6 +53,8 @@ export default new Action({
     }
     if (isPresent(request.get('confirmed_field_id'))) {
       const result = await reconcileMove(ownedIds, moveId, num('confirmed_field_id'), num('confirmed_head'), Number(farmer.id))
+      if (wantsHtml(request))
+        return back(result.ok ? 'ok=recounted' : 'e=recount')
       return Response.json(result, { status: result.status ?? 200, headers: PRIVATE_JSON })
     }
 
@@ -77,6 +87,8 @@ export default new Action({
       execute: async () => {
         const result = await completeMove(ownedIds, moveId, payload)
 
+        if (wantsHtml(request))
+          return back(!result.ok ? 'e=finish' : payload.stragglers > 0 ? 'ok=finished_missing' : 'ok=finished')
         if (!result.ok)
           return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
 
