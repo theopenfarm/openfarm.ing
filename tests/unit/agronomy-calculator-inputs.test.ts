@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import * as wave6 from '../../app/Actions/Agronomy/Wave6AgronomyAction'
 import * as wave10 from '../../app/Actions/Agronomy/Wave10AgronomyAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { callAction } from '../support/call-action'
@@ -7,6 +8,16 @@ type Calculator = Parameters<typeof callAction>[0]
 
 /** Every calculator that needs no sign-in: its path, its action, and a body it can answer. */
 const CALCULATORS: [path: string, action: Calculator, body: Record<string, unknown>][] = [
+  ['/api/agronomy/resistance-check', wave6.ResistanceCheckAction, { proposedHracGroup: 2, targetWeed: 'blackgrass', seasonYear: 2026, history: [{ seasonYear: 2025, hracGroup: 15 }] }],
+  ['/api/agronomy/nutrient-balance', wave6.NutrientBalanceAction, {
+    seasonYear: 2026, arableHectares: 100, mineralNitrogenKg: 10_000, organicManureNitrogenKg: 4_000, legumeFixationNitrogenKg: 0, harvestNitrogenOfftakeKg: 11_000,
+    mineralP2o5Kg: 2_000, organicP2o5Kg: 1_500, harvestP2o5OfftakeKg: 3_400,
+  }],
+  ['/api/agronomy/bbch-forecast', wave6.BbchForecastAction, { crop: 'orchard', accumulatedGdd: 260 }],
+  ['/api/agronomy/buffer-check', wave6.BufferCheckAction, {
+    parcelVertices: [[10, 52.6], [10.002, 52.6], [10.002, 52.602]],
+    sensitiveFeatures: [{ kind: 'waterway', geometry: { type: 'LineString', coordinates: [[10, 52.59], [10.002, 52.59]] } }],
+  }],
   ['/api/agronomy/slurry-gate', wave10.SlurrySpreadingAction, {
     dateIso: '2026-04-12T08:00:00Z', landCover: 'permanent_grassland', applicationMethod: 'trailing_shoe', nRateKgHa: 60, soilFrozen: false,
     snowCovered: false, waterlogged: false, slopePercent: 2, distanceToWaterwayM: 25, nitratePollutedArea: false,

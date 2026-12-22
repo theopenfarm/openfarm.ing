@@ -44,19 +44,19 @@ Models 48-hour battery state-of-charge combining solar array Wp, expected sun ho
 
 ## HRAC herbicide resistance guard (`POST /api/agronomy/resistance-check`)
 
-Tracks historical HRAC Mode-of-Action groups (`1`, `2`, `3`, `5`, `12`, `15`, `23`) per parcel across seasons and flags consecutive single-MoA applications on high-resistance weeds (`Alopecurus myosuroides` / blackgrass, ryegrass, `Apera`), proposing safe rotation groups. Requires `proposedHracGroup`, `targetWeed` and the `seasonYear` the pass is for: the streak counts back from the season before it, so a run that ended years ago or a season without the group breaks it, and a second pass of the same group in one season is flagged as `alreadyUsedThisSeason`.
+Tracks historical HRAC Mode-of-Action groups (`1`, `2`, `3`, `5`, `12`, `15`, `23`) per parcel across seasons and flags consecutive single-MoA applications on high-resistance weeds (`Alopecurus myosuroides` / blackgrass, ryegrass, `Apera`), proposing safe rotation groups. Requires `proposedHracGroup` (the HRAC number, not the old letter), `targetWeed`, `history` and the `seasonYear` the pass is for: the streak counts back from the season before it, so a run that ended years ago or a season without the group breaks it, and a second pass of the same group in one season is flagged as `alreadyUsedThisSeason`. `history` must be sent; when it is empty the risk is `not_assessed`.
 
 ## Farm-gate nutrient balance (`POST /api/agronomy/nutrient-balance`)
 
-Computes annual and 3-year rolling Nitrogen (kg N/ha) and Phosphate (kg P2O5/ha) balances (`Stoffstrombilanz` / `StoffBilV`) across mineral fertiliser, organic manure (`<= 170 kg N/ha` EU Nitrates cap), legume fixation, and harvest off-take against the `175 kg N/ha` rolling compliance ceiling.
+Computes the year's nitrogen (kg N/ha) and phosphate (kg P2O5/ha) balance (`Stoffstrombilanz`) from mineral fertiliser, organic manure, legume fixation and harvest off-take, and checks organic manure against the `170 kg N/ha` ceiling of the EU Nitrates Directive. Requires `seasonYear`, `arableHectares` and all seven nutrient flows, `0` where there was none. `threeYearNitrogenBalanceKgHa` is `null` unless `priorTwoYearsNitrogenBalanceKgHa` holds both earlier years. The ledger certifies no compliance with the `StoffBilV`: that regulation, with its ceiling of 175 kg N/ha over three years, was repealed on 8 July 2025 (BGBl. 2025 I Nr. 155).
 
 ## BBCH 00-99 growth-stage & GDD forecaster (`POST /api/agronomy/bbch-forecast`)
 
 Models crop phenology from accumulated Growing Degree Days for winter wheat, oilseed rape, maize, and orchards, automatically triggering `floweringBeeLockActive: true` during BBCH 61-69 so `BienSchV` pollinator gates engage before any treatment flight. Requires `crop` and `accumulatedGdd`; an unknown crop or an unreadable sum returns 422.
 
-## Statutory waterway & neighbor drift buffers (`POST /api/agronomy/buffer-check`)
+## Waterway & neighbor drift buffers (`POST /api/agronomy/buffer-check`)
 
-Computes the shortest distance from the parcel's edge to each mapped waterway (`10 m`), organic neighbor (`10 m`), residential zone (`20 m`) and nature reserve (`20 m`), returning required zero-rate buffer strips and anti-drift nozzle classes (`50%`, `75%`, `90%`). Give each feature its shape as a GeoJSON `geometry`: a `LineString` for a stream or ditch, a `Polygon` for a pond, reserve or neighbouring parcel, or a `Point`. The whole shape is measured, and a feature that crosses or overlaps the parcel is at `0 m`. A feature given only as `coordinates` is measured as that one point, which for a waterway is rarely its nearest stretch.
+Computes the shortest distance from the parcel's edge to each mapped waterway (`10 m`), organic neighbor (`10 m`), residential zone (`20 m`) and nature reserve (`20 m`), returning required zero-rate buffer strips and anti-drift nozzle classes (`50%`, `75%`, `90%`). Give each feature its shape as a GeoJSON `geometry`: a `LineString` for a stream or ditch, a `Polygon` for a pond, reserve or neighbouring parcel, or a `Point`. The whole shape is measured, and a feature that crosses or overlaps the parcel is at `0 m`. A feature given only as `coordinates` is measured as that one point, which for a waterway is rarely its nearest stretch, so the answer is then `compliant: null` unless that point is already too close. An empty `sensitiveFeatures` list is not assessed either: it does not show that nothing is there.
 
 ## Disease & pest infection models (`POST /api/agronomy/disease-risk`)
 

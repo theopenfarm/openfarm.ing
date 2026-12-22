@@ -1,124 +1,104 @@
-import { Action } from '@stacksjs/actions'
-import { rateLimit } from '@stacksjs/router'
-import type { BbchCrop } from '../../Support/agronomy/bbch-gdd'
-import { forecastBbchStage } from '../../Support/agronomy/bbch-gdd'
+import type { AssessmentField } from '../../Support/assessment'
+import type { SensitiveFeatureGeometry } from '../../Support/geospatial/buffer-zones'
+import { BBCH_CROPS, forecastBbchStage } from '../../Support/agronomy/bbch-gdd'
 import { computeNutrientBalance } from '../../Support/agronomy/nutrient-balance'
-import { evaluateHerbicideResistanceRisk } from '../../Support/agronomy/resistance-guard'
-import { evaluateDriftBufferZones } from '../../Support/geospatial/buffer-zones'
+import { evaluateHerbicideResistanceRisk, HRAC_GROUPS } from '../../Support/agronomy/resistance-guard'
+import { defineAssessment, maybe, need } from '../../Support/assessment'
+import { evaluateDriftBufferZones, isSensitiveFeatureGeometry, SENSITIVE_FEATURE_KINDS } from '../../Support/geospatial/buffer-zones'
 
-export const ResistanceCheckAction = new Action({
+const seasonYear = () => need.integer({ min: 1990, max: 2100 })
+
+export const ResistanceCheckAction = defineAssessment({
   name: 'ResistanceCheckAction',
   description: 'Evaluate HRAC herbicide Mode-of-Action resistance rotation risk for a parcel',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-resistance', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const proposedHracGroup = String(body.proposedHracGroup ?? request.get('proposed_hrac_group') ?? '').trim()
-    if (!proposedHracGroup)
-      return Response.json({ ok: false, message: 'Provide proposedHracGroup (e.g. "1", "2", "15").' }, { status: 422 })
-
-    const seasonYear = Number(body.seasonYear ?? request.get('season_year'))
-    const targetWeed = String(body.targetWeed ?? request.get('target_weed') ?? '').trim()
-    if (!Number.isInteger(seasonYear) || !targetWeed)
-      return Response.json({ ok: false, message: 'Provide the seasonYear the pass is for and the targetWeed.' }, { status: 422 })
-
-    const verdict = evaluateHerbicideResistanceRisk({
-      parcelName: String(body.parcelName ?? request.get('parcel_name') ?? 'Field Parcel'),
-      proposedHracGroup,
-      targetWeed,
-      seasonYear,
-      history: Array.isArray(body.history) ? body.history : [],
-    })
-    return Response.json({ ok: true, data: verdict })
+  path: '/api/agronomy/resistance-check',
+  limit: 'agronomy-resistance',
+  fields: {
+    parcelName: maybe.string({ maxLength: 120 }),
+    proposedHracGroup: need.oneOf(HRAC_GROUPS),
+    targetWeed: need.string(),
+    seasonYear: seasonYear(),
+    // An empty list means nothing is on record, and the risk is then not assessed.
+    history: need.array(need.object({
+      seasonYear: seasonYear(),
+      hracGroup: need.oneOf(HRAC_GROUPS),
+      productName: maybe.string(),
+      targetWeed: maybe.string(),
+    })),
   },
+  evaluate: input => evaluateHerbicideResistanceRisk({
+    ...input,
+    parcelName: input.parcelName ?? 'this parcel',
+    proposedHracGroup: String(input.proposedHracGroup),
+    history: input.history.map(entry => ({ ...entry, hracGroup: String(entry.hracGroup) })),
+  }),
 })
 
-export const NutrientBalanceAction = new Action({
+const kilograms = () => need.number({ min: 0 })
+
+export const NutrientBalanceAction = defineAssessment({
   name: 'NutrientBalanceAction',
-  description: 'Compute farm-gate Stoffstrombilanz (N and P2O5) compliance ledger',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-nutrient', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const arableHectares = Number(body.arableHectares ?? request.get('arable_hectares') ?? 0)
-    if (!Number.isFinite(arableHectares) || arableHectares <= 0)
-      return Response.json({ ok: false, message: 'Provide positive arableHectares.' }, { status: 422 })
-
-    const nutrientFields = [
-      Number(body.mineralNitrogenKg ?? 0),
-      Number(body.organicManureNitrogenKg ?? 0),
-      Number(body.legumeFixationNitrogenKg ?? 0),
-      Number(body.harvestNitrogenOfftakeKg ?? 0),
-      Number(body.mineralP2o5Kg ?? 0),
-      Number(body.organicP2o5Kg ?? 0),
-      Number(body.harvestP2o5OfftakeKg ?? 0),
-    ]
-    if (nutrientFields.some(v => !Number.isFinite(v) || v < 0)) {
-      return Response.json({ ok: false, message: 'Nutrient balance inputs must be finite non-negative numbers.' }, { status: 422 })
-    }
-    const ledger = computeNutrientBalance({
-      farmName: String(body.farmName ?? 'Open Farming Holding'),
-      seasonYear: Number(body.seasonYear ?? new Date().getUTCFullYear()),
-      arableHectares,
-      mineralNitrogenKg: nutrientFields[0]!,
-      organicManureNitrogenKg: nutrientFields[1]!,
-      legumeFixationNitrogenKg: nutrientFields[2]!,
-      harvestNitrogenOfftakeKg: nutrientFields[3]!,
-      mineralP2o5Kg: nutrientFields[4]!,
-      organicP2o5Kg: nutrientFields[5]!,
-      harvestP2o5OfftakeKg: nutrientFields[6]!,
-      priorTwoYearsNitrogenBalanceKgHa: Array.isArray(body.priorTwoYearsNitrogenBalanceKgHa)
-        ? body.priorTwoYearsNitrogenBalanceKgHa.slice(0, 10).map(Number).filter(Number.isFinite)
-        : [],
-    })
-    return Response.json({ ok: true, data: ledger })
+  description: 'Compute the farm-gate nitrogen and phosphate balance and check the 170 kg organic N ceiling',
+  path: '/api/agronomy/nutrient-balance',
+  limit: 'agronomy-nutrient',
+  fields: {
+    farmName: maybe.string(),
+    seasonYear: seasonYear(),
+    arableHectares: need.number({ min: 0.01 }),
+    mineralNitrogenKg: kilograms(),
+    organicManureNitrogenKg: kilograms(),
+    // Leaving fixation out would lower the surplus, so it is asked for: 0 without legumes.
+    legumeFixationNitrogenKg: kilograms(),
+    harvestNitrogenOfftakeKg: kilograms(),
+    mineralP2o5Kg: kilograms(),
+    organicP2o5Kg: kilograms(),
+    harvestP2o5OfftakeKg: kilograms(),
+    priorTwoYearsNitrogenBalanceKgHa: maybe.array(need.number(), { maxItems: 2 }),
   },
+  evaluate: input => computeNutrientBalance({ ...input, farmName: input.farmName ?? '' }),
 })
 
-export const BbchForecastAction = new Action({
+export const BbchForecastAction = defineAssessment({
   name: 'BbchForecastAction',
   description: 'Forecast BBCH 00-99 crop growth stage and BienSchV flowering bee lock from GDD',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-bbch', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const crop = body.crop ?? request.get('crop')
-    const gdd = body.accumulatedGdd ?? request.get('accumulated_gdd')
-    if (crop === undefined || crop === null || crop === '' || gdd === undefined || gdd === null || String(gdd).trim() === '')
-      return Response.json({ ok: false, message: 'Provide the crop and its accumulatedGdd.' }, { status: 422 })
-    try {
-      const verdict = forecastBbchStage({ crop: crop as BbchCrop, accumulatedGdd: Number(gdd) })
-      return Response.json({ ok: true, data: verdict })
-    }
-    catch (error) {
-      if (error instanceof RangeError)
-        return Response.json({ ok: false, message: error.message }, { status: 422 })
-      throw error
-    }
+  path: '/api/agronomy/bbch-forecast',
+  limit: 'agronomy-bbch',
+  fields: {
+    crop: need.oneOf(BBCH_CROPS),
+    accumulatedGdd: need.number({ min: 0 }),
   },
+  evaluate: forecastBbchStage,
 })
 
-export const BufferCheckAction = new Action({
-  name: 'BufferCheckAction',
-  description: 'Verify Haversine waterway, organic neighbor, and residential spray drift buffers',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-buffer', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const rawVertices = Array.isArray(body.parcelVertices) ? body.parcelVertices : []
-    const rawFeatures = Array.isArray(body.sensitiveFeatures) ? body.sensitiveFeatures : []
-    if (rawVertices.length === 0)
-      return Response.json({ ok: false, message: 'Provide parcelVertices [[lon, lat], ...].' }, { status: 422 })
-    if (rawVertices.length > 500 || rawFeatures.length > 100)
-      return Response.json({ ok: false, message: 'Limits exceeded: max 500 parcelVertices and 100 sensitiveFeatures.' }, { status: 422 })
-
-    const verdict = evaluateDriftBufferZones(rawVertices, rawFeatures)
-    return Response.json({ ok: true, data: verdict })
+const geometry: AssessmentField<SensitiveFeatureGeometry, false> = {
+  kind: 'object',
+  required: false,
+  schema: {
+    type: 'object',
+    description: 'GeoJSON Point, LineString or Polygon',
+    properties: { type: { type: 'string', enum: ['Point', 'LineString', 'Polygon'] }, coordinates: { type: 'array', items: {} } },
+    required: ['type', 'coordinates'],
   },
+  parse: raw => isSensitiveFeatureGeometry(raw) ? raw : { invalid: 'a GeoJSON Point, LineString or Polygon' },
+}
+
+export const BufferCheckAction = defineAssessment({
+  name: 'BufferCheckAction',
+  description: 'Measure the distance from a field to waterways, organic neighbours, homes and reserves against their spray buffers',
+  path: '/api/agronomy/buffer-check',
+  limit: 'agronomy-buffer',
+  fields: {
+    parcelVertices: need.array(need.position(), { minItems: 3, maxItems: 500 }),
+    // An empty list is answered as not assessed: it does not show that nothing is there.
+    sensitiveFeatures: need.array(need.object({
+      id: maybe.string(),
+      label: maybe.string(),
+      kind: need.oneOf(SENSITIVE_FEATURE_KINDS),
+      coordinates: maybe.position(),
+      geometry,
+    }), { maxItems: 100 }),
+  },
+  evaluate: input => evaluateDriftBufferZones(input.parcelVertices, input.sensitiveFeatures),
 })
 
 export default ResistanceCheckAction

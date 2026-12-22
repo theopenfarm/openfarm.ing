@@ -175,20 +175,23 @@ describe('Wave 6: Agronomy Resistance, Stoffstrombilanz, BBCH/GDD & Waterway Buf
     expect(repeat.warnings.some(w => w.includes('this season'))).toBe(true)
   })
 
-  it('computes Stoffstrombilanz N & P2O5 and flags >170 organic N or >175 3-year rolling surplus', () => {
+  it('computes the farm-gate N & P2O5 balance and flags >170 organic N, without certifying the repealed StoffBilV', () => {
     const compliant = computeNutrientBalance({
       farmName: 'Hofgut',
       seasonYear: 2026,
       arableHectares: 100,
       mineralNitrogenKg: 10_000,
       organicManureNitrogenKg: 4_000,
+      legumeFixationNitrogenKg: 0,
       harvestNitrogenOfftakeKg: 11_000,
       mineralP2o5Kg: 2_000,
       organicP2o5Kg: 1_500,
       harvestP2o5OfftakeKg: 3_400,
       priorTwoYearsNitrogenBalanceKgHa: [35, 40],
     })
-    expect(compliant.stoffBilVCompliant).toBe(true)
+    expect(compliant).not.toHaveProperty('stoffBilVCompliant')
+    expect(compliant.organicManureCompliant).toBe(true)
+    expect(compliant.threeYearNitrogenBalanceKgHa).toBe(35)
     expect(compliant.ledgerSha256).toHaveLength(64)
 
     const overCap = computeNutrientBalance({
@@ -197,13 +200,16 @@ describe('Wave 6: Agronomy Resistance, Stoffstrombilanz, BBCH/GDD & Waterway Buf
       arableHectares: 50,
       mineralNitrogenKg: 5_000,
       organicManureNitrogenKg: 9_500,
+      legumeFixationNitrogenKg: 0,
       harvestNitrogenOfftakeKg: 4_000,
       mineralP2o5Kg: 1_500,
       organicP2o5Kg: 2_000,
       harvestP2o5OfftakeKg: 1_500,
     })
     expect(overCap.organicManureCompliant).toBe(false)
-    expect(overCap.stoffBilVCompliant).toBe(false)
+    // One year is no three-year average.
+    expect(overCap.nBalanceKgHa).toBe(210)
+    expect(overCap.threeYearNitrogenBalanceKgHa).toBeNull()
   })
 
   it('forecasts BBCH stages and links flowering BBCH 61-69 to BienSchV bee locks', () => {
@@ -323,10 +329,11 @@ describe('Wave 6: EU U-Space ED-269, Feuerwehr Pass, Signed Bundle, Scrubber & B
 
   it('serves Wave 6 E2E handlers cleanly', async () => {
     expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass' } }))).status).toBe(422)
-    expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass', seasonYear: 2026 } }))).status).toBe(200)
-    expect((await NutrientBalanceAction.handle(makeMockRequest({ jsonBody: { arableHectares: 80, mineralNitrogenKg: 6000 } }))).status).toBe(200)
+    expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass', seasonYear: 2026 } }))).status).toBe(422)
+    expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass', seasonYear: 2026, history: [{ seasonYear: 2025, hracGroup: 15 }] } }))).status).toBe(200)
+    expect((await NutrientBalanceAction.handle(makeMockRequest({ jsonBody: { arableHectares: 80, mineralNitrogenKg: 6000 } }))).status).toBe(422)
     expect((await BbchForecastAction.handle(makeMockRequest({ jsonBody: { crop: 'orchard', accumulatedGdd: 260 } }))).status).toBe(200)
-    expect((await BufferCheckAction.handle(makeMockRequest({ jsonBody: { parcelVertices: [[10, 52.6]], sensitiveFeatures: [] } }))).status).toBe(200)
+    expect((await BufferCheckAction.handle(makeMockRequest({ jsonBody: { parcelVertices: [[10, 52.6]], sensitiveFeatures: [] } }))).status).toBe(422)
     expect((await UspaceCheckAction.handle(makeMockRequest({ jsonBody: { flightPoints: [[12.2, 48.62]], zones: [] } }))).status).toBe(422)
     expect((await UspaceCheckAction.handle(makeMockRequest({ jsonBody: { flightPoints: [[12.2, 48.62]], zones: [{ restriction: 'PROHIBITED', polygon: [[11.7, 48.3], [11.9, 48.3], [11.9, 48.4]] }] } }))).status).toBe(200)
 
