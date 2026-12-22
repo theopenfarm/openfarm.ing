@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { describeLiveEvent } from '../../resources/functions/console-helpers'
+import { describeLiveEvent, describeRefusal } from '../../resources/functions/console-helpers'
 
 const labels = {
   events: { 'incident.created': 'New incident', 'security.mode_changed': 'Security mode changed', 'emergency.halt': 'Emergency halt' },
@@ -23,5 +23,17 @@ describe('a live security event reads as a sentence, never as its raw body', () 
     expect(describeLiveEvent('emergency.halt', 'not json', labels)).toBe('Emergency halt')
     expect(describeLiveEvent('something.else', JSON.stringify({ secret: 'x' }), labels)).toBe('Live event')
     expect(describeLiveEvent('incident.created', JSON.stringify({ threat_kind: 'unheard_of' }), labels)).toBe('New incident')
+  })
+})
+
+describe('a refused request is explained in the page\'s language', () => {
+  const refusal = { codes: { lone_worker_safety_blocked: 'Wear the gas monitor.' }, signedOut: 'Signed out.', notAllowed: 'Not your role.', invalid: 'Check the entries.', tooMany: 'Wait.', failed: 'Failed ({status}).' }
+
+  test('the reason is kept where it matters, and the server\'s English never shows', () => {
+    const payload = { code: 'lone_worker_safety_blocked', detail: 'Personal H2S/CO2 gas monitor is mandatory for solo slurry-pit or silo work.' }
+    expect(describeRefusal(422, payload, refusal)).toBe('Wear the gas monitor.')
+    expect(describeRefusal(422, { code: 'constructor', message: 'Bad input' }, refusal)).toBe('Check the entries.')
+    expect([401, 403, 429, 503].map(status => describeRefusal(status, { message: 'English' }, refusal))).toEqual(['Signed out.', 'Not your role.', 'Wait.', 'Failed (503).'])
+    expect(describeRefusal(500, null, refusal)).toBe('Failed (500).')
   })
 })

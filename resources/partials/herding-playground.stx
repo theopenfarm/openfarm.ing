@@ -87,7 +87,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
     data-flag-flighty-outlier="{t:enums.healthFlagKind.flighty_outlier}"
   ></div>
 
-  {{-- Hero header + 4-stop Shareholder Guided Tour --}}
+  {{-- Hero header + 4-stop guided tour --}}
   <section class="mx-auto pb-6 pt-7 px-5 sm:pt-12 md:pt-16 max-w-[1280px]">
     <div class="flex flex-wrap gap-3 items-center">
       <span class="chip">{t:herdingPlayground.chipController}</span>
@@ -106,7 +106,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
       {t:herdingPlayground.heroLede}
     </p>
 
-    {{-- Curated 4-stop walkthrough for shareholder & regulator briefings --}}
+    {{-- Curated 4-stop walkthrough --}}
     <div class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-tour" role="region" aria-label="{t:herdingPlayground.tourAria}">
       <div class="flex flex-wrap gap-3 items-center justify-between">
         <div>
@@ -780,7 +780,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
     </div>
   </section>
 
-  {{-- Graphical Engineering Walkthrough for Shareholders & Technical Reviewers --}}
+  {{-- Graphical engineering walkthrough --}}
   <section class="mx-auto px-5 py-14 max-w-[1280px]" id="how-it-works-graphically">
     <div class="max-w-[66ch]">
       <span class="chip">{t:herdingPlayground.explainerChip}</span>

@@ -95,6 +95,34 @@ export function describeLiveEvent(type: string, raw: string, labels: LiveEventLa
   return parts.length > 0 ? `${title}: ${parts.join(' · ')}` : title
 }
 
+/** What to tell someone whose request was refused, by the answer's status and problem code. */
+export interface RefusalLabels {
+  /** By the problem code the server names, where the reason itself matters. */
+  codes?: Readonly<Record<string, string>>
+  signedOut: string
+  notAllowed: string
+  invalid: string
+  tooMany: string
+  /** Carries `{status}`. */
+  failed: string
+}
+
+/** Why a request was refused, in the page's language: the server's own message is English, for developers. */
+export function describeRefusal(status: number, payload: unknown, labels: RefusalLabels): string {
+  const code = payload && typeof payload === 'object' ? String((payload as { code?: unknown }).code ?? '') : ''
+  if (labels.codes && Object.hasOwn(labels.codes, code))
+    return labels.codes[code]!
+  if (status === 401)
+    return labels.signedOut
+  if (status === 403)
+    return labels.notAllowed
+  if (status === 400 || status === 422)
+    return labels.invalid
+  if (status === 429)
+    return labels.tooMany
+  return labels.failed.replace('{status}', String(status))
+}
+
 /** A BCP 47 tag from the page's locale token (`en_GB` becomes `en-GB`). */
 function languageTag(locale: string): string {
   return locale.replace('_', '-')

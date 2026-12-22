@@ -12,7 +12,6 @@ const killSwitches = await import(nodePath.join(process.cwd(), 'app/Support/secu
 const canaryMod = await import(nodePath.join(process.cwd(), 'app/Support/security/canary-mtls.ts'))
 const bgMod = await import(nodePath.join(process.cwd(), 'app/Support/security/breakglass-dlp.ts'))
 const aiActMod = await import(nodePath.join(process.cwd(), 'app/Support/security/ai-act-ledger.ts'))
-const sloMod = await import(nodePath.join(process.cwd(), 'app/Support/security/slo-quota.ts'))
 const actuarialMod = await import(nodePath.join(process.cwd(), 'app/Support/security/insurance-actuarial.ts'))
 const ktMod = await import(nodePath.join(process.cwd(), 'app/Support/security/shamir-key-transparency.ts'))
 const Field = (await import(nodePath.join(process.cwd(), 'app/Models/Field.ts'))).default
@@ -107,7 +106,9 @@ const historyIncidents = overview
   ? overview.incidents.filter(item => ['resolved', 'dismissed', 'suppressed'].includes(item.status))
   : []
 const activePresences = overview
-  ? overview.presences.filter(item => !item.revokedAt)
+  ? overview.presences
+      .filter(item => !item.revokedAt && (!item.validUntil || Date.parse(item.validUntil) > Date.now()))
+      .map(item => ({ ...item, untilText: item.validUntil ? strings.formatDateTime(item.validUntil) : copy.securityConsole.noEndDate }))
   : []
 let watchLat = 0
 let watchLon = 0
@@ -155,7 +156,6 @@ for (const grant of openBreakGlass) {
   })
 }
 const aiActSummary = farm ? aiActMod.summarizeAiActGovernance(farm.id) : null
-const sloStatus = sloMod.evaluatePlatformSlo()
 const ktStatus = farm ? ktMod.verifyHoldingKeyTransparency(farm.id) : null
 const insuranceReport = farm && overview
   ? actuarialMod.evaluateInsuranceActuarialPosture(actuarialMod.holdingActuarialInput(farm.id, overview))
@@ -261,7 +261,7 @@ const regionalTitle = watchLocated
   : copy.securityConsole.regionalTitlePlain
 const killSwitchIntro = farm ? strings.fillPlaceholders(copy.securityConsole.killSwitchIntro, { farm: String(farm.name ?? '') }) : ''
 const insuranceLine = insuranceReport
-  ? strings.fillPlaceholders(copy.securityConsole.insuranceLine, { grade: insuranceReport.grade, pct: insuranceReport.estimatedDiscountPct, eur: insuranceReport.estimatedAnnualSavingsEur })
+  ? strings.fillPlaceholders(copy.securityConsole.insuranceLine, { grade: insuranceReport.grade, score: insuranceReport.resilienceScore })
   : ''
 const aiActLine = strings.fillPlaceholders(copy.securityConsole.aiActLine, {
   logged: aiActSummary ? aiActSummary.totalDecisions : 0,
@@ -273,8 +273,8 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.securityConsole.playg
 </script>
 
 <script client>
-import type { LiveEventLabels } from '../../functions/console-helpers'
-import { copyText, describeLiveEvent, formatInstant, readSecurityStreamFarmId, reloadPage } from '../../functions/console-helpers'
+import type { LiveEventLabels, RefusalLabels } from '../../functions/console-helpers'
+import { copyText, describeLiveEvent, describeRefusal, formatInstant, readSecurityStreamFarmId, reloadPage } from '../../functions/console-helpers'
 
 const liveEventLabels: LiveEventLabels = {
   events: {
@@ -322,6 +322,15 @@ const liveEventLabels: LiveEventLabels = {
   fallback: '{t:securityConsole.liveEventLabel}',
 }
 
+const refusalLabels: RefusalLabels = {
+  codes: { lone_worker_safety_blocked: '{t:securityConsole.refusedGasMonitor}' },
+  signedOut: '{t:securityConsole.refusedSignedOut}',
+  notAllowed: '{t:securityConsole.refusedNotAllowed}',
+  invalid: '{t:securityConsole.refusedInvalid}',
+  tooMany: '{t:securityConsole.refusedTooMany}',
+  failed: '{t:securityConsole.requestFailedHttp}',
+}
+
 const liveStreamStatus = state('{t:securityConsole.streamConnecting}')
 const liveStreamAlert = state('')
 const bootstrapBusy = state(false)
@@ -351,7 +360,7 @@ async function issueBootstrapToken(event: Event) {
     })
     const payload = await res.json().catch(() => ({}))
     if (!res.ok || !payload?.ok) {
-      bootstrapError.set(payload?.message || '{t:securityConsole.bootstrapIssueFailed}')
+      bootstrapError.set(`{t:securityConsole.bootstrapIssueFailed} ${describeRefusal(res.status, payload, refusalLabels)}`)
       return
     }
     bootstrapTokenValue.set(String(payload.data?.token || ''))
@@ -428,7 +437,7 @@ async function runWaveSecurityOp(url: string, body: Record<string, unknown>, suc
     })
     const payload = await res.json().catch(() => ({})) as Record<string, any>
     if (!res.ok || payload?.ok === false) {
-      opsActionErr.set(String(payload?.detail ?? payload?.message ?? '{t:securityConsole.requestFailedHttp}'.replace('{status}', String(res.status))))
+      opsActionErr.set(describeRefusal(res.status, payload, refusalLabels))
       return
     }
     if (counterKind === 'canary')
@@ -867,7 +876,7 @@ onMount(() => {
                       <td>{t:enums.presenceKind.{{ pass.kind }}}</td>
                       <td class="telemetry">{{ pass.identifier }}</td>
                       <td>{{ pass.gateScope }}</td>
-                      <td class="telemetry">{{ pass.validUntil }}</td>
+                      <td class="telemetry">{{ pass.untilText }}</td>
                       @if (canWriteSecurity)
                       <td>
                         <form method="POST" action="/api/security/passes/{{ pass.id }}/revoke" data-confirm="{t:securityConsole.confirmRevokePass}">
@@ -1106,7 +1115,7 @@ onMount(() => {
               @foreach (regionalFeed.advisories as adv)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
                   <span><strong>[{t:enums.advisoryCategory.{{ adv.category }}}]</strong> {{ adv.summary }}</span>
-                  <span class="font-mono text-[var(--text-3)]">{{ adv.geohash5 }} · {{ adv.publishedAt.slice(0, 10) }}</span>
+                  <span class="font-mono text-[var(--text-3)]">{{ adv.geohash5 }} · {{ strings.formatDay(adv.publishedAt) }}</span>
                 </li>
               @endforeach
             </ul>
@@ -1204,7 +1213,7 @@ onMount(() => {
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (holdingAuditEntries as aEntry)
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
-                    <span class="min-w-0 break-words"><strong>{{ aEntry.action }}</strong> · {{ aEntry.target }}</span>
+                    <span class="min-w-0 break-words"><strong>{{ strings.auditActionText(aEntry.action) }}</strong> · {{ aEntry.target }}</span>
                     <span class="font-mono text-[var(--text-3)]">{t:enums.auditOutcome.{{ aEntry.outcome }}} · {{ aEntry.ipMasked }}</span>
                   </li>
                 @endforeach
@@ -1237,8 +1246,8 @@ onMount(() => {
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:securityConsole.sloKtTitle}</p>
-              <p class="mt-1 font-semibold telemetry">{{ strings.formatFigure(sloStatus.errorBudgetRemainingPct) }}% {t:dashboard.sloBudget} ({t:enums.sloAlertState.{{ sloStatus.alertState }}})</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.ktEpochsLabel}: {{ ktStatus ? ktStatus.epochCount : 0 }} · {{ ktStatus && ktStatus.valid ? '{t:account.keyTransparencyVerified}' : '{t:securityConsole.ktCheckLog}' }}</p>
+              <p class="mt-1 font-semibold telemetry">{{ ktStatus && ktStatus.valid ? '{t:account.keyTransparencyVerified}' : '{t:securityConsole.ktCheckLog}' }}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.ktEpochsLabel}: {{ ktStatus ? ktStatus.epochCount : 0 }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:securityConsole.canariesTitle}</p>

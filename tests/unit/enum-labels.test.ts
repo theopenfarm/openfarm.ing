@@ -15,6 +15,7 @@ import { EMERGENCY_RESPONDER_KINDS } from '../../app/Support/security/emergency-
 import { INCIDENT_DISMISS_REASONS } from '../../app/Support/security/incidents'
 import { SOLO_TASK_TYPES } from '../../app/Support/security/lone-worker-safety'
 import { SECURITY_MODES } from '../../app/Support/security/modes'
+import { auditActionText } from '../../app/Support/translations'
 
 // Every raw database or computed enum value a page shows goes through
 // `{t:enums.<domain>.<value>}`, so each domain must label exactly the values
@@ -68,7 +69,6 @@ const DOMAINS: Record<string, () => string[]> = {
   airworthiness: () => sourceUnion('app/Support/fleet/maintenance.ts', 'status: '),
   contractorTicketStatus: () => sourceUnion('app/Support/fleet/contractor-tickets.ts', 'status: '),
   ballastStatus: () => sourceUnion('app/Support/fleet/tractor-ballast.ts', 'status: '),
-  compactionStatus: () => sourceUnion('app/Support/agronomy/soil-compaction.ts', 'status: '),
   edgeDeviceStatus: () => sourceUnion('app/Support/security/edge-enrollment.ts', 'status: '),
   edgeDeviceClass: () => sourceUnion('app/Support/security/edge-enrollment.ts', 'type EdgeDeviceClass = '),
   auditOutcome: () => sourceUnion('app/Support/security/holding-audit.ts', 'outcome: '),
@@ -78,7 +78,6 @@ const DOMAINS: Record<string, () => string[]> = {
   certificateTier: () => sourceUnion('app/Support/security/insurance.ts', 'tier: '),
   lotSaleStatus: () => sourceUnion('app/Support/agronomy/lot-traceability.ts', 'saleStatus: '),
   lotStage: () => sourceUnion('app/Support/agronomy/lot-traceability.ts', 'type LotStage = '),
-  sloAlertState: () => sourceUnion('app/Support/security/slo-quota.ts', 'alertState: '),
   surveyStatus: () => modelEnum(SurveyEvidence, 'status'),
   healthFlagKind: () => sourceUnion('app/Support/herding/welfare-report.ts', 'kind: '),
   agriPvDispatch: () => sourceUnion('app/Support/fleet/microgrid-agripv.ts', 'dispatchAction: '),
@@ -87,6 +86,9 @@ const DOMAINS: Record<string, () => string[]> = {
   soloTask: () => [...SOLO_TASK_TYPES],
   killSwitchReason: () => sourceUnion('app/Support/security/feature-killswitch.ts', 'type HoldingFeatureStateReason = '),
   deterrentCue: () => sourceUnion('app/Support/security/deterrence.ts', 'type DeterrentCueKind\n  = | '),
+  // Audit codes are written where each event is recorded, so there is no closed
+  // list either: a code without a label is shown beside "Other activity".
+  auditAction: () => Object.keys(enums.en.auditAction ?? {}),
   // A sensor may name any subject, and one without a label is shown as its
   // token, so there is no closed list in code: English is the list, the other
   // languages must label the same subjects, and security-playground-i18n checks
@@ -120,6 +122,15 @@ describe('enum labels', () => {
       }
     })
   }
+})
+
+describe('an audit log entry', () => {
+  it('is named in words, and an entry without a name keeps its code', () => {
+    expect(auditActionText('security.emergency_pass.revoke', 'en')).toBe('Emergency pass ended')
+    expect(auditActionText('team.access_granted', 'de')).toBe('Teamzugriff vergeben')
+    expect(auditActionText('drone.painted_blue', 'nl')).toBe('Andere activiteit (drone.painted_blue)')
+    expect(auditActionText('constructor', 'en')).toBe('Other activity (constructor)')
+  })
 })
 
 // Two pages translate rows by an id from code outside `enums`: the security
