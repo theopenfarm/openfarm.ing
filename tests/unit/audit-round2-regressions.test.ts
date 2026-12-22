@@ -212,6 +212,12 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     expect(evaluateBeeProtectionGate({ ...b2Evening, sunsetHourLocal24: 20.75 }).allowed).toBe(true)
     // In June the sun is still up at 21:00, so the hour alone proves nothing.
     expect(evaluateBeeProtectionGate(b2Evening).allowed).toBe(false)
+    // By day, on a crop bees leave alone, the nearest hive decides.
+    const byDay = { ...b2Evening, localHour24: 11, cropFloweringOrHoneydew: false, floweringWeedsInField: false }
+    expect(evaluateBeeProtectionGate(byDay).allowed).toBe(false)
+    expect(evaluateBeeProtectionGate({ ...byDay, hiveDistanceM: 400 }).allowed).toBe(true)
+    expect(evaluateBeeProtectionGate({ ...byDay, hiveDistanceM: 40 }).allowed).toBe(false)
+    expect(evaluateBeeProtectionGate({ ...byDay, hiveDistanceM: 40, beekeeperConsent: true }).allowed).toBe(true)
 
     const syntheticOrganic = evaluateOrganicCertificationAudit({
       farmName: 'Biohof Test',

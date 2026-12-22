@@ -82,6 +82,9 @@ export interface BeeProtectionInput {
   tankMixContainsAzoleFungicide?: boolean
   pyrethroidMixNote?: PyrethroidAzoleMixNote
   tankMixContainsOtherInsecticide?: boolean
+  /** Metres to the nearest hive. Left out, a B1 or B2 pass during bee flight stays closed. */
+  hiveDistanceM?: number
+  beekeeperConsent?: boolean
 }
 
 export interface BeeProtectionVerdict {
@@ -106,6 +109,8 @@ export function evaluateBeeProtectionGate(input: BeeProtectionInput): BeeProtect
     tankMixContainsAzoleFungicide: input.tankMixContainsAzoleFungicide === true,
     pyrethroidMixNote: input.pyrethroidMixNote,
     tankMixContainsOtherInsecticide: input.tankMixContainsOtherInsecticide === true,
+    hiveDistanceM: input.hiveDistanceM,
+    beekeeperConsent: input.beekeeperConsent,
   })
   return {
     allowed: result.applicationPermitted,

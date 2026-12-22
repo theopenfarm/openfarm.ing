@@ -69,6 +69,9 @@ const BEE_FIELDS = {
   sunsetHourLocal24: maybe.number({ min: 0, max: 23.99 }),
   // Without the note a pyrethroid and azole mix is rated B1.
   pyrethroidMixNote: maybe.oneOf(PYRETHROID_MIX_NOTES),
+  // Within 60 m of a hive a B1 or B2 pass during bee flight needs the beekeeper's consent; without the distance it stays closed.
+  hiveDistanceM: maybe.number({ min: 0, max: 100_000, description: 'Metres to the nearest bee hive' }),
+  beekeeperConsent: maybe.boolean(),
 }
 
 export const WeatherWindowAction = defineAssessment({
@@ -93,6 +96,8 @@ export const WeatherWindowAction = defineAssessment({
     isAfterEveningBeeFlight: BEE_FIELDS.isAfterEveningBeeFlight,
     sunsetHourLocal24: BEE_FIELDS.sunsetHourLocal24,
     pyrethroidMixNote: BEE_FIELDS.pyrethroidMixNote,
+    hiveDistanceM: BEE_FIELDS.hiveDistanceM,
+    beekeeperConsent: BEE_FIELDS.beekeeperConsent,
   },
   evaluate: async (input, request) => {
     // Weather is looked up only for a position the caller gives: a spray
