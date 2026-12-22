@@ -60,6 +60,7 @@ const DOMAINS: Record<string, () => string[]> = {
   herdAbortReason: () => [...SYSTEM_ABORT_REASONS],
   fleetMode: () => modelEnum(HerdMove, 'fleet_mode'),
   herdSpecies: () => modelEnum(Herd, 'species'),
+  herdStatus: () => modelEnum(Herd, 'status'),
   pressureProfile: () => modelEnum(Herd, 'pressure_profile'),
   incidentSeverity: () => modelEnum(SecurityIncident, 'severity'),
   incidentStatus: () => modelEnum(SecurityIncident, 'status'),

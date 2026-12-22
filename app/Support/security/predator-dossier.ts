@@ -71,7 +71,10 @@ export interface PastureMovementRow {
   moveId: number
   herdName: string
   species: string
+  /** The animals counted at the end of the drive, or that set out when nobody counted. */
   headCount: number
+  /** How many fewer arrived than set out; null when nobody counted. */
+  missing: number | null
   fromField: string
   toField: string
   status: string
@@ -84,7 +87,7 @@ export function buildLivestockPastureRegisterCsv(
   rows: readonly PastureMovementRow[],
 ): string {
   return toSafeCsv(
-    ['holding', 'move_id', 'herd_name', 'species', 'head_count', 'from_paddock', 'to_paddock', 'status', 'reason', 'timestamp_utc'],
+    ['holding', 'move_id', 'herd_name', 'species', 'head_count', 'from_paddock', 'to_paddock', 'status', 'reason', 'timestamp_utc', 'missing'],
     rows.map(r => [
       farmName,
       r.moveId,
@@ -96,6 +99,7 @@ export function buildLivestockPastureRegisterCsv(
       r.status,
       r.reason,
       r.movedAt,
+      r.missing ?? '',
     ]),
   )
 }

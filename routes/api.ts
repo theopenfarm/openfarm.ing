@@ -95,6 +95,7 @@ import { TwoFactorDisableAction, TwoFactorEnableAction, TwoFactorRecoveryCodesAc
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
+import FieldGateAction from '../app/Actions/Dashboard/FieldGateAction'
 import { FieldCreateAction, FieldGeoImportAction, FieldUpdateAction } from '../app/Actions/Dashboard/FieldManageAction'
 import { SeasonDeleteAction, SeasonSaveAction } from '../app/Actions/Dashboard/FieldSeasonAction'
 import { HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '../app/Actions/Dashboard/HerdManageAction'
@@ -420,6 +421,7 @@ route.get('/dashboard/detections/export', DetectionExportAction).rateLimit(60, '
 route.post('/dashboard/fields', FieldCreateAction).skipCsrf()
 route.post('/dashboard/fields/import-geo', FieldGeoImportAction).skipCsrf()
 route.post('/dashboard/fields/{id}', FieldUpdateAction).skipCsrf()
+route.post('/dashboard/fields/{id}/gates', FieldGateAction).skipCsrf()
 route.post('/dashboard/seasons', SeasonSaveAction).skipCsrf()
 route.post('/dashboard/seasons/{id}', SeasonSaveAction).skipCsrf()
 route.post('/dashboard/seasons/{id}/delete', SeasonDeleteAction).skipCsrf()

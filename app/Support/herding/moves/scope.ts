@@ -47,6 +47,8 @@ export interface MoveResult {
   warnings?: string[]
   /** HTTP status the caller should answer with. */
   status?: number
+  /** Why a plan was refused, where the herding page has its own words for it. */
+  code?: 'birthing' | 'rest' | 'welfare' | 'no_field' | 'no_gate' | 'occupied' | 'approval'
 }
 
 export const REASONS = new Set(['rotation', 'gather', 'hazard', 'fence_breach', 'weather', 'manual'])

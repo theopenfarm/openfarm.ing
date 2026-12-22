@@ -54,6 +54,7 @@ export const actions = {
   'Actions/Dashboard/CapabilityUpdateAction': '../../../app/Actions/Dashboard/CapabilityUpdateAction.ts',
   'Actions/Dashboard/DetectionBulkAction': '../../../app/Actions/Dashboard/DetectionBulkAction.ts',
   'Actions/Dashboard/DetectionResolveAction': '../../../app/Actions/Dashboard/DetectionResolveAction.ts',
+  'Actions/Dashboard/FieldGateAction': '../../../app/Actions/Dashboard/FieldGateAction.ts',
   'Actions/Dashboard/FieldManageAction': '../../../app/Actions/Dashboard/FieldManageAction.ts',
   'Actions/Dashboard/FieldSeasonAction': '../../../app/Actions/Dashboard/FieldSeasonAction.ts',
   'Actions/Dashboard/FlightCancelAction': '../../../app/Actions/Dashboard/FlightCancelAction.ts',

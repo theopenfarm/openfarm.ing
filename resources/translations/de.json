@@ -2989,7 +2989,14 @@
     "meatDays": "Wartezeit Fleisch (Tage)",
     "treatmentRef": "Belegnummer",
     "treatmentNote": "Übernehmen Sie die Wartezeiten vom Tierarzt oder Etikett. Sie laufen ab dem letzten Behandlungstag.",
-    "treatmentButton": "Behandlung erfassen"
+    "treatmentButton": "Behandlung erfassen",
+    "errNoField": "Diese Herde steht noch auf keiner Fläche. Wählen Sie ihre Fläche unter Schläge & Herden und planen Sie dann den Umtrieb.",
+    "errNoGate": "Von der Fläche der Herde führen keine erfassten Tore zu dieser Fläche. Erfassen Sie sie unter Schläge & Herden und planen Sie dann den Umtrieb.",
+    "errOccupied": "Auf jedem Weg zu dieser Fläche stehen andere Tiere. Treiben Sie diese zuerst um oder wählen Sie eine andere Fläche.",
+    "errApproval": "Das automatisierte Treiben ist noch nicht für jede Fläche auf diesem Weg vor Ort freigegeben.",
+    "bannerRecountedNone": "Erfasst, dass kein Tier der Herde gefunden wurde. Die Herde ist archiviert.",
+    "recountNone": "Kein Tier gefunden",
+    "recountNoneConfirm": "Erfassen, dass keines dieser Tiere gefunden wurde? Die Herde wird ohne Tiere archiviert."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dieses Webhook-HMAC-Signaturgeheimnis rotieren? Das bisherige Geheimnis bleibt 24 Stunden lang gültig.",
@@ -3152,7 +3159,7 @@
     "bannerHerdCreated": "Viehherde registriert.",
     "bannerHerdUpdated": "Tierwohl-Einstellungen der Herde aktualisiert.",
     "errInvalid": "Geben Sie einen Schlagnamen mit mindestens zwei Zeichen und eine Fläche zwischen 0,01 und 1.000.000 Hektar an.",
-    "errHerd": "Geben Sie einen Herdennamen und eine Tierzahl größer als null an.",
+    "errHerd": "Geben Sie einen Herdennamen mit mindestens zwei Zeichen und eine ganze Tierzahl von 1 bis 100.000 an.",
     "errNotFound": "Der angefragte Schlag oder die Herde wurde auf diesem Betrieb nicht gefunden.",
     "errField": "Dieser Schlag gehört nicht zu diesem Betrieb. Wählen Sie für die Herde einen Schlag dieses Betriebs.",
     "heading": "Schläge & Herden",
@@ -3228,6 +3235,29 @@
       "holes": "Ausgesparte Flächen müssen innerhalb des Flurstücks liegen und dürfen einander nicht berühren, höchstens 25 insgesamt.",
       "too_small": "Das Flurstück ist kleiner als 0,01 ha.",
       "one_only": "Ein Schlag hat eine Grenze. Wählen Sie eine Datei mit genau einem Flurstück."
+    },
+    "bannerGateAdded": "Tor erfasst. Umtriebe können jetzt hindurch geplant werden.",
+    "bannerGateRemoved": "Tor entfernt.",
+    "errHerdPlanned": "Für diese Herde ist ein Umtrieb geplant. Lehnen Sie ihn ab oder schließen Sie ihn ab, bevor Sie Fläche, Status oder Tierzahl ändern.",
+    "herdField": "Fläche",
+    "herdNoField": "Auf keiner Fläche",
+    "gatesTitle": "Tore",
+    "gatesBody": "Umtriebe werden nur durch erfasste Tore geplant. Kopieren Sie die Position des Tores aus einer Karte oder lesen Sie sie am Tor vom Handy ab. Ein Eintrag gilt für beide Richtungen.",
+    "gateTo": "Tor zu {field}",
+    "gateOther": "Führt zu",
+    "gatePosition": "Breitengrad, Längengrad",
+    "gateWidth": "Breite in Metern",
+    "gateLabel": "Name (freiwillig)",
+    "gateAdd": "Tor erfassen",
+    "gateRemove": "Entfernen",
+    "gateRemoveConfirm": "Dieses Tor entfernen? Umtriebe können dann nicht mehr hindurch geplant werden.",
+    "gate": {
+      "position": "Nicht erfasst. Geben Sie die Position als Breiten- und Längengrad ein, zum Beispiel 52.60050, 10.00200.",
+      "other": "Nicht erfasst. Wählen Sie eine andere genutzte Fläche dieses Betriebs.",
+      "unsurveyed": "Importieren Sie zuerst die Grenze dieser Fläche und ihrer Nachbarfläche. Ein Tor wird auf den Umrissen platziert.",
+      "far": "Nicht erfasst. Die Position liegt mehr als 50 m von einer der beiden Flächen entfernt. Prüfen Sie sie und versuchen Sie es erneut.",
+      "width": "Nicht erfasst. Ein Tor ist breiter als 0 und höchstens 200 m breit.",
+      "full": "Nicht erfasst. Eine Fläche hat höchstens 32 Tore."
     }
   },
   "sustainabilityConsole": {
@@ -3893,6 +3923,12 @@
       "fertilizing": "Düngung",
       "harvesting": "Ernte",
       "drone_scouting": "Erkundung per Drohne"
+    },
+    "herdStatus": {
+      "grazing": "Auf der Weide",
+      "moving": "Wird getrieben",
+      "housed": "Im Stall",
+      "archived": "Archiviert"
     }
   },
   "diagrams": {

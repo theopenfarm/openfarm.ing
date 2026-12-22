@@ -95,7 +95,7 @@ let uncounted = []
 let advisories = []
 if (farm) {
   try {
-    const rows = await Herd.where('farm_id', farm.id).orderBy('name').get()
+    const rows = await Herd.where('farm_id', farm.id).where('status', '!=', 'archived').orderBy('name').get()
     const lockedFieldIds = new Set(activeGrazingLocks.map(l => Number(l.fieldId)))
     uncounted = rows.filter(row => String(row.status) === 'moving' && !row.field_id).flatMap((row) => {
       const drive = all.find(move => move.herdId === Number(row.id))
@@ -111,7 +111,7 @@ if (farm) {
       const avgScore = scoredMoves.length > 0
         ? Math.round(scoredMoves.reduce((sum, m) => sum + Number(m.stockmanshipScore ?? 0), 0) / scoredMoves.length)
         : 0
-      const latestDone = mobMoves.find(m => m.completedAt && (m.status === 'complete' || m.status === 'aborted'))
+      const latestDone = mobMoves.find(m => m.completedAt && m.startedAt && (m.status === 'complete' || m.status === 'aborted'))
       let restMinutesLeft = 0
       if (latestDone?.completedAt) {
         const restReqMin = Number(latestDone.envelope?.restAfterMinutes ?? 120)
@@ -190,6 +190,9 @@ const unplacedThreat = farm && waiting.some(move => move.reason === 'hazard' || 
 const flying = all.filter(move => move.status === 'flying')
 // A reading nobody took is said to be missing, never shown as zero.
 const readingText = (value, unit = '') => value === null ? copy.herdingConsole.notMeasured : `${strings.formatFigure(value)}${unit}`
+// Declined, lapsed and cancelled proposals are history too, but nobody was driven.
+const flownCount = all.filter(move => move.startedAt && ['complete', 'aborted'].includes(move.status)).length
+const completedCount = all.filter(move => move.status === 'complete').length
 const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(move.status)).map(move => ({
   ...move,
   scoreText: move.stockmanshipScore === null ? copy.herdingConsole.notScored : `${move.stockmanshipScore} / 100`,
@@ -204,6 +207,7 @@ const herdOk = {
   finished: '{t:herdingConsole.bannerFinished}',
   finished_missing: '{t:herdingConsole.bannerFinishedMissing}',
   recounted: '{t:herdingConsole.bannerRecounted}',
+  recounted_none: '{t:herdingConsole.bannerRecountedNone}',
   treatment_recorded: '{t:herdingConsole.bannerTreatmentRecorded}',
   treatment_voided: '{t:enteredWrong.done}',
 }[herdOkCode] ?? ''
@@ -213,6 +217,10 @@ const herdErr = {
   rest: '{t:herdingConsole.errRest}',
   welfare: '{t:herdingConsole.errWelfare}',
   plan: '{t:herdingConsole.errPlan}',
+  no_field: '{t:herdingConsole.errNoField}',
+  no_gate: '{t:herdingConsole.errNoGate}',
+  occupied: '{t:herdingConsole.errOccupied}',
+  approval: '{t:herdingConsole.errApproval}',
   authorise: '{t:herdingConsole.errAuthorise}',
   reject: '{t:herdingConsole.errReject}',
   abort: '{t:herdingConsole.errAbort}',
@@ -227,7 +235,7 @@ const herdErr = {
 
 const mobsText = strings.countText(mobs.length, copy.herdingConsole.mobsOne, copy.herdingConsole.mobsOther)
 const waitingText = strings.countText(waiting.length, copy.herdingConsole.waitingOne, copy.herdingConsole.waitingOther)
-const flownText = strings.fillPlaceholders(copy.herdingConsole.flown, { count: history.length })
+const flownText = strings.fillPlaceholders(copy.herdingConsole.flown, { count: flownCount })
 const grazingLockText = strings.countText(activeGrazingLocks.length, copy.herdingConsole.grazingLockOne, copy.herdingConsole.grazingLockOther)
 const vetWithdrawalText = strings.countText(activeVetWithdrawals.length, copy.herdingConsole.vetWithdrawalOne, copy.herdingConsole.vetWithdrawalOther)
 const completedNoteText = strings.fillPlaceholders(copy.herdingConsole.cardCompletedNote, { farm: farm ? String(farm.name ?? '') : '' })
@@ -319,7 +327,7 @@ onDestroy(() => {
             </article>
             <article class="console-card">
               <p class="console-card-label">{t:herdingConsole.cardCompleted}</p>
-              <p class="console-metric">{{ history.length }}</p>
+              <p class="console-metric">{{ completedCount }}</p>
               <p class="console-note">{{ completedNoteText }}</p>
             </article>
             <article class="console-card">
@@ -354,6 +362,12 @@ onDestroy(() => {
                   <input type="number" inputmode="numeric" name="confirmed_head" min="1" max="{{ herd.head }}" step="1" required class="flight-input">
                 </label>
                 <button type="submit" class="flight-submit">{t:herdingConsole.recountButton}</button>
+              </form>
+              <form method="POST" action="/api/herding/{{ herd.moveId }}/complete" class="pb-3 px-3.5" data-confirm="{t:herdingConsole.recountNoneConfirm}">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <input type="hidden" name="confirmed_head" value="0">
+                <input type="hidden" name="confirmed_none" value="1">
+                <button type="submit" class="console-chip console-chip-link">{t:herdingConsole.recountNone}</button>
               </form>
             @endforeach
           </section>

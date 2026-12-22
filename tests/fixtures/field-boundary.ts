@@ -6,6 +6,7 @@ import { db } from '@stacksjs/database'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import type { LonLat } from '../../app/Support/geospatial/parcel-import'
+import { gatesByField } from '../../app/Support/geospatial/field-gates'
 import { fromFieldSpace, toFieldSpace } from '../../app/Support/geospatial/parcel-import'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -99,6 +100,40 @@ assert.equal((await post('/api/dashboard/herds/1', { head_count: 0 }, true)).loc
 assert.deepEqual(store.query('SELECT head_count, pressure_profile FROM herds').get(), { head_count: 40, pressure_profile: 'standard' })
 assert.equal((await post('/api/dashboard/herds/1', { head_count: '41', pressure_profile: 'shy', has_breeding_male: '1' }, true)).location, '/dashboard/fields?farm=1&ok=herd_updated')
 assert.deepEqual(store.query('SELECT head_count, pressure_profile, has_breeding_male FROM herds').get(), { head_count: 41, pressure_profile: 'shy', has_breeding_male: 1 })
+
+// A holding set up in the browser alone can plan a drive: a herd with a field, and gates between the fields.
+const south = Number((await post('/api/dashboard/fields/import-geo', { name: 'South', crop: 'Grass', geometry: box(9.999, 52.596, 10.003, 52.599) })).body.data[0].id)
+const lamb = Number((await post('/api/dashboard/herds', { name: 'Lambs', species: 'sheep', head_count: 12 })).body.data.id)
+store.exec(`UPDATE herds SET status = 'housed' WHERE id = 1; INSERT INTO farm_capabilities(farm_id, feature_slug, status) VALUES (1, 'automated-herding', 'active')`)
+const planned = (body = {}) => post('/api/herding/plan', { herd_id: lamb, to_field_id: south, temperature_c: 14, humidity_percent: 60, wind_speed_ms: 3, ...body }, true)
+assert.equal((await planned()).location, '/dashboard/herding?e=no_field&farm=1')
+
+for (const wrong of [{ species: 'geese' }, { head_count: 0.4 }, { head_count: 100_001 }, { status: 'moving' }, { pressure_profile: 'wild' }])
+  assert.equal((await post('/api/dashboard/herds', { name: 'Geese', head_count: 5, ...wrong })).status, 422, JSON.stringify(wrong))
+assert.equal((await post(`/api/dashboard/herds/${lamb}`, { field_id: 999 })).status, 404)
+assert.equal((await post(`/api/dashboard/herds/${lamb}`, { field_id: north, name: 'Autumn lambs' })).status, 200)
+assert.deepEqual(store.query('SELECT name, field_id, status FROM herds WHERE id = ?').get(lamb), { name: 'Autumn lambs', field_id: north, status: 'grazing' })
+assert.equal((await planned()).location, '/dashboard/herding?e=no_gate&farm=1')
+
+const addGate = (body: Record<string, unknown>) => post(`/api/dashboard/fields/${south}/gates`, { to_field_id: north, position: '52.59900, 10.00100', width_m: 4, label: 'Lane', ...body })
+for (const [wrong, code] of [[{ position: 'by the oak' }, 'gate_position'], [{ position: '52.59800, 10.00100' }, 'gate_far'], [{ to_field_id: south }, 'gate_other'], [{ width_m: -1 }, 'gate_width']] as const)
+  assert.deepEqual([(await addGate(wrong)).status, (await addGate(wrong)).body.code], [422, code])
+const lane = await addGate({})
+assert.equal(lane.status, 201, JSON.stringify(lane.body))
+near(fromFieldSpace([lane.body.data.x, lane.body.data.y], field(south).world.bbox), [10.001, 52.599])
+// Listed under both fields, wherever it was entered.
+const listed = gatesByField(store.query('SELECT id, name, gates, world_geometry FROM fields').all() as any[])
+for (const id of [north, south])
+  assert(listed.get(id)!.some(item => item.key === lane.body.data.key && item.position === '52.59900, 10.00100' && item.fieldId === south))
+
+const drive = await planned()
+assert.equal(drive.location, '/dashboard/herding?ok=planned&farm=1')
+// While that drive waits, what it was planned on stays as it is; the name does not matter to it.
+assert.equal((await post(`/api/dashboard/herds/${lamb}`, { field_id: south }, true)).location, '/dashboard/fields?farm=1&e=herd_planned')
+assert.equal((await post(`/api/dashboard/herds/${lamb}`, { name: 'Lambs', field_id: north, status: 'grazing', head_count: 12 })).status, 200)
+
+assert.equal((await post(`/api/dashboard/fields/${south}/gates`, { remove: lane.body.data.key })).status, 200)
+assert.equal((await post(`/api/dashboard/fields/${south}/gates`, { remove: lane.body.data.key })).status, 404)
 store.close()
 
 console.log(JSON.stringify({ oracle: 'field-boundary' }))

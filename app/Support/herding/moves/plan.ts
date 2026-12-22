@@ -84,7 +84,7 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
 
   const fromFieldId = Number(herd.field_id ?? 0)
   if (!fromFieldId)
-    return { ok: false, status: 422, error: 'That mob is not recorded on a block, so there is nothing to move it from.' }
+    return { ok: false, status: 422, code: 'no_field', error: 'That mob is not recorded on a block, so there is nothing to move it from.' }
 
   if (fromFieldId === Number(to.id))
     return { ok: false, status: 422, error: 'That mob is already on that block.' }
@@ -114,6 +114,7 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
       return {
         ok: false,
         status: 409,
+        code: 'rest',
         error: `This mob is still inside its mandatory rest period (${restLeft} minute(s) remaining).`,
       }
     }
@@ -130,7 +131,7 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
   // nothing about when the drones will fly.
   const preflight = assessPreflightWelfare(envelope, context, { requireReadings: false, light: 'ignore' })
   if (!preflight.ok)
-    return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
+    return { ok: false, status: 422, code: herd.birthing_active ? 'birthing' : 'welfare', error: preflight.blockReasons[0]!, warnings: preflight.warnings }
 
   const farmFields = await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
   const byId = new Map(farmFields.map(f => [Number(f.id), f]))
@@ -144,8 +145,12 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
     }
   }
   const path = request.gate ? null : shortestGatePath(fromFieldId, Number(to.id), links, blockedFields)
-  if (!request.gate && !path)
-    return { ok: false, status: 422, error: 'No confirmed gate route through unoccupied blocks.' }
+  if (!request.gate && !path) {
+    // Say which it is: a gate nobody recorded, or animals in the way.
+    return shortestGatePath(fromFieldId, Number(to.id), links)
+      ? { ok: false, status: 422, code: 'occupied', error: 'Other animals stand on every route to that block.' }
+      : { ok: false, status: 422, code: 'no_gate', error: 'No recorded gates lead from that block to the other. Record them on the fields page.' }
+  }
   const hopFieldIds = path?.fieldIds ?? [fromFieldId, Number(to.id)]
   const routeFields = hopFieldIds.map(id => byId.get(id))
   if (routeFields.some(f => !f))
@@ -174,7 +179,7 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
 
   // Require holding-wide ops approval OR active approvals covering EVERY traversed block.
   if (!approvalsCoverAllBlocks(herdingApprovals, hopFieldIds))
-    return { ok: false, status: 403, error: 'Automated herding requires active on-site ops approval covering all traversed blocks.' }
+    return { ok: false, status: 403, code: 'approval', error: 'Automated herding requires active on-site ops approval covering all traversed blocks.' }
 
   if (planned.corridor.points.length < 2 || planned.gateAssumed || !(planned.clearanceM > 0))
     return { ok: false, status: 422, error: 'Confirm an unobstructed gate before reserving this route.' }

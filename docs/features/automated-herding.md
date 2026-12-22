@@ -101,6 +101,10 @@ answered never holds back the next morning's. A way out of a threatened block
 does not wait for that: it takes the place of a routine proposal still waiting
 for an answer.
 
+A drive waits for daylight. When one is authorised, and again when it starts,
+the server works out from the block's position whether the sun is up. Leaving a
+fire or a broken fence after dark is allowed, with a warning.
+
 A drive never enters a block with an unresolved predator, fire, theft, fence
 or gate incident. Leaving one is allowed, for a hazard or a broken fence only.
 An incident nobody has placed on a block holds back ordinary moves; an
@@ -194,8 +198,8 @@ controller to fail.
   software.
 - **The gates are a one-off survey.** Route planning is cheap once somebody has
   walked the holding and recorded where the fences open and what the stock must
-  be kept off. Until that is done the planner assumes the gate is midway between
-  two blocks and says on the plan that it is assuming.
+  be kept off. Gates are recorded on the fields page, by position, and until one
+  joins two blocks no drive between them is planned.
 - **Sell the record, not the labour saved.** The twenty minutes is real, but
   what a farmer is buying is a move that is answerable: what it did, against
   what it was allowed to do, on every mob, every time.

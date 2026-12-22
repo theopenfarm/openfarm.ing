@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **308 documented HTTP operations across 292 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **309 documented HTTP operations across 293 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -85,7 +85,8 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `GET /api/dashboard/detections/export` | Export holding detections as formula-safe CSV (`?format=csv`) or WGS84 GeoJSON (`?format=geojson`) |
 | `POST /api/dashboard/seasons`, `/{id}`, `/{id}/delete` | Add, change or delete a field's crop season: `farm_id`, `field_id`, `year`, `crop` and optional `yield_t_ha`, `price_eur_t`, `seed_eur_ha`, `fertiliser_eur_ha`, `protection_eur_ha`, `machinery_eur_ha`, `other_eur_ha`. Needs `fields:write` on the field; a figure left out is stored as not entered |
 | `POST /api/dashboard/fields`, `/{id}`, `/import-geo` | Create/update owned field parcels or import IACS/InVeKoS GeoJSON/KML boundaries |
-| `POST /api/dashboard/herds`, `/{id}` | Register livestock herds and toggle calving/lambing or breeding-male guards |
+| `POST /api/dashboard/fields/{id}/gates` | Record a gate to a neighbouring field (`to_field_id`, `position` as latitude and longitude, optional `width_m` and `label`), or remove one by its `key` (`remove`). Herd drives are only planned through recorded gates |
+| `POST /api/dashboard/herds`, `/{id}` | Register a herd, put it on a field (`field_id`), rename, house or archive it, and set its count, calving/lambing and breeding-male guards. Field, status and count answer 409 while a drive is planned or out |
 | `GET /api/herding/register-export` | Export `HI-Tier` / `VVVO` livestock pasture movement register (`?format=csv\|json`) |
 | `POST /api/account/onboarding`, `/farm`, `/api-keys`, `/gdpr-erasure` | 30-second self-service holding onboarding, profile editor, scoped `of_live_...` API keys, or a preview of what GDPR Art. 17 erasure would keep |
 | `POST /api/account/delete` | GDPR Art. 17 account deletion. Needs the framework CSRF token (`_token` or `X-CSRF-Token`), `confirm=delete`, and the password, or an authenticator or recovery `code` when two-factor sign-in is on. Answers the erasure receipt, or `429` with `Retry-After` during a lockout |

@@ -2989,7 +2989,14 @@
     "meatDays": "Wachttijd vlees (dagen)",
     "treatmentRef": "Receptnummer",
     "treatmentNote": "Neem de wachttijden over van uw dierenarts of het etiket. Ze lopen vanaf de laatste behandeldag.",
-    "treatmentButton": "Behandeling vastleggen"
+    "treatmentButton": "Behandeling vastleggen",
+    "errNoField": "Deze kudde staat nog niet op een perceel. Kies het perceel onder Percelen & kuddes en plan dan de verplaatsing.",
+    "errNoGate": "Er leiden geen vastgelegde hekken van het perceel van de kudde naar dat perceel. Leg ze vast onder Percelen & kuddes en plan dan de verplaatsing.",
+    "errOccupied": "Op elke route naar dat perceel staan andere dieren. Verplaats die eerst of kies een ander perceel.",
+    "errApproval": "Geautomatiseerd hoeden is nog niet ter plaatse goedgekeurd voor elk perceel op die route.",
+    "bannerRecountedNone": "Vastgelegd dat geen enkel dier van de kudde is gevonden. De kudde is gearchiveerd.",
+    "recountNone": "Geen dieren gevonden",
+    "recountNoneConfirm": "Vastleggen dat geen van deze dieren is gevonden? De kudde wordt zonder dieren gearchiveerd."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dit webhook-HMAC-ondertekeningsgeheim roteren? Het vorige geheim blijft 24 uur geldig.",
@@ -3152,7 +3159,7 @@
     "bannerHerdCreated": "Veekudde geregistreerd.",
     "bannerHerdUpdated": "Welzijnsinstellingen van de kudde bijgewerkt.",
     "errInvalid": "Geef een perceelnaam van minstens twee tekens op en een oppervlakte tussen 0,01 en 1.000.000 hectare.",
-    "errHerd": "Vul een kuddenaam en een positief aantal dieren in.",
+    "errHerd": "Vul een kuddenaam van minstens twee tekens en een heel aantal dieren van 1 tot 100.000 in.",
     "errNotFound": "Het gevraagde perceel of de kudde is op dit bedrijf niet gevonden.",
     "errField": "Dat perceel hoort niet bij dit bedrijf. Kies voor de kudde een perceel van dit bedrijf.",
     "heading": "Percelen & kuddes",
@@ -3228,6 +3235,29 @@
       "holes": "Uitgespaarde delen moeten binnen het perceel liggen en mogen elkaar niet raken, hoogstens 25 in totaal.",
       "too_small": "Het perceel is kleiner dan 0,01 ha.",
       "one_only": "Een perceel heeft één grens. Kies een bestand met precies één perceel."
+    },
+    "bannerGateAdded": "Hek vastgelegd. Verplaatsingen kunnen er nu doorheen worden gepland.",
+    "bannerGateRemoved": "Hek verwijderd.",
+    "errHerdPlanned": "Voor deze kudde is een verplaatsing gepland. Wijs die af of rond die af voordat u het perceel, de status of het aantal dieren wijzigt.",
+    "herdField": "Perceel",
+    "herdNoField": "Niet op een perceel",
+    "gatesTitle": "Hekken",
+    "gatesBody": "Verplaatsingen worden alleen door vastgelegde hekken gepland. Kopieer de positie van het hek van een kaart of lees die bij het hek van uw telefoon af. Eén invoer geldt voor beide richtingen.",
+    "gateTo": "Hek naar {field}",
+    "gateOther": "Leidt naar",
+    "gatePosition": "Breedtegraad, lengtegraad",
+    "gateWidth": "Breedte in meters",
+    "gateLabel": "Naam (optioneel)",
+    "gateAdd": "Hek vastleggen",
+    "gateRemove": "Verwijderen",
+    "gateRemoveConfirm": "Dit hek verwijderen? Er kunnen dan geen verplaatsingen meer doorheen worden gepland.",
+    "gate": {
+      "position": "Niet vastgelegd. Vul de positie in als breedte- en lengtegraad, bijvoorbeeld 52.60050, 10.00200.",
+      "other": "Niet vastgelegd. Kies een ander perceel in gebruik van dit bedrijf.",
+      "unsurveyed": "Importeer eerst de grens van dit perceel en het buurperceel. Een hek wordt op hun omtrek geplaatst.",
+      "far": "Niet vastgelegd. Die positie ligt meer dan 50 m van een van de twee percelen. Controleer de positie en probeer het opnieuw.",
+      "width": "Niet vastgelegd. Een hek is breder dan 0 en hoogstens 200 m breed.",
+      "full": "Niet vastgelegd. Een perceel heeft hoogstens 32 hekken."
     }
   },
   "sustainabilityConsole": {
@@ -3893,6 +3923,12 @@
       "fertilizing": "Bemesten",
       "harvesting": "Oogsten",
       "drone_scouting": "Verkenning met drone"
+    },
+    "herdStatus": {
+      "grazing": "In de wei",
+      "moving": "Onderweg",
+      "housed": "Op stal",
+      "archived": "Gearchiveerd"
     }
   },
   "diagrams": {

@@ -2989,7 +2989,14 @@
     "meatDays": "Meat waiting period (days)",
     "treatmentRef": "Prescription number",
     "treatmentNote": "Take the waiting periods from your vet or the label. They run from the last day of treatment.",
-    "treatmentButton": "Record treatment"
+    "treatmentButton": "Record treatment",
+    "errNoField": "That herd is not on a field yet. Choose its field under Fields & herds, then plan the drive.",
+    "errNoGate": "No recorded gates lead from the herd's field to that one. Record them under Fields & herds, then plan the drive.",
+    "errOccupied": "Other animals stand on every route to that field. Move them first or choose another field.",
+    "errApproval": "Automated herding has not been approved on site for every field on that route.",
+    "bannerRecountedNone": "Recorded that none of the herd was found. The herd is archived.",
+    "recountNone": "None were found",
+    "recountNoneConfirm": "Record that none of these animals were found? The herd is archived with no animals."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Rotate this webhook HMAC signing secret? The previous secret stays valid during the 24-hour grace window.",
@@ -3152,7 +3159,7 @@
     "bannerHerdCreated": "Livestock herd registered.",
     "bannerHerdUpdated": "Herd welfare settings updated.",
     "errInvalid": "Provide a field name of at least two characters and an area between 0.01 and 1,000,000 hectares.",
-    "errHerd": "Provide a herd name and positive head count.",
+    "errHerd": "Provide a herd name of at least two characters and a whole number of animals from 1 to 100,000.",
     "errNotFound": "The requested parcel or herd was not found on this holding.",
     "errField": "That field is not part of this holding. Pick one of its own fields for the herd.",
     "heading": "Fields & herds",
@@ -3228,6 +3235,29 @@
       "holes": "Areas cut out of the parcel must lie inside it and not touch each other, up to 25 in all.",
       "too_small": "The parcel is smaller than 0.01 ha.",
       "one_only": "A field has one boundary. Choose a file with exactly one parcel."
+    },
+    "bannerGateAdded": "Gate recorded. Herd drives can now be planned through it.",
+    "bannerGateRemoved": "Gate removed.",
+    "errHerdPlanned": "A drive is planned for this herd. Decline or finish it before you change the herd's field, status or head count.",
+    "herdField": "Field",
+    "herdNoField": "Not on a field",
+    "gatesTitle": "Gates",
+    "gatesBody": "Herd drives are only planned through recorded gates. Copy the gate's position from a map, or read it off your phone at the gate. One entry serves both directions.",
+    "gateTo": "Gate to {field}",
+    "gateOther": "Leads to",
+    "gatePosition": "Latitude, longitude",
+    "gateWidth": "Width in metres",
+    "gateLabel": "Name (optional)",
+    "gateAdd": "Record gate",
+    "gateRemove": "Remove",
+    "gateRemoveConfirm": "Remove this gate? Drives can no longer be planned through it.",
+    "gate": {
+      "position": "Not recorded. Enter the position as latitude and longitude, such as 52.60050, 10.00200.",
+      "other": "Not recorded. Choose another field that is in use on this holding.",
+      "unsurveyed": "Import the boundary of this field and its neighbour first. A gate is placed on their outlines.",
+      "far": "Not recorded. That position is more than 50 m from one of the two fields. Check it and try again.",
+      "width": "Not recorded. A gate is more than 0 and at most 200 m wide.",
+      "full": "Not recorded. A field has at most 32 gates."
     }
   },
   "sustainabilityConsole": {
@@ -3893,6 +3923,12 @@
       "fertilizing": "Fertilizing",
       "harvesting": "Harvesting",
       "drone_scouting": "Drone scouting"
+    },
+    "herdStatus": {
+      "grazing": "Grazing",
+      "moving": "On a drive",
+      "housed": "Housed",
+      "archived": "Archived"
     }
   },
   "diagrams": {

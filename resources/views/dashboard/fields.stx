@@ -5,6 +5,8 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
+const Field = (await import(nodePath.join(process.cwd(), 'app/Models/Field.ts'))).default
+const fieldGates = await import(nodePath.join(process.cwd(), 'app/Support/geospatial/field-gates.ts'))
 
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
@@ -36,7 +38,25 @@ const kitz = await import(nodePath.join(process.cwd(), 'app/Support/wildlife/kit
 const rescueLinks = farm
   ? kitz.listKitzrettungLinks(farm.id).filter(link => canShareFinds(link.fieldId)).map(link => ({ ...link, rescuedCount: link.pins.filter(pin => pin.rescued).length }))
   : []
-const fields = parcels.map(field => ({ ...field, prescriptions: choices?.[field.id] ?? [] }))
+// Drives are planned through recorded gates, and a gate is placed on surveyed outlines.
+const parcelIds = parcels.map(field => field.id)
+let outlines = []
+try {
+  outlines = parcelIds.length > 0 ? await Field.where('farm_id', farm.id).whereIn('id', parcelIds).get() : []
+}
+catch {
+  // The parcels are listed without their gates.
+}
+const surveyedIds = new Set(outlines.filter(row => fieldGates.surveyOf(row)).map(row => Number(row.id)))
+const gates = fieldGates.gatesByField(outlines)
+const activeFields = parcels.filter(field => field.status === 'active')
+const fields = parcels.map(field => ({
+  ...field,
+  prescriptions: choices?.[field.id] ?? [],
+  surveyed: surveyedIds.has(field.id),
+  gates: (gates.get(field.id) ?? []).map(gate => ({ ...gate, title: gate.label || strings.fillPlaceholders(copy.fieldsConsole.gateTo, { field: gate.otherFieldName }) })),
+  neighbours: activeFields.filter(other => other.id !== field.id && surveyedIds.has(other.id)),
+}))
 // Paragraph 39 BNatSchG forbids cutting hedges back hard from 1 March to 30 September,
 // on every holding, so the month alone decides it.
 const month = Number(localTime.isoToWallDay(new Date().toISOString()).slice(5, 7))
@@ -54,6 +74,12 @@ if (farm && canSeeHerds) {
       profile: String(row.pressure_profile ?? 'standard'),
       birthing: Boolean(row.birthing_active),
       breedingMale: Boolean(row.has_breeding_male),
+      status: String(row.status ?? 'grazing'),
+      moving: String(row.status) === 'moving',
+      fieldId: Number(row.field_id ?? 0),
+      fieldName: parcels.find(field => field.id === Number(row.field_id))?.name ?? '{t:fieldsConsole.herdNoField}',
+      // The field it stands on stays in the list even if it has gone out of use since.
+      fieldOptions: parcels.filter(field => field.status === 'active' || field.id === Number(row.field_id)),
     }))
   }
   catch {
@@ -73,11 +99,18 @@ const bannerOk = qs.queryParam(reqUrl, 'ok') === 'field_created'
           ? '{t:fieldsConsole.bannerHerdUpdated}'
           : qs.queryParam(reqUrl, 'ok') === 'rescue_revoked'
             ? '{t:fieldsConsole.bannerRescueRevoked}'
-            : ''
+            : qs.queryParam(reqUrl, 'ok') === 'gate_added'
+              ? '{t:fieldsConsole.bannerGateAdded}'
+              : qs.queryParam(reqUrl, 'ok') === 'gate_removed'
+                ? '{t:fieldsConsole.bannerGateRemoved}'
+                : ''
 
 // Why a boundary was not taken (`PARCEL_REFUSALS`), in the visitor's words.
 const geoCode = /^geo_(\w+)$/.exec(qs.queryParam(reqUrl, 'e'))?.[1] ?? ''
 const geoRefusal = Object.hasOwn(copy.fieldsConsole.geo, geoCode) ? `{t:fieldsConsole.geo.${geoCode}}` : ''
+// Why a gate was not recorded, in the visitor's words.
+const gateCode = /^gate_(\w+)$/.exec(qs.queryParam(reqUrl, 'e'))?.[1] ?? ''
+const gateRefusal = Object.hasOwn(copy.fieldsConsole.gate, gateCode) ? `{t:fieldsConsole.gate.${gateCode}}` : ''
 const profiles = Object.keys(copy.enums.pressureProfile)
 
 const bannerErr = qs.queryParam(reqUrl, 'e') === 'rescue_nofinds'
@@ -88,12 +121,16 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'rescue_nofinds'
       ? '{t:fieldsConsole.errRescue}'
       : geoRefusal
   ? geoRefusal
+  : gateRefusal
+  ? gateRefusal
   : qs.queryParam(reqUrl, 'e') === 'invalid'
     ? '{t:fieldsConsole.errInvalid}'
     : qs.queryParam(reqUrl, 'e') === 'in_use'
       ? '{t:fieldsConsole.errInUse}'
     : qs.queryParam(reqUrl, 'e') === 'herd_moving'
       ? '{t:fieldsConsole.errHerdMoving}'
+    : qs.queryParam(reqUrl, 'e') === 'herd_planned'
+      ? '{t:fieldsConsole.errHerdPlanned}'
     : qs.queryParam(reqUrl, 'e') === 'herd'
       ? '{t:fieldsConsole.errHerd}'
       : qs.queryParam(reqUrl, 'e') === 'notfound'
@@ -332,6 +369,56 @@ onDestroy(() => {
                       <button type="submit" class="px-3 py-1.5 w-fit text-[0.8rem] flight-submit">{t:fieldsConsole.replaceBoundary}</button>
                     </form>
                   </details>
+                  <details class="mt-2">
+                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.gatesTitle} ({{ field.gates.length }})</summary>
+                    <div class="mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                      @if (field.gates.length > 0)
+                        <ul class="m-0 mb-3 p-0 list-none text-[0.8rem] divide-[var(--line-soft)] divide-y">
+                          @foreach (field.gates as gate)
+                            <li class="flex flex-wrap gap-2 items-center justify-between py-1.5">
+                              <span>{{ gate.title }} @if (gate.label) · {{ gate.otherFieldName }} @endif · <span class="telemetry">{{ gate.position }}</span> @if (gate.widthM) · {{ strings.formatFigure(gate.widthM) }} m @endif</span>
+                              <form method="POST" action="/api/dashboard/fields/{{ gate.fieldId }}/gates" data-confirm="{t:fieldsConsole.gateRemoveConfirm}">
+                                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                                <input type="hidden" name="remove" value="{{ gate.key }}">
+                                <button type="submit" class="console-chip console-chip-link" aria-label="{t:fieldsConsole.gateRemove}: {{ gate.title }}">{t:fieldsConsole.gateRemove}</button>
+                              </form>
+                            </li>
+                          @endforeach
+                        </ul>
+                      @endif
+                      @if (field.surveyed && field.neighbours.length > 0)
+                        <form method="POST" action="/api/dashboard/fields/{{ field.id }}/gates" class="grid gap-2 items-end sm:grid-cols-5">
+                          @include('form-refusal.stx')
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <p class="col-span-full m-0 text-[0.76rem] text-[var(--text-2)]">{t:fieldsConsole.gatesBody}</p>
+                          <label class="grid gap-1 text-[0.76rem]">
+                            <span>{t:fieldsConsole.gateOther}</span>
+                            <select name="to_field_id" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                              <option value="">{t:herdingConsole.recountPick}</option>
+                              @foreach (field.neighbours as other)
+                                <option value="{{ other.id }}">{{ other.name }}</option>
+                              @endforeach
+                            </select>
+                          </label>
+                          <label class="grid gap-1 text-[0.76rem]">
+                            <span>{t:fieldsConsole.gatePosition}</span>
+                            <input type="text" name="position" required placeholder="52.60050, 10.00200" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 text-[0.76rem]">
+                            <span>{t:fieldsConsole.gateWidth}</span>
+                            <input type="number" inputmode="decimal" name="width_m" min="0.1" max="200" step="any" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 text-[0.76rem]">
+                            <span>{t:fieldsConsole.gateLabel}</span>
+                            <input type="text" name="label" maxlength="80" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.gateAdd}</button>
+                        </form>
+                      @else
+                        <p class="m-0 text-[0.76rem] text-[var(--text-2)]">{t:fieldsConsole.gate.unsurveyed}</p>
+                      @endif
+                    </div>
+                  </details>
                   @endif
                 </li>
               @endforeach
@@ -349,7 +436,7 @@ onDestroy(() => {
           </div>
 
           @if (canWriteFields)
-          <form method="POST" action="/api/dashboard/herds" class="grid gap-3 items-end sm:grid-cols-4 mt-3 pb-3 border-[var(--line-soft)] border-b">
+          <form method="POST" action="/api/dashboard/herds" class="grid gap-3 items-end sm:grid-cols-5 mt-3 pb-3 border-[var(--line-soft)] border-b">
             @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.82rem]">
@@ -367,7 +454,16 @@ onDestroy(() => {
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:fieldsConsole.headCount}</span>
-              <input type="number" inputmode="numeric" min="1" name="head_count" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 text-[0.82rem]">
+              <span>{t:fieldsConsole.herdField}</span>
+              <select name="field_id" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <option value="">{t:fieldsConsole.herdNoField}</option>
+                @foreach (activeFields as field)
+                  <option value="{{ field.id }}">{{ field.name }}</option>
+                @endforeach
+              </select>
             </label>
             <button type="submit" class="btn btn-primary">{t:fieldsConsole.registerHerd}</button>
           </form>
@@ -381,7 +477,7 @@ onDestroy(() => {
                   <div>
                     <p class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
-                      {t:enums.herdSpecies.{{ herd.species }}} · {{ strings.countText(herd.headCount, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
+                      {t:enums.herdSpecies.{{ herd.species }}} · {{ strings.countText(herd.headCount, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:enums.herdStatus.{{ herd.status }}} · {{ herd.fieldName }} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
                       @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
                     </p>
                   </div>
@@ -402,8 +498,32 @@ onDestroy(() => {
                       @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.herdName}</span>
+                        <input type="text" name="name" value="{{ herd.name }}" minlength="2" maxlength="120" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.herdField}</span>
+                        <select name="field_id" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]" @if (herd.moving) disabled @endif>
+                          <option value="" @if (!herd.fieldId) selected @endif>{t:fieldsConsole.herdNoField}</option>
+                          @foreach (herd.fieldOptions as field)
+                            <option value="{{ field.id }}" @if (herd.fieldId === field.id) selected @endif>{{ field.name }}</option>
+                          @endforeach
+                        </select>
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:dashboard.statusLabel}</span>
+                        <select name="status" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]" @if (herd.moving) disabled @endif>
+                          @if (herd.moving)
+                            <option value="" selected>{t:enums.herdStatus.moving}</option>
+                          @endif
+                          <option value="grazing" @if (herd.status === 'grazing') selected @endif>{t:enums.herdStatus.grazing}</option>
+                          <option value="housed" @if (herd.status === 'housed') selected @endif>{t:enums.herdStatus.housed}</option>
+                          <option value="archived" @if (herd.status === 'archived') selected @endif>{t:enums.herdStatus.archived}</option>
+                        </select>
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:fieldsConsole.headCount}</span>
-                        <input type="number" inputmode="numeric" min="1" step="1" name="head_count" value="{{ herd.headCount }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" value="{{ herd.headCount }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:herdingConsole.profileLabel}</span>

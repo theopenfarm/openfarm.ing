@@ -101,7 +101,7 @@ const attacks: Attack[] = [
   { name: 'edit a season', path: t => `/api/dashboard/seasons/${t.season}`, body: (_t, n) => ({ farm_id: n.farm, year: 2025, crop: 'rye' }) },
   { name: 'delete a season', path: t => `/api/dashboard/seasons/${t.season}/delete`, body: (_t, n) => ({ farm_id: n.farm }) },
   { name: 'add a herd', path: () => '/api/dashboard/herds', body: (t, n) => ({ farm_id: n.farm, field_id: t.field, name: 'Planted herd', species: 'cattle', head_count: 12 }) },
-  { name: 'edit a herd', path: t => `/api/dashboard/herds/${t.herds[0]}`, body: (_t, n) => ({ farm_id: n.farm, name: 'Renamed herd', head_count: 1 }) },
+  { name: 'edit a herd', path: t => `/api/dashboard/herds/${t.herds[0]}`, body: (_t, n) => ({ farm_id: n.farm, name: 'Renamed herd', pressure_profile: 'calm' }) },
   { name: 'authorise a move', path: t => `/api/herding/${t.planned}/authorise`, body: (_t, n) => ({ farm_id: n.farm }) },
   { name: 'reject a move', path: t => `/api/herding/${t.planned}/reject`, body: (_t, n) => ({ farm_id: n.farm, reason: 'not today' }) },
   { name: 'stop a move', path: t => `/api/herding/${t.authorised}/abort`, body: (_t, n) => ({ farm_id: n.farm, reason: 'stopped_manually' }) },

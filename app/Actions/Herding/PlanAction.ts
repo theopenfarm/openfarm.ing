@@ -102,15 +102,7 @@ export default new Action({
         if (wantsHtml(request)) {
           if (result.ok)
             return seeOther(withFarmQuery('/dashboard/herding?ok=planned', targetFarmId), request)
-          const errMsg = String(result.error ?? '').toLowerCase()
-          const code = errMsg.includes('birthing') || errMsg.includes('calving')
-            ? 'birthing'
-            : errMsg.includes('rest')
-              ? 'rest'
-              : errMsg.includes('heat') || errMsg.includes('wind') || errMsg.includes('icy') || errMsg.includes('light') || errMsg.includes('habituation')
-                ? 'welfare'
-                : 'plan'
-          return seeOther(withFarmQuery(`/dashboard/herding?e=${code}`, targetFarmId), request)
+          return seeOther(withFarmQuery(`/dashboard/herding?e=${result.code ?? 'plan'}`, targetFarmId), request)
         }
 
         if (!result.ok)

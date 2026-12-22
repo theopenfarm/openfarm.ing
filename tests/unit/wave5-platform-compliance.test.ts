@@ -331,6 +331,7 @@ describe('Wave 5: SSE, Webhooks, Scoped API Keys, Team Delegation, Predator Doss
       herdName: 'East Flock',
       species: 'sheep',
       headCount: 60,
+      missing: 0,
       fromField: 'Paddock A',
       toField: 'Paddock B',
       status: 'complete',
