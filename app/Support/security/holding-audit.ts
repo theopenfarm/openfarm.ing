@@ -166,10 +166,13 @@ export function recordCspViolationPayload(payload: unknown): StoredCspViolation[
   const parsed: StoredCspViolation[] = []
 
   const pushOne = (body: Record<string, unknown>) => {
-    const directive = String(
-      body['effective-directive'] ?? body.effectiveDirective ?? body['violated-directive'] ?? 'unknown',
-    ).trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48) || 'unknown'
-    const blockedUri = sanitizeCspUri(body['blocked-uri'] ?? body.blockedURL ?? body.blockedUri) || 'unknown'
+    const named = body['effective-directive'] ?? body.effectiveDirective ?? body['violated-directive']
+    const blocked = body['blocked-uri'] ?? body.blockedURL ?? body.blockedUri
+    // Neither a directive nor an address: this is not a violation report.
+    if (named === undefined && blocked === undefined)
+      return
+    const directive = String(named ?? 'unknown').trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48) || 'unknown'
+    const blockedUri = sanitizeCspUri(blocked) || 'unknown'
     const documentUri = sanitizeCspUri(body['document-uri'] ?? body.documentURL ?? body.documentUri)
     const disp = String(body.disposition ?? 'report').toLowerCase() === 'enforce' ? 'enforce' : 'report'
     parsed.push({ documentUri, blockedUri, effectiveDirective: directive, disposition: disp, receivedAt: now })

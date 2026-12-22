@@ -1,6 +1,7 @@
 import type { EdgeDeviceClass } from '../../Support/security/edge-enrollment'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { readTextBody } from '@stacksjs/router/body'
 import { gates } from '../../Gates'
 import { AssessmentRefusal, defineAssessment, maybe, need } from '../../Support/assessment'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -184,6 +185,25 @@ export const EdgeRotateKeyAction = new Action({
   },
 })
 
+const MAX_CSP_REPORT_BYTES = 64 * 1024
+
+/**
+ * The report a browser sent. Browsers post it as `application/csp-report` or
+ * `application/reports+json`, which the router leaves unread, so it is read
+ * here. A report that is too large or not JSON is `null`, and nothing is stored.
+ */
+async function cspReportBody(request: RequestInstance): Promise<unknown> {
+  const parsed = (request as unknown as { jsonBody?: unknown }).jsonBody
+  if (parsed !== undefined)
+    return parsed
+  try {
+    return JSON.parse(await readTextBody(request as unknown as Request, MAX_CSP_REPORT_BYTES))
+  }
+  catch {
+    return null
+  }
+}
+
 export const CspReportIngestAction = new Action({
   name: 'CspReportIngestAction',
   description: 'Ingest browser CSP Level 2 and Reporting API v1 violation reports safely',
@@ -191,8 +211,7 @@ export const CspReportIngestAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('security-csp-report', 120).per('minute')
-    const body = getBody(request)
-    const ingested = recordCspViolationPayload(body)
+    const ingested = recordCspViolationPayload(await cspReportBody(request))
     return Response.json({ ok: true, accepted: ingested.length }, { status: 202 })
   },
 })

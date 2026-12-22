@@ -423,6 +423,26 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     expect(listCspViolationSummary().length).toBeGreaterThanOrEqual(1)
   })
 
+  it('stores the CSP reports browsers really send, and nothing it cannot read', async () => {
+    const post = async (type: string, body: string) => {
+      const response = await CspReportIngestAction.handle(new Request('https://openfarm.ing/api/security/csp-report', { method: 'POST', headers: { 'content-type': type }, body }) as never) as Response
+      expect(response.status).toBe(202)
+      return (await response.json()).accepted
+    }
+    const counts = (host: string) => listCspViolationSummary().filter(b => b.blockedUri.includes(host)).map(b => b.effectiveDirective)
+    const unknownBefore = listCspViolationSummary().filter(b => b.blockedUri === 'unknown').length
+
+    expect(await post('application/csp-report', JSON.stringify({ 'csp-report': { 'effective-directive': 'font-src', 'blocked-uri': 'https://level2.example/a.woff' } }))).toBe(1)
+    expect(counts('level2.example')).toEqual(['font-src'])
+    expect(await post('application/reports+json', JSON.stringify([{ type: 'csp-violation', body: { effectiveDirective: 'img-src', blockedURL: 'https://v1.example/a.png' } }]))).toBe(1)
+    expect(counts('v1.example')).toEqual(['img-src'])
+
+    expect(await post('application/csp-report', 'not json')).toBe(0)
+    expect(await post('application/csp-report', '{}')).toBe(0)
+    expect(await post('application/csp-report', JSON.stringify({ 'csp-report': { 'blocked-uri': 'https://large.example', 'sample': 'x'.repeat(70_000) } }))).toBe(0)
+    expect(listCspViolationSummary().filter(b => b.blockedUri === 'unknown').length).toBe(unknownBefore)
+  })
+
   it('serves all Wave 8 E2E API action handlers cleanly with scoped API key enforcement', async () => {
     expect((await SoilLabAction.handle(makeMockRequest({ jsonBody: { ph: 6.0, soilTexture: 'loam' } }))).status).toBe(200)
     expect((await SpectralPassAction.handle(makeMockRequest({ jsonBody: { red: 0.08, nir: 0.45 } }))).status).toBe(200)
