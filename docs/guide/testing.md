@@ -180,6 +180,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/field-boundary.test.ts` | A field takes a new boundary with its gates and no-fly areas kept in place on the ground, each refusal says why, and a herd's head count is corrected or refused |
 | `tests/unit/drive-forms.test.ts` | From the website: an authorised drive starts once, finishes only with every reading, and a herd whose drive ended early is counted back in; fields out of use are not offered |
 | `tests/unit/waiting-period-forms.test.ts` | Spray lockouts and vet treatments from the console forms: the entered time counts, over-long periods are refused, a mistaken entry is voided with a reason and kept, one the spray journal cites is not; team grants keep to their ticked fields |
+| `tests/unit/backup-space.test.ts` | A backup is refused before it could fill the disk the live database is on |
 | `tests/unit/herd-recount.test.ts` | A herd's head count cannot be edited during a drive, and a count corrected earlier never blocks the recount after a broken-off one |
 | `tests/unit/drive-weather-lock.test.ts` | A drive's forecast is read with the database free for other writers, and refused when the mob has changed block since |
 | `tests/unit/background-health.test.ts` | `/api/health/jobs` answers 503 once the scheduler, a job or the queue worker has stopped, while `/api/health/ready` only reports it |

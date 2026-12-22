@@ -68,7 +68,13 @@ uses it will, and a key that is set but does not parse counts as missing.
 | `SLSA_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Warning: platform SLSA attestations are refused; a holding's own attestations keep their per-holding key |
 | `DB_BACKUP_DESTINATION` | Warning, on the CI run too: every backup is on the server's own disk. [Set it up](/guide/operations#offsite-backups) |
 | `DB_BACKUP_KEY` | Stops the deploy when `DB_BACKUP_DESTINATION` is set |
+| `SECURITY_EDGE_WEBHOOK_SECRET` | Warning: signed requests from sensors and gateways are refused |
 | `OPS_ALERT_EMAIL` | Warning: [alerts](/guide/operations#who-is-told) go to `hello@openfarm.ing` only |
+
+`TRUSTED_PROXY_IPS` is set in `config/cloud.ts` to the server's own address, which
+is where the gateway and the `/api` proxy connect from. The visitor's address in the
+audit log and the sign-in limits then comes from the gateway, and from Cloudflare's
+`CF-Connecting-IP` when the gateway was reached through Cloudflare.
 
 Make a key with `openssl genpkey -algorithm ed25519` and add it with
 `./buddy env:set NAME --stdin --file .env.production`, which encrypts it.

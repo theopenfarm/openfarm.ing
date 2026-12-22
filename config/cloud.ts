@@ -12,6 +12,8 @@ const appRuntimePath = './pantry/.bin:/usr/local/bin:/usr/bin:/bin'
 // Inside the release, relative to it as every path here is, so the herding
 // runs the deploy stores are always the ones this release's code computed.
 const herdingRunsDir = 'storage/framework/runtime/herding-runs'
+// The gateway and the app's own /api proxy both connect from this machine.
+const gatewayAddresses = '127.0.0.1,::1'
 
 /**
  * Stacks Cloud Configuration
@@ -315,16 +317,21 @@ export const tsCloud: TsCloudConfig = {
         // server reads them through OPENFARM_HERDING_RUNS_DIR below. Doing the
         // same inside the running server is what wedged it in 26883d6.
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js herding:precompute --dir ${herdingRunsDir}`,
-        // The documented pre-deploy gate: production posture, the Key
-        // Transparency logs and security.txt, against the live database. It
-        // only reads, so it runs before the snapshot; a first deploy has no
-        // database to read yet.
-        `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js ops:readiness; fi`,
         'mkdir -p /var/lib/openfarming /var/lib/openfarming/backups',
-        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'" && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
+        // A snapshot holds every account and farm record, so nobody else on the
+        // box may read one. New ones are created that way below.
+        'find /var/lib/openfarming/backups -maxdepth 1 -type f -name "pre-deploy-*" -exec chmod 600 {} +',
+        // A snapshot that fills the disk would stop the live site from writing.
+        `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} cloud/check-backup-space.ts; fi`,
+        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; (umask 077 && sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'") && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
         // Prove the snapshot restores (checksum, integrity, foreign keys)
         // before anything is changed that it would have to undo.
         `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js db:verify-backup; fi`,
+        // The documented pre-deploy gate: production posture, the Key
+        // Transparency logs and security.txt, against the live database.
+        // Opening the operational store may write to it, so this runs once the
+        // snapshot is proven; a first deploy has no database to read yet.
+        `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js ops:readiness; fi`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js queue:table`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js catalog:sync`,
@@ -345,6 +352,7 @@ export const tsCloud: TsCloudConfig = {
         // The scheduler's nightly dumps: beside the database, never inside a
         // release folder the deploy rotates away.
         DB_BACKUP_DIR: '/var/lib/openfarming/backups/nightly',
+        TRUSTED_PROXY_IPS: gatewayAddresses,
         DB_QUERY_LOGGING_ENABLED: 'false',
       },
     },
@@ -392,6 +400,7 @@ export const tsCloud: TsCloudConfig = {
         DB_DATABASE_PATH: '/var/lib/openfarming/stacks.sqlite',
         DB_QUERY_LOGGING_ENABLED: 'false',
         STACKS_CSP: "default-src 'none'; frame-ancestors 'none'",
+        TRUSTED_PROXY_IPS: gatewayAddresses,
       },
     },
 

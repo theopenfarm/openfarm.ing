@@ -91,14 +91,18 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
       return index
     }
     const snapshot = at(/pre-deploy-\$\(date/)
-    expect(at(/ops:readiness/)).toBeLessThan(snapshot)
+    expect(at(/check-backup-space/)).toBeLessThan(snapshot)
     const verify = at(/db:verify-backup/)
     const migrate = at(/ migrate$/)
     const catalog = at(/ catalog:sync$/)
     for (const fallible of [/ProductionServer\.ts/, /ProductionApiServer\.ts/, /herding:precompute/])
       expect(at(fallible)).toBeLessThan(snapshot)
     expect(snapshot).toBeLessThan(verify)
+    expect(commands[snapshot]).toContain('(umask 077 && sqlite3 ')
     expect(verify).toBeLessThan(migrate)
+    // It opens the operational store, which may write to it.
+    expect(at(/ops:readiness/)).toBeGreaterThan(verify)
+    expect(at(/ops:readiness/)).toBeLessThan(migrate)
     expect(migrate).toBeLessThan(catalog)
     expect(commands.slice(migrate).some(command => /\bbuild\b|herding:precompute/.test(command))).toBe(false)
   })
@@ -124,6 +128,7 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
       DB_BACKUP_DESTINATION: 's3://test-backups/db',
       DB_BACKUP_KEY: 'test-backup-key',
       OPS_ALERT_EMAIL: 'ops@farm.test',
+      SECURITY_EDGE_WEBHOOK_SECRET: 's'.repeat(48),
     }
     const gate = (env: Record<string, string>) => Bun.spawnSync(['bun', 'cloud/check-production-posture.ts'], { env, stdout: 'pipe', stderr: 'pipe', timeout: 30_000 })
 

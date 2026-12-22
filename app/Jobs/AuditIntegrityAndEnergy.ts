@@ -1,11 +1,13 @@
-import { statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { log } from '@stacksjs/logging'
+import { sendAlert } from '@stacksjs/notifications'
 import { Job } from '@stacksjs/queue'
 import { auditAllSecurityChains } from '../Commands/SecurityVerifyChain'
 import SecuritySensor from '../Models/SecuritySensor'
+import { backupSpace } from '../Support/backup-space'
 import { forecastDockEnergyAutonomy } from '../Support/fleet/dock-energy'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
-import { opsKvPurgeExpired, resolveSqliteWalPath } from '../Support/sqlite-kv'
+import { opsKvPurgeExpired, resolveSqliteDbPath, resolveSqliteWalPath } from '../Support/sqlite-kv'
 
 /**
  * Nightly Integrity, SQLite WAL Size & Off-Grid Solar Dock Energy Watchdog.
@@ -32,6 +34,19 @@ export default new Job({
       log.error(`[integrity] chain audit failed: ${msg}`)
       recordScheduledJobHeartbeat('AuditIntegrityAndEnergy', 'failed', `chain_error: ${msg.slice(0, 120)}`)
       throw error
+    }
+
+    // An hour before the nightly backup, so there is time to make room.
+    const databasePath = resolveSqliteDbPath()
+    const space = existsSync(databasePath) ? backupSpace(databasePath) : null
+    if (space && !space.enough) {
+      log.error(`[integrity] the disk is running out: ${space.message}`)
+      await sendAlert({
+        title: 'No room for the next database backup',
+        source: 'AuditIntegrityAndEnergy',
+        detail: [space.message, 'Remove old copies from the backups folder or enlarge the disk. A full disk stops every write.'],
+        url: 'https://openfarm.ing/docs/guide/operations',
+      })
     }
 
     let walBytes = 0

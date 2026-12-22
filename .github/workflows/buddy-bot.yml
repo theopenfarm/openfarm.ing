@@ -224,8 +224,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid \
-            --jq '.[] | select(.headRefName | startswith("buddy-bot/")) | "\(.headRefName) \(.headRefOid)"' |
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("buddy-bot/")) | "\(.headRefName) \(.headRefOid)"' |
           while read -r branch sha; do
             if [ "$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --limit 1 --json databaseId --jq length)" -eq 0 ]; then
               echo "Starting CI on $branch ($sha)"
@@ -344,8 +344,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid \
-            --jq '.[] | select(.headRefName | startswith("buddy-bot/")) | "\(.headRefName) \(.headRefOid)"' |
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("buddy-bot/")) | "\(.headRefName) \(.headRefOid)"' |
           while read -r branch sha; do
             if [ "$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --limit 1 --json databaseId --jq length)" -eq 0 ]; then
               echo "Starting CI on $branch ($sha)"

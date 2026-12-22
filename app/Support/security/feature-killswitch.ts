@@ -163,6 +163,8 @@ export function evaluateOpenFarmProdPosture(envObj: Record<string, string | unde
     findings.push({ severity: 'critical', code: 'missing_backup_key', message: 'DB_BACKUP_DESTINATION is set without DB_BACKUP_KEY; offsite dumps must be encrypted, so every nightly backup would fail.' })
   if (prod && !(envObj.OPS_ALERT_EMAIL ?? '').trim())
     findings.push({ severity: 'warning', code: 'default_alert_recipient', message: 'OPS_ALERT_EMAIL is unset; failed backups and restore tests are reported to hello@openfarm.ing only.' })
+  if (prod && !(envObj.SECURITY_EDGE_WEBHOOK_SECRET ?? '').trim())
+    findings.push({ severity: 'warning', code: 'no_edge_webhook_secret', message: 'SECURITY_EDGE_WEBHOOK_SECRET is unset; signed requests from sensors and gateways are refused.' })
   return {
     passed: findings.every(f => f.severity !== 'critical'),
     findings,

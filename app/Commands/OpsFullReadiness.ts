@@ -17,7 +17,7 @@ export default defineCommand({
     try {
       const slo = evaluatePlatformSlo()
       const posture = evaluateOpenFarmProdPosture(process.env)
-      let secTxtDays = -1
+      let secTxtDays = Number.NaN
       try {
         const raw = readFileSync(join(process.cwd(), 'public/.well-known/security.txt'), 'utf8')
         const m = /^Expires:\s*(.+)$/im.exec(raw)
@@ -73,9 +73,21 @@ export default defineCommand({
           url: 'https://openfarm.ing/docs/guide/operations',
         })
       }
-      const failed = dbFailed || !posture.passed || !Number.isFinite(secTxtDays) || secTxtDays <= 0
+      // Nor may a date in a text file stop a release. security-txt.yml renews
+      // it 60 days ahead; closer than 30, somebody has to look at why it did not.
+      if (!(secTxtDays > 30)) {
+        const state = secTxtDays > 0 ? `expires in ${secTxtDays} days` : 'is missing, unreadable or expired'
+        log.warn(`[ops:readiness] security.txt ${state}; the release goes ahead.`)
+        await sendAlert({
+          title: `security.txt ${state}`,
+          source: 'ops:readiness',
+          detail: ['The "Renew security.txt" workflow should have renewed it. Run it by hand and merge its pull request.'],
+          url: 'https://openfarm.ing/docs/guide/operations',
+        })
+      }
+      const failed = dbFailed || !posture.passed
       if (failed) {
-        log.error(`[ops:readiness] Readiness gate FAILED (dbFailed=${dbFailed}, prodPosture=${posture.passed}, secTxtDays=${secTxtDays}).`)
+        log.error(`[ops:readiness] Readiness gate FAILED (dbFailed=${dbFailed}, prodPosture=${posture.passed}).`)
         process.exitCode = 1
       }
     }

@@ -67,6 +67,19 @@ jobs:
           bun buddy ops:deps-audit
           bun buddy ops:sunset-audit
 
+      # An advisory can be published any day, against code nobody touched. It
+      # stops the pull request that could fix it, and on main it is a warning,
+      # so it never holds back an unrelated release.
+      - name: Check production packages for known vulnerabilities
+        run: |
+          if ! bun audit --production --audit-level=high; then
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              echo '::error title=Vulnerable packages::A production dependency has a high or critical advisory, or the check could not run. See the log.'
+              exit 1
+            fi
+            echo '::warning title=Vulnerable packages::A production dependency has a high or critical advisory, or the check could not run. See the log.'
+          fi
+
       # The deploy regenerates these, so the live site is always current; the
       # committed copies must match too, or they drift unseen (a new route
       # left llms.txt one operation short).
@@ -140,6 +153,11 @@ jobs:
 
       - name: Boot and smoke-test
         run: bun .github/scripts/boot-smoke.ts
+
+      # Every migration in order on a new database, then again on the result:
+      # integrity, foreign keys and no change the second time.
+      - name: Rehearse the migrations
+        run: bun tests/fixtures/migration-rehearsal.ts --all-features
 
   test:
     runs-on: ubuntu-latest

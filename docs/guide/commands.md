@@ -280,9 +280,11 @@ SHA-256 Merkle audit root digest, and prints its Cyber-Physical Insurance Resili
 Runs a consolidated pre-deploy readiness check covering RFC 9116 `security.txt` expiry,
 rolling SLO availability and error budget, Key Transparency log integrity, EU AI Act
 pending human-in-the-loop reviews, and production configuration posture. Every
-release runs it on the server before the database snapshot (`config/cloud.ts`).
-It fails on a database it cannot read, a failed posture check or an expired
-`security.txt`. A burnt error budget is only a warning, because the release may
+release runs it on the server once the database snapshot is verified and before
+the migrations (`config/cloud.ts`).
+It fails on a database it cannot read or a failed posture check. A
+`security.txt` that is expired or within 30 days of it is mailed to the alert
+recipients, and the release goes ahead. A burnt error budget is only a warning, because the release may
 be the fix. So is a broken Key Transparency log, which is logged as an error
 and mailed to the [alert recipients](/guide/operations#who-is-told): one
 holding's damaged log must not stop every deploy. It also repeats every posture

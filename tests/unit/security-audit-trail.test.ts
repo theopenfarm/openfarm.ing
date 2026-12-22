@@ -28,4 +28,15 @@ describe('resolveTrustedClientIp', () => {
     expect(resolveTrustedClientIp({ ip: () => '10.0.0.5', headers })).toBe('198.51.100.4')
     expect(resolveTrustedClientIp({ ip: () => '203.0.113.9', headers })).toBe('203.0.113.9')
   })
+
+  test('names the visitor behind Cloudflare and the gateway, as production is set up', () => {
+    process.env.TRUSTED_PROXY_IPS = '127.0.0.1,::1'
+    const seen = (forwarded: string, visitor: string, peer = '127.0.0.1') =>
+      resolveTrustedClientIp({ ip: () => peer, headers: new Headers({ 'X-Forwarded-For': forwarded, 'CF-Connecting-IP': visitor }) })
+    expect(seen('172.68.10.4', '198.51.100.4')).toBe('198.51.100.4')
+    expect(seen('172.68.10.4', '2001:db8::7', '::ffff:127.0.0.1')).toBe('2001:db8::7')
+    // Straight to the server, or with nonsense in the header: the address that connected.
+    expect(seen('203.0.113.9', '198.51.100.4')).toBe('203.0.113.9')
+    expect(seen('172.68.10.4', 'nobody')).toBe('172.68.10.4')
+  })
 })

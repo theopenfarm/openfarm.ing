@@ -31,8 +31,9 @@ This runbook covers day-two operational commands, SQLite WAL backups, cryptograp
 ## Deploys, rollback and restoring a snapshot
 
 A release runs its steps in this order (`config/cloud.ts`): the posture
-check, both server bundles, the herding runs, then a `pre-deploy-*.sqlite`
-snapshot of the database, `db:verify-backup` on that snapshot, and only then
+check, both server bundles, the herding runs, a check that the disk has room
+(`cloud/check-backup-space.ts`), then a `pre-deploy-*.sqlite` snapshot of the
+database, `db:verify-backup` on that snapshot, `ops:readiness`, and only then
 `migrate`, `queue:table` and `catalog:sync`. A release that cannot build
 stops before the database changes.
 
@@ -138,7 +139,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 
 | Job | Schedule (`Europe/Berlin`) | Purpose |
 |---|---|---|
-| `AuditIntegrityAndEnergy` | Daily `01:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy |
+| `AuditIntegrityAndEnergy` | Daily `01:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy, and mails the alert recipients when the disk has no room for the night's backup |
 | `db:backup` (framework) | Daily `02:30`, server time | Dumps the database to `/var/lib/openfarming/backups/nightly` (newest 14 kept) and, when `DB_BACKUP_DESTINATION` is set, copies it offsite encrypted with `DB_BACKUP_KEY` |
 | `db:restore-test` (framework command) | Daily `05:00`, server time, in production | Restores the newest dump into a scratch database and fails if its checksum or any row count differs from the manifest |
 | `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
