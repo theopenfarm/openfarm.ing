@@ -17,6 +17,8 @@ export interface PrescriptionZone {
   unit: 'kg_n_ha' | 'l_ha' | 'kg_ha'
   /** Minimum distance from this zone to nearest surface waterway or protected hedge (m). */
   waterwayDistanceM: number
+  /** A closed plant cover, green all year, lies along the water: the plant-protection distance is then 5 m. */
+  greenStripAlongWater?: boolean
   /** True when this zone lies in a nitrate-designated red zone (Rote Gebiete). */
   nitrateVulnerableZone?: boolean
 }
@@ -53,7 +55,9 @@ const LEGAL_LIMITS = {
   /** A safety clamp on any one pass, not a legal limit (kg N/ha). */
   maxSingleNitrogenPassKgHa: 120,
   maxPlantProtectionLHa: 8.0,
+  /** PflSchAnwV sec. 4a: 10 m from the top of the bank, 5 m behind a closed strip that is green all year. */
   minWaterwayBufferPlantProtectionM: 10,
+  minWaterwayBufferGreenStripM: 5,
   minWaterwayBufferNitrogenM: 4,
   maxHeavyLiftHopperKg: 40,
 }
@@ -152,8 +156,9 @@ export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): P
       if (zone.ratePerHa > LEGAL_LIMITS.maxPlantProtectionLHa)
         violations.push(`Zone ${zoneLabel}: ${zone.ratePerHa} L/ha exceeds plant-protection safety clamp (${LEGAL_LIMITS.maxPlantProtectionLHa} L/ha).`)
 
-      if (zone.ratePerHa > 0 && zone.waterwayDistanceM < LEGAL_LIMITS.minWaterwayBufferPlantProtectionM)
-        violations.push(`Zone ${zoneLabel}: ${zone.waterwayDistanceM} m waterway distance breaches ${LEGAL_LIMITS.minWaterwayBufferPlantProtectionM} m Pflanzenschutzgesetz buffer strip.`)
+      const waterBufferM = zone.greenStripAlongWater === true ? LEGAL_LIMITS.minWaterwayBufferGreenStripM : LEGAL_LIMITS.minWaterwayBufferPlantProtectionM
+      if (zone.ratePerHa > 0 && zone.waterwayDistanceM < waterBufferM)
+        violations.push(`Zone ${zoneLabel}: ${zone.waterwayDistanceM} m waterway distance breaches the ${waterBufferM} m buffer of the Pflanzenschutz-Anwendungsverordnung sec. 4a.`)
     }
   }
 
