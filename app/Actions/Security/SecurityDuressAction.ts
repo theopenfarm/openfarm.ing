@@ -1,9 +1,10 @@
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
-import { holdingForAction } from '../../Support/holding-request'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { auditHoldingAction, holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { ingestSecurityTriggers, setIncidentLegalHold, setSecurityMode } from '../../Support/security/incidents'
+import { currentSecurityMode, ingestSecurityTriggers, setIncidentLegalHold, setSecurityMode } from '../../Support/security/incidents'
 import { getHoldingDuressPins, verifyArmingCodeAsync } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
 import { opsKvDelete, opsKvGet, opsKvUpdate } from '../../Support/sqlite-kv'
@@ -13,6 +14,8 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Au
 const NS_DURESS_ATTEMPTS = 'security_duress_pin_attempts'
 const MAX_DURESS_PIN_FAILURES = 5
 const DURESS_LOCKOUT_SECONDS = 900
+/** Every accepted PIN takes this long to answer, whichever it was. */
+const ANSWER_MS = 250
 
 /**
  * `POST /api/security/duress-check`
@@ -35,19 +38,23 @@ export default new Action({
     await rateLimit('security-duress', 15).per('minute')
 
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    const html = wantsHtml(request)
     if (!farmer?.id)
-      return new Response(null, { status: 401, headers: PRIVATE_JSON })
+      return html ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 
     const access = await holdingForAction(request, farmer, 'security:write')
     if (!access.ok)
-      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
 
     const farmId = access.farm.id
+    const back = (outcome: string) => seeOther(withFarmQuery(`/dashboard/security?${outcome}`, farmId), request)
     const nowMs = Date.now()
     const attemptKey = `farm:${farmId}`
     const prior = opsKvGet<{ failures: number, lockedUntilMs?: number }>(NS_DURESS_ATTEMPTS, attemptKey, nowMs)
     if (prior?.lockedUntilMs && prior.lockedUntilMs > nowMs) {
       const retryAfter = Math.max(1, Math.ceil((prior.lockedUntilMs - nowMs) / 1000))
+      if (html)
+        return back('e=pin_locked')
       return Response.json(
         { ok: false, disarmed: false, message: 'Too many invalid disarm PIN attempts; keypad temporarily locked.' },
         { status: 429, headers: { ...PRIVATE_JSON, 'Retry-After': String(retryAfter) } },
@@ -56,6 +63,8 @@ export default new Action({
 
     const storedPins = getHoldingDuressPins(farmId)
     if (!storedPins?.primaryHash) {
+      if (html)
+        return back('e=pin')
       return Response.json(
         { ok: false, disarmed: false, message: 'Disarm PIN is not configured for this holding.' },
         { status: 412, headers: PRIVATE_JSON },
@@ -84,6 +93,8 @@ export default new Action({
         },
         nowMs,
       )
+      if (html)
+        return back(state.locked ? 'e=pin_locked' : 'e=pin')
       if (state.locked) {
         return Response.json(
           { ok: false, disarmed: false, message: 'Too many invalid disarm PIN attempts; keypad temporarily locked.' },
@@ -99,9 +110,16 @@ export default new Action({
     // mode, so a coercer watching the console or timing the response cannot tell
     // a silent duress from a real disarm. The mode must actually change: a
     // disarm that left the holding armed would be no disarm at all.
+    const previous = await currentSecurityMode(farmId)
     const disarmed = await setSecurityMode(farmId, 'working_day' satisfies SecurityMode)
     if (!disarmed.ok)
       throw new Error(`[SecurityDuressAction] could not switch farm ${farmId} to working_day: ${disarmed.error}`)
+
+    auditHoldingAction(request, farmer, farmId, {
+      action: 'security.mode_changed',
+      target: `farm:${farmId}`,
+      metadata: { from: previous, to: 'working_day', via: 'pin' },
+    })
 
     if (verdict.matched === 'duress') {
       const userId = Number(farmer.id)
@@ -128,12 +146,12 @@ export default new Action({
     }
 
     const elapsedMs = Date.now() - startedAt
-    const minWindowMs = 60
-    if (elapsedMs < minWindowMs) {
-      await new Promise(resolve => setTimeout(resolve, minWindowMs - elapsedMs))
-    }
+    if (elapsedMs < ANSWER_MS)
+      await new Promise(resolve => setTimeout(resolve, ANSWER_MS - elapsedMs))
 
     // Intentionally indistinguishable between primary disarm and silent duress.
+    if (html)
+      return back('ok=mode')
     return Response.json({ ok: true, disarmed: true }, { headers: PRIVATE_JSON })
   },
 })

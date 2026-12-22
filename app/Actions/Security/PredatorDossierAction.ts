@@ -4,6 +4,7 @@ import Farm from '../../Models/Farm'
 import SecurityIncident from '../../Models/SecurityIncident'
 import { holdingId } from '../../Support/farmer-ownership'
 import { auditHoldingAction, holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
+import { visibleIncidentId } from '../../Support/security/duress'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { buildPredatorCompensationDossier } from '../../Support/security/predator-dossier'
 import { userFromNativeRequest } from '../../Support/session'
@@ -35,7 +36,7 @@ export default new Action({
     if (!incidentId)
       return Response.json({ ok: false, message: 'Incident not found.' }, { status: 404, headers: PRIVATE_JSON })
 
-    const incident = await SecurityIncident.where('id', incidentId).whereIn('farm_id', wholeHoldingIds(access.reach)).first() as any
+    const incident = await SecurityIncident.where('id', await visibleIncidentId(incidentId)).whereIn('farm_id', wholeHoldingIds(access.reach)).first() as any
     if (!incident?.id)
       return Response.json({ ok: false, message: 'Incident not found on your holding.' }, { status: 404, headers: PRIVATE_JSON })
 

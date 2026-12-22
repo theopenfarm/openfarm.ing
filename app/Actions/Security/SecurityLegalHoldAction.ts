@@ -7,6 +7,7 @@ import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { isHoldingBreakGlassActive } from '../../Support/security/breakglass-dlp'
+import { visibleIncidentId } from '../../Support/security/duress'
 import { setIncidentLegalHold } from '../../Support/security/incidents'
 import { resolveTrustedClientIp, userFromNativeRequest } from '../../Support/session'
 import { requireRecentConfirmation } from '../../Support/step-up'
@@ -31,10 +32,11 @@ export default new Action({
     const access = await holdingsForAction(request, farmer, 'security:write')
     if (!access.ok)
       return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
-    const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
-    if (incidentId === null)
+    const namedId = holdingId(request.getParam('id') ?? request.get('incident_id'))
+    if (namedId === null)
       return wantsHtml(request) ? seeOther('/dashboard/security?e=hold', request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
 
+    const incidentId = await visibleIncidentId(namedId)
     const rawHold = request.get('legal_hold') ?? request.get('hold')
     const normalizedHold = typeof rawHold === 'string' ? rawHold.trim().toLowerCase() : rawHold
     const legalHold = normalizedHold !== false && normalizedHold !== 'false' && normalizedHold !== '0'

@@ -253,6 +253,7 @@ import SecurityLegalHoldAction from '../app/Actions/Security/SecurityLegalHoldAc
 import SecurityModeAction from '../app/Actions/Security/SecurityModeAction'
 import SecurityOverviewAction from '../app/Actions/Security/SecurityOverviewAction'
 import SecurityPermitUpdateAction from '../app/Actions/Security/SecurityPermitUpdateAction'
+import SecurityPinsAction from '../app/Actions/Security/SecurityPinsAction'
 import SecurityReadinessDrillAction from '../app/Actions/Security/SecurityReadinessDrillAction'
 import SecurityHeartbeatIngestAction from '../app/Actions/Security/SecurityHeartbeatIngestAction'
 import { OperatorFlightListAction, OperatorFlightResultsAction } from '../app/Actions/Fleet/OperatorFlightAction'
@@ -508,6 +509,7 @@ route.post('/security/passes/{id}/revoke', SecurityDeliveryPassRevokeAction).ski
 route.post('/security/permits', SecurityPermitUpdateAction).skipCsrf()
 route.post('/security/readiness-drill', SecurityReadinessDrillAction).skipCsrf()
 route.post('/security/duress-check', SecurityDuressAction).skipCsrf()
+route.post('/security/pins', SecurityPinsAction).skipCsrf()
 route.post('/security/prescriptions/verify', PrescriptionVerifyAction).skipCsrf()
 route.post('/security/preflight', CyberPhysicalPreflightAction).skipCsrf()
 route.get('/security/island-snapshot', SecurityIslandSnapshotAction).rateLimit(60, 'minute')

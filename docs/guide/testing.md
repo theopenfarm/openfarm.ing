@@ -74,6 +74,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/two-factor.test.ts` | Two-factor sign-in: re-authentication, a stable QR code, the sign-in challenge, recovery codes (sign-in, replacing them, turning 2FA off, deleting the account) and the answer during a lockout |
 | `tests/unit/sessions.test.ts` | How long browser and API sessions last, the single-use refresh exchange, and what ends them: sign-out, a password change, signing out other sessions |
 | `tests/unit/step-up.test.ts` | The confirmation asked before ending holiday mode, releasing a legal hold and exporting evidence, per session and for five minutes; arming and the halt never ask. The break-glass grant that lets a co-manager release a hold |
+| `tests/unit/disarm-pins.test.ts` | Setting the disarm and duress PINs, and that a duress disarm looks like any other in the answer, the audit trail, every incident action and the account export |
 | `tests/unit/sign-up.test.ts` | Sign-up and the forgot-password form answer a known and an unknown address alike, queue the same work, and only the owner's inbox tells them apart |
 | `tests/unit/auth-throttle.test.ts` | Lockouts count per address and network with a ceiling over all networks, spare the network the owner signs in from, and outlive a restart |
 | `tests/unit/social-callback.test.ts` | The Google callback checks state, PKCE, audience and verification, and never takes over an unverified account |

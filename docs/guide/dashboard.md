@@ -33,7 +33,7 @@ them is the demonstration field rather than theirs, which is why it carries
 | `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, live SSE stream, EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 provenance, `k`-anonymity benchmarks, and ephemeral secret leases |
 | `/dashboard/portfolio` | Cooperative multi-holding rollup, `Hofübergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |
 | `/playground/agronomy` | Public interactive Delta-T, `BienSchV` bee safety, frost inversion, soil compaction, hops/sugar-beet/CSA/land-valuation, and solar dock lab |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 299 documented operations across 283 paths |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 300 documented operations across 284 paths |
 | `/account` | Email confirmation status and resend, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads and 1-tap Mark Rescued controls |
 

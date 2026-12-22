@@ -41,6 +41,8 @@ const canRespond = canWriteSecurity || (Boolean(farm) && board.hasHoldingScopePe
 const dismissReasons = sec.INCIDENT_DISMISS_REASONS
 const soloTaskTypes = ['forestry_chainsaw', 'slurry_pit_work', 'silo_maintenance', 'night_harvest', 'remote_pasture_fencing']
 const isOwner = accessibleFarm?.accessVia === 'owner'
+const resilience = await import(nodePath.join(process.cwd(), 'app/Support/security/resilience.ts'))
+const hasDisarmPin = Boolean(farm && resilience.getHoldingDuressPins(farm.id))
 const incidentQuickActions = [
   { action: 'floodlights', label: '{t:securityConsole.actFloodlights}' },
   { action: 'verify_drone', label: '{t:securityConsole.actVerifyDrone}' },
@@ -204,7 +206,9 @@ const secOk = okParam === 'mode'
                                 ? '{t:securityConsole.okBreakGlassApproved}'
                                 : okParam === 'break_glass_revoke'
                                   ? '{t:securityConsole.okBreakGlassEnded}'
-                                  : ''
+                                  : okParam === 'pins'
+                                    ? '{t:securityConsole.okPins}'
+                                    : ''
 const secErr = errParam === 'mode'
   ? '{t:securityConsole.errMode}'
   : (errParam === 'respond' || errParam === 'incident')
@@ -235,7 +239,13 @@ const secErr = errParam === 'mode'
                           ? '{t:securityConsole.errBreakGlass}'
                           : errParam === 'hold_owner'
                             ? '{t:securityConsole.errHoldOwner}'
-                            : ''
+                            : errParam === 'pin'
+                              ? '{t:securityConsole.errPin}'
+                              : errParam === 'pin_locked'
+                                ? '{t:securityConsole.errPinLocked}'
+                                : errParam === 'pins'
+                                  ? '{t:securityConsole.errPins}'
+                                  : ''
 
 const privacyMaskCount = overview ? Number(overview.zone.privacyMaskCount) : 0
 const privacyMasksText = strings.countText(privacyMaskCount, copy.securityConsole.privacyMasksOne, copy.securityConsole.privacyMasksOther)
@@ -608,6 +618,34 @@ onMount(() => {
             </label>
             <button type="submit" class="flight-submit">{t:securityConsole.applyMode}</button>
           </form>
+          @if (canWriteSecurity && hasDisarmPin)
+            <form method="POST" action="/api/security/duress-check" class="flight-form">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="flight-field">
+                <span class="flight-label">{t:securityConsole.pinDisarmLabel}</span>
+                <input type="password" name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" required class="flight-input">
+              </label>
+              <button type="submit" class="flight-submit">{t:securityConsole.pinDisarm}</button>
+            </form>
+          @endif
+          @if (isOwner)
+            <details class="mt-3 text-[0.85rem]">
+              <summary class="font-semibold cursor-pointer">@if (hasDisarmPin) {t:securityConsole.pinsChange} @else {t:securityConsole.pinsSet} @endif</summary>
+              <p class="mt-2 max-w-[68ch] text-[var(--text-2)]">{t:securityConsole.pinsIntro}</p>
+              <form method="POST" action="/api/security/pins" autocomplete="off" class="flight-form">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <label class="flight-field">
+                  <span class="flight-label">{t:securityConsole.pinDisarmNew}</span>
+                  <input type="text" name="disarm_pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" required class="flight-input">
+                </label>
+                <label class="flight-field">
+                  <span class="flight-label">{t:securityConsole.pinDuressNew}</span>
+                  <input type="text" name="duress_pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" class="flight-input">
+                </label>
+                <button type="submit" class="flight-submit">{t:securityConsole.pinsSave}</button>
+              </form>
+            </details>
+          @endif
         </section>
 
         @if (openIncidents.length > 0)

@@ -1,6 +1,7 @@
 import { db } from '@stacksjs/database'
 import { HOLDING_KV_POLICY, kvRowBelongsToHolding } from './account-erasure/holding-kv'
 import { holdingsOwnedOutright } from './farmer-ownership'
+import { isConcealedDuress } from './security/duress'
 import { opsKvRows, requireOperationalStore } from './sqlite-kv'
 import { listDelegatedGrantsForEmail } from './team/access'
 
@@ -79,6 +80,14 @@ async function holdingExport(farmId: number): Promise<Record<string, unknown>> {
   for (const table of HOLDING_TABLES)
     tables[table] = await db.selectFrom(table).selectAll().where('farm_id', '=', farmId).orderBy('id', 'asc').execute()
 
+  // An export made under coercion must not show the alarm a duress PIN raised.
+  const incidents = tables.security_incidents as Array<{ id: number, threat_kind?: unknown, created_at?: unknown }>
+  const concealed = new Set(incidents.filter(incident => isConcealedDuress(incident)).map(incident => `incident:${incident.id}`))
+  tables.security_incidents = incidents.filter(incident => !concealed.has(`incident:${incident.id}`))
+  const withoutConcealed = (value: unknown): unknown => concealed.size > 0 && Array.isArray(value)
+    ? value.filter(entry => !concealed.has(String((entry as { target?: unknown } | null)?.target)) && !/duress/i.test(JSON.stringify(entry)))
+    : value
+
   const missionIds = (tables.missions as Array<{ id: number }>).map(row => Number(row.id))
   const fieldIds = (tables.fields as Array<{ id: number }>).map(row => Number(row.id))
   const byMissionOrField = async (table: 'detections' | 'treatment_maps') => {
@@ -112,7 +121,7 @@ async function holdingExport(farmId: number): Promise<Record<string, unknown>> {
     const policy = HOLDING_KV_POLICY[namespace]!
     const rows = opsKvRows(namespace).filter(row => kvRowBelongsToHolding(namespace, policy, row, farmKey))
     if (rows.length > 0)
-      operational[namespace] = rows.map(row => ({ key: row.key, value: parse(row.valueJson) }))
+      operational[namespace] = rows.map(row => ({ key: row.key, value: withoutConcealed(parse(row.valueJson)) }))
   }
 
   return { holding: farm ?? null, ...tables, operational }

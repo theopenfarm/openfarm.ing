@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **299 documented HTTP operations across 283 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **300 documented HTTP operations across 284 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -144,6 +144,7 @@ triggers for another holding. An `edge:ingest` API key is the simpler choice.
 | `POST /api/security/prescriptions/verify` | Validate `Düngeverordnung` / `Pflanzenschutzgesetz` agronomic safety clamps and read-only CAN/ISOBUS diode rules |
 | `POST /api/security/readiness-drill` | Run a silent cyber-physical readiness and failover drill across the holding |
 | `POST /api/security/duress-check` | Verify primary vs. silent duress disarm PIN (indistinguishable response on coercion; silently raises Tier 3 + Legal Hold) |
+| `POST /api/security/pins` | Set the `disarm_pin` and the optional `duress_pin` of a holding (6 to 12 digits, different). Owner only, needs a recent `POST /api/auth/confirm`, and replaces both |
 | `GET /api/security/island-snapshot` | Export signed offline "Island Mode" edge snapshot for severed fiber/LTE survival |
 | `POST /api/emergency/halt` | Fleet-wide zero-friction Emergency Halt: aborts active moves as a stop does (a drive in the air holds its herd for a recount and its flight is marked failed), fails flights in the air, cancels scheduled ones, and pauses active capabilities across owned holdings. Each stopped move sends `herd_move.aborted`; with no `reason` the stop is recorded as `emergency_halt` |
 

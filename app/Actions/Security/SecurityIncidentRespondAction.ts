@@ -4,6 +4,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { auditHoldingAction, holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { visibleIncidentId } from '../../Support/security/duress'
 import { respondToIncident } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -34,7 +35,7 @@ export default new Action({
       return wantsHtml(request) ? seeOther(`/dashboard/security?e=incident${farmSuffix}`, request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
 
     const action = String(request.get('action') ?? 'acknowledge').trim().toLowerCase()
-    const result = await respondToIncident(wholeHoldingIds(access.reach), incidentId, action, Number(farmer.id), {
+    const result = await respondToIncident(wholeHoldingIds(access.reach), await visibleIncidentId(incidentId), action, Number(farmer.id), {
       feedbackLabel: String(request.get('feedback_label') ?? ''),
       note: String(request.get('note') ?? ''),
     })

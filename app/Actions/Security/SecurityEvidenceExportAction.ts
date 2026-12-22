@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
 import { auditHoldingAction, holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
+import { visibleIncidentId } from '../../Support/security/duress'
 import { exportIncidentEvidence } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 import { requireRecentConfirmation } from '../../Support/step-up'
@@ -36,7 +37,7 @@ export default new Action({
     if (confirm)
       return confirm
 
-    const result = await exportIncidentEvidence(wholeHoldingIds(access.reach), incidentId, Number(farmer.id))
+    const result = await exportIncidentEvidence(wholeHoldingIds(access.reach), await visibleIncidentId(incidentId), Number(farmer.id))
     if (!result.ok)
       return Response.json({ ok: false, message: result.error }, { status: result.status, headers: SANDBOXED_JSON })
 
