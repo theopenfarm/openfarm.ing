@@ -114,3 +114,28 @@ describe('agronomy calculators, waves 6 to 12', () => {
       expect([key, (await callAction(action, { ...body, [key]: undefined })).status]).toEqual([key, 422])
   })
 })
+
+describe('requests that are only half there', () => {
+  it('takes no half position or half reading for the spray window', async () => {
+    const site = { airTempC: 18, relativeHumidityPercent: 60 }
+    expect((await callAction(spray.WeatherWindowAction, { latitude: 48.6, longitude: 12.2 })).status).toBe(200)
+    for (const body of [{ latitude: 48.6 }, { ...site, longitude: 12.2 }, { airTempC: 18 }, { latitude: 48.6, longitude: 12.2, relativeHumidityPercent: 60 }])
+      expect([body, (await callAction(spray.WeatherWindowAction, body)).status]).toEqual([body, 422])
+  })
+
+  it('asks for every bee fact once a bee class is named', async () => {
+    const bees = {
+      airTempC: 18, relativeHumidityPercent: 60, beeClass: 'B4', cropFloweringOrHoneydew: true, floweringWeedsInField: false, localHour24: 14,
+      tankMixContainsPyrethroid: false, tankMixContainsAzoleFungicide: false, tankMixContainsOtherInsecticide: false,
+    }
+    expect((await callAction(spray.WeatherWindowAction, bees)).body.data.beeProtection.allowed).toBe(true)
+    for (const key of ['cropFloweringOrHoneydew', 'floweringWeedsInField', 'localHour24', 'tankMixContainsPyrethroid', 'tankMixContainsAzoleFungicide', 'tankMixContainsOtherInsecticide'])
+      expect((await callAction(spray.WeatherWindowAction, { ...bees, [key]: undefined })).body.missingFields).toEqual([key])
+  })
+
+  it('refuses a field block with a gap instead of leaving the block out', async () => {
+    const compaction = { rainfallLast72hMm: 5, topsoilMoisturePercent: 22, clayPercent: 20, machineryAxleLoadTonnes: 6 }
+    const refused = await callAction(FieldScienceAction, { compaction, frost: { airTempAt1_5mC: 1 } })
+    expect([refused.status, Object.keys(refused.body.invalidFields)]).toEqual([422, ['frost']])
+  })
+})
