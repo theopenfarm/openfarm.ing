@@ -16,7 +16,7 @@ const path = process.env.DB_DATABASE_PATH ?? ''
 if (!path || !realpathSync(dirname(path)).startsWith(`${realpathSync(tmpdir())}${sep}open-farming-`) || database.connections?.sqlite.database !== path)
   throw new Error(`Refusing database ${path}: not a fresh test directory under ${tmpdir()}`)
 const s=new Database(path,{create:true})
-for(const file of Array.from(new Bun.Glob("database/migrations/*.sql").scanSync('.')).sort()) if(/00000001(24|27|30|32|47|48|53|54|55|56|58|59-alter|61|73|74|79)/.test(file)) s.exec(await Bun.file(file).text())
+for(const file of Array.from(new Bun.Glob("database/migrations/*.sql").scanSync('.')).sort()) if(/00000001(24|27|30|32|47|48|53|54|55|56|58|59-alter|61|73|74|79)|0000000254/.test(file)) s.exec(await Bun.file(file).text())
 s.exec(`INSERT INTO farms(id,name,slug) VALUES (1,'farm','farm');
 INSERT INTO fields(id,farm_id,name,slug,crop,hectares) VALUES (1,1,'A','A','grass',1),(2,1,'B','B','grass',1);
 INSERT INTO herds(id,farm_id,field_id,name,slug,head_count) VALUES (1,1,1,'herd','herd',20);
@@ -97,6 +97,8 @@ assert.equal(herd().status,'grazing')
 assert.equal(herd().head_count,18)
 assert.match(String(move().summary),/18 of 20 on block 2, 2 missing/)
 assert.equal((await reconcileMove(1,1,2,18,1)).ok,false,'a reconciled drive is not reconciled again')
+assert.deepEqual(s.query('SELECT herd_id,head,expected,source FROM herd_counts ORDER BY id DESC LIMIT 1').get(),{herd_id:1,head:18,expected:20,source:'drive'},'the recount is in the herd\'s history, two short')
+assert.equal(s.query<{expected_head:number},[]>('SELECT expected_head FROM herds WHERE id=1').get()?.expected_head,20,'and the two stay missing')
 s.exec("update herd_moves set status='authorised',mission_id=null,started_at=null;update herds set field_id=1,head_count=20")
 recordFieldSprayLockout({farmId:1,fieldId:2,productName:'example',reiHours:24,grazingBanDays:10,phiDays:21})
 await refuse(/lockout/)
