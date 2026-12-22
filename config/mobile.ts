@@ -1,5 +1,6 @@
 import type { MobileConfig } from '@stacksjs/types'
 import process from 'node:process'
+import { NATIVE_COLLECTED_DATA } from '../app/Support/content/native-privacy'
 
 const envVars = typeof Bun !== 'undefined' ? Bun.env : process.env
 const mobileUrl = (envVars.MOBILE_URL || '').trim() || 'https://openfarm.ing'
@@ -51,7 +52,7 @@ export default {
     urlSchemes: ['openfarming'],
     privacy: {
       tracking: false,
-      collectedDataTypes: [],
+      collectedDataTypes: NATIVE_COLLECTED_DATA,
       accessedApiTypes: [
         {
           type: 'NSPrivacyAccessedAPICategoryUserDefaults',

@@ -1,5 +1,6 @@
 import type { DesktopConfig } from '@stacksjs/types'
 import process from 'node:process'
+import { NATIVE_COLLECTED_DATA } from '../app/Support/content/native-privacy'
 
 const envVars = typeof Bun !== 'undefined' ? Bun.env : process.env
 
@@ -45,7 +46,7 @@ const config: DesktopConfig = {
     sandbox: true,
     privacy: {
       tracking: false,
-      collectedDataTypes: [],
+      collectedDataTypes: NATIVE_COLLECTED_DATA,
       accessedApiTypes: [
         {
           type: 'NSPrivacyAccessedAPICategoryUserDefaults',
