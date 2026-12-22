@@ -216,15 +216,16 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
     // The briefing leads with the pathogen most at risk, whichever the model lists first.
     const topDisease = [...disease.pathogens].sort((a, b) => b.score0To100 - a.score0To100)[0]
     const highRisk = disease.pathogens.filter(p => p.risk === 'high_scout_now')
-    items.push({
-      category: 'disease_risk',
-      severity: highRisk.length > 0 ? 'advisory' : 'ok',
-      headline: topDisease ? `${topDisease.pathogen}: ${topDisease.risk.replace(/_/g, ' ')} (${topDisease.score0To100}/100)` : 'Low disease pressure',
-      recommendation: highRisk.length > 1
-        ? highRisk.map(p => p.advisory).join(' ')
-        : topDisease?.advisory ?? 'Maintain routine scouting cadence.',
-      citation: 'engine:disease-models',
-    })
+    items.push(topDisease
+      ? {
+          category: 'disease_risk',
+          severity: highRisk.length > 0 ? 'advisory' : 'ok',
+          headline: `${topDisease.pathogen}: ${topDisease.risk.replace(/_/g, ' ')} (${topDisease.score0To100}/100)`,
+          recommendation: highRisk.length > 1 ? highRisk.map(p => p.advisory).join(' ') : topDisease.advisory,
+          citation: 'engine:disease-models',
+        }
+      : notAssessed('disease_risk', 'Disease risk not assessed: a reading is out of range',
+          'Check the growth stage (BBCH), temperature, humidity, 48 h rainfall and 48 h leaf wetness.', 'engine:disease-models'))
   }
 
   // 5. FAO-56 Soil water balance, only from a measured soil water state.
@@ -244,13 +245,15 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
       soilAvailableWaterCapacityMm: awc,
       currentSoilWaterPercentNfk: nfk,
     })
-    items.push({
-      category: 'irrigation',
-      severity: water.recommendedIrrigationMm > 0 ? 'advisory' : 'ok',
-      headline: `FAO-56 ET0 ${water.et0MmPerDay} mm/d, projected nFK ${water.projectedNfkPercent}%`,
-      recommendation: water.advisory,
-      citation: 'engine:evapotranspiration (FAO-56 Hargreaves)',
-    })
+    items.push(water.recommendedIrrigationMm === null
+      ? notAssessed('irrigation', 'Soil water not assessed: a reading is out of range', water.advisory, 'engine:evapotranspiration (FAO-56 Hargreaves)')
+      : {
+          category: 'irrigation',
+          severity: water.recommendedIrrigationMm > 0 ? 'advisory' : 'ok',
+          headline: `FAO-56 ET0 ${water.et0MmPerDay} mm/d, projected nFK ${water.projectedNfkPercent}%`,
+          recommendation: water.advisory,
+          citation: 'engine:evapotranspiration (FAO-56 Hargreaves)',
+        })
   }
   else {
     items.push(notAssessed('irrigation', 'Soil water not assessed',

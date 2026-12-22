@@ -60,16 +60,16 @@ Computes the shortest distance from the parcel's edge to each mapped waterway (`
 
 ## Disease & pest infection models (`POST /api/agronomy/disease-risk`)
 
-Deterministic risk scoring (`low`, `moderate`, `high_scout_now`) for Winter Wheat `Septoria tritici`, flowering `Fusarium graminearum` (BBCH 61-69), Potato `Phytophthora infestans` Late Blight, and Oilseed Rape Pollen Beetle (`Rapsglanzkäfer`, BBCH 50-59).
+Deterministic risk scoring (`low`, `moderate`, `high_scout_now`) for Winter Wheat `Septoria tritici`, flowering `Fusarium graminearum` (BBCH 61-69), Potato `Phytophthora infestans` Late Blight, and Oilseed Rape Pollen Beetle (`Rapsglanzkäfer`, BBCH 50-59). Needs `crop`, `bbchStage`, `avgTempC`, `relativeHumidityPercent`, `rainfall48hMm` and `leafWetnessHours48h`.
 
 ## FAO-56 water balance (`POST /api/agronomy/water-balance`)
 
-Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`), 7-day net deficit, projected plant-available soil water (`nFK` %), and days until moisture stress.
+Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`), 7-day net deficit, projected plant-available soil water (`nFK` %), and days until moisture stress. Requires `crop`, `bbchStage`, `tMinC`, `tMaxC`, `effectiveRainfallMm7d`, `soilAvailableWaterCapacityMm` and `currentSoilWaterPercentNfk`. Without `extraterrestrialRadiationMmDay` it works with the midsummer maximum (`radiationSource`), which overstates demand at other times of the year rather than understating it.
 
 ## Farm finance: Gross margin (`Deckungsbeitrag`) & GAP `Öko-Regelungen`
 
-- **`POST /api/agronomy/gross-margin`:** Side-by-side EUR/ha profitability comparison of Conventional Blanket vs. Open Farming Spot-Targeted management, including chemical savings, fuel-pass savings, and own-dock break-even hectares.
-- **`POST /api/agronomy/gap-subsidy`:** Indicative annual EUR/year EU CAP / German GAP `Öko-Regelungen` (`ÖR 1a`, `ÖR 2`, `ÖR 3`, `ÖR 4`, `ÖR 6`) eco-scheme revenue calculator.
+- **`POST /api/agronomy/gross-margin`:** Side-by-side EUR/ha profitability comparison of Conventional Blanket vs. Open Farming Spot-Targeted management, including chemical savings, fuel-pass savings, and own-dock break-even hectares. Every price and cost is required, and so are the share still treated (`targetedAreaShare`), the service cost and the expected yield change: they decide the gain, so none is assumed.
+- **`POST /api/agronomy/gap-subsidy`:** Estimate of German `Öko-Regelungen` payments (`ÖR 1a`, `ÖR 2`, `ÖR 3`, `ÖR 4`, `ÖR 6`) for one `applicationYear`. The amounts are the final ones announced in the Bundesanzeiger for 2023 to 2026; a year without announced amounts is refused. `ÖR 1a` pays fallow arable land from 0.1 ha up to 8 % of the arable land, with no minimum share (`GAPDZV` annex 5). Whether a holding meets the conditions of a measure is not checked; `conditionsNotChecked` says so.
 
 ## PHI/REI Spray Lockouts, Soil Lab, Spectral Indices & Lot Traceability
 

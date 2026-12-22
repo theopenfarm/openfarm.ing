@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import * as wave6 from '../../app/Actions/Agronomy/Wave6AgronomyAction'
+import * as wave7 from '../../app/Actions/Agronomy/Wave7AgronomyAction'
 import * as wave10 from '../../app/Actions/Agronomy/Wave10AgronomyAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { callAction } from '../support/call-action'
@@ -17,6 +18,17 @@ const CALCULATORS: [path: string, action: Calculator, body: Record<string, unkno
   ['/api/agronomy/buffer-check', wave6.BufferCheckAction, {
     parcelVertices: [[10, 52.6], [10.002, 52.6], [10.002, 52.602]],
     sensitiveFeatures: [{ kind: 'waterway', geometry: { type: 'LineString', coordinates: [[10, 52.59], [10.002, 52.59]] } }],
+  }],
+  ['/api/agronomy/gross-margin', wave7.GrossMarginAction, {
+    crop: 'Winter wheat', hectares: 100, expectedYieldTonnesHa: 8.2, marketPriceEurPerTonne: 215, seedCostEurHa: 95, blanketFertiliserEurHa: 240,
+    blanketPlantProtectionEurHa: 165, blanketMachineryFuelEurHa: 140, targetedAreaShare: 0.25, droneServiceCostEurHa: 28, expectedYieldUpliftPercent: 0,
+  }],
+  ['/api/agronomy/gap-subsidy', wave7.GapSubsidyAction, { applicationYear: 2026, arableHectares: 100, diverseCropRotationEligible: true }],
+  ['/api/agronomy/disease-risk', wave7.DiseaseRiskAction, {
+    crop: 'winter_wheat', bbchStage: 65, avgTempC: 19, relativeHumidityPercent: 88, rainfall48hMm: 14, leafWetnessHours48h: 22,
+  }],
+  ['/api/agronomy/water-balance', wave7.WaterBalanceAction, {
+    crop: 'potato', bbchStage: 55, tMinC: 12, tMaxC: 27, effectiveRainfallMm7d: 4, soilAvailableWaterCapacityMm: 120, currentSoilWaterPercentNfk: 54,
   }],
   ['/api/agronomy/slurry-gate', wave10.SlurrySpreadingAction, {
     dateIso: '2026-04-12T08:00:00Z', landCover: 'permanent_grassland', applicationMethod: 'trailing_shoe', nRateKgHa: 60, soilFrozen: false,

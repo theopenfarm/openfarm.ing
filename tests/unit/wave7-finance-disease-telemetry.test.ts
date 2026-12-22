@@ -55,6 +55,8 @@ describe('Wave 7: Farm Finance (Deckungsbeitrag & GAP Subsidies), Disease Risk &
       blanketPlantProtectionEurHa: 170,
       blanketMachineryFuelEurHa: 145,
       targetedAreaShare: 0.22,
+      droneServiceCostEurHa: 28,
+      expectedYieldUpliftPercent: 2.5,
     })
     expect(gm.marginGainEurHa).toBeGreaterThan(100)
     expect(gm.totalHoldingGainEur).toBeGreaterThan(15_000)
@@ -65,6 +67,7 @@ describe('Wave 7: Farm Finance (Deckungsbeitrag & GAP Subsidies), Disease Risk &
   it('estimates annual EU CAP / German GAP Öko-Regelungen eco-scheme revenue across ÖR 1a, 2, 4, 6', () => {
     const est = estimateGapEcoSchemeSubsidies({
       farmName: 'Hofgut Lindenbach',
+      applicationYear: 2026,
       arableHectares: 120,
       nonProductiveStripHectares: 4,
       diverseCropRotationEligible: true,
@@ -73,7 +76,8 @@ describe('Wave 7: Farm Finance (Deckungsbeitrag & GAP Subsidies), Disease Risk &
     })
     expect(est.measures).toHaveLength(4)
     // Tiered German GAP ÖR 1a: 1.2 ha * 1300 + 1.2 ha * 500 + 1.6 ha * 300 = 2640 EUR
-    expect(est.totalEstimatedAnnualEur).toBe(2640 + 120 * 60 + 30 * 115 + 20 * 150)
+    // ÖR 2 leaves the 4 ha of fallow out; ÖR 4 pays 100 EUR/ha in 2026.
+    expect(est.totalEstimatedAnnualEur).toBe(2640 + 116 * 60 + 30 * 100 + 20 * 150)
   })
 
   it('triggers high_scout_now on Septoria, flowering Fusarium, Phytophthora late blight, and bud-stage Rapsglanzkaefer', () => {
@@ -237,10 +241,10 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
   })
 
   it('serves Wave 7 E2E handlers (finance, disease, water, blackbox via scoped key, regional watch, health probes)', async () => {
-    expect((await GrossMarginAction.handle(makeMockRequest({ jsonBody: { hectares: 100 } }))).status).toBe(200)
-    expect((await GapSubsidyAction.handle(makeMockRequest({ jsonBody: { arableHectares: 100, diverseCropRotationEligible: true } }))).status).toBe(200)
-    expect((await DiseaseRiskAction.handle(makeMockRequest({ jsonBody: { crop: 'winter_wheat', bbchStage: 65 } }))).status).toBe(200)
-    expect((await WaterBalanceAction.handle(makeMockRequest({ jsonBody: { crop: 'potato' } }))).status).toBe(200)
+    expect((await GrossMarginAction.handle(makeMockRequest({ jsonBody: { hectares: 100 } }))).status).toBe(422)
+    expect((await GapSubsidyAction.handle(makeMockRequest({ jsonBody: { arableHectares: 100, diverseCropRotationEligible: true } }))).status).toBe(422)
+    expect((await DiseaseRiskAction.handle(makeMockRequest({ jsonBody: { crop: 'winter_wheat', bbchStage: 65 } }))).status).toBe(422)
+    expect((await WaterBalanceAction.handle(makeMockRequest({ jsonBody: { crop: 'potato' } }))).status).toBe(422)
 
     const edgeKey = createFarmApiKey({ farmId: 602, userId: 1, label: 'Edge Blackbox', scopes: ['edge:ingest', 'fleet:read'] })
     const ingestRes = await FlightBlackboxIngestAction.handle(makeMockRequest({

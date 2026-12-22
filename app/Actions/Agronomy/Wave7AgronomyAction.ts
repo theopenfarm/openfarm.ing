@@ -1,107 +1,87 @@
-import { Action } from '@stacksjs/actions'
-import { rateLimit } from '@stacksjs/router'
-import { evaluateCropDiseaseRisk } from '../../Support/agronomy/disease-models'
-import { computeSoilWaterBalance } from '../../Support/agronomy/evapotranspiration'
-import { estimateGapEcoSchemeSubsidies } from '../../Support/agronomy/gap-subsidy'
+import { DISEASE_MODEL_CROPS, evaluateCropDiseaseRisk } from '../../Support/agronomy/disease-models'
+import { computeSoilWaterBalance, WATER_BALANCE_CROPS } from '../../Support/agronomy/evapotranspiration'
+import { ECO_SCHEME_YEARS, estimateGapEcoSchemeSubsidies } from '../../Support/agronomy/gap-subsidy'
 import { computeFieldGrossMargin } from '../../Support/agronomy/gross-margin'
+import { defineAssessment, maybe, need } from '../../Support/assessment'
 
-export const GrossMarginAction = new Action({
+const amount = () => need.number({ min: 0 })
+const hectares = () => maybe.number({ min: 0 })
+
+export const GrossMarginAction = defineAssessment({
   name: 'GrossMarginAction',
   description: 'Compare conventional blanket vs. Open Farming spot-targeted gross margin (Deckungsbeitrag EUR/ha)',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-gross-margin', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const hectares = Number(body.hectares ?? request.get('hectares') ?? 0)
-    if (!Number.isFinite(hectares) || hectares <= 0)
-      return Response.json({ ok: false, message: 'Provide positive hectares.' }, { status: 422 })
-
-    if ((body.targetedAreaShare != null && !(body.targetedAreaShare >= 0 && body.targetedAreaShare <= 1))
-      || (body.expectedYieldUpliftPercent != null && !(Number.isFinite(Number(body.expectedYieldUpliftPercent)) && body.expectedYieldUpliftPercent >= -100)))
-      return Response.json({ ok: false, message: 'Invalid coverage or yield change.' }, { status: 422 })
-    const data = computeFieldGrossMargin({
-      crop: String(body.crop ?? 'Winter wheat'),
-      hectares,
-      expectedYieldTonnesHa: Number(body.expectedYieldTonnesHa ?? 8.2),
-      marketPriceEurPerTonne: Number(body.marketPriceEurPerTonne ?? 215),
-      seedCostEurHa: Number(body.seedCostEurHa ?? 95),
-      blanketFertiliserEurHa: Number(body.blanketFertiliserEurHa ?? 240),
-      blanketPlantProtectionEurHa: Number(body.blanketPlantProtectionEurHa ?? 165),
-      blanketMachineryFuelEurHa: Number(body.blanketMachineryFuelEurHa ?? 140),
-      targetedAreaShare: body.targetedAreaShare !== undefined ? Number(body.targetedAreaShare) : undefined,
-      droneServiceCostEurHa: body.droneServiceCostEurHa !== undefined ? Number(body.droneServiceCostEurHa) : undefined,
-      expectedYieldUpliftPercent: body.expectedYieldUpliftPercent !== undefined ? Number(body.expectedYieldUpliftPercent) : undefined,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/gross-margin',
+  limit: 'agronomy-gross-margin',
+  fields: {
+    crop: need.string({ maxLength: 80 }),
+    hectares: need.number({ min: 0.01 }),
+    expectedYieldTonnesHa: amount(),
+    marketPriceEurPerTonne: amount(),
+    seedCostEurHa: amount(),
+    blanketFertiliserEurHa: amount(),
+    blanketPlantProtectionEurHa: amount(),
+    blanketMachineryFuelEurHa: amount(),
+    // These three make the gain. Assuming them would be assuming the result.
+    targetedAreaShare: need.number({ min: 0, max: 1 }),
+    droneServiceCostEurHa: amount(),
+    expectedYieldUpliftPercent: need.number({ min: -100, max: 100 }),
   },
+  evaluate: computeFieldGrossMargin,
 })
 
-export const GapSubsidyAction = new Action({
+export const GapSubsidyAction = defineAssessment({
   name: 'GapSubsidyAction',
-  description: 'Estimate annual EU CAP / German GAP Oeko-Regelungen eco-scheme subsidies',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-gap-subsidy', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const arableHectares = Number(body.arableHectares ?? request.get('arable_hectares') ?? 0)
-    if (!Number.isFinite(arableHectares) || arableHectares < 0)
-      return Response.json({ ok: false, message: 'Provide non-negative arableHectares.' }, { status: 422 })
-
-    const data = estimateGapEcoSchemeSubsidies({
-      farmName: String(body.farmName ?? 'Open Farming Holding'),
-      arableHectares,
-      nonProductiveStripHectares: Number(body.nonProductiveStripHectares ?? 0),
-      diverseCropRotationEligible: Boolean(body.diverseCropRotationEligible),
-      extensiveGrasslandHectares: Number(body.extensiveGrasslandHectares ?? 0),
-      chemicalFreeArableHectares: Number(body.chemicalFreeArableHectares ?? 0),
-      agroforestryHectares: Number(body.agroforestryHectares ?? 0),
-    })
-    return Response.json({ ok: true, data })
+  description: 'Estimate annual EU CAP / German GAP Oeko-Regelungen eco-scheme payments for one application year',
+  path: '/api/agronomy/gap-subsidy',
+  limit: 'agronomy-gap-subsidy',
+  fields: {
+    farmName: maybe.string(),
+    applicationYear: need.oneOf(ECO_SCHEME_YEARS),
+    arableHectares: need.number({ min: 0 }),
+    // A measure that is not named is not paid, so leaving one out only lowers the estimate.
+    nonProductiveStripHectares: hectares(),
+    diverseCropRotationEligible: maybe.boolean(),
+    extensiveGrasslandHectares: hectares(),
+    chemicalFreeArableHectares: hectares(),
+    chemicalFreeFodderHectares: hectares(),
+    agroforestryHectares: hectares(),
   },
+  evaluate: input => estimateGapEcoSchemeSubsidies({ ...input, farmName: input.farmName ?? '' }),
 })
 
-export const DiseaseRiskAction = new Action({
+export const DiseaseRiskAction = defineAssessment({
   name: 'DiseaseRiskAction',
   description: 'Evaluate weather-driven Septoria, Fusarium, Phytophthora, and Rapsglanzkaefer pressure',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-disease-risk', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const data = evaluateCropDiseaseRisk({
-      crop: (body.crop ?? 'winter_wheat') as any,
-      bbchStage: Number(body.bbchStage ?? 65),
-      avgTempC: Number(body.avgTempC ?? 18),
-      relativeHumidityPercent: Number(body.relativeHumidityPercent ?? 82),
-      rainfall48hMm: Number(body.rainfall48hMm ?? 10),
-      leafWetnessHours48h: Number(body.leafWetnessHours48h ?? 18),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/disease-risk',
+  limit: 'agronomy-disease-risk',
+  fields: {
+    crop: need.oneOf(DISEASE_MODEL_CROPS),
+    bbchStage: need.integer({ min: 0, max: 99 }),
+    avgTempC: need.number({ min: -40, max: 60 }),
+    relativeHumidityPercent: need.number({ min: 0, max: 100 }),
+    rainfall48hMm: need.number({ min: 0 }),
+    leafWetnessHours48h: need.number({ min: 0, max: 48 }),
   },
+  evaluate: evaluateCropDiseaseRisk,
 })
 
-export const WaterBalanceAction = new Action({
+export const WaterBalanceAction = defineAssessment({
   name: 'WaterBalanceAction',
   description: 'Compute FAO-56 Hargreaves ET0 and soil nFK deficit irrigation schedule',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-water-balance', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const data = computeSoilWaterBalance({
-      crop: (body.crop ?? 'potato') as any,
-      bbchStage: Number(body.bbchStage ?? 55),
-      tMinC: Number(body.tMinC ?? 12),
-      tMaxC: Number(body.tMaxC ?? 27),
-      extraterrestrialRadiationMmDay: body.extraterrestrialRadiationMmDay !== undefined ? Number(body.extraterrestrialRadiationMmDay) : undefined,
-      effectiveRainfallMm7d: Number(body.effectiveRainfallMm7d ?? 4),
-      soilAvailableWaterCapacityMm: Number(body.soilAvailableWaterCapacityMm ?? 120),
-      currentSoilWaterPercentNfk: Number(body.currentSoilWaterPercentNfk ?? 54),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/water-balance',
+  limit: 'agronomy-water-balance',
+  fields: {
+    crop: need.oneOf(WATER_BALANCE_CROPS),
+    bbchStage: need.integer({ min: 0, max: 99 }),
+    tMinC: need.number({ min: -40, max: 60 }),
+    tMaxC: need.number({ min: -40, max: 60 }),
+    // Left out, the engine takes the midsummer maximum and says so.
+    extraterrestrialRadiationMmDay: maybe.number({ min: 0.1, max: 20 }),
+    effectiveRainfallMm7d: need.number({ min: 0 }),
+    soilAvailableWaterCapacityMm: need.number({ min: 1, max: 1000 }),
+    currentSoilWaterPercentNfk: need.number({ min: 0, max: 100 }),
   },
+  evaluate: computeSoilWaterBalance,
 })
 
 export default GrossMarginAction

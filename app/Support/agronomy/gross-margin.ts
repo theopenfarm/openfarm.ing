@@ -15,9 +15,11 @@ export interface GrossMarginInput {
   blanketFertiliserEurHa: number
   blanketPlantProtectionEurHa: number
   blanketMachineryFuelEurHa: number
-  targetedAreaShare?: number
-  droneServiceCostEurHa?: number
-  expectedYieldUpliftPercent?: number
+  /** Share of the area that is still treated, 0 to 1. */
+  targetedAreaShare: number
+  droneServiceCostEurHa: number
+  /** Expected yield change against blanket treatment, in %. 0 when none is known. */
+  expectedYieldUpliftPercent: number
 }
 
 export interface GrossMarginComparison {
@@ -39,18 +41,14 @@ export interface GrossMarginComparison {
 }
 
 export function computeFieldGrossMargin(input: GrossMarginInput): GrossMarginComparison {
-  const safePos = (n: number | undefined, fallback: number): number =>
-    typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : fallback
-  const ha = Math.max(0.1, safePos(input.hectares, 0.1))
-  const yieldTHa = safePos(input.expectedYieldTonnesHa, 0)
-  const marketPrice = safePos(input.marketPriceEurPerTonne, 0)
-  const seedCost = safePos(input.seedCostEurHa, 0)
-  const fertCost = safePos(input.blanketFertiliserEurHa, 0)
-  const ppCost = safePos(input.blanketPlantProtectionEurHa, 0)
-  const fuelCost = safePos(input.blanketMachineryFuelEurHa, 0)
-  const share = input.targetedAreaShare ?? 0.25
-  const droneCost = safePos(input.droneServiceCostEurHa, 28)
-  const yieldUplift = input.expectedYieldUpliftPercent ?? 2.5
+  const {
+    hectares: ha, expectedYieldTonnesHa: yieldTHa, marketPriceEurPerTonne: marketPrice, seedCostEurHa: seedCost,
+    blanketFertiliserEurHa: fertCost, blanketPlantProtectionEurHa: ppCost, blanketMachineryFuelEurHa: fuelCost,
+    droneServiceCostEurHa: droneCost, targetedAreaShare: share, expectedYieldUpliftPercent: yieldUplift,
+  } = input
+  // An assumed yield gain or treated share would be the result itself, so none is filled in.
+  if ([yieldTHa, marketPrice, seedCost, fertCost, ppCost, fuelCost, droneCost].some(v => !Number.isFinite(v) || v < 0) || !(ha > 0) || !Number.isFinite(ha))
+    throw new RangeError('Supply the area, yield, price and every cost, 0 where there is none.')
   if (!Number.isFinite(share) || share < 0 || share > 1 || !Number.isFinite(yieldUplift) || yieldUplift < -100)
     throw new RangeError('Supply a treatment share from 0 to 1 and a yield change of at least -100%.')
 
