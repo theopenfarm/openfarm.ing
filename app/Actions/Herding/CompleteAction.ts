@@ -51,11 +51,25 @@ export default new Action({
       const raw = request.get(key)
       return (typeof raw === 'string' || typeof raw === 'number') && isPresent(raw) ? Number(raw) : Number.NaN
     }
-    if (isPresent(request.get('confirmed_field_id'))) {
-      const result = await reconcileMove(ownedIds, moveId, num('confirmed_field_id'), num('confirmed_head'), Number(farmer.id))
-      if (wantsHtml(request))
-        return back(result.ok ? 'ok=recounted' : 'e=recount')
-      return Response.json(result, { status: result.status ?? 200, headers: PRIVATE_JSON })
+    const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
+    if (isPresent(request.get('confirmed_field_id')) || isPresent(request.get('confirmed_head'))) {
+      const recount = {
+        fieldId: isPresent(request.get('confirmed_field_id')) ? num('confirmed_field_id') : null,
+        head: num('confirmed_head'),
+        noneLeft: ['1', 'true', 'on'].includes(String(request.get('confirmed_none') ?? '').trim().toLowerCase()),
+      }
+      return await runWithIdempotency({
+        scope: `herding-recount:${farmer.id}:${moveId}`,
+        owner: { userId: farmer.id },
+        key: idemKey,
+        payload: { moveId, ...recount },
+        execute: async () => {
+          const result = await reconcileMove(ownedIds, moveId, recount.fieldId, recount.head, Number(farmer.id), recount.noneLeft)
+          if (wantsHtml(request))
+            return back(!result.ok ? 'e=recount' : recount.head === 0 ? 'ok=recounted_none' : 'ok=recounted')
+          return Response.json(result, { status: result.status ?? 200, headers: PRIVATE_JSON })
+        },
+      })
     }
 
     const batteryRaw = request.get('battery_end_pct')
@@ -77,8 +91,6 @@ export default new Action({
       reliefSwaps: isPresent(reliefRaw) ? num('relief_swaps') : undefined,
       summary: isPresent(summaryRaw) ? String(summaryRaw).trim() : undefined,
     }
-    const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
-
     return await runWithIdempotency({
       scope: `herding-complete:${farmer.id}:${moveId}`,
       owner: { userId: farmer.id },

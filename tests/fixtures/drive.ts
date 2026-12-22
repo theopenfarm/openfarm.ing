@@ -8,6 +8,7 @@ import { database } from '@stacksjs/config'
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
 import { startMove,completeMove,abortMove,reconcileMove,planMove,authoriseMove,auditMoveRecord,movesFor } from '../../app/Support/herding/moves'
+import { listen } from '@stacksjs/events'
 import { daylitPlace } from '../support/daylight'
 // Only ever a disposable database in a fresh directory under the system temp
 // directory, and the one the app's config resolved, never a real one.
@@ -84,7 +85,11 @@ assert.equal((await reconcileMove(1,1,2,0,1)).ok,false)
 s.exec('update herds set head_count=17') // corrected by hand before the recount
 assert.equal((await reconcileMove(1,1,2,21,1)).ok,false,'a recount above the head that set out is refused')
 // Two animals did not turn up: the herd is placed with the head that did, and the loss is recorded.
+const told: number[] = []
+listen('herdmove:updated' as never,((row: any) => { told.push(Number(row.head_after)) }) as never)
 const recount = await reconcileMove(1,1,2,18,1) as any
+await Bun.sleep(10)
+assert.deepEqual(told,[18],'a recount is announced like every other change to a drive')
 assert.equal(recount.ok,true)
 assert.equal(recount.move.missing,2)
 assert.equal(herd().field_id,2)

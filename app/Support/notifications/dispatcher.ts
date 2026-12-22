@@ -59,6 +59,12 @@ export async function runWithIdempotency(options: {
   payload: unknown
   ttlSeconds?: number
   now?: Date
+  /**
+   * Statuses besides the usual ones that a repeat should try again instead of
+   * being given the first answer. Only for work that writes nothing when it
+   * answers so, because it is rolled back.
+   */
+  retryOn?: readonly number[]
   execute: () => Promise<Response>
 }): Promise<Response> {
   if (!options.key)
@@ -103,7 +109,7 @@ export async function runWithIdempotency(options: {
       owner_farm_id: 'farmId' in options.owner ? options.owner.farmId : null,
     }).execute()
     const response = await options.execute()
-    if (response.status >= 500 || NON_CACHEABLE_STATUSES.has(response.status)) {
+    if (response.status >= 500 || NON_CACHEABLE_STATUSES.has(response.status) || options.retryOn?.includes(response.status)) {
       failed = response
       throw rollback
     }

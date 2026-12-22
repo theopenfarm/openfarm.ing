@@ -42,6 +42,8 @@ const refused = await post('/api/dashboard/herds/1', { farm_id: 1, head_count: 3
 assert.equal(refused.status, 409, JSON.stringify(refused.body))
 assert.deepEqual(herd(), { head_count: 40, status: 'moving', field_id: null, pressure_profile: 'standard' })
 assert.equal((await post('/api/dashboard/herds/1', { farm_id: 1, head_count: 40, pressure_profile: 'calm' })).status, 200)
+for (const change of [{ field_id: 1 }, { status: 'housed' }])
+  assert.equal((await post('/api/dashboard/herds/1', { farm_id: 1, ...change })).status, 409)
 
 // A herd corrected before that rule existed can still be counted back in.
 store.exec('UPDATE herds SET head_count = 38')
@@ -53,6 +55,21 @@ assert.match(String((store.query('SELECT summary FROM herd_moves').get() as { su
 // Back on a block, the count is the farmer's to correct again.
 assert.equal((await post('/api/dashboard/herds/1', { farm_id: 1, head_count: 39 })).status, 200)
 assert.deepEqual(herd(), { head_count: 39, status: 'grazing', field_id: 2, pressure_profile: 'calm' })
+// The register gives the head counted for each drive, and leaves out one that never set out.
+store.exec(`INSERT INTO herd_moves(id, farm_id, herd_id, from_field_id, to_field_id, status, head_before, completed_at) VALUES (2, 1, 1, 2, 1, 'rejected', 39, '2026-12-21T08:00:00.000Z')`)
+const register = async () => {
+  const response = await serverResponse(new Request(`${origin}/api/herding/register-export?farm_id=1&format=json`, { headers: { Accept: 'application/json', Cookie: `${authCookieName()}=${session!.token}` } }))
+  assert(response instanceof Response)
+  return ((await response.json()) as any).rows.map((row: any) => [row.moveId, row.headCount, row.missing])
+}
+assert.deepEqual(await register(), [[1, 37, 3]])
+
+// Not one animal found: said outright, never read into a 0, and the route is free again.
+store.exec(`UPDATE herds SET status = 'moving', field_id = NULL; INSERT INTO herd_moves(id, farm_id, herd_id, from_field_id, to_field_id, status, started_at, head_before) VALUES (3, 1, 1, 2, 1, 'aborted', '2026-12-22T08:00:00.000Z', 39)`)
+assert.equal((await post('/api/herding/3/complete', { confirmed_field_id: 1, confirmed_head: 0 })).status, 409)
+assert.equal((await post('/api/herding/3/complete', { confirmed_head: 0, confirmed_none: true })).status, 200)
+assert.deepEqual(herd(), { head_count: 0, status: 'archived', field_id: null, pressure_profile: 'calm' })
+assert.deepEqual(await register(), [[3, 0, 39], [1, 37, 3]])
 store.close()
 
 console.log(JSON.stringify({ oracle: 'herd-recount', recountOpen: true }))

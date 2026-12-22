@@ -79,6 +79,8 @@ export default new Action({
       owner: { userId: farmer.id },
       key: idemKey,
       payload: { moveId, reason, telemetry: hasTelemetry ? telemetry : null },
+      // A stop that was refused a moment ago may be possible now, and must not be answered from memory.
+      retryOn: [409],
       execute: async () => {
         const result = await abortMove(ownedIds, moveId, reason, new Date(), hasTelemetry ? telemetry : undefined)
 

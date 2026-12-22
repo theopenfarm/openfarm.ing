@@ -223,12 +223,7 @@ export async function abortMove(
   if (!move?.id)
     return { ok: false, status: 404, error: 'No such move on this holding.' }
 
-  const step = transition(String(move.status ?? ''), 'abort')
-  if (!step.ok)
-    return { ok: false, status: 409, error: step.error }
-
   const patch: Record<string, unknown> = {
-    status: step.status,
     abort_reason: reason.slice(0, 300) || 'stopped_manually' satisfies SystemAbortReason,
     completed_at: now.toISOString(),
   }
@@ -267,36 +262,28 @@ export async function abortMove(
     patch[key] ??= null
   patch.updated_at = now.toISOString()
 
-  const runAbort = async (trx: any) => {
-    const updater = trx && typeof trx.updateTable === 'function' ? trx : db
-    const abortedRow = await updater.updateTable('herd_moves')
-      .set(patch as any)
-      .where('id', '=', Number(move.id))
-      .where('farm_id', '=', Number(move.farm_id))
-      .where('status', '=', String(move.status))
-      .returning(['id'])
-      .executeTakeFirst()
-
-    if (!abortedRow)
-      return false
-
-    if (String(move.status) === 'flying') {
-      await holdForReconciliation(updater, move)
-      await finishMission(updater, move, true)
+  // The status is read under the write lock. Read before it, a stop that
+  // arrived as the drive was starting was refused because the status had just
+  // changed, while the animals were being driven.
+  const refused = await db.transaction(async () => {
+    const current = await HerdMove.where('id', Number(move.id)).where('farm_id', Number(move.farm_id)).first() as any
+    const step = transition(String(current?.status ?? ''), 'abort')
+    if (!step.ok)
+      throw new MoveConflict(step.error)
+    await db.updateTable('herd_moves').set({ ...patch, status: step.status } as any)
+      .where('id', '=', Number(move.id)).where('farm_id', '=', Number(move.farm_id)).execute()
+    if (current.status === 'flying') {
+      await holdForReconciliation(db, current)
+      await finishMission(db, current, true)
     }
-    return true
-  }
-
-  let conflict = 'Move state changed concurrently before abort.'
-  const abortedOk = await db.transaction(() => runAbort(db), sqliteWriteOptions()).catch((error: unknown) => {
-    if (error instanceof MoveConflict) {
-      conflict = error.message
-      return false
-    }
+    return null
+  }, sqliteWriteOptions()).catch((error: unknown) => {
+    if (error instanceof MoveConflict)
+      return error.message
     throw error
   })
-  if (!abortedOk)
-    return { ok: false, status: 409, error: conflict }
+  if (refused !== null)
+    return { ok: false, status: 409, error: refused }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   emitMoveUpdated(updated)
@@ -325,30 +312,41 @@ async function holdForReconciliation(runner: typeof db, move: any) {
     throw new MoveConflict('Herd changed before the stop.')
 }
 
-export async function reconcileMove(scope: FarmScope, moveId: number, fieldId: number, count: number, userId: number): Promise<MoveResult> {
+/**
+ * Say where a mob stands after a broken-off drive and how many it is.
+ *
+ * A count of none is a mob lost entirely. It takes `noneLeft`, a statement of
+ * its own, because a 0 can also be a slip of the hand; the herd is then
+ * archived, which frees the route it was holding.
+ */
+export async function reconcileMove(scope: FarmScope, moveId: number, fieldId: number | null, count: number, userId: number, noneLeft = false): Promise<MoveResult> {
   const move = await HerdMove.where('id', moveId).whereIn('farm_id', normaliseFarmIds(scope)).first() as any
   if (!move?.id || move.status !== 'aborted' || !move.started_at)
     return { ok: false, status: 409, error: 'Only an interrupted drive can be reconciled.' }
   const farmId = Number(move.farm_id)
-  return withHoldingLock(farmId, async () => {
+  const result = await withHoldingLock(farmId, async () => {
     const latest = await HerdMove.where('herd_id', Number(move.herd_id)).where('farm_id', farmId).orderByDesc('id').first()
-    const field = await Field.where('id', fieldId).where('farm_id', farmId).where('status', 'active').first()
+    const lost = noneLeft && count === 0
+    const field = !lost && fieldId !== null && await Field.where('id', fieldId).where('farm_id', farmId).where('status', 'active').first()
     const headBefore = Number(move.head_before)
     // Animals can go missing in a broken-off drive: the recount may be lower
     // than the head that set out, never higher, and the loss is recorded. It
     // is measured against that head alone: somebody may already have corrected
     // the herd's own count, and the count just made replaces it.
-    if (!field || Number(latest?.id) !== moveId || !Number.isSafeInteger(count) || count <= 0 || count > headBefore)
+    if ((!lost && (!field || count <= 0)) || Number(latest?.id) !== moveId || !Number.isSafeInteger(count) || count > headBefore)
       throw new MoveConflict(`Confirm the latest drive, an active field and a head count between 1 and ${headBefore}.`)
-    const herd = await db.updateTable('herds').set({ field_id: fieldId, status: 'grazing', head_count: count })
+    const herd = await db.updateTable('herds').set(lost ? { status: 'archived', head_count: 0 } : { field_id: fieldId, status: 'grazing', head_count: count })
       .where('id', '=', Number(move.herd_id)).where('farm_id', '=', farmId).where('status', '=', 'moving')
       .where('field_id', 'is', null).returning(['id']).executeTakeFirst()
     if (!herd)
       throw new MoveConflict('Herd is no longer awaiting reconciliation.')
     const missing = headBefore - count
     const summary = `${move.summary ?? ''}
-Recount by user ${userId} at ${new Date().toISOString()}: ${count} of ${headBefore} on block ${fieldId}${missing > 0 ? `, ${missing} missing` : ''}.`
-    await db.updateTable('herd_moves').set({ summary }).where('id', '=', moveId).where('farm_id', '=', farmId).execute()
-    return { ok: true, move: { id: moveId, fieldId, count, missing, summary } }
+Recount by user ${userId} at ${new Date().toISOString()}: ${lost ? `none of ${headBefore} found` : `${count} of ${headBefore} on block ${fieldId}${missing > 0 ? `, ${missing} missing` : ''}`}.`
+    await db.updateTable('herd_moves').set({ summary, head_after: count, head_stragglers: missing, updated_at: new Date().toISOString() }).where('id', '=', moveId).where('farm_id', '=', farmId).execute()
+    return { ok: true, move: { id: moveId, fieldId: lost ? null : fieldId, count, missing, summary } }
   })
+  if (result.ok)
+    emitMoveUpdated(await HerdMove.where('id', moveId).first())
+  return result
 }
