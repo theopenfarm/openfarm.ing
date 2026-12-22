@@ -19,7 +19,7 @@ and panels it may read, and only the forms it may send.
 |---|---|
 | `/dashboard` | Holding overview (fields, hectares, detections, treated area, flights) plus, for the owner, protection and records: the risk grade, automated decisions waiting for a person, and the activity log's root hash |
 | `/dashboard/capabilities` | All 21 marketed capabilities (`8 Detect`, `8 Act`, `5 Operate`), Holding Capability & Statutory Clamp Summary (`PflSchG §18`, signed ISOXML), and per-holding cadence controls |
-| `/dashboard/flights` | Flight schedule with an optional preferred day or window, `.ics` calendar export, and Pre-Flight Airspace, RTK-GNSS & EASA Remote ID Readiness (thermal-inversion drift & JKI nozzle tolerance) |
+| `/dashboard/flights` | Flight schedule with an optional preferred day or window, a private calendar link for phone calendars, `.ics` download, and Pre-Flight Airspace, RTK-GNSS & EASA Remote ID Readiness (thermal-inversion drift & JKI nozzle tolerance) |
 | `/dashboard/weather` | Spray windows and frost nights for one field over the next five days, judged by the limits of the spray check. Shows nothing when no forecast can be read |
 | `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
 | `/dashboard/surveys` | Saved simulated survey coverage, source identities, and private original-file downloads |
@@ -34,7 +34,7 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, live SSE stream, EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 provenance, `k`-anonymity benchmarks, and ephemeral secret leases |
 | `/dashboard/portfolio` | Cooperative multi-holding rollup, `Hofübergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |
 | `/playground/agronomy` | Public agronomy lab: the visitor sets the weather, date, crop state, axle load and dock charge, and 18 calculators answer for an example farm. Each card lists the example figures it used and says so when its model did not answer |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 310 documented operations across 293 paths |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 313 documented operations across 296 paths |
 | `/account` | Email confirmation status and resend, change of name, email address (confirmed at the new one, the old one told) and password, the language of account mail and the weekly digest, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads and 1-tap Mark Rescued controls |
 

@@ -1786,7 +1786,7 @@
     "errNotFound": "That scheduled flight could not be cancelled (it may have already launched or been removed).",
     "errUnknown": "Select a valid field and flight capability.",
     "confirmCancel": "Cancel this scheduled flight?",
-    "subscribeIcs": "Subscribe .ics calendar",
+    "subscribeIcs": "Download .ics file",
     "readinessTitle": "Pre-Flight Airspace, RTK-GNSS & EASA Remote ID Readiness",
     "readinessBody": "What is booked and flown on this holding, the hectares covered and the findings made.",
     "fleetConsoleLink": "Fleet & RTK Console",
@@ -1805,7 +1805,19 @@
     "newestFlights": "Newest flights",
     "retiredCapability": "A capability no longer offered",
     "notFlown": "Did not fly",
-    "notFlownBody": "The last ten flights that were called off or never took off. They count towards no total."
+    "notFlownBody": "The last ten flights that were called off or never took off. They count towards no total.",
+    "calendarTitle": "Calendar on your phone",
+    "calendarBody": "Flights with a day, herd moves, the end of waiting periods and the night permit, kept up to date in your own calendar app. Anyone with the link can read them.",
+    "calendarCreate": "Make a calendar link",
+    "calendarReplace": "Make a new link",
+    "calendarReplaceConfirm": "The link you have now stops working. Make a new one?",
+    "calendarActive": "Your calendar link works until {date}.",
+    "calendarEnd": "End the link",
+    "calendarEndConfirm": "Calendars that use this link stop getting updates. End it?",
+    "calendarLinkOnce": "Your calendar link. It is shown only once.",
+    "calendarOpen": "Open in a calendar app",
+    "calendarPaste": "For Google Calendar, copy the address and choose “From URL” under “Other calendars”.",
+    "calendarEnded": "The calendar link has ended."
   },
   "detections": {
     "resolved": "Resolved",
@@ -3350,7 +3362,7 @@
     "holdingsOne": "{count} holding managed",
     "holdingsOther": "{count} holdings managed",
     "exportBillingCsv": "Export billing CSV",
-    "downloadIcs": "Download .ics calendar",
+    "downloadIcs": "Download .ics file",
     "createHoldingFirst": "Create a holding first",
     "okTicketCreated": "Ticket recorded. Nobody has been contacted: send the contractor the ticket number and details yourself.",
     "okTicketCompleted": "Contractor ticket completed. Its receipt records what was declared and the amount payable.",
@@ -3771,7 +3783,9 @@
       "wildlife_rescue_link_revoke": "Rescue link ended",
       "account_password_changed": "Password changed",
       "account_email_changed": "Email address changed",
-      "other": "Other activity"
+      "other": "Other activity",
+      "calendar_link_create": "Calendar link made",
+      "calendar_link_revoke": "Calendar link ended"
     },
     "advisoryCategory": {
       "predator_sighting": "Predator sighting",
@@ -4680,5 +4694,24 @@
     "save": "Add to the spray journal",
     "done": "Added to the spray journal.",
     "refused": "Not added. Check the EPPO code (five or six letters and digits), the area, which cannot exceed the field, and the parcel if the field has no position. A spray can be added once."
+  },
+  "calendarFeed": {
+    "flight": "Flight: {field} ({purpose})",
+    "flightNote": "Booked over {hectares} ha. The weather and the airspace decide on the day.",
+    "movePlanned": "Approve herd move: {herd}, {from} to {to}",
+    "movePlannedNote": "Nobody has approved this move yet. It lapses when this entry ends.",
+    "moveApproved": "Start herd move: {herd}, {from} to {to}",
+    "moveApprovedNote": "This move is approved. The approval ends when this entry ends.",
+    "permit": "Renew the night flight permit",
+    "permitNamed": "Renew the night flight permit ({ref})",
+    "permitNote": "The operational authorisation for night flights ends now.",
+    "entry": "Entry allowed again: {name}",
+    "grazing": "Grazing allowed again: {name}",
+    "harvest": "Harvest allowed again: {name}",
+    "milk": "Milk waiting period ends: {name}",
+    "meat": "Meat waiting period ends: {name}",
+    "waitingNote": "The last waiting period on record ends now. Check Open Farming before you go ahead: a later treatment may have been added since.",
+    "linkEnds": "Open Farming: renew this calendar link",
+    "linkEndsNote": "The link this calendar is read with ends in two weeks. Make a new one on the flights page, or the entries stop."
   }
 }

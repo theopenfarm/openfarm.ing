@@ -1786,7 +1786,7 @@
     "errNotFound": "Dieser geplante Flug konnte nicht abgesagt werden (möglicherweise bereits gestartet oder entfernt).",
     "errUnknown": "Wählen Sie einen gültigen Schlag und eine Flugfunktion.",
     "confirmCancel": "Diesen geplanten Flug absagen?",
-    "subscribeIcs": ".ics-Kalender abonnieren",
+    "subscribeIcs": ".ics-Datei herunterladen",
     "readinessTitle": "Vorflugprüfung: Luftraum, RTK-GNSS & EASA Remote ID",
     "readinessBody": "Was auf diesem Betrieb gebucht und geflogen ist, dazu die Hektar und die Funde.",
     "fleetConsoleLink": "Flotten- & RTK-Konsole",
@@ -1805,7 +1805,19 @@
     "newestFlights": "Neueste Flüge",
     "retiredCapability": "Eine nicht mehr angebotene Leistung",
     "notFlown": "Nicht geflogen",
-    "notFlownBody": "Die letzten zehn Flüge, die abgesagt wurden oder nie gestartet sind. Sie zählen in keiner Summe mit."
+    "notFlownBody": "Die letzten zehn Flüge, die abgesagt wurden oder nie gestartet sind. Sie zählen in keiner Summe mit.",
+    "calendarTitle": "Kalender auf dem Telefon",
+    "calendarBody": "Flüge mit Termin, Herdentriebe, das Ende von Wartezeiten und die Nachtfluggenehmigung, laufend aktuell in Ihrer Kalender-App. Wer den Link hat, kann sie lesen.",
+    "calendarCreate": "Kalenderlink erstellen",
+    "calendarReplace": "Neuen Link erstellen",
+    "calendarReplaceConfirm": "Ihr bisheriger Link funktioniert dann nicht mehr. Neuen erstellen?",
+    "calendarActive": "Ihr Kalenderlink gilt bis {date}.",
+    "calendarEnd": "Link beenden",
+    "calendarEndConfirm": "Kalender mit diesem Link werden nicht mehr aktualisiert. Beenden?",
+    "calendarLinkOnce": "Ihr Kalenderlink. Er wird nur einmal angezeigt.",
+    "calendarOpen": "In Kalender-App öffnen",
+    "calendarPaste": "Für Google Kalender kopieren Sie die Adresse und wählen unter „Weitere Kalender“ den Punkt „Per URL“.",
+    "calendarEnded": "Der Kalenderlink ist beendet."
   },
   "detections": {
     "resolved": "Erledigt",
@@ -3350,7 +3362,7 @@
     "holdingsOne": "{count} verwalteter Betrieb",
     "holdingsOther": "{count} verwaltete Betriebe",
     "exportBillingCsv": "Abrechnung als CSV exportieren",
-    "downloadIcs": "Kalender als .ics herunterladen",
+    "downloadIcs": ".ics-Datei herunterladen",
     "createHoldingFirst": "Legen Sie zuerst einen Betrieb an",
     "okTicketCreated": "Auftrag erfasst. Niemand wurde benachrichtigt: Schicken Sie dem Lohnunternehmer Auftragsnummer und Angaben selbst.",
     "okTicketCompleted": "Auftrag des Lohnunternehmers abgeschlossen. Der Beleg hält fest, was erklärt wurde und welcher Betrag zu zahlen ist.",
@@ -3771,7 +3783,9 @@
       "wildlife_rescue_link_revoke": "Rettungslink beendet",
       "account_password_changed": "Passwort geändert",
       "account_email_changed": "E-Mail-Adresse geändert",
-      "other": "Sonstige Aktivität"
+      "other": "Sonstige Aktivität",
+      "calendar_link_create": "Kalenderlink erstellt",
+      "calendar_link_revoke": "Kalenderlink beendet"
     },
     "advisoryCategory": {
       "predator_sighting": "Raubtiersichtung",
@@ -4680,5 +4694,24 @@
     "save": "Ins Spritzbuch übernehmen",
     "done": "Ins Spritzbuch eingetragen.",
     "refused": "Nicht eingetragen. Prüfen Sie den EPPO-Code (fünf oder sechs Buchstaben und Ziffern), die Fläche, die nicht größer als der Schlag sein darf, und die Flächenbezeichnung, falls der Schlag keine Koordinaten hat. Jede Spritzung lässt sich nur einmal eintragen."
+  },
+  "calendarFeed": {
+    "flight": "Flug: {field} ({purpose})",
+    "flightNote": "Gebucht über {hectares} ha. Wetter und Luftraum entscheiden am Tag selbst.",
+    "movePlanned": "Herdentrieb freigeben: {herd}, {from} nach {to}",
+    "movePlannedNote": "Diesen Trieb hat noch niemand freigegeben. Er verfällt mit dem Ende dieses Eintrags.",
+    "moveApproved": "Herdentrieb starten: {herd}, {from} nach {to}",
+    "moveApprovedNote": "Dieser Trieb ist freigegeben. Die Freigabe endet mit diesem Eintrag.",
+    "permit": "Nachtfluggenehmigung verlängern",
+    "permitNamed": "Nachtfluggenehmigung verlängern ({ref})",
+    "permitNote": "Die Betriebsgenehmigung für Nachtflüge läuft jetzt ab.",
+    "entry": "Betreten wieder erlaubt: {name}",
+    "grazing": "Beweidung wieder erlaubt: {name}",
+    "harvest": "Ernte wieder erlaubt: {name}",
+    "milk": "Wartezeit Milch endet: {name}",
+    "meat": "Wartezeit Fleisch endet: {name}",
+    "waitingNote": "Die letzte erfasste Wartezeit endet jetzt. Sehen Sie vorher in Open Farming nach: Inzwischen kann eine spätere Behandlung erfasst worden sein.",
+    "linkEnds": "Open Farming: Kalenderlink erneuern",
+    "linkEndsNote": "Der Link, über den dieser Kalender gelesen wird, endet in zwei Wochen. Erstellen Sie auf der Seite Flüge einen neuen, sonst kommen keine Einträge mehr."
   }
 }

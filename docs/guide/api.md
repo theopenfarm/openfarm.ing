@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **310 documented HTTP operations across 293 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **313 documented HTTP operations across 296 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -99,7 +99,8 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `GET /api/team`, `POST /api/team/grants`, `/{id}/revoke` | Multi-user farm team role delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`). `field_ids` (up to 100) limits a grant to those fields and `valid_days` (1 to 365, `0` for no end date) ends it; a value that cannot be read answers `422`. Inviting someone again with the same role and fields renews the grant (`200`). A new grant is announced by email, at most once a day per person and only when the owner's own address is confirmed; `invited` says whether it was. Revoking with `all=1` ends every grant the person holds on the holding |
 | `GET /api/stream/holding` | Authenticated holding-scoped Server-Sent Events (SSE) live operations stream (`Last-Event-ID` replay) |
 | `GET/POST /api/integrations/webhooks`, `/{id}/action`, `/alert-routing` | Signed SSRF-guarded outbound webhooks, secret rotation, delivery ledger, and quiet-hours routing |
-| `GET /api/calendar/holding.ics` | RFC 5545 iCalendar (`.ics`) feed of scheduled flights, the end of spray and veterinary waiting periods (one entry per field or herd and kind, for the last to end; no product names), and SORA permit reminders |
+| `GET /api/calendar/holding.ics` | RFC 5545 iCalendar (`.ics`) feed of scheduled flights, herd moves waiting to be approved or started, the end of spray and veterinary waiting periods (one entry per field or herd and kind, for the last to end; no product names), and SORA permit reminders |
+| `POST /api/calendar/links`, `/revoke`, `GET /api/calendar/feed/{token}` | A private link to the same calendar for a calendar app, which cannot sign in. One per person and holding: making a new one ends the old. It works for a year, is read with the maker's access of that day, and stops when they lose it. The calendar carries a reminder two weeks before the link ends |
 | `GET /api/herding` | The holding's moves, newest first, 200 at a time (`hasMore`, then `?before_id=<nextBeforeId>` for older ones), each with the welfare envelope it was authorised under and what happened against it |
 | `POST /api/herding/plan` | Proposes a move. Answers with the row in `planned` and the corridor it would take |
 | `POST /api/herding/{id}/authorise` | The human act. Freezes the envelope onto the row and opens a window |

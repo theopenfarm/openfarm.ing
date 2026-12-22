@@ -144,6 +144,9 @@ export function buildHoldingCalendarIcs(farmName: string, events: readonly Calen
     'VERSION:2.0',
     'PRODID:-//Open Farming//Holding Operations//EN',
     foldIcsLine(`X-WR-CALNAME:${escapeIcs(`Open Farming - ${farmName}`)}`),
+    // How often a calendar that subscribes should look again.
+    'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
+    'X-PUBLISHED-TTL:PT1H',
   ]
   for (const ev of events) {
     const startDate = new Date(ev.startsAt)
@@ -233,7 +236,10 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/integrations/webhooks': { get: { summary: 'List outbound webhooks, receipts, and alert routing' }, post: { summary: 'Register an SSRF-guarded signed HTTPS outbound webhook' } },
       '/api/integrations/webhooks/{id}/action': { post: { summary: 'Test, resume, rotate the secret of, or delete an owned webhook' } },
       '/api/integrations/alert-routing': { post: { summary: 'Save quiet hours, the deputy to email, the escalation delay and the alert language' } },
-      '/api/calendar/holding.ics': { get: { summary: 'RFC 5545 iCalendar feed of holding flights, waiting periods, and permit renewals' } },
+      '/api/calendar/holding.ics': { get: { summary: 'RFC 5545 iCalendar feed of holding flights, herd moves, waiting periods, and permit renewals' } },
+      '/api/calendar/feed/{token}': { get: { summary: 'The same calendar through a private link, for a calendar app that cannot sign in', public: true } },
+      '/api/calendar/links': { post: { summary: 'Create your private calendar link, ending the one you had' } },
+      '/api/calendar/links/revoke': { post: { summary: 'End your private calendar link' } },
       '/api/native/dashboard': { get: { summary: 'Native desktop & iOS holding dashboard snapshot' } },
       '/api/native/detections/{id}': { post: { summary: 'Native detection triage mutation' } },
       '/api/native/flights': { post: { summary: 'Native flight booking mutation' } },
@@ -672,6 +678,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     '/api/security/emergency-pass',
     '/api/security/signed-tree-head',
     '/api/wildlife/rescue-links',
+    '/api/calendar/links',
   ])
   const exportFormatPaths = new Set([
     '/api/herding/export',
@@ -736,7 +743,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
               ? [{ bearerAuth: [] }, { cookieAuth: [] }]
               : []
 
-      const successMediaType = pathKey.endsWith('.ics')
+      const successMediaType = pathKey.endsWith('.ics') || pathKey === '/api/calendar/feed/{token}'
         ? 'text/calendar'
         : pathKey === '/api/sdk/typescript'
           ? 'text/typescript'

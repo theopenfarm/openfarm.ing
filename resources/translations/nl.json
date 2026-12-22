@@ -1786,7 +1786,7 @@
     "errNotFound": "Die geplande vlucht kon niet worden geannuleerd (mogelijk al gestart of verwijderd).",
     "errUnknown": "Kies een geldig perceel en vluchtfunctie.",
     "confirmCancel": "Deze geplande vlucht annuleren?",
-    "subscribeIcs": "Abonneren op .ics-agenda",
+    "subscribeIcs": ".ics-bestand downloaden",
     "readinessTitle": "Controle voor de vlucht: luchtruim, RTK-GNSS & EASA Remote ID",
     "readinessBody": "Wat op dit bedrijf is geboekt en gevlogen, met de hectares en de vondsten.",
     "fleetConsoleLink": "Vloot- & RTK-console",
@@ -1805,7 +1805,19 @@
     "newestFlights": "Nieuwste vluchten",
     "retiredCapability": "Een dienst die niet meer wordt aangeboden",
     "notFlown": "Niet gevlogen",
-    "notFlownBody": "De laatste tien vluchten die zijn afgezegd of nooit zijn opgestegen. Ze tellen in geen enkel totaal mee."
+    "notFlownBody": "De laatste tien vluchten die zijn afgezegd of nooit zijn opgestegen. Ze tellen in geen enkel totaal mee.",
+    "calendarTitle": "Agenda op uw telefoon",
+    "calendarBody": "Vluchten met een dag, kuddeverplaatsingen, het einde van wachttijden en de nachtvergunning, actueel in uw eigen agenda-app. Iedereen met de link kan ze lezen.",
+    "calendarCreate": "Agendalink maken",
+    "calendarReplace": "Nieuwe link maken",
+    "calendarReplaceConfirm": "Uw huidige link werkt dan niet meer. Een nieuwe maken?",
+    "calendarActive": "Uw agendalink werkt tot {date}.",
+    "calendarEnd": "Link beëindigen",
+    "calendarEndConfirm": "Agenda's met deze link worden niet meer bijgewerkt. Beëindigen?",
+    "calendarLinkOnce": "Uw agendalink. Hij wordt maar één keer getoond.",
+    "calendarOpen": "Openen in agenda-app",
+    "calendarPaste": "Kopieer voor Google Agenda het adres en kies onder ‘Andere agenda’s’ de optie ‘Via URL’.",
+    "calendarEnded": "De agendalink is beëindigd."
   },
   "detections": {
     "resolved": "Afgehandeld",
@@ -3350,7 +3362,7 @@
     "holdingsOne": "{count} beheerd bedrijf",
     "holdingsOther": "{count} beheerde bedrijven",
     "exportBillingCsv": "Facturatie als CSV exporteren",
-    "downloadIcs": "Agenda als .ics downloaden",
+    "downloadIcs": ".ics-bestand downloaden",
     "createHoldingFirst": "Maak eerst een bedrijf aan",
     "okTicketCreated": "Opdracht vastgelegd. Er is niemand benachrichtigd: stuur de loonwerker zelf het opdrachtnummer en de gegevens.",
     "okTicketCompleted": "Opdracht van de loonwerker afgerond. Het bewijs legt vast wat is verklaard en welk bedrag verschuldigd is.",
@@ -3771,7 +3783,9 @@
       "wildlife_rescue_link_revoke": "Reddingslink beëindigd",
       "account_password_changed": "Wachtwoord gewijzigd",
       "account_email_changed": "E-mailadres gewijzigd",
-      "other": "Andere activiteit"
+      "other": "Andere activiteit",
+      "calendar_link_create": "Agendalink gemaakt",
+      "calendar_link_revoke": "Agendalink beëindigd"
     },
     "advisoryCategory": {
       "predator_sighting": "Roofdierwaarneming",
@@ -4680,5 +4694,24 @@
     "save": "In het spuitlogboek zetten",
     "done": "Aan het spuitlogboek toegevoegd.",
     "refused": "Niet toegevoegd. Controleer de EPPO-code (vijf of zes letters en cijfers), de oppervlakte, die niet groter mag zijn dan het perceel, en het perceelnummer als het perceel geen positie heeft. Een bespuiting kan één keer worden toegevoegd."
+  },
+  "calendarFeed": {
+    "flight": "Vlucht: {field} ({purpose})",
+    "flightNote": "Geboekt over {hectares} ha. Het weer en het luchtruim beslissen op de dag zelf.",
+    "movePlanned": "Kuddeverplaatsing goedkeuren: {herd}, {from} naar {to}",
+    "movePlannedNote": "Niemand heeft deze verplaatsing nog goedgekeurd. Ze vervalt als deze afspraak eindigt.",
+    "moveApproved": "Kuddeverplaatsing starten: {herd}, {from} naar {to}",
+    "moveApprovedNote": "Deze verplaatsing is goedgekeurd. De goedkeuring eindigt met deze afspraak.",
+    "permit": "Vergunning voor nachtvluchten verlengen",
+    "permitNamed": "Vergunning voor nachtvluchten verlengen ({ref})",
+    "permitNote": "De exploitatievergunning voor nachtvluchten loopt nu af.",
+    "entry": "Betreden weer toegestaan: {name}",
+    "grazing": "Beweiden weer toegestaan: {name}",
+    "harvest": "Oogsten weer toegestaan: {name}",
+    "milk": "Wachttijd melk eindigt: {name}",
+    "meat": "Wachttijd vlees eindigt: {name}",
+    "waitingNote": "De laatste vastgelegde wachttijd eindigt nu. Kijk eerst in Open Farming: er kan intussen een latere behandeling zijn vastgelegd.",
+    "linkEnds": "Open Farming: agendalink vernieuwen",
+    "linkEndsNote": "De link waarmee deze agenda wordt gelezen eindigt over twee weken. Maak een nieuwe op de pagina Vluchten, anders komen er geen afspraken meer."
   }
 }

@@ -5,6 +5,8 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
+const calendar = await import(nodePath.join(process.cwd(), 'app/Support/holding-calendar.ts'))
+const secretReveal = await import(nodePath.join(process.cwd(), 'app/Support/integrations/secret-reveal.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 
@@ -27,6 +29,14 @@ const roleBlocked = Boolean(accessibleFarm) && flightFieldIds?.length === 0
 const farm = roleBlocked ? null : accessibleFarm
 const canBook = Boolean(farm) && board.hasHoldingScopePermission(farm, 'flights:write')
 const canSubscribe = Boolean(farm) && board.hasHoldingScopePermission(farm, 'calendar:read')
+
+const calendarLink = canSubscribe ? calendar.calendarLinkOf(farm.id, Number(farmer.id)) : null
+const calendarActive = calendarLink ? strings.fillPlaceholders(copy.flights.calendarActive, { date: strings.formatDay(calendarLink.expiresAt) }) : ''
+const revealToken = canSubscribe ? qs.queryParam(flUrl, 'reveal') : ''
+const revealed = revealToken ? secretReveal.takeSecretReveal(farm.id, Number(farmer.id), revealToken) : null
+const calendarUrl = revealed?.kind === 'calendar_link' ? revealed.secret : ''
+// Calendar apps take over addresses that start with webcal.
+const calendarAppUrl = calendarUrl.replace(/^https?:/, 'webcal:')
 
 const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 // Only a field in use can be flown.
@@ -67,7 +77,9 @@ const flOk = qs.queryParam(flUrl, 'ok') === 'scheduled'
       ? '{t:flights.okCancelled}'
       : qs.queryParam(flUrl, 'ok') === 'dated'
         ? '{t:flights.okDated}'
-        : ''
+        : qs.queryParam(flUrl, 'ok') === 'calendar_ended'
+          ? '{t:flights.calendarEnded}'
+          : ''
 const flErr = qs.queryParam(flUrl, 'e') === 'approval'
   ? '{t:flights.errApproval}'
   : qs.queryParam(flUrl, 'e') === 'field'
@@ -100,9 +112,6 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.flightsTitle}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ totals.scheduled }} {t:flights.scheduled} · {{ totals.flown }} {t:flights.flown}</p>
           </div>
-          @if (canSubscribe)
-            <a href="/api/calendar/holding.ics?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:flights.subscribeIcs}</a>
-          @endif
         </header>
 
         @if (flOk)
@@ -190,6 +199,39 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
           @else
             <p class="console-empty">{t:capabilities.noFields}</p>
           @endif
+        </section>
+        @endif
+
+        @if (canSubscribe)
+        <section id="calendar" class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">{t:flights.calendarTitle}</h2>
+          </div>
+          <p class="mt-1 max-w-[68ch] text-[0.85rem] text-[var(--text-2)]">{t:flights.calendarBody}</p>
+          @if (calendarUrl)
+            <div role="status" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">
+              <p class="m-0 font-semibold text-[0.88rem]">{t:flights.calendarLinkOnce}</p>
+              <p class="m-0 mt-1.5 break-all font-mono text-[0.82rem] select-all">{{ calendarUrl }}</p>
+              <p class="m-0 mt-1.5 text-[0.8rem] text-[var(--text-3)]">{t:flights.calendarPaste}</p>
+              <a href="{{ calendarAppUrl }}" data-stx-no-router class="mt-3 btn btn-primary">{t:flights.calendarOpen}</a>
+            </div>
+          @endif
+          @if (calendarActive)
+            <p class="m-0 mt-3 text-[0.85rem]">{{ calendarActive }}</p>
+          @endif
+          <div class="flex flex-wrap gap-2 mt-3">
+            <form method="POST" action="/api/calendar/links" data-confirm="@if (calendarLink){t:flights.calendarReplaceConfirm}@endif">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <button type="submit" class="capability-button">@if (calendarLink){t:flights.calendarReplace}@else{t:flights.calendarCreate}@endif</button>
+            </form>
+            @if (calendarLink)
+              <form method="POST" action="/api/calendar/links/revoke" data-confirm="{t:flights.calendarEndConfirm}">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <button type="submit" class="capability-button capability-button-off">{t:flights.calendarEnd}</button>
+              </form>
+            @endif
+            <a href="/api/calendar/holding.ics?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:flights.subscribeIcs}</a>
+          </div>
         </section>
         @endif
 

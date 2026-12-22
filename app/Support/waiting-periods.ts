@@ -1,6 +1,8 @@
 import type { CalendarEventItem } from './interoperability'
+import type { SiteLocale } from './translations'
 import { listFieldSprayLockouts } from './agronomy/phi-rei-lockout'
 import { listVeterinaryTreatments } from './herding/veterinary-withdrawal'
+import { fillPlaceholders, translationsFor } from './translations'
 
 /**
  * When a field may be entered, grazed or harvested again and when a herd's
@@ -10,9 +12,10 @@ import { listVeterinaryTreatments } from './herding/veterinary-withdrawal'
  * frees it, so each gets one entry per kind: an earlier one would read as an
  * all-clear. Products are left out, because a calendar is often shared.
  */
-export function waitingPeriodEvents(farmId: number, nowMs = Date.now()): CalendarEventItem[] {
+export function waitingPeriodEvents(farmId: number, nowMs = Date.now(), locale: SiteLocale = 'en'): CalendarEventItem[] {
+  const copy = translationsFor(locale).calendarFeed
   const last = new Map<string, CalendarEventItem>()
-  const add = (uid: string, summary: string, endsAt: string) => {
+  const add = (uid: string, text: string, name: string, endsAt: string) => {
     const at = Date.parse(endsAt)
     if (!(at > nowMs))
       return
@@ -21,22 +24,22 @@ export function waitingPeriodEvents(farmId: number, nowMs = Date.now()): Calenda
       return
     last.set(uid, {
       uid,
-      summary,
-      description: 'The last waiting period on record ends now. Check Open Farming before you go ahead: a later treatment may have been added since.',
+      summary: fillPlaceholders(text, { name }, locale),
+      description: copy.waitingNote,
       startsAt: new Date(at).toISOString(),
     })
   }
   for (const lockout of listFieldSprayLockouts(farmId)) {
-    const field = lockout.fieldName || `field ${lockout.fieldId}`
-    add(`entry-${farmId}-${lockout.fieldId}`, `Entry allowed again: ${field}`, lockout.reiExpiresAt)
-    add(`grazing-${farmId}-${lockout.fieldId}`, `Grazing allowed again: ${field}`, lockout.grazingExpiresAt)
-    add(`harvest-${farmId}-${lockout.fieldId}`, `Harvest allowed again: ${field}`, lockout.phiExpiresAt)
+    const field = lockout.fieldName || `#${lockout.fieldId}`
+    add(`entry-${farmId}-${lockout.fieldId}`, copy.entry, field, lockout.reiExpiresAt)
+    add(`grazing-${farmId}-${lockout.fieldId}`, copy.grazing, field, lockout.grazingExpiresAt)
+    add(`harvest-${farmId}-${lockout.fieldId}`, copy.harvest, field, lockout.phiExpiresAt)
   }
   for (const treatment of listVeterinaryTreatments(farmId)) {
     // Overlap with a course that has not started yet counts too, so it is not skipped here.
-    const herd = treatment.herdName || `herd ${treatment.herdId}`
-    add(`milk-${farmId}-${treatment.herdId}`, `Milk waiting period ends: ${herd}`, treatment.milkClearedAt)
-    add(`meat-${farmId}-${treatment.herdId}`, `Meat waiting period ends: ${herd}`, treatment.meatClearedAt)
+    const herd = treatment.herdName || `#${treatment.herdId}`
+    add(`milk-${farmId}-${treatment.herdId}`, copy.milk, herd, treatment.milkClearedAt)
+    add(`meat-${farmId}-${treatment.herdId}`, copy.meat, herd, treatment.meatClearedAt)
   }
   return [...last.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
 }

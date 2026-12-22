@@ -73,6 +73,8 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'holding_tenant_quota': byIdPrefix,
   'security_emergency_passes': byIdPrefix,
   'wildlife:kitzrettung_sessions': byIdPrefix,
+  // Links the person made on someone else's holding go too.
+  'holding_calendar_links': byIdPrefix,
   'wildlife:kitzrettung_rescues': byIdPrefix,
   'holding_consent_latest': byIdPrefix,
   'water_abstraction_permits': byIdPrefix,
@@ -294,7 +296,8 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
     for (const [namespace, policy] of Object.entries(HOLDING_KV_POLICY)) {
       const rows = policy.kind === 'global' || policy.kind === 'transient' ? [] : opsKvRows(namespace)
       if (policy.kind === 'key') {
-        const doomed = rows.filter(row => [...farms].some(farm => kvRowBelongsToHolding(namespace, policy, row, farm)))
+        const doomed = rows.filter(row => [...farms].some(farm => kvRowBelongsToHolding(namespace, policy, row, farm))
+          || (namespace === 'holding_calendar_links' && (parse(row.valueJson) as { payload?: { userId?: unknown } } | undefined)?.payload?.userId === userId))
         count(result.deleted, namespace, remove(namespace, doomed))
         // An address nobody proved is theirs may be somebody else's, whose access stays.
         if (namespace === 'team:grants' && address && emailVerified)

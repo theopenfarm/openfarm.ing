@@ -236,7 +236,7 @@ import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction
 import NativeDashboardAction from '../app/Actions/Native/NativeDashboardAction'
 import NativeDetectionAction from '../app/Actions/Native/NativeDetectionAction'
 import { NativeFlightCancelAction, NativeFlightScheduleAction } from '../app/Actions/Native/NativeFlightAction'
-import CalendarFeedAction from '../app/Actions/Security/CalendarFeedAction'
+import CalendarFeedAction, { CalendarLinkCreateAction, CalendarLinkRevokeAction, CalendarSubscriptionAction } from '../app/Actions/Security/CalendarFeedAction'
 import CompliancePackExportAction from '../app/Actions/Security/CompliancePackExportAction'
 import CyberPhysicalPreflightAction from '../app/Actions/Security/CyberPhysicalPreflightAction'
 import EmergencyHaltAction from '../app/Actions/Security/EmergencyHaltAction'
@@ -485,6 +485,9 @@ route.post('/security/regional-advisory', RegionalAdvisoryCreateAction).skipCsrf
 route.get('/security/predator-dossier/{incidentId}', PredatorDossierAction).rateLimit(30, 'minute')
 route.get('/openapi.json', OpenApiAction).rateLimit(120, 'minute')
 route.get('/calendar/holding.ics', CalendarFeedAction).rateLimit(60, 'minute')
+route.get('/calendar/feed/{token}', CalendarSubscriptionAction).rateLimit(60, 'minute')
+route.post('/calendar/links', CalendarLinkCreateAction).skipCsrf()
+route.post('/calendar/links/revoke', CalendarLinkRevokeAction).skipCsrf()
 
 /**
  * Native desktop & iOS JSON endpoints.
