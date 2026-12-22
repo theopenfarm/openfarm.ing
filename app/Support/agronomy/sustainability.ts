@@ -2,8 +2,7 @@ import { toSafeCsv } from '../interoperability'
 import { wetBulbC } from './psychrometrics'
 
 /**
- * Farm Sustainability, Herbicide/Nitrogen Savings, Düngeverordnung / GAP
- * Eco-Scheme Ledger, Agronomic ROI Payback Calculator, and Spray/Flight
+ * Farm Sustainability, Herbicide/Nitrogen Savings and Düngeverordnung Ledger, Agronomic ROI Payback Calculator, and Spray/Flight
  * Weather Window Planner.
  */
 
@@ -43,7 +42,6 @@ export interface SustainabilityLedgerReport {
   seasonNitrogenKgHa: number | null
   nitrogenHeadroomKgHa: number | null
   duengeverordnungCompliant: boolean | null
-  gapEcoSchemeEligible: boolean
   csvRows: string
 }
 
@@ -67,7 +65,6 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
   const seasonNitrogenKgHa = known(input.seasonNitrogenKgHa)
   const nitrogenHeadroomKgHa = seasonNitrogenKgHa === null || nitrogenCeilingKgHa === null ? null : Math.round((nitrogenCeilingKgHa - seasonNitrogenKgHa) * 10) / 10
   const duengeverordnungCompliant = seasonNitrogenKgHa === null || nitrogenCeilingKgHa === null ? null : seasonNitrogenKgHa <= nitrogenCeilingKgHa
-  const gapEcoSchemeEligible = baseHa > 0 && savedHa / baseHa >= 0.4 && duengeverordnungCompliant === true
 
   const csvRows = toSafeCsv(
     ['metric', 'value', 'unit'],
@@ -85,7 +82,6 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
       ['season_nitrogen', seasonNitrogenKgHa ?? 'unknown', 'kg_n_ha'],
       ['nitrogen_requirement', nitrogenCeilingKgHa ?? 'unknown', 'kg_n_ha'],
       ['duengeverordnung_compliant', duengeverordnungCompliant ?? 'unknown', 'boolean'],
-      ['gap_eco_scheme_eligible', gapEcoSchemeEligible, 'boolean'],
     ],
   )
 
@@ -104,7 +100,6 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
     seasonNitrogenKgHa,
     nitrogenHeadroomKgHa,
     duengeverordnungCompliant,
-    gapEcoSchemeEligible,
     csvRows,
   }
 }

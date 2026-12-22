@@ -312,6 +312,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
     // GAP ÖR 1a uses tiered rates (not flat 1300 EUR/ha)
     const gap = estimateGapEcoSchemeSubsidies({
       farmName: 'Tier Check',
+      applicationYear: 2026,
       arableHectares: 100,
       nonProductiveStripHectares: 4,
       diverseCropRotationEligible: false,

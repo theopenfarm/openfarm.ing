@@ -1,3 +1,5 @@
+import { oz1aPayableHectares } from './gap-subsidy'
+
 /**
  * Farmland Biodiversity, Pollinator Corridor Connectivity & German BNatSchG §39
  * Seasonal Hedgerow / Reed Pruning Ban Guard.
@@ -47,15 +49,18 @@ export function evaluateBiodiversityHedgerow(input: BiodiversityHedgerowInput): 
     advisories.push(`BNatSchG §39 statutory bird-nesting ban active (1 Mar - 30 Sep, month ${month}): defer heavy hedge/Knick cutting until October.`)
   }
 
-  const nonProductiveSharePct = Number(((input.nonProductiveFlowerStripAndHedgeHa / input.arableHectares) * 100).toFixed(2))
-  // Farms with >= 1% non-productive area qualify for CAP ÖR 1a (paid up to the 8% cap; > 8% does NOT disqualify the farm!)
-  const capOz1aEligible = nonProductiveSharePct >= 1.0
-  if (nonProductiveSharePct < 4.0) {
+  const share = (input.nonProductiveFlowerStripAndHedgeHa / input.arableHectares) * 100
+  const nonProductiveSharePct = Number(share.toFixed(2))
+  // One rule for OER 1a, shared with the payment estimate: no minimum share, paid up to 8 % of the arable land.
+  const capOz1aEligible = oz1aPayableHectares(input.arableHectares, input.nonProductiveFlowerStripAndHedgeHa) > 0
+  if (share < 4) {
     advisories.push(`Non-productive biodiversity share (${nonProductiveSharePct}%) below 4% benchmark: add perennial wildflower margins for CAP Eco-Scheme OZ 1a/1b.`)
   }
-  else if (nonProductiveSharePct > 8.0) {
-    advisories.push(`Non-productive share (${nonProductiveSharePct}%) exceeds the 8% ÖR 1a payment cap; holding remains eligible up to 8% of arable area.`)
+  else if (share > 8) {
+    advisories.push(`Non-productive share (${nonProductiveSharePct}%) exceeds the 8% ÖR 1a payment cap; the area above it is not paid.`)
   }
+  if (capOz1aEligible)
+    advisories.push('ÖR 1a pays for fallow arable land only, in areas of at least 0.1 ha without fertiliser or pesticides all year. Hedges do not count.')
 
   // Wild solitary bees forage most effectively within <= 300 m of nesting habitats
   const pollinatorConnectivity: BiodiversityHedgerowEvaluation['pollinatorConnectivity'] = input.maxDistanceBetweenHabitatsM <= 300

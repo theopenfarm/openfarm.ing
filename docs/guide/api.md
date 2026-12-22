@@ -160,7 +160,7 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 |---|---|
 | `POST /api/compliance/prescription-evidence` | Approve a surveyed revision or confirm actual application evidence using a signed-in owner session |
 | `GET /api/prescriptions/{fieldId}/isoxml?map_id={mapId}` | Export safety-clamped, Ed25519-signed ISO 11783-10 (`TASKDATA.XML`) and GeoJSON prescription (`fieldId=demo` serves the sample field; `?format=xml` downloads XML directly) |
-| `GET /api/sustainability` | Holding herbicide/nitrogen/CO2e savings and `Düngeverordnung` / EU GAP ledger (`?format=csv` downloads CSV) |
+| `GET /api/sustainability` | Holding herbicide/nitrogen/CO2e savings and `Düngeverordnung` ledger (`?format=csv` downloads CSV) |
 | `POST /api/wildlife/rescue-links` | Share a field's wildlife finds from the last 48 hours (or the `pins` sent) as an expiring Kitzrettung rescue link (`/rescue/{token}`, at most 24 hours). Refused when there is no find with a position |
 | `POST /api/wildlife/rescue-links/{sessionId}/revoke` | End a rescue link before it expires |
 | `GET /api/wildlife/rescue/{token}`, `POST .../confirm` | Read thermal fawn coordinates (`?format=gpx` or `?format=kml` for handheld GPS/QGIS downloads) and record volunteer rescue confirmations without full farm account access |

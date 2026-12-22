@@ -73,7 +73,7 @@ describe('ISO 11783-10 TASKDATA.XML & GeoJSON signed prescription generator', ()
 })
 
 describe('Sustainability ledger, Agronomic ROI & weather window planner', () => {
-  test('computes input savings, CO2e avoidance, GAP eligibility, ROI payback, and weather windows', () => {
+  test('computes input savings, CO2e avoidance, ROI payback, and weather windows', () => {
     const ledger = computeSustainabilityLedger({
       farmName: 'Hofgut Lindenbach',
       totalHectares: 120,
@@ -88,7 +88,6 @@ describe('Sustainability ledger, Agronomic ROI & weather window planner', () => 
     expect(ledger.herbicideSavedLitres).toBeGreaterThan(180)
     expect(ledger.inputCostSavedEur).toBeGreaterThan(5000)
     expect(ledger.duengeverordnungCompliant).toBe(true)
-    expect(ledger.gapEcoSchemeEligible).toBe(true)
     expect(ledger.csvRows).toContain('herbicide_saved')
 
     const roi = calculateAgronomicRoi({ hectares: 350, annualInputSpendEurHa: 150 })

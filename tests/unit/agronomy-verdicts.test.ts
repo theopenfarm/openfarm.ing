@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test'
+import { evaluateBiodiversityHedgerow } from '../../app/Support/agronomy/biodiversity-hedgerow'
 import { evaluateCropRotation } from '../../app/Support/agronomy/crop-rotation'
+import { evaluateCropDiseaseRisk } from '../../app/Support/agronomy/disease-models'
+import { computeSoilWaterBalance } from '../../app/Support/agronomy/evapotranspiration'
+import { buildGroundedFarmBriefing } from '../../app/Support/agronomy/farm-copilot'
+import { estimateGapEcoSchemeSubsidies, latestEcoSchemeYear } from '../../app/Support/agronomy/gap-subsidy'
 import { calculateGrainDrying } from '../../app/Support/agronomy/grain-drying'
+import { computeFieldGrossMargin } from '../../app/Support/agronomy/gross-margin'
 import { computeNutrientBalance } from '../../app/Support/agronomy/nutrient-balance'
 import { evaluateHerbicideResistanceRisk } from '../../app/Support/agronomy/resistance-guard'
 import { evaluateSilageAndBiogas } from '../../app/Support/agronomy/silage-biogas'
@@ -117,5 +123,88 @@ describe('spray drift buffers', () => {
     expect(evaluateDriftBufferZones(field, [{ label: 'Bach', kind: 'waterway', coordinates: [10, 52.59999] }]).compliant).toBe(false)
     expect(evaluateDriftBufferZones(field.slice(0, 1), [stream([[10, 52.59], [10.002, 52.59]])]).compliant).toBeNull()
     expect(evaluateDriftBufferZones(field, [{ label: 'Bach', kind: 'waterway' }]).compliant).toBe(false)
+  })
+})
+
+describe('eco-scheme payments', () => {
+  const estimate = (change: Partial<Parameters<typeof estimateGapEcoSchemeSubsidies>[0]>) =>
+    estimateGapEcoSchemeSubsidies({ farmName: 'Hof', applicationYear: 2026, arableHectares: 100, ...change })
+  const paid = (change: Parameters<typeof estimate>[0]) => estimate(change).totalEstimatedAnnualEur
+
+  it('pays each year at its own announced amounts and refuses a year without any', () => {
+    const measures = { agroforestryHectares: 1, extensiveGrasslandHectares: 1 }
+    expect([2023, 2024, 2025, 2026].map(applicationYear => paid({ applicationYear, ...measures }))).toEqual([78 + 150, 217 + 109, 300, 700])
+    expect(estimate(measures)).toMatchObject({ applicationYear: 2026, rateStatus: 'final', rateSource: 'BAnz AT 09.12.2026 B2' })
+    expect(() => estimate({ applicationYear: 2027 })).toThrow(RangeError)
+    expect([latestEcoSchemeYear(2025), latestEcoSchemeYear(2027)]).toEqual([2025, 2026])
+  })
+
+  it('pays fallow by share, up to 8 % or one hectare', () => {
+    expect(paid({ nonProductiveStripHectares: 4 })).toBe(1300 + 500 + 2 * 300)
+    expect(paid({ nonProductiveStripHectares: 20 })).toBe(1300 + 500 + 6 * 300)
+    // 11 ha of arable land: one hectare is more than 8 %, and is still paid, at the first amount.
+    expect(paid({ arableHectares: 11, nonProductiveStripHectares: 1.5 })).toBe(1300)
+    expect(paid({ arableHectares: 10, nonProductiveStripHectares: 1 })).toBe(Math.round(0.1 * 1300 + 0.1 * 500 + 0.6 * 300))
+    expect(paid({ nonProductiveStripHectares: 0.09 })).toBe(0)
+  })
+
+  it('leaves fallow out of the other arable measures', () => {
+    expect(paid({ nonProductiveStripHectares: 4, diverseCropRotationEligible: true })).toBe(2400 + 96 * 60)
+    expect(paid({ chemicalFreeArableHectares: 90, chemicalFreeFodderHectares: 20 })).toBe(90 * 150 + 10 * 50)
+  })
+
+  it('gives the hedgerow check the same answer on ÖR 1a', () => {
+    const hedge = (arableHectares: number, nonProductiveFlowerStripAndHedgeHa: number) => evaluateBiodiversityHedgerow({
+      arableHectares, nonProductiveFlowerStripAndHedgeHa, maxDistanceBetweenHabitatsM: 100, plannedPruningMonth: 11, pruningScope: 'light_form_trim',
+    }).capOz1aEligible
+    for (const [arable, fallow] of [[100, 0.5], [100, 0.05], [100, 0], [100, 12], [9, 0.3]] as const)
+      expect([arable, fallow, hedge(arable, fallow)]).toEqual([arable, fallow, paid({ arableHectares: arable, nonProductiveStripHectares: fallow }) > 0])
+    // Half a percent is paid: there is no minimum share.
+    expect(hedge(100, 0.5)).toBe(true)
+  })
+})
+
+describe('gross margin', () => {
+  it('refuses to assume the gain it is asked for', () => {
+    const costs = {
+      crop: 'Wheat', hectares: 10, expectedYieldTonnesHa: 8, marketPriceEurPerTonne: 200, seedCostEurHa: 90, blanketFertiliserEurHa: 0,
+      blanketPlantProtectionEurHa: 100, blanketMachineryFuelEurHa: 0, targetedAreaShare: 0.5, droneServiceCostEurHa: 20, expectedYieldUpliftPercent: 0,
+    }
+    expect(computeFieldGrossMargin(costs).marginGainEurHa).toBe(30)
+    for (const key of ['targetedAreaShare', 'droneServiceCostEurHa', 'expectedYieldUpliftPercent', 'marketPriceEurPerTonne', 'hectares'])
+      expect(() => computeFieldGrossMargin({ ...costs, [key]: undefined })).toThrow(RangeError)
+  })
+})
+
+describe('disease and soil water', () => {
+  const potato = { crop: 'potato', bbchStage: 55, tMinC: 12, tMaxC: 27, effectiveRainfallMm7d: 4, soilAvailableWaterCapacityMm: 120, currentSoilWaterPercentNfk: 54 } as const
+
+  it('says an unreadable reading was not assessed, rather than scoring it', () => {
+    const wheat = { crop: 'winter_wheat', bbchStage: 65, avgTempC: Number.NaN, relativeHumidityPercent: 80, rainfall48hMm: 0, leafWetnessHours48h: 0 } as const
+    expect(evaluateCropDiseaseRisk(wheat)).toMatchObject({ overallRisk: 'not_assessed', pathogens: [] })
+    expect(computeSoilWaterBalance({ ...potato, currentSoilWaterPercentNfk: 540 })).toMatchObject({ projectedNfkPercent: null, recommendedIrrigationMm: null })
+    // The morning briefing passes that on instead of calling it low.
+    const { items } = buildGroundedFarmBriefing({
+      farmId: 1, farmName: 'Hof', ambientTempC: 18, relativeHumidityPct: 80, rainfall48hMm: 2, leafWetnessHours48h: 4, ...potato, bbchStage: 140, currentSoilWaterPercentNfk: 540,
+    })
+    const headlines = items.filter(item => ['disease_risk', 'irrigation'].includes(item.category)).map(item => [item.severity, item.headline.includes('not assessed')])
+    expect(headlines).toEqual([['advisory', true], ['advisory', true]])
+  })
+
+  it('works out the water demand for midsummer when the radiation is not given', () => {
+    const assumed = computeSoilWaterBalance(potato)
+    expect(assumed.radiationSource).toBe('midsummer_maximum')
+    for (const extraterrestrialRadiationMmDay of [8, 14.5, 17]) {
+      const given = computeSoilWaterBalance({ ...potato, extraterrestrialRadiationMmDay })
+      expect(given.radiationSource).toBe('input')
+      expect(given.et0MmPerDay!).toBeLessThanOrEqual(assumed.et0MmPerDay!)
+    }
+  })
+
+  it('takes a shallow soil as shallow', () => {
+    // 20 mm used to be raised to 30, which hid a third of the drought.
+    const shallow = computeSoilWaterBalance({ ...potato, soilAvailableWaterCapacityMm: 20, currentSoilWaterPercentNfk: 100, effectiveRainfallMm7d: 25 })
+    const deeper = computeSoilWaterBalance({ ...potato, soilAvailableWaterCapacityMm: 30, currentSoilWaterPercentNfk: 100, effectiveRainfallMm7d: 25 })
+    expect(shallow.projectedNfkPercent!).toBeLessThan(deeper.projectedNfkPercent!)
   })
 })

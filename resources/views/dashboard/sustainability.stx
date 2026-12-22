@@ -58,6 +58,7 @@ const susErr = qs.queryParam(reqUrl, 'e') === 'lot'
 const gapEstimate = farm && totalHaForCalc > 0
   ? gapSub.estimateGapEcoSchemeSubsidies({
       farmName: farm.name,
+      applicationYear: gapSub.latestEcoSchemeYear(new Date().getFullYear()),
       arableHectares: totalHaForCalc,
       nonProductiveStripHectares: Math.round(totalHaForCalc * 0.04 * 10) / 10,
       diverseCropRotationEligible: true,
@@ -74,6 +75,9 @@ const grossMargin = farm && totalHaForCalc > 0
       blanketFertiliserEurHa: 240,
       blanketPlantProtectionEurHa: 165,
       blanketMachineryFuelEurHa: 140,
+      targetedAreaShare: 0.25,
+      droneServiceCostEurHa: 28,
+      expectedYieldUpliftPercent: 0,
     })
   : null
 const scope3Snap = farm && totalHaForCalc > 0
@@ -139,6 +143,7 @@ const treatmentLine = summary && report
       unique: summary.totals.uniqueCoveredHectares ?? copy.sustainabilityConsole.unknownLower,
     })
   : ''
+const ecoSchemeLine = gapEstimate ? strings.fillPlaceholders(copy.sustainabilityConsole.ecoSchemeNote, { year: String(gapEstimate.applicationYear) }) : ''
 const controlsHeading = cert ? strings.fillPlaceholders(copy.sustainabilityConsole.controlsHeading, { id: cert.certificateId }) : ''
 const durableCo2eLine = biocharSnap ? strings.fillPlaceholders(copy.sustainabilityConsole.durableCo2e, { tonnes: biocharSnap.durableCo2eTonnes }) : ''
 const biocharCreditsLine = biocharSnap ? strings.fillPlaceholders(copy.sustainabilityConsole.biocharCredits, { amount: biocharSnap.estimatedCarbonCreditEur }) : ''
@@ -252,7 +257,7 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
             <section class="p-4 console-panel">
               <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.ecoSchemeEstimate}</p>
               <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ strings.formatFigure(gapEstimate.totalEstimatedAnnualEur) }} {t:sustainabilityConsole.perYear}</p>
-              <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{t:sustainabilityConsole.ecoSchemeNote}</p>
+              <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{{ ecoSchemeLine }}</p>
             </section>
             <section class="p-4 console-panel">
               <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.grossMarginLift}</p>

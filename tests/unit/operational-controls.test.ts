@@ -78,13 +78,14 @@ test('forecasts preserve downside, zero savings, small gains and precise invento
   }
 })
 
-test('no scouting and rounded fractions cannot earn eligibility', () => {
+test('no scouting earns no savings, and no unsprayed share earns an eco-scheme', () => {
   const base = { farmName: 'F', totalHectares: 100, scoutedHectares: 100, treatedHectares: 60, detectionsTotal: 0, detectionsTreated: 0, seasonNitrogenKgHa: 90, nitrogenRequirementKgHa: 160 }
-  expect(computeSustainabilityLedger(base).gapEcoSchemeEligible).toBe(true)
-  expect(computeSustainabilityLedger({ ...base, treatedHectares: 60.4 }).gapEcoSchemeEligible).toBe(false)
+  // No German eco-scheme pays for the share left unsprayed, so the ledger claims none.
+  const ledger = computeSustainabilityLedger(base)
+  expect(ledger.unsprayedSharePercent).toBe(40)
+  expect(`${Object.keys(ledger)} ${ledger.csvRows}`).not.toMatch(/eco.?scheme/i)
   const empty = computeSustainabilityLedger({ ...base, scoutedHectares: 0, treatedHectares: 0 })
   expect(empty.inputCostSavedEur).toBe(0)
-  expect(empty.gapEcoSchemeEligible).toBe(false)
 })
 
 test('traffic cannot erase pending reviews, expired history or aircraft holds', () => {

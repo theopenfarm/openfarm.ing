@@ -44,7 +44,6 @@ test('two parcels at 50 kg add up to 100 kg and overlap stays unknown for partia
   expect(passSummary([full, { fieldId: 3, hectares: 0.1, nitrogenKg: null }], field).unique).toBeCloseTo(0.3, 12)
   const ledger = computeSustainabilityLedger({ farmName: 'F', totalHectares: 10, scoutedHectares: 10, treatedHectares: 0, detectionsTotal: 0, detectionsTreated: 0 })
   expect(ledger.duengeverordnungCompliant).toBeNull()
-  expect(ledger.gapEcoSchemeEligible).toBe(false)
 })
 
 test('insurer evidence requires fresh, named readings tied to an online asset', () => {
