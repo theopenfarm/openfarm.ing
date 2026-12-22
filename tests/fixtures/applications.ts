@@ -23,7 +23,7 @@ for (const file of Array.from(new Bun.Glob('database/migrations/*.sql').scanSync
     s.exec("INSERT INTO farms(id,name,slug) VALUES(9,'Existing','existing'); INSERT INTO farm_capabilities(farm_id,feature_slug) VALUES (9,'existing')")
     assert.throws(() => s.exec("INSERT INTO farm_capabilities(farm_id,feature_slug,field_id) VALUES (9,'existing',1)"))
   }
-  if (/00000001(22|24|26|27|29|30|32|33|47|48|53|56|72|73|74|75|78|79|81)|0000000252/.test(file))
+  if (/00000001(22|24|26|27|29|30|32|33|47|48|53|56|72|73|74|75|78|79|81)|0000000(216|252)/.test(file))
     s.exec(await Bun.file(file).text())
 }
 assert.equal(s.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM farm_capabilities WHERE farm_id=9").get()?.n, 1)
@@ -93,7 +93,7 @@ await assert.rejects(confirmNitrogen(1, 1, 500, 8, { ...nitrogenData, unit: 'l_h
 await confirmNitrogen(1, 1, 500, 8, nitrogenData)
 await assert.rejects(confirmNitrogen(1, 1, 500, 8, nitrogenData))
 for (let i = 0; i < 251; i++)
-  s.exec("INSERT INTO detections (mission_id,field_id,kind,label) VALUES(1,1,'weed','A')")
+  s.exec("INSERT INTO detections (farm_id,mission_id,field_id,kind,label) VALUES(1,1,1,'weed','A')")
 assert.deepEqual(await updateDetections([{ id: 2, name: '', fieldIds: null }], [1], 'treated'), { updated: 0, matched: 0, skipped: 1 })
 assert.deepEqual(await updateDetections([{ id: 1, name: '', fieldIds: null }], [1, 999], 'treated'), { updated: 1, matched: 1, skipped: 1 })
 assert.deepEqual(await updateDetections([{ id: 1, name: '', fieldIds: null }], [1], 'treated'), { updated: 0, matched: 1, skipped: 1 })

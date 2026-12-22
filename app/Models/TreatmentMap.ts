@@ -18,7 +18,7 @@ export default defineModel({
   indexes: [
     { name: 'farm_id_desc_idx', columns: ['farm_id', 'id'] },
     { name: 'mission_id_index', columns: ['mission_id'] },
-    { name: 'field_id_index', columns: ['field_id'] },
+    // Starts with field_id, so it also serves reads by field alone.
     { name: 'field_status_idx', columns: ['field_id', 'status'] },
   ],
   primaryKey: 'id',

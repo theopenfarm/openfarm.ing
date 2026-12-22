@@ -2242,19 +2242,27 @@
           },
           {
             "name": "farm_id",
-            "type": "integer",
+            "type": "bigint",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
-            "hasDefault": false
+            "hasDefault": false,
+            "references": {
+              "table": "farms",
+              "column": "id"
+            }
           },
           {
             "name": "field_id",
-            "type": "integer",
+            "type": "bigint",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
-            "hasDefault": false
+            "hasDefault": false,
+            "references": {
+              "table": "fields",
+              "column": "id"
+            }
           },
           {
             "name": "field_revision",
@@ -2617,13 +2625,6 @@
             "name": "mission_id_index",
             "columns": [
               "mission_id"
-            ],
-            "type": "index"
-          },
-          {
-            "name": "field_id_index",
-            "columns": [
-              "field_id"
             ],
             "type": "index"
           },
@@ -4779,7 +4780,7 @@
       }
     ]
   },
-  "hash": "6e60e9f3a56abdf36e64c2b76e2ef47ea91b2e8e4a46469c484be897800b9b3a",
+  "hash": "e35c8174ec602b169c871f341c507ce1c87ecee71052537c488304d1ca32e607",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-22T22:25:23.618Z"
+  "updatedAt": "2026-12-22T22:34:03.161Z"
 }

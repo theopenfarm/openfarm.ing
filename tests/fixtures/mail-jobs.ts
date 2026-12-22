@@ -73,7 +73,7 @@ function openDetection(on: Database, farmId: number) {
   on.exec(`
     INSERT INTO fields (id, farm_id, name, slug, crop, status, hectares) VALUES (${farmId}, ${farmId}, 'Top Ten', 'top-ten-${farmId}', 'Wheat', 'active', 4);
     INSERT INTO missions (id, farm_id, field_id, purpose, status, flown_at) VALUES (${farmId}, ${farmId}, ${farmId}, 'targeted-weed-control', 'complete', '${new Date(Date.now() - 86_400_000).toISOString()}');
-    INSERT INTO detections (mission_id, field_id, kind, label, status) VALUES (${farmId}, ${farmId}, 'weed', 'Thistle', 'open');
+    INSERT INTO detections (farm_id, mission_id, field_id, kind, label, status) VALUES (${farmId}, ${farmId}, ${farmId}, 'weed', 'Thistle', 'open');
   `)
 }
 // Eva has news and wants none; Fay's week has nothing in it.

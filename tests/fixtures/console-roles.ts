@@ -105,14 +105,14 @@ for (const [page, people] of Object.entries(cannotRead)) {
 
 // Detections: the agronomist closes them, the contractor reads them.
 const agronomistDetections = await renderPage('dashboard/detections', { token: agronomist.token })
-assert.deepEqual(posts(agronomistDetections), ['/api/dashboard/detection', '/api/dashboard/detections/bulk'])
+assert.deepEqual(posts(agronomistDetections), ['/api/dashboard/detection', '/api/dashboard/detections', '/api/dashboard/detections/bulk'])
 const contractorDetections = await renderPage('dashboard/detections', { token: contractor.token })
 assert(contractorDetections.includes('Thistle'), 'contractor: reads the detections')
 assert.deepEqual(posts(contractorDetections), [], 'contractor: is offered no change')
 // One field's agronomist sees that field's finding, and no button for the whole holding.
 const oneField = await renderPage('dashboard/detections', { token: fieldAgronomist.token })
 assert(oneField.includes(`Thistle ${farm.fields[0]}`) && !oneField.includes(`Thistle ${farm.fields[1]}`))
-assert.deepEqual(posts(oneField), ['/api/dashboard/detection'])
+assert.deepEqual(posts(oneField), ['/api/dashboard/detection', '/api/dashboard/detections'])
 assert(!oneField.includes('/api/dashboard/detections/export'), 'one field: no export of the whole holding')
 // Each button is named after its finding, so 250 of them are not all called "Treated".
 const buttonNames = [...agronomistDetections.matchAll(/value="treated"[^>]*aria-label="([^"]+)"/g)].map(match => match[1])

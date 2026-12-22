@@ -7,6 +7,7 @@ export default defineModel({
   table: 'survey_evidence',
   primaryKey: 'id',
   autoIncrement: true,
+  belongsTo: ['Farm', 'Field'],
   traits: { useTimestamps: true },
   indexes: [
     { name: 'survey_evidence_scope_attempt_unique', columns: ['principal_id', 'farm_id', 'field_id', 'attempt_sha256'], unique: true },
@@ -15,9 +16,11 @@ export default defineModel({
     { name: 'farm_id_index', columns: ['farm_id'] },
   ],
   attributes: {
+    // The account that imported it. No key: `users` belongs to the framework's
+    // schema, which the migrations of this app cannot point at.
     principal_id: { required: true, foreignKey: false, validation: { rule: schema.number() } },
-    farm_id: { required: true, foreignKey: false, validation: { rule: schema.number() } },
-    field_id: { required: true, foreignKey: false, validation: { rule: schema.number() } },
+    farm_id: { required: true, validation: { rule: schema.number() } },
+    field_id: { required: true, validation: { rule: schema.number() } },
     field_revision: { required: true, validation: { rule: schema.string().max(64) } },
     attempt_sha256: { required: true, validation: { rule: schema.string().max(64) } },
     source_sha256: { required: true, validation: { rule: schema.string().max(64) } },

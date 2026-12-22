@@ -61,7 +61,7 @@ function plant(db: Database, farmId: number, tag: string): void {
   const drone = db.query('SELECT id FROM drones WHERE callsign = ?').get(`SEED-${tag}`) as { id: number }
   db.query(`INSERT INTO missions (farm_id, field_id, drone_id, purpose, status) VALUES (?, ?, ?, 'scouting', 'complete')`).run(farmId, stray.id, drone.id)
   const flight = db.query('SELECT id FROM missions WHERE field_id = ?').get(stray.id) as { id: number }
-  db.query(`INSERT INTO detections (mission_id, field_id, kind, label) VALUES (?, ?, 'weed', 'Seeded')`).run(flight.id, stray.id)
+  db.query(`INSERT INTO detections (farm_id, mission_id, field_id, kind, label) VALUES (?, ?, ?, 'weed', 'Seeded')`).run(farmId, flight.id, stray.id)
   db.query(`INSERT INTO herds (farm_id, field_id, name, slug) VALUES (?, ?, ?, ?)`).run(farmId, stray.id, `Mob ${tag}`, `mob-${tag}`)
   const mob = db.query('SELECT id FROM herds WHERE slug = ?').get(`mob-${tag}`) as { id: number }
   db.query(`INSERT INTO herd_moves (farm_id, herd_id, from_field_id, to_field_id, reason, status) VALUES (?, ?, ?, ?, 'rotation', 'planned')`).run(farmId, mob.id, stray.id, stray.id)

@@ -70,11 +70,11 @@ assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_
 // never one already dealt with.
 seed.exec(`
   INSERT INTO missions(id, farm_id, field_id, purpose, status) VALUES (1, 1, 1, 'wildlife', 'complete');
-  INSERT INTO detections(id, mission_id, field_id, kind, label, confidence, severity, status, latitude, longitude, created_at) VALUES
-    (1, 1, 1, 'wildlife', 'Unsure', 0.5, 'high', 'review', 52.61, 10.07, datetime('now')),
-    (2, 1, 1, 'wildlife', 'Open', 0.9, 'high', 'open', 52.62, 10.08, datetime('now')),
-    (3, 1, 1, 'wildlife', 'Confirmed', 0.5, 'high', 'confirmed', 52.63, 10.09, datetime('now')),
-    (4, 1, 1, 'wildlife', 'Dismissed', 0.9, 'high', 'dismissed', 52.64, 10.10, datetime('now'));
+  INSERT INTO detections(id, farm_id, mission_id, field_id, kind, label, confidence, severity, status, latitude, longitude, created_at) VALUES
+    (1, 1, 1, 1, 'wildlife', 'Unsure', 0.5, 'high', 'review', 52.61, 10.07, datetime('now')),
+    (2, 1, 1, 1, 'wildlife', 'Open', 0.9, 'high', 'open', 52.62, 10.08, datetime('now')),
+    (3, 1, 1, 1, 'wildlife', 'Confirmed', 0.5, 'high', 'confirmed', 52.63, 10.09, datetime('now')),
+    (4, 1, 1, 1, 'wildlife', 'Dismissed', 0.9, 'high', 'dismissed', 52.64, 10.10, datetime('now'));
 `)
 const own = await call('/api/wildlife/rescue-links', { cookie: owner, body: { field_id: 1 } })
 assert.equal(own.status, 201, JSON.stringify(own.body))
