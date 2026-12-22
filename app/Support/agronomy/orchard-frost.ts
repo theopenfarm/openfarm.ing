@@ -41,12 +41,23 @@ const CHILL_TARGETS: Record<PerennialCrop, number> = {
   vineyard: 400,
 }
 
-const CRITICAL_TEMP: Record<OrchardFrostInput['bloomStage'], number> = {
-  dormant: -12,
-  green_tip: -4.0,
-  full_bloom: -1.5,
-  fruitlet: -1.0,
+type CriticalTemps = Record<typeof BLOOM_STAGES[number], number>
+const TREE_FRUIT: CriticalTemps = { dormant: -12, green_tip: -4.0, full_bloom: -1.5, fruitlet: -1.0 }
+
+/**
+ * Air temperature at which damage starts. Tree fruit in full bloom loses its first tenth
+ * at about -2.2 C and held -1.7 C as the older standard (MSU and WSU tables); green vine
+ * tissue is hurt from -1 C on. Each figure stays on the safe side of those.
+ */
+export const CRITICAL_FROST_TEMP_C: Record<PerennialCrop, CriticalTemps> = {
+  apple: TREE_FRUIT,
+  cherry: TREE_FRUIT,
+  pear: TREE_FRUIT,
+  vineyard: { dormant: -12, green_tip: -1.0, full_bloom: -1.0, fruitlet: -1.0 },
 }
+
+/** For blossom of a crop nobody named: the most sensitive one in the table. */
+export const DEFAULT_BLOSSOM_DAMAGE_C = Math.max(...PERENNIAL_CROPS.map(crop => CRITICAL_FROST_TEMP_C[crop].full_bloom))
 
 export function evaluateOrchardFrostPlan(input: OrchardFrostInput): OrchardFrostPlan {
   const numericsOk = [
@@ -77,7 +88,7 @@ export function evaluateOrchardFrostPlan(input: OrchardFrostInput): OrchardFrost
   const ha = input.hectares
   const chillTarget = CHILL_TARGETS[input.crop]
   const chillFulfilledPct = Number(Math.min(100, (input.accumulatedChillHoursBelow7C / chillTarget) * 100).toFixed(1))
-  const critTemp = CRITICAL_TEMP[input.bloomStage]
+  const critTemp = CRITICAL_FROST_TEMP_C[input.crop][input.bloomStage]
   const inversionDelta = input.inversionTempAt15mC - input.forecastMinTempC
 
   let frostRisk: OrchardFrostPlan['frostRisk'] = 'none'

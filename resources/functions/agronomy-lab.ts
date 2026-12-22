@@ -12,6 +12,7 @@
  */
 import type { SprayLimitBreach } from '../../app/Support/agronomy/spray-limits'
 import type { Translations } from '../../app/Support/translations'
+import { DEFAULT_BLOSSOM_DAMAGE_C } from '../../app/Support/agronomy/orchard-frost'
 import { dewPointC } from '../../app/Support/agronomy/psychrometrics'
 import { SPRAY_LIMITS } from '../../app/Support/agronomy/spray-limits'
 import { sunsetHourLocal } from '../../app/Support/agronomy/sunset'
@@ -204,7 +205,7 @@ export function buildAgronomyRequests(inputs: AgronomyInputs) {
         dewPointC: dewPoint,
         windSpeedMs: inputs.windSpeed,
         cloudCoverOctas: inputs.cloudOctas,
-        blossomDamageThresholdC: -0.5,
+        blossomDamageThresholdC: DEFAULT_BLOSSOM_DAMAGE_C,
       },
     },
     '/api/fleet/dock-energy': {
@@ -587,7 +588,8 @@ export async function runAgronomyAssessment(
     if (!thiRes.ok || !thi)
       return unavailable(thiRes)
     const band = String(thi.band ?? '')
-    const window = THI_WINDOWS[band]
+    // Too warm to drive the herd already in the alert band: then the advice is to wait, not to walk slowly.
+    const window = band === 'heat_alert' && thi.herdingPermitted === false ? 'thiWindowHeatDanger' : THI_WINDOWS[band]
     return {
       value: fill(copy.thiValue, { thi: num(thi.thi), band: label('thi', band) }),
       detail: window ? copy[window] : copy.modelError,

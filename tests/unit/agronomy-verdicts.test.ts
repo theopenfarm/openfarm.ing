@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { evaluateBiodiversityHedgerow } from '../../app/Support/agronomy/biodiversity-hedgerow'
+import { evaluateColdStorageTuber } from '../../app/Support/agronomy/cold-storage-tuber'
 import { evaluateCropRotation } from '../../app/Support/agronomy/crop-rotation'
 import { buildEudrAndCarbonDds, type EudrParcelInput } from '../../app/Support/agronomy/eudr-carbon'
 import { evaluateOrchardFrostPlan } from '../../app/Support/agronomy/orchard-frost'
@@ -26,6 +27,7 @@ import { estimateGapEcoSchemeSubsidies, latestEcoSchemeYear } from '../../app/Su
 import { calculateGrainDrying } from '../../app/Support/agronomy/grain-drying'
 import { evaluateSoilLabReport } from '../../app/Support/agronomy/soil-lab'
 import { evaluateSpectralPass, evaluateSpectralZone } from '../../app/Support/agronomy/spectral-indices'
+import { envelopeFor } from '../../app/Support/herding/envelope'
 import { evaluateLivestockThermalWelfare } from '../../app/Support/herding/thermal-welfare'
 import { computeFieldGrossMargin } from '../../app/Support/agronomy/gross-margin'
 import { computeNutrientBalance } from '../../app/Support/agronomy/nutrient-balance'
@@ -383,7 +385,7 @@ describe('EUDR statement', () => {
     const lost = assess({ centroidLat: Number.NaN, polygonCoordinates: undefined, noTillAdopted: true })
     expect((lost.geoJsonFeatureCollection.features as Array<{ geometry: unknown }>)[0]!.geometry).toBeNull()
     expect(assess({ noTillAdopted: true }).estimatedAnnualCarbonCreditEur).toBeNull()
-    expect(buildEudrAndCarbonDds({ farmName: 'Hof', carbonPriceEurPerTonne: 5, parcels: [{ ...soy, noTillAdopted: true }] }).estimatedAnnualCarbonCreditEur).toBe(33)
+    expect(buildEudrAndCarbonDds({ farmName: 'Hof', carbonPriceEurPerTonne: 5, parcels: [{ ...soy, noTillAdopted: true }] }).estimatedAnnualCarbonCreditEur).toBe(21)
   })
 })
 
@@ -545,7 +547,7 @@ describe('fertigation, erosion, forest, vineyard and strip-trial checks', () => 
 })
 
 describe('field-science checks', () => {
-  const night = { airTempAt1_5mC: 0, inversionTempAt15mC: 3, dewPointC: -1, windSpeedMs: 0.5, cloudCoverOctas: 0 }
+  const night = { airTempAt1_5mC: 0, inversionTempAt15mC: 3, dewPointC: -1, windSpeedMs: 0.5, cloudCoverOctas: 0, blossomDamageThresholdC: -0.5 }
 
   it('compares the inversion and the cooling rate before rounding them', () => {
     expect(assessFrostInversionRisk({ ...night, inversionTempAt15mC: 1.5 }).mixingFlightEffective).toBe(true)
@@ -590,5 +592,55 @@ describe('sortie and dock planning', () => {
     // 39.7 % left is under the 40 % limit.
     expect(forecastDockEnergyAutonomy({ ...dock, energyPerDroneChargeWh: 1230 })).toMatchObject({ projected48hSocPercent: 39, status: 'conserve_scouting' })
     expect(forecastDockEnergyAutonomy({ ...dock, energyPerDroneChargeWh: undefined as never })).toMatchObject({ status: 'not_assessed', projected48hSocPercent: null, throttleNonCriticalFlights: true })
+  })
+})
+
+describe('one figure for the same question', () => {
+  const herd = { ambientTempC: 27, relativeHumidityPct: 60, windSpeedMs: 2, solarLoad: 'shaded' } as const
+
+  it('blocks herding at the heat limit the drive gate uses', () => {
+    // THI 75.6: over the limit of a standard and a shy mob, under that of a calm one.
+    const cattle = (temperament?: 'calm' | 'standard' | 'shy') => evaluateLivestockThermalWelfare({ ...herd, species: 'beef_cattle', temperament })
+    for (const profile of ['calm', 'standard', 'shy'] as const) {
+      expect(cattle(profile).herdingMaxThi).toBe(envelopeFor(profile).maxThi)
+      expect(cattle(profile).herdingPermitted).toBe(profile === 'calm')
+    }
+    expect(cattle()).toMatchObject({ herdingPermitted: false, herdingMaxThi: 72, band: 'heat_alert' })
+    expect(cattle().recommendedWindow).not.toContain('morning hours')
+    expect(evaluateLivestockThermalWelfare({ ...herd, species: 'dairy_cattle', temperament: 'calm' })).toMatchObject({ herdingPermitted: false, herdingMaxThi: envelopeFor('calm', { lactatingDairy: true }).maxThi })
+    expect(evaluateLivestockThermalWelfare({ ...herd, species: 'beef_cattle', emergencyMove: true }).herdingPermitted).toBe(true)
+  })
+
+  it('takes the blossom threshold from one table', () => {
+    const plan = (crop: 'apple' | 'vineyard') => evaluateOrchardFrostPlan({ crop, hectares: 1, accumulatedChillHoursBelow7C: 1000, bloomStage: 'full_bloom', forecastMinTempC: 3, inversionTempAt15mC: 5, frostDurationHours: 3 }).criticalDamageTempC
+    expect([plan('apple'), plan('vineyard')]).toEqual([-1.5, -1])
+    const air = { airTempAt1_5mC: 1, inversionTempAt15mC: 4, dewPointC: -1, windSpeedMs: 1, cloudCoverOctas: 0 }
+    expect(assessFrostInversionRisk(air)).toEqual(assessFrostInversionRisk({ ...air, blossomDamageThresholdC: -1 }))
+  })
+
+  it('credits soil carbon at the same rate in both estimates', () => {
+    const summary = computeCarbonMrvSummary({ farmName: 'Hof', seasonYear: 2026, coverCropHectares: 3, reducedTillageHectares: 3, avoidedHerbicidePassesHa: 0, avoidedNitrogenKg: 0 })
+    const statement = buildEudrAndCarbonDds({ farmName: 'Hof', parcels: [{ parcelId: 'P', commodity: 'soy', areaHectares: 3, centroidLat: 48.6, centroidLon: 12.1, landUsePriorTo2020Dec31: 'cropland', noTillAdopted: true, coverCropAdopted: true }] })
+    expect(statement.estimatedAnnualSocTonnesCo2e).toBe(summary.totalTCo2e)
+  })
+})
+
+describe('cold store on its way down', () => {
+  const store = (change: Partial<Parameters<typeof evaluateColdStorageTuber>[0]>) => evaluateColdStorageTuber({
+    cropUse: 'table_potato', stage: 'cooling_ramp', storeTempC: 11, coolingRateCPerDay: 0.4, relativeHumidityPct: 90, co2Ppm: 1500, roofSurfaceTempC: 11, daysSinceSproutTreatment: 5, ...change,
+  })
+
+  it('is no fault above its band while it cools', () => {
+    expect(store({}).status).toBe('optimal')
+    expect(store({ coolingRateCPerDay: 0 }).alerts.join()).toContain('outside')
+    expect(store({ stage: 'holding' }).alerts.join()).toContain('outside')
+    expect(store({ storeTempC: 3, roofSurfaceTempC: 3 }).alerts.join()).toContain('outside')
+  })
+
+  it('warns of acrylamide only for potatoes that are eaten', () => {
+    const fast = (cropUse: 'table_potato' | 'processing_chips' | 'seed_potato' | 'onion_carrot') => store({ cropUse, coolingRateCPerDay: 0.9 })
+    expect((['table_potato', 'processing_chips', 'seed_potato', 'onion_carrot'] as const).map(use => fast(use).sweeteningAcrylamideRisk)).toEqual([true, true, false, false])
+    expect(fast('seed_potato').alerts.join()).toContain('0.5 C/day')
+    expect(fast('onion_carrot').alerts).toEqual([])
   })
 })

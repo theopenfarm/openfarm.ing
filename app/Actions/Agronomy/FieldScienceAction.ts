@@ -31,7 +31,7 @@ export default defineAssessment({
       dewPointC: need.number({ min: -100, max: 65 }),
       windSpeedMs: need.number({ min: 0, max: 100 }),
       cloudCoverOctas: need.number({ min: 0, max: 8 }),
-      // Left out, the check uses -0.5 C, which warns before most blossom takes damage.
+      // Left out, the check uses the most sensitive blossom of the orchard frost table.
       blossomDamageThresholdC: maybe.number({ min: -30, max: 10 }),
     }),
     irrigation: maybe.object({

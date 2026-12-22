@@ -10,7 +10,7 @@ import { evaluateSpectralPass } from '../../Support/agronomy/spectral-indices'
 import { AssessmentRefusal, assessmentRefusal, bodyOrForm, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
-import { evaluateLivestockThermalWelfare, LIVESTOCK_SPECIES, SOLAR_LOADS } from '../../Support/herding/thermal-welfare'
+import { evaluateLivestockThermalWelfare, HERD_TEMPERAMENTS, LIVESTOCK_SPECIES, SOLAR_LOADS } from '../../Support/herding/thermal-welfare'
 import { defineLedgerVoid } from '../../Support/ledger-void-action'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -112,6 +112,8 @@ export const ThermalWelfareAction = defineAssessment({
     headCount: maybe.integer({ min: 1 }),
     // Left out, the move is a routine one, which the heat and cold limits stop.
     emergencyMove: maybe.boolean(),
+    // Left out, the limit of a shy mob applies.
+    temperament: maybe.oneOf(HERD_TEMPERAMENTS),
   },
   evaluate: evaluateLivestockThermalWelfare,
 })

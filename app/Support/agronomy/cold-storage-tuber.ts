@@ -86,13 +86,17 @@ export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStor
     alerts.push(`CRITICAL freeze damage risk: store temperature (${input.storeTempC} C <= 0 C) causes cellular frost necrosis in stored tubers.`)
   }
 
-  // Cold-induced sweetening spikes reducing sugars (acrylamide risk during frying)
-  const sweeteningAcrylamideRisk = (input.cropUse === 'processing_chips' && input.storeTempC < 7.0)
-    || (input.stage === 'cooling_ramp' && input.coolingRateCPerDay > 0.5)
+  const coolingTooFast = input.stage === 'cooling_ramp' && input.coolingRateCPerDay > 0.5
+  // Cold-induced sweetening raises the sugars that turn to acrylamide when potatoes are fried or baked.
+  const sweeteningAcrylamideRisk = (input.cropUse === 'processing_chips' && (input.storeTempC < 7.0 || coolingTooFast))
+    || (input.cropUse === 'table_potato' && coolingTooFast)
 
   if (sweeteningAcrylamideRisk) {
     alerts.push('Cold-induced sweetening / acrylamide risk: keep cooling ramp <= 0.5 C/day and processing potatoes >= 7.5 C.')
   }
+
+  if (input.cropUse === 'seed_potato' && coolingTooFast)
+    alerts.push(`Cooling ${input.coolingRateCPerDay} C/day: keep seed potatoes at 0.5 C/day or less.`)
 
   const co2BlackheartRisk = input.co2Ppm > 3000
   if (co2BlackheartRisk) {
@@ -103,7 +107,9 @@ export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStor
     alerts.push(`Condensation margin (${condensationMarginC} C) < 1.0 C: wet tubers trigger Erwinia soft rot and silver scurf.`)
   }
 
-  if (input.storeTempC < recommendedTempBandC[0] - 0.5 || input.storeTempC > recommendedTempBandC[1] + 1.5) {
+  // A store on its way down is above the band until it gets there; that is a fault only when it has stopped cooling.
+  const comingDown = input.stage === 'cooling_ramp' && input.coolingRateCPerDay > 0
+  if (input.storeTempC < recommendedTempBandC[0] - 0.5 || (input.storeTempC > recommendedTempBandC[1] + 1.5 && !comingDown)) {
     alerts.push(`Store temperature (${input.storeTempC} C) outside ${recommendedTempBandC[0]}-${recommendedTempBandC[1]} C target band for ${input.cropUse} (${input.stage}).`)
   }
 

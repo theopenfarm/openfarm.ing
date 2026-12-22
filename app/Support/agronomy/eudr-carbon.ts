@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { greatCircleMeters } from '../geospatial/great-circle'
 import { computeGeodesicHectares, hasSelfIntersection, parcelRepresentativePoint } from '../geospatial/parcel-import'
 import { canonicalJson } from '../security/privacy'
+import { SOIL_CARBON_T_CO2E_PER_HA } from './soil-carbon-rates'
 
 /**
  * EU Deforestation-Free Regulation (EUDR 2023/1115) Geolocation Due-Diligence
@@ -157,8 +158,10 @@ export function buildEudrAndCarbonDds(input: {
     if (!parcelCompliant)
       parcelIssues.push({ parcelId: String(p.parcelId ?? 'unknown'), reasons })
 
-    // Conservative EU CRCF regenerative SOC sequestration rates (t CO2e/ha/yr) — only compliant parcels accrue carbon credits
-    const perHaRate = (p.noTillAdopted ? 0.55 : 0) + (p.coverCropAdopted ? 0.45 : 0) + (p.strawRetained ? 0.25 : 0)
+    // Only compliant parcels accrue carbon credits.
+    const perHaRate = (p.noTillAdopted ? SOIL_CARBON_T_CO2E_PER_HA.reducedTillage : 0)
+      + (p.coverCropAdopted ? SOIL_CARBON_T_CO2E_PER_HA.coverCrop : 0)
+      + (p.strawRetained ? SOIL_CARBON_T_CO2E_PER_HA.strawRetained : 0)
     if (parcelCompliant)
       totalCo2e += ha * perHaRate
 

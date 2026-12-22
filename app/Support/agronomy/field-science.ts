@@ -1,4 +1,6 @@
 import { canonicalJson, sha256Hex } from '../security/privacy'
+import { DEFAULT_BLOSSOM_DAMAGE_C } from './orchard-frost'
+import { SOIL_CARBON_T_CO2E_PER_HA } from './soil-carbon-rates'
 
 /**
  * Precision Agronomy Wave 4 Scientific Engines (#12-#16):
@@ -29,7 +31,7 @@ export interface FrostInversionVerdict {
 }
 
 export function assessFrostInversionRisk(input: FrostInversionInput): FrostInversionVerdict {
-  const threshold = input.blossomDamageThresholdC ?? -0.5
+  const threshold = input.blossomDamageThresholdC ?? DEFAULT_BLOSSOM_DAMAGE_C
   const validInputs = Number.isFinite(input.airTempAt1_5mC)
     && Number.isFinite(input.inversionTempAt15mC)
     && Number.isFinite(input.dewPointC)
@@ -216,9 +218,8 @@ export function computeCarbonMrvSummary(input: CarbonMrvInput, now = new Date())
     throw new RangeError('The carbon summary needs the season year, 2000 to 2100.')
   if (![coverCropHectares, reducedTillageHectares, avoidedHerbicidePassesHa, avoidedNitrogenKg].every(value => Number.isFinite(value) && value >= 0))
     throw new RangeError('The carbon summary needs every area, pass and nitrogen figure as a number of 0 or more.')
-  // Conservative EU CRCF indicative factors (t CO2e/ha/yr).
-  const coverCropTCo2e = Math.round(coverCropHectares * 0.45 * 100) / 100
-  const reducedTillageTCo2e = Math.round(reducedTillageHectares * 0.35 * 100) / 100
+  const coverCropTCo2e = Math.round(coverCropHectares * SOIL_CARBON_T_CO2E_PER_HA.coverCrop * 100) / 100
+  const reducedTillageTCo2e = Math.round(reducedTillageHectares * SOIL_CARBON_T_CO2E_PER_HA.reducedTillage * 100) / 100
   const avoidedPassesTCo2e = Math.round(avoidedHerbicidePassesHa * 0.0145 * 100) / 100
   const avoidedNitrogenTCo2e = Math.round(avoidedNitrogenKg * 0.0056 * 100) / 100
   const totalTCo2e = Math.round((coverCropTCo2e + reducedTillageTCo2e + avoidedPassesTCo2e + avoidedNitrogenTCo2e) * 100) / 100

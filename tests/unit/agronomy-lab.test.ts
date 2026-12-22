@@ -162,7 +162,7 @@ describe('Agronomy lab client helper & API explorer', () => {
     expect(byEn.get('Bee protection (B2)')?.detail).toBe('Where bees forage, B2 products may only be sprayed after bee flight, from 20:50 until 23:00. 14:00 is outside that window.')
     // The card names the highest-scoring pathogen, not the first one listed.
     expect(byEn.get('Radiation frost over blossom')?.value).toBe('Watch (18 °C)')
-    expect(byEn.get('Radiation frost over blossom')?.detail).toBe('About 3.4 h until the blossom reaches the damage threshold of -0.5 °C. Get frost protection ready.')
+    expect(byEn.get('Radiation frost over blossom')?.detail).toBe('About 3.4 h until the blossom reaches the damage threshold of -1 °C. Get frost protection ready.')
     expect(byEn.get('Disease pressure')?.value).toBe('High, scout now (90/100)')
     expect(byEn.get('Disease pressure')?.detail).toBe('Highest risk in winter wheat: Fusarium head blight, 90/100.')
     expect(byEn.get('Livestock heat load (THI)')?.value).toBe('63.9 (comfortable)')
@@ -293,7 +293,7 @@ describe('the lab against the real calculators', () => {
     const cold = await labCards({ ...frost, airTemp: 0, includeBriefing: false })
     expect(cold.card('frost')).toMatchObject({ value: 'Act now (0 °C)', tone: 'warn' })
     expect(cold.card('frost').detail).toContain('The air above is 4 °C warmer')
-    const windy = await labCards({ ...frost, airTemp: 0, windSpeed: 6, includeBriefing: false })
+    const windy = await labCards({ ...frost, airTemp: -0.5, windSpeed: 6, includeBriefing: false })
     expect(windy.card('frost').detail).toContain('Start sprinklers or heaters')
     expect((await labCards(spring)).card('frost')).toMatchObject({ value: 'None (18 °C)', tone: 'ok' })
   })

@@ -207,7 +207,7 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     })
     expect(eudr.deforestationFreeVerified).toBe(false)
     expect(eudr.nonCompliantParcelIds).toEqual(['P-BAD'])
-    expect(eudr.estimatedAnnualSocTonnesCo2e).toBeGreaterThan(40)
+    expect(eudr.estimatedAnnualSocTonnesCo2e).toBe(40)
 
     const frost = evaluateOrchardFrostPlan({
       crop: 'apple',

@@ -24,6 +24,7 @@
 
 import type { Ring, Vec } from './geometry'
 import { clamp, distanceToNearestRing, groups, pointInRing } from './geometry'
+import { HERDING_MAX_THI, HERDING_MAX_THI_DAIRY } from './thermal-welfare'
 
 export type PressureProfile = 'calm' | 'standard' | 'shy'
 export type LivestockSpecies = 'cattle' | 'sheep' | 'goats' | 'horses'
@@ -162,7 +163,7 @@ export const ENVELOPES: Record<PressureProfile, Envelope> = {
     settleSeconds: 18,
     acclimateSeconds: 6,
     maxWindMs: 10.5,
-    maxThi: 76,
+    maxThi: HERDING_MAX_THI.calm,
     allowSpeaker: true,
     requireHabituation: false,
   },
@@ -187,7 +188,7 @@ export const ENVELOPES: Record<PressureProfile, Envelope> = {
     settleSeconds: 24,
     acclimateSeconds: 8,
     maxWindMs: 9.0,
-    maxThi: 74,
+    maxThi: HERDING_MAX_THI.standard,
     allowSpeaker: true,
     requireHabituation: false,
   },
@@ -212,7 +213,7 @@ export const ENVELOPES: Record<PressureProfile, Envelope> = {
     settleSeconds: 32,
     acclimateSeconds: 10,
     maxWindMs: 7.5,
-    maxThi: 72,
+    maxThi: HERDING_MAX_THI.shy,
     allowSpeaker: false,
     requireHabituation: false,
   },
@@ -301,7 +302,7 @@ export function envelopeFor(profile: string | null | undefined, context?: Envelo
     env.maxMobSpeedMs = Math.min(env.maxMobSpeedMs, 1.05)
     env.boltSpeedMs = Math.min(env.boltSpeedMs, 1.7)
     env.maxApproachSpeedMs = Math.min(env.maxApproachSpeedMs, 1.2)
-    env.maxThi = Math.min(env.maxThi, 72)
+    env.maxThi = Math.min(env.maxThi, HERDING_MAX_THI_DAIRY)
   }
 
   if (context.lamePresent) {

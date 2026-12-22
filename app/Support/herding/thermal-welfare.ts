@@ -4,9 +4,15 @@
  *
  * Uses the NRC / NOAA cattle & small-ruminant THI equation:
  *   THI = 0.8 * T + (RH / 100) * (T - 14.4) + 46.4
- * Automatically defers non-emergency midday herding at THI >= 78 (Danger)
- * and escalates shade/water-trough checks.
+ * Defers non-emergency herding above the limit the drive gate holds the mob to
+ * (`HERDING_MAX_THI`) and escalates shade/water-trough checks.
  */
+
+/** The highest THI at which a mob of this temperament may be driven. The drive gate and this check share it. */
+export const HERDING_MAX_THI = { calm: 76, standard: 74, shy: 72 } as const
+/** Dairy cows in milk are never driven above this, whatever their temperament. */
+export const HERDING_MAX_THI_DAIRY = 72
+export const HERD_TEMPERAMENTS = ['calm', 'standard', 'shy'] as const
 
 export const LIVESTOCK_SPECIES = ['dairy_cattle', 'beef_cattle', 'sheep', 'lambs', 'goats'] as const
 export type LivestockSpecies = typeof LIVESTOCK_SPECIES[number]
@@ -22,6 +28,8 @@ export interface LivestockThermalInput {
   /** Scales the extra water to the herd; without it only the amount per head is given. */
   headCount?: number
   emergencyMove?: boolean
+  /** How the mob takes pressure. Left out, the strictest limit applies, the one of a shy mob. */
+  temperament?: typeof HERD_TEMPERAMENTS[number]
 }
 
 export interface LivestockThermalAssessment {
@@ -31,6 +39,8 @@ export interface LivestockThermalAssessment {
   windChillC: number | null
   band: ThermalStressBand
   herdingPermitted: boolean
+  /** Null when the check could not be made. */
+  herdingMaxThi: number | null
   recommendedWindow: string
   extraWaterLitersPerHeadDay: number | null
   totalExtraWaterLitersDay: number | null
@@ -54,6 +64,7 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
   if (
     !LIVESTOCK_SPECIES.includes(species)
     || !SOLAR_LOADS.includes(input.solarLoad)
+    || (input.temperament !== undefined && !HERD_TEMPERAMENTS.includes(input.temperament))
     || !Number.isFinite(input.ambientTempC)
     || !Number.isFinite(input.relativeHumidityPct) || input.relativeHumidityPct < 0 || input.relativeHumidityPct > 100
     || !Number.isFinite(input.windSpeedMs) || input.windSpeedMs < 0
@@ -65,6 +76,7 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
       windChillC: null,
       band: 'not_assessed',
       herdingPermitted: false,
+      herdingMaxThi: null,
       recommendedWindow: 'Hold herd: verify species, sun, ambient temperature, humidity, wind and head count',
       extraWaterLitersPerHeadDay: null,
       totalExtraWaterLitersDay: null,
@@ -77,6 +89,8 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
   const windChillC = windChill(input.ambientTempC, input.windSpeedMs)
   const shownThi = Number(thi.toFixed(1))
   const shownChill = Number(windChillC.toFixed(1))
+  const temperamentLimit = HERDING_MAX_THI[input.temperament ?? 'shy']
+  const herdingMaxThi = species === 'dairy_cattle' ? Math.min(temperamentLimit, HERDING_MAX_THI_DAIRY) : temperamentLimit
 
   // Dairy cows experience heat stress earlier (THI >= 68); beef/sheep around 72.
   const alertFloor = species === 'dairy_cattle' ? 68 : 72
@@ -116,6 +130,13 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
     recommendedWindow = 'Prefer morning hours before 11:00; cap walk speed <= 0.7 m/s'
     extraWaterPerHead = species === 'dairy_cattle' ? 14 : species === 'beef_cattle' ? 10 : 1.5
     guidance.push(`Mild heat load (THI ${shownThi}): reduce herding pace and allow shade pauses.`)
+    if (shownThi > herdingMaxThi) {
+      herdingPermitted = Boolean(input.emergencyMove)
+      recommendedWindow = 'Defer to early dawn (04:30-07:30) or dusk (20:00-22:00)'
+      warnings.push(`THI ${shownThi} is above ${herdingMaxThi}, the limit for driving ${species === 'dairy_cattle' ? 'dairy cows' : `a ${input.temperament ?? 'shy'} mob`}.`)
+      if (species !== 'dairy_cattle' && input.temperament === undefined)
+        guidance.push('The temperament of the mob was not given, so the limit of a shy one applies.')
+    }
   }
   else if (windChillC <= coldDangerCeiling) {
     band = 'cold_danger'
@@ -140,6 +161,7 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
     windChillC: shownChill,
     band,
     herdingPermitted,
+    herdingMaxThi,
     recommendedWindow,
     extraWaterLitersPerHeadDay: extraWaterPerHead,
     totalExtraWaterLitersDay: headCount === undefined ? null : Number((extraWaterPerHead * headCount).toFixed(1)),
