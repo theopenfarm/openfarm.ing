@@ -239,6 +239,12 @@ export default {
     default: '',
   },
 
+  // Who gets operational alerts (config/notification.ts `alerts`).
+  OPS_ALERT_EMAIL: {
+    validation: schema.string(),
+    default: '',
+  },
+
   DB_QUERY_LOGGING_ENABLED: {
     validation: schema.boolean(),
     default: false,

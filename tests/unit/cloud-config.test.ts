@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { deployOnlyEnvOptions, partitionDeployOnlyEnv } from '@stacksjs/buddy/deploy-only-env'
 import { purgeCloudflareDnsCache, resolveCloudflareDnsPurgeTarget } from '@stacksjs/cloud'
+import { alertDestinations } from '@stacksjs/notifications'
+import { evaluateOpenFarmProdPosture } from '../../app/Support/security/feature-killswitch'
 import cloudConfig, { tsCloud } from '../../config/cloud'
+import notificationConfig from '../../config/notification'
 
 function privatePem(): string {
   return generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
@@ -43,6 +46,15 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     expect(shipped.filter(name => /CERTIFICATE|PROVISIONING|APP_STORE_CONNECT|^MAIL_PASSWORD_/.test(name))).toEqual(['MAIL_PASSWORD_HELLO'])
     expect(deployOnly).toEqual(expect.arrayContaining(['APP_STORE_CONNECT_PRIVATE_KEY', 'DEVELOPER_ID_CERTIFICATE_BASE64', 'MAIL_PASSWORD_CHRIS', 'CLOUDFLARE_API_TOKEN']))
     expect(shipped).toEqual(expect.arrayContaining(['APPLE_CLIENT_ID', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY', 'APPLE_REDIRECT_URL', 'GOOGLE_CLIENT_SECRET', 'OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM']))
+  })
+
+  // The framework mails a failed nightly backup or restore test to these
+  // addresses, and with none configured only writes a log line.
+  it('names who hears about a failed backup, and says when that is only the default address', () => {
+    expect(alertDestinations(notificationConfig.alerts).email).toEqual([process.env.OPS_ALERT_EMAIL || 'hello@openfarm.ing'])
+    const codes = (env: Record<string, string>) => evaluateOpenFarmProdPosture({ APP_ENV: 'production', ...env }).findings.filter(finding => finding.severity === 'warning').map(finding => finding.code)
+    expect(codes({})).toContain('default_alert_recipient')
+    expect(codes({ OPS_ALERT_EMAIL: 'ops@farm.test' })).not.toContain('default_alert_recipient')
   })
 
   it('prepares the shared database before starting one worker for both job queues', () => {
@@ -116,6 +128,7 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
       SLSA_SIGNING_PRIVATE_KEY_PEM: privatePem(),
       DB_BACKUP_DESTINATION: 's3://test-backups/db',
       DB_BACKUP_KEY: 'test-backup-key',
+      OPS_ALERT_EMAIL: 'ops@farm.test',
     }
     const gate = (env: Record<string, string>) => Bun.spawnSync(['bun', 'cloud/check-production-posture.ts'], { env, stdout: 'pipe', stderr: 'pipe', timeout: 30_000 })
 

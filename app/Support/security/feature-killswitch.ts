@@ -158,10 +158,12 @@ export function evaluateOpenFarmProdPosture(envObj: Record<string, string | unde
   }
   const backupDestination = (envObj.DB_BACKUP_DESTINATION ?? '').trim()
   if (prod && !backupDestination)
-    findings.push({ severity: 'warning', code: 'no_offsite_backup', message: 'DB_BACKUP_DESTINATION is unset; nightly database dumps stay on the same disk as the database.' })
+    findings.push({ severity: 'warning', code: 'no_offsite_backup', message: 'DB_BACKUP_DESTINATION is unset; every backup is on the same disk as the database, so losing the server loses both. Steps: docs/guide/operations.md, Offsite backups.' })
   if (prod && backupDestination && !(envObj.DB_BACKUP_KEY ?? '').trim())
     findings.push({ severity: 'critical', code: 'missing_backup_key', message: 'DB_BACKUP_DESTINATION is set without DB_BACKUP_KEY; offsite dumps must be encrypted, so every nightly backup would fail.' })
-    return {
+  if (prod && !(envObj.OPS_ALERT_EMAIL ?? '').trim())
+    findings.push({ severity: 'warning', code: 'default_alert_recipient', message: 'OPS_ALERT_EMAIL is unset; failed backups and restore tests are reported to hello@openfarm.ing only.' })
+  return {
     passed: findings.every(f => f.severity !== 'critical'),
     findings,
   }

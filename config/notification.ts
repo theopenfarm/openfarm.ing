@@ -1,4 +1,5 @@
 import type { NotificationConfig } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
 
 /**
  * **Notification Configuration**
@@ -9,4 +10,14 @@ import type { NotificationConfig } from '@stacksjs/types'
  */
 export default {
   default: 'email',
+
+  /**
+   * Who hears about a failed nightly backup or restore test, and about a
+   * broken Key Transparency log (`ops:readiness`). `OPS_ALERT_EMAIL` takes one
+   * address or several with commas; without it, alerts go to the address the
+   * site already answers.
+   */
+  alerts: {
+    email: env.OPS_ALERT_EMAIL || 'hello@openfarm.ing',
+  },
 } satisfies NotificationConfig
