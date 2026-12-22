@@ -118,6 +118,8 @@ describe('Wave 5: Spray microclimate, BienSchV pollinator gate, Spritzbuch & Wea
 
     const snap = await fetchFieldWeather(48.62, 12.18, { live: true, fetchImpl: failingFetch })
     expect(snap.source).toBe('offline-fallback')
+    // The stand-in forecast says nothing about tonight's frost.
+    expect(snap.frostRisk.risk).toBe('not_assessed')
     expect(snap.deltaT.deltaTC).toBeGreaterThan(0)
   })
 })
