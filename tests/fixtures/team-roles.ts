@@ -26,10 +26,10 @@ seed.exec(`
   INSERT INTO herds(id, farm_id, field_id, name, slug, species, status) VALUES (1, 1, 1, 'Mob', 'mob', 'cattle', 'grazing');
 `)
 const mission = seed.prepare('INSERT INTO missions(id, uuid, farm_id, field_id, purpose, status) VALUES (?, ?, ?, ?, ?, \'scheduled\')')
-const detection = seed.prepare('INSERT INTO detections(id, uuid, mission_id, field_id, kind, label, severity, status, confidence, area_m2) VALUES (?, ?, ?, ?, \'weed\', \'Dock\', \'low\', \'open\', 0.9, 4)')
+const detection = seed.prepare('INSERT INTO detections(id, uuid, mission_id, farm_id, field_id, kind, label, severity, status, confidence, area_m2) VALUES (?, ?, ?, ?, ?, \'weed\', \'Dock\', \'low\', \'open\', 0.9, 4)')
 for (const [id, farm, field] of [[1, 1, 1], [2, 1, 2], [3, 2, 3]] as const) {
   mission.run(id, `m${id}`, farm, field, 'field-mapping')
-  detection.run(id, `d${id}`, id, field)
+  detection.run(id, `d${id}`, id, farm, field)
 }
 for (const role of ['co_manager', 'agronomist', 'contractor', 'night_watch'] as FarmTeamRole[])
   assert(grantFarmTeamAccess({ farmId: 1, email: `${role}@farm.test`, displayName: role, role, invitedByUserId: 1 }).ok)

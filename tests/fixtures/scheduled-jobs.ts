@@ -46,7 +46,10 @@ async function ranDespiteLock(name: string, ageMs: number): Promise<boolean> {
 
 // 1. A crashed run costs a job its next run or two at most, and a lock a
 //    running process has just taken is respected.
-assert.deepEqual(jobs.map(job => job.name).sort(), Object.keys(SCHEDULED_JOB_CADENCE_MS).sort())
+// The restore test is a command: it leaves no heartbeat and reports its own failure.
+const [commands, appJobs] = [jobs.filter(job => job.name.includes(' ')), jobs.filter(job => !job.name.includes(' '))]
+assert.deepEqual(commands.map(job => job.name.split(' ').pop()), ['db:restore-test'])
+assert.deepEqual(appJobs.map(job => job.name).sort(), Object.keys(SCHEDULED_JOB_CADENCE_MS).sort())
 for (const [name, cadence] of Object.entries(SCHEDULED_JOB_CADENCE_MS)) {
   assert.equal(await ranDespiteLock(name, minutes(1)), false, `${name} leaves a run in another process alone`)
   const later = Math.max(cadence - minutes(1), minutes(11))
@@ -85,8 +88,16 @@ assert.equal(overdue(1).length, 1, 'and the live feed shows it once')
 assert.deepEqual(stored(), before, 'the move is never changed')
 assert.equal(getScheduledJobHeartbeats().find(job => job.jobName === 'MonitorHerdDrives')?.status, 'ok')
 
+// The alert reaches each owner by email, once however often it is raised.
+assert.deepEqual(CaptureEmailDriver.all().map(mail => String(mail.to)).sort(), ['bea@farm.test', 'cas@farm.test'])
+CaptureEmailDriver.clear()
+
 // 4. The weekly digest goes through the queue, whose worker sends it again
 //    after an outage: once each, however often it had to try.
+db.exec(`
+  INSERT INTO missions(uuid, farm_id, field_id, purpose, status, flown_at) VALUES
+    ('m1', 1, 1, 'field-mapping', 'complete', '${ago(60)}'), ('m2', 2, 3, 'field-mapping', 'complete', '${ago(60)}');
+`)
 db.exec('DELETE FROM jobs')
 const waiting = () => db.query('SELECT queue, attempts, reserved_at, available_at FROM jobs').all() as { queue: string, attempts: number, reserved_at: number | null, available_at: number }[]
 await Schedule.runNow('SendWeeklyHoldingDigest')
@@ -96,7 +107,11 @@ assert.equal(CaptureEmailDriver.count(), 0, 'nothing is sent by the scheduler it
 async function until(what: string, done: () => boolean): Promise<void> {
   const deadline = Date.now() + 20_000
   while (!done()) {
-    assert(Date.now() < deadline, `timed out waiting until ${what}: ${JSON.stringify(waiting())}`)
+    if (Date.now() >= deadline) {
+      // The worker would keep the process alive past a thrown error.
+      console.error(`timed out waiting until ${what}: ${JSON.stringify(waiting())}`)
+      process.exit(1)
+    }
     await new Promise(resolve => setTimeout(resolve, 25))
   }
 }
