@@ -14,19 +14,10 @@ export interface AccountPreferences {
 
 const DEFAULTS: AccountPreferences = { locale: 'en', weeklyDigest: true }
 
-/** The preferences of several accounts at once, each with its defaults. Throws when they cannot be read. */
-export async function accountPreferencesFor(userIds: readonly number[]): Promise<Map<number, AccountPreferences>> {
-  const found = new Map<number, AccountPreferences>(userIds.map(id => [id, DEFAULTS]))
-  for (let i = 0; i < userIds.length; i += 500) {
-    const rows = await db.selectFrom('account_preferences').select(['user_id', 'locale', 'weekly_digest']).where('user_id', 'in', userIds.slice(i, i + 500)).execute()
-    for (const row of rows)
-      found.set(Number(row.user_id), { locale: siteLocale(row.locale), weeklyDigest: Boolean(row.weekly_digest) })
-  }
-  return found
-}
-
+/** What an account chose, or the defaults. Throws when that cannot be read. */
 export async function accountPreferences(userId: number): Promise<AccountPreferences> {
-  return (await accountPreferencesFor([userId])).get(userId)!
+  const row = await db.selectFrom('account_preferences').select(['locale', 'weekly_digest']).where('user_id', '=', userId).executeTakeFirst()
+  return row ? { locale: siteLocale(row.locale), weeklyDigest: Boolean(row.weekly_digest) } : DEFAULTS
 }
 
 /** Store what was chosen; anything not named keeps its value. */

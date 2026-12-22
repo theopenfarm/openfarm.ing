@@ -2,7 +2,8 @@ import process from 'node:process'
 import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import { composeWeeklyHoldingDigest } from '../Mail/WeeklyHoldingDigest'
+import { composeWeeklyHoldingDigest, digestHasNews } from '../Mail/WeeklyHoldingDigest'
+import { accountPreferences, digestUnsubscribeLinks } from '../Support/account-preferences'
 import { holdingReport } from '../Support/agronomy/holding-report'
 import type { LiveHolding } from '../Support/holdings'
 import { liveHoldings } from '../Support/holdings'
@@ -61,9 +62,10 @@ function markSent(key: string, sentAt: string): boolean {
 /**
  * Monday-morning Weekly Holding Executive Digest Job.
  *
- * Composes and delivers each owned holding's operations, herbicide savings,
- * security mode, and permit/battery expiry summary and records its heartbeat
- * for OpenMetrics.
+ * Composes and delivers each owned holding's flights, detections, incidents
+ * and permit/battery warnings, in its owner's language, and records its
+ * heartbeat for OpenMetrics. An owner who turned the digest off, and a holding
+ * with nothing to report, get none.
  *
  * The scheduler puts it on the queue rather than running it, because the
  * queue is what honours `tries`: a run that could not reach the mail provider
@@ -101,7 +103,6 @@ export default new Job({
 
     const now = new Date()
     const weekKey = isoWeekKey(now)
-    const weekLabel = now.toISOString().slice(0, 10)
     const baseUrl = resolveDashboardBaseUrl()
     let composedCount = 0
     let sentCount = 0
@@ -144,8 +145,12 @@ export default new Job({
       }
 
       try {
+        // Unread choices fail this holding, so nobody who opted out is mailed by accident.
+        const { locale, weeklyDigest } = await accountPreferences(Number(farm.userId))
+        if (!weeklyDigest)
+          continue
         const end = new Date()
-        const { ledger, activity } = await holdingReport(farmId, farm.name, end, undefined, new Date(end.getTime() - 7 * 86_400_000).toISOString())
+        const { activity } = await holdingReport(farmId, farm.name, end, undefined, new Date(end.getTime() - 7 * 86_400_000).toISOString())
         const security = await securitySummaryFor(farmId)
 
         let owner = ownersById.get(Number(farm.userId)) ?? null
@@ -155,22 +160,30 @@ export default new Job({
         }
 
         const recipientEmail = owner?.email ? String(owner.email).trim() : ''
-        const recipientName = owner?.name ? String(owner.name).trim() : 'Farm Operator'
+        const recipientName = owner?.name ? String(owner.name).trim() : ''
 
         const posture = postures.get(farmId)
-        const expiries = posture ? auditSecurityExpiries(posture).map(w => w.message) : []
-        const digest = composeWeeklyHoldingDigest({
-          recipientName,
-          farmName: farm.name || `Holding #${farmId}`,
-          weekLabel,
+        const expiries = posture ? auditSecurityExpiries(posture) : []
+        const news = {
           flightsCompleted: activity.flightsCompleted,
           openDetections: activity.openDetections,
-          herbicideSavedLitres: ledger.herbicideSavedLitres,
-          inputCostSavedEur: ledger.inputCostSavedEur,
-          securityMode: security.mode,
           openSecurityIncidents: security.openIncidents,
           expiryWarnings: expiries,
-          dashboardUrl: `${baseUrl}/dashboard?farm=${farmId}`,
+        }
+        if (!digestHasNews(news))
+          continue
+        const pagesUrl = locale === 'en' ? baseUrl : `${baseUrl}/${locale}`
+        const unsubscribe = digestUnsubscribeLinks(recipientEmail, baseUrl, locale)
+        const digest = composeWeeklyHoldingDigest({
+          ...news,
+          locale,
+          recipientName,
+          farmName: farm.name || `Holding #${farmId}`,
+          week: now.toISOString().slice(0, 10),
+          securityMode: security.mode,
+          dashboardUrl: `${pagesUrl}/dashboard?farm=${farmId}`,
+          accountUrl: `${pagesUrl}/account#your-details`,
+          unsubscribeUrl: unsubscribe.page,
         })
         composedCount += 1
 
@@ -192,6 +205,10 @@ export default new Job({
             subject: digest.subject,
             text: digest.text,
             html: digest.html,
+            headers: {
+              'List-Unsubscribe': `<${unsubscribe.oneClick}>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            },
           })
         }
         catch (err) {

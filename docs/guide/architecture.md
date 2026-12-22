@@ -39,7 +39,7 @@ ever disagree, that is a bug rather than a stale copy.
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Twenty-five models: `Feature`, `UseCase`, `DemoRequest`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
+| `app/Models/` | Twenty-six models: `Feature`, `UseCase`, `DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
 | `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, `Newsletter/`, and `Leads/` |
 | `app/Commands/` | 24 registered CLI commands: `site:discovery`, `catalog:sync`, `og:generate`, `demo:account`, `imagery:attach`, `docs:shots`, `herding:sim`, `herding:precompute`, `surveys:import`, `security:ops`, `db:verify-backup`, `db:checkpoint`, `security:verify-chain`, `ops:audit`, `db:stats`, `i18n:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `ops:fim-audit`, `ops:sbom`, `ops:deps-audit`, `ops:sunset-audit`, and `docs:audit`. The framework's own commands, such as `db:backup`, come on top |
 | `app/Jobs/` | Eighteen background jobs: `ScheduleCapabilityFlights`, `PlanHerdMoves`, `PurgeExpiredSecurityClips`, `MonitorSecurityHeartbeats`, `MonitorLoneWorkerCheckIns`, `DeliverAlerts`, `MonitorHerdDrives`, `CheckSecurityExpiries`, `RunSecurityReadinessDrill`, `RunRetentionSweep`, `PurgeDetachedHoldings`, `RunWave9ComplianceWatchdog`, `AuditIntegrityAndEnergy`, `SendWeeklyHoldingDigest`, `PurgeUnconfirmedSignups`, `SendWelcomeEmail`, `SendSignUpEmail`, and `SendPasswordResetLink` |
@@ -51,7 +51,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Twenty-five models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; fourteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
+Twenty-six models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; fourteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
@@ -69,6 +69,7 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `Feature` | Marketed capability metadata synced from `app/Support/content/features.ts` | Public read-only catalog |
 | `UseCase` | Seasonal crop/livestock workflow synced from `app/Support/content/use-cases.ts` | Cross-referenced with `Feature` |
 | `DemoRequest` | Inbound farm field-visit request | Only unauthenticated public write (rate-limited); each one mails the team |
+| `AccountPreference` | The language of an account's mail and whether the Monday digest comes | One row per account, set at sign-up or on `/account`; no API routes |
 | `EmailSuppression` | An address mail must not go to, and why: `bounce`, `complaint`, `unsubscribe` or `manual` | Checked by the mailer before every send; no API routes |
 | `GdprRequest` | One row per data-subject request acted on: the type (`erasure` here), the account id, who asked and per-table counts, never values | The framework's ledger, written by `eraseSubject` inside the account deletion's transaction; no API routes |
 | `Farm` | The holding: name, region, hectares, segment, `user_id` | The demonstration farm's `user_id` is null on purpose, so it appears on no dashboard |

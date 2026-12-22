@@ -174,15 +174,16 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
     const digest = composeWeeklyHoldingDigest({
       recipientName: 'Anna <Farmer>',
       farmName: 'Hofgut Lindenbach',
-      weekLabel: '2026-06-15',
+      locale: 'en',
+      week: '2026-06-15',
       flightsCompleted: 6,
       openDetections: 14,
-      herbicideSavedLitres: 52.4,
-      inputCostSavedEur: 1420,
       securityMode: 'night_armed',
       openSecurityIncidents: 0,
-      expiryWarnings: ['SORA permit expires in 14 days'],
+      expiryWarnings: [{ kind: 'sora_permit', severity: 'warning', message: 'EASA SORA night permit expires in 14 days', daysLeft: 14 }],
       dashboardUrl: 'https://openfarm.ing/dashboard',
+      accountUrl: 'https://openfarm.ing/account',
+      unsubscribeUrl: 'https://openfarm.ing/unsubscribe?token=t',
     })
     expect(digest.html).toContain('Anna &lt;Farmer&gt;')
     expect(digest.html).not.toContain('\u2014')

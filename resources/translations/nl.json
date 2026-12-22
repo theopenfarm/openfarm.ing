@@ -4414,6 +4414,25 @@
     "unsent": "Dit is niet verzonden. Controleer uw verbinding en probeer het over een minuut opnieuw; uw invoer staat er nog.",
     "signedOut": "U bent uitgelogd, dus er is niets opgeslagen. Log in een ander tabblad in en verstuur dit opnieuw; uw invoer staat er nog."
   },
+  "weeklyDigestEmail": {
+    "subject": "{farm}: uw week tot {date}",
+    "greetingNoName": "Hallo,",
+    "intro": "dit heeft uw bedrijf deze week vastgelegd.",
+    "flightsCompleted": "Voltooide vluchten deze week",
+    "openDetections": "Open detecties",
+    "openIncidents": "Open beveiligingsincidenten",
+    "securityMode": "Beveiligingsmodus",
+    "attention": "Vraagt uw aandacht",
+    "permitExpired": "De vergunning voor nachtvluchten is verlopen.",
+    "permitExpiresOne": "De vergunning voor nachtvluchten verloopt over {count} dag.",
+    "permitExpiresOther": "De vergunning voor nachtvluchten verloopt over {count} dagen.",
+    "sensorSilent": "Sensor {sensor} is offline of er is mee geknoeid.",
+    "sensorBattery": "De batterij van sensor {sensor} staat op {percent}%.",
+    "openConsole": "Mijn bedrijf openen",
+    "changeChoice": "Taal wijzigen of stoppen",
+    "unsubscribe": "Afmelden",
+    "greeting": "Hallo {name},"
+  },
   "seasonsConsole": {
     "saved": "Het seizoen is opgeslagen.",
     "deleted": "Het seizoen is verwijderd.",

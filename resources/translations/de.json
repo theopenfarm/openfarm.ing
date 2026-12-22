@@ -4414,6 +4414,25 @@
     "unsent": "Das wurde nicht gesendet. Prüfen Sie Ihre Verbindung und versuchen Sie es in einer Minute erneut; Ihre Eingaben sind noch da.",
     "signedOut": "Sie wurden abgemeldet, daher wurde nichts gespeichert. Melden Sie sich in einem anderen Tab an und senden Sie erneut; Ihre Eingaben sind noch da."
   },
+  "weeklyDigestEmail": {
+    "subject": "{farm}: Ihre Woche bis {date}",
+    "greetingNoName": "Guten Tag,",
+    "intro": "das hat Ihr Betrieb diese Woche aufgezeichnet.",
+    "flightsCompleted": "Abgeschlossene Flüge diese Woche",
+    "openDetections": "Offene Erkennungen",
+    "openIncidents": "Offene Sicherheitsvorfälle",
+    "securityMode": "Sicherheitsmodus",
+    "attention": "Braucht Ihre Aufmerksamkeit",
+    "permitExpired": "Die Nachtfluggenehmigung ist abgelaufen.",
+    "permitExpiresOne": "Die Nachtfluggenehmigung läuft in {count} Tag ab.",
+    "permitExpiresOther": "Die Nachtfluggenehmigung läuft in {count} Tagen ab.",
+    "sensorSilent": "Der Sensor {sensor} ist offline oder wurde manipuliert.",
+    "sensorBattery": "Die Batterie des Sensors {sensor} steht bei {percent} %.",
+    "openConsole": "Meinen Betrieb öffnen",
+    "changeChoice": "Sprache ändern oder abbestellen",
+    "unsubscribe": "Abmelden",
+    "greeting": "Guten Tag {name},"
+  },
   "seasonsConsole": {
     "saved": "Die Saison ist gespeichert.",
     "deleted": "Die Saison ist gelöscht.",

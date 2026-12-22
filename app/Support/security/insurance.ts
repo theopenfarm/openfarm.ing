@@ -55,6 +55,10 @@ export interface ExpiryWarning {
   kind: 'sora_permit' | 'sensor_battery' | 'sensor_offline'
   severity: 'warning' | 'critical'
   message: string
+  /** What the message says, for a reader who gets it in another language. */
+  daysLeft?: number
+  sensor?: string
+  batteryPercent?: number
 }
 
 export function auditSecurityExpiries(overview: SecurityPosture, now = new Date()): ExpiryWarning[] {
@@ -62,18 +66,18 @@ export function auditSecurityExpiries(overview: SecurityPosture, now = new Date(
   if (overview.permit.soraExpiresAt) {
     const daysLeft = Math.floor((new Date(overview.permit.soraExpiresAt).getTime() - now.getTime()) / 86_400_000)
     if (daysLeft <= 0)
-      warnings.push({ kind: 'sora_permit', severity: 'critical', message: 'EASA SORA night aviation permit has expired.' })
+      warnings.push({ kind: 'sora_permit', severity: 'critical', message: 'EASA SORA night aviation permit has expired.', daysLeft })
     else if (daysLeft <= 7)
-      warnings.push({ kind: 'sora_permit', severity: 'critical', message: `EASA SORA night permit expires in ${daysLeft} day(s).` })
+      warnings.push({ kind: 'sora_permit', severity: 'critical', message: `EASA SORA night permit expires in ${daysLeft} day(s).`, daysLeft })
     else if (daysLeft <= 30)
-      warnings.push({ kind: 'sora_permit', severity: 'warning', message: `EASA SORA night permit expires in ${daysLeft} days; schedule renewal.` })
+      warnings.push({ kind: 'sora_permit', severity: 'warning', message: `EASA SORA night permit expires in ${daysLeft} days; schedule renewal.`, daysLeft })
   }
 
   for (const sensor of overview.sensors) {
     if (sensor.status === 'offline' || sensor.status === 'tampered')
-      warnings.push({ kind: 'sensor_offline', severity: 'critical', message: `Sensor "${sensor.name}" is ${sensor.status}.` })
+      warnings.push({ kind: 'sensor_offline', severity: 'critical', message: `Sensor "${sensor.name}" is ${sensor.status}.`, sensor: sensor.name })
     else if (sensor.batteryPercent < 25)
-      warnings.push({ kind: 'sensor_battery', severity: sensor.batteryPercent < 15 ? 'critical' : 'warning', message: `Sensor "${sensor.name}" battery at ${sensor.batteryPercent}%.` })
+      warnings.push({ kind: 'sensor_battery', severity: sensor.batteryPercent < 15 ? 'critical' : 'warning', message: `Sensor "${sensor.name}" battery at ${sensor.batteryPercent}%.`, sensor: sensor.name, batteryPercent: sensor.batteryPercent })
   }
 
   return warnings

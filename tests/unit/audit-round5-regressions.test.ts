@@ -506,15 +506,16 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
     const email = composeWeeklyHoldingDigest({
       recipientName: 'Farmer',
       farmName: 'Hof\r\nBcc:evil@example.com',
-      weekLabel: '2026-W28',
+      locale: 'en',
+      week: '2026-07-06',
       flightsCompleted: 3,
       openDetections: 1,
-      herbicideSavedLitres: 42,
-      inputCostSavedEur: 180,
-      securityMode: 'perimeter',
+      securityMode: 'working_day',
       openSecurityIncidents: 0,
       expiryWarnings: [],
       dashboardUrl: 'javascript:alert(1)',
+      accountUrl: 'javascript:alert(2)',
+      unsubscribeUrl: 'javascript:alert(3)',
     })
     expect(email.subject).not.toMatch(/[\r\n]/)
     expect(email.html).not.toContain('javascript:')

@@ -4414,6 +4414,25 @@
     "unsent": "This was not sent. Check your connection and try again in a minute; what you entered is still here.",
     "signedOut": "You have been signed out, so nothing was saved. Sign in in another tab, then send this again; what you entered is still here."
   },
+  "weeklyDigestEmail": {
+    "subject": "{farm}: your week up to {date}",
+    "greetingNoName": "Hello,",
+    "intro": "here is what your holding recorded this week.",
+    "flightsCompleted": "Flights completed this week",
+    "openDetections": "Open detections",
+    "openIncidents": "Open security incidents",
+    "securityMode": "Security mode",
+    "attention": "Needs your attention",
+    "permitExpired": "The night flight permit has expired.",
+    "permitExpiresOne": "The night flight permit expires in {count} day.",
+    "permitExpiresOther": "The night flight permit expires in {count} days.",
+    "sensorSilent": "Sensor {sensor} is offline or was tampered with.",
+    "sensorBattery": "The battery of sensor {sensor} is at {percent}%.",
+    "openConsole": "Open my holding",
+    "changeChoice": "Change language or stop this email",
+    "unsubscribe": "Unsubscribe",
+    "greeting": "Hello {name},"
+  },
   "seasonsConsole": {
     "saved": "The season is saved.",
     "deleted": "The season is deleted.",

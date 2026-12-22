@@ -1,84 +1,112 @@
-/**
- * Weekly Holding Executive Digest Email Composer (zero em-dashes, HTML-escaped).
- */
-
+import type { ExpiryWarning } from '../Support/security/insurance'
+import type { SiteLocale } from '../Support/translations'
 import { escapeMarkup } from '../Support/markup'
+import { countText, fillPlaceholders, formatDay, formatNumber, translationsFor } from '../Support/translations'
 
+/**
+ * The Monday summary of one holding, in its owner's language. It carries only
+ * what the week and the console recorded: no modelled savings, whose rates and
+ * prices would not be the farm's own.
+ */
 export interface WeeklyDigestInput {
+  locale: SiteLocale
   recipientName: string
   farmName: string
-  weekLabel: string
+  /** The day the digest is for, as an ISO date. */
+  week: string
   flightsCompleted: number
   openDetections: number
-  herbicideSavedLitres: number
-  inputCostSavedEur: number
   securityMode: string
   openSecurityIncidents: number
-  expiryWarnings: readonly string[]
+  expiryWarnings: readonly ExpiryWarning[]
   dashboardUrl: string
+  accountUrl: string
+  unsubscribeUrl: string
 }
 
-function cleanDashes(value: string): string {
-  return value.replace(/[\u2014\u2013]/g, '-')
+/** Whether there is anything to say; a digest without news is not sent. */
+export function digestHasNews(input: Pick<WeeklyDigestInput, 'flightsCompleted' | 'openDetections' | 'openSecurityIncidents' | 'expiryWarnings'>): boolean {
+  return input.flightsCompleted > 0 || input.openDetections > 0 || input.openSecurityIncidents > 0 || input.expiryWarnings.length > 0
 }
 
-function sanitizeHeaderText(value: string): string {
+function plainLine(value: string): string {
   // eslint-disable-next-line no-control-regex
-  return cleanDashes(String(value ?? '')).replace(/[\r\n\u0000-\u001F\u007F]+/g, ' ').trim()
+  return String(value ?? '').replace(/[\u2014\u2013]/g, '-').replace(/[\r\n\u0000-\u001F\u007F]+/g, ' ').trim()
 }
 
-function safeDashboardUrl(rawUrl: string): string {
-  const fallback = 'https://openfarm.ing/dashboard'
+function safeUrl(rawUrl: string): string {
   try {
     const parsed = new URL(String(rawUrl ?? '').trim())
-    const host = parsed.hostname.toLowerCase()
-    if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1')))
+    const local = ['localhost', '127.0.0.1'].includes(parsed.hostname.toLowerCase())
+    if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && local))
       return parsed.toString()
-    return fallback
   }
-  catch {
-    return fallback
-  }
+  catch {}
+  return 'https://openfarm.ing/dashboard'
+}
+
+function warningText(warning: ExpiryWarning, locale: SiteLocale): string {
+  const copy = translationsFor(locale).weeklyDigestEmail
+  const sensor = plainLine(warning.sensor ?? '')
+  if (warning.kind === 'sensor_battery')
+    return fillPlaceholders(copy.sensorBattery, { sensor, percent: formatNumber(warning.batteryPercent ?? 0, locale) }, locale)
+  if (warning.kind === 'sensor_offline')
+    return fillPlaceholders(copy.sensorSilent, { sensor }, locale)
+  return (warning.daysLeft ?? 0) <= 0
+    ? copy.permitExpired
+    : countText(warning.daysLeft!, copy.permitExpiresOne, copy.permitExpiresOther)
 }
 
 export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject: string, text: string, html: string } {
-  const farm = sanitizeHeaderText(input.farmName)
-  const recipient = sanitizeHeaderText(input.recipientName)
-  const weekLabel = sanitizeHeaderText(input.weekLabel)
-  const dashboardUrl = safeDashboardUrl(input.dashboardUrl)
-  const subject = `Open Farming weekly digest: ${farm} (${weekLabel})`
-
-  const textLines = [
-    subject,
-    `Hello ${recipient},`,
-    '',
-    `- Flights completed: ${input.flightsCompleted}`,
-    `- Open detections: ${input.openDetections}`,
-    `- Modelled herbicide savings: ${input.herbicideSavedLitres} L (EUR ${input.inputCostSavedEur})`,
-    `- Property security mode: ${input.securityMode} (${input.openSecurityIncidents} open incident(s))`,
-    ...(input.expiryWarnings.length > 0
-      ? ['', 'Upcoming expiries and maintenance:', ...input.expiryWarnings.map(w => `- ${cleanDashes(w)}`)]
-      : []),
-    '',
-    `Open your console: ${dashboardUrl}`,
+  const { locale } = input
+  const strings = translationsFor(locale)
+  const copy = strings.weeklyDigestEmail
+  const farm = plainLine(input.farmName)
+  const recipient = plainLine(input.recipientName)
+  const subject = fillPlaceholders(copy.subject, { farm, date: formatDay(input.week, locale) }, locale)
+  const greeting = recipient ? fillPlaceholders(copy.greeting, { name: recipient }, locale) : copy.greetingNoName
+  const mode = (strings.enums.securityMode as Record<string, string>)[input.securityMode] ?? input.securityMode
+  const rows: [string, string][] = [
+    [copy.flightsCompleted, formatNumber(input.flightsCompleted, locale)],
+    [copy.openDetections, formatNumber(input.openDetections, locale)],
+    [copy.openIncidents, formatNumber(input.openSecurityIncidents, locale)],
+    [copy.securityMode, mode],
+  ]
+  const warnings = input.expiryWarnings.map(warning => warningText(warning, locale))
+  const links: [string, string][] = [
+    [copy.openConsole, safeUrl(input.dashboardUrl)],
+    [copy.changeChoice, safeUrl(input.accountUrl)],
+    [copy.unsubscribe, safeUrl(input.unsubscribeUrl)],
   ]
 
+  const text = [
+    subject,
+    '',
+    greeting,
+    copy.intro,
+    '',
+    ...rows.map(([label, value]) => `- ${label}: ${value}`),
+    ...(warnings.length > 0 ? ['', copy.attention, ...warnings.map(warning => `- ${warning}`)] : []),
+    '',
+    ...links.map(([label, url]) => `${label}: ${url}`),
+  ].join('\n')
+
+  const cell = 'padding:6px 8px;border-bottom:1px solid #e4e9db;'
+  const link = ([label, url]: [string, string], style: string) => `<a href="${escapeMarkup(url)}" style="${style}">${escapeMarkup(label)}</a>`
   const html = [
-    '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;">',
+    `<div lang="${locale}" style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;">`,
     `<h1 style="font-size:20px;margin:0 0 8px;">${escapeMarkup(subject)}</h1>`,
-    `<p style="color:#4c5745;">Hello ${escapeMarkup(recipient)}, here is your weekly summary for <strong>${escapeMarkup(farm)}</strong>.</p>`,
+    `<p style="color:#4c5745;">${escapeMarkup(greeting)} ${escapeMarkup(copy.intro)}</p>`,
     '<table style="width:100%;border-collapse:collapse;margin:14px 0;">',
-    `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Flights completed</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.flightsCompleted}</td></tr>`,
-    `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Open detections</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.openDetections}</td></tr>`,
-    `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Modelled herbicide savings</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.herbicideSavedLitres} L (EUR ${input.inputCostSavedEur})</td></tr>`,
-    `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Security mode</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${escapeMarkup(input.securityMode)} (${input.openSecurityIncidents} open)</td></tr>`,
+    ...rows.map(([label, value]) => `<tr><td style="${cell}"><strong>${escapeMarkup(label)}</strong></td><td style="${cell}">${escapeMarkup(value)}</td></tr>`),
     '</table>',
-    input.expiryWarnings.length > 0
-      ? `<h2 style="font-size:15px;">Upcoming expiries</h2><ul>${input.expiryWarnings.map(w => `<li>${escapeMarkup(cleanDashes(w))}</li>`).join('')}</ul>`
+    warnings.length > 0
+      ? `<h2 style="font-size:15px;">${escapeMarkup(copy.attention)}</h2><ul>${warnings.map(warning => `<li>${escapeMarkup(warning)}</li>`).join('')}</ul>`
       : '',
-    `<p style="margin-top:16px;"><a href="${escapeMarkup(dashboardUrl)}" style="color:#b34614;font-weight:600;">Open holding console</a></p>`,
+    `<p style="margin-top:16px;">${link(links[0]!, 'color:#b34614;font-weight:600;')}</p>`,
+    `<p style="margin-top:24px;font-size:12px;color:#525d4a;">${links.slice(1).map(entry => link(entry, 'color:#525d4a;')).join(' &middot; ')}</p>`,
     '</div>',
   ].join('')
 
-  return { subject, text: textLines.join('\n'), html }
+  return { subject, text, html }
 }
