@@ -15,7 +15,7 @@ import { isValidIsoTimestamp, parseStrictFiniteNumber } from './validation-guard
  * same definition, so what it calls required is what the endpoint enforces.
  */
 
-export type FieldKind = 'number' | 'integer' | 'string' | 'enum' | 'boolean' | 'timestamp' | 'array' | 'object'
+export type FieldKind = 'number' | 'integer' | 'string' | 'enum' | 'boolean' | 'timestamp' | 'array' | 'object' | 'json'
 
 export interface AssessmentField<T, Required extends boolean = boolean> {
   kind: FieldKind
@@ -126,7 +126,7 @@ function arrayField<T, R extends boolean>(item: AssessmentField<T, boolean>, req
       const out: T[] = []
       for (const [index, entry] of raw.entries()) {
         const value = item.parse(entry)
-        if (isInvalid(value))
+        if (item.kind !== 'json' && isInvalid(value))
           return { invalid: `a list whose entry ${index + 1} is ${value.invalid}` }
         out.push(value as T)
       }
@@ -149,6 +149,11 @@ function objectField<F extends AssessmentFields, R extends boolean>(fields: F, r
   }
 }
 
+/** Any JSON value, handed on as sent: a document that is classified, hashed or signed rather than read. */
+function jsonField<R extends boolean>(required: R, description?: string): AssessmentField<unknown, R> {
+  return { kind: 'json', required, schema: description ? { description } : {}, parse: raw => raw }
+}
+
 /** Fields the answer depends on. Leaving one out refuses the request. */
 export const need = {
   number: (options: Omit<NumberOptions, 'integer'> = {}) => numberField(true, options),
@@ -159,6 +164,7 @@ export const need = {
   timestamp: () => timestampField(true),
   array: <T>(item: AssessmentField<T, boolean>, options?: { minItems?: number, maxItems?: number }) => arrayField(item, true, options),
   object: <F extends AssessmentFields>(fields: F) => objectField(fields, true),
+  json: (description?: string) => jsonField(true, description),
 }
 
 /**
@@ -175,6 +181,7 @@ export const maybe = {
   timestamp: () => timestampField(false),
   array: <T>(item: AssessmentField<T, boolean>, options?: { minItems?: number, maxItems?: number }) => arrayField(item, false, options),
   object: <F extends AssessmentFields>(fields: F) => objectField(fields, false),
+  json: (description?: string) => jsonField(false, description),
 }
 
 function fieldsSchema(fields: AssessmentFields): Record<string, unknown> {
@@ -207,7 +214,7 @@ export function parseAssessmentInput<F extends AssessmentFields>(fields: F, body
       continue
     }
     const value = field.parse(raw)
-    if (isInvalid(value))
+    if (field.kind !== 'json' && isInvalid(value))
       invalidFields[key] = value.invalid
     else
       input[key] = value

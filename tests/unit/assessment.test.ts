@@ -50,6 +50,12 @@ describe('assessment input', () => {
     expect(parsed).toEqual({ ok: true, input: complete } as never)
   })
 
+  it('hands on any JSON value as sent, but not a missing one', () => {
+    const payload = { invalid: 'looks like a refusal' }
+    expect(parseAssessmentInput({ payload: need.json() }, { payload })).toEqual({ ok: true, input: { payload } })
+    expect(parseAssessmentInput({ payload: need.json() }, {})).toMatchObject({ ok: false, missingFields: ['payload'] })
+  })
+
   it('does not take a field from the prototype', () => {
     expect(parseAssessmentInput({ toString: need.string() }, {})).toMatchObject({ ok: false, missingFields: ['toString'] })
   })
