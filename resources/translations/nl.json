@@ -902,7 +902,7 @@
     },
     "potatoes": {
       "name": "Aardappelen",
-      "tagline": "Phytophthora, beregening, een gewas dat je niet ziet",
+      "tagline": "Phytophthora, beregening, een gewas dat u niet ziet",
       "summary": "Phytophthorabewaking in een strak ritme, beregeningsgelijkmatigheid uit thermische beelden en een opbrengstraming voor het rooien.",
       "challenge": "Aardappelen dragen twee problemen tegelijk. Phytophthora gaat zo snel dat een paar dagen uitstel de uitkomst verandert, en het standaardantwoord is een beschermend spuitschema op de kalender over alles heen. Beregening is het andere: een verstopte dop of een te zwakke boog loopt wekenlang terwijl het gewas eronder stil mislukt, en vanaf de kopakker is daar niets van te zien.",
       "approach": "Multispectrale vluchten in een kort ritme door het phytophthora-risico, altijd vergeleken met de eigen historie van het perceel in plaats van een absolute drempel. Thermische vluchten in het beregeningsseizoen vinden lekken en droge plekken tot op de coördinaat. Een telvlucht voor het rooien geeft de raming waar de opslag- en transportboeking aan hangt.",
@@ -1697,6 +1697,8 @@
     "measuresNote": "De metingen die deze toepassing voor uw percelen moet leveren.",
     "demoPrescriptionBody": "Deze taakkaart komt rechtstreeks uit de demonstratievlucht. Oranje markeert grond waar de spuitboom opent; schoon gewas blijft droog.",
     "notFoundBody": "De link is mogelijk verouderd. Alle {count} toepassingen staan overzichtelijk op één pagina.",
+    "schematicCaption": "Zo werkt het, als schema en niet op schaal.",
+    "wildlifeTitle": "Gevonden op warmte, voordat de maaier start",
     "flightHeadline": "Eén vlucht, {weeds} onkruiden, {zones} zones"
   },
   "useCaseDetail": {
@@ -2339,9 +2341,9 @@
     "chipOverride": "Wat-als-instelling actief",
     "chipSuppressed": "Geautoriseerde aanwezigheid onderdrukt",
     "title": "Zie hoe de erfbeveiligingsengine beslist",
-    "lede": "Elke fusiescore, privacymasker-digest, afstandsring, kuddewaakhond-uitzondering en OFR-1-grondrover-terugval op deze pagina komt rechtstreeks uit de productie-engine van OpenFarming.",
-    "tourAria": "Briefingrondleiding beveiliging",
-    "tourTitle": "Briefingrondleiding voor verzekeraars en toezichthouders",
+    "lede": "Elke sensorscore, elk privacymasker, elke afstand en elke inzet van de rover op deze pagina wordt berekend door de code die ook op een echt bedrijf draait. De scenario's zijn verzonnen.",
+    "tourAria": "Rondleiding langs vier beveiligingsscenario's",
+    "tourTitle": "Vier scenario's om mee te beginnen",
     "prevStop": "Vorige stap",
     "nextStop": "Volgende stap",
     "startTour": "Start rondleiding",
@@ -2415,7 +2417,7 @@
     "checkManifestLabel": "Fraudebestendig bewijsketen-manifest",
     "checkManifestDetail": "SHA-256-manifest {digest}... gereed voor bewaring door politie of verzekeraar.",
     "mapTitle": "{name} (tactische erfbeveiligingskaart)",
-    "tourDefaultPitch": "Volg de 4-staps rondleiding langs diefstaldetectie, waakhondbescherming, mist-rover-terugval en stalnoodmeldingen."
+    "tourDefaultPitch": "Een machinediefstal, een wolf bij kuddewaakhonden, mist waarin de drone niet vliegt en een alarm in de stal."
   },
   "agronomyLab": {
     "chip": "Deterministische gewaswetenschap-engine",
@@ -2554,8 +2556,8 @@
     "okPermit": "Instellingen voor SORA-nachtvluchten, AVG-bebording, DPIA en meldkamer opgeslagen.",
     "okHalt": "Noodstop van de vloot uitgevoerd. Actieve toestellen, rovers en kuddeverplaatsingen zijn gestopt.",
     "okRegional": "Privacyvriendelijke regionale melding gepubliceerd in de buurtwacht binnen de 5 km-geohash.",
-    "okDrill": "Stille cyberfysieke paraatheidsoefening voltooid voor UPS, uitwijkverbindingen, afrasteringsbasislijn, maskers, SORA-vergunning en TPM/OTA.",
-    "okDrillScore": "Stille cyberfysieke paraatheidsoefening voltooid (score {score}/100) voor UPS, uitwijkverbindingen, afrasteringsbasislijn, maskers, SORA-vergunning en TPM/OTA.",
+    "okDrill": "Paraatheidscontrole klaar: noodstroom, uitwijkverbindingen, referentiewaarden van de afrastering, privacymaskers, vliegvergunning en apparaatupdates zijn bekeken.",
+    "okDrillScore": "Paraatheidscontrole klaar met {score} van 100: noodstroom, uitwijkverbindingen, referentiewaarden van de afrastering, privacymaskers, vliegvergunning en apparaatupdates zijn bekeken.",
     "okKillSwitch": "Noodschakelaar voor autonome functies van het bedrijf bijgewerkt en vastgelegd.",
     "okTrigger": "Sensormelding van de erfgrens ontvangen en samengevoegd in het incidentregister.",
     "errMode": "De beveiligingsmodus kon niet worden bijgewerkt.",
@@ -2566,7 +2568,7 @@
     "errRegional": "De regionale melding kon niet worden gepubliceerd.",
     "errHalt": "De noodstop kon niet worden voltooid.",
     "errKillSwitch": "De noodschakelaar van de functie kon niet worden bijgewerkt.",
-    "errTrigger": "De sensormelding kon niet worden verwerkt. Controleer de bedrijfskoppeling en de signaalgegevens.",
+    "errTrigger": "De sensormelding kon niet worden opgeslagen. Controleer het bedrijf en de ingevulde waarden.",
     "privacyMasksOne": "{count} privacymasker",
     "privacyMasksOther": "{count} privacymaskers",
     "legalHoldsOne": "{count} vastgezet",
@@ -2635,7 +2637,7 @@
     "colPower": "Voeding",
     "upsOnBattery": "UPS-accu",
     "sensorsEmpty": "Nog geen sensoren langs de erfgrens gekoppeld. Schrikdraadapparaten, poortcontacten, warmtebeeldmasten, RTK-sabotagetags, brandstoftankmonitors en halsbanden van kuddewaakhonden verschijnen hier zodra ze tijdens het bezoek ter plaatse in gebruik zijn genomen.",
-    "readinessTitle": "Cyberfysieke paraatheid, eilandmodus en asymmetrische controles",
+    "readinessTitle": "Paraatheidscontrole en offlinekopie",
     "readinessBody": "Voer een stille chaos- en paraatheidsoefening uit (dock-UPS, dual-SIM/LoRaWAN-noodverbinding, afrasteringsbasislijn, SORA-vervaldatum, TPM2/OTA) of exporteer een ondertekende eilandmodus-snapshot, zodat de edge-apparaten offline blijven werken. De noodstop van de vloot blijft met één tik direct beschikbaar; het uitschakelen van de afwezigheidsmodus of het opheffen van bewaarplichten vereist een nieuwe bevestiging met passkey of TOTP.",
     "runReadinessDrill": "Stille paraatheidsoefening starten",
     "exportIslandSnapshot": "Eilandmodus-snapshot exporteren",
@@ -2701,7 +2703,7 @@
     "copyToken": "Token kopiëren",
     "edgeEmpty": "Nog geen Ed25519-edge-hardware geregistreerd. Geef hierboven een bootstraptoken van 15 minuten uit om een dock of rover te koppelen.",
     "auditTitle": "Activiteitenlogboek",
-    "auditEmpty": "Het fraudebestendige SHA-256-auditlog van het bedrijf is actief en legt gevoelige handelingen vast.",
+    "auditEmpty": "Nog niets vastgelegd. Gevoelige handelingen op dit bedrijf verschijnen hier.",
     "governanceTitle": "Registraties en exports",
     "gradeLabel": "Klasse",
     "insuranceResilience": "Risicobescherming",
@@ -2925,7 +2927,7 @@
     "routeAssumedGate": "De route gaat uit van een hek halverwege beide percelen.",
     "routeClearance": "{metres} m vrij van het dichtstbijzijnde gevaar.",
     "routeNoHazards": "Geen vastgelegde gevaren langs de corridor.",
-    "routeCheckGate": "Controleer het hek voordat je goedkeurt.",
+    "routeCheckGate": "Controleer het hek voordat u goedkeurt.",
     "headOne": "{count} dier",
     "headOther": "{count} dieren"
   },
@@ -2934,7 +2936,7 @@
     "confirmDeleteWebhook": "Dit webhook-abonnement verwijderen?",
     "confirmRotateApiKey": "Deze machine-API-sleutel roteren? De vorige sleutel blijft 60 minuten geldig.",
     "confirmRevokeApiKey": "Deze API-sleutel direct intrekken?",
-    "lede": "Ondertekende uitgaande webhooks, afgebakende tokens voor edge en FMIS en een live SSE-stream van de bedrijfsvoering",
+    "lede": "Koppel uw meldkamer, bedrijfssoftware of apparaten en bepaal wat elk mag lezen of wijzigen",
     "openApiExplorer": "OpenAPI 3.1-verkenner",
     "liveSseEndpoint": "Live SSE-endpoint",
     "bannerWebhookCreated": "Ondertekende HTTPS-webhook geregistreerd.",
@@ -2974,7 +2976,7 @@
     "rotateSecret": "Geheim roteren",
     "delete": "Verwijderen",
     "keysTitle": "Afgebakende API-sleutels voor edge & FMIS",
-    "keysBody": "Met SHA-256 gehashte sleutels met prefix ({prefix}), minimale scopes en een overgangstermijn van 60 minuten bij rotatie.",
+    "keysBody": "Met een sleutel ({prefix}) kan een programma dit bedrijf gebruiken. Geef alleen de rechten die nodig zijn. Bij vervangen werkt de oude nog 60 minuten.",
     "keyLabel": "Label van de sleutel",
     "keyLabelPlaceholder": "Zonnedock noordschuur",
     "scopesLabel": "Wat de sleutel mag",
@@ -2985,7 +2987,7 @@
     "keyNoEnd": "Geen einddatum",
     "keysEndingOne": "{count} API-sleutel verloopt binnen 14 dagen: {names}. Maak voor die tijd een nieuwe aan en zet die in het apparaat; roteren verlengt hem niet.",
     "keysEndingOther": "{count} API-sleutels verlopen binnen 14 dagen: {names}. Maak voor die tijd nieuwe aan en zet ze in de apparaten; roteren verlengt ze niet.",
-    "mintKey": "Afgebakende sleutel aanmaken",
+    "mintKey": "Sleutel aanmaken",
     "keyRevoked": "Ingetrokken",
     "scope": {
       "edge_ingest": "Vluchtlogs van een apparaat versturen",
@@ -3140,7 +3142,7 @@
     "errRescueRevoked": "Die reddingslink was al beëindigd."
   },
   "sustainabilityConsole": {
-    "bannerLotRecorded": "Traceerbaarheidsgebeurtenis voor de oogst- of silopartij vastgelegd in de SHA-256-keten.",
+    "bannerLotRecorded": "Oogst- of silogebeurtenis opgeslagen bij de partij.",
     "bannerLockoutRecorded": "Wettelijke wachttermijn na bespuiting (herbetreding, veiligheidstermijn, graasverbod) vastgelegd.",
     "errLot": "Vul een geldige partijcode in om een traceerbaarheidsgebeurtenis vast te leggen.",
     "errLockout": "Vul de naam van het gewasbeschermingsmiddel in om een wachttermijn vast te leggen.",
@@ -3205,9 +3207,9 @@
       "ups_backup": "UPS met LiFePO4-accu overbrugt stroomuitval bij het dock",
       "rtk_diesel_guard": "Sabotagebeveiliging voor RTK-ontvangers en ultrasone bewaking van de dieseltank",
       "hay_fire_thermal": "Radiometrische bewaking van hooischuur en silo op broei en zelfontbranding",
-      "gdpr_privacy_chain": "AVG-privacymaskers in de hardware en SHA-256-bewijsketen",
+      "gdpr_privacy_chain": "Privacymaskers en fraudebestendig bewijs",
       "sora_night_ready": "Geverifieerde EASA SORA-vergunning voor nachtvluchten en flitslicht",
-      "readiness_drill": "Wekelijkse stille cyber-fysieke paraatheidsoefening met minstens 80%"
+      "readiness_drill": "Wekelijkse paraatheidscontrole van minstens 80%"
     },
     "estimateNote": "Een voorbeeld, niet uw cijfers. Alleen de oppervlakte is van u; al het andere is aangenomen en staat onder elk resultaat.",
     "exampleTitle": "Wat gerichte behandeling kan opleveren"
@@ -3268,7 +3270,7 @@
     "select": "Kiezen",
     "recordOutcome": "Resultaat vastleggen",
     "noTickets": "Nog geen opdrachten aan loonwerkers. Verstuur hierboven de eerste.",
-    "energyTitle": "Agri-PV-microgrid, geluid volgens TA Lärm, RTK-GNSS & asballast",
+    "energyTitle": "Zonnestroom, geluid, positiebepaling en asballast",
     "selfConsumption": "{pct}% eigen verbruik",
     "netGrid": "Netsaldo",
     "noiseTitle": "Geluidsbudget volgens TA Lärm",
