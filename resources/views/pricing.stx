@@ -1,6 +1,7 @@
 <script server>
 const nodePath = require('node:path')
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
 const sus = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/sustainability.ts'))
 
 const title = '{t:pageMeta.pricingTitle}'
@@ -19,12 +20,12 @@ const roiSpend = figure('spend', 140, 0, 1000)
 const roiShare = figure('share', 55, 0, 100)
 const roiOther = figure('other', 0, 0, 1000000)
 const roi = sus.calculateAgronomicRoi({ hectares: roiHa, annualInputSpendEurHa: roiSpend, expectedSavingsShare: roiShare / 100, annualSecurityLossAvoidedEur: roiOther })
-const euros = value => `EUR ${strings.formatFigure(Math.round(value))}`
+const euros = value => strings.formatEuros(value)
 const payback = months => months === null
   ? '{t:pricing.roiNoPayback}'
   : months > 120
     ? '{t:pricing.roiLongPayback}'
-    : strings.fillPlaceholders('{t:pricing.roiMonths}', { count: months })
+    : strings.fillPlaceholders(copy.pricing.roiMonths, { count: months })
 const roiRecommendedLabel = {
   defer: '{t:pricing.roiDefer}',
   scout_service: '{t:pricing.tierScoutService}',
@@ -33,11 +34,11 @@ const roiRecommendedLabel = {
 }[roi.recommendedTier]
 const costs = sus.ROI_COSTS
 const roiAssumptions = [
-  strings.fillPlaceholders('{t:pricing.roiAssumeShare}', { share: roiShare }),
-  strings.fillPlaceholders('{t:pricing.roiAssumeOther}', { other: euros(roiOther) }),
-  strings.fillPlaceholders('{t:pricing.roiAssumeService}', { fee: euros(costs.serviceEurHaYear) }),
-  strings.fillPlaceholders('{t:pricing.roiAssumeDock}', { price: euros(costs.dockEur), running: euros(costs.dockRunningEurYear) }),
-  strings.fillPlaceholders('{t:pricing.roiAssumeRover}', { price: euros(costs.roverEur), running: euros(costs.roverRunningEurYear) }),
+  strings.fillPlaceholders(copy.pricing.roiAssumeShare, { share: roiShare }),
+  strings.fillPlaceholders(copy.pricing.roiAssumeOther, { other: euros(roiOther) }),
+  strings.fillPlaceholders(copy.pricing.roiAssumeService, { fee: euros(costs.serviceEurHaYear) }),
+  strings.fillPlaceholders(copy.pricing.roiAssumeDock, { price: euros(costs.dockEur), running: euros(costs.dockRunningEurYear) }),
+  strings.fillPlaceholders(copy.pricing.roiAssumeRover, { price: euros(costs.roverEur), running: euros(costs.roverRunningEurYear) }),
   '{t:pricing.roiAssumeLeftOut}',
 ]
 

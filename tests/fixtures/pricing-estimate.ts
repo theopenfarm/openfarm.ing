@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { translateTokens } from '../../app/Support/translations'
 import { renderPage, visibleText } from '../support/render-page'
 
 await injectGlobalAutoImports()
 
-const estimate = async (query = '', locale?: 'de') => visibleText(await renderPage('pricing', { query, locale }))
+const estimate = async (query = '', locale?: 'de') => translateTokens(visibleText(await renderPage('pricing', { query, locale })), locale ?? 'en')
 
 // The example: every price behind it is on the page, and no benefit nobody entered.
 const example = await estimate()

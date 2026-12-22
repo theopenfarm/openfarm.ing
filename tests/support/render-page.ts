@@ -23,7 +23,7 @@ export async function renderPage(page: string, options: { locale?: PageLocale, t
   }
   scope.__stxServeContext = { locale }
   return await renderTemplate(resolve(`resources/views/${page}.stx`), {
-    context: { params: options.params ?? {} },
+    context: { params: options.params ?? {}, query: Object.fromEntries(new URLSearchParams(options.query)) },
     options: { partialsDir: resolve('resources/partials'), layoutsDir: resolve('resources/views/layouts') },
     processClientScripts: false,
     templateOnly: true,

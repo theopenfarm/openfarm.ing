@@ -64,6 +64,11 @@ export function formatFigure(value: unknown, locale: SiteLocale = pageLocale()):
   return Number.isFinite(numeric) ? formatNumber(numeric, locale) : String(value)
 }
 
+/** An amount of money in whole euros, grouped as the language writes it: "EUR 24,000", "EUR 24.000". */
+export function formatEuros(value: number, locale: SiteLocale = pageLocale()): string {
+  return `EUR ${new Intl.NumberFormat(FORMAT_LOCALES[locale], { maximumFractionDigits: 0, useGrouping: true }).format(value)}`
+}
+
 /**
  * A reading to a fixed number of decimals, as the language writes it: what
  * `toFixed` gives, with a decimal comma in German and Dutch.
