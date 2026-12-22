@@ -100,14 +100,6 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     expect(commands.slice(migrate).some(command => /\bbuild\b|herding:precompute/.test(command))).toBe(false)
   })
 
-  it('rolls back only a release this commit put live when its checks fail', () => {
-    const workflow = readFileSync(resolve(process.cwd(), '.github/workflows/ci.yml'), 'utf8')
-    const rollback = workflow.slice(workflow.indexOf('- name: Roll back a release that failed its checks'))
-    expect(rollback).toContain("if: failure() && steps.deploy.outcome == 'success'")
-    expect(rollback).toContain('./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA"')
-    expect(workflow.indexOf('- name: Smoke-test production')).toBeLessThan(workflow.indexOf('- name: Roll back a release that failed its checks'))
-  })
-
   it('refuses a release with a short APP_KEY and passes a complete one', () => {
     const complete: Record<string, string> = {
       PATH: process.env.PATH ?? '',

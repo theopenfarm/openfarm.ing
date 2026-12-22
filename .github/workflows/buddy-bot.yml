@@ -167,15 +167,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
         with:
-          version: '0.11.126'
-          bun-version: '1.4.5'
-          packages: 'bun.com@1.4.5 git-scm.org@2.53.0'
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+          packages: 'git-scm.org@2.53.0'
 
       - name: Configure Git
         run: |
@@ -285,15 +280,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
         with:
-          version: '0.11.126'
-          bun-version: '1.4.5'
-          packages: 'bun.com@1.4.5 git-scm.org@2.53.0'
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+          packages: 'git-scm.org@2.53.0'
 
       - name: Configure Git
         run: |
@@ -416,15 +406,10 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
         with:
-          version: '0.11.126'
-          bun-version: '1.4.5'
-          packages: 'bun.com@1.4.5 git-scm.org@2.53.0'
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+          packages: 'git-scm.org@2.53.0'
 
       - name: Display dashboard configuration
         env:

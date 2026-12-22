@@ -1,0 +1,24 @@
+name: Set up Bun and the locked dependencies
+description: >-
+  Install the pinned Bun and command line tools, then the dependencies from the
+  lockfile. bunfig.toml preloads packages, and without node_modules Bun fetches
+  their newest versions from npm, so no job runs `bun` before this.
+
+inputs:
+  packages:
+    description: Pantry packages to install besides Bun.
+    required: false
+    default: 'git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Pantry
+      uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
+      with:
+        version: '0.11.126'
+        bun-version: '1.4.5'
+        packages: 'bun.com@1.4.5 ${{ inputs.packages }}'
+
+    - name: Install dependencies
+      uses: ./.github/actions/bun-install

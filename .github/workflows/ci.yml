@@ -18,9 +18,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  BUN_VERSION: '1.4.5'
-
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -32,21 +29,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
-        with:
-          version: '0.11.126'
-          bun-version: '${{ env.BUN_VERSION }}'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
 
-      # The tree is rebuilt from the lockfile; only Bun's package cache is
-      # kept between runs (see the action).
-      - name: Install dependencies
-        uses: ./.github/actions/bun-install
-
-      # After the install: the bunfig preload resolves @stacksjs/env from
-      # node_modules, so anything running `bun` before it exists fails with
-      # `preload not found`.
       - name: Check lockfile version
         run: bun .github/scripts/check-lockfile-version.ts
 
@@ -62,25 +47,10 @@ jobs:
       - name: Audit EN/DE/NL translations
         run: bun buddy i18n:audit
 
-      - name: Verify migration prefix uniqueness (> 159)
-        run: |
-          bun -e '
-            const fs = require("node:fs");
-            const files = fs.readdirSync("database/migrations").filter(f => f.endsWith(".sql")).sort();
-            const seen = new Map();
-            for (const f of files) {
-              const m = /^(\d+)-/.exec(f);
-              if (!m) continue;
-              const num = Number(m[1]);
-              if (num <= 159) continue;
-              if (seen.has(m[1])) {
-                console.error("Duplicate migration prefix:", m[1], seen.get(m[1]), f);
-                process.exit(1);
-              }
-              seen.set(m[1], f);
-            }
-            console.log("Migration prefixes verified unique for > 0000000159 (" + seen.size + " checked)");
-          '
+      # A rollback restores the code and not the database, so the previous
+      # release has to run against every new migration (see the script).
+      - name: Check migrations against the previous release
+        run: bun .github/scripts/check-migrations.ts
 
       - name: Verify critical security config File-Integrity Monitor (FIM)
         run: bun buddy ops:fim-audit
@@ -109,6 +79,17 @@ jobs:
             exit 1
           fi
 
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
+
       # The deploy builds the docs site as part of shipping openfarm.ing/docs
       # (see the `docs` site in config/cloud.ts). Building it here too means a
       # broken page fails the pull request rather than the deploy. `bun run`
@@ -129,15 +110,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
-        with:
-          version: '0.11.126'
-          bun-version: '${{ env.BUN_VERSION }}'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
-
-      - name: Install dependencies
-        uses: ./.github/actions/bun-install
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
 
       # The application, then the test suite and repo scripts against it, so a
       # test calling a function with a shape it no longer takes fails here.
@@ -155,15 +129,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
-        with:
-          version: '0.11.126'
-          bun-version: '${{ env.BUN_VERSION }}'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
-
-      - name: Install dependencies
-        uses: ./.github/actions/bun-install
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
 
       - name: Build the production bundles
         run: |
@@ -175,6 +142,21 @@ jobs:
         run: bun .github/scripts/boot-smoke.ts
 
   test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
+
+      - name: Test Suite
+        run: bun run test
+
+  # Qualifies the native drone planning worker the deploy ships.
+  planning-worker:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -189,18 +171,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
-        with:
-          version: '0.11.126'
-          bun-version: '${{ env.BUN_VERSION }}'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
-
-      - name: Install Dependencies
-        uses: ./.github/actions/bun-install
-
-      - name: Test Suite
-        run: bun run test
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
 
       - name: Check out the qualified Drone source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -211,14 +183,14 @@ jobs:
           persist-credentials: false
 
       # The worker is built from a pinned commit, so it is built once per
-      # commit and Bun version and reused; the qualification below still runs
+      # commit and toolchain and reused; the qualification below still runs
       # against it on every build, and the deploy records its digest.
       - name: Restore the built Drone planning worker
         id: drone-build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ci/drone/storage/runtime-build/cli/drone
-          key: drone-worker-${{ runner.os }}-${{ runner.arch }}-${{ env.DRONE_REF }}-bun-${{ env.BUN_VERSION }}
+          key: drone-worker-${{ runner.os }}-${{ runner.arch }}-${{ env.DRONE_REF }}-${{ hashFiles('.github/actions/setup/action.yml') }}
 
       - name: Install the Drone source's dependencies
         if: steps.drone-build.outputs.cache-hit != 'true'
@@ -287,12 +259,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
-        with:
-          version: '0.11.126'
-          bun-version: '${{ env.BUN_VERSION }}'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
 
       - name: Resolve provisioned deployment target
         id: target
@@ -304,7 +272,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
-    needs: [lint, typecheck, test, boot, deployment-target]
+    needs: [lint, docs, typecheck, test, planning-worker, boot, deployment-target]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -321,15 +289,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
-        with:
-          version: '0.11.126'
-          bun-version: '${{ env.BUN_VERSION }}'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
-
-      - name: Install Dependencies
-        uses: ./.github/actions/bun-install
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
 
       - name: Download the qualified planning worker
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -340,9 +301,9 @@ jobs:
       - name: Verify the planning worker before packaging the release
         shell: bash
         env:
-          WORKER_SHA256: ${{ needs.test.outputs.worker-sha256 }}
-          MANIFEST_SHA256: ${{ needs.test.outputs.manifest-sha256 }}
-          DECLARATION_SHA256: ${{ needs.test.outputs.declaration-sha256 }}
+          WORKER_SHA256: ${{ needs.planning-worker.outputs.worker-sha256 }}
+          MANIFEST_SHA256: ${{ needs.planning-worker.outputs.manifest-sha256 }}
+          DECLARATION_SHA256: ${{ needs.planning-worker.outputs.declaration-sha256 }}
         run: |
           set -euo pipefail
           cd cloud/drone-worker
@@ -399,6 +360,36 @@ jobs:
       # Only the disposable GitHub runner needs this local, empty directory.
       - name: Prepare runner SQLite directory for route discovery
         run: sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/openfarming
+
+      # On a rerun the site may already serve this commit. A deploy that then
+      # fails before switching anything must not take that release down, so the
+      # rollback below asks what this found. Anything unclear counts as live.
+      - name: Note whether this commit is already live
+        id: before
+        if: env.DEPLOY_ENVIRONMENT == 'production'
+        shell: bash
+        run: |
+          live=true
+          if plan="$(./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA" --dry-run 2>&1)" && ! grep -q 'would roll back' <<<"$plan"; then
+            live=false
+          fi
+          echo "$plan"
+          echo "live=$live" >> "$GITHUB_OUTPUT"
+        env:
+          APP_ENV: ${{ env.DEPLOY_ENVIRONMENT }}
+          APP_URL: openfarm.ing
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          APP_KEY: ${{ secrets.APP_KEY }}
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Losing the server's disk would lose every backup kept on it. The owner
+      # has to choose the bucket, so this says so without stopping the deploy.
+      - name: Warn when backups stay on the server
+        run: |
+          if ! grep -Eq "^DB_BACKUP_DESTINATION=[\"']?[^\"']" .env.production; then
+            echo '::warning title=No offsite backup::DB_BACKUP_DESTINATION is not set, so every database backup is on the same disk as the database. See "Offsite backups" in docs/guide/operations.md.'
+          fi
 
       - name: Deploy ${{ env.DEPLOY_ENVIRONMENT }}
         id: deploy
@@ -495,14 +486,19 @@ jobs:
           done
 
       # A release that fails its readiness probe, smoke test or cache warmer
-      # must not stay live. Put every site back on the release it replaced,
-      # but only where this commit is what is live, so a rerun or a newer
-      # deploy is never undone. This rolls back code only: the database keeps
-      # its migrations (they are additive), and restoring the pre-deploy
+      # must not stay live, and neither may one whose deploy stopped after
+      # switching some sites. Put every site back on the release it replaced,
+      # but only where this commit is what is live, so a site the deploy never
+      # reached and a newer deploy are left alone. This rolls back code only:
+      # the database keeps its migrations (check-migrations.ts holds them to
+      # what the previous release can run against), and restoring the pre-deploy
       # snapshot is a deliberate step in docs/guide/operations.md, because it
       # would discard everything farms wrote since.
-      - name: Roll back a release that failed its checks
-        if: failure() && steps.deploy.outcome == 'success' && env.DEPLOY_ENVIRONMENT == 'production'
+      - name: Roll back a release that failed
+        if: >-
+          (failure() || cancelled()) && env.DEPLOY_ENVIRONMENT == 'production' &&
+          (steps.deploy.outcome == 'success' ||
+          (contains(fromJSON('["failure", "cancelled"]'), steps.deploy.outcome) && steps.before.outputs.live == 'false'))
         run: ./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA"
         env:
           APP_ENV: ${{ env.DEPLOY_ENVIRONMENT }}

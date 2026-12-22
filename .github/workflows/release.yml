@@ -49,6 +49,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.commit.outputs.sha }}
       version: ${{ steps.resolve.outputs.version }}
       bundle_version: ${{ steps.resolve.outputs.bundle_version }}
       build_number: ${{ steps.resolve.outputs.build_number }}
@@ -100,6 +101,20 @@ jobs:
             echo "publish_pantry=$publish_pantry"
           } >> "$GITHUB_OUTPUT"
 
+      # Every job below builds this commit. A run started by hand would
+      # otherwise build whatever branch it was started from, under the tag.
+      - name: Resolve the tagged commit
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          if ! sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)"; then
+            echo "::error::Tag $TAG does not exist. Push it first (scripts/release.ts does), then start the release."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   # A release is built only from a commit on main that CI has passed, so a
   # tag can never ship code the test suite has not seen or has refused.
   ci:
@@ -113,50 +128,80 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ needs.meta.outputs.sha }}
           fetch-depth: 0
 
       - name: Require the commit to be on main
+        env:
+          RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: |
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$GITHUB_SHA is not on main. Release only commits that have landed on main."
+          if ! git merge-base --is-ancestor "$RELEASE_SHA" origin/main; then
+            echo "::error::$RELEASE_SHA is not on main. Release only commits that have landed on main."
             exit 1
           fi
 
       - name: Wait for CI to pass on the commit
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: |
           set -euo pipefail
           started=$(date +%s)
           while :; do
-            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 20 --json status,conclusion,url)
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$RELEASE_SHA" --event push --limit 20 --json status,conclusion,url)
             if [ "$(jq '[.[] | select(.status == "completed" and .conclusion == "success")] | length' <<<"$runs")" -gt 0 ]; then
-              echo "CI passed on $GITHUB_SHA: $(jq -r '[.[] | select(.conclusion == "success")][0].url' <<<"$runs")"
+              echo "CI passed on $RELEASE_SHA: $(jq -r '[.[] | select(.conclusion == "success")][0].url' <<<"$runs")"
               exit 0
             fi
             pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
             total=$(jq 'length' <<<"$runs")
             waited=$(( $(date +%s) - started ))
             if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
-              echo "::error::CI did not pass on $GITHUB_SHA: $(jq -r '[.[].url] | join(" ")' <<<"$runs"). Fix main and tag a passing commit, or rerun CI and then this release."
+              echo "::error::CI did not pass on $RELEASE_SHA: $(jq -r '[.[].url] | join(" ")' <<<"$runs"). Fix main and tag a passing commit, or rerun CI and then this release."
               exit 1
             fi
             if [ "$total" -eq 0 ] && [ "$waited" -gt 900 ]; then
-              echo "::error::No CI run on main exists for $GITHUB_SHA after 15 minutes."
+              echo "::error::No CI run on main exists for $RELEASE_SHA after 15 minutes."
               exit 1
             fi
-            echo "Waiting for CI on $GITHUB_SHA ($pending running, ${waited}s so far)"
+            echo "Waiting for CI on $RELEASE_SHA ($pending running, ${waited}s so far)"
             sleep 60
           done
 
+  # Asked before anything is built: a store that will not take the release is
+  # an error, never a build quietly left out of it.
+  store:
+    name: Require an App Store Connect app
+    needs: meta
+    if: needs.meta.outputs.upload_stores == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.meta.outputs.sha }}
+
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
+
+      - name: Check the App Store Connect app record
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+        run: bun .github/scripts/check-app-store-app.ts ing.openfarm.app
+
   macos:
-    name: macOS Desktop (.dmg + Pantry Registry + TestFlight)
-    needs: [meta, ci]
+    name: Build macOS Desktop (.dmg + App Store .pkg)
+    needs: [meta, ci, store]
+    # The store check is skipped, not failed, when no store upload was asked for.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ needs.meta.outputs.sha }}
           fetch-depth: 0
 
       - name: Detect macOS signing and registry capabilities
@@ -176,7 +221,6 @@ jobs:
           if [ -n "$DEV_ID_CERT" ]; then echo "has_dev_id=true" >> "$GITHUB_OUTPUT"; else echo "has_dev_id=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$APP_STORE_CERT" ] && [ -n "$INSTALLER_CERT" ] && [ -n "$MAC_PROFILE" ]; then echo "has_store_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_store_signing=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
-          if [ -n "$PANTRY_TOKEN" ]; then echo "has_pantry_token=true" >> "$GITHUB_OUTPUT"; else echo "has_pantry_token=false" >> "$GITHUB_OUTPUT"; fi
 
           # A release is signed, notarized and complete, or it does not happen:
           # a missing secret stops the build here rather than shipping a
@@ -207,7 +251,9 @@ jobs:
           apple-signing-certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
 
       - name: Install Dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
+        uses: ./.github/actions/bun-install
+        with:
+          arguments: --ignore-scripts
 
       - name: Pre-flight typecheck and STX native verification
         run: bun run typecheck:app && bun test tests/unit/native-desktop.test.ts
@@ -250,11 +296,9 @@ jobs:
           DESKTOP_SIGNING_IDENTITY: ${{ steps.pantry_dev.outputs.apple-signing-identity || '' }}
           CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
           CRAFT_ZIG_JS_SOURCE: ${{ runner.temp }}/zig-js-slim
-          OPENFARM_DESKTOP_ALLOW_THIN_LAUNCHER: '1'
         run: bun scripts/build-desktop-home.ts
 
       - name: Package, notarize, and staple macOS DMG and ZIP
-        id: package_macos
         env:
           VERSION: ${{ needs.meta.outputs.version }}
           SIGN_ID: ${{ steps.pantry_dev.outputs.apple-signing-identity || '' }}
@@ -303,22 +347,6 @@ jobs:
             xcrun stapler staple "$dmg_out"
           fi
 
-          echo "dmg=$dmg_out" >> "$GITHUB_OUTPUT"
-          echo "zip=$zip_out" >> "$GITHUB_OUTPUT"
-
-      - name: Publish signed macOS app to Pantry binary registry
-        if: steps.flags.outputs.has_dev_id == 'true' && steps.flags.outputs.has_asc == 'true' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
-        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
-        with:
-          version: '0.11.126'
-          install: 'false'
-          token: ${{ secrets.PANTRY_TOKEN }}
-          release-pantry: 'true'
-          release-pantry-domain: openfarm.ing
-          release-pantry-artifact: ${{ steps.package_macos.outputs.dmg }}
-          release-pantry-version: ${{ needs.meta.outputs.version }}
-          release-pantry-platform: darwin-arm64
-
       - name: Setup Mac App Store signing via Pantry
         id: pantry_mas
         if: steps.flags.outputs.has_store_signing == 'true'
@@ -333,12 +361,12 @@ jobs:
           apple-signing-provisioning-profile: ${{ secrets.APPLE_MACOS_PROVISIONING_PROFILE_BASE64 || secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
 
       - name: Package Mac App Store .pkg
-        id: mas_pkg
         if: steps.flags.outputs.has_store_signing == 'true'
         env:
           DESKTOP_DISTRIBUTION: app-store
           CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '3JJRNQW6B7' }}
+          VERSION: ${{ needs.meta.outputs.version }}
           BUNDLE_VERSION: ${{ needs.meta.outputs.bundle_version }}
           BUILD_NUM: ${{ needs.meta.outputs.build_number }}
           APP_SIGN_ID: ${{ steps.pantry_mas.outputs.apple-signing-identity }}
@@ -356,46 +384,8 @@ jobs:
             --installer-signing-identity "$INSTALLER_SIGN_ID" \
             --provisioning-profile "$PROFILE_PATH"
           pkg=$(find storage/framework/desktop/macos/apple -maxdepth 1 -name '*.pkg' | head -n 1)
-          echo "pkg=$pkg" >> "$GITHUB_OUTPUT"
-
-      - name: Check App Store Connect app record
-        id: asc_app
-        if: steps.flags.outputs.has_asc == 'true'
-        env:
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
-        run: |
-          exists=$(bun -e '
-            import { createSign } from "node:crypto";
-            const now = Math.floor(Date.now() / 1000);
-            const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
-            const h = b64({ alg: "ES256", kid: process.env.ASC_KEY_ID, typ: "JWT" });
-            const p = b64({ iss: process.env.ASC_ISSUER_ID, iat: now, exp: now + 600, aud: "appstoreconnect-v1" });
-            const sig = createSign("SHA256").update(h + "." + p).sign({ key: process.env.ASC_PRIVATE_KEY, dsaEncoding: "ieee-p1363" }).toString("base64url");
-            const res = await fetch("https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=ing.openfarm.app", { headers: { Authorization: "Bearer " + h + "." + p + "." + sig } }).then(r => r.json()).catch(() => ({ data: [] }));
-            console.log(Array.isArray(res.data) && res.data.length > 0 ? "true" : "false");
-          ' 2>/dev/null || echo "false")
-          echo "exists=$exists" >> "$GITHUB_OUTPUT"
-
-      - name: Deliver macOS .pkg to App Store Connect & TestFlight via Pantry
-        if: steps.mas_pkg.outputs.pkg != '' && steps.asc_app.outputs.exists == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
-        with:
-          version: '0.11.126'
-          install: 'false'
-          release-app-store: 'true'
-          release-app-store-platform: macos
-          release-app-store-package: ${{ steps.mas_pkg.outputs.pkg }}
-          release-app-store-bundle-id: ing.openfarm.app
-          release-app-store-version: ${{ needs.meta.outputs.bundle_version }}
-          release-app-store-build-number: ${{ needs.meta.outputs.build_number }}
-          release-app-store-validate-only: 'false'
-          release-app-store-testflight-group: Team
-          release-app-store-whats-new: 'Open Farming ${{ needs.meta.outputs.version }} (build ${{ needs.meta.outputs.build_number }})'
-          release-app-store-api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          release-app-store-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          release-app-store-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+          mkdir -p release-macos-store
+          cp "$pkg" "release-macos-store/openfarming-${VERSION}-build.${BUILD_NUM}.pkg"
 
       - name: Stage macOS release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -405,14 +395,25 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Stage the Mac App Store package
+        if: steps.flags.outputs.has_store_signing == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos-store
+          path: release-macos-store/*
+          if-no-files-found: error
+          retention-days: 7
+
   ios:
-    name: iOS Mobile (.ipa + TestFlight)
-    needs: [meta, ci]
+    name: Build iOS Mobile (.ipa)
+    needs: [meta, ci, store]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ needs.meta.outputs.sha }}
           fetch-depth: 0
 
       - name: Detect iOS signing capabilities
@@ -454,7 +455,9 @@ jobs:
           apple-signing-install-profile: 'true'
 
       - name: Install Dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
+        uses: ./.github/actions/bun-install
+        with:
+          arguments: --ignore-scripts
 
       - name: Pre-flight typecheck and STX native verification
         run: bun run typecheck:app && bun test tests/unit/native-desktop.test.ts
@@ -485,7 +488,6 @@ jobs:
         run: ./buddy build:ios
 
       - name: Archive and export signed iOS IPA
-        id: archive
         if: steps.flags.outputs.has_signing == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '3JJRNQW6B7' }}
@@ -541,37 +543,73 @@ jobs:
           ipa=$(find "$export_dir" -name '*.ipa' | head -1)
           dest="release-ios/openfarming-${VERSION}-build.${BUILD_NUM}.ipa"
           cp "$ipa" "$dest"
-          echo "ipa=$dest" >> "$GITHUB_OUTPUT"
 
-      - name: Check App Store Connect app record
-        id: asc_app
-        if: steps.flags.outputs.has_asc == 'true'
-        env:
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
-        run: |
-          exists=$(bun -e '
-            import { createSign } from "node:crypto";
-            const now = Math.floor(Date.now() / 1000);
-            const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
-            const h = b64({ alg: "ES256", kid: process.env.ASC_KEY_ID, typ: "JWT" });
-            const p = b64({ iss: process.env.ASC_ISSUER_ID, iat: now, exp: now + 600, aud: "appstoreconnect-v1" });
-            const sig = createSign("SHA256").update(h + "." + p).sign({ key: process.env.ASC_PRIVATE_KEY, dsaEncoding: "ieee-p1363" }).toString("base64url");
-            const res = await fetch("https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=ing.openfarm.app", { headers: { Authorization: "Bearer " + h + "." + p + "." + sig } }).then(r => r.json()).catch(() => ({ data: [] }));
-            console.log(Array.isArray(res.data) && res.data.length > 0 ? "true" : "false");
-          ' 2>/dev/null || echo "false")
-          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+      - name: Stage iOS release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-ios
+          path: release-ios/*
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Deliver iOS IPA to App Store Connect & TestFlight via Pantry
-        if: steps.archive.outputs.ipa != '' && steps.asc_app.outputs.exists == 'true' && needs.meta.outputs.upload_stores == 'true'
+  # Nothing leaves this workflow until both platforms have built. Each delivery
+  # is its own job, so rerunning a failed one does not repeat the others.
+  registry:
+    name: Publish the macOS app to the Pantry registry
+    needs: [meta, macos, ios]
+    if: ${{ !failure() && !cancelled() && needs.meta.outputs.publish_pantry == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Download the macOS app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-macos
+          path: release-macos
+
+      - name: Publish signed macOS app to Pantry binary registry
+        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
+        with:
+          version: '0.11.126'
+          install: 'false'
+          token: ${{ secrets.PANTRY_TOKEN }}
+          release-pantry: 'true'
+          release-pantry-domain: openfarm.ing
+          release-pantry-artifact: release-macos/OpenFarming-${{ needs.meta.outputs.version }}-darwin-arm64.dmg
+          release-pantry-version: ${{ needs.meta.outputs.version }}
+          release-pantry-platform: darwin-arm64
+
+  testflight:
+    name: Deliver ${{ matrix.platform }} to TestFlight
+    needs: [meta, macos, ios]
+    if: ${{ !failure() && !cancelled() && needs.meta.outputs.upload_stores == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos
+            artifact: release-macos-store
+            extension: pkg
+          - platform: ios
+            artifact: release-ios
+            extension: ipa
+    steps:
+      - name: Download the ${{ matrix.platform }} build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: release-store
+
+      - name: Deliver to App Store Connect & TestFlight via Pantry
         uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
           install: 'false'
           release-app-store: 'true'
-          release-app-store-platform: ios
-          release-app-store-package: ${{ steps.archive.outputs.ipa }}
+          release-app-store-platform: ${{ matrix.platform }}
+          release-app-store-package: release-store/openfarming-${{ needs.meta.outputs.version }}-build.${{ needs.meta.outputs.build_number }}.${{ matrix.extension }}
           release-app-store-bundle-id: ing.openfarm.app
           release-app-store-version: ${{ needs.meta.outputs.bundle_version }}
           release-app-store-build-number: ${{ needs.meta.outputs.build_number }}
@@ -582,18 +620,11 @@ jobs:
           release-app-store-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           release-app-store-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
 
-      - name: Stage iOS release artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-ios
-          path: release-ios/*
-          if-no-files-found: error
-          retention-days: 7
-
   publish:
     name: Publish GitHub Release & Trigger Pantry
-    needs: [meta, ci, macos, ios]
-    if: needs.meta.result == 'success' && needs.ci.result == 'success' && needs.macos.result == 'success' && needs.ios.result == 'success'
+    needs: [meta, ci, macos, ios, registry, testflight]
+    # A delivery that was not asked for is skipped; one that failed stops this.
+    if: ${{ !failure() && !cancelled() && needs.macos.result == 'success' && needs.ios.result == 'success' }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -601,6 +632,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ needs.meta.outputs.sha }}
           fetch-depth: 0
 
       - name: Download macOS artifacts
@@ -617,6 +649,18 @@ jobs:
 
       - name: List staged release artifacts
         run: ls -la release-artifacts || true
+
+      - name: Require the tag to still name the commit that was built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          RELEASE_SHA: ${{ needs.meta.outputs.sha }}
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)"
+          if [ "$current" != "$RELEASE_SHA" ]; then
+            echo "::error::$TAG moved from $RELEASE_SHA to $current while this release was building."
+            exit 1
+          fi
 
       - name: Publish GitHub Release via Pantry
         uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914

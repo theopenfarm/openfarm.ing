@@ -10,6 +10,10 @@ inputs:
     description: Directory holding the package.json and bun.lock to install.
     required: false
     default: .
+  arguments:
+    description: Extra arguments for `bun install`.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -20,7 +24,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: |
         echo "BUN_INSTALL_CACHE_DIR=$HOME/.cache/bun-install" >> "$GITHUB_ENV"
-        echo "digest=$(sha256sum bun.lock | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+        echo "digest=$(shasum -a 256 bun.lock | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
     - name: Restore the Bun package cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -33,4 +37,4 @@ runs:
     - name: Install from the lockfile
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: bun install --frozen-lockfile
+      run: bun install --frozen-lockfile ${{ inputs.arguments }}

@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
+
+interface Step { name?: string, id?: string, uses?: string, run?: string, if?: string, with?: Record<string, string> }
+interface Job { needs?: string | string[], if?: string, steps: Step[], outputs?: Record<string, string> }
+
+const directory = resolve(import.meta.dir, '../../.github/workflows')
+const workflows = Object.fromEntries([...new Bun.Glob('*.yml').scanSync({ cwd: directory, absolute: true })]
+  .map(file => [basename(file), Bun.YAML.parse(readFileSync(file, 'utf8')) as { jobs: Record<string, Job> }]))
+const { 'ci.yml': ci, 'release.yml': release } = workflows as { 'ci.yml': { jobs: Record<string, Job> }, 'release.yml': { jobs: Record<string, Job> } }
+
+const needs = (job: Job): string[] => [job.needs ?? []].flat()
+
+/** Every job that must finish before this one starts. */
+function ancestors(jobs: Record<string, Job>, name: string): Set<string> {
+  const found = new Set<string>()
+  const queue = needs(jobs[name]!)
+  for (const next of queue) {
+    if (!found.has(next)) {
+      found.add(next)
+      queue.push(...needs(jobs[next]!))
+    }
+  }
+  return found
+}
+
+/** Evaluate a GitHub `if:` for a given state. */
+function runsWhen(expression: string, context: Record<string, unknown>): boolean {
+  const scope = { contains: (list: unknown[], value: unknown) => list.includes(value), fromJSON: JSON.parse, ...context }
+  // eslint-disable-next-line no-new-func
+  return Boolean(new Function(...Object.keys(scope), `return (${expression.replace(/^\$\{\{|\}\}$/g, '')})`)(...Object.values(scope)))
+}
+
+describe('workflows', () => {
+  it('names only jobs and step outputs that exist', () => {
+    for (const [file, { jobs }] of Object.entries(workflows)) {
+      for (const [name, job] of Object.entries(jobs)) {
+        for (const need of needs(job))
+          expect(jobs[need], `${file}: ${name} needs ${need}`).toBeDefined()
+        const text = JSON.stringify(job)
+        for (const [, need, output] of text.matchAll(/needs\.([\w-]+)\.outputs\.([\w-]+)/g)) {
+          expect(needs(job), `${file}: ${name}`).toContain(need!)
+          expect(jobs[need!]!.outputs?.[output!], `${file}: ${name} reads ${need}.${output}`).toBeDefined()
+        }
+        const ids = job.steps.map(step => step.id)
+        for (const [, id] of text.matchAll(/\bsteps\.([\w-]+)\./g))
+          expect(ids, `${file}: ${name}`).toContain(id!)
+      }
+    }
+  })
+
+  it('installs the locked dependencies before anything runs Bun', () => {
+    // Without node_modules, Bun fetches the newest version of every preload.
+    for (const [file, { jobs }] of Object.entries(workflows)) {
+      for (const [name, job] of Object.entries(jobs)) {
+        const usesBun = job.steps.findIndex(step => /(?:^|[\s(|])(?:bunx?|\.\/buddy)\s/.test(step.run ?? ''))
+        const installs = job.steps.findIndex(step => /^\.\/\.github\/actions\/(?:setup|bun-install)$/.test(step.uses ?? '') && !step.with?.['working-directory'])
+        if (usesBun !== -1)
+          expect(installs !== -1 && installs < usesBun, `${file}: ${name}`).toBe(true)
+      }
+    }
+  })
+})
+
+describe('deploy', () => {
+  it('waits for every check', () => {
+    const waitsFor = ancestors(ci.jobs, 'deploy')
+    expect(Object.keys(ci.jobs).filter(job => job !== 'deploy' && !waitsFor.has(job))).toEqual([])
+  })
+
+  it('rolls back what a failed deploy switched, and nothing else', () => {
+    const steps = ci.jobs.deploy!.steps
+    const rollback = steps.at(-1)!
+    expect(rollback.run).toBe('./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA"')
+    const runs = (outcome: string, live: string, state: { failed?: boolean, cancelled?: boolean }) => runsWhen(rollback.if!, {
+      failure: () => state.failed === true,
+      cancelled: () => state.cancelled === true,
+      env: { DEPLOY_ENVIRONMENT: 'production' },
+      steps: { deploy: { outcome }, before: { outputs: { live } } },
+    })
+    expect(runs('success', 'false', {})).toBe(false)
+    expect(runs('success', 'false', { failed: true })).toBe(true)
+    expect(runs('success', 'true', { failed: true })).toBe(true)
+    expect(runs('failure', 'false', { failed: true })).toBe(true)
+    expect(runs('cancelled', 'false', { cancelled: true })).toBe(true)
+    // A rerun whose deploy failed: this commit may have been serving all along.
+    expect(runs('failure', 'true', { failed: true })).toBe(false)
+    // Nothing was deployed.
+    expect(runs('skipped', 'false', { failed: true })).toBe(false)
+  })
+})
+
+describe('release', () => {
+  const outside = Object.entries(release.jobs).filter(([, job]) => job.steps.some(step => step.with && ['release', 'release-pantry', 'release-app-store'].some(key => step.with![key] === 'true')))
+
+  it('sends nothing out before both platforms have built', () => {
+    expect(outside.map(([name]) => name).sort()).toEqual(['publish', 'registry', 'testflight'])
+    for (const [name] of outside) {
+      const waitsFor = ancestors(release.jobs, name)
+      expect(waitsFor.has('macos') && waitsFor.has('ios'), name).toBe(true)
+    }
+    expect([...ancestors(release.jobs, 'publish')]).toEqual(expect.arrayContaining(['registry', 'testflight']))
+  })
+
+  it('builds the tagged commit in every job, after CI and the store check', () => {
+    for (const [name, job] of Object.entries(release.jobs)) {
+      for (const step of job.steps.filter(step => step.uses?.startsWith('actions/checkout@')))
+        expect(step.with?.ref, name).toBe('${{ needs.meta.outputs.sha }}')
+    }
+    for (const build of ['macos', 'ios'])
+      expect([...ancestors(release.jobs, build)]).toEqual(expect.arrayContaining(['ci', 'store']))
+  })
+})

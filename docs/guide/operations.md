@@ -36,11 +36,25 @@ snapshot of the database, `db:verify-backup` on that snapshot, and only then
 `migrate`, `queue:table` and `catalog:sync`. A release that cannot build
 stops before the database changes.
 
-If the release then fails its readiness probe, smoke test or cache warmer, CI
-runs `buddy deploy:rollback --all --only-if-live <commit>`, which puts every
-site this commit made live back on the release it replaced. It rolls back
-code only. Migrations are additive, so the previous release runs against the
-migrated database.
+If the deploy fails part-way, or the release then fails its readiness probe,
+smoke test or cache warmer, CI runs
+`buddy deploy:rollback --all --only-if-live <commit>`, which puts every site
+this commit made live back on the release it replaced and leaves the others
+alone. The one exception is a rerun for a commit that was already live: if that
+deploy fails, CI rolls nothing back, because the commit may have been serving
+well before it. Look at the run and decide.
+
+A rollback is code only. The previous release then runs against the migrated
+database, so a migration must suit both. CI refuses one that drops, rebuilds,
+renames or tightens an existing table unless the file says why that is safe:
+
+```sql
+-- safe for the previous release: it stopped reading this column in v0.4.0
+ALTER TABLE farms DROP COLUMN region;
+```
+
+Without such a reason, spread the change over two releases: first stop using
+the column, then drop it.
 
 Restoring the snapshot is a separate, deliberate step, because it discards
 everything written since the deploy. Only when a migration or `catalog:sync`

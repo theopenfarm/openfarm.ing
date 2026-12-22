@@ -19,9 +19,6 @@ permissions:
   pull-requests: write
   issues: write
 
-env:
-  BUN_VERSION: '1.4.5'
-
 jobs:
   renew:
     runs-on: ubuntu-latest
@@ -31,12 +28,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
         with:
-          version: '0.11.126'
-          bun-version: '${{ env.BUN_VERSION }}'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0'
+          packages: 'git-scm.org@2.53.0'
 
       - name: Renew the Expires date when it is near
         id: renew
@@ -50,10 +45,6 @@ jobs:
 
       # security.txt is integrity-watched, so its new digest goes into
       # config/fim-baseline.json in the same commit, or CI's FIM audit fails.
-      - name: Install dependencies
-        if: steps.renew.outputs.renewed == 'true'
-        uses: ./.github/actions/bun-install
-
       - name: Record the renewed file in the integrity baseline
         if: steps.renew.outputs.renewed == 'true'
         run: |

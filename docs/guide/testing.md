@@ -231,6 +231,9 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 
 | File | Covers |
 |---|---|
+| `tests/unit/ci-migrations.test.ts` | A migration the previous release may not survive needs a stated reason, and no two share a number |
+| `tests/unit/ci-workflows.test.ts` | The deploy waits for every check, a failed one is rolled back, and a release sends nothing out before both apps have built |
+| `tests/unit/release-pipeline.test.ts` | A Mac release never carries the development launcher, and an App Store Connect error is never read as "no app" |
 | `tests/unit/cloud-config.test.ts` | The deploy and cache purge configuration |
 | `tests/unit/smoke-gate.test.ts` | The deploy smoke checks in `.github/scripts/smoke.ts` |
 | `tests/unit/ci-deploy-target.test.ts` | Push-to-deploy target resolution |
