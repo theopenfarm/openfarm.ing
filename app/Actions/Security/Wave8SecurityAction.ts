@@ -1,8 +1,8 @@
 import type { EdgeDeviceClass } from '../../Support/security/edge-enrollment'
-import type { StorageFacilityKind } from '../../Support/security/storage-hazard'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
+import { AssessmentRefusal, defineAssessment, maybe, need } from '../../Support/assessment'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import {
   enrollEdgeDevice,
@@ -16,7 +16,12 @@ import {
   recordCspViolationPayload,
   recordHoldingAudit,
 } from '../../Support/security/holding-audit'
-import { evaluateStorageHazard } from '../../Support/security/storage-hazard'
+import {
+  evaluateStorageHazard,
+  REQUIRED_STORAGE_READINGS,
+  STORAGE_FACILITY_KINDS,
+  STORAGE_READING_RANGES,
+} from '../../Support/security/storage-hazard'
 import { requireScopedHolding } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -25,32 +30,37 @@ function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
 }
 
-export const StorageHazardEvaluateAction = new Action({
+/** A number a sensor could really have reported; which ones are required depends on the facility. */
+const reading = (key: keyof typeof STORAGE_READING_RANGES) => maybe.number(STORAGE_READING_RANGES[key])
+
+export const StorageHazardEvaluateAction = defineAssessment({
   name: 'StorageHazardEvaluateAction',
   description: 'Evaluate grain-silo mycotoxin/fire, cold-store drift, and slurry-pit H2S/CH4/O2 life-safety telemetry',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('security-storage-hazard', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateStorageHazard({
-      facilityKind: (body.facilityKind ?? 'slurry_pit') as StorageFacilityKind,
-      facilityName: String(body.facilityName ?? 'North Slurry Pit'),
-      h2sPpm: body.h2sPpm !== undefined ? Number(body.h2sPpm) : undefined,
-      ch4LelPct: body.ch4LelPct !== undefined ? Number(body.ch4LelPct) : undefined,
-      nh3Ppm: body.nh3Ppm !== undefined ? Number(body.nh3Ppm) : undefined,
-      o2Pct: body.o2Pct !== undefined ? Number(body.o2Pct) : undefined,
-      agitatorRunning: Boolean(body.agitatorRunning),
-      grainMoisturePct: body.grainMoisturePct !== undefined ? Number(body.grainMoisturePct) : undefined,
-      grainTempC: body.grainTempC !== undefined ? Number(body.grainTempC) : undefined,
-      tempRiseCPerWeek: body.tempRiseCPerWeek !== undefined ? Number(body.tempRiseCPerWeek) : undefined,
-      coPpm: body.coPpm !== undefined ? Number(body.coPpm) : undefined,
-      storeTempC: body.storeTempC !== undefined ? Number(body.storeTempC) : undefined,
-      targetMinC: body.targetMinC !== undefined ? Number(body.targetMinC) : undefined,
-      targetMaxC: body.targetMaxC !== undefined ? Number(body.targetMaxC) : undefined,
-      doorOpenMinutes: body.doorOpenMinutes !== undefined ? Number(body.doorOpenMinutes) : undefined,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/security/storage-hazard',
+  limit: 'security-storage-hazard',
+  fields: {
+    facilityKind: need.oneOf(STORAGE_FACILITY_KINDS),
+    facilityName: maybe.string({ maxLength: 120 }),
+    h2sPpm: reading('h2sPpm'),
+    ch4LelPct: reading('ch4LelPct'),
+    nh3Ppm: reading('nh3Ppm'),
+    o2Pct: reading('o2Pct'),
+    agitatorRunning: maybe.boolean(),
+    grainMoisturePct: reading('grainMoisturePct'),
+    grainTempC: reading('grainTempC'),
+    tempRiseCPerWeek: reading('tempRiseCPerWeek'),
+    coPpm: reading('coPpm'),
+    storeTempC: reading('storeTempC'),
+    targetMinC: reading('targetMinC'),
+    targetMaxC: reading('targetMaxC'),
+    doorOpenMinutes: reading('doorOpenMinutes'),
+  },
+  refusalNote: 'Nothing was assessed. Do not enter a slurry pit or silo: not measured.',
+  evaluate: (input) => {
+    const missing = REQUIRED_STORAGE_READINGS[input.facilityKind].filter(key => input[key] === undefined)
+    if (missing.length > 0)
+      throw new AssessmentRefusal(`Required for this kind of facility: ${missing.join(', ')}.`, missing)
+    return evaluateStorageHazard({ ...input, facilityName: input.facilityName ?? '' })
   },
 })
 

@@ -199,6 +199,7 @@ export const GroundedBriefingAction = new Action({
       soilAvailableWaterCapacityMm: measured('soilAvailableWaterCapacityMm'),
       currentSoilWaterPercentNfk: measured('currentSoilWaterPercentNfk'),
       slurryH2sPpm: measured('slurryH2sPpm'),
+      slurryO2Pct: measured('slurryO2Pct'),
     })
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },

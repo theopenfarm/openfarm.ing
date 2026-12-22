@@ -39,7 +39,9 @@ export interface GroundedBriefingInput {
   effectiveRainfallMm7d?: number
   soilAvailableWaterCapacityMm?: number
   currentSoilWaterPercentNfk?: number
+  /** Slurry pit air. Without both readings the briefing says to stay out. */
   slurryH2sPpm?: number
+  slurryO2Pct?: number
 }
 
 export interface GroundedBriefingItem {
@@ -257,17 +259,22 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
   }
 
   // 6. Optional Slurry / Storage hazard check
-  if (input.slurryH2sPpm !== undefined) {
+  if (input.slurryH2sPpm !== undefined || input.slurryO2Pct !== undefined) {
     const hazard = evaluateStorageHazard({
       facilityKind: 'slurry_pit',
       facilityName: 'Main Slurry Pit',
       h2sPpm: input.slurryH2sPpm,
+      o2Pct: input.slurryO2Pct,
       agitatorRunning: true,
     })
     items.push({
       category: 'storage_safety',
       severity: hazard.severity === 'critical_lockout' ? 'block' : hazard.severity === 'advisory' ? 'advisory' : 'ok',
-      headline: hazard.humanEntryLockout ? 'Slurry pit human-entry lockout active' : 'Slurry pit gas levels safe',
+      headline: !hazard.assessed
+        ? 'Slurry pit air not measured: do not enter'
+        : hazard.humanEntryLockout
+          ? 'Slurry pit human-entry lockout active'
+          : hazard.severity === 'advisory' ? hazard.reasons[0]! : 'Slurry pit gas readings within limits',
       recommendation: hazard.recommendedActions[0] ?? 'Monitor continuously.',
       citation: 'engine:storage-hazard (AGW H2S/CH4)',
     })

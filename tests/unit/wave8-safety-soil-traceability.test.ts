@@ -428,7 +428,8 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     // GroundedBriefingAction requires authentication (no unauthenticated body.farmId IDOR).
     expect((await GroundedBriefingAction.handle(makeMockRequest({ jsonBody: { farmId: 1, ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(401)
     expect((await BatteryLifecycleAction.handle(makeMockRequest({ jsonBody: { nominalWh: 222 } }))).status).toBe(200)
-    expect((await StorageHazardEvaluateAction.handle(makeMockRequest({ jsonBody: { facilityKind: 'slurry_pit', h2sPpm: 12 } }))).status).toBe(200)
+    expect((await StorageHazardEvaluateAction.handle(makeMockRequest({ jsonBody: { facilityKind: 'slurry_pit', h2sPpm: 12 } }))).status).toBe(422)
+    expect((await StorageHazardEvaluateAction.handle(makeMockRequest({ jsonBody: { facilityKind: 'slurry_pit', h2sPpm: 12, o2Pct: 20.8 } }))).status).toBe(200)
     expect((await CspReportIngestAction.handle(makeMockRequest({ jsonBody: { 'csp-report': { 'effective-directive': 'img-src', 'blocked-uri': 'https://bad.example/a.png' } } }))).status).toBe(202)
 
     const readOnlyKey = createFarmApiKey({

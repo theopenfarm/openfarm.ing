@@ -180,6 +180,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/wave5-platform-compliance.test.ts` | Spray microclimate, BienSchV pollinator gate, spray journal and weather |
 | `tests/unit/wave6-persistence-and-agronomy.test.ts` | Crash-safe SQLite persistence and restart survival |
 | `tests/unit/wave7-finance-disease-telemetry.test.ts` | Gross margin and CAP subsidies, disease risk and the FAO-56 water balance |
+| `tests/unit/storage-hazard.test.ts` | A dead, missing or impossible gas reading locks people out of a pit or silo |
 | `tests/unit/wave8-safety-soil-traceability.test.ts` | Replay safety, PHI and REI, livestock THI and storage hazards |
 | `tests/unit/wave9-vet-biosecurity-energy.test.ts` | Veterinary withdrawal periods, epidemic biosecurity and rotational grazing |
 | `tests/unit/wave10-slurry-dairy-routing.test.ts` | API key quotas, DüV slurry rules, dairy tank, rotation, drying and silage |
