@@ -219,6 +219,7 @@
     "User": true,
     "WaitlistProduct": true,
     "WaitlistRestaurant": true,
+    "WarnFrostNights": true,
     "Websocket": true,
     "cache": true,
     "collect": true,

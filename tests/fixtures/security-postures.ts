@@ -64,8 +64,8 @@ assert.deepEqual([summary.sensorsOnline, summary.sensorsTotal], [1, 3], 'a senso
 // expiring in five days, the offline lane camera and the flat gate battery (all
 // critical), and next door a permit with twenty days left; and no holding can
 // be scored, so none is reported degraded.
-const expiries = await run<{ totalWarnings: number, criticalCount: number, holdingsAudited: number }>(CheckSecurityExpiries)
-assert.deepEqual(expiries, { totalWarnings: 4, criticalCount: 3, holdingsAudited: 2 })
+const expiries = await run<{ totalWarnings: number, criticalCount: number, holdingsAudited: number, emails: number }>(CheckSecurityExpiries)
+assert.deepEqual(expiries, { totalWarnings: 4, criticalCount: 3, holdingsAudited: 2, emails: 1 }, 'only the holding with an owner has somebody to tell')
 const drill = await run<{ readyCount: number, degradedCount: number, unmeasuredCount: number }>(RunSecurityReadinessDrill)
 assert.deepEqual(drill, { readyCount: 0, degradedCount: 0, unmeasuredCount: 2 })
 

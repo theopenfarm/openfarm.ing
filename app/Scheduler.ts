@@ -45,6 +45,12 @@ export default function () {
     .withoutOverlapping(30)
 
   schedule
+    .job('WarnFrostNights')
+    .hourly()
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping(30)
+
+  schedule
     .job('MonitorSecurityHeartbeats')
     .everyFiveMinutes()
     .setTimeZone('Europe/Berlin')

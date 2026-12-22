@@ -1,6 +1,7 @@
+import type { UpkeepItem } from '../Support/notifications/upkeep'
 import type { SiteLocale } from '../Support/translations'
 import { escapeMarkup } from '../Support/markup'
-import { fillPlaceholders, formatDateTime, translationsFor } from '../Support/translations'
+import { countText, fillPlaceholders, formatDateTime, formatFixed, formatTime, translationsFor } from '../Support/translations'
 
 /** What an alert email says. Each kind carries only the facts its text prints. */
 export type AlertFacts = { occurredAt: string } & (
@@ -11,6 +12,8 @@ export type AlertFacts = { occurredAt: string } & (
   | { kind: 'move_aborted', moveId: number, underWay: boolean }
   | { kind: 'move_overdue', moveId: number, startedAt: string }
   | { kind: 'sensors_offline', sensors: string[] }
+  | { kind: 'upkeep', items: UpkeepItem[] }
+  | { kind: 'frost', fields: Array<{ name: string, lowestC: number, lowestAt: string }>, moreFields: number }
 )
 
 export type AlertRecipient = 'owner' | 'deputy'
@@ -32,6 +35,26 @@ function plain(value: string): string {
 
 function label(labels: Record<string, string>, code: string): string {
   return labels[code] ?? code.replace(/_/g, ' ')
+}
+
+/** One thing that needs looking after, as a label and what is wrong with it. */
+function upkeepRow(item: UpkeepItem, locale: SiteLocale): [string, string] {
+  const { upkeepEmail: copy, weeklyDigestEmail: digest } = translationsFor(locale)
+  const fill = (text: string, values: Record<string, string | number>) => fillPlaceholders(text, values, locale)
+  switch (item.code) {
+    case 'permit':
+      return [copy.permit, item.daysLeft <= 0 ? digest.permitExpired : countText(item.daysLeft, digest.permitExpiresOne, digest.permitExpiresOther)]
+    case 'battery':
+      return [copy.battery, fill(copy.batteryText, { sensor: plain(item.sensor), percent: item.percent })]
+    case 'water':
+      return [copy.water, fill(copy.waterText, { source: plain(item.source), percent: item.percent, year: String(item.year) })]
+    case 'device_key':
+      return [copy.deviceKey, fill(copy.deviceKeyText, { device: plain(item.device), days: item.days })]
+    case 'audit_chain':
+      return [copy.auditChain, item.entry === null ? copy.auditChainText : fill(copy.auditChainEntry, { entry: item.entry })]
+    case 'vet_dates':
+      return [copy.vetDates, countText(item.count, copy.vetDatesOne, copy.vetDatesOther)]
+  }
 }
 
 /** The alert's title, its sentences and its table, in the recipient's language. */
@@ -71,6 +94,21 @@ function content(facts: AlertFacts, locale: SiteLocale): { title: string, body: 
       return { title: copy.titleMoveOverdue, body: copy.bodyMoveOverdue, rows: [[copy.rowMove, `#${facts.moveId}`], [copy.rowStarted, at(facts.startedAt)]] }
     case 'sensors_offline':
       return { title: copy.titleSensorsOffline, body: copy.bodySensorsOffline, rows: [[copy.rowSensors, plain(facts.sensors.join(', '))]] }
+    case 'upkeep': {
+      const upkeep = translationsFor(locale).upkeepEmail
+      return { title: upkeep.title, body: upkeep.body, rows: facts.items.map(item => upkeepRow(item, locale)) }
+    }
+    case 'frost': {
+      const frost = translationsFor(locale).frostEmail
+      return {
+        title: facts.fields.some(field => field.lowestC <= 0) ? frost.titleFrost : frost.titleNear,
+        body: frost.body,
+        rows: [
+          ...facts.fields.map((field): [string, string] => [plain(field.name), fill(frost.lowest, { degrees: formatFixed(field.lowestC, 1, locale), time: formatTime(field.lowestAt, locale) })]),
+          ...(facts.moreFields > 0 ? [[frost.more, String(facts.moreFields)] as [string, string]] : []),
+        ],
+      }
+    }
   }
 }
 
@@ -84,7 +122,9 @@ export function composeSecurityAlertEmail(input: SecurityAlertEmailInput): { sub
   // because nobody answered it.
   const lead = input.recipient === 'deputy' && input.facts.kind !== 'duress' ? copy.deputyLead : ''
   const reason = fillPlaceholders(input.recipient === 'deputy' ? copy.reasonDeputy : copy.reasonOwner, { farm }, locale)
-  const table: Array<[string, string]> = [[copy.rowTime, formatDateTime(input.facts.occurredAt, locale)], ...rows]
+  // These two are about what is ahead, not something that happened at a time.
+  const notice = input.facts.kind === 'upkeep' || input.facts.kind === 'frost'
+  const table: Array<[string, string]> = notice ? rows : [[copy.rowTime, formatDateTime(input.facts.occurredAt, locale)], ...rows]
 
   const text = [
     subject,
@@ -100,7 +140,7 @@ export function composeSecurityAlertEmail(input: SecurityAlertEmailInput): { sub
 
   const html = [
     `<div lang="${locale}" style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;">`,
-    `<p style="background:#991b1b;color:#ffffff;padding:8px 12px;border-radius:6px;font-weight:700;margin:0 0 12px;">${escapeMarkup(subject)}</p>`,
+    `<p style="background:${notice ? '#8a4b10' : '#991b1b'};color:#ffffff;padding:8px 12px;border-radius:6px;font-weight:700;margin:0 0 12px;">${escapeMarkup(subject)}</p>`,
     ...(lead ? [`<p style="margin:0 0 12px;font-weight:600;">${escapeMarkup(lead)}</p>`] : []),
     `<p style="margin:0 0 12px;">${escapeMarkup(body)}</p>`,
     '<table style="border-collapse:collapse;margin:0 0 14px;">',

@@ -131,6 +131,8 @@ An alert that needs a person is emailed to the owner of the holding, in the lang
 | Deputy | When nobody has answered a critical incident, an overdue lone worker or a silent herd drive within the delay you set (1 to 60 minutes, 5 by default) | Email |
 | Control room | After a further 30 to 600 seconds (90 by default), or at the deputy's turn when there is no deputy | Signed HTTPS webhook |
 
+Two more emails go to the owner only, with no deputy and no webhook. A daily one lists what runs out or stopped adding up: the night flight permit (30 days ahead, 7 days ahead and on expiry), a weak sensor battery, a water allowance at 80, 95 and 100 %, an old device key, unreadable treatment dates and a broken audit trail. Each point is told once per stage. The other warns in the afternoon when the coming night may freeze, from March to May, on fields with frost protection on or requested; it is sent during quiet hours too.
+
 - **No SMS, calls or push messages.** Open Farming has no provider for them. A deputy's phone number is stored for people to call and is never contacted by the system, so the deputy needs an email address to be alerted.
 - **Answering stops it.** Any response to the incident, a check-in by the worker or a report from the drive ends the escalation. Placing a legal hold does not. Each step is taken once and logged on the incident.
 - **Nothing is lost in an outage.** Alerts wait in a stored outbox. `DeliverAlerts` sends them every minute and repeats a refused one up to nine more times over about nine hours. An alert counts as delivered only once the mail provider or the receiver has accepted it.

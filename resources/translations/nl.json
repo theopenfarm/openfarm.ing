@@ -4715,5 +4715,29 @@
     "waitingNote": "De laatste vastgelegde wachttijd eindigt nu. Kijk eerst in Open Farming: er kan intussen een latere behandeling zijn vastgelegd.",
     "linkEnds": "Open Farming: agendalink vernieuwen",
     "linkEndsNote": "De link waarmee deze agenda wordt gelezen eindigt over twee weken. Maak een nieuwe op de pagina Vluchten, anders komen er geen afspraken meer."
+  },
+  "upkeepEmail": {
+    "title": "Hier moet iets gebeuren",
+    "body": "Dit vond onze dagelijkse controle op uw bedrijf. Over elk punt krijgt u één e-mail, en alleen een volgende als het erger wordt of terugkomt.",
+    "permit": "Vergunning voor nachtvluchten",
+    "battery": "Sensorbatterij",
+    "batteryText": "{sensor}: nog {percent}%",
+    "water": "Watervergunning",
+    "waterText": "{source}: {percent}% van de hoeveelheid voor {year} is verbruikt",
+    "deviceKey": "Apparaatsleutel",
+    "deviceKeyText": "{device}: de sleutel is {days} dagen oud en moet worden vervangen",
+    "auditChain": "Controlelogboek",
+    "auditChainText": "Het controlelogboek klopt niet meer. Mogelijk zijn regels achteraf gewijzigd.",
+    "auditChainEntry": "Het controlelogboek klopt niet meer vanaf regel {entry}. Mogelijk zijn regels achteraf gewijzigd.",
+    "vetDates": "Behandelingen",
+    "vetDatesOne": "{count} behandeling heeft een onleesbare datum. Of de wachttijd voorbij is, valt niet te bevestigen.",
+    "vetDatesOther": "{count} behandelingen hebben een onleesbare datum. Of de wachttijden voorbij zijn, valt niet te bevestigen."
+  },
+  "frostEmail": {
+    "titleFrost": "Vannacht vorst verwacht",
+    "titleNear": "Vannacht net boven het vriespunt",
+    "body": "Dit is de verwachting voor de lucht op 2 m hoogte. In een laagte en dicht bij de grond kan het in een heldere, windstille nacht enkele graden kouder zijn.",
+    "lowest": "{degrees} °C rond {time}",
+    "more": "Overige percelen"
   }
 }

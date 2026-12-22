@@ -56,6 +56,7 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'alerts:outcomes': byIdPrefix,
   'alerts:escalations': byIdPrefix,
   'alerts:streamed': byIdPrefix,
+  'alerts:told': byIdPrefix,
   'api_keys:farm': byId,
   // A grant the person holds on someone else's holding ends with the account:
   // it is revoked and no longer names them (see eraseHoldingKv).

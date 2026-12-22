@@ -25,6 +25,9 @@ import { attemptDelivery, enqueueDelivery, waitingDeliveries } from './outbox'
 
 type Payload = Record<string, unknown>
 
+/** Emails about the holding itself. No webhook carries them, so none can subscribe to them. */
+export type OwnerNoticeType = 'holding.upkeep' | 'holding.frost'
+
 const text = (value: unknown) => String(value ?? '').trim()
 const id = (value: unknown) => {
   const n = Number(value ?? 0)
@@ -141,7 +144,7 @@ export function emailAlertFor(event: WebhookEventType, payload: Payload, now: Da
 /** Put an alert email in the outbox. The address is looked up when it is sent, so none is stored. */
 export function queueAlertEmail(
   farmId: number,
-  event: WebhookEventType,
+  event: WebhookEventType | OwnerNoticeType,
   recipient: AlertRecipient,
   alert: Pick<EmailAlert, 'facts' | 'bypassQuietHours' | 'sameAs'>,
   eventKey: string,
@@ -192,8 +195,8 @@ function consoleUrl(farmId: number, kind: AlertFacts['kind'], locale: SiteLocale
     return null
   const configured = String(config.app.url || 'https://openfarm.ing')
   const site = configured.startsWith('http') ? configured : `https://${configured}`
-  const page = kind === 'move_aborted' || kind === 'move_overdue' ? 'herding' : 'security'
-  const url = new URL(`/dashboard/${page}`, site)
+  const page = kind === 'move_aborted' || kind === 'move_overdue' ? '/herding' : kind === 'frost' ? '/weather' : kind === 'upkeep' ? '' : '/security'
+  const url = new URL(`/dashboard${page}`, site)
   url.searchParams.set('farm', String(farmId))
   return localizedSiteUrl(url.href, locale)
 }

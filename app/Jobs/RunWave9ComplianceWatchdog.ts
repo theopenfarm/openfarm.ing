@@ -6,6 +6,8 @@ import { listVeterinaryTreatments } from '../Support/herding/veterinary-withdraw
 import type { LiveHolding } from '../Support/holdings'
 import { liveHoldings } from '../Support/holdings'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import type { UpkeepNotice } from '../Support/notifications/upkeep'
+import { tellOwnerOnce } from '../Support/notifications/upkeep'
 import { listEdgeDevices } from '../Support/security/edge-enrollment'
 import { listCspViolationSummary, verifyHoldingAuditChain } from '../Support/security/holding-audit'
 
@@ -14,6 +16,8 @@ export interface HoldingWatchdogFinding {
   category: 'phi_rei' | 'tamg_withdrawal' | 'edge_key_age' | 'water_permit' | 'audit_chain' | 'csp_spike'
   severity: 'info' | 'warning' | 'critical'
   message: string
+  /** Set when the owner can do something about it, and so is told. */
+  notice?: UpkeepNotice
 }
 
 export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.now()): HoldingWatchdogFinding[] {
@@ -52,7 +56,7 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         activeVet += 1
     }
     if (unreadableVet)
-      findings.push({ farmId, category: 'tamg_withdrawal', severity: 'critical', message: `${unreadableVet} veterinary treatment(s) have unreadable dates; withdrawal cannot be confirmed as cleared.` })
+      findings.push({ farmId, category: 'tamg_withdrawal', severity: 'critical', message: `${unreadableVet} veterinary treatment(s) have unreadable dates; withdrawal cannot be confirmed as cleared.`, notice: { keys: Array.from({ length: unreadableVet }, (_, i) => `vet_dates:${i + 1}`), item: { code: 'vet_dates', count: unreadableVet } } })
     if (activeVet)
       findings.push({ farmId, category: 'tamg_withdrawal', severity: 'warning', message: `${activeVet} active TAMG veterinary milk/meat withdrawal lock(s) enforced.` })
   }
@@ -77,6 +81,7 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'edge_key_age',
         severity: 'warning',
         message: `Edge device ${dev.deviceId} Ed25519 key is ${ageDays} days old (>= 180d SLA); rotate key.`,
+        notice: { keys: [`device_key:${dev.deviceId}:${refIso}`], item: { code: 'device_key', device: dev.deviceId, days: ageDays } },
       })
     }
   }
@@ -89,6 +94,10 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'water_permit',
         severity: permit.utilizationPct >= 95 ? 'critical' : 'warning',
         message: `Water permit ${permit.permitId} season ${permit.seasonYear} (${permit.sourceName}) at ${permit.utilizationPct}% of annual limit.`,
+        notice: {
+          keys: [80, 95, 100].filter(stage => permit.utilizationPct >= stage).map(stage => `water:${permit.permitId}:${permit.seasonYear}:${stage}`),
+          item: { code: 'water', source: permit.sourceName, year: permit.seasonYear, percent: permit.utilizationPct },
+        },
       })
     }
   }
@@ -101,6 +110,7 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
       category: 'audit_chain',
       severity: 'critical',
       message: `Holding security audit hash chain failed at sequence #${chain.brokenAtSeq ?? '?'}.`,
+      notice: { keys: [`audit_chain:${chain.brokenAtSeq ?? 'unknown'}`], item: { code: 'audit_chain', entry: chain.brokenAtSeq ?? null } },
     })
   }
 
@@ -110,7 +120,8 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
 /**
  * Daily proactive watchdog auditing PHI/REI locks, TAMG veterinary withdrawals,
  * Ed25519 edge hardware key age, water-abstraction quotas, CSP spikes, and
- * holding audit-chain integrity.
+ * holding audit-chain integrity. What the owner can act on goes to them by
+ * email, once.
  */
 export default new Job({
   name: 'RunWave9ComplianceWatchdog',
@@ -135,7 +146,10 @@ export default new Job({
     let failedFarms = 0
     for (const farm of farms) {
       try {
-        findings.push(...evaluateHoldingComplianceWatchdog(farm.id))
+        const found = evaluateHoldingComplianceWatchdog(farm.id)
+        findings.push(...found)
+        if (farm.userId !== null)
+          tellOwnerOnce(farm.id, 'compliance', found.flatMap(finding => finding.notice ?? []))
       }
       catch (err) {
         failedFarms += 1

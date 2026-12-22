@@ -182,9 +182,10 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `PurgeUnconfirmedSignups` | Daily `03:45` | Deletes waitlist signups whose confirmation link expired unconfirmed (after 7 days) |
 | `ScheduleCapabilityFlights` | Daily `05:30` | Plans due seasonal capability flights for live holdings |
 | `PlanHerdMoves` | Daily `06:00` | Proposes rotational grazing moves (avoiding threatened blocks and rival males) |
-| `SendWeeklyHoldingDigest` | Mondays `06:30` | Queues a mail to each owner with their holding's flights, findings still open, incidents and permit or battery warnings, in the language they chose. Owners who turned it off, and holdings with nothing to report, get none. The queue worker sends them, and for two days retries the ones the mail provider refused. A digest whose worker died while sending is held for 15 minutes, then sent |
-| `RunWave9ComplianceWatchdog` | Daily `06:45` | Audits active PHI/REI & TAMG locks, edge key rotation age, water quotas, and CSP spikes |
-| `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries |
+| `SendWeeklyHoldingDigest` | Mondays `06:30` | Queues a mail to each owner with their holding's flights, findings still open, incidents and permit or battery warnings, and waiting periods ending in the next seven days, in the language they chose. Owners who turned it off, and holdings with nothing to report, get none. The queue worker sends them, and for two days retries the ones the mail provider refused. A digest whose worker died while sending is held for 15 minutes, then sent |
+| `RunWave9ComplianceWatchdog` | Daily `06:45` | Audits active PHI/REI & TAMG locks, edge key rotation age, water quotas, and CSP spikes; emails the owner once about each point they can act on |
+| `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries, and emails the owner once at each stage |
+| `WarnFrostNights` | Hourly, looks from `14:00` to `19:00` in March to May | Emails the owner of a holding with frost protection on or requested when the coming night may freeze, once per night |
 | `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows, and deletes gate passes 30 days after they expired or were revoked (the longest incident window a zone can set) |
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
 | `MonitorLoneWorkerCheckIns` | Every 5 minutes | Raises the alarm for overdue lone-worker check-ins: owner email, webhooks, and the live stream |
@@ -193,7 +194,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 
 A job whose process died leaves a lock behind that holds back the next run.
 Each lock expires by itself: after 10 minutes for the five-minute jobs, 30
-minutes for the hourly one and an hour for the rest.
+minutes for the hourly ones and an hour for the rest.
 
 ## Liveness, readiness & background work probes (`GET /api/health/live`, `/ready`, `/jobs`)
 

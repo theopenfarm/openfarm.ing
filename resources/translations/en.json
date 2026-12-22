@@ -4715,5 +4715,29 @@
     "waitingNote": "The last waiting period on record ends now. Check Open Farming before you go ahead: a later treatment may have been added since.",
     "linkEnds": "Open Farming: renew this calendar link",
     "linkEndsNote": "The link this calendar is read with ends in two weeks. Make a new one on the flights page, or the entries stop."
+  },
+  "upkeepEmail": {
+    "title": "Something needs looking after",
+    "body": "Our daily check found this on your holding. You get one email about each point, and another only if it gets worse or comes back.",
+    "permit": "Night flight permit",
+    "battery": "Sensor battery",
+    "batteryText": "{sensor}: {percent}% left",
+    "water": "Water permit",
+    "waterText": "{source}: {percent}% of the {year} allowance is used",
+    "deviceKey": "Device key",
+    "deviceKeyText": "{device}: the key is {days} days old and should be replaced",
+    "auditChain": "Audit trail",
+    "auditChainText": "The audit trail does not add up. Records may have been changed afterwards.",
+    "auditChainEntry": "The audit trail stops adding up at entry {entry}. Records may have been changed afterwards.",
+    "vetDates": "Treatment records",
+    "vetDatesOne": "{count} treatment has a date we cannot read, so its waiting period cannot be confirmed as over.",
+    "vetDatesOther": "{count} treatments have a date we cannot read, so their waiting periods cannot be confirmed as over."
+  },
+  "frostEmail": {
+    "titleFrost": "Frost expected tonight",
+    "titleNear": "Near frost expected tonight",
+    "body": "This is the forecast for the air 2 m above the ground. In a hollow, and close to the ground, it can be several degrees colder on a clear, calm night.",
+    "lowest": "{degrees} °C at about {time}",
+    "more": "Further fields"
   }
 }

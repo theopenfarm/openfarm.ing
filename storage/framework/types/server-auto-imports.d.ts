@@ -248,6 +248,7 @@ declare global {
   const SendTeamInvitation: typeof import('../../../app/Jobs/SendTeamInvitation')['default']
   const SendWeeklyHoldingDigest: typeof import('../../../app/Jobs/SendWeeklyHoldingDigest')['default']
   const SendWelcomeEmail: typeof import('../../../app/Jobs/SendWelcomeEmail')['default']
+  const WarnFrostNights: typeof import('../../../app/Jobs/WarnFrostNights')['default']
   const PruneAnalyticsEventsJob: typeof import('@stacksjs/defaults/app/Jobs/Analytics/PruneAnalyticsEventsJob.ts')['default']
   const RollupDailyAnalyticsJob: typeof import('@stacksjs/defaults/app/Jobs/Analytics/RollupDailyAnalyticsJob.ts')['default']
   const DispatchAbandonedCartRecoveryJob: typeof import('@stacksjs/defaults/app/Jobs/Commerce/DispatchAbandonedCartRecoveryJob.ts')['default']

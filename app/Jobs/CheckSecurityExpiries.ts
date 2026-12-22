@@ -1,6 +1,8 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
+import { liveHoldings } from '../Support/holdings'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { expiryNotices, tellOwnerOnce } from '../Support/notifications/upkeep'
 import type { SecurityPosture } from '../Support/security/incidents'
 import { securityPostures } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
@@ -8,6 +10,7 @@ import { auditSecurityExpiries } from '../Support/security/insurance'
 /**
  * Daily proactive watchdog checking SORA permit expiry countdowns (30/7/1 days),
  * low sensor/UPS batteries (< 25%), and offline perimeter nodes across holdings.
+ * The owner gets a permit or battery warning by email, once at each stage.
  */
 export default new Job({
   name: 'CheckSecurityExpiries',
@@ -20,8 +23,10 @@ export default new Job({
     // One read for every holding's sensors and permit, instead of a full
     // console overview (incidents, passes, zone) per holding.
     let postures: Map<number, SecurityPosture>
+    let owned: Set<number>
     try {
       postures = await securityPostures()
+      owned = new Set((await liveHoldings()).filter(holding => holding.userId !== null).map(holding => holding.id))
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -32,15 +37,26 @@ export default new Job({
 
     let totalWarnings = 0
     let criticalCount = 0
+    let emails = 0
+    let failed = 0
     for (const [farmId, posture] of postures) {
       const warnings = auditSecurityExpiries(posture)
       totalWarnings += warnings.length
       criticalCount += warnings.filter(w => w.severity === 'critical').length
       for (const w of warnings)
         log.warn(`[security-expiry] farm ${farmId} (${w.severity}): ${w.message}`)
+      if (!owned.has(farmId))
+        continue
+      try {
+        emails += tellOwnerOnce(farmId, 'expiries', expiryNotices(warnings, posture.permit.soraExpiresAt)) ? 1 : 0
+      }
+      catch (error) {
+        failed++
+        log.error(`[security-expiry] the owner of farm ${farmId} could not be told: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
 
-    recordScheduledJobHeartbeat('CheckSecurityExpiries', 'ok', `${totalWarnings} warning(s) across ${postures.size} holding(s)`)
-    return { totalWarnings, criticalCount, holdingsAudited: postures.size }
+    recordScheduledJobHeartbeat('CheckSecurityExpiries', failed > 0 ? 'failed' : 'ok', `${totalWarnings} warning(s) across ${postures.size} holding(s), ${emails} email(s) queued, ${failed} failed`)
+    return { totalWarnings, criticalCount, holdingsAudited: postures.size, emails }
   },
 })

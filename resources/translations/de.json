@@ -4715,5 +4715,29 @@
     "waitingNote": "Die letzte erfasste Wartezeit endet jetzt. Sehen Sie vorher in Open Farming nach: Inzwischen kann eine spätere Behandlung erfasst worden sein.",
     "linkEnds": "Open Farming: Kalenderlink erneuern",
     "linkEndsNote": "Der Link, über den dieser Kalender gelesen wird, endet in zwei Wochen. Erstellen Sie auf der Seite Flüge einen neuen, sonst kommen keine Einträge mehr."
+  },
+  "upkeepEmail": {
+    "title": "Hier ist etwas zu tun",
+    "body": "Das hat unsere tägliche Prüfung auf Ihrem Betrieb gefunden. Zu jedem Punkt kommt eine E-Mail, eine weitere nur, wenn es schlimmer wird oder erneut auftritt.",
+    "permit": "Nachtfluggenehmigung",
+    "battery": "Sensorbatterie",
+    "batteryText": "{sensor}: noch {percent} %",
+    "water": "Wasserrecht",
+    "waterText": "{source}: {percent} % der Menge für {year} sind verbraucht",
+    "deviceKey": "Geräteschlüssel",
+    "deviceKeyText": "{device}: Der Schlüssel ist {days} Tage alt und sollte ersetzt werden",
+    "auditChain": "Prüfprotokoll",
+    "auditChainText": "Das Prüfprotokoll ist nicht mehr schlüssig. Einträge wurden womöglich nachträglich geändert.",
+    "auditChainEntry": "Das Prüfprotokoll ist ab Eintrag {entry} nicht mehr schlüssig. Einträge wurden womöglich nachträglich geändert.",
+    "vetDates": "Behandlungen",
+    "vetDatesOne": "{count} Behandlung hat ein unlesbares Datum. Ob ihre Wartezeit vorbei ist, lässt sich nicht bestätigen.",
+    "vetDatesOther": "{count} Behandlungen haben ein unlesbares Datum. Ob ihre Wartezeiten vorbei sind, lässt sich nicht bestätigen."
+  },
+  "frostEmail": {
+    "titleFrost": "Frost heute Nacht erwartet",
+    "titleNear": "Heute Nacht knapp über dem Gefrierpunkt",
+    "body": "Das ist die Vorhersage für die Luft in 2 m Höhe. In Senken und in Bodennähe kann es in klaren, windstillen Nächten mehrere Grad kälter sein.",
+    "lowest": "{degrees} °C gegen {time}",
+    "more": "Weitere Schläge"
   }
 }
