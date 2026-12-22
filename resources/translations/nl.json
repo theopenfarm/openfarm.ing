@@ -4374,6 +4374,10 @@
     "briefing_irrigation": "beregening",
     "briefing_storage_safety": "opslagveiligheid"
   },
+  "forms": {
+    "unsent": "Dit is niet verzonden. Controleer uw verbinding en probeer het over een minuut opnieuw; uw invoer staat er nog.",
+    "signedOut": "U bent uitgelogd, dus er is niets opgeslagen. Log in een ander tabblad in en verstuur dit opnieuw; uw invoer staat er nog."
+  },
   "seasonsConsole": {
     "saved": "Het seizoen is opgeslagen.",
     "deleted": "Het seizoen is verwijderd.",

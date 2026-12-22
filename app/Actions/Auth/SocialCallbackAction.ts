@@ -14,13 +14,15 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import { db, sqlDateTime } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
-import { seeOther, withLocalePrefix } from '../../Support/formResponse'
+import { seeOther, signInPage, withLocalePrefix } from '../../Support/formResponse'
 import { issueSession, sessionCookies } from '../../Support/issue-session'
 import {
   clearLocaleCookie,
   clearNonceCookie,
   clearPkceCookie,
   clearStateCookie,
+  nextCookie,
+  nextFromRequest,
   nonceFromRequest,
   pkceFromRequest,
   providerFor,
@@ -98,6 +100,8 @@ export default new Action({
     const locale = localeFromRequest(reqWithHeaders, name)
     const localized = (location: string) => withLocalePrefix(location, locale === 'en' ? '' : `/${locale}`)
 
+    const next = nextFromRequest(reqWithHeaders, name)
+
     const method = String(request.method || 'GET').toUpperCase()
     if ((name === 'apple' && method !== 'POST') || (name === 'google' && method !== 'GET'))
       return seeOther(localized('/login?e=failed'))
@@ -115,7 +119,7 @@ export default new Action({
 
     const failed = (reason: string): Response => {
       const headers = new Headers({
-        'Location': localized(`/login?e=${reason}`),
+        'Location': localized(signInPage(next, reason)),
         'Cache-Control': 'private, no-store',
       })
       headers.append('Set-Cookie', clearStateCookie(name))
@@ -124,6 +128,7 @@ export default new Action({
       if (name === 'apple')
         headers.append('Set-Cookie', clearNonceCookie(name))
       headers.append('Set-Cookie', clearLocaleCookie(name))
+      headers.append('Set-Cookie', nextCookie(name, ''))
       return new Response(null, { status: 303, headers })
     }
 
@@ -231,7 +236,7 @@ export default new Action({
       const challengeToken = await createTwoFactorChallenge(accountId)
       const secure = shouldSecureAuthCookie() ? '; Secure' : ''
       const headers = new Headers({
-        'Location': localized('/login?e=2fa'),
+        'Location': localized(signInPage(next, '2fa')),
         'Cache-Control': 'private, no-store',
         'Vary': 'Cookie',
       })
@@ -242,6 +247,7 @@ export default new Action({
       if (name === 'apple')
         headers.append('Set-Cookie', clearNonceCookie(name))
       headers.append('Set-Cookie', clearLocaleCookie(name))
+      headers.append('Set-Cookie', nextCookie(name, ''))
       return new Response(null, { status: 303, headers })
     }
 
@@ -250,7 +256,7 @@ export default new Action({
       return failed('failed')
 
     const headers = new Headers({
-      'Location': localized('/dashboard'),
+      'Location': localized(next || '/dashboard'),
       'Cache-Control': 'private, no-store',
       'Vary': 'Cookie',
     })
@@ -262,6 +268,7 @@ export default new Action({
     if (name === 'apple')
       headers.append('Set-Cookie', clearNonceCookie(name))
     headers.append('Set-Cookie', clearLocaleCookie(name))
+    headers.append('Set-Cookie', nextCookie(name, ''))
 
     return new Response(null, { status: 303, headers })
   },

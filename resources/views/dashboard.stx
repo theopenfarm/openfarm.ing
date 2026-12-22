@@ -96,6 +96,21 @@ const recentFlights = (data?.flights ?? []).map(flight => ({
 const detectionsCountText = data ? strings.countText(data.totals.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther) : ''
 </script>
 
+<script client>
+import { mountKeptForms } from '../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -153,7 +168,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
         </header>
 
         @if (dashNotice)
-          <p role="alert" class="console-banner console-banner-error">{{ dashNotice }}</p>
+          <p data-form-notice role="alert" class="console-banner console-banner-error">{{ dashNotice }}</p>
         @endif
 
         @if (data.farm)
@@ -332,6 +347,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                 <h3 class="m-0 font-semibold text-[1rem]">{t:dashboard.createHoldingTitle}</h3>
                 <p class="mt-1 text-[0.82rem] text-[var(--text-3)]">{t:dashboard.createHoldingBody}</p>
                 <form method="POST" action="/api/account/onboarding" class="grid gap-3 mt-3">
+                  @include('form-refusal.stx')
                   <div class="grid gap-3 sm:grid-cols-2">
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>{t:account.holdingName}</span>

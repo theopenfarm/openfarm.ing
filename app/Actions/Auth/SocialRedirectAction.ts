@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { localePrefixFromRequest, seeOther } from '../../Support/formResponse'
-import { localeCookie, nonceCookie, pkceCookie, providerFor, stateCookie, supportedProvider } from '../../Support/social'
+import { localePrefixFromRequest, seeOther, signInTarget } from '../../Support/formResponse'
+import { localeCookie, nextCookie, nonceCookie, pkceCookie, providerFor, stateCookie, supportedProvider } from '../../Support/social'
 import { siteLocale } from '../../Support/translations'
 
 /**
@@ -52,6 +52,7 @@ export default new Action({
 
     headers.set('Location', url)
     headers.append('Set-Cookie', stateCookie(name, state))
+    headers.append('Set-Cookie', nextCookie(name, signInTarget(request.get('next'))))
     headers.append('Set-Cookie', localeCookie(name, siteLocale(localePrefixFromRequest(request).slice(1))))
 
     return new Response(null, {

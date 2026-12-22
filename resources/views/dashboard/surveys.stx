@@ -10,6 +10,7 @@ const pagePath = '/dashboard/surveys'
 const ogCard = 'account'
 const pageNoIndex = true
 const railActive = 'surveys'
+const signInHref = (await import(nodePath.join(process.cwd(), 'app/Support/formResponse.ts'))).signInPageFor(surveyUrl)
 </script>
 
 <script client>
@@ -199,7 +200,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
       <p :if="fieldState() === 'loading'" role="status" class="mt-5 text-sm">{t:surveysConsole.loadingFields}</p>
       <div :if="fieldState() === 'sign-in'">
         <p class="mt-5">{t:surveysConsole.signInBody}</p>
-        <a href="/login" class="inline-flex mt-4 flight-submit">{t:auth.signIn}</a>
+        <a href="{{ signInHref }}" class="inline-flex mt-4 flight-submit">{t:auth.signIn}</a>
       </div>
       <div :if="fieldState() === 'failed'">
         <p role="alert" class="mt-5">{t:surveysConsole.loadFailed}</p>

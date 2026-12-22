@@ -127,6 +127,7 @@ if (farmer) {
 // The router mints the double-submit CSRF token for every page it renders
 // and puts it in the request's cookies; the delete form echoes it back.
 const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
+const signInHref = (await import(nodePath.join(process.cwd(), 'app/Support/formResponse.ts'))).signInPageFor(reqUrl)
 </script>
 
 @layout('layouts/site')
@@ -396,7 +397,7 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
       @endif
 
       <div class="flex flex-wrap gap-3 mt-8">
-        <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>
+        <a href="{{ signInHref }}" class="btn btn-primary">{t:auth.signIn}</a>
         <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
       </div>
     </div>

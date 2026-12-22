@@ -2,6 +2,7 @@ import { shouldSecureAuthCookie } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { AppleProvider, GoogleProvider } from '@stacksjs/socials'
 import type { SiteLocale } from './translations'
+import { signInTarget } from './formResponse'
 import { siteLocale } from './translations'
 
 /**
@@ -23,6 +24,7 @@ const STATE_PREFIX = 'of_oauth_'
 const PKCE_PREFIX = 'of_oauth_pkce_'
 const NONCE_PREFIX = 'of_oauth_nonce_'
 const LOCALE_PREFIX = 'of_oauth_locale_'
+const NEXT_PREFIX = 'of_oauth_next_'
 
 export function supportedProvider(value: string): ProviderName | null {
   return PROVIDERS.includes(value as ProviderName) ? (value as ProviderName) : null
@@ -171,6 +173,14 @@ export function clearLocaleCookie(name: ProviderName): string {
   return `${LOCALE_PREFIX}${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=${sameSite}${secure}`
 }
 
+/** The page the visitor was headed for before signing in, carried across the same way. */
+export function nextCookie(name: ProviderName, next: string): string {
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${NEXT_PREFIX}${name}=${encodeURIComponent(next)}; Path=/; Max-Age=${next ? 600 : 0}; HttpOnly; SameSite=${sameSite}${secure}`
+}
+
 function readCookieValue(header: string | null, cookieName: string): string | null {
   if (!header)
     return null
@@ -201,6 +211,10 @@ function readCookieValue(header: string | null, cookieName: string): string | nu
 /** The language the sign-in started in; English when the cookie is missing. */
 export function localeFromRequest(request: { headers: Headers }, name: ProviderName): SiteLocale {
   return siteLocale(readCookieValue(request.headers.get('cookie'), `${LOCALE_PREFIX}${name}`))
+}
+
+export function nextFromRequest(request: { headers: Headers }, name: ProviderName): string {
+  return signInTarget(readCookieValue(request.headers.get('cookie'), `${NEXT_PREFIX}${name}`))
 }
 
 export function stateFromRequest(request: { headers: Headers }, name: ProviderName): string | null {

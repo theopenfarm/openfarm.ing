@@ -4374,6 +4374,10 @@
     "briefing_irrigation": "irrigation",
     "briefing_storage_safety": "storage safety"
   },
+  "forms": {
+    "unsent": "This was not sent. Check your connection and try again in a minute; what you entered is still here.",
+    "signedOut": "You have been signed out, so nothing was saved. Sign in in another tab, then send this again; what you entered is still here."
+  },
   "seasonsConsole": {
     "saved": "The season is saved.",
     "deleted": "The season is deleted.",

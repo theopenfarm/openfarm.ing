@@ -117,6 +117,21 @@ const breakEvenLine = grossMargin?.breakEvenHectaresForOwnDock
   : ''
 </script>
 
+<script client>
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -152,7 +167,7 @@ const breakEvenLine = grossMargin?.breakEvenHectaresForOwnDock
           <p role="status" class="console-banner">{{ susOk }}</p>
         @endif
         @if (susErr)
-          <p role="alert" class="console-banner console-banner-error">{{ susErr }}</p>
+          <p data-form-notice role="alert" class="console-banner console-banner-error">{{ susErr }}</p>
         @endif
 
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
@@ -220,6 +235,7 @@ const breakEvenLine = grossMargin?.breakEvenHectaresForOwnDock
             </div>
             @if (canRecord)
             <form method="POST" action="/api/agronomy/lots" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
+              @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.lotCode}</span>
@@ -298,6 +314,7 @@ const breakEvenLine = grossMargin?.breakEvenHectaresForOwnDock
             </div>
             @if (canRecord)
             <form method="POST" action="/api/agronomy/phi-rei" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
+              @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               @if (holdingFields.length > 0)
                 <label class="grid gap-1 min-w-0 text-[0.78rem]">

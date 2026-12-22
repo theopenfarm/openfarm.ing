@@ -98,6 +98,21 @@ const parcelCountText = strings.countText(fields.length, copy.fieldsConsole.parc
 const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOne, copy.fieldsConsole.herdsOther)
 </script>
 
+<script client>
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -129,7 +144,7 @@ const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOn
           <p role="status" class="console-banner">{{ bannerOk }}</p>
         @endif
         @if (bannerErr)
-          <p role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
+          <p data-form-notice role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
         @endif
 
         @if (canWriteFields)
@@ -137,6 +152,7 @@ const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOn
           <section class="p-4 console-panel">
             <h2 class="m-0 font-semibold text-[1rem]">{t:fieldsConsole.addFieldTitle}</h2>
             <form method="POST" action="/api/dashboard/fields" class="grid gap-3 mt-3">
+              @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1 text-[0.82rem]">
@@ -172,6 +188,7 @@ const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOn
               {t:fieldsConsole.importBody}
             </p>
             <form method="POST" action="/api/dashboard/fields/import-geo" class="grid gap-3 mt-2">
+              @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1 text-[0.82rem]">
@@ -253,6 +270,7 @@ const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOn
                   <details class="mt-2">
                     <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editParcel}</summary>
                     <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 items-end sm:grid-cols-5 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                      @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:fieldsConsole.nameLabel}</span>
@@ -295,6 +313,7 @@ const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOn
 
           @if (canWriteFields)
           <form method="POST" action="/api/dashboard/herds" class="grid gap-3 items-end sm:grid-cols-4 mt-3 pb-3 border-[var(--line-soft)] border-b">
+            @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:fieldsConsole.herdName}</span>

@@ -17,6 +17,21 @@ const rawReason = qs.queryParam(requestUrl, 'e')
 const reason = rawReason === 'weak' || rawReason === 'invalid' ? rawReason : ''
 </script>
 
+<script client>
+import { mountKeptForms } from '../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -36,14 +51,15 @@ const reason = rawReason === 'weak' || rawReason === 'invalid' ? rawReason : ''
         <a href="/dashboard" class="mt-6 w-full btn btn-primary">{t:auth.toAccount}</a>
       @else
         @if (reason === 'weak')
-          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.weak}</p>
+          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.weak}</p>
         @endif
         @if (reason === 'invalid')
-          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.invalid}</p>
+          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.invalid}</p>
         @endif
 
         <form method="post" action="/api/auth/sign-up">
           <div class="grid gap-5">
+            @include('form-refusal.stx')
             <div class="grid gap-2">
               <label for="name" class="font-semibold text-[0.88rem]">{t:auth.name}</label>
               <input id="name" name="name" type="text" required autocomplete="name"

@@ -8,8 +8,8 @@ import {
   shouldSecureAuthCookie,
 } from '@stacksjs/auth'
 import { rateLimit } from '@stacksjs/router'
-import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 import { lockedForSeconds } from '../../Support/auth-throttle'
+import { localizedLocation, seeOther, signInPage, signInTarget, wantsHtml } from '../../Support/formResponse'
 import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-session'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { noteCredentialCheck } from '../../Support/step-up'
@@ -41,10 +41,13 @@ export default new Action({
 
     const email = String(request.get('email') ?? '').trim().toLowerCase()
     const password = String(request.get('password') ?? '')
+    // A mistyped password asks again without losing the page sign-in was headed for.
+    const next = signInTarget(request.get('next'))
+    const askAgain = (reason: string): Response => seeOther(signInPage(next, reason), request)
 
     if (!email || !password || email.length > 254 || password.length > MAX_PASSWORD_LENGTH) {
       if (wantsHtml(request))
-        return seeOther('/login?e=failed', request)
+        return askAgain('failed')
 
       return Response.json(
         { success: false, message: 'Email and password are required' },
@@ -55,7 +58,7 @@ export default new Action({
     const retryAfter = await lockedForSeconds(email)
     if (retryAfter > 0) {
       if (wantsHtml(request))
-        return seeOther('/login?e=locked', request)
+        return askAgain('locked')
 
       return Response.json(
         { success: false, message: 'Too many attempts. Your password was not checked. Try again later.' },
@@ -85,7 +88,7 @@ export default new Action({
 
     if (!decision) {
       if (wantsHtml(request))
-        return seeOther('/login?e=failed', request)
+        return askAgain('failed')
 
       return Response.json(
         { success: false, message: 'Those details did not match an account' },
@@ -95,7 +98,7 @@ export default new Action({
 
     if (decision.kind === 'passkey') {
       if (wantsHtml(request))
-        return seeOther('/login?e=passkey', request)
+        return askAgain('passkey')
 
       return Response.json(passkeySignInRefusal(), {
         status: 403,
@@ -103,18 +106,12 @@ export default new Action({
       })
     }
 
-    const rawNext = String(request.get('next') ?? '').trim()
-    const safeNext = rawNext && isSafeRelativeRedirectPath(rawNext) && !rawNext.startsWith('/api/')
-      ? rawNext
-      : '/dashboard'
-
     if (decision.kind === 'challenge') {
       if (wantsHtml(request)) {
         // The code prompt carries the page sign-in was headed for, so the
         // second factor ends there and not on the dashboard.
-        const prompt = safeNext === '/dashboard' ? '/login?e=2fa' : `/login?e=2fa&next=${encodeURIComponent(safeNext)}`
         const headers = new Headers({
-          'Location': localizedLocation(prompt, request),
+          'Location': localizedLocation(signInPage(next, '2fa'), request),
           'Cache-Control': 'private, no-store',
           'Vary': 'Cookie',
         })
@@ -131,7 +128,7 @@ export default new Action({
     const { session } = decision
     if (!session) {
       if (wantsHtml(request))
-        return seeOther('/login?e=failed', request)
+        return askAgain('failed')
 
       return Response.json(
         { success: false, message: 'Those details did not match an account' },
@@ -145,7 +142,7 @@ export default new Action({
       headers.append('Set-Cookie', cookie)
 
     if (wantsHtml(request)) {
-      headers.set('Location', localizedLocation(safeNext, request))
+      headers.set('Location', localizedLocation(next || '/dashboard', request))
       return new Response(null, { status: 303, headers })
     }
 

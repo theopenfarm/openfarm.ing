@@ -4374,6 +4374,10 @@
     "briefing_irrigation": "Bewässerung",
     "briefing_storage_safety": "Lagersicherheit"
   },
+  "forms": {
+    "unsent": "Das wurde nicht gesendet. Prüfen Sie Ihre Verbindung und versuchen Sie es in einer Minute erneut; Ihre Eingaben sind noch da.",
+    "signedOut": "Sie wurden abgemeldet, daher wurde nichts gespeichert. Melden Sie sich in einem anderen Tab an und senden Sie erneut; Ihre Eingaben sind noch da."
+  },
   "seasonsConsole": {
     "saved": "Die Saison ist gespeichert.",
     "deleted": "Die Saison ist gelöscht.",

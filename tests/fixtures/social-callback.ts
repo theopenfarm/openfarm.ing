@@ -47,13 +47,15 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   return realFetch(input, init)
 }) as typeof fetch
 
-async function callback(code: string, options: { state?: string, cookieState?: string, pkce?: boolean, locale?: string } = {}) {
+async function callback(code: string, options: { state?: string, cookieState?: string, pkce?: boolean, locale?: string, next?: string } = {}) {
   const state = options.state ?? 'state-1234567890'
   const cookies = [`of_oauth_google=${options.cookieState ?? 'state-1234567890'}`]
   if (options.pkce !== false)
     cookies.push('of_oauth_pkce_google=verifier-abcdefghijklmnopqrstuvwxyz0123456789-ABCDEFG')
   if (options.locale)
     cookies.push(`of_oauth_locale_google=${options.locale}`)
+  if (options.next)
+    cookies.push(`of_oauth_next_google=${encodeURIComponent(options.next)}`)
   const response = await serverResponse(new Request(`http://localhost/api/auth/google/callback?state=${state}&code=${code}`, { headers: { Cookie: cookies.join('; ') } }))
   assert(response instanceof Response)
   const setCookies = response.headers.getSetCookie()
@@ -96,6 +98,10 @@ assert(created?.email_verified_at, 'the new account is verified')
 // 6. A farmer who already has a verified account signs in to it; no second one.
 await passwordUser('returning@example.test', true)
 assert.deepEqual(await callback('returning'), { status: 303, location: '/dashboard', signedIn: true, clearsState: true })
+// The page they were headed for before signing in, unless it is another site's.
+assert.equal((await callback('returning', { next: '/dashboard/flights?farm=3', locale: 'nl' })).location, '/nl/dashboard/flights?farm=3')
+assert.equal((await callback('returning', { next: '//evil.example' })).location, '/dashboard')
+assert.equal((await callback('foreign', { next: '/account' })).location, '/login?e=failed&next=%2Faccount')
 assert.deepEqual(await users(), ['new.farmer@example.test', 'returning@example.test', 'victim@example.test'])
 assert(calls.every(c => c.endsWith(':pkce')), 'every token exchange sent the PKCE verifier')
 

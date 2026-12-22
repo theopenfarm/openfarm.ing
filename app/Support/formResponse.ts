@@ -136,6 +136,44 @@ export function isSafeRelativeRedirectPath(location: string): boolean {
   return true
 }
 
+/**
+ * The page a visitor was headed for before signing in (`next`), or '' when it
+ * is missing, leads to another site, or is the API. The language is left off:
+ * the sign-in page they use decides it.
+ */
+export function signInTarget(raw: unknown): string {
+  const next = String(raw ?? '').trim()
+  if (!isSafeRelativeRedirectPath(next))
+    return ''
+  const path = NON_DEFAULT_LOCALES.reduce((rest, locale) => rest === `/${locale}` ? '/' : rest.startsWith(`/${locale}/`) ? rest.slice(locale.length + 1) : rest, next)
+  return isSafeRelativeRedirectPath(path) && !path.startsWith('/api/') ? path : ''
+}
+
+/** The sign-in page, saying why it is shown and keeping where the visitor was headed. */
+export function signInPage(next: string, reason = ''): string {
+  const params = new URLSearchParams()
+  if (reason)
+    params.set('e', reason)
+  if (next && next !== '/dashboard')
+    params.set('next', next)
+  const query = params.toString()
+  return query ? `/login?${query}` : '/login'
+}
+
+/** The sign-in page for a visitor on `url` who has to sign in to see it, leaving off one-time notices. */
+export function signInPageFor(url: string): string {
+  let here: URL
+  try {
+    here = new URL(url, normalizedAppUrl(process.env.APP_URL))
+  }
+  catch {
+    return signInPage('')
+  }
+  for (const once of ['e', 'ok', 'reveal'])
+    here.searchParams.delete(once)
+  return signInPage(signInTarget(`${here.pathname}${here.search}`))
+}
+
 export function localizedLocation(location: string, request?: unknown): string {
   if (!isSafeRelativeRedirectPath(location))
     return '/'
