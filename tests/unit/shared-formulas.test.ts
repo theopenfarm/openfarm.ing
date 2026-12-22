@@ -53,6 +53,7 @@ describe('seed rate', () => {
       originCountryIso2: 'DE',
       seedCategory: 'z_saatgut',
       nominalTkwGrams: 48,
+      quarantinePestFlags: [],
       ...lot,
     })
     const plan = computeVariableSeedingPlan({

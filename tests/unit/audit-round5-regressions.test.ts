@@ -464,6 +464,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
       dielectricPermittivity: 95,
       bulkEcDsM: 0.4,
       soilTempC: 12,
+      consecutiveIdenticalReadings: 1,
     })
     expect(tdrShort.probeHealth).toBe('shorted_or_uncalibrated')
   })

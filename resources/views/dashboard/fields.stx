@@ -45,6 +45,7 @@ const compSnap = compMod.evaluateSoilCompaction({
   tireWidthMm: 650,
   soilTexture: 'loam',
   soilMoisturePctFieldCapacity: 72,
+  passesCount: 1,
 })
 const hedgeSnap = bioMod.evaluateBiodiversityHedgerow({
   arableHectares: totalFieldHa,

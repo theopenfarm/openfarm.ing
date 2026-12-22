@@ -9,7 +9,7 @@ export interface RainwaterHarvestInput {
   cisternCapacityM3: number
   currentCisternFillM3: number
   dailyWaterDemandM3: number
-  potableWaterEurPerM3?: number
+  potableWaterEurPerM3: number
 }
 
 export interface RainwaterHarvestEvaluation {
@@ -37,6 +37,7 @@ export function evaluateRainwaterHarvest(input: RainwaterHarvestInput): Rainwate
     || !Number.isFinite(input.cisternCapacityM3) || input.cisternCapacityM3 <= 0
     || !Number.isFinite(input.currentCisternFillM3) || input.currentCisternFillM3 < 0
     || !Number.isFinite(input.dailyWaterDemandM3) || input.dailyWaterDemandM3 <= 0
+    || !Number.isFinite(input.potableWaterEurPerM3) || input.potableWaterEurPerM3 < 0
 
   if (invalid) {
     return {
@@ -49,14 +50,15 @@ export function evaluateRainwaterHarvest(input: RainwaterHarvestInput): Rainwate
       status: 'low_reserve',
       guidance: !validMaterial
         ? `Unknown roofMaterial "${String(input.roofMaterial)}"; expected metal_or_glass, clay_tile, or green_roof.`
-        : 'Non-finite or non-positive rainwater cistern telemetry; verify level sensor and roof area.',
+        : 'Non-finite or non-positive rainwater cistern telemetry; verify level sensor, roof area and water price.',
     }
   }
 
   const coeff = RUNOFF_COEFF[input.roofMaterial]
   const area = input.roofAreaM2
   // 1 mm rain on 1 m^2 = 1 L = 0.001 m^3
-  const annualHarvestableM3 = Number(((area * input.annualRainfallMm * coeff) / 1000).toFixed(1))
+  const annualHarvest = (area * input.annualRainfallMm * coeff) / 1000
+  const annualHarvestableM3 = Number(annualHarvest.toFixed(1))
   // First-flush diverter: ~0.5 L per m^2 of roof to discard dust/bird droppings before sprayer/greenhouse storage
   const firstFlushDiverterLiters = Math.round(area * 0.5)
 
@@ -64,17 +66,15 @@ export function evaluateRainwaterHarvest(input: RainwaterHarvestInput): Rainwate
   const annualDemandM3 = dailyDemand * 365
   // Clamp current fill to physical cistern capacity
   const effectiveFillM3 = Math.min(input.cisternCapacityM3, input.currentCisternFillM3)
-  const droughtAutonomyDays = Number((effectiveFillM3 / dailyDemand).toFixed(1))
-  const coverageRatioPct = Number(Math.min(100, (annualHarvestableM3 / annualDemandM3) * 100).toFixed(1))
-  const usableAnnualM3 = Math.min(annualHarvestableM3, annualDemandM3)
-  const waterPrice = input.potableWaterEurPerM3 !== undefined && Number.isFinite(input.potableWaterEurPerM3) && input.potableWaterEurPerM3 >= 0
-    ? input.potableWaterEurPerM3
-    : 2.4
-  const estimatedAnnualSavingsEur = Number((usableAnnualM3 * waterPrice).toFixed(2))
+  const autonomyDays = effectiveFillM3 / dailyDemand
+  const droughtAutonomyDays = Number(autonomyDays.toFixed(1))
+  const coverageRatioPct = Number(Math.min(100, (annualHarvest / annualDemandM3) * 100).toFixed(1))
+  const usableAnnualM3 = Math.min(annualHarvest, annualDemandM3)
+  const estimatedAnnualSavingsEur = Number((usableAnnualM3 * input.potableWaterEurPerM3).toFixed(2))
 
   let status: RainwaterHarvestEvaluation['status'] = 'ample'
   let guidance = `Cistern holds ${droughtAutonomyDays} days of autonomy and offsets ${coverageRatioPct}% of annual non-potable demand.`
-  if (droughtAutonomyDays < 7) {
+  if (autonomyDays < 7) {
     status = 'low_reserve'
     guidance = `Cistern reserve below 7 days (${droughtAutonomyDays} d): prioritize rainwater for low-hardness spray tank fill and switch barn wash to backup supply.`
   }

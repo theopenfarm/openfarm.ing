@@ -17,11 +17,14 @@ export interface MycotoxinGuardInput {
 
 export interface MycotoxinGuardEvaluation {
   fusariumPreHarvestRisk: 'low' | 'moderate' | 'high'
-  eu2023915Compliant: boolean
+  /** Null until every regulated contaminant has been measured and none is over its limit. */
+  eu2023915Compliant: boolean | null
   donLimitUgPerKg: number
   zeaLimitUgPerKg: number
   ergotLimitGramsPerKg: number
-  siloAction: 'accept_food_grade' | 'optical_sort_clean' | 'divert_feed_or_reject'
+  siloAction: 'accept_food_grade' | 'hold_and_sample' | 'optical_sort_clean' | 'divert_feed_or_reject'
+  /** Contaminants without a lab value. */
+  missingAssays: string[]
   findings: string[]
 }
 
@@ -71,6 +74,7 @@ export function evaluateMycotoxinGuard(input: MycotoxinGuardInput): MycotoxinGua
   const invalidMeasurements = measuredChecks
     .filter(([, v]) => v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) || v < 0))
     .map(([name]) => name)
+  const missingAssays = measuredChecks.filter(([, v]) => v === undefined).map(([name]) => name)
 
   if (!knownCommodity || !Number.isFinite(input.floweringRainfallMm) || input.floweringRainfallMm < 0 || invalidMeasurements.length > 0) {
     return {
@@ -80,6 +84,7 @@ export function evaluateMycotoxinGuard(input: MycotoxinGuardInput): MycotoxinGua
       zeaLimitUgPerKg: zeaLimit,
       ergotLimitGramsPerKg: ergotLimit,
       siloAction: 'divert_feed_or_reject',
+      missingAssays,
       findings: ['Fail-closed food-safety rejection: unknown grain commodity or invalid/negative lab measurement.'],
     }
   }
@@ -117,13 +122,20 @@ export function evaluateMycotoxinGuard(input: MycotoxinGuardInput): MycotoxinGua
     findings.push(`Ergot sclerotia (${input.ergotSclerotiaGramsPerKg} g/kg) exceeds EU 2023/915 cap (${ergotLimit} g/kg): route through optical color sorter.`)
   }
 
-  const eu2023915Compliant = !donExceeded && !zeaExceeded && !otaExceeded && !ergotExceeded
+  const exceeded = donExceeded || zeaExceeded || otaExceeded || ergotExceeded
+  const eu2023915Compliant = exceeded ? false : missingAssays.length > 0 ? null : true
   let siloAction: MycotoxinGuardEvaluation['siloAction'] = 'accept_food_grade'
   if (donExceeded || zeaExceeded || otaExceeded) {
     siloAction = 'divert_feed_or_reject'
   }
   else if (ergotExceeded) {
     siloAction = 'optical_sort_clean'
+  }
+  else if (missingAssays.length > 0) {
+    siloAction = 'hold_and_sample'
+  }
+  if (missingAssays.length > 0) {
+    findings.push(`No lab value for ${missingAssays.join(', ')}: compliance is unknown. Hold the lot apart and sample it before release.`)
   }
 
   return {
@@ -133,6 +145,7 @@ export function evaluateMycotoxinGuard(input: MycotoxinGuardInput): MycotoxinGua
     zeaLimitUgPerKg: zeaLimit,
     ergotLimitGramsPerKg: ergotLimit,
     siloAction,
+    missingAssays,
     findings,
   }
 }

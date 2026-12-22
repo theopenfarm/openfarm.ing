@@ -25,23 +25,24 @@ export interface SiloCo2AerationResult {
   recommendations: string[]
 }
 
-function calcDewPointC(tempC: number, rhPct: number): number {
-  return Number(dewPointC(Math.max(-60, Math.min(80, tempC)), Math.max(5, rhPct)).toFixed(2))
-}
-
 /**
  * Equilibrium moisture content of wheat, per cent wet basis, from the ASAE
  * D245.6 Modified Chung-Pfost equation. With these constants the equation
  * gives moisture directly in per cent dry basis.
  */
-export function calcCerealEmcWetBasisPct(tempC: number, rhPct: number): number {
+function cerealEmc(tempC: number, rhPct: number): number {
   const rh = Math.min(0.995, Math.max(0.05, rhPct / 100))
   const safeT = Math.max(-20, Math.min(60, tempC))
   const A = 610.34
   const B = 0.1553
   const C = 93.213
   const dryBasisPct = Math.max(2, (-1 / B) * Math.log((-(safeT + C) / A) * Math.log(rh)))
-  return Number(((dryBasisPct / (100 + dryBasisPct)) * 100).toFixed(2))
+  return (dryBasisPct / (100 + dryBasisPct)) * 100
+}
+
+/** The same, rounded for display. */
+export function calcCerealEmcWetBasisPct(tempC: number, rhPct: number): number {
+  return Number(cerealEmc(tempC, rhPct).toFixed(2))
 }
 
 export function evaluateSiloCo2Aeration(input: SiloCo2AerationInput): SiloCo2AerationResult {
@@ -68,12 +69,13 @@ export function evaluateSiloCo2Aeration(input: SiloCo2AerationInput): SiloCo2Aer
     }
   }
 
-  const ambientDewPointC = calcDewPointC(input.ambientTempC, input.ambientRelativeHumidityPct)
-  const condensationRisk = ambientDewPointC >= input.grainTempC - 1.5
+  const dewPoint = dewPointC(input.ambientTempC, input.ambientRelativeHumidityPct)
+  const ambientDewPointC = Number(dewPoint.toFixed(2))
+  const condensationRisk = dewPoint >= input.grainTempC - 1.5
   // Equilibrium Moisture Content (EMC) rewetting physics: block whenever ambient EMC exceeds grain
   // moisture - 0.5% or ambient RH >= 85% (fog/rain), regardless of whether grain is already > 15%.
   const ambientEmcPct = calcCerealEmcWetBasisPct(input.ambientTempC, input.ambientRelativeHumidityPct)
-  const rewettingRisk = input.ambientRelativeHumidityPct >= 85 || ambientEmcPct > input.grainMoisturePct - 0.5
+  const rewettingRisk = input.ambientRelativeHumidityPct >= 85 || cerealEmc(input.ambientTempC, input.ambientRelativeHumidityPct) > input.grainMoisturePct - 0.5
 
   let spoilageState: SiloCo2AerationResult['spoilageState'] = 'normal'
   if (input.headspaceCo2Ppm >= 1500) {

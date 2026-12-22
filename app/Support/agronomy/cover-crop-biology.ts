@@ -3,6 +3,8 @@
  * EU GAEC 6 Soil-Cover Compliance & Earthworm Soil-Biology Index.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
 export interface CoverCropBiologyInput {
   legumeSharePct: number
   biomassDryMatterTonnesPerHa: number
@@ -30,11 +32,11 @@ export function evaluateCoverCropBiology(input: CoverCropBiologyInput): CoverCro
   if (!figures.every(v => typeof v === 'number' && Number.isFinite(v))
     || input.legumeSharePct < 0 || input.legumeSharePct > 100 || input.biomassDryMatterTonnesPerHa < 0
     || input.earthwormsPerM2 < 0 || input.soilOrganicMatterPct < 0 || input.soilOrganicMatterPct > 100)
-    throw new RangeError('Cover crop figures must be numbers: legume share 0-100 %, biomass, winter minimum, earthworms and organic matter of 0 or more.')
+    throw new AssessmentRefusal('Cover crop figures must be numbers: legume share 0-100 %, biomass, winter minimum, earthworms and organic matter of 0 or more.')
   const sowMs = Date.parse(input.sowingDateIso)
   const termMs = Date.parse(input.terminationDateIso)
   if (!Number.isFinite(sowMs) || !Number.isFinite(termMs))
-    throw new RangeError('Give the sowing and termination dates as ISO dates.')
+    throw new AssessmentRefusal('Give the sowing and termination dates as ISO dates.')
   const coverDays = Number.isFinite(sowMs) && Number.isFinite(termMs)
     ? Math.max(0, Math.round((termMs - sowMs) / 86_400_000))
     : 0

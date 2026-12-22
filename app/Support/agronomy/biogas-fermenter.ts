@@ -53,20 +53,21 @@ export function evaluateBiogasFermenter(input: BiogasFermenterInput): BiogasFerm
     }
   }
   // Treat depleted carbonate buffer (tacMgPerL <= 0) as critical acidosis rather than masking via a 100 mg/L floor.
-  const fosTacRatio = input.tacMgPerL <= 0
+  const ratio = input.tacMgPerL <= 0
     ? (input.fosMgPerL > 0 ? 9.999 : 1.0)
-    : Number((input.fosMgPerL / input.tacMgPerL).toFixed(3))
+    : input.fosMgPerL / input.tacMgPerL
+  const fosTacRatio = Number(ratio.toFixed(3))
 
   let biologyStatus: BiogasFermenterEvaluation['biologyStatus'] = 'optimal'
-  if (fosTacRatio >= 0.6) {
+  if (ratio >= 0.6) {
     biologyStatus = 'acidosis_crash_risk'
     alerts.push(`FOS/TAC ratio (${fosTacRatio}) >= 0.60: halt substrate feeding immediately to prevent volatile fatty acid digester crash.`)
   }
-  else if (fosTacRatio >= 0.45) {
+  else if (ratio >= 0.45) {
     biologyStatus = 'overfed_warning'
     alerts.push(`FOS/TAC ratio (${fosTacRatio}) rising above 0.45: reduce maize-silage feed rate by 20% and check trace elements (Co/Ni/Se).`)
   }
-  else if (fosTacRatio < 0.2) {
+  else if (ratio < 0.2) {
     biologyStatus = 'underfed'
   }
 

@@ -72,7 +72,7 @@ test('forecasts preserve downside, zero savings, small gains and precise invento
   expect(() => calculateAgronomicRoi({ hectares: 0 })).toThrow()
   for (const isPreHarvest of [true, false]) {
     const input = { commodity: 'corn' as const, expectedHarvestTonnes: 1000, alreadyForwardSoldTonnes: isPreHarvest ? 649 : 999,
-      proposedNewSaleTonnes: 1, matifFuturesEurPerTonne: 200, regionalBasisEurPerTonne: 1, breakEvenCostEurPerTonne: 190, isPreHarvest }
+      proposedNewSaleTonnes: 1, matifFuturesEurPerTonne: 200, regionalBasisEurPerTonne: 1, breakEvenCostEurPerTonne: 190, isPreHarvest, initialMarginPct: 12 }
     expect(evaluateGrainHedging(input).washoutOverHedgeRisk).toBe(false)
     expect(evaluateGrainHedging({ ...input, proposedNewSaleTonnes: 1.4 }).washoutOverHedgeRisk).toBe(true)
   }

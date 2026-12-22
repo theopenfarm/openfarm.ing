@@ -3,6 +3,8 @@
  * Cabbage Stem Flea Beetle (Rapserdfloh) & Phoma lingam Guard.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
 export interface OilseedRapeAutumnInput {
   parcelName: string
   leafCount: number
@@ -29,16 +31,9 @@ export function evaluateOilseedRapeAutumn(input: OilseedRapeAutumnInput): Oilsee
     || !Number.isFinite(input.fleaBeetlesPerYellowPan3Weeks) || input.fleaBeetlesPerYellowPan3Weeks < 0
     || !Number.isFinite(input.phomaLeafSpotIncidencePct) || input.phomaLeafSpotIncidencePct < 0
 
-  if (invalid) {
-    return {
-      parcelName: input.parcelName,
-      winterHardiness: 'underdeveloped',
-      fleaBeetleThresholdExceeded: false,
-      growthRegulatorRecommended: false,
-      phomaActionRequired: false,
-      recommendations: ['Invalid oilseed rape scouting measurements; re-measure rosette leaves, root collar, and yellow water pan counts.'],
-    }
-  }
+  // "Below threshold" would be an answer; an unreadable count has none.
+  if (invalid)
+    throw new AssessmentRefusal('Oilseed rape scouting figures must be numbers of 0 or more: leaves, root collar, epicotyl, flea beetles and Phoma incidence.')
 
   let winterHardiness: OilseedRapeAutumnResult['winterHardiness'] = 'optimal'
   if (input.epicotylLengthCm >= 2.0) {

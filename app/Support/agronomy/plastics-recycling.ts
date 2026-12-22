@@ -56,7 +56,7 @@ export function evaluatePlasticsRecycling(input: PlasticsRecyclingInput): Plasti
     advisories.push('Extended UV exposure on agricultural foil: replace brittle sections before shredding into soil.')
   }
 
-  const erdeCollectionEligible = totalRecyclableKg >= 50 && Boolean(input.broomCleanSorted)
+  const erdeCollectionEligible = ldpeRecyclableKg >= 50 && Boolean(input.broomCleanSorted)
   if (!input.broomCleanSorted && totalRecyclableKg > 0) {
     advisories.push('Sort silage stretch film separately from net wrap and shake off soil (broom-clean) to qualify for ERDE collection.')
   }

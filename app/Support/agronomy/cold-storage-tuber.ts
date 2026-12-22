@@ -5,7 +5,7 @@
  * CO2 blackheart darkening, dew-point condensation rot, and premature sprouting.
  */
 
-import { dewPointC } from './psychrometrics'
+import { dewPointC as dewPointOf } from './psychrometrics'
 
 export type TuberStorageStage = 'curing' | 'cooling_ramp' | 'holding' | 'reconditioning'
 export type TuberEndUse = 'table_potato' | 'processing_chips' | 'seed_potato' | 'onion_carrot'
@@ -30,10 +30,6 @@ export interface ColdStorageTuberEvaluation {
   sproutTreatmentDue: boolean
   recommendedTempBandC: [number, number]
   alerts: string[]
-}
-
-function calcDewPointC(tempC: number, rhPct: number): number {
-  return Number(dewPointC(tempC, Math.max(10, rhPct)).toFixed(2))
 }
 
 const TEMP_BANDS: Record<TuberEndUse, [number, number]> = {
@@ -76,8 +72,9 @@ export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStor
       alerts: ['Fail-closed storage alarm: unknown tuber cropUse/stage or out-of-range temperature/RH/CO2 sensor telemetry.'],
     }
   }
-  const dewPointC = calcDewPointC(input.storeTempC, input.relativeHumidityPct)
-  const condensationMarginC = Number((input.roofSurfaceTempC - dewPointC).toFixed(2))
+  const dewPoint = dewPointOf(input.storeTempC, input.relativeHumidityPct)
+  const margin = input.roofSurfaceTempC - dewPoint
+  const condensationMarginC = Number(margin.toFixed(2))
   const recommendedTempBandC: [number, number] = input.stage === 'curing'
     ? [12.0, 15.0]
     : input.stage === 'reconditioning'
@@ -102,7 +99,7 @@ export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStor
     alerts.push(`Store CO2 (${input.co2Ppm} ppm) exceeds 3000 ppm: flush ventilation to prevent blackheart and fry-color darkening.`)
   }
 
-  if (condensationMarginC < 1.0) {
+  if (margin < 1) {
     alerts.push(`Condensation margin (${condensationMarginC} C) < 1.0 C: wet tubers trigger Erwinia soft rot and silver scurf.`)
   }
 
@@ -116,14 +113,14 @@ export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStor
   }
 
   let status: ColdStorageTuberEvaluation['status'] = 'optimal'
-  if (freezingRisk || co2BlackheartRisk || condensationMarginC < 0.3 || (input.cropUse === 'processing_chips' && input.storeTempC < 6.0))
+  if (freezingRisk || co2BlackheartRisk || margin < 0.3 || (input.cropUse === 'processing_chips' && input.storeTempC < 6.0))
     status = 'critical'
   else if (alerts.length > 0)
     status = 'warning'
 
   return {
     status,
-    dewPointC,
+    dewPointC: Number(dewPoint.toFixed(2)),
     condensationMarginC,
     sweeteningAcrylamideRisk,
     co2BlackheartRisk,

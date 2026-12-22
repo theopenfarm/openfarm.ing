@@ -13,7 +13,7 @@ export interface DecarbonizationScope3Input {
   syntheticNitrogenKgPerYear: number
   entericMethaneTonnesCo2e: number
   purchasedFeedScope3TonnesCo2e: number
-  processorBonusEurPerTonne?: number
+  processorBonusEurPerTonne: number
 }
 
 export interface DecarbonizationScope3Evaluation {
@@ -46,6 +46,7 @@ export function evaluateDecarbonizationScope3(input: DecarbonizationScope3Input)
     input.syntheticNitrogenKgPerYear,
     input.entericMethaneTonnesCo2e,
     input.purchasedFeedScope3TonnesCo2e,
+    input.processorBonusEurPerTonne,
   ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
 
   if (!validCommodity || !numericsOk || input.annualOutputTonnes <= 0 || input.hvo100SharePct > 100) {
@@ -70,22 +71,26 @@ export function evaluateDecarbonizationScope3(input: DecarbonizationScope3Input)
 
   // IPCC Tier 1 direct + indirect N2O from synthetic N: ~1.325% N->N2O-N * 44/28 * GWP273 ~= 5.68 kg CO2e / kg N
   const syntheticN2oT = (Math.max(0, input.syntheticNitrogenKgPerYear) * 5.68) / 1000
-  const scope1TonnesCo2e = Number((dieselCo2eT + syntheticN2oT + Math.max(0, input.entericMethaneTonnesCo2e)).toFixed(2))
+  const scope1 = dieselCo2eT + syntheticN2oT + input.entericMethaneTonnesCo2e
+  const scope1TonnesCo2e = Number(scope1.toFixed(2))
 
   // Scope 2: grid electricity
-  const scope2TonnesCo2e = Number(((Math.max(0, input.electricTractorKwhPerYear) * Math.max(0, input.gridEmissionFactorGCo2PerKwh)) / 1_000_000).toFixed(2))
+  const scope2 = (input.electricTractorKwhPerYear * input.gridEmissionFactorGCo2PerKwh) / 1_000_000
+  const scope2TonnesCo2e = Number(scope2.toFixed(2))
 
   // Scope 3: fertilizer manufacturing (~4.2 kg CO2e / kg synthetic N) + purchased feed
   const fertMfgT = (Math.max(0, input.syntheticNitrogenKgPerYear) * 4.2) / 1000
-  const scope3TonnesCo2e = Number((fertMfgT + Math.max(0, input.purchasedFeedScope3TonnesCo2e)).toFixed(2))
+  const scope3 = fertMfgT + input.purchasedFeedScope3TonnesCo2e
+  const scope3TonnesCo2e = Number(scope3.toFixed(2))
 
-  const totalTonnesCo2e = Number((scope1TonnesCo2e + scope2TonnesCo2e + scope3TonnesCo2e).toFixed(2))
+  const totalTonnesCo2e = Number((scope1 + scope2 + scope3).toFixed(2))
   // The intensity and any bonus are per tonne actually produced.
   const outputT = input.annualOutputTonnes
-  const carbonIntensityKgCo2ePerTonne = Number(((totalTonnesCo2e * 1000) / outputT).toFixed(1))
-  const eligibleForLowCarbonBonus = carbonIntensityKgCo2ePerTonne <= benchmarkCeilingKgPerTonne
+  const intensity = ((scope1 + scope2 + scope3) * 1000) / outputT
+  const carbonIntensityKgCo2ePerTonne = Number(intensity.toFixed(1))
+  const eligibleForLowCarbonBonus = intensity <= benchmarkCeilingKgPerTonne
   const estimatedProcessorBonusEur = eligibleForLowCarbonBonus
-    ? Number((outputT * (input.processorBonusEurPerTonne ?? 12)).toFixed(2))
+    ? Number((outputT * input.processorBonusEurPerTonne).toFixed(2))
     : 0
 
   return {

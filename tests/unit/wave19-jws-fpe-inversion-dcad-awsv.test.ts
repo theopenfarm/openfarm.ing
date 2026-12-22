@@ -183,7 +183,8 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
       totalTankCapacityM3: 1500,
       freeboardCm: 12,
       livestockDensityGvPerHa: 3.4,
-      hasFloatingCover: false,
+      isLandlessHolding: false,
+      tankWallHeightCm: 400,
     })
     expect(storage.requiredMonthsDueV).toBe(9)
     expect(storage.dueVCompliant).toBe(false)

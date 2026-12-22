@@ -50,7 +50,8 @@ export function evaluateTileDrainageMaintenance(input: TileDrainageInput): TileD
     }
   }
 
-  const flowEfficiencyPct = Number(Math.min(150, (input.measuredOutletFlowLSec / input.expectedDesignFlowLSec) * 100).toFixed(1))
+  const flowEfficiency = Math.min(150, (input.measuredOutletFlowLSec / input.expectedDesignFlowLSec) * 100)
+  const flowEfficiencyPct = Number(flowEfficiency.toFixed(1))
 
   let ochreCloggingRisk: TileDrainageResult['ochreCloggingRisk'] = 'low'
   if (input.ferrousIronMgPerL >= 3.0 || (input.ferrousIronMgPerL >= 1.5 && input.drainWaterPh <= 6.5)) {
@@ -62,7 +63,7 @@ export function evaluateTileDrainageMaintenance(input: TileDrainageInput): TileD
     findings.push(`Moderate iron-ochre accumulation risk (Fe2+ = ${input.ferrousIronMgPerL} mg/L).`)
   }
 
-  const blockageSuspected = flowEfficiencyPct < 55 && input.waterTableDepthCm < 75
+  const blockageSuspected = flowEfficiency < 55 && input.waterTableDepthCm < 75
   if (blockageSuspected) {
     findings.push(`Outlet flow is only ${flowEfficiencyPct}% of design despite high water table (${input.waterTableDepthCm} cm); lateral silt or ochre blockage suspected.`)
   }

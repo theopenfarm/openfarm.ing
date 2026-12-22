@@ -81,18 +81,15 @@ export function evaluateFloodHydrology(input: FloodHydrologyInput): FloodHydrolo
   const sMm = (25_400 / cn) - 254
   const iaMm = 0.2 * sMm
   const pMm = Math.max(0, input.forecastRainfallMm24h)
-  const runoffDepthMm = pMm > iaMm
-    ? Number((Math.pow(pMm - iaMm, 2) / (pMm - iaMm + sMm)).toFixed(1))
-    : 0
+  const runoff = pMm > iaMm ? Math.pow(pMm - iaMm, 2) / (pMm - iaMm + sMm) : 0
+  const runoffDepthMm = Number(runoff.toFixed(1))
   // 1 mm over 1 ha = 10 m^3
-  const runoffVolumeM3 = Math.round(runoffDepthMm * Math.max(0.1, input.catchmentHectares) * 10)
+  const runoffVolumeM3 = Math.round(runoff * input.catchmentHectares * 10)
 
   const freeboardCm = input.leveeCrestCm - input.riverGaugeCm
-  const breachEtaHours = freeboardCm <= 0
+  const breachHours = freeboardCm <= 0
     ? 0
-    : input.riverRiseCmPerHour > 0
-      ? Number(Math.max(0, freeboardCm / input.riverRiseCmPerHour).toFixed(1))
-      : null
+    : input.riverRiseCmPerHour > 0 ? freeboardCm / input.riverRiseCmPerHour : null
 
   const polderPumpReady = input.polderPumpsOnline >= input.polderPumpsRequired
   const advisories: string[] = []
@@ -100,16 +97,16 @@ export function evaluateFloodHydrology(input: FloodHydrologyInput): FloodHydrolo
   if (!polderPumpReady) {
     advisories.push(`Polder pumping deficit (${input.polderPumpsOnline}/${input.polderPumpsRequired} pumps online): inspect backup generator before storm peak.`)
   }
-  if (runoffDepthMm >= 25) {
+  if (runoff >= 25) {
     advisories.push(`High surface runoff (${runoffDepthMm} mm / ${runoffVolumeM3} m^3): clear culverts and retention basin spillways.`)
   }
 
   let alertLevel: FloodHydrologyEvaluation['alertLevel'] = 'normal'
-  if (freeboardCm <= 25 || (breachEtaHours !== null && breachEtaHours <= 6) || runoffDepthMm >= 45)
+  if (freeboardCm <= 25 || (breachHours !== null && breachHours <= 6) || runoff >= 45)
     alertLevel = 'evacuate_paddocks'
-  else if (freeboardCm <= 60 || (breachEtaHours !== null && breachEtaHours <= 12) || runoffDepthMm >= 25)
+  else if (freeboardCm <= 60 || (breachHours !== null && breachHours <= 12) || runoff >= 25)
     alertLevel = 'warning'
-  else if (freeboardCm <= 100 || runoffDepthMm >= 12)
+  else if (freeboardCm <= 100 || runoff >= 12)
     alertLevel = 'watch'
 
   const evacuateLivestock = input.livestockPresentInFloodplain && (alertLevel === 'evacuate_paddocks' || alertLevel === 'warning')
@@ -121,7 +118,7 @@ export function evaluateFloodHydrology(input: FloodHydrologyInput): FloodHydrolo
     curveNumber: cn,
     runoffDepthMm,
     runoffVolumeM3,
-    breachEtaHours,
+    breachEtaHours: breachHours === null ? null : Number(breachHours.toFixed(1)),
     alertLevel,
     evacuateLivestock,
     polderPumpReady,

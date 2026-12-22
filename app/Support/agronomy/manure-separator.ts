@@ -3,6 +3,8 @@
  * with Dry-Matter Conservation of Mass.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
 export interface ManureSeparatorInput {
   rawSlurryM3: number
   rawDryMatterPct: number
@@ -23,10 +25,12 @@ export interface ManureSeparatorEvaluation {
 }
 
 export function evaluateManureSeparator(input: ManureSeparatorInput): ManureSeparatorEvaluation {
-  const vol = Number.isFinite(input.rawSlurryM3) && input.rawSlurryM3 > 0 ? input.rawSlurryM3 : 1
-  const rawDmPct = Number.isFinite(input.rawDryMatterPct) ? Math.max(0.5, Math.min(25, input.rawDryMatterPct)) : 8.0
-  const rawN = Number.isFinite(input.rawTotalNKgPerM3) && input.rawTotalNKgPerM3 >= 0 ? input.rawTotalNKgPerM3 : 0
-  const rawP = Number.isFinite(input.rawP2o5KgPerM3) && input.rawP2o5KgPerM3 >= 0 ? input.rawP2o5KgPerM3 : 0
+  // Unreadable figures are refused: a stand-in volume or surplus would become an export plan.
+  const { rawSlurryM3: vol, rawDryMatterPct: rawDmPct, rawTotalNKgPerM3: rawN, rawP2o5KgPerM3: rawP, holdingPhosphorusSurplusKgP2o5: surplus } = input
+  if (![vol, rawDmPct, rawN, rawP, surplus].every(v => typeof v === 'number' && Number.isFinite(v))
+    || vol <= 0 || rawDmPct < 0.5 || rawDmPct > 25 || rawN < 0 || rawP < 0 || surplus < 0
+    || (input.separatorType !== 'screw_press' && input.separatorType !== 'decanter_centrifuge'))
+    throw new AssessmentRefusal('Separator figures must be numbers: slurry above 0 m3, dry matter 0.5-25 %, nutrients and surplus of 0 or more, and a known separator type.')
 
   const totalN = vol * rawN
   const totalP = vol * rawP
@@ -47,10 +51,8 @@ export function evaluateManureSeparator(input: ManureSeparatorInput): ManureSepa
   const solidPhosphorusKgP2o5 = Math.round(totalP * pCapture)
   const liquidNitrogenKgN = Math.round(totalN * (1 - nCapture))
 
-  const surplus = Number.isFinite(input.holdingPhosphorusSurplusKgP2o5) && input.holdingPhosphorusSurplusKgP2o5 > 0
-    ? input.holdingPhosphorusSurplusKgP2o5
-    : 1
-  const phosphorusExportCoveragePct = Number(Math.min(100, (solidPhosphorusKgP2o5 / surplus) * 100).toFixed(1))
+  // With no surplus there is nothing left to export.
+  const phosphorusExportCoveragePct = surplus === 0 ? 100 : Number(Math.min(100, (totalP * pCapture / surplus) * 100).toFixed(1))
 
   const rawTripsForSameP = Math.ceil((solidPhosphorusKgP2o5 / Math.max(0.5, rawP)) / 24)
   const solidTrips = Math.ceil(solidCakeTonnes / 24)

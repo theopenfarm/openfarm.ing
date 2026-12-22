@@ -2,6 +2,8 @@
  * Soft-Fruit Polytunnel (Folientunnel) Microclimate, Botrytis Risk & Picker-Crew Sizing.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
 export interface SoftFruitTunnelInput {
   crop: 'strawberry' | 'raspberry' | 'blueberry'
   tunnelAreaHectares: number
@@ -9,8 +11,8 @@ export interface SoftFruitTunnelInput {
   nightRelativeHumidityPct: number
   nightLeafDewHours: number
   expectedFlushKgPerHa: number
-  pickerProductivityKgPerHour?: number
-  shiftHours?: number
+  pickerProductivityKgPerHour: number
+  shiftHours: number
 }
 
 export interface SoftFruitTunnelEvaluation {
@@ -24,11 +26,13 @@ export interface SoftFruitTunnelEvaluation {
 
 export function evaluateSoftFruitTunnel(input: SoftFruitTunnelInput): SoftFruitTunnelEvaluation {
   const advisories: string[] = []
-  const area = Number.isFinite(input.tunnelAreaHectares) && input.tunnelAreaHectares > 0 ? input.tunnelAreaHectares : 0
-  const flushRate = Number.isFinite(input.expectedFlushKgPerHa) && input.expectedFlushKgPerHa > 0 ? input.expectedFlushKgPerHa : 0
-  const peakTemp = Number.isFinite(input.peakDayTempC) ? input.peakDayTempC : 20
-  const nightRh = Number.isFinite(input.nightRelativeHumidityPct) ? input.nightRelativeHumidityPct : 70
-  const dewHours = Number.isFinite(input.nightLeafDewHours) && input.nightLeafDewHours >= 0 ? input.nightLeafDewHours : 0
+  // A tunnel nobody measured is not a cool, dry one: unreadable figures are refused.
+  const { tunnelAreaHectares: area, expectedFlushKgPerHa: flushRate, peakDayTempC: peakTemp, nightRelativeHumidityPct: nightRh, nightLeafDewHours: dewHours } = input
+  const figures = [area, flushRate, peakTemp, nightRh, dewHours, input.pickerProductivityKgPerHour, input.shiftHours]
+  if (!figures.every(v => typeof v === 'number' && Number.isFinite(v))
+    || area <= 0 || flushRate < 0 || nightRh < 0 || nightRh > 100 || dewHours < 0
+    || input.pickerProductivityKgPerHour <= 0 || input.shiftHours <= 0)
+    throw new AssessmentRefusal('Tunnel figures must be numbers: area, picking rate and shift above 0, humidity 0-100 %, dew hours and flush of 0 or more.')
 
   const pollenSterilityHeatAlert = peakTemp > 28
   if (pollenSterilityHeatAlert) {
@@ -44,12 +48,9 @@ export function evaluateSoftFruitTunnel(input: SoftFruitTunnelInput): SoftFruitT
     botrytisRisk = 'moderate'
   }
 
-  const totalHarvestFlushKg = Math.round(area * flushRate)
-  const kgPerPickerHr = Number.isFinite(input.pickerProductivityKgPerHour)
-    ? Math.max(3, input.pickerProductivityKgPerHour!)
-    : (input.crop === 'strawberry' ? 14 : 6)
-  const shiftH = Number.isFinite(input.shiftHours) ? Math.max(2, input.shiftHours!) : 7
-  const requiredPickers = totalHarvestFlushKg > 0 ? Math.max(1, Math.ceil(totalHarvestFlushKg / (kgPerPickerHr * shiftH))) : 0
+  const flushKg = area * flushRate
+  const totalHarvestFlushKg = Math.round(flushKg)
+  const requiredPickers = Math.ceil(flushKg / (input.pickerProductivityKgPerHour * input.shiftHours))
 
   const ventilationAction: SoftFruitTunnelEvaluation['ventilationAction'] = pollenSterilityHeatAlert
     ? 'open_sidewalls_full'

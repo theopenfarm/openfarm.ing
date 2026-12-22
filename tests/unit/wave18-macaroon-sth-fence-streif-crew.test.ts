@@ -127,6 +127,7 @@ describe('Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety &
       soilTempC: -1.2,
       bulkEcDsM: 0.7,
       texture: 'loam',
+      consecutiveIdenticalReadings: 1,
     })
     expect(frozenProbe.probeHealth).toBe('frozen_soil')
     expect(frozenProbe.irrigationAdvice).toBe('hold_invalid_probe')

@@ -115,6 +115,7 @@ const rainwaterSnap = farm && totalHaForCalc > 0
       cisternCapacityM3: 120,
       currentCisternFillM3: 84,
       dailyWaterDemandM3: 4.5,
+      potableWaterEurPerM3: 2.4,
     })
   : null
 const crcfSnap = farm && totalHaForCalc > 0

@@ -82,19 +82,20 @@ export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainR
   for (const c of samples)
     expSum += Math.exp(-dhOverR / (c + 273.15))
   const mktK = -dhOverR / Math.log(expSum / samples.length)
-  const meanKineticTempC = Number((mktK - 273.15).toFixed(2))
+  const mktC = mktK - 273.15
+  const meanKineticTempC = Number(mktC.toFixed(2))
 
   let excursionMinutes = 0
-  let excursionDegreeMinutes = 0
+  let degreeMinutes = 0
   for (const c of samples) {
     if (c > maxAllowedTempC) {
       excursionMinutes += interval
-      excursionDegreeMinutes += (c - maxAllowedTempC) * interval
+      degreeMinutes += (c - maxAllowedTempC) * interval
     }
   }
-  excursionDegreeMinutes = Number(excursionDegreeMinutes.toFixed(1))
+  const excursionDegreeMinutes = Number(degreeMinutes.toFixed(1))
 
-  const estimatedShelfLifeLossPct = Number(Math.min(100, excursionDegreeMinutes * (input.product === 'raw_milk' || input.product === 'fresh_meat' ? 0.35 : 0.2)).toFixed(1))
+  const estimatedShelfLifeLossPct = Number(Math.min(100, degreeMinutes * (input.product === 'raw_milk' || input.product === 'fresh_meat' ? 0.35 : 0.2)).toFixed(1))
   const notes: string[] = []
 
   let minRaw = samples[0]!
@@ -104,8 +105,8 @@ export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainR
   }
   const freezeDamage = input.product !== 'frozen_produce' && minRaw < minAllowedTempC
 
-  const severePeak = peakTempC >= maxAllowedTempC + 4.0
-  const quarantineRequired = !Number.isFinite(meanKineticTempC) || freezeDamage || severePeak || excursionDegreeMinutes >= 180 || meanKineticTempC > maxAllowedTempC + 1.5
+  const severePeak = peakRaw >= maxAllowedTempC + 4.0
+  const quarantineRequired = !Number.isFinite(mktC) || freezeDamage || severePeak || degreeMinutes >= 180 || mktC > maxAllowedTempC + 1.5
   let status: ColdChainReeferEvaluation['status'] = 'compliant'
 
   if (quarantineRequired) {

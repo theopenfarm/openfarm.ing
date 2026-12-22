@@ -14,7 +14,8 @@ export interface SoilSensorCalInput {
   soilTempC: number
   bulkEcDsM: number
   texture: SoilTextureClass
-  consecutiveIdenticalReadings?: number
+  /** How many frames in a row read the same; a stuck probe looks healthy without it. */
+  consecutiveIdenticalReadings: number
 }
 
 export interface SoilSensorCalResult {
@@ -46,6 +47,7 @@ export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSe
     || !Number.isFinite(input.soilTempC)
     || !Number.isFinite(input.bulkEcDsM)
     || input.bulkEcDsM < 0
+    || !Number.isFinite(input.consecutiveIdenticalReadings)
 
   if (!bounds || invalidNumbers) {
     return {
@@ -86,11 +88,13 @@ export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSe
   // Topp (1980) cubic polynomial: theta = -5.3e-2 + 2.92e-2*e - 5.5e-4*e^2 + 4.3e-6*e^3
   const e = input.dielectricPermittivity
   const rawToppFraction = -0.053 + 0.0292 * e - 0.00055 * e * e + 0.0000043 * e * e * e
-  const rawToppVwcPct = Number(Math.max(0, Math.min(100, rawToppFraction * 100)).toFixed(2))
+  const toppVwc = Math.max(0, Math.min(100, rawToppFraction * 100))
+  const rawToppVwcPct = Number(toppVwc.toFixed(2))
 
   // Salinity correction: high bulk EC (> 1.5 dS/m) inflates apparent capacitance VWC.
   const ecOffsetPct = input.bulkEcDsM > 1.5 ? -((input.bulkEcDsM - 1.5) * 2.2) : 0
-  const calibratedVwcPct = Number(Math.max(0, Math.min(100, rawToppVwcPct + bounds.offsetPct + ecOffsetPct)).toFixed(2))
+  const calibratedVwc = Math.max(0, Math.min(100, toppVwc + bounds.offsetPct + ecOffsetPct))
+  const calibratedVwcPct = Number(calibratedVwc.toFixed(2))
 
   let probeHealth: SoilSensorCalResult['probeHealth'] = 'healthy'
   if (input.soilTempC <= 0.5) {
@@ -101,7 +105,7 @@ export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSe
     probeHealth = 'air_gapped'
     diagnostics.push(`Dielectric permittivity ${e} is near air (1.0); probe may have pulled loose or cracked soil contact.`)
   }
-  else if ((input.consecutiveIdenticalReadings ?? 0) >= 12) {
+  else if (input.consecutiveIdenticalReadings >= 12) {
     probeHealth = 'stuck_sensor'
     diagnostics.push(`Sensor reported ${input.consecutiveIdenticalReadings} identical consecutive frames; suspect frozen ADC or cable fault.`)
   }
@@ -110,18 +114,18 @@ export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSe
     diagnostics.push(`High soil bulk EC (${input.bulkEcDsM} dS/m) applied ${ecOffsetPct.toFixed(2)}% salinity compensation.`)
   }
 
-  const pawRaw = ((calibratedVwcPct - bounds.wp) / (bounds.fc - bounds.wp)) * 100
+  const pawRaw = ((calibratedVwc - bounds.wp) / (bounds.fc - bounds.wp)) * 100
   const plantAvailableWaterPct = Number(Math.max(0, Math.min(120, pawRaw)).toFixed(1))
 
   let irrigationAdvice: SoilSensorCalResult['irrigationAdvice'] = 'no_irrigation'
   if (probeHealth === 'frozen_soil' || probeHealth === 'air_gapped' || probeHealth === 'stuck_sensor') {
     irrigationAdvice = 'hold_invalid_probe'
   }
-  else if (plantAvailableWaterPct < 45) {
+  else if (pawRaw < 45) {
     irrigationAdvice = 'irrigate_soon'
     diagnostics.push(`Plant-available water (${plantAvailableWaterPct}%) fell below 45% trigger for ${normTexture} soil.`)
   }
-  else if (plantAvailableWaterPct < 65) {
+  else if (pawRaw < 65) {
     irrigationAdvice = 'monitor'
   }
   else {

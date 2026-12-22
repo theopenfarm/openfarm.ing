@@ -32,11 +32,12 @@ describe('evaluations use the figures as given', () => {
       forecastMinAirTempC: 2,
       daysInClamp: 10,
       fleeceCoverDeployed: false,
+      cercosporaInfectedLeavesPct: 2,
       truckPayloadTonnes: 10,
     })
     expect(beet.cleanBeetTonnes).toBe(60)
     expect(beet.requiredTruckloads).toBe(10)
-    const muddy = evaluateSugarBeetClamp({ grossBeetTonnes: 100, dirtTarePct: 100, sugarContentPct: 17, clampCoreTempC: 5, forecastMinAirTempC: 2, daysInClamp: 10, fleeceCoverDeployed: false })
+    const muddy = evaluateSugarBeetClamp({ grossBeetTonnes: 100, dirtTarePct: 100, sugarContentPct: 17, clampCoreTempC: 5, forecastMinAirTempC: 2, daysInClamp: 10, fleeceCoverDeployed: false, cercosporaInfectedLeavesPct: 2, truckPayloadTonnes: 25 })
     expect(muddy.cleanBeetTonnes).toBe(0)
     expect(muddy.alerts[0]).toContain('Invalid')
   })
@@ -66,9 +67,10 @@ describe('evaluations use the figures as given', () => {
       syntheticNitrogenKgPerYear: 0,
       entericMethaneTonnesCo2e: 0,
       purchasedFeedScope3TonnesCo2e: 0,
+      processorBonusEurPerTonne: 12,
     }
     const tiny = evaluateDecarbonizationScope3(base)
-    expect(tiny.carbonIntensityKgCo2ePerTonne).toBe(Number(((tiny.totalTonnesCo2e * 1000) / 0.05).toFixed(1)))
+    expect(tiny.carbonIntensityKgCo2ePerTonne).toBe(536) // 10 l of diesel at 2.68 kg over 50 kg of grain
     const overHvo = evaluateDecarbonizationScope3({ ...base, annualOutputTonnes: 1000, hvo100SharePct: 120 })
     expect(overHvo.eligibleForLowCarbonBonus).toBe(false)
     expect(overHvo.totalTonnesCo2e).toBe(0)

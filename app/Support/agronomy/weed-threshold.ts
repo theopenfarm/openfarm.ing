@@ -3,6 +3,8 @@
  * & Mechanical vs. Spot-Spray vs. Broadcast Herbicide Strategy Planner.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
 export type WeedSpecies = 'blackgrass_alopecurus' | 'cleavers_galium' | 'chamomile' | 'wild_oat'
 
 export interface WeedThresholdInput {
@@ -45,33 +47,26 @@ export function evaluateWeedThreshold(input: WeedThresholdInput): WeedThresholdE
     && Number.isFinite(input.mechanicalHoeCostEurPerHa) && input.mechanicalHoeCostEurPerHa >= 0
     && Number.isFinite(input.spotSprayCoveragePct) && input.spotSprayCoveragePct >= 0 && input.spotSprayCoveragePct <= 100
 
-  if (!validSpecies || !validNumbers) {
-    return {
-      thresholdPlantsPerM2: validSpecies ? WEED_PARAMS[input.species].threshold : 0,
-      thresholdExceeded: false,
-      estimatedYieldLossPct: 0,
-      estimatedRevenueLossEurPerHa: 0,
-      spotSprayCostEurPerHa: 0,
-      recommendedStrategy: 'no_treatment_below_threshold',
-      rationale: 'Invalid weed species or out-of-range/non-finite IPM scouting parameters: verify field scouting data before prescribing herbicide.',
-    }
-  }
+  // "No treatment" would be an answer; an unreadable count has none.
+  if (!validSpecies || !validNumbers)
+    throw new AssessmentRefusal('Weed scouting figures must name a known species and give counts, prices and costs of 0 or more, BBCH 0-99 and coverage 0-100 %.')
 
   const params = WEED_PARAMS[input.species]
   const d = input.weedDensityPlantsPerM2
   // Cousens (1985) hyperbolic yield loss: YL% = (I * d) / (1 + (I * d) / A)
-  const estimatedYieldLossPct = Number(((params.I * d) / (1 + (params.I * d) / params.A)).toFixed(2))
-  const estimatedRevenueLossEurPerHa = Number(
-    (input.cropYieldPotentialTonnesPerHa * (estimatedYieldLossPct / 100) * input.grainPriceEurPerTonne).toFixed(2),
-  )
+  const yieldLossPct = (params.I * d) / (1 + (params.I * d) / params.A)
+  const estimatedYieldLossPct = Number(yieldLossPct.toFixed(2))
+  const revenueLoss = input.cropYieldPotentialTonnesPerHa * (yieldLossPct / 100) * input.grainPriceEurPerTonne
+  const estimatedRevenueLossEurPerHa = Number(revenueLoss.toFixed(2))
 
   const spotFraction = Math.max(0.05, Math.min(1, input.spotSprayCoveragePct / 100))
-  const spotSprayCostEurPerHa = Number((input.broadcastCostEurPerHa * spotFraction + 14).toFixed(2))
+  const spotSprayCost = input.broadcastCostEurPerHa * spotFraction + 14
+  const spotSprayCostEurPerHa = Number(spotSprayCost.toFixed(2))
   // Treatment pays only where weeds cost something: with no weeds, or no loss, a free
   // treatment is still no reason to treat.
-  const cheapestTreatmentEurPerHa = Math.min(input.mechanicalHoeCostEurPerHa, spotSprayCostEurPerHa, input.broadcastCostEurPerHa)
+  const cheapestTreatmentEurPerHa = Math.min(input.mechanicalHoeCostEurPerHa, spotSprayCost, input.broadcastCostEurPerHa)
   const thresholdExceeded = d > 0 && (d >= params.threshold
-    || (estimatedRevenueLossEurPerHa > 0 && estimatedRevenueLossEurPerHa >= cheapestTreatmentEurPerHa))
+    || (revenueLoss > 0 && revenueLoss >= cheapestTreatmentEurPerHa))
 
   let recommendedStrategy: WeedThresholdEvaluation['recommendedStrategy'] = 'no_treatment_below_threshold'
   let rationale = d === 0
@@ -83,7 +78,7 @@ export function evaluateWeedThreshold(input: WeedThresholdInput): WeedThresholdE
       recommendedStrategy = 'camera_mechanical_hoe'
       rationale = 'Suspected herbicide resistance: prioritize camera-guided mechanical hoeing at BBCH <= 31 to break resistance cycle.'
     }
-    else if (input.spotSprayCoveragePct <= 45 && spotSprayCostEurPerHa < input.broadcastCostEurPerHa) {
+    else if (input.spotSprayCoveragePct <= 45 && spotSprayCost < input.broadcastCostEurPerHa) {
       recommendedStrategy = 'drone_spot_spray'
       rationale = `Patchy weed distribution (${input.spotSprayCoveragePct}% area): precision spot-spraying cuts chemical load and saves EUR ${(input.broadcastCostEurPerHa - spotSprayCostEurPerHa).toFixed(2)}/ha.`
     }

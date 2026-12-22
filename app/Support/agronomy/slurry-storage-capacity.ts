@@ -11,13 +11,12 @@ export interface SlurryStorageCapacityInput {
   totalTankCapacityM3: number
   freeboardCm: number
   livestockDensityGvPerHa: number
-  /** Floating covers reduce NH3 volatilization but only a rigid rainproof roof excludes rainfall. */
-  hasFloatingCover: boolean
+  /** Only a rigid rainproof roof keeps rain out; a floating cover does not, so it is not asked for. */
   hasRigidRainRoof?: boolean
   /** Farms with no own application acreage (landless) must hold 9 months under DueV §12(3). */
-  isLandlessHolding?: boolean
-  /** Optional tank wall height (cm) for freeboard volume deduction (default 400 cm). */
-  tankWallHeightCm?: number
+  isLandlessHolding: boolean
+  /** Tank wall height (cm), which turns the freeboard into lost volume. */
+  tankWallHeightCm: number
 }
 
 export interface SlurryStorageCapacityResult {
@@ -40,6 +39,8 @@ export function evaluateSlurryStorageCapacity(input: SlurryStorageCapacityInput)
     || !Number.isFinite(input.totalTankCapacityM3) || input.totalTankCapacityM3 < 0
     || !Number.isFinite(input.freeboardCm) || input.freeboardCm < 0
     || !Number.isFinite(input.livestockDensityGvPerHa) || input.livestockDensityGvPerHa < 0
+    || !Number.isFinite(input.tankWallHeightCm) || input.tankWallHeightCm < 100
+    || typeof input.isLandlessHolding !== 'boolean'
 
   if (invalid) {
     return {
@@ -55,29 +56,28 @@ export function evaluateSlurryStorageCapacity(input: SlurryStorageCapacityInput)
     }
   }
 
-  const requiredMonthsDueV: 6 | 9 = (input.livestockDensityGvPerHa > 3.0 || Boolean(input.isLandlessHolding)) ? 9 : 6
+  const requiredMonthsDueV: 6 | 9 = (input.livestockDensityGvPerHa > 3.0 || input.isLandlessHolding) ? 9 : 6
 
   // Only a rigid rainproof roof excludes precipitation; floating covers still collect rain on top/perimeter
   const rainM3PerMonth = input.hasRigidRainRoof
     ? 0
     : (input.openLagoonSurfaceSqm * (input.monthlyRainfallMm / 1000))
-  const monthlyInflowM3 = Number((input.monthlySlurryAndWashM3 + rainM3PerMonth).toFixed(1))
+  const monthlyInflow = input.monthlySlurryAndWashM3 + rainM3PerMonth
+  const monthlyInflowM3 = Number(monthlyInflow.toFixed(1))
 
   // Account for actual statutory 20 cm freeboard deduction (relative to tank wall height, minimum 5%)
   const freeboardSafe = input.freeboardCm >= 20
-  const wallHeightCm = typeof input.tankWallHeightCm === 'number' && Number.isFinite(input.tankWallHeightCm) && input.tankWallHeightCm >= 100
-    ? input.tankWallHeightCm
-    : 400
-  const freeboardFraction = Math.min(0.35, Math.max(0.05, Math.max(20, input.freeboardCm) / wallHeightCm))
-  const usableCapacityM3 = Number((input.totalTankCapacityM3 * (1 - freeboardFraction)).toFixed(1))
-  const requiredVolumeM3 = monthlyInflowM3 * requiredMonthsDueV
-  const actualStorageMonths = monthlyInflowM3 > 0
-    ? Number((usableCapacityM3 / monthlyInflowM3).toFixed(2))
+  const freeboardFraction = Math.min(1, Math.max(0.05, Math.max(20, input.freeboardCm) / input.tankWallHeightCm))
+  const usableCapacity = input.totalTankCapacityM3 * (1 - freeboardFraction)
+  const usableCapacityM3 = Number(usableCapacity.toFixed(1))
+  const actualStorageMonths = monthlyInflow > 0
+    ? Number((usableCapacity / monthlyInflow).toFixed(2))
     : 12
-  const deficitM3 = Number(Math.max(0, requiredVolumeM3 - usableCapacityM3).toFixed(1))
-  const dueVCompliant = deficitM3 <= 0 && freeboardSafe
+  const deficit = Math.max(0, monthlyInflow * requiredMonthsDueV - usableCapacity)
+  const deficitM3 = Number(deficit.toFixed(1))
+  const dueVCompliant = deficit === 0 && freeboardSafe
 
-  if (deficitM3 > 0) {
+  if (deficit > 0) {
     recommendations.push(`DueV §12 storage shortfall of ${deficitM3} m^3 (${actualStorageMonths} months vs. statutory ${requiredMonthsDueV} months); contract external biogas/neighbor storage or build additional tankage.`)
   }
   if (!freeboardSafe) {

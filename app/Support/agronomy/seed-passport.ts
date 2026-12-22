@@ -19,7 +19,8 @@ export interface SeedPassportInput {
   nominalTkwGrams: number
   measuredTkwGrams: number
   targetPlantsPerM2: number
-  quarantinePestFlags?: string[]
+  /** Findings of the quarantine inspection; an empty list says it found none. */
+  quarantinePestFlags: string[]
   stvNachbauDeclared?: boolean
 }
 
@@ -32,8 +33,6 @@ export interface SeedPassportEvaluation {
   adjustedSeedingRateKgPerHa: number
   issues: string[]
 }
-
-const QUARANTINE_PESTS = ['xylella', 'ralstonia', 'clavibacter', 'synchytrium', 'globodera']
 
 export function evaluateSeedPassport(input: SeedPassportInput): SeedPassportEvaluation {
   const issues: string[] = []
@@ -49,11 +48,13 @@ export function evaluateSeedPassport(input: SeedPassportInput): SeedPassportEval
 
   const passportValid = partAOk && partBOk && partCOk && partDOk
 
-  const flaggedPests = (input.quarantinePestFlags ?? [])
-    .map(flag => String(flag).trim())
-    .filter(flag => flag.length > 0 && (QUARANTINE_PESTS.some(p => flag.toLowerCase().includes(p)) || flag.length >= 3))
-  const quarantineClear = flaggedPests.length === 0
-  if (!quarantineClear) {
+  const inspected = Array.isArray(input.quarantinePestFlags)
+  const flaggedPests = inspected ? input.quarantinePestFlags.map(flag => String(flag).trim()).filter(Boolean) : []
+  const quarantineClear = inspected && flaggedPests.length === 0
+  if (!inspected) {
+    issues.push('Quarantine inspection result not given: the lot is held until it is.')
+  }
+  else if (!quarantineClear) {
     issues.push(`Quarantine pest holdback triggered (${flaggedPests.join(', ')}): planting prohibited under EU Reg. 2016/2031.`)
   }
 
@@ -69,14 +70,15 @@ export function evaluateSeedPassport(input: SeedPassportInput): SeedPassportEval
     input.measuredTkwGrams,
     input.targetPlantsPerM2,
   ].every(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
+    && input.germinationPct <= 100 && input.purityPct <= 100
   if (!numericsValid) {
-    issues.push('Invalid non-finite or non-positive seed germination, purity, TKW, or target plant density.')
+    issues.push('Invalid or out-of-range seed germination, purity, TKW, or target plant density.')
   }
 
-  const germ = Number.isFinite(input.germinationPct) ? Math.max(10, Math.min(100, input.germinationPct)) : 0
-  const purity = Number.isFinite(input.purityPct) ? Math.max(50, Math.min(100, input.purityPct)) : 0
+  const germ = numericsValid ? input.germinationPct : 0
+  const purity = numericsValid ? input.purityPct : 0
   const pureLiveSeedPct = numericsValid ? Number(((germ * purity) / 100).toFixed(1)) : 0
-  if (germ < 85) {
+  if (numericsValid && germ < 85) {
     issues.push(`Low seed germination (${germ}%) below standard 85% cereal/crop threshold.`)
   }
 

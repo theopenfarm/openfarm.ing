@@ -9,6 +9,7 @@ export interface CompostBiocharInput {
   peakCoreTempC: number
   daysAbove55C: number
   daysAbove65C: number
+  /** Left out when no biochar is claimed. A claim needs both lab values below. */
   biocharDryTonnes?: number
   biocharOrganicCarbonPct?: number
   biocharHToCorgMolarRatio?: number
@@ -27,8 +28,8 @@ export interface CompostBiocharEvaluation {
 
 export function evaluateCompostAndBiochar(input: CompostBiocharInput): CompostBiocharEvaluation {
   const dryTRaw = input.biocharDryTonnes ?? 0
-  const orgCRaw = input.biocharOrganicCarbonPct ?? 75
-  const hCorgRaw = input.biocharHToCorgMolarRatio ?? 0.55
+  const orgCRaw = input.biocharOrganicCarbonPct
+  const hCorgRaw = input.biocharHToCorgMolarRatio
 
   const invalid = !Number.isFinite(input.carbonPct) || input.carbonPct <= 0 || input.carbonPct > 100
     || !Number.isFinite(input.nitrogenPct) || input.nitrogenPct <= 0 || input.nitrogenPct > 100
@@ -37,8 +38,8 @@ export function evaluateCompostAndBiochar(input: CompostBiocharInput): CompostBi
     || !Number.isFinite(input.daysAbove55C) || input.daysAbove55C < 0
     || !Number.isFinite(input.daysAbove65C) || input.daysAbove65C < 0
     || !Number.isFinite(dryTRaw) || dryTRaw < 0
-    || !Number.isFinite(orgCRaw) || orgCRaw < 0 || orgCRaw > 100
-    || !Number.isFinite(hCorgRaw) || hCorgRaw <= 0 || hCorgRaw > 5
+    || (orgCRaw !== undefined && (!Number.isFinite(orgCRaw) || orgCRaw < 0 || orgCRaw > 100))
+    || (hCorgRaw !== undefined && (!Number.isFinite(hCorgRaw) || hCorgRaw <= 0 || hCorgRaw > 5))
 
   if (invalid) {
     return {
@@ -53,15 +54,16 @@ export function evaluateCompostAndBiochar(input: CompostBiocharInput): CompostBi
     }
   }
 
-  const cnRatio = Number((input.carbonPct / input.nitrogenPct).toFixed(1))
+  const cn = input.carbonPct / input.nitrogenPct
+  const cnRatio = Number(cn.toFixed(1))
   const warnings: string[] = []
 
   let cnStatus: CompostBiocharEvaluation['cnStatus'] = 'optimal'
-  if (cnRatio < 20) {
+  if (cn < 20) {
     cnStatus = 'too_wet_high_n'
     warnings.push(`C:N ratio (${cnRatio}:1) is too narrow; add straw or wood chips to curb NH3 volatilization.`)
   }
-  else if (cnRatio > 35) {
+  else if (cn > 35) {
     cnStatus = 'slow_high_c'
     warnings.push(`C:N ratio (${cnRatio}:1) is too wide; add nitrogen-rich manure or green clippings to accelerate thermophilic phase.`)
   }
@@ -85,18 +87,21 @@ export function evaluateCompostAndBiochar(input: CompostBiocharInput): CompostBi
   }
 
   const dryT = dryTRaw
-  const orgC = Math.min(98, orgCRaw)
+  const orgC = orgCRaw
   const hCorg = hCorgRaw
   // EBC & Puro.earth require 0 < H/Corg < 0.7 for century-scale durable carbon removal
-  const biocharEbcEligible = dryT > 0 && hCorg > 0 && hCorg < 0.7 && orgC >= 50
+  const biocharEbcEligible = dryT > 0 && hCorg !== undefined && hCorg < 0.7 && orgC !== undefined && orgC >= 50
 
   let durableCo2eTonnes = 0
-  if (biocharEbcEligible) {
+  if (dryT > 0 && (orgC === undefined || hCorg === undefined)) {
+    warnings.push('Biochar organic carbon and H/Corg ratio not measured: no durable carbon is credited without both.')
+  }
+  else if (biocharEbcEligible) {
     // 1 t C = 3.667 t CO2e; permanence factor ~0.80-0.89 for H/Corg <= 0.4-0.65
     const permanenceFactor = Math.max(0.7, Math.min(0.92, 1.04 - hCorg * 0.4))
-    durableCo2eTonnes = Number((dryT * (orgC / 100) * 3.667 * permanenceFactor).toFixed(2))
+    durableCo2eTonnes = Number((dryT * (Math.min(98, orgC) / 100) * 3.667 * permanenceFactor).toFixed(2))
   }
-  else if (dryT > 0 && hCorg >= 0.7) {
+  else if (dryT > 0 && hCorg !== undefined && hCorg >= 0.7) {
     warnings.push(`Biochar H/Corg molar ratio (${hCorg}) >= 0.7 fails EBC/Puro permanence criterion.`)
   }
 

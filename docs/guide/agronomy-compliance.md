@@ -19,12 +19,26 @@ Wet-bulb depression (`Delta-T = T_dry - T_wet`, computed via Stull's empirical w
 
 Send `airTempC` and `relativeHumidityPercent` measured on site, or the field's `latitude` and `longitude`. With a `beeClass` the answer adds the pollinator check below, and then also requires `cropFloweringOrHoneydew`, `floweringWeedsInField`, `localHour24`, `tankMixContainsPyrethroid`, `tankMixContainsAzoleFungicide` and `tankMixContainsOtherInsecticide`.
 
-Live field-centroid weather is fetched from Open-Meteo, which picks the best model for the position (DWD ICON in Germany, with visibility from another model because ICON has none), behind a sliding-window circuit breaker with a 15-minute cache and a deterministic offline fallback so operations never fail during upstream outages.
+### One set of spray limits
+
+The Delta-T window, the weather window used by the copilot and live field weather, and the inversion check (`POST /api/agronomy/thermal-inversion`) hold a pass to the same limits, kept in `app/Support/agronomy/spray-limits.ts`. They are the app's own working limits, not a statute; the product label and local rules can be stricter.
+
+| Reading | Spraying is blocked |
+|---|---|
+| Delta-T | below `2 C` or above `10 C` (caution above `8 C`) |
+| Air temperature | above `25 C` |
+| Relative humidity | below `35 %` or above `90 %` |
+| Wind | above `5 m/s` |
+| Gusts | above `7 m/s` |
+
+The three checks once had different limits, so `12 C` at `88 %` humidity passed the inversion check and failed the other two. Where they differed, the stricter limit now applies to all of them: the weather window gained the upper Delta-T limit, and the Delta-T and inversion checks gained the temperature and humidity limits. Each check judges only the readings it is given, so the Delta-T window says nothing about wind. Readings are compared as measured and rounded only for display: a Delta-T of `1.96 C` is blocked. The weather window also stays closed when nobody says whether there is an inversion.
+
+Live field-centroid weather is fetched from Open-Meteo, which picks the best model for the position (DWD ICON in Germany, with visibility from another model because ICON has none), behind a sliding-window circuit breaker with a 15-minute cache. When it cannot be reached, the page shows sample figures marked as not live, every flight and spray window stays closed, and frost risk reads `not_assessed`.
 
 ## Pollinator protection (`Bienenschutzverordnung` `B1` / `B2` / `B4`)
 
 - **`B1` (bee-hazardous):** Hard-blocked whenever flowering crops, honeydew stands, or flowering weeds are present in the parcel.
-- **`B2` (evening restriction):** Blocked during daytime foraging hours on flowering stands; permitted strictly after daily bee flight ends (post-sunset until 23:00 local time).
+- **`B2` (evening restriction):** Blocked during daytime foraging hours on flowering stands; permitted strictly after daily bee flight ends (post-sunset until 23:00 local time). Send `sunsetHourLocal24`, or `isAfterEveningBeeFlight: true` once somebody has seen bee flight end; without either the pass stays blocked, because the sun is still up at 21:00 in June.
 - **`B4` (non-hazardous to bees):** Permitted in any compliant weather window at registered rates.
 
 ## Statutory 3-year Spray Journal (`PflSchG §11 Spritzbuch`)
@@ -120,12 +134,16 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Livestock Transport Welfare (`EU Reg. 1/2005`) (`POST /api/herding/transport-check`):** Enforces floor area (`m^2/head`), journey duration, and `> 30 C` heat transport bans.
 - **On-Farm Strip-Trial Paired t-Test (`POST /api/agronomy/strip-trial`) & Drip Fertigation (`POST /api/agronomy/fertigation`):** Computes `p < 0.05` yield significance + net EUR/ha ROI and enforces Tank A/B calcium-phosphate/sulfate separation. The trial requires `cropPriceEurPerDt`, `extraTreatmentCostEurHa` and at least two `pairs` of strips. Fertigation requires `targetEcMsCm`, `sourceWaterEcMsCm`, `dripLinePh`, `singleStockTankMode` and `salts`; a salt it does not know is refused, never cleared.
 
+## What the calculators need
+
+The calculators of waves 13 to 20 below answer only from the figures they are sent. A deciding input that is missing or cannot be read returns `422` with `missingFields` and `invalidFields`, never an answer built on a sample value. The [OpenAPI document](/api-docs) lists what each one requires. Names of parcels, lots and silos are optional.
+
 ## Wave 13: Soil Compaction, Compost/Biochar, Cold Storage, Seed Passport, Flood Hydrology & Salinity
 
 - **Soil Compaction & Axle-Load Trafficability (`POST /api/agronomy/soil-compaction`):** Models Terranimo-style topsoil contact pressure and 35 cm subsoil stress vs. soil precompression strength (`kPa`), recommending max CTIS tire pressure (`bar`) and blocking heavy machinery on saturated clay/loam.
 - **BioAbfV Compost Hygienization & EBC Biochar Carbon (`POST /api/agronomy/compost-biochar`):** Verifies C:N balance, German BioAbfV thermophilic hygienization (`>= 55 C` for 14 d or `>= 65 C` for 7 d), and EBC/Puro.earth durable CO2e removal (`H/Corg < 0.7`).
 - **Potato & Root-Crop CA Cold-Storage Monitor (`POST /api/agronomy/cold-storage`):** Guards processing potatoes against cold-induced sweetening / acrylamide risk (`<= 0.5 C/day` cooling ramp), CO2 blackheart (`> 3000 ppm`), dew-point condensation rot, and sprout-suppression cadence.
-- **EU Plant Passport (`Pflanzenpass`) & Seed Purity (`POST /api/agronomy/seed-passport`):** Validates EU Reg. 2016/2031 Part A-D fields, `Z-Saatgut` vs. `Nachbau` declarations, Pure Live Seed (PLS) seeding rates, and quarantine pest holds (`Xylella`, `Ralstonia`, `Clavibacter`).
+- **EU Plant Passport (`Pflanzenpass`) & Seed Purity (`POST /api/agronomy/seed-passport`):** Validates EU Reg. 2016/2031 Part A-D fields, `Z-Saatgut` vs. `Nachbau` declarations, Pure Live Seed (PLS) seeding rates, and quarantine pest holds. Any finding in `quarantinePestFlags` holds the lot; an empty list says the inspection found none.
 - **Flash-Flood SCS-CN Runoff & Paddock Evacuation (`POST /api/agronomy/flood-hydrology`):** Computes USDA SCS Curve-Number runoff (`mm` and `m^3`), levee breach ETA, polder pump readiness, and lowland `HerdMove` evacuation advisories.
 - **FAO-29 Irrigation Salinity & Emitter Fouling (`POST /api/agronomy/irrigation-salinity`):** Computes Sodium Adsorption Ratio (`SAR`), soil infiltration hazard against `ECw`, required Leaching Fraction (`LF`), and drip-emitter iron/carbonate clogging risk.
 
@@ -133,9 +151,9 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 
 - **GHG Protocol Scope 1/2/3 & HVO100 Fleet Decarbonization (`POST /api/agronomy/decarbonization-scope3`):** Computes farm-gate carbon intensity (`kg CO2e/t` grain or `kg CO2e/kg FPCM` milk), IPCC Tier 1 synthetic N2O, HVO100 diesel replacement savings, and dairy/brewery sustainability bonuses.
 - **EN 12830 Reefer Cold-Chain Excursion & Arrhenius MKT (`POST /api/agronomy/cold-chain`):** Evaluates raw milk (`<= 6 C`), fresh meat (`<= 4 C`), frozen produce (`<= -18 C`), and berry/asparagus cold-chain logs for Mean Kinetic Temperature (`MKT`), degree-minute excursions, and HACCP lot quarantine.
-- **Grain Mycotoxin (DON/ZEA/OTA) & Ergot EU 2023/915 Guard (`POST /api/agronomy/mycotoxin`):** Scores Fusarium head blight risk from flowering rainfall and maize residue, checks assays against tightened EU Reg. 2023/915 ceilings, and flags optical sorting or feed diversion.
+- **Grain Mycotoxin (DON/ZEA/OTA) & Ergot EU 2023/915 Guard (`POST /api/agronomy/mycotoxin`):** Scores Fusarium head blight risk from flowering rainfall and maize residue, checks assays against tightened EU Reg. 2023/915 ceilings, and flags optical sorting or feed diversion. Until DON, ZEA, OTA and ergot are all measured, compliance is `null` and the lot is `hold_and_sample`; `missingAssays` names what is left.
 - **IPM Economic Weed-Damage Threshold (`POST /api/agronomy/weed-threshold`):** Applies the Cousens hyperbolic yield-loss model (`Schadensschwelle`) to compare camera-guided mechanical hoeing and drone spot-spraying against broadcast herbicides and resistance pressure.
-- **Cover-Crop Biological N-Fixation & EU GAEC 6 (`POST /api/agronomy/cover-crop`):** Estimates legume N-fixation, winter nitrate catch uptake, EU GAEC 6 soil-cover duration (`15 Nov - 15 Jan`), frost-kill probability, and earthworm soil-biology health. Every input is required, and a figure that cannot be read returns 422 rather than a grade.
+- **Cover-Crop Biological N-Fixation & EU GAEC 6 (`POST /api/agronomy/cover-crop`):** Estimates legume N-fixation, winter nitrate catch uptake, EU GAEC 6 soil-cover duration (`15 Nov - 15 Jan`), frost-kill probability, and earthworm soil-biology health.
 - **MATIF/Euronext Forward-Contract & Basis Risk (`POST /api/agronomy/grain-hedging`):** Evaluates regional basis vs. break-even cost, blocks pre-harvest over-hedging above 65% to avoid drought washout penalties, and sizes margin-call liquidity buffers.
 
 ## Wave 15: Hops Trellis, Sugar-Beet Clamps, Rainwater, CSA Farm-Boxes & Land Valuation
@@ -172,12 +190,12 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 
 ## Wave 19 Thermal Inversions, Tile Drainage, Asparagus, Winterraps, BienenschutzV & DueV §12 Storage
 
-- **Radiation Thermal-Inversion & Delta-T Spray Lockout (`POST /api/agronomy/thermal-inversion`):** Evaluates vertical temperature gradient (`T_10m - T_2m`) to block spraying during surface inversions and checks wet-bulb `Delta T` evaporation bounds (`2-8 C` safe window).
+- **Radiation Thermal-Inversion & Delta-T Spray Lockout (`POST /api/agronomy/thermal-inversion`):** Evaluates vertical temperature gradient (`T_10m - T_2m`) to block spraying during surface inversions and holds Delta-T, temperature, humidity and wind to the [shared spray limits](#one-set-of-spray-limits).
 - **Subsurface Tile-Drainage Maintenance (`POST /api/agronomy/tile-drainage`):** Scores ferrous iron (`Fe2+`) ochre-clogging risk, flags blocked lateral drains from outlet flow lag, recommends low-pressure jet-flushing, and plans controlled-drainage weir settings.
 - **Asparagus (`Spargel`) Ridge Foil & `Johanni` Cutoff (`POST /api/agronomy/asparagus-ridge`):** Tracks ridge core temperature (`18-22 C` optimal), triggers black-to-white foil flips above `24 C`, evaluates `Stemphylium` fungal risk, and enforces the German `Johanni` (June 24) harvest cutoff.
 - **Winter Oilseed Rape (`Winterraps`) Autumn Guard (`POST /api/agronomy/oilseed-rape`):** Audits pre-winter rosette readiness (`8-12` leaves, root collar `>= 8 mm`, epicotyl `< 2 cm`), yellow-pan `Rapserdfloh` flea-beetle counts (`>= 50`/3 weeks), and `Phoma lingam` growth-regulator timing.
-- **German `Bienenschutzverordnung` (`B1`-`B4`) Pollinator Lockout (`POST /api/agronomy/bee-protection`):** Enforces `B1` flowering bans, `B2` evening-only bee-flight windows (until 23:00), and mandatory `B4`-to-`B1` tank-mix synergism escalation (pyrethroid + azole fungicide).
-- **`DueV §12` Slurry & Digestate Storage Capacity (`POST /api/agronomy/slurry-storage`):** Calculates monthly slurry, wash-water, and open-lagoon rainwater accumulation against German `6-month` / `9-month` statutory reserves and `>= 20 cm` freeboard safety margins.
+- **German `Bienenschutzverordnung` (`B1`-`B4`) Pollinator Lockout (`POST /api/agronomy/bee-protection`):** Enforces `B1` flowering bans, `B2` evening-only bee-flight windows (until 23:00), and mandatory `B4`-to-`B1` tank-mix synergism escalation (pyrethroid + azole fungicide). Whether the crop flowers, weeds flower or aphid honeydew is present must all be stated.
+- **`DueV §12` Slurry & Digestate Storage Capacity (`POST /api/agronomy/slurry-storage`):** Calculates monthly slurry, wash-water, and open-lagoon rainwater accumulation against German `6-month` / `9-month` statutory reserves and `>= 20 cm` freeboard safety margins. The tank wall height is required, because it decides how much volume the freeboard takes.
 
 ## Wave 20 EU Copper Caps, Grain Silo CO2 Aeration & Phytobac Wash-Pads
 

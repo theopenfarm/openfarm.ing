@@ -2,11 +2,13 @@
  * Direct-Marketing CSA (SoLaWi / Gemuesekiste) Box Allocation & Cold-Pack Logistics.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
 export interface CsaFarmBoxInput {
   smallBoxSubscribers: number
   familyBoxSubscribers: number
-  smallBoxWeightKg?: number
-  familyBoxWeightKg?: number
+  smallBoxWeightKg: number
+  familyBoxWeightKg: number
   availableHarvestKg: number
   smallBoxPriceEur: number
   familyBoxPriceEur: number
@@ -28,30 +30,36 @@ export interface CsaFarmBoxEvaluation {
 }
 
 export function evaluateCsaFarmBox(input: CsaFarmBoxInput): CsaFarmBoxEvaluation {
-  const num = (v: unknown, fb = 0) => {
-    const n = Number(v)
-    return Number.isFinite(n) ? n : fb
-  }
-  const smallN = Math.max(0, Math.round(num(input.smallBoxSubscribers, 0)))
-  const familyN = Math.max(0, Math.round(num(input.familyBoxSubscribers, 0)))
-  const smallWt = Math.max(0.1, num(input.smallBoxWeightKg ?? 4.5, 4.5))
-  const familyWt = Math.max(0.1, num(input.familyBoxWeightKg ?? 8.0, 8.0))
-  const availKg = Math.max(0, num(input.availableHarvestKg, 0))
-  const smallPrice = Math.max(0, num(input.smallBoxPriceEur, 0))
-  const familyPrice = Math.max(0, num(input.familyBoxPriceEur, 0))
-  const routeH = Math.max(0, num(input.routeDurationHours, 0))
-  const autonomyH = Math.max(0, num(input.coldPackAutonomyHours, 0))
+  // A weight, price or cost that cannot be read has no stand-in: 0 would make the week look better.
+  const figures = [
+    input.smallBoxSubscribers,
+    input.familyBoxSubscribers,
+    input.smallBoxWeightKg,
+    input.familyBoxWeightKg,
+    input.availableHarvestKg,
+    input.smallBoxPriceEur,
+    input.familyBoxPriceEur,
+    input.packagingAndDeliveryCostPerBoxEur,
+    input.routeDurationHours,
+    input.coldPackAutonomyHours,
+  ]
+  if (!figures.every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0) || input.smallBoxWeightKg <= 0 || input.familyBoxWeightKg <= 0)
+    throw new AssessmentRefusal('Farm-box figures must be numbers of 0 or more, and both box weights above 0.')
+
+  const smallN = Math.round(input.smallBoxSubscribers)
+  const familyN = Math.round(input.familyBoxSubscribers)
+  const routeH = input.routeDurationHours
+  const autonomyH = input.coldPackAutonomyHours
 
   const totalBoxes = smallN + familyN
-  const requiredHarvestKg = Number((smallN * smallWt + familyN * familyWt).toFixed(1))
-  const harvestSurplusKg = Number((availKg - requiredHarvestKg).toFixed(1))
-  const shortfallDetected = harvestSurplusKg < 0
-  const coldChainSafe = Number.isFinite(Number(input.coldPackAutonomyHours))
-    && Number.isFinite(Number(input.routeDurationHours))
-    && autonomyH >= routeH + 1.0
+  const required = smallN * input.smallBoxWeightKg + familyN * input.familyBoxWeightKg
+  const requiredHarvestKg = Number(required.toFixed(1))
+  const harvestSurplusKg = Number((input.availableHarvestKg - required).toFixed(1))
+  const shortfallDetected = input.availableHarvestKg < required
+  const coldChainSafe = autonomyH >= routeH + 1.0
 
-  const grossWeeklyRevenueEur = Number((smallN * smallPrice + familyN * familyPrice).toFixed(2))
-  const logisticsCost = totalBoxes * Math.max(0, num(input.packagingAndDeliveryCostPerBoxEur, 0))
+  const grossWeeklyRevenueEur = Number((smallN * input.smallBoxPriceEur + familyN * input.familyBoxPriceEur).toFixed(2))
+  const logisticsCost = totalBoxes * input.packagingAndDeliveryCostPerBoxEur
   const netWeeklyContributionEur = Number((grossWeeklyRevenueEur - logisticsCost).toFixed(2))
   const marginPerBoxEur = totalBoxes > 0 ? Number((netWeeklyContributionEur / totalBoxes).toFixed(2)) : 0
 

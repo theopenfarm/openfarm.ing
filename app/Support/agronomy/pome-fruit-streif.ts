@@ -103,20 +103,22 @@ export function evaluatePomeFruitStreif(input: PomeFruitStreifInput): PomeFruitS
   }
 
   const denom = Math.max(0.01, input.solubleSolidsBrix * input.starchIndex1To10)
-  const streifIndex = Number((input.firmnessKgCm2 / denom).toFixed(3))
+  const streif = input.firmnessKgCm2 / denom
+  const streifIndex = Number(streif.toFixed(3))
 
   let harvestWindow: PomeFruitStreifResult['harvestWindow'] = 'optimal_ca_storage'
-  if (streifIndex > 0.14) harvestWindow = 'too_early'
-  else if (streifIndex >= 0.08) harvestWindow = 'optimal_ca_storage'
-  else if (streifIndex >= 0.05) harvestWindow = 'immediate_fresh_market'
+  if (streif > 0.14) harvestWindow = 'too_early'
+  else if (streif >= 0.08) harvestWindow = 'optimal_ca_storage'
+  else if (streif >= 0.05) harvestWindow = 'immediate_fresh_market'
   else harvestWindow = 'overripe'
 
   const ca = Math.max(0.1, input.fruitCalciumMg100g)
-  const kMgToCaRatio = Number(((input.fruitPotassiumMg100g + input.fruitMagnesiumMg100g) / ca).toFixed(1))
+  const kMgToCa = (input.fruitPotassiumMg100g + input.fruitMagnesiumMg100g) / ca
+  const kMgToCaRatio = Number(kMgToCa.toFixed(1))
 
   let bitterPitRisk: PomeFruitStreifResult['bitterPitRisk'] = 'low'
-  if (kMgToCaRatio >= 30 || input.fruitCalciumMg100g < 4.5) bitterPitRisk = 'high'
-  else if (kMgToCaRatio >= 24 || input.fruitCalciumMg100g < 5.5) bitterPitRisk = 'moderate'
+  if (kMgToCa >= 30 || input.fruitCalciumMg100g < 4.5) bitterPitRisk = 'high'
+  else if (kMgToCa >= 24 || input.fruitCalciumMg100g < 5.5) bitterPitRisk = 'moderate'
 
   const millsScabRisk = evaluateMillsScab(input.leafWetnessHours, input.meanWetTempC)
   const recommendations: string[] = []

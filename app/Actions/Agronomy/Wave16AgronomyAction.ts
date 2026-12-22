@@ -1,137 +1,112 @@
-import type { VendingSlot } from '../../Support/agronomy/farm-vending'
-import { Action } from '@stacksjs/actions'
-import { rateLimit } from '@stacksjs/router'
 import { evaluateBiogasFermenter } from '../../Support/agronomy/biogas-fermenter'
 import { evaluateCrcfMrv } from '../../Support/agronomy/crcf-mrv'
 import { evaluateCtfTramline } from '../../Support/agronomy/ctf-tramline'
 import { evaluateFarmVending } from '../../Support/agronomy/farm-vending'
 import { evaluatePlasticsRecycling } from '../../Support/agronomy/plastics-recycling'
 import { evaluateWoodchipBiomass } from '../../Support/agronomy/woodchip-biomass'
+import { defineAssessment, need } from '../../Support/assessment'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-}
-
-export const CtfTramlineAction = new Action({
+export const CtfTramlineAction = defineAssessment({
   name: 'CtfTramlineAction',
   description: 'Plan Controlled-Traffic Farming (CTF) tramline alignment, wheeled area %, and diesel savings',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-ctf', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateCtfTramline({
-      baseModuleWidthM: Number(body.baseModuleWidthM ?? 9),
-      combineHeaderWidthM: Number(body.combineHeaderWidthM ?? 9),
-      seedDrillWidthM: Number(body.seedDrillWidthM ?? 9),
-      sprayerBoomWidthM: Number(body.sprayerBoomWidthM ?? 27),
-      tireTrackWidthM: Number(body.tireTrackWidthM ?? 0.65),
-      arableHectares: Number(body.arableHectares ?? 180),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/ctf-tramline',
+  limit: 'agronomy-ctf',
+  fields: {
+    baseModuleWidthM: need.number({ min: 3, max: 60 }),
+    combineHeaderWidthM: need.number({ min: 0.1, max: 60 }),
+    seedDrillWidthM: need.number({ min: 0.1, max: 60 }),
+    sprayerBoomWidthM: need.number({ min: 0.1, max: 100 }),
+    tireTrackWidthM: need.number({ min: 0.01, max: 5 }),
+    arableHectares: need.number({ min: 0 }),
   },
+  evaluate: evaluateCtfTramline,
 })
 
-export const BiogasFermenterAction = new Action({
+export const BiogasFermenterAction = defineAssessment({
   name: 'BiogasFermenterAction',
   description: 'Monitor biogas digester FOS/TAC acidosis ratio, cleaned H2S desulfurization, and gasholder flare safety',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-biogas', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateBiogasFermenter({
-      regime: (body.regime ?? 'mesophilic') as 'mesophilic' | 'thermophilic',
-      digesterTempC: Number(body.digesterTempC ?? 40.5),
-      fosMgPerL: Number(body.fosMgPerL ?? 2800),
-      tacMgPerL: Number(body.tacMgPerL ?? 9500),
-      rawBiogasH2sPpm: Number(body.rawBiogasH2sPpm ?? 650),
-      cleanedBiogasH2sPpm: Number(body.cleanedBiogasH2sPpm ?? 80),
-      methanePct: Number(body.methanePct ?? 53),
-      gasholderFillPct: Number(body.gasholderFillPct ?? 68),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/biogas-fermenter',
+  limit: 'agronomy-biogas',
+  fields: {
+    regime: need.oneOf(['mesophilic', 'thermophilic']),
+    digesterTempC: need.number({ min: -40, max: 100 }),
+    fosMgPerL: need.number({ min: 0 }),
+    tacMgPerL: need.number({ min: 0 }),
+    rawBiogasH2sPpm: need.number({ min: 0 }),
+    cleanedBiogasH2sPpm: need.number({ min: 0 }),
+    methanePct: need.number({ min: 0, max: 100 }),
+    gasholderFillPct: need.number({ min: 0, max: 120 }),
   },
+  evaluate: evaluateBiogasFermenter,
 })
 
-export const WoodchipBiomassAction = new Action({
+export const WoodchipBiomassAction = defineAssessment({
   name: 'WoodchipBiomassAction',
   description: 'Grade wood-chip biomass (ISO 17225-4), compute kWh/Srm, and detect pile self-heating fire risk',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-woodchip', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateWoodchipBiomass({
-      speciesGroup: (body.speciesGroup ?? 'spruce_softwood') as 'spruce_softwood' | 'beech_oak_hardwood',
-      moisturePct: Number(body.moisturePct ?? 24),
-      ashPct: Number(body.ashPct ?? 0.8),
-      bulkVolumeSrm: Number(body.bulkVolumeSrm ?? 140),
-      pileCoreTempC: Number(body.pileCoreTempC ?? 32),
-      heatingOilEurPerLiter: body.heatingOilEurPerLiter !== undefined ? Number(body.heatingOilEurPerLiter) : 1.05,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/woodchip-biomass',
+  limit: 'agronomy-woodchip',
+  fields: {
+    speciesGroup: need.oneOf(['spruce_softwood', 'beech_oak_hardwood']),
+    moisturePct: need.number({ min: 0, max: 99 }),
+    ashPct: need.number({ min: 0, max: 100 }),
+    bulkVolumeSrm: need.number({ min: 0 }),
+    pileCoreTempC: need.number({ min: -40, max: 300 }),
+    heatingOilEurPerLiter: need.number({ min: 0 }),
   },
+  evaluate: evaluateWoodchipBiomass,
 })
 
-export const FarmVendingAction = new Action({
+export const FarmVendingAction = defineAssessment({
   name: 'FarmVendingAction',
   description: 'Audit unstaffed Regiomat/Milchtankstelle vending cold-lock (> 7 C), JuSchG age-gate, and restock alerts',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-farm-vending', 60).per('minute')
-    const body = getBody(request)
-    const slots: VendingSlot[] = Array.isArray(body.slots) ? body.slots : []
-    const data = evaluateFarmVending({
-      chillerTempC: body.chillerTempC,
-      slots,
-      expectedCashEur: Number(body.expectedCashEur ?? 240),
-      countedCashEur: Number(body.countedCashEur ?? 240),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/farm-vending',
+  limit: 'agronomy-farm-vending',
+  fields: {
+    chillerTempC: need.number({ min: -60, max: 80 }),
+    slots: need.array(need.object({
+      sku: need.string({ maxLength: 100 }),
+      category: need.oneOf(['raw_milk_dairy', 'meat_sausage', 'eggs_produce', 'alcohol_wine_cider']),
+      stockRemaining: need.integer({ min: 0 }),
+      restockThreshold: need.integer({ min: 0 }),
+      ageGateEnabled: need.boolean(),
+    }), { minItems: 1, maxItems: 500 }),
+    expectedCashEur: need.number({ min: 0 }),
+    countedCashEur: need.number({ min: 0 }),
   },
+  evaluate: evaluateFarmVending,
 })
 
-export const PlasticsRecyclingAction = new Action({
+export const PlasticsRecyclingAction = defineAssessment({
   name: 'PlasticsRecyclingAction',
   description: 'Track agricultural LDPE/ERDE recycling eligibility, EN 17033 mulch compliance, and microplastic risk',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-plastics', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluatePlasticsRecycling({
-      silageFilmKg: Number(body.silageFilmKg ?? 180),
-      baleNetWrapKg: Number(body.baleNetWrapKg ?? 45),
-      mulchFilmKg: Number(body.mulchFilmKg ?? 60),
-      mulchCertifiedEn17033: Boolean(body.mulchCertifiedEn17033),
-      filmFieldExposureMonths: Number(body.filmFieldExposureMonths ?? 6),
-      broomCleanSorted: body.broomCleanSorted !== false,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/plastics-recycling',
+  limit: 'agronomy-plastics',
+  fields: {
+    silageFilmKg: need.number({ min: 0 }),
+    baleNetWrapKg: need.number({ min: 0 }),
+    mulchFilmKg: need.number({ min: 0 }),
+    mulchCertifiedEn17033: need.boolean(),
+    filmFieldExposureMonths: need.number({ min: 0 }),
+    broomCleanSorted: need.boolean(),
   },
+  evaluate: evaluatePlasticsRecycling,
 })
 
-export const CrcfMrvAction = new Action({
+export const CrcfMrvAction = defineAssessment({
   name: 'CrcfMrvAction',
   description: 'Audit carbon-farming project against EU CRCF (Reg. 2024/3012) QU.A.L.ITY criteria and reversal buffer',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-crcf-mrv', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateCrcfMrv({
-      practiceType: (body.practiceType ?? 'soil_carbon_farming') as 'soil_carbon_farming' | 'agroforestry_paludiculture' | 'biochar_permanent',
-      grossRemovedTonnesCo2e: Number(body.grossRemovedTonnesCo2e ?? 160),
-      baselineVerifiedByLabOrModel: body.baselineVerifiedByLabOrModel === true,
-      additionalityProven: body.additionalityProven === true,
-      monitoringCommitmentYears: Number(body.monitoringCommitmentYears ?? 0),
-      coBenefitBiodiversityPositive: body.coBenefitBiodiversityPositive === true,
-      tillageReversalEventDetected: Boolean(body.tillageReversalEventDetected),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/crcf-mrv',
+  limit: 'agronomy-crcf-mrv',
+  fields: {
+    practiceType: need.oneOf(['soil_carbon_farming', 'agroforestry_paludiculture', 'biochar_permanent']),
+    grossRemovedTonnesCo2e: need.number({ min: 0 }),
+    baselineVerifiedByLabOrModel: need.boolean(),
+    additionalityProven: need.boolean(),
+    monitoringCommitmentYears: need.number({ min: 0 }),
+    coBenefitBiodiversityPositive: need.boolean(),
+    tillageReversalEventDetected: need.boolean(),
   },
+  evaluate: evaluateCrcfMrv,
 })
 
 export default CtfTramlineAction

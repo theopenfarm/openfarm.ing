@@ -193,7 +193,8 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     // Reg. 2024/1022 lowered maize not for wet milling to 1500 ug/kg, the same as durum wheat.
     const maize = evaluateMycotoxinGuard({ commodity: 'maize', precedingCropIsMaize: true, noTillResidueOnSurface: false, floweringRainfallMm: 10, measuredDonUgPerKg: 1400 })
     expect(maize.donLimitUgPerKg).toBe(1500)
-    expect(maize.eu2023915Compliant).toBe(true)
+    // Within the DON limit, but nothing else was measured.
+    expect(maize.eu2023915Compliant).toBeNull()
 
     const gaec6 = evaluateCoverCropBiology({
       legumeSharePct: 30,
@@ -207,13 +208,10 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     })
     expect(gaec6.gaec6Compliant).toBe(false)
 
-    const b2Evening = evaluateBeeProtectionGate({
-      beeClass: 'B2',
-      cropFloweringOrHoneydew: true,
-      floweringWeedsInField: false,
-      localHour24: 21,
-    })
-    expect(b2Evening.allowed).toBe(true)
+    const b2Evening = { beeClass: 'B2' as const, cropFloweringOrHoneydew: true, floweringWeedsInField: false, localHour24: 21 }
+    expect(evaluateBeeProtectionGate({ ...b2Evening, sunsetHourLocal24: 20.75 }).allowed).toBe(true)
+    // In June the sun is still up at 21:00, so the hour alone proves nothing.
+    expect(evaluateBeeProtectionGate(b2Evening).allowed).toBe(false)
 
     const syntheticOrganic = evaluateOrganicCertificationAudit({
       farmName: 'Biohof Test',

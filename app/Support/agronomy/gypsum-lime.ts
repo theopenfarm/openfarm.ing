@@ -2,6 +2,8 @@
  * Subsoil Gypsum (CaSO4) & Variable-Rate Lime Acidity / Sodicity Prescription.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
 export interface GypsumLimeInput {
   soilTexture: 'sand' | 'loam' | 'clay'
   subsoilPh: number
@@ -36,15 +38,9 @@ export function evaluateGypsumLime(input: GypsumLimeInput): GypsumLimeEvaluation
     || !Number.isFinite(input.caToMgRatio) || input.caToMgRatio <= 0
     || !Number.isFinite(input.cecMeqPer100g) || input.cecMeqPer100g <= 0
 
-  if (invalid) {
-    return {
-      aluminumToxicityRisk: false,
-      sodicityDispersionRisk: false,
-      recommendedProduct: 'none',
-      recommendedDoseKgPerHa: 0,
-      advisories: ['Non-finite or out-of-range soil lab metrics or unrecognized soilTexture (sand/loam/clay); verify lab values before prescribing lime or gypsum.'],
-    }
-  }
+  // "No risk, no product" would be an answer; an unreadable lab sheet has none.
+  if (invalid)
+    throw new AssessmentRefusal('Soil lab values must name sand, loam or clay and give pH 0-14, sodium 0-100 %, and a Ca:Mg ratio and CEC above 0.')
 
   const aluminumToxicityRisk = input.subsoilPh < 5.0
   const sodicityDispersionRisk = input.exchangeableSodiumPct > 6.0

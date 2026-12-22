@@ -255,24 +255,26 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
     const floating = evaluateSlurryStorageCapacity({
       holdingName: 'Hof-A',
       totalTankCapacityM3: 1000,
-      hasFloatingCover: true,
       hasRigidRainRoof: false,
       openLagoonSurfaceSqm: 400,
       monthlyRainfallMm: 80,
       monthlySlurryAndWashM3: 150,
       freeboardCm: 35,
       livestockDensityGvPerHa: 1.5,
+      isLandlessHolding: false,
+      tankWallHeightCm: 400,
     })
     const rigid = evaluateSlurryStorageCapacity({
       holdingName: 'Hof-A',
       totalTankCapacityM3: 1000,
-      hasFloatingCover: true,
       hasRigidRainRoof: true,
       openLagoonSurfaceSqm: 400,
       monthlyRainfallMm: 80,
       monthlySlurryAndWashM3: 150,
       freeboardCm: 35,
       livestockDensityGvPerHa: 1.5,
+      isLandlessHolding: false,
+      tankWallHeightCm: 400,
     })
     expect(floating.actualStorageMonths).toBeLessThan(rigid.actualStorageMonths)
 
@@ -357,6 +359,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
       soilTempC: 14,
       bulkEcDsM: 0.5,
       texture: 'silt',
+      consecutiveIdenticalReadings: 1,
     })).not.toThrow()
   })
 

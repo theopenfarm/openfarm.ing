@@ -60,6 +60,8 @@ describe('Wave 17 CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Co
       nightRelativeHumidityPct: 93,
       nightLeafDewHours: 8,
       expectedFlushKgPerHa: 1000,
+      pickerProductivityKgPerHour: 18,
+      shiftHours: 7,
     })
     expect(tunnel.pollenSterilityHeatAlert).toBe(true)
     expect(tunnel.botrytisRisk).toBe('high')

@@ -155,6 +155,7 @@ describe('Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, 
       ashPct: 0.9,
       bulkVolumeSrm: 100,
       pileCoreTempC: 72,
+      heatingOilEurPerLiter: 1.05,
     })
     expect(chips.iso17225Grade).toBe('A1')
     expect(chips.selfHeatingFireRisk).toBe('spontaneous_combustion_risk')

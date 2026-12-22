@@ -13,7 +13,7 @@ export interface SoilCompactionInput {
   tireWidthMm: number
   soilTexture: SoilTextureClass
   soilMoisturePctFieldCapacity: number
-  passesCount?: number
+  passesCount: number
 }
 
 export interface SoilCompactionEvaluation {
@@ -36,16 +36,14 @@ const BASE_PRECOMPRESSION_KPA: Record<SoilTextureClass, number> = {
 
 export function evaluateSoilCompaction(input: SoilCompactionInput): SoilCompactionEvaluation {
   const validTexture = Object.prototype.hasOwnProperty.call(BASE_PRECOMPRESSION_KPA, input.soilTexture)
-  const passesRaw = input.passesCount ?? 1
   const numericsOk = [
     input.wheelLoadKn,
     input.tirePressureBar,
     input.tireWidthMm,
     input.soilMoisturePctFieldCapacity,
   ].every(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
-    && typeof passesRaw === 'number'
-    && Number.isFinite(passesRaw)
-    && passesRaw >= 1
+    && Number.isFinite(input.passesCount)
+    && input.passesCount >= 1
   if (!validTexture || !numericsOk) {
     return {
       status: 'block_heavy_machinery',
@@ -62,12 +60,12 @@ export function evaluateSoilCompaction(input: SoilCompactionInput): SoilCompacti
   const tireBar = Math.max(0.4, input.tirePressureBar)
   const tireWidthM = Math.max(0.2, input.tireWidthMm / 1000)
   const moisture = Math.max(10, Math.min(120, input.soilMoisturePctFieldCapacity))
-  const passes = Math.max(1, Math.round(passesRaw))
+  const passes = Math.max(1, Math.round(input.passesCount))
 
   // Contact footprint area grows with wheel load and tire width and shrinks with inflation pressure;
   // topsoil mean contact pressure follows p = F / A + carcass stiffness so wider tires reduce both topsoil & subsoil stress.
   const footprintAreaM2 = Math.max(0.08, (wheelLoadKn / Math.max(40, tireBar * 115)) * Math.pow(tireWidthM / 0.55, 0.45))
-  const topsoilContactPressureKpa = Number((wheelLoadKn / footprintAreaM2 + tireBar * 15).toFixed(1))
+  const contactPressure = wheelLoadKn / footprintAreaM2 + tireBar * 15
 
   // Froehlich / Boussinesq approximation at 35 cm depth
   const eqRadiusM = Math.sqrt(footprintAreaM2 / Math.PI)
@@ -75,39 +73,39 @@ export function evaluateSoilCompaction(input: SoilCompactionInput): SoilCompacti
   const concentrationFactor = moisture >= 85 ? 5 : moisture >= 65 ? 4 : 3
   const attenuation = 1 - Math.pow(z / Math.sqrt(z * z + eqRadiusM * eqRadiusM), concentrationFactor)
   const passMultiplier = 1 + Math.min(0.35, (passes - 1) * 0.08)
-  const subsoilStress35cmKpa = Number((topsoilContactPressureKpa * attenuation * passMultiplier).toFixed(1))
+  const subsoilStress = contactPressure * attenuation * passMultiplier
 
   // Precompression strength drops sharply as soil approaches or exceeds field capacity
   const baseStrength = BASE_PRECOMPRESSION_KPA[input.soilTexture]
   const moistureFactor = moisture <= 55 ? 1.15 : Math.max(0.32, 1.15 - ((moisture - 55) / 55) * 0.8)
-  const subsoilStrengthKpa = Number((baseStrength * moistureFactor).toFixed(1))
-  const safetyFactor = Number((subsoilStrengthKpa / Math.max(1, subsoilStress35cmKpa)).toFixed(2))
+  const subsoilStrength = baseStrength * moistureFactor
+  const margin = subsoilStrength / Math.max(1, subsoilStress)
 
   let status: SoilCompactionEvaluation['status'] = 'safe'
   let estimatedYieldPenaltyPct = 0
   let guidance = 'Subsoil vertical stress stays below precompression strength. Field is trafficable.'
 
-  if (safetyFactor < 0.85 || (moisture >= 95 && wheelLoadKn >= 45)) {
+  if (margin < 0.85 || (moisture >= 95 && wheelLoadKn >= 45)) {
     status = 'block_heavy_machinery'
-    estimatedYieldPenaltyPct = Number(Math.min(18, Math.max(0, 1 - safetyFactor) * 22 + (passes - 1) * 1.2).toFixed(1))
+    estimatedYieldPenaltyPct = Number(Math.min(18, Math.max(0, 1 - margin) * 22 + (passes - 1) * 1.2).toFixed(1))
     guidance = 'Defer heavy axle passes until moisture drops below 80% FC or split loads below 35 kN per wheel.'
   }
-  else if (safetyFactor < 1.1) {
+  else if (margin < 1.1) {
     status = 'reduce_tire_pressure'
-    estimatedYieldPenaltyPct = Number(Math.max(1.5, (1.1 - safetyFactor) * 14).toFixed(1))
+    estimatedYieldPenaltyPct = Number(Math.max(1.5, (1.1 - margin) * 14).toFixed(1))
     guidance = 'Lower tire inflation pressure with CTIS (<= 0.8-1.0 bar) or switch to wider/dual tires before entry.'
   }
 
   const recommendedMaxTirePressureBar = Number(
-    Math.max(0.6, Math.min(2.2, tireBar * Math.min(1, safetyFactor * 0.92))).toFixed(2),
+    Math.max(0.6, Math.min(2.2, tireBar * Math.min(1, margin * 0.92))).toFixed(2),
   )
 
   return {
     status,
-    topsoilContactPressureKpa,
-    subsoilStress35cmKpa,
-    subsoilStrengthKpa,
-    safetyFactor,
+    topsoilContactPressureKpa: Number(contactPressure.toFixed(1)),
+    subsoilStress35cmKpa: Number(subsoilStress.toFixed(1)),
+    subsoilStrengthKpa: Number(subsoilStrength.toFixed(1)),
+    safetyFactor: Number(margin.toFixed(2)),
     recommendedMaxTirePressureBar,
     estimatedYieldPenaltyPct,
     guidance,

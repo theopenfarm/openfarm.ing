@@ -9,7 +9,7 @@ export interface WoodchipBiomassInput {
   ashPct: number
   bulkVolumeSrm: number // Schuettraummeter
   pileCoreTempC: number
-  heatingOilEurPerLiter?: number
+  heatingOilEurPerLiter: number
 }
 
 export interface WoodchipBiomassEvaluation {
@@ -25,10 +25,10 @@ export interface WoodchipBiomassEvaluation {
 
 export function evaluateWoodchipBiomass(input: WoodchipBiomassInput): WoodchipBiomassEvaluation {
   const alerts: string[] = []
-  const oilPrice = input.heatingOilEurPerLiter !== undefined ? Number(input.heatingOilEurPerLiter) : 1.05
+  const oilPrice = input.heatingOilEurPerLiter
   const validSpecies = input.speciesGroup === 'spruce_softwood' || input.speciesGroup === 'beech_oak_hardwood'
   const numericsOk = validSpecies
-    && typeof input.moisturePct === 'number' && Number.isFinite(input.moisturePct) && input.moisturePct >= 0 && input.moisturePct <= 100
+    && typeof input.moisturePct === 'number' && Number.isFinite(input.moisturePct) && input.moisturePct >= 0 && input.moisturePct < 100
     && typeof input.ashPct === 'number' && Number.isFinite(input.ashPct) && input.ashPct >= 0 && input.ashPct <= 100
     && typeof input.bulkVolumeSrm === 'number' && Number.isFinite(input.bulkVolumeSrm) && input.bulkVolumeSrm >= 0
     && typeof input.pileCoreTempC === 'number' && Number.isFinite(input.pileCoreTempC)
@@ -45,15 +45,16 @@ export function evaluateWoodchipBiomass(input: WoodchipBiomassInput): WoodchipBi
       alerts: ['Fail-closed woodchip bunker alarm: invalid speciesGroup or out-of-range/non-finite moisture, ash, volume, oil price, or core temperature telemetry.'],
     }
   }
-  const w = Math.max(5, Math.min(65, input.moisturePct)) / 100
+  const w = Math.max(5, input.moisturePct) / 100
   // Dry wood LHV ~5.2 kWh/kg softwood, 5.0 kWh/kg hardwood; latent heat of water 0.68 kWh/kg
   const dryLhv = input.speciesGroup === 'spruce_softwood' ? 5.2 : 5.0
-  const lowerHeatingValueKwhPerKg = Number(Math.max(1.0, dryLhv * (1 - w) - 0.68 * w).toFixed(2))
+  const heatingValue = Math.max(0, dryLhv * (1 - w) - 0.68 * w)
+  const lowerHeatingValueKwhPerKg = Number(heatingValue.toFixed(2))
 
   // Dry bulk density kg/Srm (~155 softwood, ~220 hardwood)
   const dryKgPerSrm = input.speciesGroup === 'spruce_softwood' ? 155 : 220
-  const wetKgPerSrm = dryKgPerSrm / Math.max(0.35, 1 - w)
-  const energyKwhPerSrm = Math.round(wetKgPerSrm * lowerHeatingValueKwhPerKg)
+  const wetKgPerSrm = dryKgPerSrm / (1 - w)
+  const energyKwhPerSrm = Math.round(wetKgPerSrm * heatingValue)
   const totalStoredEnergyMwh = Number(((energyKwhPerSrm * Math.max(0, input.bulkVolumeSrm)) / 1000).toFixed(2))
 
   // 1 L heating oil ~= 10 kWh

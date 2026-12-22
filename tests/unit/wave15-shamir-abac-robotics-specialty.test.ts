@@ -98,6 +98,7 @@ describe('Wave 15 Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Spe
       daysInClamp: 20,
       fleeceCoverDeployed: false,
       cercosporaInfectedLeavesPct: 7,
+      truckPayloadTonnes: 25,
     })
     expect(beet.fleeceCoverRequired).toBe(true)
     expect(beet.cercosporaActionDue).toBe(true)
@@ -110,6 +111,7 @@ describe('Wave 15 Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Spe
       cisternCapacityM3: 100,
       currentCisternFillM3: 20,
       dailyWaterDemandM3: 5,
+      potableWaterEurPerM3: 2.4,
     })
     expect(rain.annualHarvestableM3).toBe(1440)
     expect(rain.status).toBe('low_reserve')
@@ -117,6 +119,8 @@ describe('Wave 15 Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Spe
     const csa = evaluateCsaFarmBox({
       smallBoxSubscribers: 100,
       familyBoxSubscribers: 80,
+      smallBoxWeightKg: 4.5,
+      familyBoxWeightKg: 8,
       availableHarvestKg: 900,
       smallBoxPriceEur: 22,
       familyBoxPriceEur: 36,

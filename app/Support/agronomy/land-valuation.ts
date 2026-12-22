@@ -58,8 +58,9 @@ export function evaluateLandValuation(input: LandValuationInput): LandValuationE
   const totalParcelValueEur = Math.round(estimatedValueEurPerHa * rawHa)
 
   // German agricultural economics guideline: sustainable Pachtobergrenze <= 45% of net contribution margin
-  const sustainableRentCeilingEurPerHa = Math.round(Math.max(0, rawMargin) * 0.45)
-  const rentExceedsCeiling = rawRent > sustainableRentCeilingEurPerHa
+  const rentCeiling = Math.max(0, rawMargin) * 0.45
+  const sustainableRentCeilingEurPerHa = Math.round(rentCeiling)
+  const rentExceedsCeiling = rawRent > rentCeiling
   const capitalizationYieldPct = Number(((Math.max(0, rawRent) / Math.max(1, estimatedValueEurPerHa)) * 100).toFixed(2))
 
   let verdict: LandValuationEvaluation['verdict'] = 'fair_market'
@@ -68,7 +69,7 @@ export function evaluateLandValuation(input: LandValuationInput): LandValuationE
     verdict = 'overpriced_rent'
     guidance = `Asking rent (EUR ${rawRent}/ha) exceeds sustainable ceiling (EUR ${sustainableRentCeilingEurPerHa}/ha) by EUR ${Math.round(rawRent - sustainableRentCeilingEurPerHa)}/ha.`
   }
-  else if (rawRent <= sustainableRentCeilingEurPerHa * 0.8) {
+  else if (rawRent <= rentCeiling * 0.8) {
     verdict = 'attractive_lease'
     guidance = `Attractive lease terms: EUR ${Math.round(sustainableRentCeilingEurPerHa - rawRent)}/ha safety margin below Pachtobergrenze.`
   }

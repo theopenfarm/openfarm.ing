@@ -10,8 +10,8 @@ export interface SugarBeetClampInput {
   forecastMinAirTempC: number
   daysInClamp: number
   fleeceCoverDeployed: boolean
-  cercosporaInfectedLeavesPct?: number
-  truckPayloadTonnes?: number
+  cercosporaInfectedLeavesPct: number
+  truckPayloadTonnes: number
 }
 
 export interface SugarBeetClampEvaluation {
@@ -32,8 +32,8 @@ export function evaluateSugarBeetClamp(input: SugarBeetClampInput): SugarBeetCla
   const coreTemp = Number(input.clampCoreTempC)
   const minAir = Number(input.forecastMinAirTempC)
   const days = Number(input.daysInClamp)
-  const cerc = input.cercosporaInfectedLeavesPct !== undefined ? Number(input.cercosporaInfectedLeavesPct) : 0
-  const rawTruck = input.truckPayloadTonnes !== undefined ? Number(input.truckPayloadTonnes) : 25
+  const cerc = Number(input.cercosporaInfectedLeavesPct)
+  const rawTruck = Number(input.truckPayloadTonnes)
 
   if (
     !Number.isFinite(gross) || gross < 0
@@ -56,13 +56,15 @@ export function evaluateSugarBeetClamp(input: SugarBeetClampInput): SugarBeetCla
   }
 
   const tare = rawTare
-  const cleanBeetTonnes = Number((gross * (1 - tare / 100)).toFixed(1))
+  const cleanBeet = gross * (1 - tare / 100)
+  const cleanBeetTonnes = Number(cleanBeet.toFixed(1))
 
   // Respiration sucrose loss climbs sharply above 8 C (~0.012% abs sugar/day at 5 C, ~0.035%/day at 12 C)
   const dailyLossRate = coreTemp <= 4 ? 0.01 : coreTemp <= 8 ? 0.018 : 0.038
-  const estimatedSugarLossPct = Number((dailyLossRate * days).toFixed(2))
-  const effectiveSugarPct = Math.max(0, rawSugar - estimatedSugarLossPct)
-  const recoverableSugarTonnes = Number((cleanBeetTonnes * (effectiveSugarPct / 100)).toFixed(2))
+  const sugarLossPct = dailyLossRate * days
+  const estimatedSugarLossPct = Number(sugarLossPct.toFixed(2))
+  const effectiveSugarPct = Math.max(0, rawSugar - sugarLossPct)
+  const recoverableSugarTonnes = Number((cleanBeet * (effectiveSugarPct / 100)).toFixed(2))
 
   const fleeceCoverRequired = minAir <= -2 && !input.fleeceCoverDeployed
   if (fleeceCoverRequired) {

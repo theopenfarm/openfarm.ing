@@ -34,6 +34,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/agronomy-calculator-inputs.test.ts` | Every agronomy calculator of waves 6 to 12 refuses an empty request, answers a complete one, and refuses it again without any one required input |
 | `tests/unit/agronomy-verdicts.test.ts` | Agronomy engines report what was not measured as unknown, and compare raw figures with their limits |
 | `tests/unit/slurry-gate.test.ts` | Slurry spreading under the DüV: closed periods, autumn exceptions, red areas, slopes and water, and holding back when a fact is missing |
+| `tests/unit/agronomy-calculators.test.ts` | Every agronomy calculator of waves 13 to 20 refuses an incomplete request and answers a complete one; untested grain is held, and raw figures decide |
+| `tests/unit/spray-limits.test.ts` | The three spray checks share one set of limits and compare readings as measured; the evening window for B2 products needs a known sunset |
 | `tests/unit/figures-as-given.test.ts` | Evaluations use the figures as the farmer gave them, unrounded and unclamped |
 | `tests/unit/og-cards.test.ts` | `og:generate` share card copy |
 | `tests/unit/share-cards.test.ts` | Open Graph share card presence, <= 300 KB size budget, and PWA icons across `en`, `de`, `nl` |

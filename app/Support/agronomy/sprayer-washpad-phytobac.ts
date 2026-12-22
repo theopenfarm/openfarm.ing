@@ -44,8 +44,9 @@ export function evaluateSprayerWashpadPhytobac(input: SprayerWashpadInput): Spra
   }
 
   // Standard Phytobac / Biobed sizing: ~1 m^3 soil/straw biomix degrades ~1,000 L/yr of dilute rinsate
-  const requiredSubstrateVolumeM3 = Number(Math.max(1.0, input.annualRinsateLiters / 1000).toFixed(2))
-  const substrateAdequate = input.substrateVolumeM3 >= requiredSubstrateVolumeM3
+  const requiredVolume = Math.max(1.0, input.annualRinsateLiters / 1000)
+  const requiredSubstrateVolumeM3 = Number(requiredVolume.toFixed(2))
+  const substrateAdequate = input.substrateVolumeM3 >= requiredVolume
   // Optimal microbial pesticide degradation moisture: 25-35% volumetric
   const moistureOptimal = input.substrateMoisturePct >= 25 && input.substrateMoisturePct <= 35
 

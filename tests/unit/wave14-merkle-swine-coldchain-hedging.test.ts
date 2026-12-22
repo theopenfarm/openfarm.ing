@@ -191,6 +191,7 @@ describe('Wave 14 Merkle Proofs, Network Threat Guard, Swine, Cold-Chain, Hydrau
       regionalBasisEurPerTonne: -10,
       breakEvenCostEurPerTonne: 195,
       isPreHarvest: true,
+      initialMarginPct: 12,
     })
     expect(hedge.washoutOverHedgeRisk).toBe(true)
     expect(hedge.verdict).toBe('block_over_hedged')
