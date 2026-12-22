@@ -339,7 +339,7 @@ onDestroy(() => {
               <form method="POST" action="/api/herding/{{ herd.moveId }}/complete" class="flight-form">
                 @include('form-refusal.stx')
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <p class="col-span-full m-0 text-[0.85rem] text-[var(--text-2)]">{{ herd.headText }}</p>
+                <p class="basis-full m-0 text-[0.85rem] text-[var(--text-2)]">{{ herd.headText }}</p>
                 <label class="flight-field">
                   <span class="flight-label">{t:herdingConsole.recountField}</span>
                   <select name="confirmed_field_id" class="flight-input" required>
@@ -473,7 +473,7 @@ onDestroy(() => {
                 <span class="flight-label">{t:herdingConsole.treatmentRef}</span>
                 <input type="text" name="vet_prescription_ref" maxlength="80" class="flight-input">
               </label>
-              <p class="col-span-full m-0 console-note">{t:herdingConsole.treatmentNote}</p>
+              <p class="basis-full m-0 console-note">{t:herdingConsole.treatmentNote}</p>
               <button type="submit" class="flight-submit">{t:herdingConsole.treatmentButton}</button>
             </form>
           @endif
@@ -652,7 +652,7 @@ onDestroy(() => {
                     <form method="POST" action="/api/herding/{{ move.id }}/complete" class="flight-form">
                       @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <p class="col-span-full m-0 text-[0.82rem] text-[var(--text-2)]">{{ move.finishText }}</p>
+                      <p class="basis-full m-0 text-[0.82rem] text-[var(--text-2)]">{{ move.finishText }}</p>
                       <label class="flight-field">
                         <span class="flight-label">{t:herdingConsole.finishArrived}</span>
                         <input type="number" name="head_after" inputmode="numeric" min="0" max="{{ move.head }}" step="1" required class="flight-input">

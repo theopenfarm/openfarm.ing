@@ -84,26 +84,26 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
           <h2 class="m-0 font-semibold text-[1rem]">{t:teamConsole.grantTitle}</h2>
           <form method="POST" action="/api/team/grants" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
-            <label class="grid gap-1 text-[0.82rem]">
+            <label class="grid gap-1 min-w-0 text-[0.82rem]">
               <span>{t:teamConsole.nameLabel}</span>
-              <input type="text" name="display_name" required autocomplete="off" placeholder="Lukas Weber" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="display_name" required autocomplete="off" placeholder="Lukas Weber" class="px-3 py-2 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
-            <label class="grid gap-1 text-[0.82rem]">
+            <label class="grid gap-1 min-w-0 text-[0.82rem]">
               <span>{t:contact.email}</span>
-              <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="email" required placeholder="lukas@lohnunternehmen.de" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="email" required placeholder="lukas@lohnunternehmen.de" class="px-3 py-2 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
-            <label class="grid gap-1 text-[0.82rem]">
+            <label class="grid gap-1 min-w-0 text-[0.82rem]">
               <span>{t:teamConsole.roleLabel}</span>
-              <select name="role" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <select name="role" class="px-3 py-2 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 <option value="co_manager">{t:teamConsole.roleOptionCoManager}</option>
                 <option value="agronomist">{t:teamConsole.roleOptionAgronomist}</option>
                 <option value="contractor">{t:teamConsole.roleOptionContractor}</option>
                 <option value="night_watch">{t:teamConsole.roleOptionNightWatch}</option>
               </select>
             </label>
-            <label class="grid gap-1 text-[0.82rem]">
+            <label class="grid gap-1 min-w-0 text-[0.82rem]">
               <span>{t:teamConsole.validDays}</span>
-              <input type="number" inputmode="numeric" min="0" max="365" name="valid_days" value="14" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="number" inputmode="numeric" min="0" max="365" name="valid_days" value="14" class="px-3 py-2 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
             @if (holdingFields.length > 1)
               <fieldset class="col-span-full m-0 p-0 text-[0.82rem] border-0">
