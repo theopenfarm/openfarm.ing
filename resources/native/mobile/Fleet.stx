@@ -40,7 +40,7 @@ async function refreshFleet() {
   }
   catch {
     pendingCount.set(pendingOfflineMutationCount())
-    statusBanner.set('Offline: queued actions will flush automatically on reconnect.')
+    statusBanner.set('Could not reach the server. Queued aborts are retried while the app is open.')
     triggerHaptic('error')
   }
   finally {

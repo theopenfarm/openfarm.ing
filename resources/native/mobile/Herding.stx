@@ -2,11 +2,12 @@
 import type { HerdingMoveItem } from '../openfarm-client'
 import {
   activeProfile,
-  enqueueOfflineMutation,
   fetchFarmDashboard,
   flushOfflineMutations,
   HttpRejectionError,
+  queueHerdingAbort,
   runHerdingAction,
+  startOfflineRetry,
 } from '../openfarm-client'
 
 const loading = state(false)
@@ -66,13 +67,11 @@ async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort
     await refreshHerding()
   }
   catch (err) {
-    if (err instanceof HttpRejectionError && err.status >= 400 && err.status < 500) {
-      banner.set(err.message)
-      return
-    }
     if (action === 'abort') {
-      enqueueOfflineMutation(`/api/herding/${move.id}/abort`, {}, profile)
-      banner.set(`Offline: queued abort for move #${move.id} with Idempotency-Key.`)
+      banner.set(queueHerdingAbort(profile, move.id, err))
+    }
+    else if (err instanceof HttpRejectionError && err.status >= 400 && err.status < 500) {
+      banner.set(err.message)
     }
     else {
       banner.set(`Offline: ${action} requires live server confirmation. Retry once reconnected.`)
@@ -85,7 +84,9 @@ async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort
 
 onMount(() => {
   void refreshHerding()
+  const stopRetry = startOfflineRetry(refreshHerding)
   return () => {
+    stopRetry()
     clearAbortTimer()
   }
 })

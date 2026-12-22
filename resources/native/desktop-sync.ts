@@ -265,9 +265,9 @@ export async function postSelectLocalProject(id: string): Promise<void> {
   catch {}
 }
 
+/** Save a holding with the desktop agent. The token stays in this app's own storage. */
 export async function postSaveLocalProject(input: {
   url: string
-  token: string
   farm?: string
   name?: string
   localPath?: string
@@ -279,6 +279,19 @@ export async function postSaveLocalProject(input: {
       method: 'POST',
       headers: desktopAgentHeaders(true),
       body: JSON.stringify(input),
+    })
+  }
+  catch {}
+}
+
+/** Clear the tokens an earlier version saved in the desktop agent's file. */
+export async function forgetLocalProjectTokens(): Promise<void> {
+  if (!isLocalDesktopAgentAvailable())
+    return
+  try {
+    await fetch('/__desktop/local-projects/forget-tokens', {
+      method: 'POST',
+      headers: desktopAgentHeaders(true),
     })
   }
   catch {}

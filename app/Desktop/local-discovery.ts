@@ -491,7 +491,6 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
     if (pathname === '/__desktop/local-projects/save' && request.method === 'POST') {
       const body = await request.json().catch(() => ({})) as {
         url?: string
-        token?: string
         farm?: string
         name?: string
         localPath?: string
@@ -512,7 +511,8 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
           id,
           name,
           url: host,
-          token: String(body.token ?? '').trim(),
+          // The app keeps the token in the keychain; this file holds none.
+          token: '',
           ...(farm ? { farm } : {}),
           ...(body.localPath ? { localPath: String(body.localPath).trim() } : {}),
           updatedAt: new Date().toISOString(),
@@ -521,6 +521,15 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
         saved.activeId = id
         writePrivateJson(profilesFile(), saved)
         return Response.json({ ok: true, profile: next, snapshot: current(true) })
+      })
+    }
+
+    if (pathname === '/__desktop/local-projects/forget-tokens' && request.method === 'POST') {
+      return await withWriteMutex(() => {
+        const saved = readSavedProfiles()
+        saved.profiles = saved.profiles.map(p => ({ ...p, token: '' }))
+        writePrivateJson(profilesFile(), saved)
+        return Response.json({ ok: true, snapshot: current(true) })
       })
     }
 

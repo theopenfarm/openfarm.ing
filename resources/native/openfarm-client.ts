@@ -2,6 +2,7 @@ import type { LocalDiscoverySnapshot } from './desktop-sync'
 import {
   deleteLocalProject,
   fetchLocalDiscoverySnapshot,
+  forgetLocalProjectTokens,
   notifyOtherWindows,
   openNativeSettingsWindow,
   postSaveLocalProject,
@@ -13,6 +14,7 @@ import {
 
 export const DEFAULT_OPENFARM_URL = 'https://openfarm.ing'
 const STORE_KEY = 'openfarm.native.profiles.v1'
+const TOKEN_KEY_PREFIX = 'openfarm.native.token.v1.'
 
 export interface FarmProfile {
   id: string
@@ -194,14 +196,68 @@ export function normalizeFarmUrl(raw: string): string {
   return DEFAULT_OPENFARM_URL
 }
 
+interface SecureStorage {
+  getSync: (key: string) => string | null
+  set: (key: string, value: string) => Promise<unknown>
+  remove: (key: string) => Promise<unknown>
+}
+
+/** The platform's keychain, where this app runs in a host that has one. */
+function secureStorage(): SecureStorage | null {
+  const store = (globalThis as Record<string, any>).craft?.secureStorage
+  return typeof store?.getSync === 'function' && typeof store?.set === 'function' && typeof store?.remove === 'function' ? store : null
+}
+
+function secureToken(id: string): string {
+  try {
+    return String(secureStorage()?.getSync(`${TOKEN_KEY_PREFIX}${id}`) ?? '')
+  }
+  catch {
+    return ''
+  }
+}
+
+/** Put a profile's token in the keychain (an empty one clears it). True only once it reads back. */
+async function writeSecureToken(id: string, token: string): Promise<boolean> {
+  const store = secureStorage()
+  if (!store)
+    return false
+  try {
+    const key = `${TOKEN_KEY_PREFIX}${id}`
+    await (token ? store.set(key, token) : store.remove(key))
+  }
+  catch {}
+  return secureToken(id) === token
+}
+
+/** Tokens on their way to the keychain. They are used from here and never written in plain text. */
+const tokensInTransit = new Map<string, string>()
+const migrationsTried = new Set<string>()
+
+/** Move tokens an earlier version left in plain storage to the keychain, once per run. */
+function migrateStoredTokens(profiles: FarmProfile[]): void {
+  if (!secureStorage())
+    return
+  for (const { id, token } of profiles) {
+    const attempt = `${id} ${token}`
+    if (!token || migrationsTried.has(attempt))
+      continue
+    migrationsTried.add(attempt)
+    // saveStore leaves out a token the keychain holds, and keeps one it does not.
+    void writeSecureToken(id, token).then(moved => moved && saveStore(loadProfiles()))
+  }
+}
+
 export function loadProfiles(): FarmProfileStore {
   const raw = readCraftStorage(STORE_KEY)
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as Partial<FarmProfileStore>
-      const list = Array.isArray(parsed.profiles) && parsed.profiles.length > 0
+      const stored = Array.isArray(parsed.profiles) && parsed.profiles.length > 0
         ? parsed.profiles
         : [defaultProfile()]
+      migrateStoredTokens(stored)
+      const list = stored.map(p => ({ ...p, token: tokensInTransit.get(p.id) ?? (p.token || secureToken(p.id)) }))
       const activeId = typeof parsed.activeId === 'string' && list.some(p => p.id === parsed.activeId)
         ? parsed.activeId
         : list[0]!.id
@@ -214,7 +270,21 @@ export function loadProfiles(): FarmProfileStore {
 }
 
 function saveStore(store: FarmProfileStore): void {
-  writeCraftStorage(STORE_KEY, JSON.stringify(store))
+  const profiles = store.profiles.map(p => tokensInTransit.has(p.id) || (p.token && secureToken(p.id) === p.token) ? { ...p, token: '' } : p)
+  writeCraftStorage(STORE_KEY, JSON.stringify({ ...store, profiles }))
+}
+
+/** Keep a new token in the keychain, or in plain storage when the keychain cannot take it. */
+async function keepToken(id: string, token: string): Promise<void> {
+  const secured = await writeSecureToken(id, token)
+  if (tokensInTransit.get(id) !== token)
+    return
+  tokensInTransit.delete(id)
+  if (secured)
+    return
+  const store = loadProfiles()
+  store.profiles = store.profiles.map(p => p.id === id ? { ...p, token } : p)
+  saveStore(store)
 }
 
 export function activeProfile(): FarmProfile {
@@ -258,22 +328,59 @@ export function saveFarmProfile(input: {
   }
   store.profiles = [...store.profiles.filter(p => p.id !== id), profile]
   store.activeId = id
+  if (secureStorage())
+    tokensInTransit.set(id, profile.token)
   saveStore(store)
-  void postSaveLocalProject({ url, token: profile.token, farm, name })
-  notifyOtherWindows({ type: 'of:sync', reason: 'save' })
+  void postSaveLocalProject({ url, farm, name })
+  // The other windows read the token from storage, so tell them once it is there.
+  void (secureStorage() ? keepToken(id, profile.token) : Promise.resolve())
+    .then(() => notifyOtherWindows({ type: 'of:sync', reason: 'save' }))
   return profile
 }
 
-export function removeProfile(id: string): void {
+/**
+ * Forget a holding on this device and end its session on the server. The
+ * holding is gone from this device when this returns; the message it resolves
+ * to says what the server confirmed.
+ */
+export async function removeProfile(id: string): Promise<string> {
   const store = loadProfiles()
+  const removed = store.profiles.find(p => p.id === id)
   store.profiles = store.profiles.filter(p => p.id !== id)
   if (store.profiles.length === 0)
     store.profiles = [defaultProfile()]
   if (!store.profiles.some(p => p.id === store.activeId))
     store.activeId = store.profiles[0]!.id
+  tokensInTransit.delete(id)
   saveStore(store)
+  const cleared = secureStorage() ? writeSecureToken(id, '') : Promise.resolve(true)
   void deleteLocalProject(id)
   notifyOtherWindows({ type: 'of:sync', reason: 'remove' })
+  if (!removed)
+    return 'This holding was already removed.'
+
+  const notes = ['Signed out and removed from this device.']
+  if (!await cleared)
+    notes.push('Its token could not be deleted from the keychain.')
+  if (removed.token) {
+    // A queued abort needs this sign-in, so send it before ending the session.
+    const { remaining } = await flushOfflineMutations(removed)
+    if (remaining > 0)
+      notes.push(`${remaining === 1 ? 'One queued action' : `${remaining} queued actions`} never reached the server and will be sent only if you sign in to this holding again. If a herding flight should stop, stop it with the controller or the emergency stop.`)
+    if (removed.token.startsWith('of_live_'))
+      notes.push('The API key itself still works. Revoke it in the web console if nothing else uses it.')
+    else if (!await revokeSession(removed))
+      notes.push('The server did not confirm that the session ended. Sign out your other sessions in the web console.')
+  }
+  return notes.join(' ')
+}
+
+async function revokeSession(profile: FarmProfile): Promise<boolean> {
+  const res = await fetchWithTimeout(`${normalizeFarmUrl(profile.url)}/api/auth/sign-out`, {
+    method: 'POST',
+    headers: authHeaders(profile),
+  }).catch(() => null)
+  return res?.ok === true
 }
 
 export async function syncLocalFarmProjects(forceRescan = false): Promise<{ store: FarmProfileStore, snapshot: LocalDiscoverySnapshot }> {
@@ -305,6 +412,14 @@ export async function syncLocalFarmProjects(forceRescan = false): Promise<{ stor
     )
       store.activeId = snapshot.activeProfileId || store.profiles[0]!.id
     saveStore(store)
+    // Earlier versions also left saved tokens in the desktop agent's own file.
+    // Clear them there once this store has them.
+    const agentTokens = snapshot.profiles.filter(p => p.source === 'saved' && p.token)
+    if (agentTokens.length > 0) {
+      const kept = loadProfiles().profiles
+      if (agentTokens.every(p => kept.find(k => k.id === p.id)?.token))
+        void forgetLocalProjectTokens()
+    }
   }
   return { store, snapshot }
 }
@@ -1107,62 +1222,86 @@ function offlineQueueKey(profile?: FarmProfile | null): string {
 }
 
 function readOfflineQueue(profile?: FarmProfile | null): QueuedOfflineMutation[] {
-  const key = offlineQueueKey(profile)
   try {
-    const craftStorage = (globalThis as Record<string, any>).craft?.storage
-    const raw = typeof craftStorage?.getSync === 'function'
-      ? craftStorage.getSync(key)
-      : typeof craftStorage?.get === 'function'
-        ? craftStorage.get(key)
-        : typeof localStorage !== 'undefined'
-          ? localStorage.getItem(key)
-          : null
-    if (typeof raw === 'string' && raw.length > 0) {
-      const parsed = JSON.parse(raw)
-      return Array.isArray(parsed) ? parsed as QueuedOfflineMutation[] : []
-    }
+    const parsed = JSON.parse(readCraftStorage(offlineQueueKey(profile)) || '[]')
+    return Array.isArray(parsed) ? parsed as QueuedOfflineMutation[] : []
   }
-  catch {}
-  return []
+  catch {
+    return []
+  }
 }
 
 function writeOfflineQueue(items: QueuedOfflineMutation[], profile?: FarmProfile | null): void {
-  const key = offlineQueueKey(profile)
-  try {
-    const payload = JSON.stringify(items.slice(-50))
-    const craftStorage = (globalThis as Record<string, any>).craft?.storage
-    if (typeof craftStorage?.setSync === 'function')
-      craftStorage.setSync(key, payload)
-    else if (typeof craftStorage?.set === 'function')
-      craftStorage.set(key, payload)
-    else if (typeof localStorage !== 'undefined')
-      localStorage.setItem(key, payload)
-  }
-  catch {}
+  writeCraftStorage(offlineQueueKey(profile), JSON.stringify(items))
 }
 
 export function pendingOfflineMutationCount(profile?: FarmProfile | null): number {
   return readOfflineQueue(profile).length
 }
 
+/** Queue an action to send later. Throws when this device could not store it. */
 export function enqueueOfflineMutation(
   path: string,
   body: Record<string, unknown>,
   profile?: FarmProfile | null,
 ): QueuedOfflineMutation {
-  const scope = offlineQueueScope(profile)
+  const queue = readOfflineQueue(profile)
+  const waiting = queue.find(item => item.path === path && JSON.stringify(item.body) === JSON.stringify(body))
+  if (waiting)
+    return waiting
   const item: QueuedOfflineMutation = {
     idempotencyKey: `of-q-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
     path,
     body,
     queuedAt: new Date().toISOString(),
-    profileScope: scope,
+    profileScope: offlineQueueScope(profile),
   }
-  const queue = readOfflineQueue(profile)
-  queue.push(item)
-  writeOfflineQueue(queue, profile)
+  writeOfflineQueue([...queue, item], profile)
+  if (!readOfflineQueue(profile).some(saved => saved.idempotencyKey === item.idempotencyKey))
+    throw new Error('This device could not save the action.')
   return item
 }
+
+/** Whether sending the same request again later can still succeed. */
+function isWorthRetrying(status: number): boolean {
+  return status >= 500 || status === 408 || status === 429
+}
+
+/**
+ * After an abort that did not go through: queue it when a retry can help, and
+ * say plainly that nothing has been stopped yet.
+ */
+export function queueHerdingAbort(profile: FarmProfile, moveId: number, err: unknown): string {
+  if (err instanceof HttpRejectionError && !isWorthRetrying(err.status))
+    return `Move #${moveId} was not aborted. ${err.message}`
+  const stopByHand = 'The flight has NOT been stopped from here. Stop it with the controller or the emergency stop.'
+  try {
+    enqueueOfflineMutation(`/api/herding/${moveId}/abort`, {}, profile)
+  }
+  catch {
+    const lost = `The server did not confirm the abort of move #${moveId}, and this device could not save it to retry. ${stopByHand}`
+    tellFarmer('Abort not confirmed', lost)
+    return lost
+  }
+  const waiting = `The server did not confirm the abort of move #${moveId}. ${stopByHand} This app keeps retrying while it is open.`
+  tellFarmer('Abort not confirmed', waiting)
+  return waiting
+}
+
+function describeMutation(item: QueuedOfflineMutation): string {
+  const abort = /^\/api\/herding\/(\d+)\/abort$/.exec(item.path)
+  return abort ? `The queued abort of move #${abort[1]}` : `The queued action ${item.path}`
+}
+
+/** Show a message over whichever screen is open. */
+function tellFarmer(title: string, message: string): void {
+  try {
+    void (globalThis as Record<string, any>).craft?.dialog?.alert?.({ title, message })?.catch?.(() => {})
+  }
+  catch {}
+}
+
+const refusalsTold = new Set<string>()
 
 export interface OfflineFlushSummary {
   flushed: number
@@ -1188,6 +1327,7 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
     const remaining: QueuedOfflineMutation[] = []
     const processedKeys = new Set(queue.map(q => q.idempotencyKey))
     const errors: string[] = []
+    const outcomes: string[] = []
     let flushed = 0
     let dropped = 0
 
@@ -1212,15 +1352,26 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
         })
         if (res.ok) {
           flushed += 1
+          outcomes.push(`${describeMutation(item)} has now reached the server.`)
         }
-        else if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && res.status !== 408 && res.status !== 429) {
-          // Permanent client rejection (e.g. 404/409/422): do not retry forever, and report explicitly as dropped rather than flushed.
-          dropped += 1
-          errors.push(`${item.path}: rejected (HTTP ${res.status})`)
-        }
-        else {
+        else if (res.status === 401 || res.status === 403) {
           remaining.push(item)
           errors.push(`${item.path}: deferred (HTTP ${res.status})`)
+          if (!refusalsTold.has(item.idempotencyKey)) {
+            refusalsTold.add(item.idempotencyKey)
+            outcomes.push(`${describeMutation(item)} is still waiting: the server refused this sign-in. Sign in again to send it.`)
+          }
+        }
+        else if (isWorthRetrying(res.status)) {
+          remaining.push(item)
+          errors.push(`${item.path}: deferred (HTTP ${res.status})`)
+        }
+        else {
+          // The server will never accept it (404, 409, 422), so stop retrying and say so.
+          const reply = await res.json().catch(() => null) as { message?: string } | null
+          dropped += 1
+          errors.push(`${item.path}: rejected (HTTP ${res.status})`)
+          outcomes.push(`${describeMutation(item)} was not accepted: ${(reply?.message || `HTTP ${res.status}`).replace(/\.$/, '')}. Check the flight now.`)
         }
       }
       catch (err) {
@@ -1234,6 +1385,8 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
     const concurrentAdditions = latestQueue.filter(item => !processedKeys.has(item.idempotencyKey))
     const merged = [...remaining, ...concurrentAdditions]
     writeOfflineQueue(merged, profile)
+    if (outcomes.length > 0)
+      tellFarmer('Queued actions', outcomes.join(' '))
     return { flushed, dropped, remaining: merged.length, errors }
   })()
 
@@ -1243,6 +1396,37 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
   }
   finally {
     offlineFlushLocks.delete(expectedScope)
+  }
+}
+
+const OFFLINE_RETRY_MS = 15_000
+
+/**
+ * Keep sending queued actions while the app is open: on a timer and as soon as
+ * the network returns, for every saved holding and not only the open one.
+ * `onSettled` runs when an action was delivered or refused. Returns the stop.
+ */
+export function startOfflineRetry(onSettled: () => void = () => {}): () => void {
+  const retry = async (): Promise<void> => {
+    for (const profile of loadProfiles().profiles) {
+      if (pendingOfflineMutationCount(profile) === 0)
+        continue
+      const { flushed, dropped } = await flushOfflineMutations(profile)
+      if (flushed + dropped > 0)
+        onSettled()
+    }
+  }
+  const timer = setInterval(() => void retry(), OFFLINE_RETRY_MS)
+  const network = (globalThis as Record<string, any>).craft?.network
+  const stopNetwork = network?.onChange?.((status: { isConnected?: boolean }) => {
+    if (status?.isConnected)
+      void retry()
+  })
+  void retry()
+  return () => {
+    clearInterval(timer)
+    if (typeof stopNetwork === 'function')
+      stopNetwork()
   }
 }
 

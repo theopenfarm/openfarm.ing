@@ -14,6 +14,7 @@ import {
   readEventText,
   selectProfile,
   sortDetections,
+  startOfflineRetry,
   triggerHaptic,
   updateDetectionStatus,
 } from '../openfarm-client'
@@ -178,6 +179,7 @@ function chooseProfile(id: string): void {
 
 onMount(() => {
   void refresh()
+  return startOfflineRetry()
 })
 </script>
 

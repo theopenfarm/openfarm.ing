@@ -114,11 +114,10 @@ function choose(id: string): void {
 }
 
 function signOutOrRemove(id: string): void {
-  removeProfile(id)
+  void removeProfile(id).then(message => notice.set(message))
   profile.set(activeProfile())
   profiles.set(loadProfiles().profiles)
   triggerHaptic('selection')
-  notice.set('Signed out and removed saved holding credentials from this device.')
 }
 </script>
 

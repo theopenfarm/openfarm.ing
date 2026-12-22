@@ -163,10 +163,9 @@ function chooseWorkspace(id: string): void {
 }
 
 function removeWorkspace(id: string): void {
-  removeProfile(id)
+  void removeProfile(id).then(message => statusNotice.set(message))
   profile.set(activeProfile())
   profiles.set(loadProfiles().profiles)
-  statusNotice.set('Removed saved holding.')
 }
 
 async function signInAccount(): Promise<void> {

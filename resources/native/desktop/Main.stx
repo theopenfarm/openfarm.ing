@@ -19,7 +19,6 @@ import {
   cancelFarmFlight,
   computeReadinessScore,
   DEFAULT_OPENFARM_URL,
-  enqueueOfflineMutation,
   fetchFarmDashboard,
   fetchFarmFleetSummary,
   fetchFarmSecurity,
@@ -34,6 +33,7 @@ import {
   openExternalUrl,
   openOpenFarmSettings,
   pendingOfflineMutationCount,
+  queueHerdingAbort,
   readEventText,
   requestFeuerwehrEmergencyPass,
   revokeEmergencyPass,
@@ -44,6 +44,7 @@ import {
   setFarmSecurityMode,
   signInToOpenFarming,
   sortDetections,
+  startOfflineRetry,
   NATIVE_SOLO_TASKS,
   nativeLoneWorkerSetupGap,
   submitNativeLoneWorkerOp,
@@ -1003,14 +1004,12 @@ async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 
     await refresh()
   }
   catch (err) {
-    if (err instanceof HttpRejectionError && err.status >= 400 && err.status < 500) {
-      notifyAction(err.message)
-      return
-    }
     if (action === 'abort') {
-      enqueueOfflineMutation(`/api/herding/${move.id}/abort`, {}, profile())
+      notifyAction(queueHerdingAbort(profile(), move.id, err))
       pendingOfflineCount.set(pendingOfflineMutationCount(profile()))
-      notifyAction(`Offline: queued abort for move #${move.id} with Idempotency-Key.`)
+    }
+    else if (err instanceof HttpRejectionError && err.status >= 400 && err.status < 500) {
+      notifyAction(err.message)
     }
     else {
       notifyAction(err instanceof Error ? err.message : `Could not ${action} move.`)
@@ -1088,6 +1087,7 @@ onMount(() => {
     hasPendingUpdate.set(st.state === 'available' || st.state === 'installed')
   })
 
+  const stopOfflineRetry = startOfflineRetry(refresh)
   const stopUpdates = onDesktopUpdateChange((st) => {
     hasPendingUpdate.set(st.state === 'available' || st.state === 'installed')
   })
@@ -1136,6 +1136,7 @@ onMount(() => {
     dashboardAbortController?.abort()
     secAbortController?.abort()
     autoPoller.pause()
+    stopOfflineRetry()
     stopUpdates()
     stopCommands()
     stopMessages()
