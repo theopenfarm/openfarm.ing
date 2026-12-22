@@ -22,6 +22,7 @@ import { listDelegatedGrantsForEmail } from './team/access'
 /** Tables with a `farm_id`, exported whole for each holding. */
 const HOLDING_TABLES = [
   'fields',
+  'field_seasons',
   'drones',
   'herds',
   'missions',

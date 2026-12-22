@@ -1495,7 +1495,8 @@
     "noAccessTitle": "Uw rol geeft geen toegang tot deze pagina",
     "noAccessBody": "De eigenaar van het bedrijf bepaalt wat elk teamlid ziet. Vraag hem of haar uw rol aan te passen als u deze pagina nodig hebt.",
     "workedExample": "Rekenvoorbeeld",
-    "noHoldingBody": "Bij dit account hoort nog geen bedrijf. Richt het in op het overzicht: dat duurt ongeveer een minuut, en elke consolepagina werkt ermee."
+    "noHoldingBody": "Bij dit account hoort nog geen bedrijf. Richt het in op het overzicht: dat duurt ongeveer een minuut, en elke consolepagina werkt ermee.",
+    "seasons": "Teelthistorie"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -2241,7 +2242,9 @@
     "securityPlaygroundTitle": "Zie hoe de erfbeveiligingsengine beslist - Open Farming",
     "securityPlaygroundDesc": "Elke fusiescore, privacymasker, afstandsring en rover-terugval op deze pagina komt rechtstreeks uit de productie-engine voor erfbeveiliging.",
     "agronomyLabTitle": "Lab voor precisie-agronomie en spuitregels - Open Farming",
-    "agronomyLabDesc": "Test de regels achter elk vluchtvenster: drift, bijenbescherming, bodemverdichting, ziektedruk en de autonomie van het zonne-dock."
+    "agronomyLabDesc": "Test de regels achter elk vluchtvenster: drift, bijenbescherming, bodemverdichting, ziektedruk en de autonomie van het zonne-dock.",
+    "dashSeasonsTitle": "Teelthistorie - Open Farming",
+    "dashSeasonsDesc": "Wat er op elk perceel stond, wat het opbracht en het saldo per hectare."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI 3.1 Referentie",
@@ -4115,5 +4118,36 @@
     "silo_hold_condensation_risk": "Ventilatoren uit, condensatiegevaar",
     "silo_hold_already_cool": "Ventilatoren uit, graan koel",
     "silo_emergency_turn_and_unload": "Nu omzetten en lossen"
+  },
+  "seasonsConsole": {
+    "saved": "Het seizoen is opgeslagen.",
+    "deleted": "Het seizoen is verwijderd.",
+    "errExists": "Dit gewas staat voor dit perceel al in dat jaar. Wijzig de bestaande regel.",
+    "errInvalid": "Controleer het jaar, het gewas en de getallen. Negatieve getallen kunnen niet.",
+    "errNotFound": "Dit perceel of seizoen is niet gevonden op dit bedrijf.",
+    "addTitle": "Seizoen toevoegen",
+    "year": "Oogstjaar",
+    "crop": "Gewas",
+    "add": "Seizoen toevoegen",
+    "addNote": "Alleen het jaar en het gewas zijn nodig. Laat een getal leeg als u het nog niet hebt. Vul alleen 0 in als het echt niets was.",
+    "listTitle": "Seizoenen",
+    "income": "Opbrengst, €/ha",
+    "costs": "Kosten, €/ha",
+    "margin": "Saldo, €/ha",
+    "edit": "Bewerken",
+    "save": "Opslaan",
+    "delete": "Seizoen verwijderen",
+    "none": "Nog geen seizoen ingevuld.",
+    "missing": "Nog nodig: {figures}",
+    "marginNote": "Het saldo is opbrengst maal prijs, min de kosten die u hebt ingevuld. Arbeid en pacht tellen alleen mee als u ze bij overige kosten zet, subsidies zitten er niet in. Zolang een getal ontbreekt, wordt er geen saldo getoond.",
+    "figure": {
+      "yield_t_ha": "Opbrengst, t/ha",
+      "price_eur_t": "Prijs, €/t",
+      "seed_eur_ha": "Zaaizaad, €/ha",
+      "fertiliser_eur_ha": "Meststoffen, €/ha",
+      "protection_eur_ha": "Gewasbescherming, €/ha",
+      "machinery_eur_ha": "Machines en brandstof, €/ha",
+      "other_eur_ha": "Overige kosten, €/ha"
+    }
   }
 }

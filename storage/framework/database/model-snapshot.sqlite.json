@@ -4340,10 +4340,155 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "field_seasons",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "farm_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "farms",
+              "column": "id"
+            }
+          },
+          {
+            "name": "field_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "fields",
+              "column": "id"
+            }
+          },
+          {
+            "name": "year",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "crop",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 80
+          },
+          {
+            "name": "yield_t_ha",
+            "type": "float",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "price_eur_t",
+            "type": "float",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "seed_eur_ha",
+            "type": "float",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "fertiliser_eur_ha",
+            "type": "float",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "protection_eur_ha",
+            "type": "float",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "machinery_eur_ha",
+            "type": "float",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "other_eur_ha",
+            "type": "float",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "field_year_crop_unique",
+            "columns": [
+              "field_id",
+              "year",
+              "crop"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
+          }
+        ]
       }
     ]
   },
-  "hash": "71cf10f454c16cd0873ac7a3e13de43581e236ec2f359e9c93bb7928daab2016",
+  "hash": "0fbe8a677a924ad4ad5448880a730295e4b798c612fb1391cb9aff5ab0c31f7f",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-21T06:12:37.352Z"
+  "updatedAt": "2026-12-22T20:10:56.053Z"
 }

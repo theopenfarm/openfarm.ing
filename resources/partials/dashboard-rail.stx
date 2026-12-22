@@ -71,6 +71,10 @@ const railPath = typeof railActive === 'string' && railActive ? railActive : rai
     <i class="text-[1.15rem] i-hugeicons-location-01" aria-hidden="true"></i>
     <span class="rail-label">{t:dashboard.fields}</span>
   </a>
+  <a href="/dashboard/seasons{{ railFarmSuffix }}" class="rail-item @if (railPath === 'seasons') is-active @endif" @if (railPath === 'seasons') aria-current="page" @endif aria-label="{t:dashboard.seasons}" title="{t:dashboard.seasons}">
+    <i class="text-[1.15rem] i-hugeicons-plant-04" aria-hidden="true"></i>
+    <span class="rail-label">{t:dashboard.seasons}</span>
+  </a>
   <a href="/dashboard/team{{ railFarmSuffix }}" class="rail-item @if (railPath === 'team') is-active @endif" @if (railPath === 'team') aria-current="page" @endif aria-label="{t:dashboard.team}" title="{t:dashboard.team}">
     <i class="text-[1.15rem] i-hugeicons-user-group" aria-hidden="true"></i>
     <span class="rail-label">{t:dashboard.team}</span>

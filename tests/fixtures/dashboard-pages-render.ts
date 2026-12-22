@@ -62,6 +62,7 @@ const PAGES = [
   'dashboard/integrations',
   'dashboard/planning',
   'dashboard/portfolio',
+  'dashboard/seasons',
   'dashboard/security',
   'dashboard/surveys',
   'dashboard/sustainability',
@@ -217,7 +218,22 @@ for (const page of ['dashboard/team', 'dashboard/integrations', 'dashboard/herdi
 }
 const watchSecurity = await render('dashboard/security', 'en', watcherToken)
 assert(!watchSecurity.includes('{t:dashboard.noAccessTitle}'), 'night watch: the security console opens')
-for (const page of ['dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard'])
+for (const page of ['dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/seasons', 'dashboard/weather', 'dashboard'])
   assert(!(await render(page, 'en', watcherToken)).includes('Top Ten'), `night watch: /${page} shows no field`)
+
+// Crop history: the owner sees a margin once every cost is in, a contractor
+// sees the crops and yields without the money, and a night watch sees neither.
+const seasonField = Number(weatherField.id)
+await db.insertInto('field_seasons').values([
+  { farm_id: Number(farm.id), field_id: seasonField, year: 2025, crop: 'Rapeseed', yield_t_ha: 4, price_eur_t: 500, seed_eur_ha: 100, fertiliser_eur_ha: 300, protection_eur_ha: 200, machinery_eur_ha: 277 },
+  { farm_id: Number(farm.id), field_id: seasonField, year: 2024, crop: 'Durum', yield_t_ha: 6, price_eur_t: 333 },
+]).execute()
+const ownSeasons = await render('dashboard/seasons', 'en')
+assert.match(visibleText(ownSeasons), /Rapeseed[\s\S]*\b1123\b/, 'seasons: 2000 of income less 877 of costs')
+assert(ownSeasons.includes('Still needed: Seed, €/ha, Fertiliser, €/ha, Crop protection, €/ha, Machinery and fuel, €/ha'), 'seasons: says what a margin still needs')
+assert(grantFarmTeamAccess({ farmId: Number(farm.id), email: 'night-watch@example.test', displayName: 'Contractor', role: 'contractor', invitedByUserId: Number(user.id) }).ok)
+const contractorSeasons = await render('dashboard/seasons', 'en', watcherToken)
+assert(contractorSeasons.includes('Rapeseed'), 'seasons: a contractor sees what grew')
+assert(!/1123|2000|877|1998|Still needed|seasonsConsole\.(?:margin|income|costs|edit|add)/.test(contractorSeasons), 'seasons: but no money and no form')
 
 console.log(JSON.stringify({ oracle: 'dashboard-pages-render', rendered }))

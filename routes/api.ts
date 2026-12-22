@@ -93,6 +93,7 @@ import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
 import { FieldCreateAction, FieldGeoImportAction, FieldUpdateAction } from '../app/Actions/Dashboard/FieldManageAction'
+import { SeasonDeleteAction, SeasonSaveAction } from '../app/Actions/Dashboard/FieldSeasonAction'
 import { HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '../app/Actions/Dashboard/HerdManageAction'
 import ArchiveExportAction from '../app/Actions/Herding/ArchiveExportAction'
 import AuditAction from '../app/Actions/Herding/AuditAction'
@@ -415,6 +416,9 @@ route.get('/dashboard/detections/export', DetectionExportAction).rateLimit(60, '
 route.post('/dashboard/fields', FieldCreateAction).skipCsrf()
 route.post('/dashboard/fields/import-geo', FieldGeoImportAction).skipCsrf()
 route.post('/dashboard/fields/{id}', FieldUpdateAction).skipCsrf()
+route.post('/dashboard/seasons', SeasonSaveAction).skipCsrf()
+route.post('/dashboard/seasons/{id}', SeasonSaveAction).skipCsrf()
+route.post('/dashboard/seasons/{id}/delete', SeasonDeleteAction).skipCsrf()
 route.post('/dashboard/herds', HerdCreateAction).skipCsrf()
 route.post('/dashboard/herds/{id}', HerdUpdateAction).skipCsrf()
 route.get('/herding/register-export', HerdRegisterExportAction).rateLimit(60, 'minute')

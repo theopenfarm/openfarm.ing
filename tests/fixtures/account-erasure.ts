@@ -70,6 +70,7 @@ async function holding(owner: number, tag: string) {
   const farm = await insert('farms', { user_id: owner, name: `Holding ${tag}`, slug: `holding-${tag}`, region: 'Bavaria', segment: 'arable' })
   const field = await insert('fields', { farm_id: farm, name: `Field ${tag}`, slug: `field-${tag}`, crop: 'wheat', hectares: 10, status: 'active' })
   const spareField = await insert('fields', { farm_id: farm, name: `Spare ${tag}`, slug: `spare-${tag}`, crop: 'grass', hectares: 5, status: 'active' })
+  await insert('field_seasons', { farm_id: farm, field_id: field, year: 2026, crop: 'wheat', yield_t_ha: 7.5 })
   const drone = await insert('drones', { farm_id: farm, callsign: `D-${tag}`, model: 'Agras', payload: 'rgb' })
   const herd = await insert('herds', { farm_id: farm, field_id: field, name: `Herd ${tag}`, slug: `herd-${tag}`, species: 'sheep', head_count: 40 })
   const flown = await insert('missions', { farm_id: farm, field_id: field, drone_id: drone, purpose: 'targeted-weed-control', status: 'complete', flown_at: '2026-06-01 06:00:00', hectares_covered: 10 })
@@ -173,7 +174,7 @@ const exportText = await exported.clone().text()
 const archive = (await exported.json() as { categories: Record<string, any> }).categories
 assert.deepEqual(archive.holdings.map((h: any) => h.holding.id), [aClean.farm, aKept.farm], 'both of A\'s holdings, and not B\'s')
 const keptExport = archive.holdings[1]
-for (const table of ['confirmed_applications', 'treatment_maps', 'security_incidents', 'farm_capabilities', 'survey_evidence', 'authorized_presences', 'herd_moves', 'detections']) {
+for (const table of ['field_seasons', 'confirmed_applications', 'treatment_maps', 'security_incidents', 'farm_capabilities', 'survey_evidence', 'authorized_presences', 'herd_moves', 'detections']) {
   const rows = table === 'treatment_maps' || table === 'detections'
     ? (await db.selectFrom(table).select(['id']).where('field_id', 'in', [aKept.field, aKept.spareField]).execute()).length
     : (await db.selectFrom(table).select(['id']).where('farm_id', '=', aKept.farm).execute()).length
@@ -195,7 +196,7 @@ assert.deepEqual(archive.accessGrantedToYou.map((g: any) => g.farmId), [bHolding
 async function snapshot(farmId: number): Promise<string> {
   const tables: Record<string, unknown[]> = {}
   tables.farms = await db.selectFrom('farms').selectAll().where('id', '=', farmId).execute()
-  for (const table of ['fields', 'drones', 'herds', 'missions', 'herd_moves', 'farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors', 'security_incidents', 'survey_evidence', 'confirmed_applications'])
+  for (const table of ['fields', 'field_seasons', 'drones', 'herds', 'missions', 'herd_moves', 'farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors', 'security_incidents', 'survey_evidence', 'confirmed_applications'])
     tables[table] = await db.selectFrom(table).selectAll().where('farm_id', '=', farmId).orderBy('id').execute()
   const missions = (tables.missions as Array<{ id: number }>).map(m => m.id)
   tables.detections = missions.length ? await db.selectFrom('detections').selectAll().where('mission_id', 'in', missions).orderBy('id').execute() : []

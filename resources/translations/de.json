@@ -1495,7 +1495,8 @@
     "noAccessTitle": "Ihre Rolle umfasst diese Seite nicht",
     "noAccessBody": "Die Betriebsleitung legt fest, was jedes Teammitglied sieht. Bitten Sie sie, Ihre Rolle zu ändern, wenn Sie diese Seite brauchen.",
     "workedExample": "Rechenbeispiel",
-    "noHoldingBody": "Für dieses Konto ist noch kein Betrieb angelegt. Legen Sie ihn auf der Übersicht an: Das dauert etwa eine Minute, und jede Konsolenseite baut darauf auf."
+    "noHoldingBody": "Für dieses Konto ist noch kein Betrieb angelegt. Legen Sie ihn auf der Übersicht an: Das dauert etwa eine Minute, und jede Konsolenseite baut darauf auf.",
+    "seasons": "Anbauhistorie"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -2241,7 +2242,9 @@
     "securityPlaygroundTitle": "Spielplatz Hofsicherheit - Open Farming",
     "securityPlaygroundDesc": "Jeder Fusionswert, jede Datenschutzmaske, jeder Abstandsring und jeder Rover-Fallback auf dieser Seite stammt direkt aus der produktiven Sicherheits-Engine.",
     "agronomyLabTitle": "Agronomie- und Pflanzenschutzlabor - Open Farming",
-    "agronomyLabDesc": "Prüfen Sie die Regeln hinter jedem Flugfenster: Abdrift, Bienenschutz, Bodenverdichtung, Krankheitsdruck und die Reserve des Solar-Docks."
+    "agronomyLabDesc": "Prüfen Sie die Regeln hinter jedem Flugfenster: Abdrift, Bienenschutz, Bodenverdichtung, Krankheitsdruck und die Reserve des Solar-Docks.",
+    "dashSeasonsTitle": "Anbauhistorie - Open Farming",
+    "dashSeasonsDesc": "Was auf jedem Schlag stand, was er brachte und der Deckungsbeitrag je Hektar."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI-3.1-Referenz",
@@ -4115,5 +4118,36 @@
     "silo_hold_condensation_risk": "Lüfter aus, Kondensationsgefahr",
     "silo_hold_already_cool": "Lüfter aus, Getreide kühl",
     "silo_emergency_turn_and_unload": "Sofort umlagern und entleeren"
+  },
+  "seasonsConsole": {
+    "saved": "Die Saison ist gespeichert.",
+    "deleted": "Die Saison ist gelöscht.",
+    "errExists": "Für diesen Schlag ist die Kultur in diesem Jahr schon eingetragen. Ändern Sie den vorhandenen Eintrag.",
+    "errInvalid": "Prüfen Sie Jahr, Kultur und Zahlen. Negative Zahlen sind nicht möglich.",
+    "errNotFound": "Dieser Schlag oder diese Saison wurde auf dem Betrieb nicht gefunden.",
+    "addTitle": "Saison eintragen",
+    "year": "Erntejahr",
+    "crop": "Kultur",
+    "add": "Saison eintragen",
+    "addNote": "Nur Jahr und Kultur sind nötig. Lassen Sie eine Zahl leer, wenn Sie sie noch nicht haben. Tragen Sie 0 nur ein, wenn wirklich nichts angefallen ist.",
+    "listTitle": "Saisons",
+    "income": "Erlös, €/ha",
+    "costs": "Kosten, €/ha",
+    "margin": "Deckungsbeitrag, €/ha",
+    "edit": "Bearbeiten",
+    "save": "Speichern",
+    "delete": "Saison löschen",
+    "none": "Noch keine Saison eingetragen.",
+    "missing": "Es fehlt noch: {figures}",
+    "marginNote": "Der Deckungsbeitrag ist Ertrag mal Preis abzüglich der eingetragenen Kosten. Lohn und Pacht zählen nur mit, wenn Sie sie unter sonstige Kosten eintragen, Prämien sind nicht enthalten. Solange eine Zahl fehlt, wird keiner angezeigt.",
+    "figure": {
+      "yield_t_ha": "Ertrag, t/ha",
+      "price_eur_t": "Preis, €/t",
+      "seed_eur_ha": "Saatgut, €/ha",
+      "fertiliser_eur_ha": "Dünger, €/ha",
+      "protection_eur_ha": "Pflanzenschutz, €/ha",
+      "machinery_eur_ha": "Maschinen und Diesel, €/ha",
+      "other_eur_ha": "Sonstige Kosten, €/ha"
+    }
   }
 }

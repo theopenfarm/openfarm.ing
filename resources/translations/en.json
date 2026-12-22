@@ -1495,7 +1495,8 @@
     "noAccessTitle": "Your role does not include this page",
     "noAccessBody": "The holding's owner decides what each team member can see. Ask them to change your role if you need this page.",
     "workedExample": "Worked example",
-    "noHoldingBody": "This account has no holding yet. Set one up on the dashboard: it takes about a minute, and every console page works from it."
+    "noHoldingBody": "This account has no holding yet. Set one up on the dashboard: it takes about a minute, and every console page works from it.",
+    "seasons": "Crop history"
   },
   "detail": {
     "moreIn": "More in"
@@ -2241,7 +2242,9 @@
     "securityPlaygroundTitle": "Watch the farm security engine decide - Open Farming",
     "securityPlaygroundDesc": "Every fusion score, privacy mask, standoff ring and rover fallback on this page comes straight from the production farm security engine.",
     "agronomyLabTitle": "Precision agronomy and spray compliance lab - Open Farming",
-    "agronomyLabDesc": "Test the rules behind every flight window: spray drift, bee protection, soil compaction, disease pressure and solar dock autonomy."
+    "agronomyLabDesc": "Test the rules behind every flight window: spray drift, bee protection, soil compaction, disease pressure and solar dock autonomy.",
+    "dashSeasonsTitle": "Crop history - Open Farming",
+    "dashSeasonsDesc": "What each field grew, what it yielded, and the margin per hectare."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI 3.1 Reference",
@@ -4115,5 +4118,36 @@
     "silo_hold_condensation_risk": "Fans off, condensation risk",
     "silo_hold_already_cool": "Fans off, grain cool",
     "silo_emergency_turn_and_unload": "Turn and unload now"
+  },
+  "seasonsConsole": {
+    "saved": "The season is saved.",
+    "deleted": "The season is deleted.",
+    "errExists": "That field already has this crop in that year. Change the existing entry instead.",
+    "errInvalid": "Check the year, the crop and the figures. Figures cannot be negative.",
+    "errNotFound": "That field or season was not found on this holding.",
+    "addTitle": "Add a season",
+    "year": "Harvest year",
+    "crop": "Crop",
+    "add": "Add season",
+    "addNote": "Only the year and the crop are needed. Leave a figure empty if you do not have it yet. Enter 0 only if it really was nothing.",
+    "listTitle": "Seasons",
+    "income": "Income, €/ha",
+    "costs": "Costs, €/ha",
+    "margin": "Margin, €/ha",
+    "edit": "Edit",
+    "save": "Save",
+    "delete": "Delete season",
+    "none": "No season entered yet.",
+    "missing": "Still needed: {figures}",
+    "marginNote": "Margin is yield times price, less the costs you entered. Labour and rent count only if you put them under other costs, and subsidies are not included. No margin is shown while a figure is missing.",
+    "figure": {
+      "yield_t_ha": "Yield, t/ha",
+      "price_eur_t": "Price, €/t",
+      "seed_eur_ha": "Seed, €/ha",
+      "fertiliser_eur_ha": "Fertiliser, €/ha",
+      "protection_eur_ha": "Crop protection, €/ha",
+      "machinery_eur_ha": "Machinery and fuel, €/ha",
+      "other_eur_ha": "Other costs, €/ha"
+    }
   }
 }

@@ -30,7 +30,7 @@ for (const name of ['a', 'b']) {
   farmers.push({ id: Number(user.id), token: String(session.token) })
 }
 
-interface Holding { farm: number, field: number, spareField: number, herds: number[], scheduled: number, flown: number, detection: number, bulkDetection: number, capability: number, planned: number, authorised: number, flying: number }
+interface Holding { farm: number, field: number, spareField: number, herds: number[], season: number, scheduled: number, flown: number, detection: number, bulkDetection: number, capability: number, planned: number, authorised: number, flying: number }
 
 async function insert(table: string, values: Record<string, unknown>): Promise<number> {
   const row = await db.insertInto(table).values(values).returningAll().executeTakeFirst() as { id?: number } | undefined
@@ -45,13 +45,14 @@ async function holding(owner: number, tag: string): Promise<Holding> {
   const herds = []
   for (const n of [1, 2, 3])
     herds.push(await insert('herds', { farm_id: farm, field_id: field, name: `Herd ${tag}${n}`, slug: `herd-${tag}-${n}`, species: 'sheep', head_count: 40 }))
+  const season = await insert('field_seasons', { farm_id: farm, field_id: field, year: 2025, crop: 'wheat', yield_t_ha: 7 })
   const scheduled = await insert('missions', { farm_id: farm, field_id: field, purpose: 'field-mapping', status: 'scheduled' })
   const flown = await insert('missions', { farm_id: farm, field_id: field, purpose: 'targeted-weed-control', status: 'complete', flown_at: '2026-06-01 06:00:00', hectares_covered: 10 })
   const detection = await insert('detections', { mission_id: flown, field_id: field, kind: 'weed', label: 'Thistle', severity: 'high', status: 'open' })
   const bulkDetection = await insert('detections', { mission_id: flown, field_id: field, kind: 'weed', label: 'Dock', severity: 'low', status: 'open' })
   const capability = await insert('farm_capabilities', { farm_id: farm, feature_slug: 'field-mapping', status: 'active' })
   const move = (herd: number, status: string) => insert('herd_moves', { farm_id: farm, herd_id: herd, from_field_id: field, to_field_id: spareField, reason: 'rotation', status })
-  return { farm, field, spareField, herds, scheduled, flown, detection, bulkDetection, capability, planned: await move(herds[0]!, 'planned'), authorised: await move(herds[1]!, 'authorised'), flying: await move(herds[2]!, 'flying') }
+  return { farm, field, spareField, herds, season, scheduled, flown, detection, bulkDetection, capability, planned: await move(herds[0]!, 'planned'), authorised: await move(herds[1]!, 'authorised'), flying: await move(herds[2]!, 'flying') }
 }
 
 const a = await holding(farmers[0]!.id, 'a')
@@ -60,7 +61,7 @@ const b = await holding(farmers[1]!.id, 'b')
 /** Every row on a holding, in every table a write could touch. */
 async function snapshot(h: Holding): Promise<string> {
   const tables: Record<string, unknown[]> = {}
-  for (const table of ['farms', 'fields', 'herds', 'missions', 'farm_capabilities', 'herd_moves'])
+  for (const table of ['farms', 'fields', 'field_seasons', 'herds', 'missions', 'farm_capabilities', 'herd_moves'])
     tables[table] = await db.selectFrom(table).selectAll().where(table === 'farms' ? 'id' : 'farm_id', '=', h.farm).orderBy('id').execute()
   tables.detections = await db.selectFrom('detections').selectAll().where('field_id', 'in', [h.field, h.spareField]).orderBy('id').execute()
   return JSON.stringify(tables)
@@ -96,6 +97,9 @@ const attacks: Attack[] = [
   { name: 'resolve detections in bulk', path: () => '/api/dashboard/detections/bulk', body: (t, n) => ({ farm_id: n.farm, detection_ids: `${t.bulkDetection}`, intent: 'dismiss' }) },
   { name: 'add a field', byHolding: true, path: () => '/api/dashboard/fields', body: (_t, n) => ({ farm_id: n.farm, name: 'Planted field', crop: 'maize', hectares: 3 }) },
   { name: 'edit a field', path: t => `/api/dashboard/fields/${t.field}`, body: (_t, n) => ({ farm_id: n.farm, name: 'Renamed field', crop: 'oats' }) },
+  { name: 'add a season', path: () => '/api/dashboard/seasons', body: (t, n) => ({ farm_id: n.farm, field_id: t.field, year: 2024, crop: 'barley', yield_t_ha: 6 }) },
+  { name: 'edit a season', path: t => `/api/dashboard/seasons/${t.season}`, body: (_t, n) => ({ farm_id: n.farm, year: 2025, crop: 'rye' }) },
+  { name: 'delete a season', path: t => `/api/dashboard/seasons/${t.season}/delete`, body: (_t, n) => ({ farm_id: n.farm }) },
   { name: 'add a herd', path: () => '/api/dashboard/herds', body: (t, n) => ({ farm_id: n.farm, field_id: t.field, name: 'Planted herd', species: 'cattle', head_count: 12 }) },
   { name: 'edit a herd', path: t => `/api/dashboard/herds/${t.herds[0]}`, body: (_t, n) => ({ farm_id: n.farm, name: 'Renamed herd', head_count: 1 }) },
   { name: 'authorise a move', path: t => `/api/herding/${t.planned}/authorise`, body: (_t, n) => ({ farm_id: n.farm }) },
@@ -121,7 +125,7 @@ for (const attack of attacks) {
 // from the tenancy check. Start and complete need a flight plan that this
 // fixture does not build; their own success path is covered where moves are
 // planned and flown.
-const ownControls = new Set(['switch a capability off', 'enable a capability on a field', 'book a flight', 'cancel a flight', 'resolve a detection', 'resolve detections in bulk', 'add a field', 'edit a field', 'add a herd', 'edit a herd', 'reject a move', 'stop a move'])
+const ownControls = new Set(['switch a capability off', 'enable a capability on a field', 'book a flight', 'cancel a flight', 'resolve a detection', 'resolve detections in bulk', 'add a field', 'edit a field', 'add a season', 'edit a season', 'delete a season', 'add a herd', 'edit a herd', 'reject a move', 'stop a move'])
 let accepted = 0
 for (const attack of attacks.filter(attack => ownControls.has(attack.name))) {
   const ownBefore = await snapshot(a)
@@ -131,6 +135,13 @@ for (const attack of attacks.filter(attack => ownControls.has(attack.name))) {
   accepted++
 }
 assert.equal(await snapshot(b), before, 'B\'s holding is unchanged after A worked on its own')
+
+// One entry per field, year and crop, however the crop is written.
+const seasonBody = { farm_id: a.farm, field_id: a.field, year: 2023, crop: 'Oats' }
+assert.equal((await post('/api/dashboard/seasons', seasonBody)).status, 200)
+assert.equal((await post('/api/dashboard/seasons', { ...seasonBody, crop: 'oats' })).status, 409, 'the same crop twice in a year is refused')
+assert.equal((await post('/api/dashboard/seasons', { ...seasonBody, crop: 'Mustard' })).status, 200, 'a catch crop in the same year is not')
+assert.equal((await post('/api/dashboard/seasons', { ...seasonBody, year: 2022, seed_eur_ha: -1 })).status, 422)
 
 // A holding's segment is one the catalog lists. One recorded under an older value keeps it when
 // the profile is saved unchanged, and anything else is refused.

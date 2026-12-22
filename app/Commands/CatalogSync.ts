@@ -193,6 +193,7 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         for (const table of ['security_incidents', 'security_sensors', 'perimeter_zones', 'security_permits', 'authorized_presences'])
           await trx.deleteFrom(table).where('farm_id', '=', farmId).execute()
 
+        await trx.deleteFrom('field_seasons').where('farm_id', '=', farmId).execute()
         const strayFields = trx.deleteFrom('fields').where('farm_id', '=', farmId)
         await (keptFieldId == null ? strayFields : strayFields.where('id', '!=', keptFieldId)).execute()
         const strayDrones = trx.deleteFrom('drones').where('farm_id', '=', farmId)

@@ -27,12 +27,13 @@ them is the demonstration field rather than theirs, which is why it carries
 | `/dashboard/security` | Property security modes, Fleet Emergency Halt, sensors, incidents, Legal Hold, delivery passes, SORA/GDPR permits, Key Transparency, Shamir Escrow, ABAC, FIM, and Island Mode snapshots |
 | `/dashboard/sustainability` | Herbicide and nitrogen savings, `DueV` headroom, EU GAP CSV export, EU CRCF (Reg. 2024/3012) MRV, Scope 3 decarbonization, plastics recycling, and 0-100 Agricultural Insurer Risk Certificate |
 | `/dashboard/fleet` | Aircraft and rover airworthiness, battery cycles, EASA Direct Remote ID, LoRaWAN EU868, RTK-GNSS/SAPOS, tractor ballast, and contractor billing CSV export |
+| `/dashboard/seasons` | Crop history: what each field grew per harvest year, its yield, and income, costs and margin per hectare. Money shows only to people who may edit the field, and a margin only once every cost is entered |
 | `/dashboard/fields` | Self-service parcel & herd management, IACS/InVeKoS GeoJSON/KML importer, `HI-Tier`/`VVVO` pasture export, gypsum/lime, manure separator, and `BNatSchG §39` biodiversity links |
 | `/dashboard/team` | Multi-user holding delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`) plus Zero-Trust JIT Break-Glass, Macaroon capabilities, and `MiLoG`/`ArbStV` seasonal crew compliance |
 | `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, live SSE stream, EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 provenance, `k`-anonymity benchmarks, and ephemeral secret leases |
 | `/dashboard/portfolio` | Cooperative multi-holding rollup, `Hofübergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |
 | `/playground/agronomy` | Public interactive Delta-T, `BienSchV` bee safety, frost inversion, soil compaction, hops/sugar-beet/CSA/land-valuation, and solar dock lab |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 293 documented operations across 277 paths |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 296 documented operations across 280 paths |
 | `/account` | Email confirmation status and resend, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads and 1-tap Mark Rescued controls |
 

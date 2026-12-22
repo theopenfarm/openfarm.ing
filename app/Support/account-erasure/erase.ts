@@ -225,6 +225,7 @@ export async function eraseHolding(farmId: number, keptApplications: Set<number>
     add(tally, 'security_incidents', await purgeIncidentsInPlace(otherIncidents, now))
   else
     await deleteIds('security_incidents', otherIncidents, tally)
+  await deleteIds('field_seasons', await ids(db.selectFrom('field_seasons').select(['id']).where('farm_id', '=', farmId)), tally)
   await deleteIds('drones', await ids(db.selectFrom('drones').select(['id']).where('farm_id', '=', farmId)), tally)
   await deleteIds('fields', fieldIds.filter(id => !keptFields.has(id)), tally)
 
