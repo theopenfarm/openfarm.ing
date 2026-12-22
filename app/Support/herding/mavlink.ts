@@ -258,110 +258,23 @@ export function buildGpxTrack(
 export interface MoveExportInput {
   name: string
   description?: string
-  /** The corridor on the ground, latitude then longitude, from the holding's survey. */
+  /** The animals' corridor on the ground, latitude then longitude, from the holding's survey. */
   corridor: [number, number][]
-  /** No-fly rings on the ground, latitude then longitude. */
-  exclusions?: [number, number][][]
-  altitudeM: number
-  maxSpeedMs: number
 }
 
 function requireCorridor(corridor: [number, number][]): [number, number][] {
   const valid = corridor.filter(([lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
   if (valid.length < 2 || valid.length !== corridor.length)
-    throw new RangeError('A flight plan needs the corridor\'s surveyed positions.')
+    throw new RangeError('A route export needs the corridor\'s surveyed positions.')
   return valid
 }
 
 /**
- * Build a QGroundControl `.plan` mission directly from a farm `HerdMove` corridor
- * and welfare envelope caps (for `GET /api/herding/{id}/audit?format=plan`).
- * The positions are the surveyed corridor's own; altitudes are relative to the
- * launch point, whose ground elevation is not known and is left at zero.
- */
-export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
-  const pts = requireCorridor(input.corridor)
-  const alt = safeAltM(input.altitudeM)
-  const maxSpeed = Number.isFinite(input.maxSpeedMs) ? Number(Math.max(0.5, Math.min(15, input.maxSpeedMs)).toFixed(2)) : 1.6
-  const home = pts[0]!
-
-  const items: Record<string, unknown>[] = [
-    {
-      AMSLAltAboveTerrain: null,
-      Altitude: alt,
-      AltitudeMode: 1,
-      autoContinue: true,
-      command: 22,
-      doJumpId: 1,
-      frame: 3,
-      params: [0, 0, 0, null, home[0], home[1], alt],
-      type: 'SimpleItem',
-    },
-    {
-      autoContinue: true,
-      command: 178,
-      doJumpId: 2,
-      frame: 2,
-      params: [1, maxSpeed, -1, 0, 0, 0, 0],
-      type: 'SimpleItem',
-    },
-  ]
-
-  let seq = 3
-  for (const [lat, lon] of pts) {
-    items.push({
-      AMSLAltAboveTerrain: null,
-      Altitude: alt,
-      AltitudeMode: 1,
-      autoContinue: true,
-      command: 16,
-      doJumpId: seq++,
-      frame: 3,
-      params: [0, 2, 0, null, lat, lon, alt],
-      type: 'SimpleItem',
-    })
-  }
-
-  items.push({
-    autoContinue: true,
-    command: 20,
-    doJumpId: seq,
-    frame: 2,
-    params: [0, 0, 0, 0, 0, 0, 0],
-    type: 'SimpleItem',
-  })
-
-  const polygons = (input.exclusions ?? [])
-    .filter(ring => ring.length >= 3)
-    .map(ring => ({
-      inclusion: false,
-      polygon: ring.map(([lat, lon]) => [lat, lon] as [number, number]),
-      version: 1 as const,
-    }))
-
-  return {
-    fileType: 'Plan',
-    groundStation: 'OpenFarming Herding Controller',
-    version: 1,
-    geoFence: { circles: [], polygons, version: 2 },
-    mission: {
-      cruiseSpeed: maxSpeed,
-      firmwareType: 12,
-      globalPlanAltitudeMode: 1,
-      hoverSpeed: Number(Math.min(maxSpeed, 1.5).toFixed(2)),
-      items,
-      plannedHomePosition: [home[0], home[1], 0],
-      vehicleType: 2,
-      version: 2,
-    },
-    rallyPoints: { points: [], version: 2 },
-  }
-}
-
-/**
  * Build a GPX 1.1 route from a farm `HerdMove` corridor (for
- * `GET /api/herding/{id}/audit?format=gpx`). It is the planned path, so its
- * points carry no times, and no elevation, which is not known.
+ * `GET /api/herding/{id}/audit?format=gpx`). It is the path planned for the
+ * animals, so its points carry no times, and no elevation, which is not known.
+ * There is no flight plan to match: a move stores no aircraft positions, and an
+ * aircraft sent along this route would fly over the mob it must stand off from.
  */
 export function buildMoveGpxTrack(input: MoveExportInput): string {
   const pts = requireCorridor(input.corridor)

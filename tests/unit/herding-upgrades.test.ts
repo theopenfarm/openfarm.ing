@@ -3,7 +3,7 @@ import { renderLoopDiagram, renderPayloadMatrixDiagram, renderProtectionDiagram,
 import { directivityAdjustmentDb, dopplerPitchFactor } from '../../app/Support/herding/acoustics'
 import { gateCrowdDensityPerM2 } from '../../app/Support/herding/distress'
 import { hasTerrainLineOfSight } from '../../app/Support/herding/environment'
-import { buildGpxTrack, buildMoveGpxTrack, buildMoveQgcPlan, buildQGroundControlPlan } from '../../app/Support/herding/mavlink'
+import { buildGpxTrack, buildMoveGpxTrack, buildQGroundControlPlan } from '../../app/Support/herding/mavlink'
 import { renderMovePreviewSvg } from '../../app/Support/herding/moves'
 import { upcomingCorridorBendDeg } from '../../app/Support/herding/pilot'
 import { corridorClearanceM, planCorridor } from '../../app/Support/herding/planner'
@@ -279,31 +279,16 @@ describe('Round 2 Waves B, C & E: acoustics, LOS, gate density, new canonical sc
     expect(overrides?.gateY).toBe(0.44)
   })
 
-  test('builds QGroundControl .plan and GPX 1.1 exports from a move\'s surveyed positions only', () => {
+  test('builds the GPX 1.1 export from a move\'s surveyed positions only', () => {
     const corridor: [number, number][] = [[48.6201, 12.1801], [48.6205, 12.1809], [48.6209, 12.1817]]
-    const plan = buildMoveQgcPlan({
-      name: 'South Herd: West to East',
-      corridor,
-      exclusions: [[[48.6203, 12.1803], [48.6204, 12.1803], [48.6204, 12.1805], [48.6203, 12.1805]]],
-      altitudeM: 28,
-      maxSpeedMs: 1.5,
-    })
-    expect(plan.fileType).toBe('Plan')
-    expect(plan.mission.items.length).toBe(6)
-    expect(plan.geoFence.polygons.length).toBe(1)
-    // The waypoints are the surveyed positions, unchanged.
-    const waypoints = plan.mission.items.filter((item: any) => item.command === 16).map((item: any) => [item.params[4], item.params[5]])
-    expect(waypoints).toEqual(corridor)
-    expect(plan.mission.plannedHomePosition).toEqual([48.6201, 12.1801, 0])
-
-    const gpx = buildMoveGpxTrack({ name: 'South Herd: West to East', corridor, altitudeM: 28, maxSpeedMs: 1.5 })
+    const gpx = buildMoveGpxTrack({ name: 'South Herd: West to East', corridor })
     expect(gpx).toContain('<gpx version="1.1"')
     expect(gpx).toContain('<trkpt lat="48.6205" lon="12.1809">')
     expect(gpx).not.toContain('<time>')
 
-    // No positions, no plan: nothing is placed at a made-up origin.
-    expect(() => buildMoveQgcPlan({ name: 'x', corridor: [], altitudeM: 28, maxSpeedMs: 1.5 })).toThrow(RangeError)
-    expect(() => buildMoveGpxTrack({ name: 'x', corridor: [[Number.NaN, 12]], altitudeM: 28, maxSpeedMs: 1.5 })).toThrow(RangeError)
+    // No positions, no route: nothing is placed at a made-up origin.
+    expect(() => buildMoveGpxTrack({ name: 'x', corridor: [] })).toThrow(RangeError)
+    expect(() => buildMoveGpxTrack({ name: 'x', corridor: [[Number.NaN, 12]] })).toThrow(RangeError)
   })
 
 })
