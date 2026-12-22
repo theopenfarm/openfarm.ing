@@ -35,6 +35,7 @@ import {
 } from './privacy'
 import type { SystemAbortReason } from '../herding/moves'
 import { emitMoveUpdated, STOP_CLEARS } from '../herding/moves'
+import { civilHour } from '../herding/weather'
 import { canEscalateIncident, forgetIncidentAlerts } from '../notifications/escalation'
 import { dropHoldingEvents } from '../realtime/stream-hub'
 import { queryFallback } from '../query-fallback'
@@ -508,7 +509,7 @@ export async function ingestSecurityTriggers(
     ? planNonLethalResponse({
         species: targetSpecies,
         quietMaternityMode: mode === 'lambing_calving',
-        localHour: input.weather?.localHour ?? now.getUTCHours(),
+        localHour: input.weather?.localHour ?? civilHour(now),
         windSpeedMs: input.weather?.windSpeedMs,
         humanStandoffM: Number(zoneRow?.human_standoff_m ?? 30),
         humanStandoffAglM: Number(zoneRow?.human_standoff_agl_m ?? 35),

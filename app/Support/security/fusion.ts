@@ -1,5 +1,6 @@
 import type { SecurityMessage } from './messages'
 import type { SecurityMode } from './modes'
+import { civilHour } from '../herding/weather'
 import { renderSecurityMessage, securityMessage } from './messages'
 import { resolveSecurityMode } from './modes'
 
@@ -538,7 +539,7 @@ export function fuseSecurityTriggers(input: {
         ? 3
         : 2
 
-  const hour = input.weather?.localHour ?? now.getUTCHours()
+  const hour = input.weather?.localHour ?? civilHour(now)
   const isNight = hour >= 20 || hour < 6
   const platformPick = lowConfidenceNoise
     ? { platform: 'fixed_only' as const, reason: securityMessage('reasonLowConfidence'), advisories: [] as SecurityMessage[] }
