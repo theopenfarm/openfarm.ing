@@ -10,15 +10,16 @@
 
 export interface HerbicideHistoryEntry {
   seasonYear: number
-  productName: string
+  productName?: string
   hracGroup: string
-  targetWeed: string
+  targetWeed?: string
 }
 
 export interface ResistanceAssessment {
   parcelName: string
   proposedHracGroup: string
-  riskLevel: 'low' | 'moderate' | 'high_resistance_risk'
+  /** `not_assessed` when the parcel has no herbicide record to judge by. */
+  riskLevel: 'low' | 'moderate' | 'high_resistance_risk' | 'not_assessed'
   /** Unbroken run of earlier seasons, back from the one before `seasonYear`, that used this group. */
   consecutiveSeasonsSameMoa: number
   /** The group was already applied in the season the pass is planned for. */
@@ -27,6 +28,9 @@ export interface ResistanceAssessment {
   warnings: string[]
   recommendedAlternativeGroups: string[]
 }
+
+/** HRAC mode-of-action groups as numbered since 2020; the old letters are not comparable with them. */
+export const HRAC_GROUPS = [0, 1, 2, 3, 4, 5, 6, 9, 10, 12, 13, 14, 15, 18, 19, 22, 23, 24, 27, 28, 29, 30, 31, 32, 33, 34] as const
 
 const HIGH_RESISTANCE_WEEDS = ['blackgrass', 'alopecurus', 'ackerfuchsschwanz', 'ryegrass', 'lolium', 'windhalm', 'apera']
 const STANDARD_ROTATION_GROUPS = ['1', '2', '3', '5', '12', '15', '23']
@@ -71,6 +75,8 @@ export function evaluateHerbicideResistanceRisk(input: {
   const weedLower = String(input.targetWeed ?? '').toLowerCase()
   const highRiskWeedTargeted = HIGH_RESISTANCE_WEEDS.some(w => weedLower.includes(w))
   const warnings: string[] = []
+  if (groupsByYear.size === 0)
+    warnings.push(`No herbicide record for ${input.parcelName}: the resistance risk is not assessed. Add the groups used in earlier seasons.`)
 
   if (consecutive >= 2)
     warnings.push(`HRAC Group ${proposed} has already been applied for ${consecutive} consecutive season(s) on ${input.parcelName}.`)
@@ -83,7 +89,7 @@ export function evaluateHerbicideResistanceRisk(input: {
     ? 'high_resistance_risk'
     : consecutive >= 1 || alreadyUsedThisSeason
       ? 'moderate'
-      : 'low'
+      : groupsByYear.size === 0 ? 'not_assessed' : 'low'
 
   const recentGroups = new Set<string>([proposed])
   for (const yr of yearsDesc.slice(0, 2)) {

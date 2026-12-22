@@ -3,8 +3,9 @@
  *
  * Computes the shortest distance from a field parcel's edge to each sensitive
  * feature, measured over the feature's whole shape (a stream or ditch as a
- * line, a pond, reserve or neighbouring parcel as an area), and enforces
- * `PflSchG` / `NW605-609` buffer strips and anti-drift nozzle classes.
+ * line, a pond, reserve or neighbouring parcel as an area), and compares it
+ * with the buffer strip each kind asks for. Without any mapped feature there is
+ * nothing to compare: that is not assessed, never compliant.
  */
 
 import { greatCircleMeters } from './great-circle'
@@ -17,10 +18,12 @@ export type SensitiveFeatureGeometry =
   | { type: 'LineString', coordinates: LonLat[] }
   | { type: 'Polygon', coordinates: LonLat[][] }
 
+export const SENSITIVE_FEATURE_KINDS = ['waterway', 'organic_neighbor', 'residential', 'nature_reserve'] as const
+
 export interface SensitiveFeaturePoint {
-  id: string
-  label: string
-  kind: 'waterway' | 'organic_neighbor' | 'residential' | 'nature_reserve'
+  id?: string
+  label?: string
+  kind: typeof SENSITIVE_FEATURE_KINDS[number]
   /** A single point, for a feature known only by one position. */
   coordinates?: LonLat
   /** The feature's shape, measured whole; preferred over `coordinates`. */
@@ -28,12 +31,16 @@ export interface SensitiveFeaturePoint {
 }
 
 export interface BufferComplianceVerdict {
-  compliant: boolean
-  minimumDistanceMeters: number
+  /** null when the buffers could not be checked: see `notAssessed`. */
+  compliant: boolean | null
+  /** null when no feature could be measured. */
+  minimumDistanceMeters: number | null
   nearestFeature: string | null
-  requiredBufferMeters: number
-  recommendedNozzleDriftReductionPercent: 50 | 75 | 90
+  requiredBufferMeters: number | null
+  recommendedNozzleDriftReductionPercent: 50 | 75 | 90 | null
   violations: string[]
+  /** Why the check is incomplete. */
+  notAssessed: string[]
 }
 
 const REQUIRED_BUFFER_BY_KIND: Record<SensitiveFeaturePoint['kind'], number> = {
@@ -124,17 +131,24 @@ function segmentsOf(points: readonly LonLat[], closed: boolean): Array<[LonLat, 
 }
 
 /** The shape to measure: its points, and whether they enclose an area. */
+function geometryShape(g: SensitiveFeatureGeometry): { points: LonLat[], area: boolean } | null {
+  if (g.type === 'Point' && isValidLonLat(g.coordinates))
+    return { points: [g.coordinates], area: false }
+  if (g.type === 'LineString' && Array.isArray(g.coordinates) && g.coordinates.length >= 2 && g.coordinates.every(isValidLonLat))
+    return { points: g.coordinates, area: false }
+  if (g.type === 'Polygon' && Array.isArray(g.coordinates?.[0]) && g.coordinates[0].length >= 3 && g.coordinates[0].every(isValidLonLat))
+    return { points: g.coordinates[0], area: true }
+  return null
+}
+
+/** Whether a value from outside is a GeoJSON shape this check can measure. */
+export function isSensitiveFeatureGeometry(raw: unknown): raw is SensitiveFeatureGeometry {
+  return typeof raw === 'object' && raw !== null && geometryShape(raw as SensitiveFeatureGeometry) !== null
+}
+
 function featureShape(feat: SensitiveFeaturePoint): { points: LonLat[], area: boolean } | null {
-  const g = feat.geometry
-  if (g) {
-    if (g.type === 'Point' && isValidLonLat(g.coordinates))
-      return { points: [g.coordinates], area: false }
-    if (g.type === 'LineString' && Array.isArray(g.coordinates) && g.coordinates.length >= 2 && g.coordinates.every(isValidLonLat))
-      return { points: g.coordinates, area: false }
-    if (g.type === 'Polygon' && Array.isArray(g.coordinates?.[0]) && g.coordinates[0].length >= 3 && g.coordinates[0].every(isValidLonLat))
-      return { points: g.coordinates[0], area: true }
-    return null
-  }
+  if (feat.geometry)
+    return geometryShape(feat.geometry)
   return feat.coordinates && isValidLonLat(feat.coordinates) ? { points: [feat.coordinates], area: false } : null
 }
 
@@ -162,36 +176,28 @@ export function evaluateDriftBufferZones(
   parcelVertices: readonly LonLat[],
   sensitiveFeatures: readonly SensitiveFeaturePoint[],
 ): BufferComplianceVerdict {
+  const unmeasured = {
+    minimumDistanceMeters: null,
+    nearestFeature: null,
+    requiredBufferMeters: null,
+    recommendedNozzleDriftReductionPercent: null,
+  }
+  if (parcelVertices.length === 0 || parcelVertices.some(v => !isValidLonLat(v))) {
+    return {
+      ...unmeasured,
+      compliant: false,
+      violations: [parcelVertices.length === 0
+        ? 'The parcel has no boundary: spray drift buffers cannot be verified.'
+        : 'The parcel has a vertex that is not a WGS84 position: spray drift buffers cannot be verified.'],
+      notAssessed: [],
+    }
+  }
   if (sensitiveFeatures.length === 0) {
     return {
-      compliant: true,
-      minimumDistanceMeters: 999,
-      nearestFeature: null,
-      requiredBufferMeters: 0,
-      recommendedNozzleDriftReductionPercent: 50,
+      ...unmeasured,
+      compliant: null,
       violations: [],
-    }
-  }
-
-  if (parcelVertices.length === 0) {
-    return {
-      compliant: false,
-      minimumDistanceMeters: 0,
-      nearestFeature: null,
-      requiredBufferMeters: 20,
-      recommendedNozzleDriftReductionPercent: 90,
-      violations: ['Parcel boundary geometry is empty while sensitive features exist: spray drift buffer cannot be verified.'],
-    }
-  }
-
-  if (parcelVertices.some(v => !isValidLonLat(v))) {
-    return {
-      compliant: false,
-      minimumDistanceMeters: 0,
-      nearestFeature: null,
-      requiredBufferMeters: 20,
-      recommendedNozzleDriftReductionPercent: 90,
-      violations: ['Invalid WGS84 parcel vertex coordinates: spray drift buffer cannot be verified.'],
+      notAssessed: ['No waterway, organic neighbour, home or nature reserve was given, so no distance was checked. Map what lies around the field first.'],
     }
   }
 
@@ -199,42 +205,44 @@ export function evaluateDriftBufferZones(
   let nearestLabel: string | null = null
   let highestRequiredBuffer = 0
   const violations: string[] = []
+  const notAssessed: string[] = []
+  if (parcelVertices.length < 3)
+    notAssessed.push('The parcel is given by fewer than three corners, so only that point or line was measured, not the field.')
 
   for (const feat of sensitiveFeatures) {
-    const knownKind = Object.prototype.hasOwnProperty.call(REQUIRED_BUFFER_BY_KIND, feat.kind)
+    const knownKind = Object.hasOwn(REQUIRED_BUFFER_BY_KIND, feat.kind)
     const req = knownKind ? REQUIRED_BUFFER_BY_KIND[feat.kind] : 20
+    const name = feat.label || feat.id || 'Unnamed feature'
     if (req > highestRequiredBuffer)
       highestRequiredBuffer = req
 
     const shape = featureShape(feat)
     if (!shape) {
-      violations.push(`${feat.label} (${String(feat.kind)}) has invalid WGS84 coordinates: buffer verification failed closed.`)
-      globalMin = 0
-      nearestLabel = `${feat.label} (${String(feat.kind)})`
+      violations.push(`${name} (${String(feat.kind)}) has no readable position or shape: its buffer cannot be verified.`)
       continue
     }
 
     const minForFeat = parcelToFeatureMeters(parcelVertices, shape)
-
-    const rounded = Math.round(minForFeat * 10) / 10
     if (minForFeat < globalMin) {
       globalMin = minForFeat
-      nearestLabel = `${feat.label} (${feat.kind})`
+      nearestLabel = `${name} (${feat.kind})`
     }
     if (!knownKind)
-      violations.push(`${feat.label} has unrecognized sensitive feature kind "${String(feat.kind)}"; applying conservative ${req} m buffer.`)
+      violations.push(`${name} has unrecognized sensitive feature kind "${String(feat.kind)}"; applying conservative ${req} m buffer.`)
     if (minForFeat < req)
-      violations.push(`${feat.label} (${feat.kind}) is ${rounded} m away (< ${req} m statutory buffer). Carve out a zero-rate buffer strip.`)
+      violations.push(`${name} (${feat.kind}) is ${Math.round(minForFeat * 100) / 100} m away (< ${req} m required buffer). Carve out a zero-rate buffer strip.`)
+    else if (feat.kind === 'waterway' && shape.points.length === 1)
+      notAssessed.push(`${name} is given as a single point, which is rarely the nearest stretch of a waterway. Give its line or outline.`)
   }
 
-  const nozzleClass: 50 | 75 | 90 = globalMin < 15 ? 90 : globalMin < 30 ? 75 : 50
-
+  const measured = Number.isFinite(globalMin)
   return {
-    compliant: violations.length === 0,
-    minimumDistanceMeters: Number.isFinite(globalMin) ? Math.round(globalMin * 10) / 10 : 999,
+    compliant: violations.length > 0 ? false : notAssessed.length > 0 ? null : true,
+    minimumDistanceMeters: measured ? Math.round(globalMin * 10) / 10 : null,
     nearestFeature: nearestLabel,
     requiredBufferMeters: highestRequiredBuffer,
-    recommendedNozzleDriftReductionPercent: nozzleClass,
+    recommendedNozzleDriftReductionPercent: !measured || globalMin < 15 ? 90 : globalMin < 30 ? 75 : 50,
     violations,
+    notAssessed,
   }
 }

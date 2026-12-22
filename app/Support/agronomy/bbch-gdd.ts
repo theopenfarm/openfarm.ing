@@ -6,7 +6,8 @@
  * where German `Bienenschutzverordnung` (`BienSchV`) bee locks apply.
  */
 
-export type BbchCrop = 'winter_wheat' | 'oilseed_rape' | 'maize' | 'orchard'
+export const BBCH_CROPS = ['winter_wheat', 'oilseed_rape', 'maize', 'orchard'] as const
+export type BbchCrop = typeof BBCH_CROPS[number]
 
 export interface BbchForecastInput {
   crop: BbchCrop
@@ -61,7 +62,7 @@ export function forecastBbchStage(input: BbchForecastInput): BbchStageVerdict {
     throw new RangeError(`Unknown crop "${String(input.crop)}"; expected ${Object.keys(CROP_STAGES).join(', ')}.`)
   if (typeof input.accumulatedGdd !== 'number' || !Number.isFinite(input.accumulatedGdd) || input.accumulatedGdd < 0)
     throw new RangeError('accumulatedGdd must be a degree-day sum of 0 or more.')
-  const gdd = Math.round(input.accumulatedGdd)
+  const gdd = input.accumulatedGdd
   const ladder = CROP_STAGES[input.crop]
   let matched = ladder[0]!
   for (const step of ladder) {
@@ -71,7 +72,7 @@ export function forecastBbchStage(input: BbchForecastInput): BbchStageVerdict {
 
   return {
     crop: input.crop,
-    accumulatedGdd: gdd,
+    accumulatedGdd: Math.round(gdd),
     bbchCode: matched.bbch,
     stageLabel: matched.label,
     floweringBeeLockActive: matched.flowering,

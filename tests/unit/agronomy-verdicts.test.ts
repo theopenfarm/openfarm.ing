@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import { evaluateCropRotation } from '../../app/Support/agronomy/crop-rotation'
 import { calculateGrainDrying } from '../../app/Support/agronomy/grain-drying'
+import { computeNutrientBalance } from '../../app/Support/agronomy/nutrient-balance'
+import { evaluateHerbicideResistanceRisk } from '../../app/Support/agronomy/resistance-guard'
 import { evaluateSilageAndBiogas } from '../../app/Support/agronomy/silage-biogas'
 import { calcCerealEmcWetBasisPct } from '../../app/Support/agronomy/silo-co2-aeration'
+import { evaluateDriftBufferZones } from '../../app/Support/geospatial/buffer-zones'
 
 describe('crop rotation', () => {
   const rotation = (previousCropsOldestFirst: Parameters<typeof evaluateCropRotation>[0]['previousCropsOldestFirst'], proposedNextCrop: Parameters<typeof evaluateCropRotation>[0]['proposedNextCrop'], catchCropGrownBetween?: boolean) =>
@@ -62,5 +65,57 @@ describe('silage clamp', () => {
       substrate: 'maize_silage', clampWidthM: 10, clampHeightM: 1, clampLengthM: 100, freshMassTonnes: 627.43, dryMatterPct: 35, dailyFeedOutTonnes: 2.2373, season: 'summer',
     })
     expect(verdict).toMatchObject({ compactionStatus: 'undercompacted_heating_risk', aerobicSpoilageRisk: 'high_increase_feedout' })
+  })
+})
+
+describe('nutrient balance', () => {
+  const year = {
+    farmName: 'Hof', seasonYear: 2026, arableHectares: 100, mineralNitrogenKg: 12_000, organicManureNitrogenKg: 17_004, legumeFixationNitrogenKg: 0,
+    harvestNitrogenOfftakeKg: 9_000, mineralP2o5Kg: 0, organicP2o5Kg: 0, harvestP2o5OfftakeKg: 0,
+  }
+
+  it('compares the raw organic nitrogen with the ceiling', () => {
+    // 170.04 kg/ha used to round to 170.0 and pass.
+    expect(computeNutrientBalance(year)).toMatchObject({ organicNPerHa: 170, organicManureCompliant: false })
+    expect(computeNutrientBalance({ ...year, organicManureNitrogenKg: 17_000 }).organicManureCompliant).toBe(true)
+  })
+
+  it('averages three years only when it has three, and claims no compliance with a repealed rule', () => {
+    expect(computeNutrientBalance({ ...year, priorTwoYearsNitrogenBalanceKgHa: [60] }).threeYearNitrogenBalanceKgHa).toBeNull()
+    const three = computeNutrientBalance({ ...year, priorTwoYearsNitrogenBalanceKgHa: [180, 190] })
+    expect(three.threeYearNitrogenBalanceKgHa).toBe(190)
+    expect(three.advisories.join(' ')).toContain('Not a legal limit any more')
+    expect(JSON.stringify(Object.keys(three))).not.toMatch(/stoffbil/i)
+    expect(() => computeNutrientBalance({ ...year, harvestNitrogenOfftakeKg: Number.NaN })).toThrow(RangeError)
+  })
+})
+
+describe('herbicide resistance', () => {
+  it('is not assessed without any record of the parcel', () => {
+    const plan = { parcelName: 'Ost', proposedHracGroup: '1', targetWeed: 'blackgrass', seasonYear: 2026 }
+    expect(evaluateHerbicideResistanceRisk({ ...plan, history: [] }).riskLevel).toBe('not_assessed')
+    expect(evaluateHerbicideResistanceRisk({ ...plan, history: [{ seasonYear: 2025, hracGroup: '15' }] }).riskLevel).toBe('low')
+  })
+})
+
+describe('spray drift buffers', () => {
+  const field: [number, number][] = [[10, 52.6], [10.002, 52.6], [10.002, 52.602], [10, 52.602]]
+  const stream = (coordinates: [number, number][]) => ({ label: 'Bach', kind: 'waterway', geometry: { type: 'LineString', coordinates } }) as const
+
+  it('checks the parcel first, and assesses nothing without features', () => {
+    expect(evaluateDriftBufferZones([], [])).toMatchObject({ compliant: false, minimumDistanceMeters: null })
+    expect(evaluateDriftBufferZones([[10, 95]], [])).toMatchObject({ compliant: false })
+    const none = evaluateDriftBufferZones(field, [])
+    expect(none).toMatchObject({ compliant: null, minimumDistanceMeters: null, recommendedNozzleDriftReductionPercent: null })
+    expect(none.notAssessed).toHaveLength(1)
+  })
+
+  it('is compliant only when the whole shape was measured', () => {
+    expect(evaluateDriftBufferZones(field, [stream([[10, 52.59], [10.002, 52.59]])]).compliant).toBe(true)
+    // One point says little about where the stream runs next to the field.
+    expect(evaluateDriftBufferZones(field, [{ label: 'Bach', kind: 'waterway', coordinates: [10, 52.59] }]).compliant).toBeNull()
+    expect(evaluateDriftBufferZones(field, [{ label: 'Bach', kind: 'waterway', coordinates: [10, 52.59999] }]).compliant).toBe(false)
+    expect(evaluateDriftBufferZones(field.slice(0, 1), [stream([[10, 52.59], [10.002, 52.59]])]).compliant).toBeNull()
+    expect(evaluateDriftBufferZones(field, [{ label: 'Bach', kind: 'waterway' }]).compliant).toBe(false)
   })
 })

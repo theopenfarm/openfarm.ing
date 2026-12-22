@@ -7,7 +7,7 @@ import { pemFromEnv } from './pem-env'
 /**
  * Signed Multi-Artifact Regulator & Insurer Audit Bundle Packer.
  *
- * Packs GAP sustainability CSV, PflSchG §11 Spray Journal, Stoffstrombilanz,
+ * Packs GAP sustainability CSV, PflSchG §11 Spray Journal, applied nutrients,
  * Insurer Risk Certificate, and security hash-chain summary into one
  * tamper-evident Ed25519-signed bundle with per-file SHA-256 checksums.
  */

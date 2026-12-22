@@ -194,7 +194,7 @@ export const SignedAuditBundleAction = new Action({
         { filename: 'activity.json', contentType: 'application/json', content: JSON.stringify(activity) },
         { filename: 'sustainability-gap.csv', contentType: 'text/csv', content: ledger.csvRows },
         { filename: 'pflschg-spritzbuch.csv', contentType: 'text/csv', content: journal.csv },
-        { filename: 'stoffstrombilanz.json', contentType: 'application/json', content: JSON.stringify(nutrient, null, 2) },
+        { filename: 'nutrient-applications.json', contentType: 'application/json', content: JSON.stringify(nutrient, null, 2) },
         { filename: 'insurer-certificate.json', contentType: 'application/json', content: JSON.stringify(cert, null, 2) },
       ],
     })
