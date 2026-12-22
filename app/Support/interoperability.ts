@@ -101,6 +101,8 @@ export interface CalendarEventItem {
   description?: string
   startsAt: string
   endsAt?: string
+  /** The event covers whole days: `startsAt` is the first and `endsAt` the last. */
+  allDay?: boolean
 }
 
 /** RFC 5545 Section 3.1: fold content lines to <= 75 UTF-8 octets using CRLF + single space. */
@@ -156,8 +158,10 @@ export function buildHoldingCalendarIcs(farmName: string, events: readonly Calen
       'BEGIN:VEVENT',
       foldIcsLine(`UID:${sanitizeIcsUid(ev.uid)}@openfarm.ing`),
       `DTSTAMP:${dtstamp}`,
-      `DTSTART:${start}`,
-      `DTEND:${end}`,
+      ...(ev.allDay
+        // The end of an all-day event is the day after its last one.
+        ? [`DTSTART;VALUE=DATE:${start.slice(0, 8)}`, `DTEND;VALUE=DATE:${formatIcsDate(new Date(Math.max(startMs, Number.isFinite(parsedEndMs) ? parsedEndMs : startMs) + 86_400_000).toISOString()).slice(0, 8)}`]
+        : [`DTSTART:${start}`, `DTEND:${end}`]),
       foldIcsLine(`SUMMARY:${escapeIcs(ev.summary)}`),
       foldIcsLine(`DESCRIPTION:${escapeIcs(ev.description ?? '')}`),
       'END:VEVENT',

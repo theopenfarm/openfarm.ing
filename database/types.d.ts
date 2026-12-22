@@ -1330,6 +1330,8 @@ declare module '@stacksjs/database' {
       orthomosaic_bounds: string
       orthomosaic_resolution_cm: number
       cancellation_reason: string
+      planned_from: string
+      planned_until: string
     }
     newsletter_consents: {
       // columns

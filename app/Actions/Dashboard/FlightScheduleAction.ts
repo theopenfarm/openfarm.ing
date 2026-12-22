@@ -1,5 +1,6 @@
-import { scheduleFlight } from '../../Support/flight-scheduling'
+import { readPlannedDays, scheduleFlight } from '../../Support/flight-scheduling'
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
@@ -10,6 +11,7 @@ import { features } from '../../Support/content/features'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, withFarmQuery } from '../../Support/formResponse'
 import { holdingsForAction, reachCovers } from '../../Support/holding-request'
+import { isoToWallDay } from '../../Support/local-time'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
@@ -45,6 +47,10 @@ export default new Action({
     if (!features.some(feature => feature.slug === purpose) || disallowedAdHoc.has(purpose))
       return seeOther(withFarmQuery('/dashboard/flights?e=unknown', redirectFarmId), request)
 
+    const planned = readPlannedDays(request.get('planned_from'), request.get('planned_until'), isoToWallDay(new Date().toISOString()))
+    if (!planned)
+      return seeOther(withFarmQuery('/dashboard/flights?e=date', redirectFarmId), request)
+
     const fieldId = holdingId(request.get('field_id'))
     const field = fieldId
       ? await Field
@@ -79,11 +85,20 @@ export default new Action({
       .where('status', 'scheduled')
       .first()
 
-    if (waiting?.id)
-      return seeOther(withFarmQuery('/dashboard/flights?ok=already', fieldFarmId), request)
+    if (waiting?.id) {
+      if (!planned.from)
+        return seeOther(withFarmQuery('/dashboard/flights?ok=already', fieldFarmId), request)
+      // One flight per field and purpose waits at a time, often booked by the
+      // cadence without a day: the day given now belongs to that flight.
+      const dated = await db.updateTable('missions')
+        .set({ planned_from: planned.from, planned_until: planned.until, updated_at: new Date().toISOString() })
+        .where('id', '=', Number(waiting.id)).where('farm_id', '=', fieldFarmId).where('status', '=', 'scheduled')
+        .returning(['id']).executeTakeFirst()
+      return seeOther(withFarmQuery(dated ? '/dashboard/flights?ok=dated' : '/dashboard/flights?e=notfound', fieldFarmId), request)
+    }
 
     try {
-      const created = await scheduleFlight(fieldFarmId, Number(field.id), purpose, 'Requested from the dashboard.')
+      const created = await scheduleFlight(fieldFarmId, Number(field.id), purpose, 'Requested from the dashboard.', undefined, undefined, planned)
       if (!created)
         return seeOther(withFarmQuery('/dashboard/flights?e=field', fieldFarmId), request)
     }

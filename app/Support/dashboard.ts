@@ -32,6 +32,9 @@ export interface DashboardField {
 export interface DashboardFlight {
   field: string
   flownOn: string
+  /** The day or window the farmer asked for; empty when none was given. */
+  plannedFrom: string
+  plannedUntil: string
   status: string
   detections: number
   hectares: number
@@ -526,6 +529,8 @@ export async function flightsFor(
     purpose: String(row.purpose ?? ''),
     status: String(row.status ?? ''),
     flownOn: isoDay(row.flown_at),
+    plannedFrom: isoDay(row.planned_from),
+    plannedUntil: isoDay(row.planned_until),
     hectares: Number(row.hectares_covered ?? 0),
     detections: found.get(Number(row.id)) ?? 0,
   }))
@@ -885,6 +890,8 @@ export async function dashboardFor(
   const flights: DashboardFlight[] = recentMissions.map(row => ({
     field: fieldNames.get(Number(row.field_id)) ?? '',
     flownOn: isoDay(row.flown_at),
+    plannedFrom: isoDay(row.planned_from),
+    plannedUntil: isoDay(row.planned_until),
     status: String(row.status ?? ''),
     detections: detectionsByMission.get(Number(row.id)) ?? 0,
     hectares: Number(row.hectares_covered ?? 0),

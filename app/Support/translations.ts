@@ -123,6 +123,13 @@ export function formatDay(value: string | null | undefined, locale: SiteLocale =
   return new Intl.DateTimeFormat(FORMAT_LOCALES[locale], { dateStyle: 'medium', timeZone: calendarDay ? 'UTC' : (config.app.timezone || 'UTC') }).format(parsed)
 }
 
+/** A day, or a first and last day, as the language writes them; empty when there is no first day. */
+export function formatDayRange(from: string | null | undefined, until: string | null | undefined, locale: SiteLocale = pageLocale()): string {
+  const first = formatDay(from, locale)
+  const last = formatDay(until, locale)
+  return first && last && last !== first ? `${first} - ${last}` : first
+}
+
 /**
  * Replace `{name}` placeholders in a translated string. A number is written
  * as the language writes it (`1,6` in German and Dutch); a string is put in

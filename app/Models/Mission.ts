@@ -125,6 +125,27 @@ export default defineModel({
       factory: faker => seed.flownOn(faker),
     },
 
+    /**
+     * The day, or first and last day, the farmer asked for: calendar days
+     * (`2026-04-15`) on the holding's clock. A wish, not a plan the aircraft
+     * follows: the cadence and the schedule read `flown_at` alone. Empty when
+     * no day was given, which every page says as "date not set".
+     */
+    planned_from: {
+      required: false,
+      order: 12,
+      fillable: true,
+      validation: { rule: schema.string().max(10) },
+      factory: () => null,
+    },
+    planned_until: {
+      required: false,
+      order: 13,
+      fillable: true,
+      validation: { rule: schema.string().max(10) },
+      factory: () => null,
+    },
+
     /** Ground covered on this flight. */
     planned_hectares: {
       required: false,

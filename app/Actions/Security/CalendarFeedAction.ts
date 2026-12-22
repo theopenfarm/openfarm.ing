@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { flightsFor } from '../../Support/dashboard'
 import { holdingForAction } from '../../Support/holding-request'
+import type { CalendarEventItem } from '../../Support/interoperability'
 import { buildHoldingCalendarIcs } from '../../Support/interoperability'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
@@ -43,13 +44,17 @@ export default new Action({
       securityOverviewFor(farm.id),
     ])
 
-    const events = flights
-      .filter(f => f.status === 'scheduled')
+    // A calendar cannot say "date not set", so a flight nobody has given a day
+    // is left to the flights page rather than put on today.
+    const events: CalendarEventItem[] = flights
+      .filter(f => f.status === 'scheduled' && f.plannedFrom)
       .map(f => ({
         uid: `flight-${f.id}`,
         summary: `Open Farming flight: ${f.field} (${f.purpose})`,
         description: `${f.hectares} ha scheduled scouting/treatment pass.`,
-        startsAt: f.flownOn ? `${f.flownOn}T07:00:00Z` : new Date().toISOString(),
+        startsAt: f.plannedFrom,
+        ...(f.plannedUntil ? { endsAt: f.plannedUntil } : {}),
+        allDay: true,
       }))
 
     if (sec.permit.soraExpiresAt) {
