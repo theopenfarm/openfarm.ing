@@ -154,6 +154,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/herding-sim.test.ts` | Deterministic herding simulation across all 27 scenarios, Stockmanship scoring, and frame decimation |
 | `tests/unit/herding-sim-cli.test.ts` | `herding:sim` exits non-zero when a run breaches the TierSchG checks |
 | `tests/unit/herding-detmath.test.ts` | Deterministic maths for the herding simulation, the same on every platform |
+| `tests/unit/herding-robustness.test.ts` | The playground's robustness proof is read from the deploy, and simulating a missing one leaves the event loop free |
 | `tests/unit/herding-precomputed-runs.test.ts` | Precomputed herding runs written at deploy and read by the server |
 | `tests/unit/herding-upgrades.test.ts` | Herding playground localisation, physics and routing, exports, baseline comparison and farm-move scoring |
 | `tests/unit/herd-move-due.test.ts` | When a herd move is due |

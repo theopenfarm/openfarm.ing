@@ -64,6 +64,9 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     expect(api?.queues ?? []).toHaveLength(0)
     expect(main?.env?.DB_DATABASE_PATH).toBe('/var/lib/openfarming/stacks.sqlite')
     expect(api?.env?.DB_DATABASE_PATH).toBe(main?.env?.DB_DATABASE_PATH)
+    // Each service stores ahead, in its own release, what it will read there.
+    expect(api?.preStart?.some(command => command.endsWith(`herding:precompute --robustness --dir ${api.env?.OPENFARM_HERDING_RUNS_DIR}`))).toBe(true)
+    expect(main?.preStart?.some(command => command.endsWith(`herding:precompute --dir ${main.env?.OPENFARM_HERDING_RUNS_DIR}`))).toBe(true)
     const commands = main?.preStart ?? []
     const migrate = commands.findIndex(command => command.endsWith(' migrate'))
     expect(migrate).toBeGreaterThanOrEqual(0)

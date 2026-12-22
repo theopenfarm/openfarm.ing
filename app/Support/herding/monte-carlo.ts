@@ -46,12 +46,37 @@ export interface MonteCarloSummary {
 
 /**
  * Run a deterministic multi-seed sweep against `baseWorld` and report safety
- * and completion invariants across all trials.
+ * and completion invariants across all trials. It holds the thread until it is
+ * done, which can be seconds: for commands and tests.
  */
-export function verifyAcrossSeeds(
-  baseWorld: World,
-  options: MonteCarloOptions = {},
-): MonteCarloSummary {
+export function verifyAcrossSeeds(baseWorld: World, options: MonteCarloOptions = {}): MonteCarloSummary {
+  const work = sweep(baseWorld, options)
+  let next = work.next()
+  while (!next.done)
+    next = work.next()
+  return next.value
+}
+
+/** How long the sweep may hold the event loop before it lets others in. */
+const SLICE_MS = 8
+
+/** The same sweep and the same summary, a few milliseconds at a time: for a running server. */
+export async function verifyAcrossSeedsInSlices(baseWorld: World, options: MonteCarloOptions = {}): Promise<MonteCarloSummary> {
+  const work = sweep(baseWorld, options)
+  let sliceEnd = performance.now() + SLICE_MS
+  let next = work.next()
+  while (!next.done) {
+    if (performance.now() >= sliceEnd) {
+      await new Promise(resolve => setTimeout(resolve, 0))
+      sliceEnd = performance.now() + SLICE_MS
+    }
+    next = work.next()
+  }
+  return next.value
+}
+
+/** The sweep itself, pausing after every simulated tick. */
+function* sweep(baseWorld: World, options: MonteCarloOptions): Generator<void, MonteCarloSummary> {
   const trials = Math.max(1, Math.min(options.trials ?? 10, 50))
   const windJitter = options.windJitterMs ?? 0
   const slopeJitter = options.slopeJitterDeg ?? 0
@@ -110,6 +135,7 @@ export function verifyAcrossSeeds(
         if (state.altitudeM < obs.maxHeightM + 8 && distanceToNearestRing(state.drone, [obs.ring]) * world.metresPerUnit < 4)
           obstacleBreaches++
       }
+      yield
     }
 
     if (state.status === 'arrived')

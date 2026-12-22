@@ -1,16 +1,14 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { verifyAcrossSeeds } from '../../Support/herding/monte-carlo'
+import { robustnessOf } from '../../Support/herding/robustness'
 import { scenario } from '../../Support/herding/scenarios'
-
-const robustnessCache = new Map<string, Record<string, unknown>>()
 
 /**
  * `GET /api/herding/playground/robustness?scenario=rotation`
  *
  * Public deterministic multi-seed Monte Carlo proof for any canonical
- * playground scenario (6 perturbed wind/slope/formation trials), cached
- * per process and edge-cacheable for 24 h.
+ * playground scenario (6 perturbed wind/slope/formation trials), worked
+ * out at deploy and edge-cacheable for 24 h.
  */
 export default new Action({
   name: 'HerdingPlaygroundRobustnessAction',
@@ -25,27 +23,11 @@ export default new Action({
     if (!world)
       return Response.json({ success: false, message: 'Unknown scenario.' }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
 
-    const cached = robustnessCache.get(slug)
-    if (cached) {
-      return Response.json(cached, {
-        status: 200,
-        headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400' },
-      })
-    }
-
-    const summary = verifyAcrossSeeds(world, {
-      trials: 6,
-      windJitterMs: 0.9,
-      slopeJitterDeg: 1.5,
-      randomFormations: slug === 'rotation',
-    })
-
     const payload = {
       schema: 'openfarming.herding.robustness.v1',
       deterministic: true,
-      ...summary,
+      ...await robustnessOf(world),
     }
-    robustnessCache.set(slug, payload)
 
     return Response.json(payload, {
       status: 200,

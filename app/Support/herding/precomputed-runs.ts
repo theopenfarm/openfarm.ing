@@ -29,8 +29,12 @@
  * Runs are stored with Bun's structured serializer rather than JSON. A run
  * holds simulator states, and those carry Maps, `Infinity` and `NaN`, which
  * JSON would turn into something else.
+ *
+ * The robustness proof of each scenario, six more simulations, is stored the
+ * same way and by the same rules, as the few figures it comes to.
  */
 
+import type { MonteCarloSummary } from './monte-carlo'
 import type { ScenarioRun } from './playground'
 import type { SimState, World } from './sim'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -56,10 +60,17 @@ export function precomputedRunsDir(env: Record<string, string | undefined> = pro
   return dir ? resolve(dir) : null
 }
 
-function fileFor(dir: string, slug: string): string {
+interface StoredRobustness {
+  format: number
+  slug: string
+  seed: number
+  summary: MonteCarloSummary
+}
+
+function fileFor(dir: string, slug: string, kind: 'run' | 'robustness' = 'run'): string {
   // Slugs come from the scenario table, but the name is still built from a
   // fixed alphabet so nothing in one can reach outside the directory.
-  return join(dir, `${slug.replace(/[^a-z0-9-]/g, '_')}.run`)
+  return join(dir, `${slug.replace(/[^a-z0-9-]/g, '_')}.${kind}`)
 }
 
 /** The stored run for a built-in scenario, or null when there is none that fits. */
@@ -96,9 +107,29 @@ export function writePrecomputedRun(dir: string, world: World, run: ScenarioRun)
   const output: ScenarioRun = { ...run, frames: run.frames.map(withoutFilter), last: withoutFilter(run.last) }
   const stored: StoredRun = { format: FORMAT, slug: world.slug, seed: world.seed, run: output }
   const bytes = serialize(stored, { binaryType: 'nodebuffer' })
-  const target = fileFor(dir, world.slug)
+  replaceFile(fileFor(dir, world.slug), bytes)
+  return bytes.byteLength
+}
+
+/** The stored robustness proof for a built-in scenario, or null when there is none that fits. */
+export function readPrecomputedRobustness(dir: string, world: World): MonteCarloSummary | null {
+  try {
+    const stored = deserialize(readFileSync(fileFor(dir, world.slug, 'robustness'))) as StoredRobustness
+    return stored?.format === FORMAT && stored.slug === world.slug && stored.seed === world.seed ? stored.summary : null
+  }
+  catch {
+    return null
+  }
+}
+
+export function writePrecomputedRobustness(dir: string, world: World, summary: MonteCarloSummary): void {
+  mkdirSync(dir, { recursive: true })
+  const stored: StoredRobustness = { format: FORMAT, slug: world.slug, seed: world.seed, summary }
+  replaceFile(fileFor(dir, world.slug, 'robustness'), serialize(stored, { binaryType: 'nodebuffer' }))
+}
+
+function replaceFile(target: string, bytes: Buffer): void {
   const partial = `${target}.partial`
   writeFileSync(partial, bytes)
   renameSync(partial, target)
-  return bytes.byteLength
 }

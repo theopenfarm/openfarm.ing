@@ -132,6 +132,7 @@ Every mode exits non-zero when any run breaches the welfare checks (or, under
 
 ```bash
 ./buddy herding:precompute --dir <dir>
+./buddy herding:precompute --robustness --dir <dir>
 ```
 
 Simulates each of the herding playground's built-in scenarios once and stores
@@ -139,6 +140,11 @@ the runs in `<dir>` (or `$OPENFARM_HERDING_RUNS_DIR`). A server started with
 `OPENFARM_HERDING_RUNS_DIR` pointing there reads a scenario's run from disk the
 first time it is asked for, instead of simulating it on that visitor's
 request; anywhere the variable is unset, the server simulates as before.
+
+`--robustness` stores each scenario's six-trial robustness proof instead, which
+the API service answers `GET /api/herding/playground/robustness` from. Without a
+stored proof the server works it out in small slices, so the visitor who asked
+waits and nobody else does.
 
 The deploy runs it before the site starts and points the service at a folder
 inside the release, so the runs on disk always come from the code serving

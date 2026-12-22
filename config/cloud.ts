@@ -373,6 +373,9 @@ export const tsCloud: TsCloudConfig = {
         'mkdir -p storage/framework/runtime/production',
         `${appRuntime} build --production --target=bun --packages=external app/ProductionApiServer.ts --outdir storage/framework/runtime/production --entry-naming api.js`,
         `${appRuntime} cloud/qualify-planning-worker.ts`,
+        // The API answers for the playground's robustness proofs, each of which
+        // is seconds of simulation; stored here as `main` stores its runs.
+        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js herding:precompute --robustness --dir ${herdingRunsDir}`,
       ],
       env: {
         PATH: appRuntimePath,
@@ -384,6 +387,7 @@ export const tsCloud: TsCloudConfig = {
         APP_URL: 'https://openfarm.ing',
         APP_KEY: env.APP_KEY || '',
         QUEUE_DRIVER: 'database',
+        OPENFARM_HERDING_RUNS_DIR: herdingRunsDir,
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: '/var/lib/openfarming/stacks.sqlite',
         DB_QUERY_LOGGING_ENABLED: 'false',
