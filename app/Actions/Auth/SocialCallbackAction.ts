@@ -14,6 +14,7 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import { db, sqlDateTime } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
+import { rememberAccountLocale } from '../../Support/account-preferences'
 import { seeOther, signInPage, withLocalePrefix } from '../../Support/formResponse'
 import { issueSession, sessionCookies } from '../../Support/issue-session'
 import {
@@ -231,6 +232,7 @@ export default new Action({
     if (await passkeySignInRequired(accountId))
       return failed('passkey')
 
+    await rememberAccountLocale(accountId, locale)
     const { enabled: twoFactorEnabled } = await getTwoFactorState(accountId)
     if (twoFactorEnabled) {
       const challengeToken = await createTwoFactorChallenge(accountId)

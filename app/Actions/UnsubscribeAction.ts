@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import FrameworkUnsubscribeAction from '@stacksjs/defaults/app/Actions/UnsubscribeAction.ts'
 import { log } from '@stacksjs/logging'
+import { emailFromDigestToken, unsubscribeDigest } from '../Support/account-preferences'
 import { syncCommsHqContact } from '../Support/commshq'
 import { seeOther, wantsHtml } from '../Support/formResponse'
 import { emailFromUnsubscribeToken, unsubscribeNewsletter } from '../Support/newsletter'
@@ -17,6 +18,9 @@ const FRAMEWORK_TOKEN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12
  * List-Unsubscribe target, which a mail client POSTs to from its own
  * unsubscribe button. A GET is sent on to the page and changes nothing, so a
  * mail scanner opening the link unsubscribes nobody.
+ *
+ * The weekly digest's links work the same way under their own scope (see
+ * app/Support/account-preferences.ts) and only stop the digest.
  *
  * A bare UUID is one of the framework's own tokens, from a campaign sent from
  * the dashboard, and goes to the framework's action as before.
@@ -37,7 +41,8 @@ export default new Action({
       return seeOther(`/unsubscribe?token=${encodeURIComponent(token)}`, request)
 
     const html = wantsHtml(request)
-    const email = emailFromUnsubscribeToken(token)
+    const digestEmail = emailFromDigestToken(token)
+    const email = digestEmail ?? emailFromUnsubscribeToken(token)
     if (!email) {
       return html
         ? seeOther('/unsubscribe?e=invalid', request)
@@ -45,8 +50,9 @@ export default new Action({
     }
 
     try {
-      const outcome = await unsubscribeNewsletter(email)
-      if (outcome === 'unsubscribed') {
+      if (digestEmail)
+        await unsubscribeDigest(digestEmail)
+      else if (await unsubscribeNewsletter(email) === 'unsubscribed') {
         syncCommsHqContact({
           email,
           properties: { list: 'waitlist', status: 'unsubscribed' },
@@ -63,7 +69,7 @@ export default new Action({
     }
 
     return html
-      ? seeOther('/unsubscribe?done=1', request)
+      ? seeOther(`/unsubscribe?done=${digestEmail ? 'digest' : '1'}`, request)
       : new Response('Unsubscribed.', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
   },
 })

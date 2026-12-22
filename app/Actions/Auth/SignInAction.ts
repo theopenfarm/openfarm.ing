@@ -8,6 +8,7 @@ import {
   shouldSecureAuthCookie,
 } from '@stacksjs/auth'
 import { rateLimit } from '@stacksjs/router'
+import { rememberAccountLocale, requestLocale } from '../../Support/account-preferences'
 import { lockedForSeconds } from '../../Support/auth-throttle'
 import { localizedLocation, seeOther, signInPage, signInTarget, wantsHtml } from '../../Support/formResponse'
 import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-session'
@@ -71,6 +72,7 @@ export default new Action({
       // Always enforce passkey-only policy BEFORE 2FA so TOTP cannot bypass passkey-only accounts.
       if (await passkeySignInRequired(userId))
         return { kind: 'passkey' as const }
+      await rememberAccountLocale(userId, requestLocale(request))
       const { enabled: twoFactorEnabled } = await getTwoFactorState(userId)
       if (twoFactorEnabled) {
         return {

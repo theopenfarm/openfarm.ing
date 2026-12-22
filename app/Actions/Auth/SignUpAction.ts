@@ -4,7 +4,8 @@ import { dispatch } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import SendSignUpEmailJob from '../../Jobs/SendSignUpEmail'
-import { localePrefixFromRequest, seeOther, wantsHtml } from '../../Support/formResponse'
+import { rememberAccountLocale, requestLocale } from '../../Support/account-preferences'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 const MAX_PASSWORD_LENGTH = 128
@@ -52,7 +53,7 @@ export default new Action({
       )
     }
 
-    const locale = localePrefixFromRequest(request).slice(1) || 'en'
+    const locale = requestLocale(request)
     const created = await createAccount({ email, password, name })
     if (created === 'weak' || created === 'invalid') {
       if (wantsHtml(request))
@@ -66,6 +67,7 @@ export default new Action({
 
     await SendSignUpEmailJob.dispatch({ email, created: created !== 'exists', locale })
     if (created !== 'exists') {
+      await rememberAccountLocale(created.id, locale)
       void Promise.resolve(dispatch('user:registered', { id: created.id, email, to: email, name, locale })).catch((err) => {
         log.warn(`[SignUpAction] welcome event dispatch failed: ${err instanceof Error ? err.message : String(err)}`)
       })
