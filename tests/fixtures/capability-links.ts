@@ -104,7 +104,7 @@ assert.match(nothing.headers.get('location') ?? '', /e=rescue_nofinds/, 'no find
 // 4. The field's own recent find is shared, rescued once, and the link can be ended.
 const search = await db.insertInto('missions').values({ farm_id: farm.id, field_id: field.id, purpose: 'wildlife-rescue', status: 'complete', flown_at: new Date().toISOString().replace('T', ' ').slice(0, 19), hectares_covered: 4 }).returningAll().executeTakeFirst()
 assert(search?.id)
-await db.insertInto('detections').values({ mission_id: search.id, field_id: field.id, kind: 'wildlife', label: 'Fawn by the hedge', confidence: 0.91, severity: 'high', x: 0.4, y: 0.6, latitude: 52.1301, longitude: 5.4402, status: 'open' }).execute()
+await db.insertInto('detections').values({ farm_id: farm.id, mission_id: search.id, field_id: field.id, kind: 'wildlife', label: 'Fawn by the hedge', confidence: 0.91, severity: 'high', x: 0.4, y: 0.6, latitude: 52.1301, longitude: 5.4402, status: 'open' } as any).execute()
 const shared = await call('POST', '/api/wildlife/rescue-links', { farm_id: farmId, field_id: String(field.id) }, 'form')
 const rescueToken = (shared.headers.get('location') ?? '').match(/\/rescue\/([^/?#]+)$/)?.[1]
 assert(rescueToken, `the farmer lands on the rescue page: ${shared.headers.get('location')}`)

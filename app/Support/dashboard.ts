@@ -603,8 +603,8 @@ export async function detectionTotals(farmId: number, allowedFieldIds?: number[]
         COALESCE(SUM(CASE WHEN detections.status IN (${resolved}) THEN 0 ELSE 1 END), 0) AS open,
         COALESCE(SUM(CASE WHEN detections.status IN (${resolved}) THEN 1 ELSE 0 END), 0) AS resolved,
         COALESCE(SUM(CASE WHEN detections.status NOT IN (${resolved}) AND detections.severity = 'high' THEN 1 ELSE 0 END), 0) AS high_open
-      FROM detections INNER JOIN missions ON missions.id = detections.mission_id
-      WHERE missions.farm_id = ?${scopeIds ? ` AND detections.field_id IN (${scopeIds.map(() => '?').join(', ')})` : ''}`,
+      FROM detections
+      WHERE detections.farm_id = ?${scopeIds ? ` AND detections.field_id IN (${scopeIds.map(() => '?').join(', ')})` : ''}`,
       [...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, farmId, ...(scopeIds ?? [])],
     ),
     [] as Record<string, unknown>[],
@@ -661,7 +661,9 @@ export async function detectionsFor(
           'detections.field_id as field_id',
           'missions.flown_at as flown_at',
         ])
-        .where('missions.farm_id', '=', farmId)
+        // The detection's own farm, not its flight's: the index on (farm_id, id)
+        // then hands the newest rows over in order, however many there are.
+        .where('detections.farm_id', '=', farmId)
       if (scopeIds)
         query = query.where('detections.field_id', 'in', scopeIds)
       if (options.state === 'open')
@@ -789,8 +791,7 @@ export async function dashboardFor(
     () => db.unsafe<{ field_id: unknown, mission_id: unknown, total: unknown }>(
       `SELECT detections.field_id AS field_id, detections.mission_id AS mission_id, COUNT(*) AS total
        FROM detections
-       INNER JOIN missions ON missions.id = detections.mission_id
-       WHERE missions.farm_id = ?
+       WHERE detections.farm_id = ?
        GROUP BY detections.field_id, detections.mission_id`,
       [farmId],
     ),

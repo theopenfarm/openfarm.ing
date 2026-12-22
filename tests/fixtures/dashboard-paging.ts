@@ -27,7 +27,7 @@ db.exec(`
   INSERT INTO herds(id, farm_id, field_id, name, slug, head_count) VALUES (1, 1, 1, 'Ewes', 'ewes', 40);
 `)
 const insertMission = db.prepare('INSERT INTO missions(id, farm_id, field_id, purpose, status, hectares_covered) VALUES (?, ?, ?, ?, ?, ?)')
-const insertDetection = db.prepare('INSERT INTO detections(id, mission_id, field_id, kind, label, severity, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+const insertDetection = db.prepare('INSERT INTO detections(id, farm_id, mission_id, field_id, kind, label, severity, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
 const insertMove = db.prepare('INSERT INTO herd_moves(id, farm_id, herd_id, from_field_id, to_field_id, status) VALUES (?, 1, 1, 1, 2, ?)')
 db.transaction(() => {
   // A field holds one scheduled flight per purpose, so each scheduled one gets its own.
@@ -39,9 +39,9 @@ db.transaction(() => {
   insertMission.run(FLIGHTS + 1, 2, 3, 'targeted-weed-control', 'complete', 99)
   for (let id = 1; id <= DETECTIONS; id++) {
     const mission = (id % FLIGHTS) + 1
-    insertDetection.run(id, mission, mission % 2 === 0 ? 2 : 1, 'weed', 'Blackgrass', SEVERITIES[id % 3]!, STATES[id % 5]!)
+    insertDetection.run(id, 1, mission, mission % 2 === 0 ? 2 : 1, 'weed', 'Blackgrass', SEVERITIES[id % 3]!, STATES[id % 5]!)
   }
-  insertDetection.run(DETECTIONS + 1, FLIGHTS + 1, 3, 'weed', 'Blackgrass', 'high', 'open')
+  insertDetection.run(DETECTIONS + 1, 2, FLIGHTS + 1, 3, 'weed', 'Blackgrass', 'high', 'open')
   for (let id = 1; id <= MOVES; id++)
     insertMove.run(id, id % 3 === 0 ? 'aborted' : 'complete')
 })()
@@ -97,6 +97,22 @@ const flown = await flightsFor(1, 1000, null, { status: 'flown' })
 assert.equal(flown.length, flightCounts.flown)
 assert(flown.every(f => f.status !== 'scheduled'))
 assert((await flightsFor(1, 1000, null, { status: 'scheduled' })).every(f => f.status === 'scheduled'))
+
+// The newest findings come straight off the (farm_id, id) index: nothing reads
+// and sorts every finding the holding ever had to show one page.
+const statements: string[] = []
+const prepare = Database.prototype.prepare
+const query = Database.prototype.query
+Database.prototype.prepare = function (this: Database, sql: string, ...rest: any[]) { statements.push(sql); return (prepare as any).call(this, sql, ...rest) } as any
+Database.prototype.query = function (this: Database, sql: string, ...rest: any[]) { statements.push(sql); return (query as any).call(this, sql, ...rest) } as any
+await detectionsFor(1, 51)
+Database.prototype.prepare = prepare
+Database.prototype.query = query
+const listing = statements.find(sql => /from\W+detections/i.test(sql) && /order by/i.test(sql))
+assert(listing, `the list's own query was seen among ${statements.length}`)
+const plan = (db.query(`EXPLAIN QUERY PLAN ${listing}`).all(...Array.from({ length: (listing.match(/\?/g) ?? []).length }, () => 1)) as { detail: string }[]).map(step => step.detail)
+assert(!plan.some(step => /TEMP B-TREE/.test(step)), `sorted by hand: ${plan.join('; ')}`)
+assert(plan.some(step => step.includes('detections_farm_id_desc_idx')), plan.join('; '))
 
 // Exports are complete, past any single read.
 assert.equal((await everyFlightFor(1)).length, FLIGHTS)

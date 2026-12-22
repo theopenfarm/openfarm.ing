@@ -23,10 +23,10 @@ seed.exec(`
     (4, 1, 1, 1, 'scouting', 'scheduled', NULL, 0),
     (5, 2, 3, 2, 'scouting', 'complete', '2026-07-01 06:00:00', 30);
 `)
-const detect = seed.query(`INSERT INTO detections (mission_id, field_id, kind, label) VALUES (?, ?, 'weed', 'Thistle')`)
-for (const [mission, field, count] of [[1, 1, 3], [2, 1, 2], [3, 2, 1], [5, 3, 7]] as const) {
+const detect = seed.query(`INSERT INTO detections (farm_id, mission_id, field_id, kind, label) VALUES (?, ?, ?, 'weed', 'Thistle')`)
+for (const [farm, mission, field, count] of [[1, 1, 1, 3], [1, 2, 1, 2], [1, 3, 2, 1], [2, 5, 3, 7]] as const) {
   for (let i = 0; i < count; i++)
-    detect.run(mission, field)
+    detect.run(farm, mission, field)
 }
 // This year one spray over most of Long acre and one nitrogen dressing on Brook
 // meadow, each confirmed against its map.
