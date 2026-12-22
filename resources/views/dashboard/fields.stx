@@ -319,6 +319,10 @@ onDestroy(() => {
                           <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
                           ISOXML #{{ prescription.id }} · {{ prescription.product }}
                         </a>
+                        <a href="/api/prescriptions/{{ field.id }}/isoxml?format=shp&amp;map_id={{ prescription.id }}" data-stx-no-router download class="console-chip console-chip-link">
+                          <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
+                          Shapefile #{{ prescription.id }} · {{ prescription.product }}
+                        </a>
                       @endforeach
                       @if (choices === null)
                         <span role="alert" class="console-row-meta">{t:fieldsConsole.prescriptionsUnavailable}</span>

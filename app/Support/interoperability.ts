@@ -239,7 +239,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/native/flights': { post: { summary: 'Native flight booking mutation' } },
       '/api/native/flights/{id}/cancel': { post: { summary: 'Native flight cancellation mutation' } },
       '/api/native/capabilities': { post: { summary: 'Native capability toggle mutation' } },
-      '/api/prescriptions/{fieldId}/isoxml': { get: { summary: 'Download safety-clamped, Ed25519-signed ISOXML (TASKDATA.XML) and GeoJSON' } },
+      '/api/prescriptions/{fieldId}/isoxml': { get: { summary: 'Download safety-clamped, Ed25519-signed ISOXML (TASKDATA.XML) and GeoJSON, or the zones as a zipped shapefile' } },
       '/api/sustainability': { get: { summary: 'Holding input savings, CO2e, and Düngeverordnung ledger (JSON or CSV)' } },
       '/api/agronomy/assess': { post: { summary: 'Evaluate frost inversion, CWSI irrigation, soil compaction trafficability, and carbon MRV' } },
       '/api/agronomy/weather-window': { post: { summary: 'Evaluate live/cached DWD weather, Delta-T spray drift, and BienSchV B1-B4 bee gate' } },

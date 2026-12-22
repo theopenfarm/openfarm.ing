@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { approvedPrescription } from '../../Support/agronomy/applications'
 import Field from '../../Models/Field'
 import { generateSignedIsoxmlBundle } from '../../Support/agronomy/isoxml'
+import { prescriptionShapefile } from '../../Support/agronomy/shapefile'
 import { computeGeodesicHectares } from '../../Support/geospatial/parcel-import'
 import { holdingId } from '../../Support/farmer-ownership'
 import type { HoldingReach } from '../../Support/holding-request'
@@ -14,12 +15,13 @@ const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie,
  * `GET /api/prescriptions/{fieldId}/isoxml`
  *
  * Exports a safety-clamped, Ed25519-signed ISO 11783-10 (`TASKDATA.XML`) and
- * GeoJSON prescription bundle for an owned field (or `demo` for the public
+ * GeoJSON prescription bundle, or the same zones as a zipped shapefile
+ * (`format=shp`), for an owned field (or `demo` for the public
  * Hofgut Lindenbach sample field report).
  */
 export default new Action({
   name: 'PrescriptionIsoxmlAction',
-  description: 'Download a safety-clamped, Ed25519-signed ISOXML and GeoJSON prescription bundle',
+  description: 'Download a safety-clamped, Ed25519-signed ISOXML and GeoJSON prescription bundle, or a shapefile',
   method: 'GET',
 
   async handle(request: RequestInstance) {
@@ -112,6 +114,27 @@ export default new Action({
           'Content-Type': 'application/xml; charset=utf-8',
           'Content-Disposition': `attachment; filename="TASKDATA-field-${field.id}.xml"`,
           'X-Prescription-Sha256': bundle.manifest.taskDataSha256,
+        },
+      })
+    }
+
+    // Only what passed the same safety limits as the ISOXML leaves in this format too.
+    if (format === 'shp') {
+      const { zones, productName } = approval.prescription
+      const archive = prescriptionShapefile(`prescription-field-${field.id}-map-${mapId}`, productName, zones.map(zone => ({
+        zoneId: zone.zoneId,
+        ratePerHa: zone.ratePerHa,
+        unit: zone.unit,
+        areaHa: zone.areaHa ?? 0,
+        ring: zone.polygon!,
+      })))
+      return new Response(archive, {
+        status: 200,
+        headers: {
+          ...PRIVATE_HEADERS,
+          ...extraHeaders,
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="prescription-field-${field.id}-map-${mapId}.zip"`,
         },
       })
     }

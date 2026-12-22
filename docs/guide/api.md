@@ -34,7 +34,8 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 
 - **Authentication schemes:** Session cookie (`auth-token`, `SameSite=Lax`), `Authorization: Bearer of_live_...` (scoped API key or native token), or `X-API-Key: of_live_...`.
 - **Choosing a holding:** Name it in `farm_id` (or `farm` in the address). With none named, the first holding your role covers is used; Fleet Emergency Halt then stops every holding you may halt. A value that is not a holding id, or two that disagree, answers `422` and changes nothing; a holding outside your access answers `403`.
-- **Errors & safety headers:** Security and operational failures return RFC 9457 `application/problem+json` with `X-RateLimit-*` quota headers and optional `Idempotency-Key` replay safety on mutating endpoints.
+- **Errors & safety headers:** Security and operational failures return RFC 9457 `application/problem+json` with `X-RateLimit-*` quota headers.
+- **Safe repeats:** An `Idempotency-Key` header makes a repeat answer with the first result instead of acting twice. These accept one: planning, authorising, starting, completing, rejecting and aborting a herd move, `POST /api/security/triggers`, creating a delivery pass, and an operator's flight results. Elsewhere the header is ignored, so look the record up before sending again.
 
 ## Endpoints
 
@@ -161,7 +162,7 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/compliance/prescription-evidence` | Approve a surveyed revision or confirm actual application evidence using a signed-in owner session |
-| `GET /api/prescriptions/{fieldId}/isoxml?map_id={mapId}` | Export safety-clamped, Ed25519-signed ISO 11783-10 (`TASKDATA.XML`) and GeoJSON prescription (`fieldId=demo` serves the sample field; `?format=xml` downloads XML directly) |
+| `GET /api/prescriptions/{fieldId}/isoxml?map_id={mapId}` | Export safety-clamped, Ed25519-signed ISO 11783-10 (`TASKDATA.XML`) and GeoJSON prescription, or with `format=shp` a zipped ESRI shapefile with a `RATE` per zone (`fieldId=demo` serves the sample field; `?format=xml` downloads XML directly) |
 | `GET /api/sustainability` | Holding herbicide/nitrogen/CO2e savings and `Düngeverordnung` ledger (`?format=csv` downloads CSV) |
 | `POST /api/wildlife/rescue-links` | Share a field's wildlife finds from the last 48 hours (or the `pins` sent) as an expiring Kitzrettung rescue link (`/rescue/{token}`, at most 24 hours). Refused when there is no find with a position |
 | `POST /api/wildlife/rescue-links/{sessionId}/revoke` | End a rescue link before it expires |

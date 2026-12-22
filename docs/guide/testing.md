@@ -212,6 +212,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 |---|---|
 | `tests/unit/wave3-platform.test.ts` | ISO 11783-10 TASKDATA and GeoJSON prescriptions, the sustainability ledger, weather windows, fawn rescue links and insurer risk certificates |
 | `tests/unit/wave4-fleet-agronomy-fmis.test.ts` | Fleet maintenance, conflict detection and contractor billing |
+| `tests/unit/shapefile.test.ts` | Prescription shapefile: the zipped files, closed clockwise zones and a rate per zone |
 | `tests/unit/wave5-platform-compliance.test.ts` | Spray microclimate, BienSchV pollinator gate, spray journal and weather |
 | `tests/unit/wave6-persistence-and-agronomy.test.ts` | Crash-safe SQLite persistence and restart survival |
 | `tests/unit/wave7-finance-disease-telemetry.test.ts` | Gross margin and CAP subsidies, disease risk and the FAO-56 water balance |
