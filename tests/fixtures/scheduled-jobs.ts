@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import process from 'node:process'
+import { database, email } from '@stacksjs/config'
+import { CaptureEmailDriver } from '@stacksjs/email'
+import { startProcessor, stopProcessor } from '@stacksjs/queue'
+import { Schedule } from '@stacksjs/scheduler'
+import { lockFileName } from '@stacksjs/scheduler/scheduler-lock'
+import MonitorHerdDrives from '../../app/Jobs/MonitorHerdDrives'
+import registerSchedule from '../../app/Scheduler'
+import { getScheduledJobHeartbeats, SCHEDULED_JOB_CADENCE_MS } from '../../app/Support/notifications/dispatcher'
+import { recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase, 'Private database path is required')
+assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
+assert.equal(email.default, 'capture', 'mail is captured, not sent')
+
+const locks = process.env.SCHEDULE_LOCKS
+assert(locks, 'A private lock directory is required')
+const scheduler = Schedule as unknown as { lockDir: string, stateFile: string, historyFile: string, jobs: Map<string, { stop: () => void }> }
+scheduler.lockDir = locks
+scheduler.stateFile = join(locks, 'state.json')
+scheduler.historyFile = join(locks, 'history.json')
+
+registerSchedule()
+// The scheduler starts each job once this turn is over.
+await new Promise(resolve => setTimeout(resolve, 0))
+const jobs = Schedule.listJobs()
+// Only runs asked for here: a real five-minute tick would add its own.
+for (const job of scheduler.jobs.values())
+  job.stop()
+const minutes = (count: number) => count * 60_000
+
+/** Leave the lock a process that died `ageMs` ago would have left. */
+function leaveLock(name: string, ageMs: number): void {
+  writeFileSync(join(locks!, lockFileName(name)), JSON.stringify({ token: `dead-${name}`, acquiredAt: Date.now() - ageMs, holder: 'gone:1' }))
+}
+async function ranDespiteLock(name: string, ageMs: number): Promise<boolean> {
+  leaveLock(name, ageMs)
+  await Schedule.runNow(name)
+  return Schedule.getLastRunOutcome(name)?.skipped === false
+}
+
+// 3. A drive that stops reporting is raised, and left as it is.
+const db = new Database(privateDatabase, { readwrite: true })
+const ago = (count: number) => new Date(Date.now() - minutes(count)).toISOString()
+db.exec(`
+  INSERT INTO users(id, name, email, password) VALUES (1, 'Bea', 'bea@farm.test', 'x'), (2, 'Cas', 'cas@farm.test', 'x');
+  INSERT INTO farms(id, name, slug, user_id) VALUES (1, 'Hof Bea', 'hof-bea', 1), (2, 'Hof Cas', 'hof-cas', 2);
+  INSERT INTO fields(id, farm_id, name, slug, crop, hectares) VALUES (1, 1, 'Top', 'top', 'grass', 4), (2, 1, 'Low', 'low', 'grass', 4), (3, 2, 'Hill', 'hill', 'grass', 4), (4, 2, 'Burn', 'burn', 'grass', 4);
+  INSERT INTO herds(id, farm_id, name, slug, status) VALUES (1, 1, 'Ewes', 'ewes', 'moving'), (2, 1, 'Hoggs', 'hoggs', 'moving'), (3, 2, 'Goats', 'goats', 'moving'), (4, 2, 'Cows', 'cows', 'moving');
+  INSERT INTO herd_moves(id, farm_id, herd_id, from_field_id, to_field_id, status, started_at, max_drive_minutes) VALUES
+    (1, 1, 1, 1, 2, 'flying', '${ago(31)}', 20), (2, 1, 2, 1, 2, 'flying', '${ago(31)}', 30),
+    (3, 2, 3, 3, 4, 'flying', NULL, 20), (4, 2, 4, 3, 4, 'complete', '${ago(90)}', 20);
+`)
+const stored = () => db.query('SELECT * FROM herd_moves ORDER BY id').all()
+const before = stored()
+const overdue = (farm: number) => recentHoldingEvents(farm).filter(event => event.event === 'herd_move.overdue').map(event => event.data)
+const watch = () => (MonitorHerdDrives.handle as () => Promise<unknown>).call(MonitorHerdDrives)
+
+assert.deepEqual(await watch(), { flying: 3, overdue: 2, failed: 0 })
+const started = (before[0] as { started_at: string }).started_at
+assert.deepEqual(overdue(1), [{ farm_id: 1, moveId: 1, herdId: 1, startedAt: started }], 'only the drive past its own limit')
+assert.deepEqual(overdue(2), [{ farm_id: 2, moveId: 3, herdId: 3, startedAt: null }], 'a drive with no readable start is not taken to be on time')
+await watch()
+assert.equal(overdue(1).length, 2, 'every run raises it again')
+assert.deepEqual(stored(), before, 'the move is never changed')
+assert.equal(getScheduledJobHeartbeats().find(job => job.jobName === 'MonitorHerdDrives')?.status, 'ok')
+
+db.close()
+
+console.log(JSON.stringify({ oracle: 'scheduled-jobs', overdueDriveRaised: true }))
+process.exit(0)

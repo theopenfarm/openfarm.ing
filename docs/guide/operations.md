@@ -153,6 +153,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows, and deletes gate passes 30 days after they expired or were revoked (the longest incident window a zone can set) |
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
 | `MonitorLoneWorkerCheckIns` | Every 5 minutes | Escalates overdue SVLFG lone-worker dead-man switch check-ins to SSE streams and webhooks |
+| `MonitorHerdDrives` | Every 5 minutes | Raises `herd_move.overdue` for a drone drive still flying 10 minutes past its longest allowed time, and never changes the move: a person has to find the mob and report it |
 
 ## Liveness & readiness probes (`GET /api/health/live`, `GET /api/health/ready`)
 

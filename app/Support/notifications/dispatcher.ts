@@ -180,6 +180,7 @@ export const SCHEDULED_JOB_CADENCE_MS: Readonly<Record<string, number>> = {
   PurgeExpiredSecurityClips: HOUR_MS,
   MonitorSecurityHeartbeats: 5 * MINUTE_MS,
   MonitorLoneWorkerCheckIns: 5 * MINUTE_MS,
+  MonitorHerdDrives: 5 * MINUTE_MS,
   RunSecurityReadinessDrill: 7 * DAY_MS,
   CheckSecurityExpiries: DAY_MS,
   AuditIntegrityAndEnergy: DAY_MS,
