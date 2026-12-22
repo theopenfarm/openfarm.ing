@@ -272,6 +272,10 @@ describe('translations', () => {
         'securityConsole.mapDroneLabel',
         'securityConsole.canaryUnit',
         'securityConsole.breakGlassUnit',
+        // German writes frost, wind and inversion as English does, Dutch wind.
+        'weatherConsole.frost',
+        'weatherConsole.blocker.wind',
+        'weatherConsole.blocker.inversion',
         // German and Dutch both call a cookie "Cookie", the privacy notice's
         // column heading included, and Dutch heads its contact and accounts
         // sections "Contact" and "Accounts" as English does.

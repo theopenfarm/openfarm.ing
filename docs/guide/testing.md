@@ -122,6 +122,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 
 | File | Covers |
 |---|---|
+| `tests/unit/field-forecast.test.ts` | Spray windows and frost nights from an hourly forecast, and no plan from an unreadable one |
 | `tests/unit/farm-security.test.ts` | Farm and property security modes |
 | `tests/unit/security-fanout.test.ts` | Incident fan-out: every event streamed, only serious ones delivered to the webhook |
 | `tests/unit/security-chain.test.ts` | `security:verify-chain` passes intact incident chains and fails on every kind of tampering |

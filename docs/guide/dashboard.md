@@ -19,6 +19,7 @@ them is the demonstration field rather than theirs, which is why it carries
 | `/dashboard` | Holding overview (fields, hectares, detections, treated area, flights) plus live Executive Cyber-Physical & Compliance Posture (Actuarial Resilience Grade, EU AI Act HITL queue, SLO budget, Merkle Audit Root) |
 | `/dashboard/capabilities` | All 21 marketed capabilities (`8 Detect`, `8 Act`, `5 Operate`), Holding Capability & Statutory Clamp Summary (`PflSchG §18`, signed ISOXML), and per-holding cadence controls |
 | `/dashboard/flights` | Flight schedule, `.ics` calendar export, and Pre-Flight Airspace, RTK-GNSS & EASA Remote ID Readiness (thermal-inversion drift & JKI nozzle tolerance) |
+| `/dashboard/weather` | Spray windows and frost nights for one field over the next five days, judged by the limits of the spray check. Shows nothing when no forecast can be read |
 | `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
 | `/dashboard/surveys` | Saved simulated survey coverage, source identities, and private original-file downloads |
 | `/dashboard/detections` | Findings with single/bulk resolution, safe CSV/GeoJSON exports, and Precision Treatment & Regulatory Compliance bar (active PHI/REI locks, `BienenschutzV` B1-B4, copper cap, `Phytobac` wash-pad) |

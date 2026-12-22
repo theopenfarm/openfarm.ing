@@ -35,6 +35,10 @@ const railPath = typeof railActive === 'string' && railActive ? railActive : rai
     <i class="text-[1.15rem] i-hugeicons-calendar-03" aria-hidden="true"></i>
     <span class="rail-label">{t:dashboard.flightsTitle}</span>
   </a>
+  <a href="/dashboard/weather{{ railFarmSuffix }}" class="rail-item @if (railPath === 'weather') is-active @endif" @if (railPath === 'weather') aria-current="page" @endif aria-label="{t:dashboard.weather}" title="{t:dashboard.weather}">
+    <i class="text-[1.15rem] i-hugeicons-sun-cloud-02" aria-hidden="true"></i>
+    <span class="rail-label">{t:dashboard.weather}</span>
+  </a>
   <a href="/dashboard/planning{{ railFarmSuffix }}" class="rail-item @if (railPath === 'planning') is-active @endif" @if (railPath === 'planning') aria-current="page" @endif aria-label="{t:dashboard.planning}" title="{t:dashboard.planning}">
     <i class="text-[1.15rem] i-hugeicons-maps-square-01" aria-hidden="true"></i>
     <span class="rail-label">{t:dashboard.planning}</span>

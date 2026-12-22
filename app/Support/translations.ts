@@ -99,6 +99,11 @@ export function formatDateTime(value: string | null | undefined, locale: SiteLoc
   return new Intl.DateTimeFormat(FORMAT_LOCALES[locale], { dateStyle: 'long', timeStyle: 'short', timeZone: config.app.timezone || 'UTC' }).format(parsed)
 }
 
+/** The time of day of an instant as the language writes it, in the app's zone. */
+export function formatTime(value: string, locale: SiteLocale = pageLocale()): string {
+  return new Intl.DateTimeFormat(FORMAT_LOCALES[locale], { timeStyle: 'short', timeZone: config.app.timezone || 'UTC' }).format(new Date(value))
+}
+
 /**
  * A recorded day as the language writes it: "15 Apr 2026", "15.04.2026",
  * "15 apr 2026". A bare `2026-04-15` is a calendar day and is not shifted; a

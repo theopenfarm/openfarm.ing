@@ -1,0 +1,178 @@
+<script server>
+const nodePath = require('node:path')
+const { config } = await import('@stacksjs/config')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const outlook = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/field-outlook.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+
+const title = '{t:pageMeta.dashWeatherTitle}'
+const description = '{t:pageMeta.dashWeatherDesc}'
+const activeNav = 'account'
+const pagePath = '/dashboard/weather'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'weather'
+
+const farmer = await session.currentUser()
+const wxUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(wxUrl)) : null
+const plan = farm
+  ? await outlook.fieldOutlook(farm.id, board.scopedFieldIds(farm, 'fields:read'), qs.queryParam(wxUrl, 'field'), { timeZone: config.app.timezone || 'Europe/Berlin' })
+  : { fields: [], selected: null, state: 'no_fields', forecast: null }
+
+const iso = ms => new Date(ms).toISOString()
+const time = ms => strings.formatTime(iso(ms))
+const span = (from, until) => `${time(from)} - ${time(until)}`
+const degrees = value => `${strings.formatNumber(value, strings.pageLocale(), 1)} °C`
+const forecast = plan.forecast
+const sprayRows = (forecast?.sprayWindows ?? []).map(slot => ({
+  day: strings.formatDay(iso(slot.fromMs)),
+  hours: span(slot.fromMs, slot.untilMs),
+  gust: `${strings.formatNumber(slot.maxGustMs, strings.pageLocale(), 1)} m/s`,
+  dry: strings.fillPlaceholders(slot.dryToForecastEnd ? copy.weatherConsole.dryAtLeast : copy.weatherConsole.dryHours, { hours: slot.dryHoursAfter }),
+  bees: slot.afterBeeFlight ? span(slot.afterBeeFlight.fromMs, slot.afterBeeFlight.untilMs) : '-',
+}))
+const frostRows = (forecast?.frostNights ?? []).map(night => ({
+  day: strings.formatDay(night.day),
+  lowest: degrees(night.lowestC),
+  at: time(night.lowestAtMs),
+  hours: night.hoursBelowZero,
+  frost: night.level === 'frost',
+}))
+const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.updated, { time: strings.formatDateTime(forecast.fetchedAt), until: strings.formatDateTime(iso(forecast.untilMs)) }) : ''
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && farm)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.weather}</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }}@if (plan.selected) · {{ plan.selected.name }}@endif</p>
+          </div>
+          @if (plan.fields.length > 1)
+            <form method="GET" class="flex flex-wrap gap-2 items-end">
+              <input type="hidden" name="farm" value="{{ farm.id }}">
+              <label class="text-[0.82rem]">
+                <span class="block mb-1">{t:dashboard.field}</span>
+                <select name="field" class="flight-input">
+                  @foreach (plan.fields as field)
+                    <option value="{{ field.id }}" @if (plan.selected && plan.selected.id === field.id) selected @endif>{{ field.name }}</option>
+                  @endforeach
+                </select>
+              </label>
+              <button type="submit" class="capability-button">{t:weatherConsole.show}</button>
+            </form>
+          @endif
+        </header>
+
+        @if (plan.state === 'no_fields')
+          <p class="mt-4 console-empty">{t:dashboard.noFields}</p>
+        @elseif (plan.state === 'no_position')
+          <p class="mt-4 console-empty">{t:weatherConsole.noPosition}</p>
+        @elseif (!forecast)
+          <p role="alert" class="mt-4 console-banner console-banner-error">{t:weatherConsole.unavailable}</p>
+        @else
+          <section class="mt-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">{t:weatherConsole.frostTitle}</h2>
+              <span class="console-panel-meta">{{ frostRows.length }}</span>
+            </div>
+            @if (frostRows.length)
+              <div class="console-table-wrap">
+                <table class="console-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t:weatherConsole.colNight}</th>
+                      <th scope="col">{t:weatherConsole.colRisk}</th>
+                      <th scope="col">{t:weatherConsole.colLowest}</th>
+                      <th scope="col">{t:weatherConsole.colAt}</th>
+                      <th scope="col">{t:weatherConsole.colBelowZero}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @foreach (frostRows as night)
+                      <tr>
+                        <td>{{ night.day }}</td>
+                        <td>@if (night.frost)<strong>{t:weatherConsole.frost}</strong>@else{t:weatherConsole.nearFrost}@endif</td>
+                        <td class="telemetry">{{ night.lowest }}</td>
+                        <td class="telemetry">{{ night.at }}</td>
+                        <td class="telemetry">{{ night.hours }}</td>
+                      </tr>
+                    @endforeach
+                  </tbody>
+                </table>
+              </div>
+            @else
+              <p class="console-empty">{t:weatherConsole.noFrost}</p>
+            @endif
+            <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:weatherConsole.frostNote}</p>
+          </section>
+
+          <section class="mt-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">{t:weatherConsole.sprayTitle}</h2>
+              <span class="console-panel-meta">{{ sprayRows.length }}</span>
+            </div>
+            @if (sprayRows.length)
+              <div class="console-table-wrap">
+                <table class="console-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t:weatherConsole.colDay}</th>
+                      <th scope="col">{t:weatherConsole.colHours}</th>
+                      <th scope="col">{t:weatherConsole.colGust}</th>
+                      <th scope="col">{t:weatherConsole.colDry}</th>
+                      <th scope="col">{t:weatherConsole.colBees}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @foreach (sprayRows as slot)
+                      <tr>
+                        <td>{{ slot.day }}</td>
+                        <td class="telemetry"><strong>{{ slot.hours }}</strong></td>
+                        <td class="telemetry">{{ slot.gust }}</td>
+                        <td>{{ slot.dry }}</td>
+                        <td class="telemetry">{{ slot.bees }}</td>
+                      </tr>
+                    @endforeach
+                  </tbody>
+                </table>
+              </div>
+            @else
+              <p class="console-empty">{t:weatherConsole.noSpray}</p>
+            @endif
+            @if (forecast.blockers.length)
+              <p class="mt-3 text-[0.85rem]">{t:weatherConsole.blockedBy}</p>
+              <ul class="flex flex-wrap gap-2 m-0 mt-2 p-0 list-none">
+                @foreach (forecast.blockers as blocker)
+                  <li class="chip">{t:weatherConsole.blocker.{{ blocker }}}</li>
+                @endforeach
+              </ul>
+            @endif
+            <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:weatherConsole.sprayNote}</p>
+            <p class="mt-2 text-[0.8rem] text-[var(--text-3)]">{t:weatherConsole.beeNote}</p>
+          </section>
+
+          <p class="mt-4 text-[0.8rem] text-[var(--text-3)]">{{ updatedText }} {t:weatherConsole.source} <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="underline">Open-Meteo</a>.</p>
+        @endif
+      </div>
+    </div>
+  </section>
+@elseif (farmer)
+  @include('console-no-holding.stx')
+@else
+  @include('console-signed-out.stx')
+@endif
+
+@endsection

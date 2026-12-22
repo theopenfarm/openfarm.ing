@@ -66,6 +66,7 @@ const PAGES = [
   'dashboard/surveys',
   'dashboard/sustainability',
   'dashboard/team',
+  'dashboard/weather',
 ]
 
 async function render(page: string, locale: keyof typeof LOCALES, as = token): Promise<string> {
@@ -137,6 +138,42 @@ for (const entry of ['insurance', 'operator_registration', 'battery_cycles', 'in
 const portfolioPage = await render('dashboard/portfolio', 'en')
 assert(portfolioPage.includes('No cooperative benchmark is published yet'), 'portfolio: no benchmark is claimed before one is pooled')
 assert(!/\d+ published · \d+ suppressed/.test(portfolioPage), 'portfolio: no counts from sample figures')
+
+// The weather page: no forecast is asked for a field without a position, a
+// failed one shows no plan, and another holding's field cannot be asked for.
+const weatherField = await db.selectFrom('fields').select(['id', 'farm_id']).where('name', '=', 'Top Ten').executeTakeFirst()
+assert(weatherField?.id)
+const realFetch = globalThis.fetch
+let forecastCalls = 0
+let forecastStatus = 503
+const forecastStart = Math.floor(Date.now() / 3_600_000) * 3_600_000
+const everyHour = (value: number) => Array.from({ length: 30 }, () => value)
+globalThis.fetch = Object.assign(async () => {
+  forecastCalls++
+  return Response.json({
+    utc_offset_seconds: 0,
+    hourly: { time: everyHour(0).map((_, i) => new Date(forecastStart + i * 3_600_000).toISOString().slice(0, 16)), temperature_2m: everyHour(-3), temperature_80m: everyHour(-4), relative_humidity_2m: everyHour(95), dew_point_2m: everyHour(-4), precipitation: everyHour(0), wind_speed_10m: everyHour(1), wind_gusts_10m: everyHour(2), visibility: everyHour(20_000) },
+    hourly_units: { temperature_2m: '°C', temperature_80m: '°C', relative_humidity_2m: '%', dew_point_2m: '°C', precipitation: 'mm', wind_speed_10m: 'm/s', wind_gusts_10m: 'm/s', visibility: 'm' },
+  }, { status: forecastStatus })
+}, { preconnect: realFetch.preconnect }) as typeof fetch
+try {
+  assert((await render('dashboard/weather', 'en')).includes('{t:weatherConsole.noPosition}'), 'weather: says the field has no position')
+  assert.equal(forecastCalls, 0, 'weather: and asks for no forecast')
+  await db.updateTable('fields').set({ latitude: 48.7, longitude: 11.9 }).where('id', '=', Number(weatherField.id)).execute()
+  const failedForecast = await render('dashboard/weather', 'en')
+  assert(failedForecast.includes('{t:weatherConsole.unavailable}') && !failedForecast.includes('{t:weatherConsole.frostTitle}'), 'weather: no plan without a forecast')
+  forecastStatus = 200
+  const frostPage = await render('dashboard/weather', 'en')
+  assert(frostPage.includes('<strong>{t:weatherConsole.frost}</strong>') && frostPage.includes('{t:weatherConsole.noSpray}'), 'weather: a frozen, damp day has frost and no spray window')
+  assert.match(visibleText(frostPage), /-3 °C/)
+  const { fieldOutlook } = await import('../../app/Support/agronomy/field-outlook')
+  const options = { timeZone: 'Europe/Berlin' }
+  assert.equal((await fieldOutlook(Number(weatherField.farm_id), [], String(weatherField.id), options)).state, 'no_fields', 'weather: a role without fields sees none')
+  assert.equal((await fieldOutlook(Number(weatherField.farm_id) + 1000, null, String(weatherField.id), options)).selected, null, 'weather: not through another holding')
+}
+finally {
+  globalThis.fetch = realFetch
+}
 const sustainabilityPage = await render('dashboard/sustainability', 'en')
 assert(sustainabilityPage.includes('{t:sustainabilityConsole.estimateNote}'), 'sustainability: estimates from typical rates are labelled')
 
