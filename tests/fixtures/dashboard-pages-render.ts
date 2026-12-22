@@ -175,7 +175,7 @@ const parcel = await db.selectFrom('fields').select(['id']).where('name', '=', '
 assert(parcel?.id)
 const survey = await db.insertInto('missions').values({ farm_id: Number(ownHolding.id), field_id: Number(parcel.id), purpose: 'field-mapping', status: 'complete', flown_at: '2026-04-18T06:40:00.000Z' }).returning(['id']).executeTakeFirst()
 assert(survey?.id)
-const finding = { mission_id: Number(survey.id), field_id: Number(parcel.id), kind: 'weed' as const, label: 'Creeping thistle', severity: 'medium' as const, area_m2: 38, x: 0.4, y: 0.2 }
+const finding = { mission_id: Number(survey.id), farm_id: Number(ownHolding.id), field_id: Number(parcel.id), kind: 'weed' as const, label: 'Creeping thistle', severity: 'medium' as const, area_m2: 38, x: 0.4, y: 0.2 }
 await db.insertInto('detections').values({ ...finding, confidence: 0.9, status: 'open' }).execute()
 assert(!(await render('dashboard/detections', 'en')).includes('{t:detections.needsReview}'), 'a sure finding has no review mark')
 await db.insertInto('detections').values({ ...finding, confidence: 0.4, status: 'review', latitude: 52.61, longitude: 10.07 }).execute()
