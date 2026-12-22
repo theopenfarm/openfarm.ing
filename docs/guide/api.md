@@ -49,7 +49,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | `POST /api/demo-requests` | Records a field-visit enquiry. Rate limited |
 | `POST /api/email/subscribe` | Records a waitlist signup as pending and mails a link to confirm it. Rate limited, deduplicated |
 | `POST /api/email/subscribe/confirm` | The confirm button on `/subscribe/confirm`: turns a pending signup into a subscription with a consent record |
-| `GET/POST /api/email/unsubscribe` | Signed unsubscribe link: a GET shows `/unsubscribe`, a POST (the page's button, or a mail client's RFC 8058 one-click) unsubscribes |
+| `GET/POST /api/email/unsubscribe` | Signed unsubscribe link: a GET shows `/unsubscribe`, a POST (the page's button, or a mail client's RFC 8058 one-click) unsubscribes. A link from the weekly digest stops only the digest |
 | `POST /api/auth/sign-in`, `/two-factor`, `/sign-out` | Farmer sessions, with the 2FA challenge when it is on. See [Sessions](#sessions) |
 | `POST /api/auth/refresh` | Exchange the `refresh_token` from sign-in for a new `token` and `refresh_token`. Native and API clients only |
 | `POST /api/auth/sign-up` | Create an account. Answers `202` with the same words whether or not the address already has one; the email that follows tells its owner which. Sign in afterwards |
@@ -89,6 +89,7 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `GET /api/herding/register-export` | Export `HI-Tier` / `VVVO` livestock pasture movement register (`?format=csv\|json`) |
 | `POST /api/account/onboarding`, `/farm`, `/api-keys`, `/gdpr-erasure` | 30-second self-service holding onboarding, profile editor, scoped `of_live_...` API keys, or a preview of what GDPR Art. 17 erasure would keep |
 | `POST /api/account/delete` | GDPR Art. 17 account deletion. Needs the framework CSRF token (`_token` or `X-CSRF-Token`), `confirm=delete`, and the password, or an authenticator or recovery `code` when two-factor sign-in is on. Answers the erasure receipt, or `429` with `Retry-After` during a lockout |
+| `POST /api/account/name`, `/email`, `/password`, `/preferences`, `GET /api/account/email/confirm/{token}` | The account page's own forms. A new address (`email`, `password`) takes effect once the link sent to it is followed, and the old one is told. A new password (`current_password`, `password`, `password_confirmation`) ends every other session. Preferences are `locale` (`en`, `de`, `nl`) and `weekly_digest` |
 | `GET /api/portfolio/summary` | Cooperative multi-holding operational rollup across owned and delegated holdings |
 | `GET /api/herding/{id}/welfare-report` | Signed animal-welfare audit report for a completed or aborted herding move |
 | `GET /api/herding/{id}/audit` | A move's audit bundle (`?format=json`, default), or the animals' planned route as GPX (`?format=gpx`). It is not a flight path, and moves have no flight plan to export (`?format=plan` answers 422). GPX needs a move planned over surveyed blocks that have not been resurveyed since; the positions are the survey's own. Any other move answers 422 |
