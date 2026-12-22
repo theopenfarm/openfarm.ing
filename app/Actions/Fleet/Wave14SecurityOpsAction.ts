@@ -4,7 +4,7 @@ import { gates } from '../../Gates'
 import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluatePumpHydraulics } from '../../Support/fleet/pump-hydraulics'
 import { evaluateForageBalance } from '../../Support/herding/forage-balance'
-import { evaluateSwineWelfare } from '../../Support/herding/swine-welfare'
+import { evaluateSwineWelfare, PIG_OUTDOOR_ACCESS } from '../../Support/herding/swine-welfare'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { lockHoldingCommitment, revealHoldingCommitment } from '../../Support/security/commit-reveal-lock'
 import { listEdgeDevices } from '../../Support/security/edge-enrollment'
@@ -62,6 +62,10 @@ export const SwineWelfareAction = defineAssessment({
     strawOrRootingAccess: need.boolean(),
     schwarzWeissLockVerified: need.boolean(),
     visitorHoursSinceLastPigContact: need.number({ min: 0, max: 100_000 }),
+    // Left out, the housing form counts neither a run nor an organic certificate.
+    outdoorAccess: maybe.oneOf(PIG_OUTDOOR_ACCESS),
+    runAreaM2: maybe.number({ min: 0, max: 1_000_000 }),
+    organicCertified: maybe.boolean(),
   },
   evaluate: evaluateSwineWelfare,
 })

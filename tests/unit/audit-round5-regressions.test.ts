@@ -404,7 +404,8 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
       dieselVolumeLiters: 5000,
       doubleWalledWithLeakDetector: true,
       retentionBundVolumeLiters: 5000,
-      inWaterProtectionZoneWsg: false,
+      waterProtectionZone: 'none',
+      installation: 'above_ground',
       monthsSinceExpertInspection: 12,
       adBlueStorageTempC: 10,
     })

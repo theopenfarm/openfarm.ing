@@ -3,12 +3,19 @@
  * Tank Bunding, WSG Prohibitions, Anlage 5/6 Inspection Cadence & ISO 22241 Thermal Compliance Auditor.
  */
 
+/** Zones I (Fassungsbereich), II (engere Zone) and III (weitere Zone) of a water or spring protection area. */
+export const WATER_PROTECTION_ZONES = ['none', 'I', 'II', 'III'] as const
+
+/** A tank is underground when any part of it is buried. */
+export const TANK_INSTALLATIONS = ['above_ground', 'underground'] as const
+
 export interface FuelTankAwsvInput {
   tankId: string
   dieselVolumeLiters: number
   doubleWalledWithLeakDetector: boolean
   retentionBundVolumeLiters: number
-  inWaterProtectionZoneWsg: boolean
+  waterProtectionZone: typeof WATER_PROTECTION_ZONES[number]
+  installation: typeof TANK_INSTALLATIONS[number]
   /** Left out when no inspection is on record. */
   monthsSinceExpertInspection?: number
   /** Left out when AdBlue is not stored or its temperature is not measured. */
@@ -28,6 +35,15 @@ export interface FuelTankAwsvResult {
   recommendations: string[]
 }
 
+/** Months between expert inspections (AwSV Anlage 5, and Anlage 6 inside a protection area); 0 when none recurs. */
+function inspectionInterval(tier: FuelTankAwsvResult['hazardTier'], inProtectionArea: boolean, underground: boolean): number {
+  if (underground)
+    return inProtectionArea ? 30 : 60
+  if (tier === 'A' || (tier === 'B' && !inProtectionArea))
+    return 0
+  return 60
+}
+
 export function evaluateFuelTankAwsv(input: FuelTankAwsvInput): FuelTankAwsvResult {
   const violations: string[] = []
   const recommendations: string[] = []
@@ -36,7 +52,8 @@ export function evaluateFuelTankAwsv(input: FuelTankAwsvInput): FuelTankAwsvResu
     || !Number.isFinite(input.retentionBundVolumeLiters) || input.retentionBundVolumeLiters < 0
     || (input.monthsSinceExpertInspection !== undefined && !(input.monthsSinceExpertInspection >= 0))
     || (input.adBlueStorageTempC !== undefined && !Number.isFinite(input.adBlueStorageTempC))
-    || typeof input.doubleWalledWithLeakDetector !== 'boolean' || typeof input.inWaterProtectionZoneWsg !== 'boolean'
+    || typeof input.doubleWalledWithLeakDetector !== 'boolean' || !WATER_PROTECTION_ZONES.includes(input.waterProtectionZone)
+    || !TANK_INSTALLATIONS.includes(input.installation)
 
   if (invalid) {
     return {
@@ -64,18 +81,21 @@ export function evaluateFuelTankAwsv(input: FuelTankAwsvInput): FuelTankAwsvResu
     recommendations.push('Upgrade to an AwSV-approved double-wall tank with leak alarm or expand oil-tight retention bund to >= 100% tank volume.')
   }
 
-  if (input.inWaterProtectionZoneWsg && (hazardTier === 'C' || hazardTier === 'D')) {
-    violations.push(`AwSV §49(1) prohibition: WGK 2 Tier ${hazardTier} storage (${input.dieselVolumeLiters} L > 10,000 L) is prohibited inside a Water Protection Zone (WSG) without formal water-authority exemption.`)
-    recommendations.push('Relocate bulk fuel storage outside the WSG boundary or obtain a statutory AwSV §49(4) exemption with impermeable fueling pad and oil separator.')
+  const zone = input.waterProtectionZone
+  const underground = input.installation === 'underground'
+  if (zone === 'I' || zone === 'II') {
+    violations.push(`AwSV §49(1): no fuel tank of any size may be built or operated in water protection zone ${zone}.`)
+    recommendations.push('Move the tank out of zones I and II. Only the water authority can grant an exemption (AwSV §49(4)).')
   }
+  else if (zone === 'III' && (hazardTier === 'D' || (underground && hazardTier === 'C'))) {
+    violations.push(`AwSV §49(2): ${underground ? 'an underground' : 'a'} Tier ${hazardTier} tank (${input.dieselVolumeLiters} L) may not be built or expanded in water protection zone III.`)
+    recommendations.push('An existing tank may stay only as it is: confirm that with the water authority, or ask it for an exemption (AwSV §49(4)).')
+  }
+  if (zone !== 'none')
+    recommendations.push('The ordinance of the protection area, or state law, can be stricter than AwSV §49: check it with the water authority.')
 
-  // AwSV Anlage 5/6 periodic Sachverstaendiger inspection:
-  // Outside WSG: Tier C/D -> 60 months (Tier A & above-ground Tier B have no periodic inspection interval)
-  // Inside WSG: Tier B/C/D -> 30 months (Tier A -> 0, no periodic inspection)
-  const inspectionRequired = input.inWaterProtectionZoneWsg
-    ? (hazardTier !== 'A')
-    : (hazardTier === 'C' || hazardTier === 'D')
-  const inspectionIntervalMonths = !inspectionRequired ? 0 : (input.inWaterProtectionZoneWsg ? 30 : 60)
+  const inspectionIntervalMonths = inspectionInterval(hazardTier, zone !== 'none', underground)
+  const inspectionRequired = inspectionIntervalMonths > 0
   const inspectionOverdue = inspectionRequired && (input.monthsSinceExpertInspection === undefined || input.monthsSinceExpertInspection > inspectionIntervalMonths)
   if (inspectionOverdue) {
     violations.push(input.monthsSinceExpertInspection === undefined

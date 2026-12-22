@@ -6,7 +6,8 @@
  *
  * Journey times are Annex I Ch. V 1.2 and 1.4, ages Ch. I 2(e) and Ch. VI 1.9.
  * Journeys within Germany add TierSchTrV § 10: calves under 28 days stay at home,
- * and the way to slaughter is 8 hours at most, or 4.5 when it is over 30 C.
+ * the way to slaughter is 8 hours at most, or 4.5 when it is over 30 C, and pigs
+ * need the floor of Anlage 2 Nr. 4.3 (§ 9(2)) instead of 235 kg/m^2.
  */
 
 import { isBelow, roundDown, roundUp } from '../limits'
@@ -54,10 +55,17 @@ export interface LivestockTransportVerdict {
   advisory: string
 }
 
+/** TierSchTrV Anlage 2 Nr. 4.3: m^2 for each pig weighing up to so many kg. */
+const PIG_FLOOR_DE: readonly (readonly [upToKg: number, areaM2: number])[] = [
+  [6, 0.07], [10, 0.11], [15, 0.12], [20, 0.14], [25, 0.18], [30, 0.21], [35, 0.23], [40, 0.26], [45, 0.28],
+  [50, 0.3], [60, 0.35], [70, 0.37], [80, 0.4], [90, 0.43], [100, 0.45], [110, 0.5], [120, 0.55], [Infinity, 0.7],
+]
+
 function minSpaceM2PerHead(
   species: LivestockTransportInput['species'],
   weightKg: number,
   unshornOrPregnant: boolean,
+  crossBorder: boolean,
 ): number {
   if (species === 'cattle') {
     // EU Reg. 1/2005 Annex I Ch. VII: very heavy cattle > 700 kg require > 1.60 m^2/head
@@ -69,7 +77,7 @@ function minSpaceM2PerHead(
     return weightKg >= 200 ? 0.95 : weightKg >= 110 ? 0.7 : 0.4
   }
   if (species === 'pigs')
-    return Math.max(0.42, weightKg / 235)
+    return crossBorder ? weightKg / 235 : PIG_FLOOR_DE.find(([upToKg]) => weightKg <= upToKg)![1]
   if (species === 'horses')
     return 1.75
   // sheep (shorn vs unshorn / heavily pregnant ewes per EU Reg. 1/2005 Annex I Ch. VII)
@@ -161,7 +169,7 @@ export function evaluateLivestockTransport(input: LivestockTransportInput): Live
   }
   const head = Math.ceil(input.headCount)
   const area = input.trailerFloorAreaM2
-  const rawMinPerHead = minSpaceM2PerHead(input.species, input.averageLiveweightKg, input.unshornOrPregnant !== false)
+  const rawMinPerHead = minSpaceM2PerHead(input.species, input.averageLiveweightKg, input.unshornOrPregnant !== false, input.crossBorder === true)
   const rawRequiredArea = head * rawMinPerHead
   const minPerHead = roundUp(rawMinPerHead, 2)
   const requiredFloorAreaM2 = roundUp(rawRequiredArea, 2)
@@ -169,7 +177,7 @@ export function evaluateLivestockTransport(input: LivestockTransportInput): Live
   const blocks: string[] = []
 
   if (isBelow(area, rawRequiredArea))
-    blocks.push(`EU Reg. 1/2005 stocking density breach: ${area} m^2 < required ${requiredFloorAreaM2} m^2 (${minPerHead} m^2/head).`)
+    blocks.push(`${input.species === 'pigs' && !input.crossBorder ? 'TierSchTrV § 9(2)' : 'EU Reg. 1/2005'} stocking density breach: ${area} m^2 < required ${requiredFloorAreaM2} m^2 (${minPerHead} m^2/head).`)
 
   if (input.ambientTempC > 30 && !input.type2VentilatedVehicle)
     blocks.push(`Heat transport ban: ambient ${input.ambientTempC} C exceeds 30 C ceiling without active Type-2 temperature-controlled ventilation.`)

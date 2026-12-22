@@ -140,7 +140,8 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
       dieselVolumeLiters: 120_000,
       doubleWalledWithLeakDetector: true,
       retentionBundVolumeLiters: 120_000,
-      inWaterProtectionZoneWsg: true,
+      waterProtectionZone: 'III',
+      installation: 'above_ground',
       monthsSinceExpertInspection: 24,
       adBlueStorageTempC: 12,
     })

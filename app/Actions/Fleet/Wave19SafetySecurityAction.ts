@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { auditRegulatoryPolicySunsets } from '../../Commands/OpsSunsetAudit'
 import { assessmentRefusal, defineAssessment, jsonBodyOf, MAX_REQUEST_TEXT, maybe, need, parseAssessmentInput } from '../../Support/assessment'
-import { evaluateFuelTankAwsv } from '../../Support/fleet/fuel-tank-awsv'
+import { evaluateFuelTankAwsv, TANK_INSTALLATIONS, WATER_PROTECTION_ZONES } from '../../Support/fleet/fuel-tank-awsv'
 import { evaluateTransitionCowDcad } from '../../Support/herding/transition-cow-dcad'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import {
@@ -89,7 +89,8 @@ export const FuelTankAwsvAction = defineAssessment({
     dieselVolumeLiters: need.number({ min: 1, max: 100_000_000 }),
     doubleWalledWithLeakDetector: need.boolean(),
     retentionBundVolumeLiters: need.number({ min: 0, max: 100_000_000 }),
-    inWaterProtectionZoneWsg: need.boolean(),
+    waterProtectionZone: need.oneOf(WATER_PROTECTION_ZONES),
+    installation: need.oneOf(TANK_INSTALLATIONS),
     monthsSinceExpertInspection: maybe.number({ min: 0, max: 1200, description: 'Leave out when no inspection is on record: one that is due then counts as overdue' }),
     adBlueStorageTempC: maybe.number({ min: -60, max: 80, description: 'Without it AdBlue is reported as not assessed' }),
   },

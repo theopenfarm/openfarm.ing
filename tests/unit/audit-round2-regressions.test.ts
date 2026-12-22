@@ -324,7 +324,7 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
       schwarzWeissLockVerified: false,
       visitorHoursSinceLastPigContact: 72,
     })
-    expect(badSwine.haltungsformTier).toBe(1)
+    expect(badSwine.haltungsformTier).toBeNull()
 
     const hpaiPoultry = evaluatePoultryWelfare({
       productionType: 'broiler',

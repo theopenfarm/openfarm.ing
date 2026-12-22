@@ -57,6 +57,7 @@ export const CalfColostrumAction = defineAssessment({
     housedIndividually: need.boolean(),
     hutchOrPenAreaM2PerCalf: need.number({ min: 0, max: 1000 }),
     starterGrainIntakeKgPerDay: need.number({ min: 0, max: 50 }),
+    liveWeightKg: maybe.number({ min: 5, max: 1000, description: 'Decides the floor of a group pen. Without it calves over 8 weeks are held to 1.8 m2' }),
   },
   evaluate: evaluateCalfColostrum,
 })

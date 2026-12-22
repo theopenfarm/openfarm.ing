@@ -120,7 +120,7 @@ const fence = { fenceVoltageV: 5200, earthRodVoltageV: 140, leakageCurrentMa: 12
 const barn = { baleCoreTempC: 38, baleMoisturePct: 15, hasPvArray: false, daysSinceLightningInspection: 1000, lightningClass: 'LPS-III' } as const
 const crew = { workerCount: 12, hoursWorkedPerWorker: 160, grossPayPerWorkerEur: 2350, monthlyHousingDeductionEur: 110, bunkroomTotalSqm: 84, toiletCount: 2 }
 const dryCows = { rationSodiumPctDm: 0.14, rationPotassiumPctDm: 1.15, rationChloridePctDm: 0.78, rationSulfurPctDm: 0.36, meanBloodBhbMmolL: 0.8, bodyConditionScore1To5: 3.3 }
-const tank = { dieselVolumeLiters: 9500, doubleWalledWithLeakDetector: false, retentionBundVolumeLiters: 10_000, inWaterProtectionZoneWsg: false }
+const tank = { dieselVolumeLiters: 9500, doubleWalledWithLeakDetector: false, retentionBundVolumeLiters: 10_000, waterProtectionZone: 'none', installation: 'above_ground' } as const
 const silage = {
   forageType: 'grass_silage', dryMatterPct: 36, ph: 4.2, nh3NPercentOfTotalN: 7.5, butyricAcidGPerKgDm: 1.2, lacticToAceticRatio: 2.8, yeastLog10CfuPerG: 3.5, clampFaceTempDeltaC: 2,
 }
@@ -280,8 +280,8 @@ describe('what an engine does without a figure', () => {
     const load = { ...transport, headCount: 3, fitToTravelVetChecked: true }
     expect(evaluateLivestockTransport({ ...load, trailerFloorAreaM2: 4.8 }).cleared).toBe(true)
     expect(evaluateLivestockTransport({ ...load, trailerFloorAreaM2: 4.799 }).cleared).toBe(false)
-    // 100 kg pigs need 0.4255 m2 each, not the 0.43 it prints or the 0.42 a rounding down would give.
-    expect(evaluateLivestockTransport({ ...load, species: 'pigs', averageLiveweightKg: 99.5, headCount: 100, trailerFloorAreaM2: 42.3 }).cleared).toBe(false)
+    // Abroad, 99.5 kg pigs need 0.4234 m2 each, not the 0.43 it prints or the 0.42 a rounding down would give.
+    expect(evaluateLivestockTransport({ ...load, species: 'pigs', crossBorder: true, averageLiveweightKg: 99.5, headCount: 100, trailerFloorAreaM2: 42.3 }).cleared).toBe(false)
   })
 
   it('judges pond ammonia and dwelling noise on the unrounded figure', () => {
@@ -457,9 +457,9 @@ describe('what an engine does without a figure', () => {
   it('does not assume a fuel tank was inspected or lies outside a protection zone', () => {
     const at = (rest = {}) => evaluateFuelTankAwsv({ ...tank, tankId: '', ...rest })
     expect(at()).toMatchObject({ awsvCompliant: true, inspectionOverdue: false, adBlueFrostRisk: null })
-    expect(at({ inWaterProtectionZoneWsg: undefined }).awsvCompliant).toBe(false)
-    expect(at({ inWaterProtectionZoneWsg: true })).toMatchObject({ inspectionOverdue: true, awsvCompliant: false })
-    expect(at({ inWaterProtectionZoneWsg: true, monthsSinceExpertInspection: 12, adBlueStorageTempC: 35 })).toMatchObject({ awsvCompliant: true, adBlueHeatDegradationRisk: true })
+    expect(at({ waterProtectionZone: undefined }).awsvCompliant).toBe(false)
+    expect(at({ waterProtectionZone: 'III' })).toMatchObject({ inspectionOverdue: true, awsvCompliant: false })
+    expect(at({ waterProtectionZone: 'III', monthsSinceExpertInspection: 12, adBlueStorageTempC: 35 })).toMatchObject({ awsvCompliant: true, adBlueHeatDegradationRisk: true })
   })
 
   it('compares ration balance and pasture wetness before rounding them', () => {

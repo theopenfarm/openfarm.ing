@@ -209,7 +209,8 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
       dieselVolumeLiters: 12_000,
       doubleWalledWithLeakDetector: false,
       retentionBundVolumeLiters: 8000,
-      inWaterProtectionZoneWsg: true,
+      waterProtectionZone: 'III',
+      installation: 'underground',
       monthsSinceExpertInspection: 36,
       adBlueStorageTempC: -12,
     })

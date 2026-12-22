@@ -2,7 +2,11 @@ import { describe, expect, it } from 'bun:test'
 import { evaluateCopperFungicideCap } from '../../app/Support/agronomy/copper-fungicide-cap'
 import { evaluateCrcfMrv } from '../../app/Support/agronomy/crcf-mrv'
 import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescriptions'
+import { evaluateFuelTankAwsv } from '../../app/Support/fleet/fuel-tank-awsv'
+import { evaluateCalfColostrum } from '../../app/Support/herding/calf-colostrum'
 import { evaluateDairyTankPickup } from '../../app/Support/herding/dairy-tank'
+import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
+import { evaluateSwineWelfare } from '../../app/Support/herding/swine-welfare'
 
 /** Each rule as the text it cites states it. */
 describe('raw milk limits, Reg. 853/2004 Annex III Section IX', () => {
@@ -75,5 +79,85 @@ describe('distance to water when spraying, PflSchAnwV sec. 4a', () => {
     expect(spray(10)).toHaveLength(0)
     expect(spray(5, true)).toHaveLength(0)
     expect(spray(4.9, true)).toHaveLength(1)
+  })
+})
+
+describe('fuel tanks in water protection areas, AwSV sec. 49 and Anlage 5 and 6', () => {
+  const tank = (dieselVolumeLiters: number, extra: Partial<Parameters<typeof evaluateFuelTankAwsv>[0]> = {}) => evaluateFuelTankAwsv({
+    tankId: 'T', dieselVolumeLiters, doubleWalledWithLeakDetector: true, retentionBundVolumeLiters: 0, waterProtectionZone: 'none', installation: 'above_ground',
+    monthsSinceExpertInspection: 1, ...extra,
+  })
+
+  it('bars every tank from zones I and II', () => {
+    for (const waterProtectionZone of ['I', 'II'] as const)
+      expect(tank(500, { waterProtectionZone }).violations.join()).toContain('49(1)')
+  })
+
+  it('allows 60 000 L above ground in zone III, but not underground, and nothing over 100 000 L', () => {
+    expect(tank(60_000, { waterProtectionZone: 'III' }).awsvCompliant).toBe(true)
+    expect(tank(60_000, { waterProtectionZone: 'III', installation: 'underground' }).violations.join()).toContain('49(2)')
+    expect(tank(100_001, { waterProtectionZone: 'III' }).violations.join()).toContain('49(2)')
+  })
+
+  it('has every underground tank inspected, and the rest by size', () => {
+    const months = (litres: number, extra = {}) => tank(litres, extra).inspectionIntervalMonths
+    const underground = { installation: 'underground' }
+    expect([900, 5000, 60_000].map(litres => months(litres))).toEqual([0, 0, 60])
+    expect([900, 5000, 60_000].map(litres => months(litres, underground))).toEqual([60, 60, 60])
+    expect([900, 5000, 60_000].map(litres => months(litres, { waterProtectionZone: 'III' }))).toEqual([0, 60, 60])
+    expect(months(900, { ...underground, waterProtectionZone: 'III' })).toBe(30)
+  })
+})
+
+describe('floor for pigs in transport', () => {
+  const required = (averageLiveweightKg: number, crossBorder?: boolean) => evaluateLivestockTransport({
+    species: 'pigs', headCount: 400, averageLiveweightKg, trailerFloorAreaM2: 60, plannedJourneyHours: 2, ambientTempC: 15, crossBorder,
+  }).requiredFloorAreaM2
+
+  it('follows TierSchTrV Anlage 2 within Germany and 235 kg/m2 across a border', () => {
+    expect(required(25)).toBe(72)
+    expect(required(25.1)).toBe(84)
+    expect(required(121)).toBe(280)
+    expect(required(25, true)).toBe(42.56)
+  })
+})
+
+describe('calves in a group, TierSchNutztV sec. 10', () => {
+  const pen = (hutchOrPenAreaM2PerCalf: number, calfAgeWeeks: number, liveWeightKg?: number) => evaluateCalfColostrum({
+    calfBirthWeightKg: 42, colostrumBrixPct: 24, hoursSinceBirthAtFirstFeed: 2, firstFeedVolumeLiters: 4.5, housedIndividually: false,
+    starterGrainIntakeKgPerDay: 1, hutchOrPenAreaM2PerCalf, calfAgeWeeks, liveWeightKg,
+  })
+
+  it('goes by live weight, and asks for it', () => {
+    expect([[1.5, 149], [1.7, 150], [1.7, 220], [1.8, 221]].map(([area, kg]) => [pen(area!, 12, kg).tierSchNutztVCompliant, pen(area! - 0.01, 12, kg).tierSchNutztVCompliant]))
+      .toEqual([[true, false], [true, false], [true, false], [true, false]])
+    expect(pen(1.5, 12).tierSchNutztVCompliant).toBe(false)
+    expect(pen(1.5, 12).advisories.join()).toContain('live weight')
+    expect(pen(1.2, 1).tierSchNutztVCompliant).toBe(false)
+  })
+})
+
+describe('pig housing forms, TierHaltKennzG Anlage 4', () => {
+  const form = (areaPerPig: number, extra: Partial<Parameters<typeof evaluateSwineWelfare>[0]> = {}) => evaluateSwineWelfare({
+    pigCount: 100, avgLiveWeightKg: 100, usablePenAreaM2: areaPerPig * 100, nh3Ppm: 8, co2Ppm: 1500, h2sPpm: 0, organicEnrichmentProvided: true,
+    strawOrRootingAccess: true, schwarzWeissLockVerified: true, visitorHoursSinceLastPigContact: 72, ...extra,
+  }).haltungsformTier
+
+  it('never gives a closed barn more than Stall+Platz, however large', () => {
+    expect(form(3)).toBe(2)
+    expect([0.75, 0.84, 0.844].map(area => form(area))).toEqual([1, 1, 2])
+    expect(form(0.844, { strawOrRootingAccess: false })).toBe(1)
+  })
+
+  it('asks for outdoor climate or a run, and its size, for the higher forms', () => {
+    expect([1.29, 1.3].map(area => form(area, { outdoorAccess: 'outdoor_climate' }))).toEqual([2, 3])
+    expect(form(1.1, { outdoorAccess: 'run' })).toBe(3)
+    expect([49, 50].map(runAreaM2 => form(1, { outdoorAccess: 'run', runAreaM2 }))).toEqual([2, 4])
+  })
+
+  it('gives Bio only to a certified holding, and none to piglets or a barn in breach', () => {
+    expect(form(1.5, { organicCertified: true })).toBe(5)
+    expect(form(1, { avgLiveWeightKg: 28 })).toBeNull()
+    expect(form(0.7)).toBeNull()
   })
 })
