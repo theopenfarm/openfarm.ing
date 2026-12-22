@@ -177,6 +177,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/herding-upgrades.test.ts` | Herding playground localisation, physics and routing, exports, baseline comparison and farm-move scoring |
 | `tests/unit/herd-move-due.test.ts` | When a herd move is due |
 | `tests/unit/emergency-moves.test.ts` | A mob is planned, authorised and driven out of a threatened block for an emergency only, and never into a threatened one |
+| `tests/unit/field-boundary.test.ts` | A field takes a new boundary with its gates and no-fly areas kept in place on the ground, each refusal says why, and a herd's head count is corrected or refused |
 | `tests/unit/herd-recount.test.ts` | A herd's head count cannot be edited during a drive, and a count corrected earlier never blocks the recount after a broken-off one |
 | `tests/unit/drive-weather-lock.test.ts` | A drive's forecast is read with the database free for other writers, and refused when the mob has changed block since |
 | `tests/unit/background-health.test.ts` | `/api/health/jobs` answers 503 once the scheduler, a job or the queue worker has stopped, while `/api/health/ready` only reports it |

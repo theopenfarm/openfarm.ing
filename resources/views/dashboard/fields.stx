@@ -6,6 +6,9 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+
 const title = '{t:pageMeta.dashFieldsTitle}'
 const description = '{t:pageMeta.dashFieldsDesc}'
 const activeNav = 'account'
@@ -72,16 +75,25 @@ const bannerOk = qs.queryParam(reqUrl, 'ok') === 'field_created'
             ? '{t:fieldsConsole.bannerRescueRevoked}'
             : ''
 
+// Why a boundary was not taken (`PARCEL_REFUSALS`), in the visitor's words.
+const geoCode = /^geo_(\w+)$/.exec(qs.queryParam(reqUrl, 'e'))?.[1] ?? ''
+const geoRefusal = Object.hasOwn(copy.fieldsConsole.geo, geoCode) ? `{t:fieldsConsole.geo.${geoCode}}` : ''
+const profiles = Object.keys(copy.enums.pressureProfile)
+
 const bannerErr = qs.queryParam(reqUrl, 'e') === 'rescue_nofinds'
   ? '{t:fieldsConsole.errRescueNoFinds}'
   : qs.queryParam(reqUrl, 'e') === 'rescue_revoked'
     ? '{t:fieldsConsole.errRescueRevoked}'
     : qs.queryParam(reqUrl, 'e') === 'rescue'
       ? '{t:fieldsConsole.errRescue}'
-      : qs.queryParam(reqUrl, 'e') === 'geo'
-  ? '{t:fieldsConsole.errGeo}'
+      : geoRefusal
+  ? geoRefusal
   : qs.queryParam(reqUrl, 'e') === 'invalid'
     ? '{t:fieldsConsole.errInvalid}'
+    : qs.queryParam(reqUrl, 'e') === 'in_use'
+      ? '{t:fieldsConsole.errInUse}'
+    : qs.queryParam(reqUrl, 'e') === 'herd_moving'
+      ? '{t:fieldsConsole.errHerdMoving}'
     : qs.queryParam(reqUrl, 'e') === 'herd'
       ? '{t:fieldsConsole.errHerd}'
       : qs.queryParam(reqUrl, 'e') === 'notfound'
@@ -92,19 +104,23 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'rescue_nofinds'
 
 // Sentences with a number inside are translated whole and filled here, so
 // each language can put the number where its grammar wants it.
-const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
-const copy = strings.pageTranslations()
 const parcelCountText = strings.countText(fields.length, copy.fieldsConsole.parcelsOne, copy.fieldsConsole.parcelsOther)
 const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOne, copy.fieldsConsole.herdsOther)
 </script>
 
 <script client>
+import { mountFilePickers } from '../../functions/console-helpers'
 import { mountKeptForms } from '../../functions/keep-form'
 
 let letGo: (() => void) | null = null
 
 onMount(() => {
-  letGo = mountKeptForms()
+  const letGoOfForms = mountKeptForms()
+  const letGoOfFiles = mountFilePickers()
+  letGo = () => {
+    letGoOfForms()
+    letGoOfFiles()
+  }
 })
 
 onDestroy(() => {
@@ -201,6 +217,10 @@ onDestroy(() => {
                 </label>
               </div>
               <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:fieldsConsole.boundaryFile}</span>
+                <input type="file" data-file-into="geometry" accept=".geojson,.json,.kml" class="max-w-full min-w-0 w-full flight-input">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:fieldsConsole.geometryLabel}</span>
                 <textarea name="geometry" rows="3" required placeholder='{"type":"Polygon","coordinates":[[[10.0,52.6],[10.004,52.6],[10.004,52.603],[10.0,52.603],[10.0,52.6]]]}' class="px-3 py-2 font-mono text-[0.78rem] bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]"></textarea>
               </label>
@@ -295,6 +315,23 @@ onDestroy(() => {
                       <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveParcel}</button>
                     </form>
                   </details>
+                  <details class="mt-2">
+                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.replaceBoundary}</summary>
+                    <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                      @include('form-refusal.stx')
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <p class="m-0 text-[0.76rem] text-[var(--text-2)]">{t:fieldsConsole.replaceBoundaryBody}</p>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.boundaryFile}</span>
+                        <input type="file" data-file-into="geometry" accept=".geojson,.json,.kml" class="max-w-full min-w-0 w-full flight-input">
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.geometryLabel}</span>
+                        <textarea name="geometry" rows="3" required class="px-2.5 py-1.5 font-mono bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]"></textarea>
+                      </label>
+                      <button type="submit" class="px-3 py-1.5 w-fit text-[0.8rem] flight-submit">{t:fieldsConsole.replaceBoundary}</button>
+                    </form>
+                  </details>
                   @endif
                 </li>
               @endforeach
@@ -339,7 +376,8 @@ onDestroy(() => {
           @if (herds.length > 0)
             <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
               @foreach (herds as herd)
-                <li class="flex flex-wrap gap-3 items-center justify-between py-3">
+                <li class="py-3">
+                  <div class="flex flex-wrap gap-3 items-center justify-between">
                   <div>
                     <p class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
@@ -348,13 +386,43 @@ onDestroy(() => {
                     </p>
                   </div>
                   @if (canWriteFields)
-                  <form method="POST" action="/api/dashboard/herds/{{ herd.id }}">
+                  <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" data-confirm="{{ herd.birthing ? '{t:fieldsConsole.clearBirthingConfirm}' : '' }}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="birthing_active" value="{{ herd.birthing ? '0' : '1' }}">
                     <button type="submit" class="console-chip console-chip-link">
                       {{ herd.birthing ? '{t:fieldsConsole.clearBirthingLock}' : '{t:fieldsConsole.enableBirthingLock}' }}
                     </button>
                   </form>
+                  @endif
+                  </div>
+                  @if (canWriteFields)
+                  <details class="mt-2">
+                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editHerd}</summary>
+                    <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" class="grid gap-2 items-end sm:grid-cols-4 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                      @include('form-refusal.stx')
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.headCount}</span>
+                        <input type="number" inputmode="numeric" min="1" step="1" name="head_count" value="{{ herd.headCount }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:herdingConsole.profileLabel}</span>
+                        <select name="pressure_profile" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          @foreach (profiles as profile)
+                            <option value="{{ profile }}" @if (herd.profile === profile) selected @endif>{t:enums.pressureProfile.{{ profile }}}</option>
+                          @endforeach
+                        </select>
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.breedingMale}</span>
+                        <select name="has_breeding_male" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          <option value="0" @if (!herd.breedingMale) selected @endif>{t:fieldsConsole.breedingMaleNo}</option>
+                          <option value="1" @if (herd.breedingMale) selected @endif>{t:fieldsConsole.breedingMaleYes}</option>
+                        </select>
+                      </label>
+                      <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveHerd}</button>
+                    </form>
+                  </details>
                   @endif
                 </li>
               @endforeach

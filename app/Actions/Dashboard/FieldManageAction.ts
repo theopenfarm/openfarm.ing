@@ -6,7 +6,8 @@ import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
-import { hasSelfIntersection, parseParcelBoundary } from '../../Support/geospatial/parcel-import'
+import type { LonLat, ParsedParcelImport } from '../../Support/geospatial/parcel-import'
+import { fromFieldSpace, hasSelfIntersection, parseParcelBoundary, toFieldSpace } from '../../Support/geospatial/parcel-import'
 import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -24,6 +25,61 @@ function slugify(input: string): string {
 function fieldHectares(raw: unknown): number | null {
   const hectares = parseStrictFiniteNumber(raw, { min: 0.01, max: MAX_HECTARES })
   return hectares === null ? null : Math.round(hectares * 100) / 100
+}
+
+/** The columns a surveyed parcel fills, holes included: they are places the aircraft keeps out of. */
+function parcelColumns(parcel: ParsedParcelImport) {
+  return {
+    hectares: parcel.hectares,
+    latitude: parcel.centroidLat,
+    longitude: parcel.centroidLon,
+    boundary: JSON.stringify(parcel.normalizedBoundary),
+    world_geometry: JSON.stringify({ ring: parcel.ring, holes: parcel.holes, bbox: parcel.bbox }),
+    exclusions: parcel.holes.map(hole => hole.map(point => toFieldSpace(point, parcel.bbox))) as unknown[],
+  }
+}
+
+/**
+ * A field's new outline, with its gates and hand-drawn no-fly areas kept where
+ * they are on the ground. Those are stored as places on the field's own map,
+ * which the new outline stretches, so each goes back to longitude and latitude
+ * and is placed again. One that is no longer on that map is dropped, as is
+ * everything when the old outline was never surveyed.
+ */
+function replacedOutline(existing: { world_geometry?: unknown, gates?: unknown, exclusions?: unknown }, parcel: ParsedParcelImport) {
+  const parse = (raw: unknown): any => {
+    try {
+      return typeof raw === 'string' ? JSON.parse(raw) : raw
+    }
+    catch {
+      return null
+    }
+  }
+  const old = parse(existing.world_geometry)
+  const from = old?.bbox as [number, number, number, number]
+  const surveyed = Array.isArray(from) && from.length === 4 && from.every(Number.isFinite)
+  const again = (point: LonLat): LonLat => toFieldSpace(fromFieldSpace(point, from), parcel.bbox)
+  const onMap = (point: LonLat) => point.every(value => value >= 0 && value <= 1)
+  const list = (raw: unknown): any[] => {
+    const items = parse(raw)
+    return surveyed && Array.isArray(items) ? items : []
+  }
+  const gates = list(existing.gates)
+    .map((gate) => {
+      const [x, y] = again([Number(gate?.x), Number(gate?.y)])
+      return { ...gate, x, y }
+    })
+    .filter(gate => onMap([gate.x, gate.y]))
+  // The holes of the old outline go with it; the new one brings its own.
+  const oldHoles: LonLat[][] = surveyed && Array.isArray(old.holes) ? old.holes.map((hole: LonLat[]) => hole.map(point => toFieldSpace(point, from))) : []
+  const isOldHole = (ring: LonLat[]) => oldHoles.some(hole => hole.length === ring.length && hole.every((point, i) => Math.hypot(point[0] - ring[i]![0], point[1] - ring[i]![1]) < 1e-6))
+  const drawn = list(existing.exclusions)
+    .map(item => Array.isArray(item) ? { ring: item } : item)
+    .filter(item => Array.isArray(item?.ring) && !isOldHole(item.ring))
+    .map(item => ({ ...item, ring: item.ring.map(again) }))
+    .filter(item => item.ring.every(onMap))
+  const columns = parcelColumns(parcel)
+  return { ...columns, exclusions: JSON.stringify([...columns.exclusions, ...drawn]), gates: JSON.stringify(gates) }
 }
 
 export const FieldCreateAction = new Action({
@@ -90,7 +146,7 @@ export const FieldCreateAction = new Action({
 
 export const FieldUpdateAction = new Action({
   name: 'FieldUpdateAction',
-  description: 'Update crop, status, hectares, exclusions, or gates of a field',
+  description: 'Update crop, status, hectares, boundary, exclusions, or gates of a field',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -226,19 +282,35 @@ export const FieldUpdateAction = new Action({
     catch {
       return Response.json({ ok: false, message: 'Verify gate destinations, coordinates, widths and exclusion rings.' }, { status: 422, headers: PRIVATE_JSON })
     }
+    const geometry = request.get('geometry')
+    if (geometry !== undefined && geometry !== null) {
+      const parsed = parseParcelBoundary(String(geometry), String(existing.name))
+      const refusal = !parsed.ok
+        ? { code: parsed.code, message: parsed.error }
+        : parsed.parcels.length !== 1 ? { code: 'one_only', message: 'A field has one boundary. Send exactly one polygon.' } : null
+      if (refusal) {
+        return wantsHtml(request)
+          ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=geo_${refusal.code}`, request)
+          : Response.json({ ok: false, code: refusal.code, message: refusal.message }, { status: 422, headers: PRIVATE_JSON })
+      }
+      if (parsed.ok)
+        Object.assign(patch, { ...replacedOutline(existing, parsed.parcels[0]!), ...patch })
+    }
     if (!Object.keys(patch).length)
       return Response.json({ ok: false, message: 'Supply a field change.' }, { status: 422, headers: PRIVATE_JSON })
     const changed = await db.transaction(async () => {
       const farmId = Number(existing.farm_id)
       await db.updateTable('farms').set({ id: farmId }).where('id', '=', farmId).execute()
-      if (patch.status === 'archived' || patch.status === 'fallow') {
+      // A new outline moves the ground under a flight or drive already planned on it.
+      const leavesUse = patch.status === 'archived' || patch.status === 'fallow'
+      if (leavesUse || patch.boundary !== undefined) {
         const flight = await db.selectFrom('missions').select('id').where('farm_id', '=', farmId).where('field_id', '=', fieldId)
           .where('status', 'in', ['scheduled', 'flying', 'processing']).executeTakeFirst()
         const moves = await db.selectFrom('herd_moves').selectAll().where('farm_id', '=', farmId)
           .where('status', 'in', ['planned', 'authorised', 'flying']).execute()
         const occupied = await db.selectFrom('herds').select('id').where('farm_id', '=', farmId).where('field_id', '=', fieldId)
           .where('status', 'in', ['grazing', 'moving']).executeTakeFirst()
-        if (flight || occupied || moves.some((m: any) => {
+        if (flight || (leavesUse && occupied) || moves.some((m: any) => {
           if (m.from_field_id === fieldId || m.to_field_id === fieldId)
             return true
           try {
@@ -253,6 +325,8 @@ export const FieldUpdateAction = new Action({
       return db.updateTable('fields').set(patch as any).where('id', '=', fieldId)
         .where('farm_id', '=', farmId).returning(['id']).executeTakeFirst()
     }, sqliteWriteOptions())
+    if (!changed && wantsHtml(request))
+      return seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=in_use`, request)
     if (!changed)
       return Response.json({ ok: false, message: 'Resolve pending flights, herd movements and occupancy before changing the field.' }, { status: 409, headers: PRIVATE_JSON })
 
@@ -286,29 +360,23 @@ export const FieldGeoImportAction = new Action({
     const defaultCrop = String(request.get('crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
     const parsed = parseParcelBoundary(rawBoundary, String(request.get('name') ?? 'Imported Parcel'))
     if (!parsed.ok)
-      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=geo`, request) : Response.json({ ok: false, message: parsed.error }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=geo_${parsed.code}`, request) : Response.json({ ok: false, code: parsed.code, message: parsed.error }, { status: 422, headers: PRIVATE_JSON })
 
     // Every parcel or none: the batch is written in one transaction.
     const imported = await inTransaction(async (trx) => {
       const nowIso = new Date().toISOString()
       const rows: Array<{ id: number, name: string, hectares: number, centroidLat: number, centroidLon: number }> = []
       for (const parcel of parsed.parcels) {
+        const columns = parcelColumns(parcel)
         const values: WriteOf<'fields'> = {
+          ...columns,
           uuid: randomUUID(),
           farm_id: farm.id,
           name: parcel.name,
           slug: slugify(parcel.name),
           crop: defaultCrop,
-          hectares: parcel.hectares,
           status: 'active',
-          latitude: parcel.centroidLat,
-          longitude: parcel.centroidLon,
-          boundary: JSON.stringify(parcel.normalizedBoundary),
-          world_geometry: JSON.stringify({ ring: parcel.ring, holes: parcel.holes, bbox: parcel.bbox }),
-          exclusions: JSON.stringify(parcel.holes.map(hole => hole.map(([x, y]) => [
-            (x - parcel.bbox[0]) / (parcel.bbox[2] - parcel.bbox[0]) * 0.92 + 0.04,
-            (parcel.bbox[3] - y) / (parcel.bbox[3] - parcel.bbox[1]) * 0.92 + 0.04,
-          ]))),
+          exclusions: JSON.stringify(columns.exclusions),
           gates: '[]',
         }
         const created = await trx.insertInto('fields').values({ ...values, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()

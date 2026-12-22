@@ -92,7 +92,7 @@ await refused('/login?next=%2Fdashboard%2Ffields', null, '/api/auth/sign-in', { 
 // The console's own forms.
 await refused('/dashboard', newcomer.token, '/api/account/onboarding', { name: 'Hof Klein', region: 'Hesse', hectares: '-4', first_field_name: 'Lower meadow' }, copy('dashboard.noticeOnboarding'))
 await refused('/dashboard/fields', owner.token, '/api/dashboard/fields', { name: 'North', crop: 'Rye', hectares: '-1', latitude: '48.6', longitude: '12.1' }, copy('fieldsConsole.errInvalid'))
-await refused('/dashboard/fields', owner.token, '/api/dashboard/fields/import-geo', { name: 'North', crop: 'Rye', geometry: '{"type":"Polygon"' }, copy('fieldsConsole.errGeo'))
+await refused('/dashboard/fields', owner.token, '/api/dashboard/fields/import-geo', { name: 'North', crop: 'Rye', geometry: '{"type":"Polygon"' }, copy('fieldsConsole.geo.unreadable'))
 await refused('/dashboard/sustainability', owner.token, '/api/agronomy/lots', { lot_code: ' ', crop: 'Rye', tonnes: '31.5' }, copy('sustainabilityConsole.errLot'))
 await refused('/dashboard/fleet', owner.token, '/api/fleet/contractor-tickets', { contractor_name: 'MR Bayern Nord', planned_hectares: '-3' }, copy('fleetConsole.errTicket'))
 

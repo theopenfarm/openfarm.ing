@@ -21,6 +21,19 @@ export interface ParsedParcelImport {
   sourceFormat: 'geojson' | 'kml'
 }
 
+/** Why a boundary was not taken; the console says each in the farmer's language. */
+export const PARCEL_REFUSALS = ['empty', 'too_large', 'unreadable', 'no_polygon', 'count', 'coordinates', 'few_points', 'many_points', 'crossing', 'holes', 'too_small'] as const
+
+interface ParcelRefusal {
+  ok: false
+  code: typeof PARCEL_REFUSALS[number]
+  error: string
+}
+
+type PolygonReading = { ok: true, parcel: ParsedParcelImport } | ParcelRefusal
+
+const refuse = (code: ParcelRefusal['code'], error: string): ParcelRefusal => ({ ok: false, code, error })
+
 function isValidLonLat(pt: unknown): pt is LonLat {
   return Array.isArray(pt)
     && pt.length >= 2
@@ -182,6 +195,17 @@ function pointInPlanarRing([x, y]: LonLat, ring: readonly LonLat[]): boolean {
   return inside
 }
 
+type Bbox = [number, number, number, number]
+
+/** A place on the field's own map (0 to 1, north up, with a margin), and back. */
+export function toFieldSpace([lon, lat]: LonLat, [west, south, east, north]: Bbox): LonLat {
+  return [(lon - west) / Math.max(1e-7, east - west) * 0.92 + 0.04, (north - lat) / Math.max(1e-7, north - south) * 0.92 + 0.04]
+}
+
+export function fromFieldSpace([x, y]: LonLat, [west, south, east, north]: Bbox): LonLat {
+  return [west + (x - 0.04) / 0.92 * (east - west), north - (y - 0.04) / 0.92 * (north - south)]
+}
+
 export function projectRingToFieldSpace(ring: readonly LonLat[], holes: readonly (readonly LonLat[])[] = []): {
   normalizedBoundary: Array<[number, number]>
   centroidLat: number
@@ -286,14 +310,14 @@ function finalizeRing(
   rawRing: LonLat[],
   sourceFormat: 'geojson' | 'kml',
   holeRings: readonly LonLat[][] = [],
-): { ok: true, parcel: ParsedParcelImport } | { ok: false, error: string } {
+): { ok: true, parcel: ParsedParcelImport } | ParcelRefusal {
   for (const [index, points] of [rawRing, ...holeRings].entries()) {
     const bad = points.findIndex(pt => !isValidLonLat(pt))
     if (bad >= 0)
-      return { ok: false, error: `Ring ${index + 1}, coordinate ${bad + 1} is malformed.` }
+      return refuse('coordinates', `Ring ${index + 1}, coordinate ${bad + 1} is malformed.`)
   }
   if (holeRings.length > 25)
-    return { ok: false, error: 'More than 25 holes in one polygon.' }
+    return refuse('holes', 'More than 25 holes in one polygon.')
   const deduped = rawRing.length > 1
     && rawRing[0]![0] === rawRing[rawRing.length - 1]![0]
     && rawRing[0]![1] === rawRing[rawRing.length - 1]![1]
@@ -301,11 +325,11 @@ function finalizeRing(
     : rawRing
 
   if (deduped.length < 3)
-    return { ok: false, error: 'Polygon must have at least 3 distinct vertices.' }
+    return refuse('few_points', 'Polygon must have at least 3 distinct vertices.')
   if (deduped.length > 500)
-    return { ok: false, error: 'Polygon exceeds the 500-vertex safety ceiling; simplify boundary first.' }
+    return refuse('many_points', 'Polygon exceeds the 500-vertex safety ceiling; simplify boundary first.')
   if (hasSelfIntersection(deduped))
-    return { ok: false, error: 'Polygon boundary has a self-intersection (bowtie); fix geometry before importing.' }
+    return refuse('crossing', 'Polygon boundary has a self-intersection (bowtie); fix geometry before importing.')
 
   const outerHa = computeGeodesicHectares(deduped)
   const holes: LonLat[][] = []
@@ -317,19 +341,19 @@ function finalizeRing(
       ? hole.slice(0, -1)
       : hole
     if (cleanHole.length < 3)
-      return { ok: false, error: 'Polygon hole ring must have at least 3 distinct vertices.' }
+      return refuse('few_points', 'Polygon hole ring must have at least 3 distinct vertices.')
     if (cleanHole.length > 500)
-      return { ok: false, error: 'Polygon hole ring exceeds the 500-vertex safety ceiling.' }
+      return refuse('many_points', 'Polygon hole ring exceeds the 500-vertex safety ceiling.')
     if (hasSelfIntersection(cleanHole))
-      return { ok: false, error: 'Polygon hole ring has a self-intersection (bowtie); fix geometry before importing.' }
+      return refuse('crossing', 'Polygon hole ring has a self-intersection (bowtie); fix geometry before importing.')
     if (ringRelation(cleanHole, deduped, true) !== 'inside' || holes.some(h => ringRelation(cleanHole, h, true) !== 'outside'))
-      return { ok: false, error: 'Holes must lie strictly inside the boundary and be disjoint.' }
+      return refuse('holes', 'Holes must lie strictly inside the boundary and be disjoint.')
     holes.push(cleanHole)
     holeHa += computeGeodesicHectares(cleanHole)
   }
   const hectares = Math.round(Math.max(0, outerHa - holeHa) * 100) / 100
   if (hectares <= 0.01)
-    return { ok: false, error: 'Polygon net area is too small (< 0.01 ha).' }
+    return refuse('too_small', 'Polygon net area is too small (< 0.01 ha).')
 
   const proj = projectRingToFieldSpace(deduped, holes)
   return {
@@ -361,12 +385,12 @@ function parseKmlCoordBlock(block: string): LonLat[] {
   return ring
 }
 
-export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Parcel'): { ok: true, parcels: ParsedParcelImport[] } | { ok: false, error: string } {
+export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Parcel'): { ok: true, parcels: ParsedParcelImport[] } | ParcelRefusal {
   const trimmed = rawText.trim()
   if (!trimmed)
-    return { ok: false, error: 'Provide GeoJSON or KML polygon content.' }
+    return refuse('empty', 'Provide GeoJSON or KML polygon content.')
   if (trimmed.length > 512 * 1024)
-    return { ok: false, error: 'Boundary payload exceeds 512 KiB limit.' }
+    return refuse('too_large', 'Boundary payload exceeds 512 KiB limit.')
 
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     try {
@@ -382,25 +406,25 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
         const feat = features[i]
         const geom = feat?.geometry
         if (!geom || (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon'))
-          return { ok: false, error: 'All features must be polygons.' }
+          return refuse('no_polygon', 'All features must be polygons.')
         const baseName = String(feat?.properties?.name ?? feat?.properties?.SCHLAGNAME ?? feat?.properties?.FLIK ?? `${fallbackName} ${i + 1}`)
         const polygonList: unknown[][][] = geom.type === 'Polygon'
           ? (Array.isArray(geom.coordinates) ? [geom.coordinates] : [])
           : (Array.isArray(geom.coordinates) ? geom.coordinates : [])
 
         if (!polygonList.length || parcels.length + polygonList.length > 25)
-          return { ok: false, error: 'Import between 1 and 25 complete parcels.' }
+          return refuse('count', 'Import between 1 and 25 complete parcels.')
         for (let pIdx = 0; pIdx < polygonList.length; pIdx++) {
           const poly = polygonList[pIdx]
           const outer = Array.isArray(poly?.[0]) ? poly[0] : null
           if (!outer)
-            return { ok: false, error: 'Missing outer ring.' }
+            return refuse('no_polygon', 'Missing outer ring.')
           const ring = outer as LonLat[]
           const rawHoles = Array.isArray(poly) ? poly.slice(1) : []
           const holes: LonLat[][] = []
           for (const h of rawHoles) {
             if (!Array.isArray(h))
-              return { ok: false, error: 'GeoJSON polygon hole ring contains malformed or out-of-range coordinates.' }
+              return refuse('coordinates', 'GeoJSON polygon hole ring contains malformed or out-of-range coordinates.')
             holes.push(h as LonLat[])
           }
           const name = polygonList.length === 1 ? baseName : `${baseName} (Part ${pIdx + 1})`
@@ -411,11 +435,11 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
         }
       }
       if (parcels.length === 0)
-        return { ok: false, error: 'No valid GeoJSON Polygon geometry found.' }
+        return refuse('no_polygon', 'No valid GeoJSON Polygon geometry found.')
       return { ok: true, parcels }
     }
     catch {
-      return { ok: false, error: 'Invalid GeoJSON JSON syntax.' }
+      return refuse('unreadable', 'Invalid GeoJSON JSON syntax.')
     }
   }
 
@@ -448,11 +472,11 @@ function extractNamespacedTagBodies(source: string, localTag: string, maxCount: 
     const baseName = docNameRaw ? decodeXmlEntities(docNameRaw).replace(/<[^>]{0,200}>/g, '').trim() || fallbackName : fallbackName
     const parcels: ParsedParcelImport[] = []
 
-    const extractPolygonFromBlock = (block: string, label: string): { ok: true, parcel: ParsedParcelImport } | { ok: false, error: string } => {
+    const extractPolygonFromBlock = (block: string, label: string): PolygonReading => {
       const outerBlock = extractNamespacedTagBodies(block, 'outerBoundaryIs', 1)[0]
       const outerCoords = outerBlock ? extractNamespacedTagBodies(outerBlock, 'coordinates', 1)[0] : undefined
       if (!outerCoords)
-        return { ok: false, error: 'Missing KML outer coordinates.' }
+        return refuse('no_polygon', 'Missing KML outer coordinates.')
       const outerRing = parseKmlCoordBlock(outerCoords)
       const holeRings = extractNamespacedTagBodies(block, 'innerBoundaryIs', 26)
         .map(inner => extractNamespacedTagBodies(inner, 'coordinates', 1)[0] ?? '')
@@ -463,7 +487,7 @@ function extractNamespacedTagBodies(source: string, localTag: string, maxCount: 
     const totalOpenPolygons = (cleanKml.match(/<(?:[a-zA-Z0-9_-]+:)?Polygon\b(?![^>]*\/>)/gi) ?? []).length
     const allPolygonBlocks = extractNamespacedTagBodies(cleanKml, 'Polygon', 26)
     if (allPolygonBlocks.length > 25 || allPolygonBlocks.length !== totalOpenPolygons)
-      return { ok: false, error: 'Malformed KML or more than 25 polygons.' }
+      return refuse('count', 'Malformed KML or more than 25 polygons.')
 
     // Prefer per-<Placemark> parsing so each parcel preserves its own <name> tag.
     const placemarks = extractNamespacedTagBodies(cleanKml, 'Placemark', 26)
@@ -475,7 +499,7 @@ function extractNamespacedTagBodies(source: string, localTag: string, maxCount: 
         const pmPolys = extractNamespacedTagBodies(pm, 'Polygon', 26)
         for (let j = 0; j < pmPolys.length; j++) {
           if (parcels.length >= 25)
-            return { ok: false, error: 'Malformed KML or more than 25 polygons.' }
+            return refuse('count', 'Malformed KML or more than 25 polygons.')
           const label = pmName
             ? (pmPolys.length === 1 ? pmName : `${pmName} ${j + 1}`)
             : (allPolygonBlocks.length === 1 ? baseName : `${baseName} ${parcels.length + 1}`)
@@ -502,9 +526,9 @@ function extractNamespacedTagBodies(source: string, localTag: string, maxCount: 
 
     const coordBlocks = extractNamespacedTagBodies(cleanKml, 'coordinates', 26)
     if (coordBlocks.length > 25)
-      return { ok: false, error: 'Import at most 25 parcels.' }
+      return refuse('count', 'Import at most 25 parcels.')
     if (coordBlocks.length === 0)
-      return { ok: false, error: 'No <coordinates> block found in KML.' }
+      return refuse('no_polygon', 'No <coordinates> block found in KML.')
     for (let i = 0; i < coordBlocks.length; i++) {
       const ring = parseKmlCoordBlock(coordBlocks[i]!)
       const res = finalizeRing(coordBlocks.length === 1 ? baseName : `${baseName} ${i + 1}`, ring, 'kml')
@@ -515,5 +539,5 @@ function extractNamespacedTagBodies(source: string, localTag: string, maxCount: 
     return { ok: true, parcels }
   }
 
-  return { ok: false, error: 'Unrecognized boundary format. Paste GeoJSON or KML.' }
+  return refuse('unreadable', 'Unrecognized boundary format. Paste GeoJSON or KML.')
 }

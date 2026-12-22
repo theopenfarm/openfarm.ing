@@ -167,8 +167,15 @@ export const HerdUpdateAction = new Action({
       patch.has_breeding_male = parsed
     }
     const headRaw = request.get('head_count')
-    if (headRaw !== undefined && headRaw !== '' && Number.isFinite(Number(headRaw)) && Number(headRaw) > 0)
-      patch.head_count = Math.round(Number(headRaw))
+    if (headRaw !== undefined && headRaw !== null && String(headRaw).trim() !== '') {
+      const head = Number(headRaw)
+      if (!Number.isSafeInteger(head) || head < 1) {
+        return wantsHtml(request)
+          ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=herd`, request)
+          : Response.json({ ok: false, message: 'head_count must be a whole number above 0.' }, { status: 422, headers: PRIVATE_JSON })
+      }
+      patch.head_count = head
+    }
     const profileRaw = String(request.get('pressure_profile') ?? '').trim().toLowerCase()
     if (profileRaw) {
       if (!ALLOWED_PRESSURE_PROFILES.has(profileRaw)) {
@@ -183,7 +190,7 @@ export const HerdUpdateAction = new Action({
     // that set out is what the drive is closed against. The recount corrects it.
     if (patch.head_count !== undefined && existing.status === 'moving' && patch.head_count !== Number(existing.head_count)) {
       return wantsHtml(request)
-        ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=herd`, request)
+        ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=herd_moving`, request)
         : Response.json({ ok: false, message: 'This herd is on a drive. Finish or reconcile the drive to change its head count.' }, { status: 409, headers: PRIVATE_JSON })
     }
 

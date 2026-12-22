@@ -53,6 +53,27 @@ export function confirmFormSubmission(form: HTMLFormElement | null): boolean {
   return globalThis.confirm(message)
 }
 
+/**
+ * Fill a text box from a file the visitor picks: `<input type="file"
+ * data-file-into="geometry">` reads into the field of that name in its form,
+ * where it can still be checked before it is sent. Without JavaScript the
+ * text can be pasted there instead. Returns how to let go of them.
+ */
+export function mountFilePickers(): () => void {
+  const cleanups: (() => void)[] = []
+  for (const picker of Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"][data-file-into]'))) {
+    const read = async (): Promise<void> => {
+      const target = picker.form?.elements.namedItem(picker.dataset.fileInto ?? '') as HTMLTextAreaElement | null
+      const file = picker.files?.[0]
+      if (target && file)
+        target.value = await file.text()
+    }
+    picker.addEventListener('change', read)
+    cleanups.push(() => picker.removeEventListener('change', read))
+  }
+  return () => cleanups.forEach(cleanup => cleanup())
+}
+
 export interface LiveEventLabels {
   /** By stream event name, such as `incident.created`. */
   events: Readonly<Record<string, string>>
