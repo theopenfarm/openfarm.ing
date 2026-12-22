@@ -32,7 +32,7 @@ On steep parcels where the exemption applies, application follows the same maps.
 
 | Window | Focus |
 |---|---|
-| Bud break | Frost pocket profiling and the overnight risk brief on clear nights |
+| Bud break | Frost pocket profiling on clear nights |
 | Shoot growth | Vigour mapping by row for canopy management and pruning decisions |
 | Flowering to bunch closure | Mildew surveillance timed to infection periods |
 | Veraison | Water status by thermal imaging and the harvest sequencing map |
@@ -47,7 +47,7 @@ On steep parcels where the exemption applies, application follows the same maps.
 
 **Outcomes.** Vigour reported per row and per panel, not as a block average.
 Mildew surveillance tied to infection periods with dated evidence. Cold pockets
-named before dusk rather than diagnosed after sunrise. Harvest sequencing built
+mapped before the frost rather than diagnosed after sunrise. Harvest sequencing built
 from measured ripeness variation.
 
 **Scale.** Parcels of 0.5 to 20 hectares, including slopes machinery cannot
@@ -76,15 +76,15 @@ ahead, and that number traditionally comes from counting a few trees and
 multiplying. Between those, individual trees decline, and a declining tree in
 row 14 looks like every other tree from the end of the row.
 
-**The approach.** Frost profiling through blossom, with a nightly brief when
-the forecast is near the threshold. Fruit counting flights at set points after
+**The approach.** Frost profiling through blossom, so protection goes
+where the cold collects. Fruit counting flights at set points after
 fruit set, aggregated per row and per block. Tree by tree health tracking that
 carries an identity across seasons, so decline is a trend rather than a
 discovery.
 
 | Window | Focus |
 |---|---|
-| Blossom | Frost pocket mapping and nightly risk briefs |
+| Blossom | Frost pocket mapping on clear nights |
 | Fruit set | Set counts against reference rows and the first crop estimate |
 | Summer | Tree by tree health tracking, irrigation uniformity, canopy vigour |
 | Pre harvest | Fruit counts per row, sizing estimate and picking sequence |

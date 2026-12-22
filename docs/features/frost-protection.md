@@ -6,7 +6,7 @@ description: "Drones measure temperature across the block and identify the pocke
 
 **Implementation status:** This page describes the intended workflow and build requirements, not a qualified field service. See [current software and remaining gates](/features/#implementation-status) and the [capability roadmap](https://github.com/theopenfarm/openfarm.ing/issues/19) for normal operation, failure handling and required evidence.
 
-> Know which hollow will freeze tonight
+> Know which hollow freezes first
 
 Drones measure temperature across the block and identify the pockets that will
 drop below the damage threshold first.
@@ -31,14 +31,14 @@ either the whole block is protected at great cost or the wrong part of it is.
 | Step | What happens |
 |---|---|
 | Profile | Flights on clear cold nights build a temperature surface for the block at crop height |
-| Predict | The recorded drainage pattern is combined with the forecast to name tonight's cold pockets before dusk |
-| Warn | You get the pocket map and a lead time, so wind machines, candles or irrigation go where they will earn their cost |
+| Predict | Cold air drains the same way on every still night, so the surface shows which pockets freeze first |
+| Place | You get the pocket map, so wind machines, candles or irrigation go where they will earn their cost |
 | Verify | A flight during the event records what the treated and untreated areas actually did |
 
 ## What you get
 
 - Cold pocket map for the block
-- Overnight risk brief
+- Pockets ranked by how cold they get
 - Event temperature record
 - Damage assessment flight
 
@@ -46,7 +46,7 @@ either the whole block is protected at great cost or the wrong part of it is.
 
 - Temperature spread across the block
 - Area below the damage threshold
-- Lead time on the warning
+- Order in which the pockets cool
 - Minutes spent below threshold per pocket
 
 ## Where it matters most

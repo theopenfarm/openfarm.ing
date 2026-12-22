@@ -191,7 +191,7 @@ export const useCases: UseCaseContent[] = [
     approach:
       'Row-resolution vigour mapping that reports per row and per panel, not per block average. Disease surveillance timed to the infection periods rather than a calendar. Frost profiling across the site through spring, because cold air pooling in a vineyard is repeatable and therefore predictable. On steep parcels where the exemption applies, application follows the same maps.',
     season: [
-      { window: 'Bud break', focus: 'Frost pocket profiling and the overnight risk brief on clear nights.' },
+      { window: 'Bud break', focus: 'Frost pocket profiling on clear nights.' },
       { window: 'Shoot growth', focus: 'Vigour mapping by row for canopy management and pruning decisions.' },
       { window: 'Flowering to bunch closure', focus: 'Mildew surveillance timed to infection periods.' },
       { window: 'Veraison', focus: 'Water status by thermal imaging and the harvest sequencing map.' },
@@ -201,7 +201,7 @@ export const useCases: UseCaseContent[] = [
     outcomes: [
       'Vigour reported per row and per panel, not as a block average',
       'Mildew surveillance tied to infection periods with dated evidence',
-      'Cold pockets named before dusk rather than diagnosed after sunrise',
+      'Cold pockets mapped before the frost rather than diagnosed after sunrise',
       'Harvest sequencing built from measured ripeness variation',
     ],
     scale: 'Parcels of 0.5 to 20 hectares, including slopes machinery cannot work.',
@@ -216,9 +216,9 @@ export const useCases: UseCaseContent[] = [
     challenge:
       'An orchard\'s year turns on two short windows. A frost during blossom can remove the crop in a single night, and protection is expensive enough that it needs to go exactly where the cold actually collects. Then at harvest, the pack house, the labour and the storage all need a number weeks ahead, and that number traditionally comes from counting a few trees and multiplying. Between those, individual trees decline, and a declining tree in row 14 looks like every other tree from the end of the row.',
     approach:
-      'Frost profiling through blossom, with a nightly brief when the forecast is near the threshold. Fruit counting flights at set points after fruit set, aggregated per row and per block. Tree by tree health tracking that carries an identity across seasons, so decline is a trend rather than a discovery.',
+      'Frost profiling through blossom, so protection goes where the cold collects. Fruit counting flights at set points after fruit set, aggregated per row and per block. Tree by tree health tracking that carries an identity across seasons, so decline is a trend rather than a discovery.',
     season: [
-      { window: 'Blossom', focus: 'Frost pocket mapping and nightly risk briefs.' },
+      { window: 'Blossom', focus: 'Frost pocket mapping on clear nights.' },
       { window: 'Fruit set', focus: 'Set counts against reference rows and the first crop estimate.' },
       { window: 'Summer', focus: 'Tree by tree health tracking, irrigation uniformity, canopy vigour.' },
       { window: 'Pre harvest', focus: 'Fruit counts per row, sizing estimate and picking sequence.' },
