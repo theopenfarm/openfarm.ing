@@ -195,7 +195,7 @@ jobs:
     name: Build macOS Desktop (.dmg + App Store .pkg)
     needs: [meta, ci, store]
     # The store check is skipped, not failed, when no store upload was asked for.
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !failure() && !cancelled() && needs.ci.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -407,7 +407,7 @@ jobs:
   ios:
     name: Build iOS Mobile (.ipa)
     needs: [meta, ci, store]
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !failure() && !cancelled() && needs.ci.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -557,7 +557,7 @@ jobs:
   registry:
     name: Publish the macOS app to the Pantry registry
     needs: [meta, macos, ios]
-    if: ${{ !failure() && !cancelled() && needs.meta.outputs.publish_pantry == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.meta.outputs.publish_pantry == 'true' }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -582,7 +582,7 @@ jobs:
   testflight:
     name: Deliver ${{ matrix.platform }} to TestFlight
     needs: [meta, macos, ios]
-    if: ${{ !failure() && !cancelled() && needs.meta.outputs.upload_stores == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.meta.outputs.upload_stores == 'true' }}
     runs-on: macos-15
     timeout-minutes: 30
     strategy:

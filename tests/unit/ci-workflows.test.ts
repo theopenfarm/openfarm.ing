@@ -100,6 +100,12 @@ describe('release', () => {
       const waitsFor = ancestors(release.jobs, name)
       expect(waitsFor.has('macos') && waitsFor.has('ios'), name).toBe(true)
     }
+    // A build that was skipped is not a build.
+    const context = { failure: () => false, cancelled: () => false }
+    for (const [name, job] of outside) {
+      const runs = (ios: string) => runsWhen(job.if!, { ...context, needs: { meta: { outputs: { publish_pantry: 'true', upload_stores: 'true' } }, macos: { result: 'success' }, ios: { result: ios } } })
+      expect([runs('success'), runs('skipped')], name).toEqual([true, false])
+    }
     expect([...ancestors(release.jobs, 'publish')]).toEqual(expect.arrayContaining(['registry', 'testflight']))
   })
 
