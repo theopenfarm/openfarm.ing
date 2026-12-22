@@ -246,7 +246,17 @@ function pdfHasActiveContentInCompressedStreams(bytes: Uint8Array, pdfActiveRe: 
       if (pdfActiveRe.test(decoded) || POLYGLOT_RE.some(re => re.test(text)))
         return true
     }
-    catch {}
+    catch (error) {
+      // Not deflate, or damaged: nothing a reader could run from it. A packed
+      // group of objects too large to look through is refused, because that is
+      // where a script would be hidden; a large picture is not.
+      if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') {
+        const dictionary = buf.toString('latin1', Math.max(0, startIdx - 512), startIdx)
+          .replace(/#([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
+        if (dictionary.slice(dictionary.lastIndexOf(' obj') + 1).includes('/ObjStm'))
+          return true
+      }
+    }
   }
   return false
 }

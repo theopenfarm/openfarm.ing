@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { evaluateGreenhouseClimate } from '../../app/Support/agronomy/greenhouse-vpd'
 import { recordHarvestLotEvent, verifyHarvestLot } from '../../app/Support/agronomy/lot-traceability'
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
@@ -235,6 +236,16 @@ describe('Audit Regression Suite: Crypto, Duress, SSRF & Evidence Sanitizers', (
     const pdfRes = sanitizeFieldEvidenceBinary(pdfWithJs)
     expect(pdfRes.allowed).toBe(false)
     expect(pdfRes.polyglotDetected).toBe(true)
+
+    // Too much to look through: refused where scripts are packed, not for a picture.
+    const packed = (dictionary: string) => sanitizeFieldEvidenceBinary(new Uint8Array(Buffer.concat([
+      Buffer.from(`%PDF-1.7\n1 0 obj << ${dictionary} /Filter /FlateDecode >>\nstream\n`),
+      deflateSync(Buffer.alloc(400_000, 0x20)),
+      Buffer.from('\nendstream\nendobj\n%%EOF\n'),
+    ])))
+    expect(packed('/Type /ObjStm /N 3').allowed).toBe(false)
+    expect(packed('/Type /#4fbjStm /N 3').allowed).toBe(false)
+    expect(packed('/Subtype /Image').allowed).toBe(true)
 
     // Hide a polyglot <script> past 64 KiB (at ~100 KiB) inside a fake JPEG.
     const polyglot = new Uint8Array(110_000)
