@@ -58,12 +58,27 @@ async function refusingDelivery<T>(work: () => Promise<T>): Promise<T> {
 await assert.rejects(refusingDelivery(() => run(SendWelcomeEmail, { email: 'ana@farm.test', name: 'Ana' })), 'a refused welcome email fails the job')
 
 // 2. The weekly digest goes to each holding's owner once a week, skips
-//    unowned farms, and retries a holding whose owner has no address.
+//    unowned farms, and retries a holding whose owner has no address. Owners
+//    who turned it off, and holdings with nothing to report, get none.
 const db = new Database(privateDatabase, { readwrite: true })
 db.exec(`
   INSERT INTO users (id, name, email, password) VALUES (1, 'Bea', 'bea@farm.test', 'x'), (2, 'Cas', 'cas@farm.test', 'x');
   INSERT INTO farms (id, name, slug, user_id) VALUES (1, 'Hof Bea', 'hof-bea', 1), (2, 'Hof Cas', 'hof-cas', 2), (3, 'Nobody''s', 'nobodys', NULL);
+  INSERT INTO users (id, name, email, password) VALUES (5, 'Eva', 'eva@farm.test', 'x'), (6, 'Fay', 'fay@farm.test', 'x');
+  INSERT INTO farms (id, name, slug, user_id) VALUES (5, 'Hof Eva', 'hof-eva', 5), (6, 'Hof Fay', 'hof-fay', 6);
+  INSERT INTO account_preferences (user_id, locale, weekly_digest) VALUES (1, 'de', 1), (5, 'en', 0);
 `)
+/** One open detection, so the week has something to report. */
+function openDetection(on: Database, farmId: number) {
+  on.exec(`
+    INSERT INTO fields (id, farm_id, name, status, hectares) VALUES (${farmId}, ${farmId}, 'Top Ten', 'active', 4);
+    INSERT INTO missions (id, uuid, farm_id, field_id, status, flown_at) VALUES (${farmId}, 'm${farmId}', ${farmId}, ${farmId}, 'complete', '2026-01-05T08:00:00.000Z');
+    INSERT INTO detections (uuid, farm_id, field_id, mission_id, kind, status) VALUES ('d${farmId}', ${farmId}, ${farmId}, ${farmId}, 'weed', 'open');
+  `)
+}
+// Eva has news and wants none; Fay's week has nothing in it.
+for (const farmId of [1, 2, 5])
+  openDetection(db, farmId)
 db.close()
 
 // A refused delivery is a failure, and leaves the digest unmarked for the retry.
@@ -74,6 +89,12 @@ const first = await run(SendWeeklyHoldingDigest)
 assert.deepEqual(first, { composedCount: 2, sentCount: 2, failedCount: 0 }, 'the retry sends what the refused run did not')
 assert.deepEqual(CaptureEmailDriver.all().map(m => String(m.to)).sort(), ['bea@farm.test', 'cas@farm.test'])
 assert(CaptureEmailDriver.all().every(m => String(m.html).length > 0 && String(m.subject).length > 0), 'every digest has a subject and a body')
+const [toBea, toCas] = ['bea@farm.test', 'cas@farm.test'].map(to => CaptureEmailDriver.all().find(m => String(m.to) === to)!)
+assert(String(toBea!.text).includes('Offene Erkennungen: 1') && String(toBea!.text).includes('/de/dashboard?farm=1'), 'Bea reads hers in German')
+assert(String(toCas!.text).includes('Open detections: 1'), 'Cas never chose, and gets English')
+assert.equal(toCas!.headers?.['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
+assert.match(String(toCas!.headers?.['List-Unsubscribe']), /^<https?:\/\/\S+\/api\/email\/unsubscribe\?token=\S+>$/)
+assert.match(String(toCas!.html), /\/unsubscribe\?token=/)
 
 const second = await run(SendWeeklyHoldingDigest)
 assert.deepEqual(second, { composedCount: 0, sentCount: 0, failedCount: 0 }, 'a rerun in the same week sends nothing')
@@ -85,6 +106,7 @@ owners.exec(`
   INSERT INTO users (id, name, email, password) VALUES (3, 'Dirk', '', 'x');
   INSERT INTO farms (id, name, slug, user_id) VALUES (4, 'Hof Dirk', 'hof-dirk', 3);
 `)
+openDetection(owners, 4)
 owners.close()
 assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCount: 0, failedCount: 1 })
 assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCount: 0, failedCount: 1 }, 'the unsent digest is retried')
