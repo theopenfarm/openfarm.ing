@@ -350,6 +350,105 @@ describe('mobile screens', () => {
   }, 60_000)
 })
 
-it('the desktop app compiles', async () => {
-  expect(await bundle('desktop', 'Main')).toContain('btn-end-pass')
-}, 60_000)
+describe('desktop screens', () => {
+  let code = ''
+  beforeAll(async () => {
+    code = await bundle('desktop', 'Main')
+  }, 60_000)
+
+  const farms = [{ id: 4, name: 'Hill Farm' }, { id: 9, name: 'Valley Farm' }]
+  const press = (screen: NativeScreen, testID: string) => {
+    const node = screen.all().find(item => item.props.testID === testID)
+    if (!node)
+      throw new Error(`no ${testID}: ${screen.texts().join(' | ')}`)
+    screen.press(node)
+  }
+  const mount = (name: string, api: NativeScreenOptions['api'], storage: Record<string, unknown> = PROFILE) =>
+    mountNativeScreen(code, name, { platform: 'macos', storage, api })
+
+  it('shows an empty holding as unknown, not as ready', async () => {
+    const screen = mount('Main', () => ({ ok: true, mode: 'live', farms: farms.slice(0, 1) }))
+    await shows(screen, 'Nothing has been flown here yet')
+    expect(screen.texts()).toContain('NO DATA YET')
+    expect(screen.texts().join(' ')).not.toContain('FIELD READY')
+    expect(screen.texts().join(' ')).not.toContain('Sample data')
+    await shows(mount('Main', () => ({ ok: true, mode: 'demo' }), {}), 'Sample data')
+  }, 60_000)
+
+  it('opens another holding of the account, and halts only that one', async () => {
+    const halts: unknown[] = []
+    const screen = mount('Main', (path, init) => {
+      if (path.endsWith('/emergency/halt')) {
+        halts.push(JSON.parse(String(init.body)).farm_id)
+        return { ok: true, message: 'Halted.' }
+      }
+      const second = path.includes('farm_id=9')
+      return { ok: true, mode: 'live', farms, farm: second ? farms[1] : farms[0], detections: [{ id: 1, label: second ? 'Dock' : 'Thistle', kind: 'weed', field: 'Hill', severity: 'high', status: 'open' }] }
+    })
+    await shows(screen, 'Thistle')
+    await shows(screen, 'the fleet cannot be halted from here')
+    press(screen, 'workspace-switcher')
+    await shows(screen, 'Valley Farm')
+    press(screen, 'holding-9')
+    await shows(screen, 'Dock')
+    expect(screen.texts().join(' ')).not.toContain('Thistle')
+    expect(screen.texts().join(' ')).not.toContain('cannot be halted')
+    press(screen, 'nav-security')
+    await shows(screen, 'Emergency Fleet Halt')
+    press(screen, 'btn-emergency-halt')
+    await shows(screen, 'Confirm Fleet Halt')
+    press(screen, 'btn-emergency-halt')
+    await waitFor(() => halts.length === 1, 'the halt')
+    expect(halts).toEqual([9])
+  }, 60_000)
+
+  it('names the aircraft when a drive starts, after a second click', async () => {
+    const sent: any[] = []
+    const screen = mount('Main', (path, init) => {
+      if (path.includes('/fleet/summary'))
+        return { data: { assets: [{ serial: 'OF-1', name: 'Collie', dispatchPermitted: true }] } }
+      if (path.endsWith('/herding/preflight'))
+        return { data: { preflight: { ok: false, blockReasons: ['Too dark to see the mob.'], warnings: [] } } }
+      if (path.endsWith('/start')) {
+        sent.push(JSON.parse(String(init.body)))
+        return { data: {} }
+      }
+      return { ok: true, mode: 'live', farms: farms.slice(0, 1), herdingMoves: [{ id: 7, herdId: 2, herdName: 'Heifers', toFieldId: 5, status: 'authorised' }] }
+    })
+    press(screen, 'nav-herding')
+    await shows(screen, 'Start Herding')
+    press(screen, 'btn-herding-start')
+    await shows(screen, 'Too dark to see the mob.')
+    expect(sent).toEqual([])
+    press(screen, 'btn-herding-start')
+    await shows(screen, 'Move #7 started.')
+    expect(sent).toEqual([{ aircraft_serial: 'OF-1', farm_id: 4 }])
+  }, 60_000)
+
+  it('asks for the second factor in Settings, and lets a holding be picked', async () => {
+    const settings = await bundle('desktop', 'Settings')
+    const screen = mountNativeScreen(settings, 'Settings', { platform: 'macos', storage: {}, api: (path, init) => {
+      if (path.endsWith('/auth/sign-in'))
+        return { requires_two_factor: true, challenge_token: 'c1' }
+      if (path.endsWith('/auth/two-factor'))
+        return JSON.parse(String(init.body)).code === '123456' ? { token: 't', refresh_token: 'r', user: { email: 'a@example.test' } } : status(422, { message: 'That code is not right.' })
+      return { ok: true, mode: 'live', farms, farm: farms[0] }
+    } })
+    const fill = (label: string, text: string) => screen.type(screen.all().find(item => item.props['aria-label'] === label)!, text)
+    fill('Email', 'a@example.test')
+    fill('Password', 'secret-pass')
+    press(screen, 'login-submit')
+    await shows(screen, 'Confirm Code')
+    fill('Sign-in code', '000000')
+    press(screen, 'login-submit')
+    await shows(screen, 'That code is not right.')
+    fill('Sign-in code', '123456')
+    press(screen, 'login-submit')
+    await waitFor(() => screen.all().some(item => item.props.testID === 'settings-holding-9'), 'the holdings')
+    press(screen, 'settings-holding-9')
+    await shows(screen, 'Every window now shows this holding.')
+    expect(String(screen.stored['openfarm.native.profiles.v1'])).toContain('"farmId":9')
+  }, 60_000)
+
+  it('still has a way to end a pass', () => expect(code).toContain('btn-end-pass'))
+})

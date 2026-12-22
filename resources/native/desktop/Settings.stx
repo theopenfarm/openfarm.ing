@@ -1,6 +1,6 @@
 <script client>
 import type { DesktopUpdateStatus } from '../desktop-sync'
-import type { FarmProfile } from '../openfarm-client'
+import type { FarmProfile, SecondFactorChallenge } from '../openfarm-client'
 import {
   checkDesktopUpdate,
   copyToClipboard,
@@ -20,9 +20,15 @@ import {
 } from '../desktop-sync'
 import {
   activeProfile,
+  answerSecondFactor,
+  chooseHolding,
+  chosenHoldingId,
   DEFAULT_OPENFARM_URL,
+  fetchFarmDashboard,
+  isSampleProfile,
   loadProfiles,
   maskToken,
+  normalizeFarmUrl,
   openExternalUrl,
   readEventText,
   removeProfile,
@@ -40,7 +46,7 @@ const currentPane = state(initialPaneParam)
 const profile = state<FarmProfile>(activeProfile())
 const profiles = state<FarmProfile[]>(loadProfiles().profiles)
 const scanRoots = state<string[]>(['~/Code', '~/Code/Apps'])
-const autoScan = state(true)
+const autoScan = state(false)
 const agentAvailable = state(false)
 const scanning = state(false)
 const copiedToken = state(false)
@@ -72,9 +78,17 @@ const loginUrl = state(profile().url || DEFAULT_OPENFARM_URL)
 const loginEmail = state('')
 const loginPassword = state('')
 const loginName = state('')
-const manualToken = state('')
+// Set once the password was right and the account also wants a code.
+const loginChallenge = state<SecondFactorChallenge | null>(null)
+const loginCode = state('')
 const connectBusy = state(false)
 const connectNotice = state('')
+
+const farms = derived(() => profile().farms ?? [])
+const codeHint = derived(() => {
+  const pending = loginChallenge()
+  return pending ? `From the authenticator app for ${pending.email}, or a recovery code.` : ''
+})
 
 const activeWorkspaceLabel = derived(() => profile().name || 'Open Farming')
 const activeWorkspaceDesc = derived(() => {
@@ -120,6 +134,7 @@ async function runConnectionTest(): Promise<void> {
   pingSummary.set('')
   try {
     const res = await testFarmConnection(profile())
+    showStored()
     if (res.ok)
       pingSummary.set(`Connected (${res.latencyMs}ms · ${res.mode || 'live'} · ${res.detectionCount ?? 0} detections)`)
     else
@@ -128,6 +143,11 @@ async function runConnectionTest(): Promise<void> {
   finally {
     pingBusy.set(false)
   }
+}
+
+function showStored(): void {
+  profile.set(activeProfile())
+  profiles.set(loadProfiles().profiles)
 }
 
 async function refreshDiscovery(forceRescan = false): Promise<void> {
@@ -143,7 +163,9 @@ async function refreshDiscovery(forceRescan = false): Promise<void> {
     if (typeof snapshot.refreshIntervalSec === 'number')
       refreshIntervalSec.set(snapshot.refreshIntervalSec)
     if (forceRescan) {
-      statusNotice.set(`Scanned local folders and found ${store.profiles.length} Open Farming workspace${store.profiles.length === 1 ? '' : 's'}.`)
+      statusNotice.set(snapshot.autoScan
+        ? `Scanned local folders and found ${store.profiles.length} Open Farming workspace${store.profiles.length === 1 ? '' : 's'}.`
+        : 'Local folders were not scanned: turn on auto-discovery under Local Projects first.')
       notifyOtherWindows({ type: 'of:sync', reason: 'rescan' })
     }
   }
@@ -156,10 +178,16 @@ function chooseWorkspace(id: string): void {
   const picked = selectProfile(id)
   if (!picked)
     return
-  profile.set(picked)
-  profiles.set(loadProfiles().profiles)
+  showStored()
   pingSummary.set('')
   statusNotice.set(`Switched to ${picked.name}.`)
+}
+
+function pickHolding(id: number): void {
+  if (!chooseHolding(profile().id, id))
+    return
+  showStored()
+  statusNotice.set('Every window now shows this holding.')
 }
 
 function removeWorkspace(id: string): void {
@@ -169,19 +197,30 @@ function removeWorkspace(id: string): void {
 }
 
 async function signInAccount(): Promise<void> {
-  if (!loginEmail().trim() || !loginPassword()) {
-    connectNotice.set('Enter your email and password.')
+  if (connectBusy())
+    return
+  const pending = loginChallenge()
+  if (pending ? !loginCode().trim() : (!loginEmail().trim() || !loginPassword())) {
+    connectNotice.set(pending ? 'Enter the code from your authenticator app.' : 'Enter your email and password.')
     return
   }
   connectBusy.set(true)
   connectNotice.set('')
   try {
-    const res = await signInToOpenFarming(loginUrl(), loginEmail(), loginPassword(), loginName())
-    profile.set(res.profile)
-    profiles.set(loadProfiles().profiles)
+    const res = pending
+      ? await answerSecondFactor(pending, loginCode())
+      : await signInToOpenFarming(loginUrl(), loginEmail(), loginPassword(), loginName())
     loginPassword.set('')
+    if ('challenge' in res) {
+      loginChallenge.set(res.challenge)
+      return
+    }
+    startOver()
+    showStored()
     connectNotice.set(res.message)
     currentPane.set('workspaces')
+    // Learn which holdings the account has, so one can be picked here.
+    void fetchFarmDashboard(profile()).then(showStored).catch(() => {})
   }
   catch (err) {
     connectNotice.set(err instanceof Error ? err.message : 'Sign-in failed.')
@@ -191,25 +230,35 @@ async function signInAccount(): Promise<void> {
   }
 }
 
-function saveManualConnection(): void {
-  const saved = saveFarmProfile({
-    url: loginUrl(),
-    token: manualToken(),
-    name: loginName() || undefined,
-  })
-  profile.set(saved)
-  profiles.set(loadProfiles().profiles)
-  manualToken.set('')
-  connectNotice.set(`Saved holding ${saved.name}.`)
-  currentPane.set('workspaces')
+function startOver(): void {
+  loginChallenge.set(null)
+  loginCode.set('')
+  connectNotice.set('')
+}
+
+/** Add a server without signing in, to see its sample farm. */
+function saveServer(): void {
+  if (loadProfiles().profiles.some(p => p.token && p.url === normalizeFarmUrl(loginUrl()))) {
+    connectNotice.set('You are already signed in to this server.')
+    return
+  }
+  try {
+    const saved = saveFarmProfile({ url: loginUrl(), token: '', name: loginName() || undefined })
+    showStored()
+    connectNotice.set(`Saved ${saved.name}. Sign in to see a holding there.`)
+    currentPane.set('workspaces')
+  }
+  catch (err) {
+    connectNotice.set(err instanceof Error ? err.message : 'The server was not saved.')
+  }
 }
 
 async function toggleAutoScan(nextVal: boolean): Promise<void> {
-  autoScan.set(nextVal)
-  const { store, snapshot } = await updateDiscoverySettings({ autoScan: nextVal })
-  profiles.set(store.profiles)
-  profile.set(activeProfile())
+  const { snapshot } = await updateDiscoverySettings({ autoScan: nextVal })
+  autoScan.set(snapshot.autoScan)
   scanRoots.set(snapshot.scanRoots)
+  showStored()
+  notifyOtherWindows({ type: 'of:sync', reason: 'discovery' })
 }
 
 async function addScanRoot(): Promise<void> {
@@ -306,6 +355,8 @@ onMount(() => {
       description="Switch between your connected Open Farming accounts, local Stacks instances, or the live sample field."
     />
 
+    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+
     <SettingsGroup header="Active Holding">
       <SettingsRow
         :label="activeWorkspaceLabel()"
@@ -337,6 +388,21 @@ onMount(() => {
       </SettingsRow>
     </SettingsGroup>
 
+    <SettingsGroup :if="farms().length > 1" header="Holding to Open" footer="What the app shows and sends is for the holding you pick. This computer remembers it.">
+      <SettingsRow :for="farm in farms()" :key="'holding-' + farm.id" :label="farm.name" :setting="'holding-' + farm.id" keywords="holding farm pick">
+        <Pressable
+          :testID="'settings-holding-' + farm.id"
+          :aria-label="'Open the holding ' + farm.name"
+          :aria-pressed="chosenHoldingId(profile()) === farm.id"
+          class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]"
+          :style="chosenHoldingId(profile()) === farm.id ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'"
+          @click="pickHolding(farm.id)"
+        >
+          <Text class="h-[15px] font-medium text-[12px] text-center" :style="chosenHoldingId(profile()) === farm.id ? 'color: #ffffff' : 'color: label'" :text="chosenHoldingId(profile()) === farm.id ? 'Open' : 'Use'" />
+        </Pressable>
+      </SettingsRow>
+    </SettingsGroup>
+
     <SettingsGroup header="Available Holdings" :footer="statusNotice() || discoveredCountLabel()">
       <SettingsRow
         :for="item in profiles()"
@@ -351,6 +417,7 @@ onMount(() => {
             :if="!isProfileActive(item)"
             class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]"
             style="border-color: separator"
+            :aria-label="'Use ' + item.name"
             @click="chooseWorkspace(item.id)"
           >
             <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Use'" />
@@ -361,6 +428,7 @@ onMount(() => {
           <Pressable
             :if="isRemovableProfile(item)"
             class="items-center justify-center px-[8px] h-[26px] rounded-[6px]"
+            :aria-label="'Remove ' + item.name"
             @click="removeWorkspace(item.id)"
           >
             <Text class="h-[15px] text-[12px] text-center" style="color: #e2571e" :text="'Remove'" />
@@ -372,71 +440,81 @@ onMount(() => {
 
   <SettingsPane id="connect" title="Connect" keywords="sign in email password token host">
     <SettingsGroup header="Sign In to Open Farming" :footer="connectNotice() || 'Authenticates directly against your Open Farming host and stores a scoped session token.'">
-      <SettingsRow label="Host URL" setting="login-host" keywords="url server host">
+      <SettingsRow :if="loginChallenge()" label="Code" :description="codeHint()" setting="login-code" keywords="two factor code authenticator">
+        <TextInput
+          testID="login-code"
+          aria-label="Sign-in code"
+          class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
+          style="border-color: separator"
+          placeholder="Code"
+          :value="loginCode()"
+          @input="loginCode.set(readEventText($event))"
+        />
+      </SettingsRow>
+      <SettingsRow :if="!loginChallenge()" label="Host URL" setting="login-host" keywords="url server host">
         <TextInput
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
           placeholder="https://openfarm.ing"
+          aria-label="Server address"
           :value="loginUrl()"
           @input="loginUrl.set(readEventText($event))"
         />
       </SettingsRow>
-      <SettingsRow label="Email" setting="login-email" keywords="email farmer account">
+      <SettingsRow :if="!loginChallenge()" label="Email" setting="login-email" keywords="email farmer account">
         <TextInput
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
           placeholder="farmer@example.com"
+          aria-label="Email"
           :value="loginEmail()"
           @input="loginEmail.set(readEventText($event))"
         />
       </SettingsRow>
-      <SettingsRow label="Password" setting="login-password" keywords="password secret">
+      <SettingsRow :if="!loginChallenge()" label="Password" setting="login-password" keywords="password secret">
         <TextInput
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
           placeholder="Password"
           :secure="true"
+          aria-label="Password"
           :value="loginPassword()"
           @input="loginPassword.set(readEventText($event))"
         />
       </SettingsRow>
-      <SettingsRow label="Display Name" description="Optional label shown in the sidebar." setting="login-name" keywords="name label">
+      <SettingsRow :if="!loginChallenge()" label="Display Name" description="Optional label shown in the sidebar." setting="login-name" keywords="name label">
         <TextInput
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
           placeholder="North Valley Farm"
+          aria-label="Display name"
           :value="loginName()"
           @input="loginName.set(readEventText($event))"
         />
       </SettingsRow>
       <SettingsRow label="Account Sign-In" setting="login-submit">
-        <Pressable class="items-center justify-center px-[14px] h-[28px] rounded-[6px]" style="background-color: #b34614" @click="signInAccount()">
-          <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="connectBusy() ? 'Signing In...' : 'Sign In'" />
-        </Pressable>
+        <View class="flex-row gap-[6px] items-center">
+          <Pressable :if="loginChallenge()" class="items-center justify-center px-[10px] h-[28px] border rounded-[6px]" style="border-color: separator" @click="startOver()">
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Start Over'" />
+          </Pressable>
+          <Pressable testID="login-submit" class="items-center justify-center px-[14px] h-[28px] rounded-[6px]" style="background-color: #b34614" @click="signInAccount()">
+            <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="connectBusy() ? 'Signing In...' : (loginChallenge() ? 'Confirm Code' : 'Sign In')" />
+          </Pressable>
+        </View>
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup header="Manual Token Connection" footer="Optional: paste a Bearer API token or connect to a self-hosted instance in demo mode.">
-      <SettingsRow label="API Token" setting="manual-token" keywords="bearer token api">
-        <TextInput
-          class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
-          style="border-color: separator"
-          placeholder="Optional Bearer token..."
-          :secure="true"
-          :value="manualToken()"
-          @input="manualToken.set(readEventText($event))"
-        />
-      </SettingsRow>
-      <SettingsRow label="Save Host" setting="manual-save">
-        <Pressable class="items-center justify-center px-[14px] h-[28px] border rounded-[6px]" style="border-color: separator" @click="saveManualConnection()">
-          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Save Holding'" />
+    <SettingsGroup header="Without an Account" footer="Adds the server above and shows its sample farm. API keys do not open the app: they are for other programs.">
+      <SettingsRow label="Save Server" setting="manual-save">
+        <Pressable class="items-center justify-center px-[14px] h-[28px] border rounded-[6px]" style="border-color: separator" @click="saveServer()">
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Save Server'" />
         </Pressable>
       </SettingsRow>
     </SettingsGroup>
   </SettingsPane>
 
   <SettingsPane id="discovery" title="Local Projects" keywords="dotenv env folders scan stacks">
-    <SettingsGroup header="Automatic Discovery" footer="Reads OPENFARM_URL and OPENFARM_API_TOKEN from local .env and .env.local files.">
+    <SettingsGroup header="Automatic Discovery" footer="Off until you turn it on. Reads OPENFARM_URL and OPENFARM_API_TOKEN from the .env and .env.local files in the folders below.">
       <SettingsRow
         label="Auto-discover local Open Farming configs"
         description="Scan local project folders on launch."
@@ -445,7 +523,7 @@ onMount(() => {
         setting="auto-scan"
         keywords="auto scan launch dotenv"
       >
-        <Switch variant="mac" :checked="autoScan()" @change="toggleAutoScan($event)" />
+        <Switch variant="mac" aria-label="Scan project folders for sign-ins" :checked="autoScan()" @change="toggleAutoScan($event)" />
       </SettingsRow>
     </SettingsGroup>
 
@@ -458,7 +536,7 @@ onMount(() => {
         tone="grey"
         :setting="'root-' + root"
       >
-        <Pressable class="items-center justify-center px-[8px] h-[24px] rounded-[6px]" @click="removeScanRoot(root)">
+        <Pressable class="items-center justify-center px-[8px] h-[24px] rounded-[6px]" :aria-label="'Stop scanning ' + root" @click="removeScanRoot(root)">
           <Text class="h-[15px] text-[12px] text-center" style="color: #e2571e" :text="'Remove'" />
         </Pressable>
       </SettingsRow>
@@ -468,10 +546,11 @@ onMount(() => {
             class="px-[8px] h-[26px] w-[180px] text-[12px] border rounded-[6px]"
             style="border-color: separator"
             placeholder="~/Code/Apps"
+            aria-label="Folder to scan"
             :value="newRootInput()"
             @input="newRootInput.set(readEventText($event))"
           />
-          <Pressable class="items-center justify-center px-[10px] h-[26px] rounded-[6px]" style="background-color: #b34614" @click="addScanRoot()">
+          <Pressable class="items-center justify-center px-[10px] h-[26px] rounded-[6px]" style="background-color: #b34614" aria-label="Add this folder" @click="addScanRoot()">
             <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="'Add'" />
           </Pressable>
         </View>
@@ -488,22 +567,22 @@ onMount(() => {
     <SettingsGroup header="Sync & Startup">
       <SettingsRow label="Auto-refresh interval" description="Keep detections, flights, and field telemetry synced while Open Farming is open." setting="refresh-interval" keywords="poll refresh interval">
         <View class="flex-row gap-[4px] items-center">
-          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 0 ? 'background-color: #b34614' : 'background-color: #80808020'" @click="setRefreshSec(0)">
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 0 ? 'background-color: #b34614' : 'background-color: #80808020'" aria-label="Do not refresh by itself" :aria-pressed="refreshIntervalSec() === 0" @click="setRefreshSec(0)">
             <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 0 ? 'color: #ffffff' : 'color: label'" :text="'Off'" />
           </Pressable>
-          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 30 ? 'background-color: #b34614' : 'background-color: #80808020'" @click="setRefreshSec(30)">
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 30 ? 'background-color: #b34614' : 'background-color: #80808020'" aria-label="Refresh every 30 seconds" :aria-pressed="refreshIntervalSec() === 30" @click="setRefreshSec(30)">
             <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 30 ? 'color: #ffffff' : 'color: label'" :text="'30s'" />
           </Pressable>
-          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 60 ? 'background-color: #b34614' : 'background-color: #80808020'" @click="setRefreshSec(60)">
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 60 ? 'background-color: #b34614' : 'background-color: #80808020'" aria-label="Refresh every minute" :aria-pressed="refreshIntervalSec() === 60" @click="setRefreshSec(60)">
             <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 60 ? 'color: #ffffff' : 'color: label'" :text="'60s'" />
           </Pressable>
-          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 300 ? 'background-color: #b34614' : 'background-color: #80808020'" @click="setRefreshSec(300)">
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 300 ? 'background-color: #b34614' : 'background-color: #80808020'" aria-label="Refresh every 5 minutes" :aria-pressed="refreshIntervalSec() === 300" @click="setRefreshSec(300)">
             <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 300 ? 'color: #ffffff' : 'color: label'" :text="'5m'" />
           </Pressable>
         </View>
       </SettingsRow>
       <SettingsRow label="Launch Open Farming at login" description="Start Open Farming automatically when you sign in to macOS." setting="launch-at-login" keywords="login startup">
-        <Switch variant="mac" :checked="launchAtLogin()" @change="toggleLaunchAtLogin($event)" />
+        <Switch variant="mac" aria-label="Launch Open Farming at login" :checked="launchAtLogin()" @change="toggleLaunchAtLogin($event)" />
       </SettingsRow>
     </SettingsGroup>
 

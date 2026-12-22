@@ -560,7 +560,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           await app.press('btn-herding-abort')
           await app.waitForText('Confirm Abort')
           await app.press('btn-herding-abort')
-          await app.waitForText('Herding move #301: abort confirmed.')
+          await app.waitForText('Move #301 aborted.')
           expect(herdingAborts).toBe(1)
 
           await app.press('nav-security')

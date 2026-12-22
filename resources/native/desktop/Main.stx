@@ -12,11 +12,15 @@ import type {
   ManagedCapability,
   NativeFleetSummary,
   NativeMorningBriefing,
+  SecondFactorChallenge,
 } from '../openfarm-client'
 import {
   activeProfile,
+  answerSecondFactor,
   buildFieldDigestMarkdown,
   cancelFarmFlight,
+  chooseHolding,
+  chosenHoldingId,
   computeReadinessScore,
   DEFAULT_OPENFARM_URL,
   fetchFarmDashboard,
@@ -27,9 +31,10 @@ import {
   flushOfflineMutations,
   formatCount,
   formatHectares,
-  HttpRejectionError,
+  isSampleProfile,
   loadLoneWorkerSessionId,
   loadProfiles,
+  needsHoldingChoice,
   openExternalUrl,
   openOpenFarmSettings,
   pendingOfflineMutationCount,
@@ -53,7 +58,7 @@ import {
   updateDetectionStatus,
   updateFarmCapability,
 } from '../openfarm-client'
-import { disarmsPerimeter, nativeErrorText, refusedText, secondTap, sendOrQueue } from '../native-actions'
+import { aircraftToFly, BRIEFING_INPUTS, clockNow, disarmsPerimeter, HERDING_CONFIRM_MS, herdingDoneText, herdingNotes, holdingLoader, lastCheckedText, nativeErrorText, readBriefingInputs, refusedText, secondTap, sendOrQueue } from '../native-actions'
 import { securityModeLabel } from '../../functions/openfarm-tones'
 import {
   copyToClipboard,
@@ -157,6 +162,8 @@ const fleetSummary = state<NativeFleetSummary | null>(null)
 const securityActionMsg = state('')
 // Why the last refresh failed. What was loaded before it stays on screen.
 const securityError = state('')
+const securityCheckedAt = state('')
+const fleetError = state('')
 const modeToConfirm = state('')
 const modeTap = secondTap(key => modeToConfirm.set(key))
 const cancelToConfirm = state('')
@@ -175,6 +182,11 @@ const loneGasMonitor = state(false)
 const briefingData = state<NativeMorningBriefing | null>(null)
 const briefingLoading = state(false)
 const briefingNotice = state('')
+// The field the briefing is about, and the weather measured there.
+const briefingFieldId = state(0)
+const weatherOpen = state(false)
+const typedWeather = state<Record<string, string>>({})
+const inversion = state<boolean | null>(null)
 const emergencyPassUrl = state('')
 const emergencyPassId = state('')
 const emergencyPassGate = state('')
@@ -212,21 +224,29 @@ async function refreshSecurityAndFleet(): Promise<void> {
     pendingOfflineCount.set(flushed.remaining)
   else
     pendingOfflineCount.set(pendingOfflineMutationCount(cur))
-  let failed: unknown = null
+  let failed: unknown = new Error('no data')
+  let fleetFailed: unknown = new Error('no data')
   void syncLoneWorkerShift(cur)
   const [sec, flt] = await Promise.all([
     fetchFarmSecurity(cur, signal).catch((error) => {
       failed = error
       return null
     }),
-    fetchFarmFleetSummary(cur, signal).catch(() => null),
+    fetchFarmFleetSummary(cur, signal).catch((error) => {
+      fleetFailed = error
+      return null
+    }),
   ])
   if (seq !== secRefreshSeq)
     return
-  if (sec)
+  if (sec) {
     securityOverview.set(sec)
+    securityCheckedAt.set(clockNow())
+  }
   securityError.set(sec ? '' : nativeErrorText(failed, 'Could not refresh security'))
-  fleetSummary.set(flt)
+  if (flt)
+    fleetSummary.set(flt)
+  fleetError.set(flt ? '' : nativeErrorText(fleetFailed, 'Could not refresh the fleet'))
 }
 
 let briefingRefreshSeq = 0
@@ -235,16 +255,19 @@ async function refreshBriefing(): Promise<void> {
   const cur = profile()
   if (!cur)
     return
+  const input = readBriefingInputs(typedWeather(), inversion())
+  if (!input.ok) {
+    briefingNotice.set(input.message)
+    return
+  }
   const seq = ++briefingRefreshSeq
   briefingLoading.set(true)
   briefingNotice.set('')
   try {
-    const data = await fetchGroundedMorningBriefing(cur)
+    const data = await fetchGroundedMorningBriefing(cur, fields().find(item => item.id === briefingFieldId()) ?? null, input.readings)
     if (seq !== briefingRefreshSeq)
       return
     briefingData.set(data)
-    if (!data)
-      briefingNotice.set('Sign in to a live holding to load grounded agronomy safety gates.')
   }
   catch (error) {
     if (seq !== briefingRefreshSeq)
@@ -255,6 +278,19 @@ async function refreshBriefing(): Promise<void> {
     if (seq === briefingRefreshSeq)
       briefingLoading.set(false)
   }
+}
+
+function clearWeather(): void {
+  typedWeather.set({})
+  inversion.set(null)
+}
+
+function pickBriefingField(id: number): void {
+  // Weather belongs to the field it was measured at.
+  if (briefingFieldId() !== id)
+    clearWeather()
+  briefingFieldId.set(briefingFieldId() === id ? 0 : id)
+  void refreshBriefing()
 }
 
 async function issueDesktopFeuerwehrPass(): Promise<void> {
@@ -444,11 +480,15 @@ async function runNativeEmergencyHalt(force = false): Promise<void> {
   }
   clearHaltDisarmTimer()
   haltConfirmArmed.set(false)
-  const res = await triggerFleetEmergencyHaltDetailed(profile(), 'Emergency Fleet Halt triggered from macOS Open Farming app.').catch(() => ({
+  const res = await triggerFleetEmergencyHaltDetailed(profile(), 'Emergency Fleet Halt triggered from macOS Open Farming app.').catch(error => ({
     ok: false,
     status: 0,
-    message: 'The halt was NOT sent: no connection to the server.',
+    message: nativeErrorText(error, 'The halt was NOT sent'),
   }))
+  // The account's holdings may only have been looked up for the halt.
+  profile.set(activeProfile())
+  if (needsHoldingChoice(profile()))
+    switcherOpen.set(true)
   securityActionMsg.set(res.message)
   if (res.ok)
     await refreshSecurityAndFleet()
@@ -466,9 +506,9 @@ const profiles = state<FarmProfile[]>(loadProfiles().profiles)
 const loading = state(false)
 const errorText = state('')
 const fetchedAt = state('')
-const authMode = state<'live' | 'demo'>('demo')
 const farmInfo = state<FarmInfo | null>(null)
-const totals = state({ fields: 0, hectares: 0, detections: 0, treatedHectares: 0 })
+const NO_TOTALS = { fields: 0, hectares: 0, detections: 0, treatedHectares: 0 }
+const totals = state(NO_TOTALS)
 const fields = state<FarmField[]>([])
 const flights = state<FarmFlight[]>([])
 const detections = state<FarmDetection[]>([])
@@ -507,14 +547,23 @@ const selectedCapSlug = state('')
 
 // Herding inspector & 2-step abort interlock
 const selectedHerdingId = state<number>(0)
-const herdingAbortConfirmId = state<number>(0)
-let herdingAbortTimer: ReturnType<typeof setTimeout> | null = null
+// The step waiting for its second click, such as "start:7".
+const herdingToConfirm = state('')
+const abortTap = secondTap(key => herdingToConfirm.set(key))
+const stepTap = secondTap(key => herdingToConfirm.set(key), HERDING_CONFIRM_MS)
+const herdingBusy = state(false)
+// Kept apart, so nothing that is still loading can hold up an abort.
+const herdingAbortBusy = state(false)
+const herdingNotice = state('')
+// The drive being started, and what may fly it.
+const startMoveId = state(0)
+const aircraft = state<NativeFleetSummary['assets']>([])
+const aircraftSerial = state('')
 
-function clearHerdingAbortTimer(): void {
-  if (herdingAbortTimer !== null) {
-    clearTimeout(herdingAbortTimer)
-    herdingAbortTimer = null
-  }
+function closeHerdingStart(): void {
+  startMoveId.set(0)
+  aircraft.set([])
+  aircraftSerial.set('')
 }
 
 // Inline quick sign-in form
@@ -523,6 +572,9 @@ const signInUrl = state(profile().url || DEFAULT_OPENFARM_URL)
 const signInEmail = state('')
 const signInPassword = state('')
 const signInNotice = state('')
+// Set once the password was right and the account also wants a code.
+const signInChallenge = state<SecondFactorChallenge | null>(null)
+const signInCode = state('')
 
 const resetFeedback = useTimeout(() => actionFeedback.set(''), 2800)
 resetFeedback.stop()
@@ -535,6 +587,8 @@ function notifyAction(msg: string): void {
 const profileName = derived(() => farmInfo()?.name || profile().name || 'Open Farming')
 const profileHost = derived(() => (profile().url || DEFAULT_OPENFARM_URL).replace(/^https?:\/\//, ''))
 const profileConsoleUrl = derived(() => `${profile().url || DEFAULT_OPENFARM_URL}/dashboard`)
+
+const farms = derived(() => profile().farms ?? [])
 
 const filteredProfiles = derived(() => {
   const q = workspaceSearch().trim().toLowerCase()
@@ -559,6 +613,8 @@ const activeCapabilitiesCount = derived(() => allCapabilities().filter(c => c.st
 const readinessScore = derived(() => computeReadinessScore(detections(), flights()))
 const readinessLabel = derived(() => {
   const s = readinessScore()
+  if (s === null)
+    return 'NO DATA YET'
   if (s >= 88)
     return 'FIELD READY'
   if (s >= 70)
@@ -567,11 +623,22 @@ const readinessLabel = derived(() => {
 })
 const readinessRingColor = derived(() => {
   const s = readinessScore()
+  if (s === null)
+    return '#ffffff40'
   if (s >= 88)
     return '#7ba36e'
   if (s >= 70)
     return '#f0762f'
   return '#e2571e'
+})
+
+const overviewHeadline = derived(() => {
+  const open = openDetectionsCount()
+  if (open > 0)
+    return open === 1 ? '1 open detection needs treatment' : `${formatCount(open)} open detections across your fields`
+  if (readinessScore() !== null)
+    return 'All monitored fields are clear'
+  return loading() ? 'Loading your fields' : 'Nothing has been flown here yet'
 })
 
 const coveragePct = derived(() => {
@@ -690,7 +757,7 @@ const filteredFleetAssets = derived(() => {
 })
 
 const openSecurityIncidentsCount = derived(() => securityOverview()?.metrics?.openIncidents ?? 0)
-const activeSecurityMode = derived(() => securityOverview()?.mode || 'working_day')
+const activeSecurityMode = derived(() => securityOverview()?.mode ?? '')
 const briefingItems = derived(() => briefingData()?.items ?? [])
 
 const sectionTitle = derived(() => {
@@ -733,27 +800,77 @@ function openSettings(pane?: string): void {
   openOpenFarmSettings(pane)
 }
 
-function chooseProfile(id: string): void {
-  const picked = selectProfile(id)
-  if (!picked)
-    return
-  profile.set(picked)
-  profiles.set(loadProfiles().profiles)
+/** Everything on screen belongs to one holding. None of it may stay once another one is open. */
+const loader = holdingLoader(() => {
+  dashboardAbortController?.abort()
+  secAbortController?.abort()
+  secRefreshSeq++
+  briefingRefreshSeq++
+  detections.set([])
+  flights.set([])
+  fields.set([])
+  capabilityGroups.set([])
+  herdingMoves.set([])
+  totals.set(NO_TOTALS)
+  farmInfo.set(null)
+  fetchedAt.set('')
+  selectedDetectionId.set(0)
+  selectedFlightId.set(0)
+  selectedFieldId.set(0)
+  selectedCapSlug.set('')
+  selectedHerdingId.set(0)
+  herdingNotice.set('')
+  abortTap.clear()
+  stepTap.clear()
+  cancelTap.clear()
+  closeHerdingStart()
   securityOverview.set(null)
+  securityError.set('')
+  securityCheckedAt.set('')
+  securityActionMsg.set('')
+  modeTap.clear()
+  clearHaltDisarmTimer()
+  haltConfirmArmed.set(false)
+  loneSetupOpen.set(false)
   fleetSummary.set(null)
+  fleetError.set('')
   briefingData.set(null)
+  briefingLoading.set(false)
+  briefingNotice.set('')
+  briefingFieldId.set(0)
+  clearWeather()
   emergencyPassUrl.set('')
   emergencyPassId.set('')
-  securityError.set('')
-  loneWorkerSessionId.set(loadLoneWorkerSessionId(picked))
-  pendingOfflineCount.set(pendingOfflineMutationCount(picked))
-  switcherOpen.set(false)
-  workspaceSearch.set('')
-  void refresh()
+  emergencyPassGate.set('')
+  passFormOpen.set(false)
+  passTap.clear()
+})
+
+/** Load the open holding, and the section on screen with it. */
+async function openCurrentHolding(): Promise<void> {
+  const loaded = refresh()
+  loneWorkerSessionId.set(loadLoneWorkerSessionId(profile()))
+  pendingOfflineCount.set(pendingOfflineMutationCount(profile()))
   if (activeSection() === 'security' || activeSection() === 'fleet')
     void refreshSecurityAndFleet()
+  await loaded
   if (activeSection() === 'briefing')
     void refreshBriefing()
+}
+
+function chooseProfile(id: string): void {
+  if (!selectProfile(id))
+    return
+  switcherOpen.set(false)
+  workspaceSearch.set('')
+  void openCurrentHolding()
+}
+
+function pickHolding(id: number): void {
+  if (!chooseHolding(profile().id, id))
+    return
+  switcherOpen.set(false)
+  void openCurrentHolding()
 }
 
 function openDetection(item: FarmDetection): void {
@@ -786,15 +903,14 @@ async function copyFilteredDigest(): Promise<void> {
   }
 }
 
-let dashboardRefreshSeq = 0
 let dashboardAbortController: AbortController | null = null
 
 async function refresh(): Promise<void> {
-  const seq = ++dashboardRefreshSeq
+  const load = loader.begin()
   dashboardAbortController?.abort()
   dashboardAbortController = new AbortController()
   const { signal } = dashboardAbortController
-  const current = activeProfile()
+  const current = load.profile
   profile.set(current)
   profiles.set(loadProfiles().profiles)
   loading.set(true)
@@ -808,9 +924,9 @@ async function refresh(): Promise<void> {
     else
       pendingOfflineCount.set(pendingOfflineMutationCount(current))
     const data = await fetchFarmDashboard(current, signal)
-    if (seq !== dashboardRefreshSeq)
+    if (!load.current())
       return
-    authMode.set(data.mode)
+    profile.set(activeProfile())
     farmInfo.set(data.farm)
     totals.set(data.totals)
     fields.set(data.fields)
@@ -821,31 +937,38 @@ async function refresh(): Promise<void> {
     fetchedAt.set(data.fetchedAt)
   }
   catch (err) {
-    if (seq !== dashboardRefreshSeq)
+    if (!load.current())
       return
     errorText.set(err instanceof Error ? err.message : 'Unable to sync Open Farming telemetry.')
   }
   finally {
-    if (seq === dashboardRefreshSeq)
+    if (load.current())
       loading.set(false)
   }
 }
 
 async function submitQuickSignIn(): Promise<void> {
-  if (!signInEmail().trim() || !signInPassword()) {
-    signInNotice.set('Enter your email and password to sign in.')
+  if (actionBusy())
+    return
+  const pending = signInChallenge()
+  if (pending ? !signInCode().trim() : (!signInEmail().trim() || !signInPassword())) {
+    signInNotice.set(pending ? 'Enter the code from your authenticator app.' : 'Enter your email and password to sign in.')
     return
   }
   actionBusy.set(true)
   signInNotice.set('')
   try {
-    const res = await signInToOpenFarming(signInUrl(), signInEmail(), signInPassword())
-    profile.set(res.profile)
-    profiles.set(loadProfiles().profiles)
+    const res = pending
+      ? await answerSecondFactor(pending, signInCode())
+      : await signInToOpenFarming(signInUrl(), signInEmail(), signInPassword())
     signInPassword.set('')
-    showQuickSignIn.set(false)
+    if ('challenge' in res) {
+      signInChallenge.set(res.challenge)
+      return
+    }
+    closeQuickSignIn()
     notifyAction(res.message)
-    await refresh()
+    await openCurrentHolding()
   }
   catch (err) {
     signInNotice.set(err instanceof Error ? err.message : 'Sign-in failed.')
@@ -854,6 +977,19 @@ async function submitQuickSignIn(): Promise<void> {
     actionBusy.set(false)
   }
 }
+
+function closeQuickSignIn(): void {
+  signInChallenge.set(null)
+  signInCode.set('')
+  signInPassword.set('')
+  signInNotice.set('')
+  showQuickSignIn.set(false)
+}
+
+const signInHint = derived(() => {
+  const pending = signInChallenge()
+  return pending ? `Enter the code from your authenticator app for ${pending.email}, or a recovery code.` : ''
+})
 
 const securitySummarySubtitle = derived(() => {
   const sec = securityOverview()
@@ -981,42 +1117,65 @@ function applySelectedHerdingAction(action: 'authorise' | 'start' | 'abort'): vo
     void handleHerdingAction(mv, action)
 }
 
-async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 'start' | 'complete' | 'abort'): Promise<void> {
-  if (actionBusy())
+/** Show what matters about this step and wait for a second click. */
+async function prepareHerding(move: HerdingMoveItem, action: 'authorise' | 'start', key: string): Promise<void> {
+  herdingBusy.set(true)
+  try {
+    const cur = profile()
+    const [notes, ready] = await Promise.all([herdingNotes(cur, move), action === 'start' ? aircraftToFly(cur) : []])
+    if (profile().id !== cur.id || profile().farmId !== cur.farmId || herdingToConfirm().startsWith('abort:'))
+      return
+    if (action === 'start') {
+      startMoveId.set(move.id)
+      aircraft.set(ready)
+      aircraftSerial.set(ready.length === 1 ? ready[0].serial : '')
+    }
+    stepTap.clear()
+    stepTap.confirmed(key)
+    herdingNotice.set(`${notes} Click Confirm ${action === 'start' ? 'Start' : 'Authorise'} within 30 seconds to go ahead.`)
+  }
+  finally {
+    herdingBusy.set(false)
+  }
+}
+
+async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort'): Promise<void> {
+  const busy = action === 'abort' ? herdingAbortBusy : herdingBusy
+  if (busy())
     return
-  if (action === 'abort' && herdingAbortConfirmId() !== move.id) {
-    herdingAbortConfirmId.set(move.id)
-    clearHerdingAbortTimer()
-    herdingAbortTimer = setTimeout(() => {
-      herdingAbortConfirmId.set(0)
-      herdingAbortTimer = null
-      notifyAction(`Herding abort confirmation for move #${move.id} expired.`)
-    }, 10_000)
-    notifyAction(`Click Confirm Abort on move #${move.id} within 10s to stop the herding flight.`)
+  const key = `${action}:${move.id}`
+  if (action === 'abort') {
+    stepTap.clear()
+    if (!abortTap.confirmed(key)) {
+      herdingNotice.set(`Click Confirm Abort on move #${move.id} within 10 seconds to stop the drive.`)
+      return
+    }
+  }
+  else if (herdingToConfirm() !== key) {
+    await prepareHerding(move, action, key)
     return
   }
-  clearHerdingAbortTimer()
-  herdingAbortConfirmId.set(0)
-  actionBusy.set(true)
+  const serial = action === 'start' ? aircraftSerial().trim() : ''
+  if (action === 'start' && !serial && aircraft().length > 0) {
+    herdingNotice.set('Choose the aircraft that flies this drive.')
+    return
+  }
+  if (action !== 'abort' && !stepTap.confirmed(key))
+    return
+  const cur = profile()
+  busy.set(true)
   try {
-    await runHerdingAction(profile(), move.id, action)
-    notifyAction(`Herding move #${move.id}: ${action} confirmed.`)
+    const { warnings } = await runHerdingAction(cur, move.id, action, serial ? { aircraftSerial: serial } : {})
+    herdingNotice.set(herdingDoneText(move, action, warnings))
+    closeHerdingStart()
     await refresh()
   }
   catch (err) {
-    if (action === 'abort') {
-      notifyAction(queueHerdingAbort(profile(), move.id, err))
-      pendingOfflineCount.set(pendingOfflineMutationCount(profile()))
-    }
-    else if (err instanceof HttpRejectionError && err.status >= 400 && err.status < 500) {
-      notifyAction(err.message)
-    }
-    else {
-      notifyAction(err instanceof Error ? err.message : `Could not ${action} move.`)
-    }
+    herdingNotice.set(action === 'abort' ? queueHerdingAbort(cur, move.id, err) : nativeErrorText(err, action === 'start' ? 'The drive was not started' : 'The drive was not authorised'))
+    pendingOfflineCount.set(pendingOfflineMutationCount(cur))
   }
   finally {
-    actionBusy.set(false)
+    busy.set(false)
   }
 }
 
@@ -1077,7 +1236,6 @@ onMount(() => {
   registerMenus()
   void syncLocalFarmProjects(false).then(({ store }) => {
     profiles.set(store.profiles)
-    profile.set(activeProfile())
     void refresh()
   }).catch(() => {
     void refresh()
@@ -1113,22 +1271,14 @@ onMount(() => {
 
   const stopMessages = onDesktopMessage((msg) => {
     if (msg.type === 'of:sync') {
-      profiles.set(loadProfiles().profiles)
-      profile.set(activeProfile())
-      securityOverview.set(null)
-      fleetSummary.set(null)
-      briefingData.set(null)
-      void refresh()
-      if (activeSection() === 'security' || activeSection() === 'fleet')
-        void refreshSecurityAndFleet()
-      if (activeSection() === 'briefing')
-        void refreshBriefing()
+      void openCurrentHolding()
     }
   })
 
   return () => {
     clearHaltDisarmTimer()
-    clearHerdingAbortTimer()
+    abortTap.clear()
+    stepTap.clear()
     securityPoller.pause()
     modeTap.clear()
     cancelTap.clear()
@@ -1171,6 +1321,7 @@ onMount(() => {
             <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: #ffffffb8" />
             <TextInput
               testID="workspace-switcher-input"
+              aria-label="Search holdings"
               class="flex-1 h-[18px] text-[12px]"
               style="color: #ffffff"
               :bordered="false"
@@ -1179,9 +1330,27 @@ onMount(() => {
               :value="workspaceSearch()"
               @input="workspaceSearch.set(readEventText($event))"
             />
-            <Pressable :if="workspaceSearch().length > 0" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #ffffff28" @click="workspaceSearch.set('')">
+            <Pressable :if="workspaceSearch().length > 0" aria-label="Clear the holding search" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #ffffff28" @click="workspaceSearch.set('')">
               <Icon symbol="xmark" class="h-[8px] w-[8px]" style="color: #ffffff" />
             </Pressable>
+          </View>
+
+          <View :if="farms().length > 1" testID="holding-picker" class="flex-col gap-[2px] mt-[6px]">
+            <Text class="px-[8px] font-semibold text-[9px]" style="color: #ffffff99" :text="'HOLDINGS OF THIS SIGN-IN'" />
+            <Pressable
+              :for="farm in farms()"
+              :key="'holding-' + farm.id"
+              :testID="'holding-' + farm.id"
+              :aria-label="'Open the holding ' + farm.name"
+              :aria-pressed="chosenHoldingId(profile()) === farm.id"
+              class="flex-row gap-[8px] items-center px-[8px] h-[30px] hover:bg-[#ffffff20] rounded-[7px]"
+              :style="chosenHoldingId(profile()) === farm.id ? 'background-color: #ffffff28' : 'background-color: transparent'"
+              @click="pickHolding(farm.id)"
+            >
+              <Text class="flex-1 font-medium text-[12px]" style="color: #ffffff" :numberOfLines="1" :text="farm.name" />
+              <Icon :if="chosenHoldingId(profile()) === farm.id" symbol="checkmark" class="h-[10px] w-[10px]" style="color: #ffffff" />
+            </Pressable>
+            <View class="my-[4px] h-[1px]" style="background-color: #ffffff22" />
           </View>
 
           <ScrollView class="mt-[6px]" :style="'height: ' + Math.min(200, Math.max(36, filteredProfiles().length * 32)) + 'px'">
@@ -1375,7 +1544,7 @@ onMount(() => {
       >
         <View class="flex-row gap-[6px] items-center justify-between">
           <Text class="flex-1 font-semibold text-[11px]" style="color: #ffffff" :numberOfLines="1" :text="formatHectares(totals().hectares)" />
-          <Text class="text-[10px]" style="color: #ffffffb8" :text="authMode() === 'live' ? 'Live' : 'Sample'" />
+          <Text class="text-[10px]" style="color: #ffffffb8" :text="isSampleProfile(profile()) ? 'Sample' : 'Live'" />
         </View>
         <View class="overflow-hidden h-[4px] rounded-full" style="background-color: #ffffff26">
           <View class="h-[4px] rounded-full" :style="'background-color: #f0762f; width: ' + Math.max(10, coveragePct()) + '%'" />
@@ -1420,6 +1589,10 @@ onMount(() => {
 
     <ScrollView class="flex-1">
       <View class="flex-col gap-[24px] pb-[32px] pt-[12px] px-[32px]">
+        <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+        <Pressable :if="needsHoldingChoice(profile())" testID="choose-holding" aria-label="Choose a holding" class="p-[12px] border rounded-[12px]" style="background-color: #00000033; border-color: #ffffff38" @click="switcherOpen.set(true)">
+          <Text class="text-[12px]" style="color: #ffffff" :text="'This account has several holdings and this is the first one. Choose the one to open. Until then the fleet cannot be halted from here.'" />
+        </Pressable>
         <View :if="errorText()" class="flex-row items-center justify-between p-[12px] border rounded-[12px]" style="background-color: #00000033; border-color: #ffffff38">
           <Text class="flex-1 text-[12px]" style="color: #ffffff" :text="errorText()" />
           <Pressable class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff24" @click="openSettings('connect')">
@@ -1434,11 +1607,11 @@ onMount(() => {
         <!-- Hero Readiness Stage -->
         <View class="flex-row gap-[28px] items-center pt-[6px]">
           <View class="gap-[2px] items-center justify-center h-[132px] w-[132px] border-[10px] rounded-full" :style="'background-color: #00000028; border-color: ' + readinessRingColor()">
-            <Text class="font-bold text-[34px] text-center" style="color: #ffffff" :text="String(readinessScore())" />
+            <Text class="font-bold text-[34px] text-center" style="color: #ffffff" :text="readinessScore() === null ? '-' : String(readinessScore())" />
             <Text class="font-bold text-[9px] text-center" style="color: #ffffffc8" :text="readinessLabel()" />
           </View>
           <View class="flex-1 flex-col gap-[10px]">
-            <Text class="font-bold text-[28px]" style="color: #ffffff" :text="openDetectionsCount() === 0 ? 'All monitored fields are clear' : (openDetectionsCount() === 1 ? '1 open detection needs treatment' : (formatCount(openDetectionsCount()) + ' open detections across your fields'))" />
+            <Text class="font-bold text-[28px]" style="color: #ffffff" :text="overviewHeadline()" />
             <Text class="text-[13px]" style="color: #ffffffcc" :text="(farmInfo()?.region ? (farmInfo()?.region + ' · ') : '') + 'Autonomous drone scouting, treatment maps, and herding synced from ' + profileHost() + '.'" />
             <View class="flex-row flex-wrap gap-[8px] items-center pt-[2px]">
               <View class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] rounded-full" style="background-color: #ffffff1c">
@@ -1459,7 +1632,7 @@ onMount(() => {
                 <Icon symbol="viewfinder.circle.fill" class="h-[13px] w-[13px]" style="color: #94380d" />
                 <Text class="h-[15px] font-bold text-[12px] text-center" style="color: #94380d" :text="'Review Detections'" />
               </Pressable>
-              <Pressable :if="authMode() === 'demo'" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[34px] border rounded-full" style="background-color: #f0762f33; border-color: #f0762f88" @click="showQuickSignIn.set(!showQuickSignIn())">
+              <Pressable :if="isSampleProfile(profile()) || errorText().includes('sign-in has ended')" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[34px] border rounded-full" style="background-color: #f0762f33; border-color: #f0762f88" @click="showQuickSignIn.set(!showQuickSignIn())">
                 <Icon symbol="person.crop.circle" class="h-[13px] w-[13px]" style="color: #ffffff" />
                 <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="'Sign In to Holding'" />
               </Pressable>
@@ -1474,28 +1647,32 @@ onMount(() => {
         <!-- Inline Quick Sign-In Panel (when viewing sample data) -->
         <View :if="showQuickSignIn()" class="flex-col gap-[10px] p-[18px] border rounded-[16px]" style="background-color: #00000038; border-color: #ffffff2e">
           <Text class="font-semibold text-[14px]" style="color: #ffffff" :text="'Sign In to Your Open Farming Holding'" />
-          <View class="flex-row gap-[10px]">
+          <View :if="signInChallenge()" class="flex-col gap-[4px]">
+            <Text class="text-[11px]" style="color: #ffffffb8" :text="signInHint()" />
+            <TextInput testID="sign-in-code" aria-label="Sign-in code" class="px-[10px] h-[32px] w-[200px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Code" :value="signInCode()" @input="signInCode.set(readEventText($event))" />
+          </View>
+          <View :if="!signInChallenge()" class="flex-row gap-[10px]">
             <View class="flex-1 flex-col gap-[4px]">
               <Text class="text-[11px]" style="color: #ffffffb8" :text="'Host URL'" />
-              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="https://openfarm.ing" :value="signInUrl()" @input="signInUrl.set(readEventText($event))" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="https://openfarm.ing" aria-label="Server address" :value="signInUrl()" @input="signInUrl.set(readEventText($event))" />
             </View>
             <View class="flex-1 flex-col gap-[4px]">
               <Text class="text-[11px]" style="color: #ffffffb8" :text="'Email'" />
-              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="farmer@example.com" :value="signInEmail()" @input="signInEmail.set(readEventText($event))" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="farmer@example.com" aria-label="Email" :value="signInEmail()" @input="signInEmail.set(readEventText($event))" />
             </View>
             <View class="flex-1 flex-col gap-[4px]">
               <Text class="text-[11px]" style="color: #ffffffb8" :text="'Password'" />
-              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Password" :secure="true" :value="signInPassword()" @input="signInPassword.set(readEventText($event))" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Password" aria-label="Password" :secure="true" :value="signInPassword()" @input="signInPassword.set(readEventText($event))" />
             </View>
           </View>
           <View class="flex-row items-center justify-between pt-[2px]">
             <Text class="text-[11px]" style="color: #fda4af" :text="signInNotice()" />
             <View class="flex-row gap-[8px]">
-              <Pressable class="items-center justify-center px-[12px] h-[30px] rounded-full" style="background-color: #ffffff1c" @click="showQuickSignIn.set(false)">
+              <Pressable class="items-center justify-center px-[12px] h-[30px] rounded-full" style="background-color: #ffffff1c" @click="closeQuickSignIn()">
                 <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Cancel'" />
               </Pressable>
               <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-full" style="background-color: #f0762f" @click="submitQuickSignIn()">
-                <Text class="h-[14px] font-bold text-[11px] text-center" style="color: #ffffff" :text="actionBusy() ? 'Signing In...' : 'Sign In'" />
+                <Text class="h-[14px] font-bold text-[11px] text-center" style="color: #ffffff" :text="actionBusy() ? 'Signing In...' : (signInChallenge() ? 'Confirm Code' : 'Sign In')" />
               </Pressable>
             </View>
           </View>
@@ -1703,6 +1880,13 @@ onMount(() => {
       </View>
     </View>
 
+    <View :if="isSampleProfile(profile())" class="px-[16px] py-[10px]">
+      <OpenFarmSampleNotice />
+    </View>
+    <View :if="errorText()" class="mx-[16px] my-[10px] px-[12px] py-[8px] border rounded-[10px]" style="background-color: #dc262618; border-color: #dc262644">
+      <Text class="font-medium text-[12px]" style="color: label" :text="errorText() + (fetchedAt() ? (' What you see was last synced ' + fetchedAt() + '.') : '')" />
+    </View>
+
     <!-- SECTION 1: DETECTIONS (Draggable STX SplitView Master-Detail) -->
     <View :if="activeSection() === 'detections'" class="flex-1 flex-col min-h-0">
       <SplitView
@@ -1716,8 +1900,8 @@ onMount(() => {
           <View class="flex-col gap-[8px] shrink-0 px-[12px] py-[10px] border-b" style="border-color: separator; background-color: windowBackground">
             <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
               <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
-              <TextInput testID="detections-search" class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Search field, crop pest, or weed..." :value="detSearch()" @input="detSearch.set(readEventText($event))" />
-              <Pressable :if="detSearch().length > 0" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #80808028" @click="detSearch.set('')">
+              <TextInput testID="detections-search" aria-label="Search detections" class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Search field, crop pest, or weed..." :value="detSearch()" @input="detSearch.set(readEventText($event))" />
+              <Pressable :if="detSearch().length > 0" aria-label="Clear the search" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #80808028" @click="detSearch.set('')">
                 <Icon symbol="xmark" class="h-[8px] w-[8px]" style="color: secondaryLabel" />
               </Pressable>
             </View>
@@ -1811,7 +1995,7 @@ onMount(() => {
 
           <View :if="selectedDetection() && actionFeedback()" class="flex-row gap-[8px] items-center justify-between px-[16px] py-[8px] border-b" style="background-color: #f0762f16; border-color: #f0762f40">
             <Text class="flex-1 font-semibold text-[11px]" style="color: #f0762f" :text="actionFeedback()" />
-            <Pressable class="items-center justify-center h-[18px] w-[18px] rounded-[4px]" @click="actionFeedback.set('')">
+            <Pressable aria-label="Dismiss this message" class="items-center justify-center h-[18px] w-[18px] rounded-[4px]" @click="actionFeedback.set('')">
               <Icon symbol="xmark" class="h-[9px] w-[9px]" style="color: #f0762f" />
             </Pressable>
           </View>
@@ -1882,7 +2066,7 @@ onMount(() => {
           <View class="flex-col gap-[8px] shrink-0 px-[12px] py-[10px] border-b" style="border-color: separator">
             <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
               <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
-              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Filter flights by field or purpose..." :value="flightSearch()" @input="flightSearch.set(readEventText($event))" />
+              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Filter flights by field or purpose..." aria-label="Search flights" :value="flightSearch()" @input="flightSearch.set(readEventText($event))" />
             </View>
             <View class="flex-row gap-[5px]">
               <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'all' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="flightStatusFilter.set('all')">
@@ -1978,7 +2162,7 @@ onMount(() => {
           <View class="px-[12px] py-[10px] border-b" style="border-color: separator">
             <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
               <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
-              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Filter fields or crops..." :value="fieldSearch()" @input="fieldSearch.set(readEventText($event))" />
+              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Filter fields or crops..." aria-label="Search fields" :value="fieldSearch()" @input="fieldSearch.set(readEventText($event))" />
             </View>
           </View>
           <ScrollView class="flex-1">
@@ -2172,6 +2356,29 @@ onMount(() => {
                 <Text class="text-[12px]" style="color: label" :text="selectedHerding()?.notes || ''" />
               </View>
 
+              <View :if="herdingNotice()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #f0762f18; border-color: #f0762f44">
+                <Text testID="herding-notice" class="font-medium text-[12px]" style="color: label" :text="herdingNotice()" />
+              </View>
+
+              <View :if="startMoveId() === selectedHerding()?.id && selectedHerding()?.status === 'authorised'" class="flex-col gap-[8px]">
+                <Text class="text-[12px]" style="color: secondaryLabel" :text="aircraft().length > 0 ? 'Which aircraft flies this drive?' : 'No airworthy aircraft could be listed. Type the serial number of the one that flies.'" />
+                <View class="flex-row flex-wrap gap-[6px]">
+                  <Pressable
+                    :for="item in aircraft()"
+                    :key="'aircraft-' + item.serial"
+                    :testID="'aircraft-' + item.serial"
+                    :aria-label="item.name + ', serial ' + item.serial"
+                    :aria-pressed="aircraftSerial() === item.serial"
+                    class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]"
+                    :style="aircraftSerial() === item.serial ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'"
+                    @click="aircraftSerial.set(item.serial)"
+                  >
+                    <Text class="text-[11px]" :style="aircraftSerial() === item.serial ? 'color: #ffffff' : 'color: label'" :text="item.name + ' (' + item.serial + ')'" />
+                  </Pressable>
+                </View>
+                <TextInput :if="aircraft().length === 0" testID="aircraft-serial" aria-label="Aircraft serial number" class="px-[10px] h-[30px] w-[260px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Aircraft serial number" :value="aircraftSerial()" @input="aircraftSerial.set(readEventText($event))" />
+              </View>
+
               <View class="flex-row flex-wrap gap-[8px]">
                 <Pressable
                   testID="btn-herding-authorise"
@@ -2180,7 +2387,7 @@ onMount(() => {
                   style="background-color: #4a6b3f"
                   @click="applySelectedHerdingAction('authorise')"
                 >
-                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Authorise Move'" />
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'authorise:' + selectedHerding()?.id ? 'Confirm Authorise' : 'Authorise Move'" />
                 </Pressable>
                 <Pressable
                   testID="btn-herding-start"
@@ -2189,7 +2396,7 @@ onMount(() => {
                   style="background-color: #b34614"
                   @click="applySelectedHerdingAction('start')"
                 >
-                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Start Herding'" />
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'start:' + selectedHerding()?.id ? 'Confirm Start' : 'Start Herding'" />
                 </Pressable>
                 <Pressable
                   testID="btn-herding-abort"
@@ -2198,7 +2405,7 @@ onMount(() => {
                   style="background-color: #991b1b"
                   @click="applySelectedHerdingAction('abort')"
                 >
-                  <Text class="font-bold text-[12px]" style="color: #ffffff" :text="herdingAbortConfirmId() === selectedHerding()?.id ? 'Confirm Abort' : 'Abort Move'" />
+                  <Text class="font-bold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'abort:' + selectedHerding()?.id ? 'Confirm Abort' : 'Abort Move'" />
                 </Pressable>
               </View>
             </View>
@@ -2215,7 +2422,7 @@ onMount(() => {
             <View class="flex-col gap-[3px]">
               <View class="flex-row gap-[8px] items-center">
                 <Text class="font-bold text-[18px]" style="color: label" :text="'Property Security Console'" />
-                <OpenFarmStatusBadge kind="security" :value="activeSecurityMode()" />
+                <OpenFarmStatusBadge :if="activeSecurityMode()" kind="security" :value="activeSecurityMode()" />
               </View>
               <Text class="text-[12px]" style="color: secondaryLabel" :text="securitySummarySubtitle()" />
             </View>
@@ -2226,17 +2433,17 @@ onMount(() => {
           </View>
 
           <View :if="securityError()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #dc262618; border-color: #dc262644">
-            <Text class="font-medium text-[12px]" style="color: label" :text="securityError() + (securityOverview() ? ' The last loaded state is shown.' : '')" />
+            <Text class="font-medium text-[12px]" style="color: label" :text="securityError() + ' ' + lastCheckedText(securityCheckedAt()) + (securityOverview() ? ' The state below is from then.' : '')" />
           </View>
           <View :if="securityActionMsg()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #f0762f18; border-color: #f0762f44">
             <Text class="font-medium text-[12px]" style="color: #f0762f" :text="securityActionMsg()" />
           </View>
 
           <View class="flex-row gap-[10px]">
-            <OpenFarmMetricTile label="Sensors Online" :value="securityOverview() ? (securityOverview()?.metrics?.sensorsOnline + '/' + securityOverview()?.metrics?.sensorsTotal) : '0/0'" accent="#4a6b3f" />
-            <OpenFarmMetricTile label="Open Incidents" :value="formatCount(openSecurityIncidentsCount())" :accent="openSecurityIncidentsCount() > 0 ? '#dc2626' : '#4a6b3f'" />
-            <OpenFarmMetricTile label="Legal Holds" :value="formatCount(securityOverview()?.metrics?.legalHolds || 0)" />
-            <OpenFarmMetricTile label="Compliance" :value="securityOverview()?.metrics?.complianceReady ? 'READY' : 'REVIEW'" :accent="securityOverview()?.metrics?.complianceReady ? '#4a6b3f' : '#d97706'" />
+            <OpenFarmMetricTile label="Sensors Online" :value="securityOverview() ? (securityOverview()?.metrics?.sensorsOnline + '/' + securityOverview()?.metrics?.sensorsTotal) : '-'" accent="#4a6b3f" />
+            <OpenFarmMetricTile label="Open Incidents" :value="securityOverview() ? formatCount(openSecurityIncidentsCount()) : '-'" :accent="openSecurityIncidentsCount() > 0 ? '#dc2626' : '#4a6b3f'" />
+            <OpenFarmMetricTile label="Legal Holds" :value="securityOverview() ? formatCount(securityOverview()?.metrics?.legalHolds || 0) : '-'" />
+            <OpenFarmMetricTile label="Compliance" :value="securityOverview() ? (securityOverview()?.metrics?.complianceReady ? 'READY' : 'REVIEW') : '-'" :accent="securityOverview()?.metrics?.complianceReady ? '#4a6b3f' : '#d97706'" />
           </View>
 
           <View class="flex-col gap-[8px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
@@ -2295,7 +2502,10 @@ onMount(() => {
             <View :if="!securityOverview()" class="p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
               <Text class="text-[12px]" style="color: label" :text="securityError() ? 'Incidents could not be loaded, so this list does not say whether the perimeter is clear.' : 'Loading incidents...'" />
             </View>
-            <View :if="securityOverview() && (securityOverview()?.incidents ?? []).length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+            <View :if="securityOverview() && securityError()" class="p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+              <Text class="font-medium text-[12px]" style="color: label" :text="'The perimeter is unknown right now. ' + lastCheckedText(securityCheckedAt()) + ((securityOverview()?.incidents ?? []).length > 0 ? ' These incidents are from then.' : ' There were no incidents then.')" />
+            </View>
+            <View :if="securityOverview() && !securityError() && (securityOverview()?.incidents ?? []).length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
               <OpenFarmEmptyState
                 symbol="checkmark.shield.fill"
                 title="Perimeter clear"
@@ -2323,6 +2533,10 @@ onMount(() => {
             <Pressable testID="btn-refresh-fleet" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #4a6b3f" @click="void refreshSecurityAndFleet()">
               <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Refresh Fleet'" />
             </Pressable>
+          </View>
+
+          <View :if="fleetError()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #dc262618; border-color: #dc262644">
+            <Text class="font-medium text-[12px]" style="color: label" :text="fleetError() + (fleetSummary() ? ' The list below is from the last refresh.' : '')" />
           </View>
 
           <View class="flex-row gap-[10px]">
@@ -2394,6 +2608,54 @@ onMount(() => {
                 <Icon symbol="flame.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
                 <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Issue Feuerwehr 4h Pass'" />
               </Pressable>
+            </View>
+          </View>
+
+          <View :if="fields().length > 0" class="flex-col gap-[8px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+            <Text class="font-semibold text-[12px]" style="color: label" :text="briefingFieldId() ? 'Field' : 'Choose a field to check its spray lockouts'" />
+            <View class="flex-row flex-wrap gap-[6px]">
+              <Pressable
+                :for="field in fields()"
+                :key="'briefing-field-' + field.id"
+                :testID="'briefing-field-' + field.id"
+                :aria-label="'Brief me on ' + field.name"
+                :aria-pressed="briefingFieldId() === field.id"
+                class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]"
+                :style="briefingFieldId() === field.id ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'"
+                @click="pickBriefingField(field.id)"
+              >
+                <Text class="text-[11px]" :style="briefingFieldId() === field.id ? 'color: #ffffff' : 'color: label'" :text="field.name" />
+              </Pressable>
+            </View>
+            <Pressable testID="briefing-weather" aria-label="Weather measured on site" :aria-expanded="weatherOpen()" class="self-start" @click="weatherOpen.set(!weatherOpen())">
+              <Text class="font-semibold text-[11px]" style="color: #4a6b3f" :text="weatherOpen() ? 'Hide the weather' : 'Add the weather measured on site'" />
+            </Pressable>
+            <View :if="weatherOpen()" class="flex-col gap-[8px]">
+              <View class="flex-row flex-wrap gap-[8px]">
+                <TextInput
+                  :for="input in BRIEFING_INPUTS"
+                  :key="'weather-' + input.key"
+                  :testID="'weather-' + input.key"
+                  :aria-label="input.label"
+                  :placeholder="input.label"
+                  class="px-[10px] h-[30px] w-[150px] text-[12px] rounded-[8px]"
+                  style="background-color: windowBackground"
+                  :value="typedWeather()[input.key] || ''"
+                  @input="typedWeather.set({ ...typedWeather(), [input.key]: readEventText($event) })"
+                />
+              </View>
+              <Text class="text-[11px]" style="color: secondaryLabel" :text="'Is the air warmer above than at the ground (an inversion)?'" />
+              <View class="flex-row gap-[6px]">
+                <Pressable testID="weather-inversion" aria-label="There is an inversion" :aria-pressed="inversion() === true" class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]" :style="inversion() === true ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="inversion.set(inversion() === true ? null : true)">
+                  <Text class="text-[11px]" :style="inversion() === true ? 'color: #ffffff' : 'color: label'" :text="'Inversion'" />
+                </Pressable>
+                <Pressable testID="weather-no-inversion" aria-label="There is no inversion" :aria-pressed="inversion() === false" class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]" :style="inversion() === false ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="inversion.set(inversion() === false ? null : false)">
+                  <Text class="text-[11px]" :style="inversion() === false ? 'color: #ffffff' : 'color: label'" :text="'No inversion'" />
+                </Pressable>
+                <Pressable testID="weather-check" class="items-center justify-center px-[12px] h-[26px] rounded-[8px]" style="background-color: #4a6b3f" @click="void refreshBriefing()">
+                  <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="'Check with this weather'" />
+                </Pressable>
+              </View>
             </View>
           </View>
 

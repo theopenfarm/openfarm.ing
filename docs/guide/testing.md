@@ -260,7 +260,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/server-header-rules.test.ts` | Path header rules in `config/server.ts` match, keep private pages out of caches, and leave API caching to each action |
 | `tests/unit/platform-slo.test.ts` | The error budget counts real API answers over 28 days, and says so when there are none |
 | `tests/unit/farm-rule-sources.test.ts` | Milk, copper, carbon removal and water distance rules, each as the law it cites states it |
-| `tests/unit/native-actions.test.ts` | The phone and desktop screens: second taps, offline changes, live incidents, error wording and shared lone-worker shifts |
+| `tests/unit/native-actions.test.ts` | The phone and desktop screens: second taps, sample data, picking a holding and an aircraft, sign-in codes, offline changes, live incidents, error wording and shared lone-worker shifts |
 | `tests/unit/lone-worker-devices.test.ts` | A lone-worker shift started on one device is found and ended from another |
 | `tests/unit/operator-flights.test.ts` | An operator lists a holding's open flights and closes one with findings and a map, whole or not at all |
 | `tests/unit/form-origin.test.ts` | A real browser can submit the forms on private pages: their `Referrer-Policy` passes the same-origin check |
@@ -278,8 +278,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/ci-lockfile-version.test.ts` | The `bun.lock` format guard |
 | `tests/unit/ci-security-txt.test.ts` | The monthly `security.txt` renewal |
 | `tests/unit/ci-fim-review.test.ts` | Flagging integrity-watched files a pull request changes |
-| `tests/unit/native-desktop.test.ts` | Native macOS/iOS API client normalization, auth error surfacing, and offline mutation queue |
-| `tests/unit/native-client-storage.test.ts` | Native sign-in tokens kept in the keychain and ended on removal, and queued herding aborts never lost silently |
+| `tests/unit/native-desktop.test.ts` | Native client normalization, and the Mac app's agent: it answers only its own window and scans no project folder until asked |
+| `tests/unit/native-client-storage.test.ts` | Native sign-in tokens kept in the keychain, renewed and ended on removal, writes that name their holding, and queued herding aborts never lost silently |
 | `tests/unit/native-writes.test.ts` | The native apps change their own findings, flights and capabilities over the real routes, and never another holding's |
 | `tests/unit/native-screens.test.ts` | Every native desktop and mobile screen bundles, and an abort that did not get through says the flight was not stopped |
 
