@@ -61,23 +61,57 @@ Restoring the snapshot is a separate, deliberate step, because it discards
 everything written since the deploy. Only when a migration or `catalog:sync`
 damaged data:
 
-```bash
-# On the server, with the app stopped
-systemctl stop 'openfarming-*'
-cd /var/lib/openfarming
-ls -1t backups/pre-deploy-*.sqlite | head -1            # the snapshot to restore
-sha256sum -c "$(ls -1t backups/pre-deploy-*.sqlite | head -1).sha256"
-mv stacks.sqlite "stacks.sqlite.damaged-$(date -u +%Y%m%dT%H%M%SZ)"
-rm -f stacks.sqlite-wal stacks.sqlite-shm
-cp "$(ls -1t backups/pre-deploy-*.sqlite | head -1)" stacks.sqlite
-```
+1. On the server, note what runs and which release is live, then stop the app:
 
-Then, from a checkout with the deploy credentials, put the code back on the
-release that matches the snapshot. This also starts the services again:
+   ```bash
+   cd /var/lib/openfarming
+   systemctl list-units 'openfarming-*' --state=active --plain --no-legend | awk '{print $1}' > running-units.txt
+   readlink -f /var/www/openfarming-*/current
+   systemctl stop $(cat running-units.txt)
+   ```
 
-```bash
-./buddy deploy:rollback --all --env production
-```
+2. List the snapshots. The time in each name is UTC. Choose the last one taken
+   **before** the damage. That is not always the newest: a later deploy, or a
+   second try at the same one, takes a snapshot of the damaged data.
+
+   ```bash
+   ls -1 backups/pre-deploy-*.sqlite
+   ```
+
+3. Name it once, and restore that one. The first line stops here when the
+   checksum does not match:
+
+   ```bash
+   SNAPSHOT=backups/pre-deploy-<time>.sqlite
+   sha256sum -c "$SNAPSHOT.sha256" &&
+     mv stacks.sqlite "stacks.sqlite.damaged-$(date -u +%Y%m%dT%H%M%SZ)" &&
+     rm -f stacks.sqlite-wal stacks.sqlite-shm &&
+     cp "$SNAPSHOT" stacks.sqlite
+   ```
+
+4. Put the code on the release that ran when the snapshot was taken: the one
+   that was live just before that deploy. List the releases, newest first:
+
+   ```bash
+   ls -1dt /var/www/openfarming-*/releases/*/
+   ```
+
+   If it is already live, because CI rolled the deploy back, only start the
+   services again:
+
+   ```bash
+   systemctl start $(cat running-units.txt)
+   ```
+
+   Otherwise activate it by name, from a checkout with the deploy credentials.
+   This also starts the services. Always give the name: without `--to`, a
+   second rollback can pick the broken release, because that is the newest one
+   that is not live.
+
+   ```bash
+   ./buddy deploy:rollback --all --env production --to <release> --dry-run
+   ./buddy deploy:rollback --all --env production --to <release>
+   ```
 
 Check `/api/health/ready`, and keep the damaged file until the cause is
 understood.
