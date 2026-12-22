@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { deployOnlyEnvOptions, partitionDeployOnlyEnv } from '@stacksjs/buddy/deploy-only-env'
 import { purgeCloudflareDnsCache, resolveCloudflareDnsPurgeTarget } from '@stacksjs/cloud'
 import cloudConfig, { tsCloud } from '../../config/cloud'
 
@@ -29,6 +30,19 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
       return keys.filter(key => key.startsWith(prefix)).map(key => `${slug}: ${key}`)
     })
     expect(collisions).toEqual([])
+  })
+
+  // The deploy's own split, over the key names (never the values) in the file
+  // it ships. A release or mailbox key added later fails here until it is held back.
+  it('keeps release signing keys and mailbox passwords off the server, and what the app reads on it', () => {
+    const names = [...readFileSync(resolve(process.cwd(), '.env.production'), 'utf8').matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map(match => match[1]!)
+    const { runtime, deployOnly } = partitionDeployOnlyEnv(Object.fromEntries(names.map(name => [name, 'x'])), deployOnlyEnvOptions(cloudConfig))
+
+    const shipped = Object.keys(runtime)
+    // The SMTP driver signs in as the from address, so its mailbox password stays.
+    expect(shipped.filter(name => /CERTIFICATE|PROVISIONING|APP_STORE_CONNECT|^MAIL_PASSWORD_/.test(name))).toEqual(['MAIL_PASSWORD_HELLO'])
+    expect(deployOnly).toEqual(expect.arrayContaining(['APP_STORE_CONNECT_PRIVATE_KEY', 'DEVELOPER_ID_CERTIFICATE_BASE64', 'MAIL_PASSWORD_CHRIS', 'CLOUDFLARE_API_TOKEN']))
+    expect(shipped).toEqual(expect.arrayContaining(['APPLE_CLIENT_ID', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY', 'APPLE_REDIRECT_URL', 'GOOGLE_CLIENT_SECRET', 'OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM']))
   })
 
   it('prepares the shared database before starting one worker for both job queues', () => {

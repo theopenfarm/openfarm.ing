@@ -1,6 +1,7 @@
 import type { CloudConfig } from '@stacksjs/types'
 import type { CloudConfig as TsCloudConfig } from '@stacksjs/ts-cloud'
 import { env } from '@stacksjs/env'
+import email from './email'
 
 // Each atomic release owns its runtime. The shared server keeps its own Bun.
 const appRuntime = './pantry/.bin/bun'
@@ -432,6 +433,13 @@ export const tsCloud: TsCloudConfig = {
   },
 }
 
+// The SMTP driver signs in as the from address with MAIL_PASSWORD_<LOCALPART>,
+// so that mailbox's password is needed on the server; every other one is read
+// only while provisioning. `hello` is named too because a deploy that cannot
+// decrypt MAIL_FROM_ADDRESS sees ciphertext here, and must not hold it back.
+const mailPasswordKey = (address: string) => `MAIL_PASSWORD_${address.split('@')[0]!.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
+const sendingMailboxKeys = ['hello', email.from.address].map(mailPasswordKey)
+
 // Stacks cloud configuration (for existing Stacks cloud features)
 const config: CloudConfig = {
   /**
@@ -464,6 +472,31 @@ const config: CloudConfig = {
     'whitepaper',
     'wildloop',
     'zigutils',
+  ],
+
+  /**
+   * Keys in `.env.production` that sign a release or set up a mailbox. The
+   * running server reads none of them, so the deploy keeps them off it (the
+   * framework already holds back its own, such as CLOUDFLARE_API_TOKEN and
+   * PANTRY_TOKEN).
+   *
+   * APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY and
+   * APPLE_REDIRECT_URL are not here: Sign in with Apple needs them on the
+   * server (config/services.ts).
+   */
+  deployOnlyEnv: [
+    'APP_STORE_CONNECT_API_KEY_ID',
+    'APP_STORE_CONNECT_ISSUER_ID',
+    'APP_STORE_CONNECT_PRIVATE_KEY',
+    'APPLE_APP_CERTIFICATE_BASE64',
+    'APPLE_CERTIFICATE_PASSWORD',
+    'APPLE_INSTALLER_CERTIFICATE_BASE64',
+    'APPLE_IOS_CERTIFICATE_BASE64',
+    'APPLE_IOS_CERTIFICATE_PASSWORD',
+    'APPLE_IOS_PROVISIONING_PROFILE_BASE64',
+    'APPLE_MACOS_PROVISIONING_PROFILE_BASE64',
+    'DEVELOPER_ID_CERTIFICATE_BASE64',
+    ...email.mailboxes.map(mailPasswordKey).filter(key => !sendingMailboxKeys.includes(key)),
   ],
 }
 
