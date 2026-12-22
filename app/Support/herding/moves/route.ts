@@ -125,7 +125,8 @@ export type LatLon = [number, number]
  * position: their survey geometry fixes where each point of the plan lies on
  * the ground. A route drawn on blocks with no survey, or one whose blocks were
  * resurveyed since it was planned, has none, and null is returned rather than
- * a position made up for it.
+ * a position made up for it. So is a route whose stored no-fly rings cannot be
+ * read: a plan without them would fly the drone through them.
  */
 export async function moveGeoPath(move: { farm_id?: unknown, corridor?: unknown, exclusions?: unknown }): Promise<{ corridor: LatLon[], exclusions: LatLon[][] } | null> {
   let stored: { points?: unknown, fieldPath?: unknown, surveyRevision?: unknown } | null = null
@@ -153,7 +154,9 @@ export async function moveGeoPath(move: { farm_id?: unknown, corridor?: unknown,
     const parsed = typeof move.exclusions === 'string' && move.exclusions ? JSON.parse(move.exclusions) : []
     exclusions = Array.isArray(parsed) ? parsed : []
   }
-  catch {}
+  catch {
+    return null
+  }
   if (points.some(p => !Number.isFinite(Number(p?.[0])) || !Number.isFinite(Number(p?.[1]))))
     return null
   return {

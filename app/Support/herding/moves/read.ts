@@ -1,3 +1,4 @@
+import { log } from '@stacksjs/logging'
 /** Reading moves back: lists, exports, the preview and the audit record. */
 
 import type { Ring } from '../geometry'
@@ -36,13 +37,17 @@ export function renderMovePreviewSvg(
     if (parsed?.gate && typeof parsed.gate.x === 'number' && typeof parsed.gate.y === 'number')
       gate = parsed.gate
   }
-  catch {}
+  catch {
+    log.warn('[herding] a stored corridor could not be read; the plan is drawn without it')
+  }
   try {
     const parsed = typeof rawExclusions === 'string' && rawExclusions ? JSON.parse(rawExclusions) : null
     if (Array.isArray(parsed))
       excl = parsed
   }
-  catch {}
+  catch {
+    log.error('[herding] stored no-fly rings could not be read; the plan is drawn without them')
+  }
 
   const w = 320
   const h = 96
@@ -281,13 +286,17 @@ export async function auditMoveRecord(
     if (Array.isArray(parsedCorridor?.points))
       corridorPoints = parsedCorridor.points
   }
-  catch {}
+  catch {
+    log.warn(`[herding] the corridor of move ${move.id} could not be read`)
+  }
   try {
     const parsedExclusions = typeof move.exclusions === 'string' && move.exclusions ? JSON.parse(move.exclusions) : null
     if (Array.isArray(parsedExclusions))
       exclusionRings = parsedExclusions
   }
-  catch {}
+  catch {
+    log.error(`[herding] the no-fly rings of move ${move.id} could not be read`)
+  }
 
   return {
     ok: true,
