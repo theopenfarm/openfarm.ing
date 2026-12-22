@@ -3,11 +3,16 @@ import type { FarmProfile, FarmSecurityOverview } from '../openfarm-client'
 import {
   activeProfile,
   cacheIslandSnapshot,
+  chooseHolding,
+  chosenHoldingId,
+  fetchFarmDashboard,
   fetchFarmSecurity,
   fetchOwnLoneWorkerShift,
+  isSampleProfile,
   loadCachedIslandSnapshot,
   loadLoneWorkerSessionId,
   NATIVE_SOLO_TASKS,
+  needsHoldingChoice,
   nativeLoneWorkerSetupGap,
   readEventText,
   saveLoneWorkerSessionId,
@@ -16,10 +21,15 @@ import {
   triggerFleetEmergencyHaltDetailed,
   triggerHaptic,
 } from '../openfarm-client'
-import { disarmsPerimeter, nativeErrorText, secondTap, sendQueued } from '../native-actions'
+import { clockNow, disarmsPerimeter, holdingLoader, lastCheckedText, nativeErrorText, onScreenShown, secondTap, sendQueued } from '../native-actions'
 import { securityModeLabel } from '../../functions/openfarm-tones'
 
+const profile = state<FarmProfile>(activeProfile())
+const farms = derived(() => profile().farms ?? [])
 const loading = state(false)
+// When the perimeter was last read, and whether that is still the latest try.
+const checkedAt = state('')
+const stale = state(false)
 const statusBanner = state('')
 const security = state<FarmSecurityOverview | null>(null)
 const offlineSnapshot = state<Record<string, unknown> | null>(null)
@@ -36,8 +46,17 @@ const loneRopsChecked = state(false)
 const loneGasMonitor = state(false)
 let haltDisarmTimer: ReturnType<typeof setTimeout> | null = null
 
-const activeMode = derived(() => security()?.mode || 'working_day')
+const activeMode = derived(() => security()?.mode ?? '')
 const incidents = derived(() => security()?.incidents ?? [])
+
+const lastKnown = derived(() => {
+  const saved = offlineSnapshot()
+  if (security() || !saved)
+    return ''
+  const at = new Date(String(saved.syncedAt ?? ''))
+  const clock = Number.isNaN(at.getTime()) ? '' : ` at ${at.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
+  return `Last known${clock}: ${securityModeLabel(String(saved.mode ?? ''))}, ${Number(saved.openIncidents ?? 0)} open incident(s).`
+})
 
 function clearHaltDisarmTimer() {
   if (haltDisarmTimer !== null) {
@@ -47,53 +66,87 @@ function clearHaltDisarmTimer() {
 }
 
 // A shift belongs to the person, not to the phone: one started elsewhere shows here too.
-async function syncLoneWorkerShift(profile: FarmProfile) {
+async function syncLoneWorkerShift(holding: FarmProfile) {
   const before = loneWorkerSessionId()
-  const own = await fetchOwnLoneWorkerShift(profile).catch(() => null)
-  if (own === null || loneWorkerBusy() || loneWorkerSessionId() !== before || activeProfile().id !== profile.id)
+  const own = await fetchOwnLoneWorkerShift(holding).catch(() => null)
+  if (own === null || loneWorkerBusy() || loneWorkerSessionId() !== before || activeProfile().id !== holding.id)
     return
   loneWorkerSessionId.set(own)
-  saveLoneWorkerSessionId(profile, own)
+  saveLoneWorkerSessionId(holding, own)
 }
+
+const loader = holdingLoader(() => {
+  security.set(null)
+  offlineSnapshot.set(null)
+  checkedAt.set('')
+  stale.set(false)
+  statusBanner.set('')
+  modeTap.clear()
+  clearHaltDisarmTimer()
+  confirmHaltArmed.set(false)
+  loneSetupOpen.set(false)
+})
 
 /** `quiet` is the timed refresh: it updates the screen but leaves the last message standing. */
 async function refreshSecurity(quiet = false) {
-  const profile = activeProfile()
-  if (!profile || loading())
+  if (quiet && loading())
     return
-  loneWorkerSessionId.set(loadLoneWorkerSessionId(profile))
+  const load = loader.begin()
+  const holding = load.profile
+  profile.set(holding)
+  loneWorkerSessionId.set(loadLoneWorkerSessionId(holding))
   loading.set(true)
   try {
-    const refusedChanges = await sendQueued(profile)
-    const res = await fetchFarmSecurity(profile)
-    void syncLoneWorkerShift(profile)
-    if (res) {
-      security.set(res)
-      offlineSnapshot.set(null)
-      cacheIslandSnapshot({
-        mode: res.mode,
-        openIncidents: res.metrics.openIncidents,
-        syncedAt: new Date().toISOString(),
-      }, profile)
-      if (refusedChanges)
-        statusBanner.set(refusedChanges)
-      else if (!quiet)
-        statusBanner.set(`Mode: ${securityModeLabel(res.mode)} · ${res.metrics.openIncidents} open incident(s)`)
-    }
+    const refusedChanges = await sendQueued(holding)
+    // Which holdings the account has decides what a halt would stop.
+    if (holding.token && !holding.farms)
+      await fetchFarmDashboard(holding)
+    if (!load.current())
+      return
+    const res = await fetchFarmSecurity(activeProfile())
+    if (!load.current())
+      return
+    if (!res)
+      throw new Error('no security data')
+    profile.set(activeProfile())
+    void syncLoneWorkerShift(holding)
+    security.set(res)
+    offlineSnapshot.set(null)
+    checkedAt.set(clockNow())
+    stale.set(false)
+    cacheIslandSnapshot({
+      mode: res.mode,
+      openIncidents: res.metrics.openIncidents,
+      syncedAt: new Date().toISOString(),
+    }, profile())
+    if (refusedChanges)
+      statusBanner.set(refusedChanges)
+    else if (!quiet)
+      statusBanner.set(`Mode: ${securityModeLabel(res.mode)} · ${res.metrics.openIncidents} open incident(s)`)
   }
   catch (error) {
-    offlineSnapshot.set(loadCachedIslandSnapshot(profile))
+    load.failed()
+    if (!load.current())
+      return
+    stale.set(true)
+    offlineSnapshot.set(loadCachedIslandSnapshot(holding))
     statusBanner.set(nativeErrorText(error, 'Could not refresh security'))
   }
   finally {
-    loading.set(false)
+    if (load.current())
+      loading.set(false)
   }
 }
 
-async function switchMode(mode: string) {
-  const profile = activeProfile()
-  if (!profile)
+function pickHolding(id: number) {
+  if (!chooseHolding(profile().id, id))
     return
+  triggerHaptic('selection')
+  void refreshSecurity()
+}
+
+async function switchMode(mode: string) {
+  const holding = profile()
   triggerHaptic('selection')
   if (disarmsPerimeter(security()?.mode, mode) && !modeTap.confirmed(mode)) {
     statusBanner.set(`This stops watching the perimeter. Tap ${securityModeLabel(mode)} again within 10 seconds to confirm.`)
@@ -101,7 +154,7 @@ async function switchMode(mode: string) {
   }
   modeTap.clear()
   try {
-    await setFarmSecurityMode(profile, mode)
+    await setFarmSecurityMode(holding, mode)
     triggerHaptic('success')
     const shown = security()
     if (shown)
@@ -130,35 +183,35 @@ async function emergencyHalt() {
   }
   clearHaltDisarmTimer()
   confirmHaltArmed.set(false)
-  const profile = activeProfile()
-  if (!profile)
-    return
+  const holding = profile()
   try {
-    const res = await triggerFleetEmergencyHaltDetailed(profile, 'Triggered from mobile Open Farming app.')
+    const res = await triggerFleetEmergencyHaltDetailed(holding, 'Triggered from mobile Open Farming app.')
+    // The account's holdings may only have been looked up for the halt.
+    profile.set(activeProfile())
     statusBanner.set(res.message)
     triggerHaptic(res.ok ? 'success' : 'error')
   }
-  catch {
-    statusBanner.set('The halt was NOT sent: no connection to the server.')
+  catch (error) {
+    statusBanner.set(nativeErrorText(error, 'The halt was NOT sent'))
     triggerHaptic('error')
   }
 }
 
 async function startOrCheckInLoneWorker() {
-  const profile = activeProfile()
-  if (!profile || loneWorkerBusy())
+  const holding = profile()
+  if (loneWorkerBusy())
     return
   triggerHaptic('selection')
   loneWorkerBusy.set(true)
   try {
     if (loneWorkerSessionId()) {
-      const res = await submitNativeLoneWorkerOp(profile, {
+      const res = await submitNativeLoneWorkerOp(holding, {
         operation: 'check_in',
         sessionId: loneWorkerSessionId(),
       })
       if (!res.ok && (res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? ''))) {
         loneWorkerSessionId.set('')
-        saveLoneWorkerSessionId(profile, '')
+        saveLoneWorkerSessionId(holding, '')
         statusBanner.set('Previous lone-worker session ended or expired. Tap again to start a new shift.')
         return
       }
@@ -178,11 +231,11 @@ async function startOrCheckInLoneWorker() {
       triggerHaptic('error')
       return
     }
-    const res = await submitNativeLoneWorkerOp(profile, { operation: 'start', checkInIntervalMinutes: 30, ...setup })
+    const res = await submitNativeLoneWorkerOp(holding, { operation: 'start', checkInIntervalMinutes: 30, ...setup })
     if (res.ok && res.data?.id) {
       const nextId = String(res.data.id)
       loneWorkerSessionId.set(nextId)
-      saveLoneWorkerSessionId(profile, nextId)
+      saveLoneWorkerSessionId(holding, nextId)
       loneSetupOpen.set(false)
       loneTask.set('')
       loneLocation.set('')
@@ -206,20 +259,20 @@ async function startOrCheckInLoneWorker() {
 }
 
 async function endLoneWorkerShift() {
-  const profile = activeProfile()
+  const holding = profile()
   const activeId = loneWorkerSessionId()
-  if (!profile || !activeId || loneWorkerBusy())
+  if (!activeId || loneWorkerBusy())
     return
   triggerHaptic('selection')
   loneWorkerBusy.set(true)
   try {
-    const res = await submitNativeLoneWorkerOp(profile, {
+    const res = await submitNativeLoneWorkerOp(holding, {
       operation: 'close',
       sessionId: activeId,
     })
     if (res.ok || res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? '')) {
       loneWorkerSessionId.set('')
-      saveLoneWorkerSessionId(profile, '')
+      saveLoneWorkerSessionId(holding, '')
       statusBanner.set('Lone-worker shift ended safely.')
       triggerHaptic('success')
     }
@@ -242,7 +295,12 @@ const securityPoller = useInterval(() => void refreshSecurity(true), 30_000)
 
 onMount(() => {
   void refreshSecurity()
+  const stopShown = onScreenShown(() => {
+    if (loader.outdated())
+      void refreshSecurity()
+  })
   return () => {
+    stopShown()
     securityPoller.pause()
     modeTap.clear()
     clearHaltDisarmTimer()
@@ -284,15 +342,28 @@ onMount(() => {
   </view>
 
   <view class="gap-4 pb-6 pt-4 px-4">
+    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+
+    @if(farms().length > 1)
+      <view class="gap-2 p-3 bg-white dark:bg-[#161b14] rounded-xl">
+        <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="needsHoldingChoice(profile()) ? 'Choose a holding. Until then nothing can be halted here' : 'Holding'"></text>
+        <view class="flex-row flex-wrap gap-1.5">
+          <a :for="farm in farms()" :key="'holding-' + farm.id" class="px-3 py-2 border rounded-xl" :class="chosenHoldingId(profile()) === farm.id ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-black/10 dark:border-white/10'" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="'Open the holding ' + farm.name" @click="pickHolding(farm.id)">
+            <text class="font-semibold text-xs" :class="chosenHoldingId(profile()) === farm.id ? 'text-white' : 'text-[#111510] dark:text-white'" :text="farm.name"></text>
+          </a>
+        </view>
+      </view>
+    @endif
+
     @if(statusBanner())
       <view class="p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
         <text class="text-[#111510] text-xs dark:text-white" :text="statusBanner()"></text>
       </view>
     @endif
 
-    @if(offlineSnapshot())
+    @if(lastKnown())
       <view class="p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl">
-        <text class="font-semibold text-amber-800 text-xs dark:text-amber-300" :text="'Cached Island Mode: ' + String(offlineSnapshot()?.mode ?? 'unknown')"></text>
+        <text class="font-semibold text-amber-800 text-xs dark:text-amber-300" :text="lastKnown()"></text>
       </view>
     @endif
 
@@ -314,11 +385,11 @@ onMount(() => {
         </a>
       </view>
       <view class="flex-row gap-2.5">
-        <a class="flex-1 items-center p-3 bg-[#4a6b3f] rounded-xl" @click="startOrCheckInLoneWorker">
+        <a class="flex-1 items-center p-3 bg-[#4a6b3f] rounded-xl" :aria-label="loneWorkerSessionId() ? 'Check in: I am safe' : 'Start the lone-worker timer'" @click="startOrCheckInLoneWorker">
           <text class="font-semibold text-white text-xs" :text="loneWorkerSessionId() ? 'Lone-worker check-in' : (loneSetupOpen() ? 'Start shift' : 'Start lone-worker timer')"></text>
         </a>
         @if(loneWorkerSessionId())
-          <a class="items-center justify-center px-3.5 py-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" @click="endLoneWorkerShift">
+          <a class="items-center justify-center px-3.5 py-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" aria-label="End the lone-worker shift" @click="endLoneWorkerShift">
             <text class="font-semibold text-[#991b1b] text-xs dark:text-red-400">End shift</text>
           </a>
         @endif
@@ -341,10 +412,10 @@ onMount(() => {
         </view>
       @endif
       <view class="flex-row gap-2.5">
-        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" href="/fleet">
+        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" aria-label="Fleet airworthiness" href="/fleet">
           <text class="font-semibold text-[#111510] text-xs dark:text-white">Fleet Airworthiness</text>
         </a>
-        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" href="/briefing">
+        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" aria-label="Daily briefing" href="/briefing">
           <text class="font-semibold text-[#111510] text-xs dark:text-white">Daily Briefing</text>
         </a>
       </view>
@@ -357,7 +428,12 @@ onMount(() => {
           <text class="text-[#111510] text-xs dark:text-white" :text="loading() ? 'Loading incidents...' : 'Incidents could not be loaded, so this list does not say whether the perimeter is clear.'"></text>
         </view>
       @endif
-      @if(security() && incidents().length === 0)
+      @if(security() && stale())
+        <view class="p-4 bg-white dark:bg-[#161b14] rounded-2xl">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="'The perimeter is unknown right now. ' + lastCheckedText(checkedAt()) + (incidents().length > 0 ? ' These incidents are from then.' : ' There were no incidents then.')"></text>
+        </view>
+      @endif
+      @if(security() && !stale() && incidents().length === 0)
         <view class="p-4 bg-white dark:bg-[#161b14] rounded-2xl">
           <OpenFarmEmptyState
             symbol="checkmark.shield.fill"

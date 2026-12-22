@@ -1,12 +1,15 @@
 <script client>
-import type { NativeFleetSummary } from '../openfarm-client'
+import type { FarmProfile, NativeFleetSummary } from '../openfarm-client'
 import {
   activeProfile,
   fetchFarmFleetSummary,
-  flushOfflineMutations,
+  isSampleProfile,
   pendingOfflineMutationCount,
   triggerHaptic,
 } from '../openfarm-client'
+import { holdingLoader, nativeErrorText, onScreenShown, sendQueued } from '../native-actions'
+
+const profile = state<FarmProfile>(activeProfile())
 
 const loading = state(false)
 const summary = state<NativeFleetSummary | null>(null)
@@ -24,32 +27,48 @@ const filteredAssets = derived(() => {
   return assets
 })
 
+const loader = holdingLoader(() => {
+  summary.set(null)
+  statusBanner.set('')
+})
+
 async function refreshFleet() {
-  const profile = activeProfile()
-  if (!profile)
-    return
+  const load = loader.begin()
+  profile.set(load.profile)
   triggerHaptic('selection')
   loading.set(true)
   try {
-    const flushed = await flushOfflineMutations(profile)
-    pendingCount.set(flushed.remaining)
-    const data = await fetchFarmFleetSummary(profile)
+    const refusedChanges = await sendQueued(load.profile)
+    const data = await fetchFarmFleetSummary(load.profile)
+    if (!load.current())
+      return
+    if (!data)
+      throw new Error('no fleet data')
     summary.set(data)
-    statusBanner.set(data ? `${data.airworthyCount} airworthy · ${data.groundedCount} grounded` : 'Could not load fleet status.')
-    triggerHaptic(data ? 'success' : 'error')
+    statusBanner.set(refusedChanges || `${data.airworthyCount} airworthy · ${data.groundedCount} grounded`)
+    triggerHaptic('success')
   }
-  catch {
-    pendingCount.set(pendingOfflineMutationCount())
-    statusBanner.set('Could not reach the server. Queued aborts are retried while the app is open.')
+  catch (error) {
+    load.failed()
+    if (!load.current())
+      return
+    statusBanner.set(`${nativeErrorText(error, 'Could not refresh the fleet')}${summary() ? ' The list below is from the last refresh.' : ''}`)
     triggerHaptic('error')
   }
   finally {
-    loading.set(false)
+    if (load.current()) {
+      pendingCount.set(pendingOfflineMutationCount(load.profile))
+      loading.set(false)
+    }
   }
 }
 
 onMount(() => {
   void refreshFleet()
+  return onScreenShown(() => {
+    if (loader.outdated())
+      void refreshFleet()
+  })
 })
 </script>
 
@@ -60,13 +79,15 @@ onMount(() => {
         <text class="font-bold text-2xl text-white">Fleet &amp; Airworthiness</text>
         <text class="text-white/80 text-xs" :text="summary() ? (summary()?.airworthyCount + ' airworthy · ' + summary()?.groundedCount + ' grounded') : 'Airframe hours & OFR-1 E-Stop readiness'"></text>
       </view>
-      <a class="px-3.5 py-2 bg-white/20 rounded-full" @click="refreshFleet">
+      <a class="px-3.5 py-2 bg-white/20 rounded-full" aria-label="Refresh the fleet" @click="refreshFleet">
         <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Sync'"></text>
       </a>
     </view>
   </view>
 
   <view class="gap-4 pb-6 pt-4 px-4">
+    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+
     @if(statusBanner())
       <view class="p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
         <text class="text-[#111510] text-xs dark:text-white" :text="statusBanner() + (pendingCount() > 0 ? (' · ' + pendingCount() + ' queued offline') : '')"></text>
@@ -74,13 +95,13 @@ onMount(() => {
     @endif
 
     <view class="flex-row gap-2">
-      <a class="px-3 py-1.5 rounded-full" :class="filterMode() === 'all' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#161b14]'" @click="filterMode.set('all')">
+      <a class="px-3 py-1.5 rounded-full" :class="filterMode() === 'all' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#161b14]'" :aria-pressed="filterMode() === 'all'" @click="filterMode.set('all')">
         <text class="font-semibold text-xs" :class="filterMode() === 'all' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'All (' + (summary()?.assets ?? []).length + ')'"></text>
       </a>
-      <a class="px-3 py-1.5 rounded-full" :class="filterMode() === 'airworthy' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#161b14]'" @click="filterMode.set('airworthy')">
+      <a class="px-3 py-1.5 rounded-full" :class="filterMode() === 'airworthy' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#161b14]'" :aria-pressed="filterMode() === 'airworthy'" @click="filterMode.set('airworthy')">
         <text class="font-semibold text-xs" :class="filterMode() === 'airworthy' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'Airworthy (' + (summary()?.airworthyCount || 0) + ')'"></text>
       </a>
-      <a class="px-3 py-1.5 rounded-full" :class="filterMode() === 'grounded' ? 'bg-[#dc2626]' : 'bg-white dark:bg-[#161b14]'" @click="filterMode.set('grounded')">
+      <a class="px-3 py-1.5 rounded-full" :class="filterMode() === 'grounded' ? 'bg-[#dc2626]' : 'bg-white dark:bg-[#161b14]'" :aria-pressed="filterMode() === 'grounded'" @click="filterMode.set('grounded')">
         <text class="font-semibold text-xs" :class="filterMode() === 'grounded' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'Grounded (' + (summary()?.groundedCount || 0) + ')'"></text>
       </a>
     </view>

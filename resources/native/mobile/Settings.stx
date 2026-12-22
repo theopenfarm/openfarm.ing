@@ -1,34 +1,45 @@
 <script client>
-import type { FarmProfile } from '../openfarm-client'
+import type { FarmProfile, SecondFactorChallenge } from '../openfarm-client'
 import { getAppVersionLabel } from '../desktop-sync'
 import {
   activeProfile,
+  answerSecondFactor,
+  chooseHolding,
+  chosenHoldingId,
   DEFAULT_OPENFARM_URL,
+  fetchFarmDashboard,
+  isSampleProfile,
   loadProfiles,
   maskToken,
   openExternalUrl,
   pendingOfflineMutationCount,
   readEventText,
   removeProfile,
-  saveFarmProfile,
   selectProfile,
   signInToOpenFarming,
   testFarmConnection,
   triggerHaptic,
 } from '../openfarm-client'
+import { onScreenShown } from '../native-actions'
 
 const profile = state<FarmProfile>(activeProfile())
 const profiles = state<FarmProfile[]>(loadProfiles().profiles)
 const hostUrl = state(profile().url || DEFAULT_OPENFARM_URL)
 const email = state('')
 const password = state('')
-const manualLabel = state('')
-const manualToken = state('')
+// Set once the password was right and the account also wants a code.
+const challenge = state<SecondFactorChallenge | null>(null)
+const code = state('')
+const codeHint = derived(() => {
+  const pending = challenge()
+  return pending ? `Enter the code from your authenticator app for ${pending.email}, or a recovery code.` : ''
+})
 const busy = state(false)
 const pingBusy = state(false)
 const pingResult = state('')
 const notice = state('')
 const appVersion = getAppVersionLabel()
+const farms = derived(() => profile().farms ?? [])
 const offlineCount = derived(() => pendingOfflineMutationCount(profile()))
 
 async function runTestConnection(): Promise<void> {
@@ -40,6 +51,7 @@ async function runTestConnection(): Promise<void> {
   try {
     const res = await testFarmConnection(profile())
     if (res.ok) {
+      showStored()
       pingResult.set(`Connected (${res.latencyMs}ms · ${res.mode || 'live'} · ${res.detectionCount ?? 0} detections)`)
       triggerHaptic('success')
     }
@@ -53,21 +65,46 @@ async function runTestConnection(): Promise<void> {
   }
 }
 
+function showStored(): void {
+  profile.set(activeProfile())
+  profiles.set(loadProfiles().profiles)
+}
+
+function finishSignIn(message: string): void {
+  password.set('')
+  code.set('')
+  challenge.set(null)
+  showStored()
+  notice.set(message)
+  triggerHaptic('success')
+  // Learn which holdings the account has, so one can be picked here.
+  void fetchFarmDashboard(profile()).then(showStored).catch(() => {})
+}
+
 async function signIn(): Promise<void> {
-  if (!email().trim() || !password()) {
-    notice.set('Enter your email and password.')
+  if (busy())
+    return
+  const pending = challenge()
+  if (pending ? !code().trim() : (!email().trim() || !password())) {
+    notice.set(pending ? 'Enter the code from your authenticator app.' : 'Enter your email and password.')
     return
   }
   triggerHaptic('selection')
   busy.set(true)
   notice.set('')
   try {
+    if (pending) {
+      const done = await answerSecondFactor(pending, code())
+      finishSignIn(done.message)
+      return
+    }
     const res = await signInToOpenFarming(hostUrl(), email(), password())
-    profile.set(res.profile)
-    profiles.set(loadProfiles().profiles)
-    password.set('')
-    notice.set(res.message)
-    triggerHaptic('success')
+    if ('challenge' in res) {
+      password.set('')
+      challenge.set(res.challenge)
+      return
+    }
+    finishSignIn(res.message)
   }
   catch (err) {
     notice.set(err instanceof Error ? err.message : 'Sign-in failed.')
@@ -78,29 +115,17 @@ async function signIn(): Promise<void> {
   }
 }
 
-function saveManualToken(): void {
-  const token = manualToken().trim()
-  if (!token) {
-    notice.set('Paste an API token from your holding console (Account > API Keys).')
+function startOver(): void {
+  challenge.set(null)
+  code.set('')
+  notice.set('')
+}
+
+function pickHolding(id: number): void {
+  if (!chooseHolding(profile().id, id))
     return
-  }
-  try {
-    const saved = saveFarmProfile({
-      url: hostUrl() || DEFAULT_OPENFARM_URL,
-      token,
-      name: manualLabel().trim() || 'API Token Holding',
-    })
-    profile.set(saved)
-    profiles.set(loadProfiles().profiles)
-    manualToken.set('')
-    manualLabel.set('')
-    notice.set(`Connected ${saved.name} via API token.`)
-    triggerHaptic('success')
-  }
-  catch (err) {
-    notice.set(err instanceof Error ? err.message : 'Invalid holding URL or token.')
-    triggerHaptic('error')
-  }
+  triggerHaptic('selection')
+  showStored()
 }
 
 function choose(id: string): void {
@@ -108,17 +133,19 @@ function choose(id: string): void {
   if (!picked)
     return
   triggerHaptic('selection')
-  profile.set(picked)
-  profiles.set(loadProfiles().profiles)
+  pingResult.set('')
+  showStored()
   notice.set(`Switched to ${picked.name}.`)
 }
 
 function signOutOrRemove(id: string): void {
   void removeProfile(id).then(message => notice.set(message))
-  profile.set(activeProfile())
-  profiles.set(loadProfiles().profiles)
+  pingResult.set('')
+  showStored()
   triggerHaptic('selection')
 }
+
+onMount(() => onScreenShown(showStored))
 </script>
 
 <scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
@@ -128,41 +155,55 @@ function signOutOrRemove(id: string): void {
   </view>
 
   <view class="gap-4 pb-6 pt-4 px-4">
+    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+
     <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
       <text class="font-semibold text-base text-neutral-900 dark:text-white">Sign In to Your Holding</text>
-      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="https://openfarm.ing" :value="hostUrl()" @input="hostUrl.set(readEventText($event))"></text-input>
-      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="farmer@example.com" :value="email()" @input="email.set(readEventText($event))"></text-input>
-      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="Password" :secure="true" :value="password()" @input="password.set(readEventText($event))"></text-input>
-      <a class="items-center py-3 bg-[#b34614] rounded-xl" @click="signIn">
-        <text class="font-semibold text-sm text-white" :text="busy() ? 'Signing In...' : 'Sign In'"></text>
+      @if(challenge())
+        <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="codeHint()"></text>
+        <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" aria-label="Sign-in code" placeholder="Code" :value="code()" @input="code.set(readEventText($event))"></text-input>
+      @else
+        <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" aria-label="Server address" placeholder="https://openfarm.ing" :value="hostUrl()" @input="hostUrl.set(readEventText($event))"></text-input>
+        <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" aria-label="Email" placeholder="farmer@example.com" :value="email()" @input="email.set(readEventText($event))"></text-input>
+        <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" aria-label="Password" placeholder="Password" :secure="true" :value="password()" @input="password.set(readEventText($event))"></text-input>
+      @endif
+      <a class="items-center py-3 bg-[#b34614] rounded-xl" :aria-label="challenge() ? 'Confirm the code' : 'Sign in'" @click="signIn">
+        <text class="font-semibold text-sm text-white" :text="busy() ? 'Signing In...' : (challenge() ? 'Confirm Code' : 'Sign In')"></text>
       </a>
+      @if(challenge())
+        <a class="items-center py-2" aria-label="Start the sign-in over" @click="startOver">
+          <text class="font-semibold text-neutral-600 text-xs dark:text-neutral-300">Start over</text>
+        </a>
+      @endif
       @if(notice())
         <text class="font-medium text-[#f0762f] text-xs" :text="notice()"></text>
       @endif
     </view>
 
-    <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-      <text class="font-semibold text-base text-neutral-900 dark:text-white">Manual API Token (2FA Accounts)</text>
-      <text class="text-neutral-500 text-xs dark:text-neutral-400">Accounts with 2FA enabled can connect using a scoped holding API key from the web console.</text>
-      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="Holding label (e.g. Gut Hof)" :value="manualLabel()" @input="manualLabel.set(readEventText($event))"></text-input>
-      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="of_live_..." :secure="true" :value="manualToken()" @input="manualToken.set(readEventText($event))"></text-input>
-      <a class="items-center py-3 bg-[#4a6b3f] rounded-xl" @click="saveManualToken">
-        <text class="font-semibold text-sm text-white">Save API Token</text>
-      </a>
-    </view>
+    @if(farms().length > 1)
+      <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Holding</text>
+        <text class="text-neutral-500 text-xs dark:text-neutral-400">What you see and send in this app is for the holding you pick. This phone remembers it.</text>
+        <view class="flex-row flex-wrap gap-1.5">
+          <a :for="farm in farms()" :key="'holding-' + farm.id" class="px-3 py-2 border rounded-xl" :class="chosenHoldingId(profile()) === farm.id ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-black/10 dark:border-white/10'" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="'Open the holding ' + farm.name" @click="pickHolding(farm.id)">
+            <text class="font-semibold text-xs" :class="chosenHoldingId(profile()) === farm.id ? 'text-white' : 'text-[#111510] dark:text-white'" :text="farm.name"></text>
+          </a>
+        </view>
+      </view>
+    @endif
 
     <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
       <view class="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Saved Holdings</text>
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Sign-ins on This Phone</text>
       </view>
       @foreach(profiles() as item)
         <view class="flex-row items-center justify-between px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-          <a class="flex-1 pr-3" @click="choose(item.id)">
+          <a class="flex-1 pr-3" :aria-pressed="profile().id === item.id" :aria-label="'Switch to ' + item.name" @click="choose(item.id)">
             <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="item.name"></text>
             <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="item.url.replace(/^https?:\/\//, '') + (profile().id === item.id ? ' · Active' : '')"></text>
           </a>
           @if(item.source === 'saved' || item.token)
-            <a class="px-2.5 py-1.5 bg-red-500/15 rounded-lg" @click="signOutOrRemove(item.id)">
+            <a class="px-2.5 py-1.5 bg-red-500/15 rounded-lg" :aria-label="'Sign out of ' + item.name" @click="signOutOrRemove(item.id)">
               <text class="font-semibold text-[#991b1b] text-xs dark:text-red-400">Sign Out</text>
             </a>
           @else
@@ -173,10 +214,10 @@ function signOutOrRemove(id: string): void {
     </view>
 
     <view class="flex-row gap-2.5">
-      <a class="flex-1 items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" href="/fleet">
+      <a class="flex-1 items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" aria-label="Fleet status" href="/fleet">
         <text class="font-semibold text-neutral-900 text-sm dark:text-white">Fleet Status</text>
       </a>
-      <a class="flex-1 items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" href="/briefing">
+      <a class="flex-1 items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" aria-label="Daily briefing" href="/briefing">
         <text class="font-semibold text-neutral-900 text-sm dark:text-white">Daily Briefing</text>
       </a>
     </view>
@@ -187,13 +228,13 @@ function signOutOrRemove(id: string): void {
           <text class="font-semibold text-neutral-900 text-sm dark:text-white">Connection Diagnostics</text>
           <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="pingResult() || ('Version ' + appVersion + (offlineCount() > 0 ? (' · ' + offlineCount() + ' queued offline') : ''))"></text>
         </view>
-        <a class="px-3 py-1.5 bg-[#4a6b3f] rounded-lg" @click="runTestConnection">
+        <a class="px-3 py-1.5 bg-[#4a6b3f] rounded-lg" aria-label="Test the connection" @click="runTestConnection">
           <text class="font-semibold text-white text-xs" :text="pingBusy() ? 'Testing...' : 'Test'"></text>
         </a>
       </view>
     </view>
 
-    <a class="items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard')">
+    <a class="items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" aria-label="Open the web console" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard')">
       <text class="font-semibold text-neutral-900 text-sm dark:text-white">Open Web Console</text>
     </a>
   </view>

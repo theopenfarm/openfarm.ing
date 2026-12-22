@@ -1,93 +1,147 @@
 <script client>
-import type { HerdingMoveItem } from '../openfarm-client'
+import type { FarmProfile, HerdingMoveItem, NativeFleetSummary } from '../openfarm-client'
 import {
   activeProfile,
   fetchFarmDashboard,
-  flushOfflineMutations,
-  HttpRejectionError,
+  isSampleProfile,
   queueHerdingAbort,
+  readEventText,
   runHerdingAction,
   startOfflineRetry,
 } from '../openfarm-client'
+import { aircraftToFly, HERDING_CONFIRM_MS, herdingDoneText, herdingNotes, holdingLoader, nativeErrorText, onScreenShown, secondTap, sendQueued } from '../native-actions'
 
+const profile = state<FarmProfile>(activeProfile())
 const loading = state(false)
 const actionBusy = state(false)
-const confirmAbortMoveId = state<number | null>(null)
+// Kept apart, so nothing that is still loading can hold up an abort.
+const abortBusy = state(false)
 const banner = state('')
 const moves = state<HerdingMoveItem[]>([])
-let abortDisarmTimer: ReturnType<typeof setTimeout> | null = null
+// The step waiting for its second tap, such as "start:7".
+const toConfirm = state('')
+const abortTap = secondTap(key => toConfirm.set(key))
+const stepTap = secondTap(key => toConfirm.set(key), HERDING_CONFIRM_MS)
+// The drive being started, and what may fly it.
+const startMoveId = state(0)
+const aircraft = state<NativeFleetSummary['assets']>([])
+const aircraftSerial = state('')
 
-function clearAbortTimer() {
-  if (abortDisarmTimer !== null) {
-    clearTimeout(abortDisarmTimer)
-    abortDisarmTimer = null
-  }
+function closeStart() {
+  startMoveId.set(0)
+  aircraft.set([])
+  aircraftSerial.set('')
 }
 
-async function refreshHerding() {
-  const profile = activeProfile()
-  if (!profile)
-    return
+const loader = holdingLoader(() => {
+  moves.set([])
+  banner.set('')
+  abortTap.clear()
+  stepTap.clear()
+  closeStart()
+})
+
+/** `quiet` keeps the message of the step that was just taken. */
+async function refreshHerding(quiet = false) {
+  const load = loader.begin()
+  profile.set(load.profile)
   loading.set(true)
   try {
-    await flushOfflineMutations(profile)
-    const snap = await fetchFarmDashboard(profile)
-    moves.set(snap?.herdingMoves ?? [])
+    const refusedChanges = await sendQueued(load.profile)
+    const snap = await fetchFarmDashboard(load.profile)
+    if (!load.current())
+      return
+    profile.set(activeProfile())
+    moves.set(snap.herdingMoves)
+    if (refusedChanges)
+      banner.set(refusedChanges)
+    else if (!quiet)
+      banner.set('')
   }
-  catch {
-    banner.set('Offline: showing last synced herding queue.')
+  catch (error) {
+    load.failed()
+    if (load.current())
+      banner.set(`${nativeErrorText(error, 'Could not refresh the drives')}${moves().length > 0 ? ' The list below is from the last refresh.' : ''}`)
   }
   finally {
-    loading.set(false)
+    if (load.current())
+      loading.set(false)
   }
 }
 
-async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort') {
-  if (actionBusy())
-    return
-  if (action === 'abort' && confirmAbortMoveId() !== move.id) {
-    confirmAbortMoveId.set(move.id)
-    clearAbortTimer()
-    abortDisarmTimer = setTimeout(() => {
-      confirmAbortMoveId.set(null)
-      abortDisarmTimer = null
-    }, 10_000)
-    banner.set(`Tap Confirm Abort on move #${move.id} within 10s to stop the active herding flight.`)
-    return
-  }
-  clearAbortTimer()
-  confirmAbortMoveId.set(null)
-  const profile = activeProfile()
-  if (!profile)
-    return
+/** Show what matters about this step and wait for a second tap. */
+async function prepare(move: HerdingMoveItem, action: 'authorise' | 'start', key: string) {
   actionBusy.set(true)
   try {
-    await runHerdingAction(profile, move.id, action)
-    banner.set(`Move #${move.id}: ${action} recorded.`)
-    await refreshHerding()
-  }
-  catch (err) {
-    if (action === 'abort') {
-      banner.set(queueHerdingAbort(profile, move.id, err))
+    const current = profile()
+    const [notes, ready] = await Promise.all([herdingNotes(current, move), action === 'start' ? aircraftToFly(current) : []])
+    if (activeProfile().id !== current.id || activeProfile().farmId !== current.farmId || toConfirm().startsWith('abort:'))
+      return
+    if (action === 'start') {
+      startMoveId.set(move.id)
+      aircraft.set(ready)
+      aircraftSerial.set(ready.length === 1 ? ready[0].serial : '')
     }
-    else if (err instanceof HttpRejectionError && err.status >= 400 && err.status < 500) {
-      banner.set(err.message)
-    }
-    else {
-      banner.set(`Offline: ${action} requires live server confirmation. Retry once reconnected.`)
-    }
+    stepTap.clear()
+    stepTap.confirmed(key)
+    banner.set(`${notes} Tap Confirm ${action === 'start' ? 'Start' : 'Authorise'} within 30 seconds to go ahead.`)
   }
   finally {
     actionBusy.set(false)
   }
 }
 
+async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort') {
+  const busy = action === 'abort' ? abortBusy : actionBusy
+  if (busy())
+    return
+  const key = `${action}:${move.id}`
+  if (action === 'abort') {
+    stepTap.clear()
+    if (!abortTap.confirmed(key)) {
+      banner.set(`Tap Confirm Abort on move #${move.id} within 10 seconds to stop the drive.`)
+      return
+    }
+  }
+  else if (toConfirm() !== key) {
+    await prepare(move, action, key)
+    return
+  }
+  const serial = action === 'start' ? aircraftSerial().trim() : ''
+  if (action === 'start' && !serial && aircraft().length > 0) {
+    banner.set('Choose the aircraft that flies this drive.')
+    return
+  }
+  if (action !== 'abort' && !stepTap.confirmed(key))
+    return
+  const current = profile()
+  busy.set(true)
+  try {
+    const { warnings } = await runHerdingAction(current, move.id, action, serial ? { aircraftSerial: serial } : {})
+    banner.set(herdingDoneText(move, action, warnings))
+    closeStart()
+    await refreshHerding(true)
+  }
+  catch (err) {
+    banner.set(action === 'abort' ? queueHerdingAbort(current, move.id, err) : nativeErrorText(err, action === 'start' ? 'The drive was not started' : 'The drive was not authorised'))
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
 onMount(() => {
   void refreshHerding()
-  const stopRetry = startOfflineRetry(refreshHerding)
+  const stopRetry = startOfflineRetry(() => void refreshHerding())
+  const stopShown = onScreenShown(() => {
+    if (loader.outdated())
+      void refreshHerding()
+  })
   return () => {
     stopRetry()
-    clearAbortTimer()
+    stopShown()
+    abortTap.clear()
+    stepTap.clear()
   }
 })
 </script>
@@ -99,13 +153,15 @@ onMount(() => {
         <text class="font-bold text-2xl text-white">Herding Operations</text>
         <text class="text-white/80 text-xs" :text="moves().length + ' scheduled or active move' + (moves().length === 1 ? '' : 's')"></text>
       </view>
-      <a class="px-3.5 py-2 bg-white/20 rounded-full" @click="refreshHerding">
+      <a class="px-3.5 py-2 bg-white/20 rounded-full" aria-label="Refresh the drives" @click="refreshHerding(false)">
         <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Refresh'"></text>
       </a>
     </view>
   </view>
 
   <view class="gap-4 pb-6 pt-4 px-4">
+    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+
     @if(banner())
       <view class="p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
         <text class="text-[#111510] text-xs dark:text-white" :text="banner()"></text>
@@ -131,21 +187,34 @@ onMount(() => {
           </view>
           <view class="flex-row gap-2">
             @if(move.status === 'planned')
-              <a class="px-3 py-1.5 bg-[#4a6b3f] rounded-lg" @click="act(move, 'authorise')">
-                <text class="font-semibold text-white text-xs">Authorise</text>
+              <a class="px-3 py-1.5 bg-[#4a6b3f] rounded-lg" :aria-label="(toConfirm() === 'authorise:' + move.id ? 'Confirm: authorise the drive of ' : 'Authorise the drive of ') + move.herdName" @click="act(move, 'authorise')">
+                <text class="font-semibold text-white text-xs" :text="toConfirm() === 'authorise:' + move.id ? 'Confirm Authorise' : 'Authorise'"></text>
               </a>
             @endif
             @if(move.status === 'authorised')
-              <a class="px-3 py-1.5 bg-[#b34614] rounded-lg" @click="act(move, 'start')">
-                <text class="font-semibold text-white text-xs">Start</text>
+              <a class="px-3 py-1.5 bg-[#b34614] rounded-lg" :aria-label="(toConfirm() === 'start:' + move.id ? 'Confirm: start the drive of ' : 'Start the drive of ') + move.herdName" @click="act(move, 'start')">
+                <text class="font-semibold text-white text-xs" :text="toConfirm() === 'start:' + move.id ? 'Confirm Start' : 'Start'"></text>
               </a>
             @endif
             @if(move.status === 'flying' || move.status === 'active' || move.status === 'authorised')
-              <a class="px-3 py-1.5 bg-[#991b1b] rounded-lg" @click="act(move, 'abort')">
-                <text class="font-semibold text-white text-xs" :text="confirmAbortMoveId() === move.id ? 'Confirm Abort' : 'Abort'"></text>
+              <a class="px-3 py-1.5 bg-[#991b1b] rounded-lg" :aria-label="(toConfirm() === 'abort:' + move.id ? 'Confirm: abort the drive of ' : 'Abort the drive of ') + move.herdName" @click="act(move, 'abort')">
+                <text class="font-semibold text-white text-xs" :text="toConfirm() === 'abort:' + move.id ? 'Confirm Abort' : 'Abort'"></text>
               </a>
             @endif
           </view>
+          @if(startMoveId() === move.id && move.status === 'authorised')
+            <view class="gap-2">
+              <text class="text-[#576054] text-xs dark:text-white/65" :text="aircraft().length > 0 ? 'Which aircraft flies this drive?' : 'No airworthy aircraft could be listed. Type the serial number of the one that flies.'"></text>
+              <view class="flex-row flex-wrap gap-1.5">
+                <a :for="item in aircraft()" :key="'aircraft-' + item.serial" class="px-2.5 py-1.5 border rounded-lg" :class="aircraftSerial() === item.serial ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-black/10 dark:border-white/10'" :aria-pressed="aircraftSerial() === item.serial" :aria-label="item.name + ', serial ' + item.serial" @click="aircraftSerial.set(item.serial)">
+                  <text class="text-xs" :class="aircraftSerial() === item.serial ? 'text-white' : 'text-[#111510] dark:text-white'" :text="item.name + ' (' + item.serial + ')'"></text>
+                </a>
+              </view>
+              @if(aircraft().length === 0)
+                <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" aria-label="Aircraft serial number" placeholder="Aircraft serial number" :value="aircraftSerial()" @input="aircraftSerial.set(readEventText($event))"></text-input>
+              @endif
+            </view>
+          @endif
         </view>
       @endforeach
     </view>

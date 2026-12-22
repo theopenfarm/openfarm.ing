@@ -1,5 +1,5 @@
 <script client>
-import type { FarmField, FarmFlight } from '../openfarm-client'
+import type { FarmField, FarmFlight, FarmProfile } from '../openfarm-client'
 import {
   activeProfile,
   cancelFarmFlight,
@@ -7,17 +7,20 @@ import {
   fetchFarmDashboard,
   formatCount,
   formatHectares,
+  isSampleProfile,
   openExternalUrl,
   scheduleFarmFlight,
   triggerHaptic,
 } from '../openfarm-client'
-import { nativeErrorText, secondTap, sendOrQueue, sendQueued } from '../native-actions'
+import { holdingLoader, nativeErrorText, onScreenShown, secondTap, sendOrQueue, sendQueued } from '../native-actions'
 
+const NO_TOTALS = { fields: 0, hectares: 0, detections: 0, treatedHectares: 0 }
+const profile = state<FarmProfile>(activeProfile())
 const loading = state(false)
 const actionBusy = state(false)
 const fields = state<FarmField[]>([])
 const flights = state<FarmFlight[]>([])
-const totals = state({ fields: 0, hectares: 0, detections: 0, treatedHectares: 0 })
+const totals = state(NO_TOTALS)
 const schedulePurpose = state('targeted-weed-control')
 const actionNotice = state('')
 const errorText = state('')
@@ -26,26 +29,42 @@ const cancelTap = secondTap(key => cancelToConfirm.set(key))
 
 const scheduledCount = derived(() => flights().filter(f => f.status === 'scheduled').length)
 
+const loader = holdingLoader(() => {
+  fields.set([])
+  flights.set([])
+  totals.set(NO_TOTALS)
+  actionNotice.set('')
+  cancelTap.clear()
+})
+
 async function refresh(): Promise<void> {
+  const load = loader.begin()
+  profile.set(load.profile)
   triggerHaptic('selection')
   loading.set(true)
   errorText.set('')
   try {
-    const refusedChanges = await sendQueued(activeProfile())
+    const refusedChanges = await sendQueued(load.profile)
+    const data = await fetchFarmDashboard(load.profile)
+    if (!load.current())
+      return
     if (refusedChanges)
       actionNotice.set(refusedChanges)
-    const data = await fetchFarmDashboard(activeProfile())
     fields.set(data.fields)
     flights.set(data.flights)
     totals.set(data.totals)
     triggerHaptic('success')
   }
   catch (err) {
+    load.failed()
+    if (!load.current())
+      return
     errorText.set(err instanceof Error ? err.message : 'Unable to load fields.')
     triggerHaptic('error')
   }
   finally {
-    loading.set(false)
+    if (load.current())
+      loading.set(false)
   }
 }
 
@@ -56,7 +75,7 @@ async function scheduleFlightForField(field: FarmField): Promise<void> {
   actionBusy.set(true)
   actionNotice.set('')
   try {
-    const res = await scheduleFarmFlight(activeProfile(), field.id, schedulePurpose())
+    const res = await scheduleFarmFlight(profile(), field.id, schedulePurpose())
     actionNotice.set(res.status === 'already' ? `Flight already scheduled for ${field.name}.` : `Scheduled ${schedulePurpose()} over ${field.name}.`)
     triggerHaptic('success')
     await refresh()
@@ -81,7 +100,7 @@ async function cancelFlight(flight: FarmFlight): Promise<void> {
   actionBusy.set(true)
   actionNotice.set('')
   try {
-    const current = activeProfile()
+    const current = profile()
     const outcome = await sendOrQueue(current, `/api/native/flights/${flight.id}/cancel`, {}, () => cancelFarmFlight(current, flight.id))
     if (outcome === 'sent')
       flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
@@ -102,7 +121,14 @@ async function cancelFlight(flight: FarmFlight): Promise<void> {
 
 onMount(() => {
   void refresh()
-  return () => cancelTap.clear()
+  const stopShown = onScreenShown(() => {
+    if (loader.outdated())
+      void refresh()
+  })
+  return () => {
+    stopShown()
+    cancelTap.clear()
+  }
 })
 </script>
 
@@ -135,6 +161,8 @@ onMount(() => {
   </view>
 
   <view class="gap-4 pb-6 pt-4 px-4">
+    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+
     @if(errorText())
       <view class="p-3.5 bg-orange-50 dark:bg-orange-950 border border-orange-200 rounded-2xl dark:border-orange-800">
         <text class="text-orange-700 text-xs dark:text-orange-200" :text="errorText()"></text>
@@ -223,7 +251,7 @@ onMount(() => {
       @endif
     </view>
 
-    <a class="items-center py-3 bg-[#b34614] rounded-xl" @click="openExternalUrl((activeProfile().url || DEFAULT_OPENFARM_URL) + '/dashboard/planning')">
+    <a class="items-center py-3 bg-[#b34614] rounded-xl" aria-label="Open the flight planner in the web console" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/planning')">
       <text class="font-semibold text-sm text-white">Open Flight Planner in Web</text>
     </a>
   </view>

@@ -1,15 +1,19 @@
 <script client>
 import type { DetectionSortMode, FarmDetection, FarmProfile } from '../openfarm-client'
-import { nativeErrorText, sendOrQueue, sendQueued } from '../native-actions'
+import { holdingLoader, nativeErrorText, onScreenShown, sendOrQueue, sendQueued } from '../native-actions'
 import { copyToClipboard } from '../desktop-sync'
 import { walkingDirectionsUrl } from '../../../app/Support/walking-directions'
 import {
   activeProfile,
   buildFieldDigestMarkdown,
+  chooseHolding,
+  chosenHoldingId,
   DEFAULT_OPENFARM_URL,
   fetchFarmDashboard,
   formatCount,
+  isSampleProfile,
   loadProfiles,
+  needsHoldingChoice,
   openExternalUrl,
   readEventText,
   selectProfile,
@@ -37,6 +41,9 @@ const selectedId = state<number>(0)
 const actionBusy = state(false)
 const actionNotice = state('')
 const switcherOpen = state(false)
+
+const farms = derived(() => profile().farms ?? [])
+const canSwitch = derived(() => profiles().length > 1 || farms().length > 1)
 
 const openCount = derived(() => detections().filter(d => d.status === 'open').length)
 const treatedCount = derived(() => detections().filter(d => d.status === 'treated').length)
@@ -100,36 +107,43 @@ async function copyMobileDigest(): Promise<void> {
   }
 }
 
-let refreshSeq = 0
+const loader = holdingLoader(() => {
+  detections.set([])
+  farmName.set(activeProfile().name || 'Open Farming')
+  fetchedAt.set('')
+  selectedId.set(0)
+  actionNotice.set('')
+})
 
 async function refresh(): Promise<void> {
-  const seq = ++refreshSeq
+  const load = loader.begin()
   triggerHaptic('selection')
-  const current = activeProfile()
-  profile.set(current)
+  profile.set(load.profile)
   profiles.set(loadProfiles().profiles)
   loading.set(true)
   errorText.set('')
   try {
-    const refusedChanges = await sendQueued(current)
+    const refusedChanges = await sendQueued(load.profile)
+    const data = await fetchFarmDashboard(load.profile)
+    if (!load.current())
+      return
     if (refusedChanges)
       actionNotice.set(refusedChanges)
-    const data = await fetchFarmDashboard(current)
-    if (seq !== refreshSeq)
-      return
+    profile.set(activeProfile())
     detections.set(data.detections)
-    farmName.set(data.farm?.name || current.name || 'Open Farming')
+    farmName.set(data.farm?.name || load.profile.name || 'Open Farming')
     fetchedAt.set(data.fetchedAt)
     triggerHaptic('success')
   }
   catch (err) {
-    if (seq !== refreshSeq)
+    load.failed()
+    if (!load.current())
       return
     errorText.set(err instanceof Error ? err.message : 'Unable to sync Open Farming detections.')
     triggerHaptic('error')
   }
   finally {
-    if (seq === refreshSeq)
+    if (load.current())
       loading.set(false)
   }
 }
@@ -167,19 +181,30 @@ async function applyIntent(item: FarmDetection, intent: 'treated' | 'dismiss' | 
 }
 
 function chooseProfile(id: string): void {
-  const picked = selectProfile(id)
-  if (!picked)
+  if (!selectProfile(id))
     return
   switcherOpen.set(false)
-  selectedId.set(0)
-  profile.set(picked)
-  profiles.set(loadProfiles().profiles)
+  void refresh()
+}
+
+function pickHolding(id: number): void {
+  if (!chooseHolding(profile().id, id))
+    return
+  switcherOpen.set(false)
   void refresh()
 }
 
 onMount(() => {
   void refresh()
-  return startOfflineRetry()
+  const stopRetry = startOfflineRetry()
+  const stopShown = onScreenShown(() => {
+    if (loader.outdated())
+      void refresh()
+  })
+  return () => {
+    stopRetry()
+    stopShown()
+  }
 })
 </script>
 
@@ -187,9 +212,9 @@ onMount(() => {
   <view class="pb-5 pt-5 px-4 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
     <view class="flex-row items-center justify-between">
       <view class="flex-1 pr-3">
-        <a class="flex-row gap-1.5 items-center" @click="profiles().length > 1 ? switcherOpen.set(!switcherOpen()) : null">
+        <a class="flex-row gap-1.5 items-center" :aria-expanded="switcherOpen()" :aria-label="farmName() + (canSwitch() ? ', switch holding' : '')" @click="canSwitch() ? switcherOpen.set(!switcherOpen()) : null">
           <text class="font-bold text-2xl text-white" :text="farmName()"></text>
-          @if(profiles().length > 1)
+          @if(canSwitch())
             <text class="text-white/75 text-xs" :text="switcherOpen() ? '▲' : '▼'"></text>
           @endif
         </a>
@@ -200,10 +225,16 @@ onMount(() => {
       </a>
     </view>
 
-    @if(switcherOpen() && profiles().length > 1)
+    @if(switcherOpen() && canSwitch())
       <view class="gap-1 mt-3 p-2 bg-black/30 rounded-2xl">
+        <a :for="farm in farms()" :key="'holding-' + farm.id" class="px-3 py-2 rounded-xl" :class="chosenHoldingId(profile()) === farm.id ? 'bg-white/20' : ''" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="'Open the holding ' + farm.name" @click="pickHolding(farm.id)">
+          <text class="font-semibold text-white text-xs" :text="farm.name"></text>
+        </a>
+        @if(farms().length > 0 && profiles().length > 1)
+          <text class="pt-1 px-3 text-[11px] text-white/70">Sign-ins</text>
+        @endif
         @foreach(profiles() as item)
-          <a class="flex-row items-center justify-between px-3 py-2 rounded-xl" :class="profile().id === item.id ? 'bg-white/20' : ''" @click="chooseProfile(item.id)">
+          <a class="flex-row items-center justify-between px-3 py-2 rounded-xl" :class="profile().id === item.id ? 'bg-white/20' : ''" :aria-pressed="profile().id === item.id" :aria-label="'Switch to ' + item.name" @click="chooseProfile(item.id)">
             <text class="font-semibold text-white text-xs" :text="item.name"></text>
             <text class="text-[11px] text-white/70" :text="item.url.replace(/^https?:\/\//, '')"></text>
           </a>
@@ -228,6 +259,16 @@ onMount(() => {
   </view>
 
   <view class="pb-6 pt-4 px-4">
+    @if(isSampleProfile(profile()))
+      <view class="mb-3">
+        <OpenFarmSampleNotice />
+      </view>
+    @endif
+
+    @if(needsHoldingChoice(profile()))
+      <text class="mb-3 font-medium text-neutral-700 text-xs dark:text-neutral-300">This account has several holdings and this is the first one. Tap the name at the top to choose.</text>
+    @endif
+
     @if(errorText())
       <view class="mb-3 p-3.5 bg-orange-50 dark:bg-orange-950 border border-orange-200 rounded-2xl dark:border-orange-800">
         <text class="text-orange-700 text-xs dark:text-orange-200" :text="errorText()"></text>
@@ -259,17 +300,17 @@ onMount(() => {
       <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'low' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="severityFilter() === 'low'" @click="severityFilter.set(severityFilter() === 'low' ? 'all' : 'low')">
         <text class="font-medium text-[11px]" :class="severityFilter() === 'low' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'">Low</text>
       </a>
-      <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" @click="cycleMobileSort()">
+      <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" :aria-label="mobileSortLabel() + ', change the order'" @click="cycleMobileSort()">
         <text class="font-medium text-[11px] text-neutral-700 dark:text-neutral-200" :text="mobileSortLabel()"></text>
       </a>
       @if(filteredDetections().length > 0)
-        <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" @click="copyMobileDigest()">
+        <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" aria-label="Copy a digest of these detections" @click="copyMobileDigest()">
           <text class="font-medium text-[11px]" :class="digestCopied() ? 'text-[#4a6b3f]' : 'text-neutral-700 dark:text-neutral-200'" :text="digestCopied() ? 'Digest Copied' : 'Copy Digest'"></text>
         </a>
       @endif
     </view>
 
-    <text-input class="mb-3 px-3.5 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-[#151a13] rounded-xl" placeholder="Search field or detection..." :value="searchQuery()" @input="searchQuery.set(readEventText($event))"></text-input>
+    <text-input class="mb-3 px-3.5 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-[#151a13] rounded-xl" aria-label="Search field or detection" placeholder="Search field or detection..." :value="searchQuery()" @input="searchQuery.set(readEventText($event))"></text-input>
 
     <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
       @if(filteredDetections().length === 0)
@@ -281,7 +322,7 @@ onMount(() => {
             accent="#4a6b3f"
           />
           @if(searchQuery().length > 0 || statusFilter() !== 'all' || severityFilter() !== 'all')
-            <a class="px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-full" @click="clearMobileFilters">
+            <a class="px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-full" aria-label="Clear the filters and show all detections" @click="clearMobileFilters">
               <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200">Show All Detections</text>
             </a>
           @endif
@@ -304,7 +345,7 @@ onMount(() => {
                     <OpenFarmStatusBadge kind="severity" :value="det.severity" />
                     <OpenFarmStatusBadge kind="status" :value="det.status" />
                   </view>
-                  <a class="px-2.5 py-1 bg-stone-100 dark:bg-neutral-800 rounded-lg" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
+                  <a class="px-2.5 py-1 bg-stone-100 dark:bg-neutral-800 rounded-lg" aria-label="Open the detections in the web console" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
                     <text class="font-medium text-neutral-800 text-xs dark:text-neutral-200">Open Web</text>
                   </a>
                 </view>

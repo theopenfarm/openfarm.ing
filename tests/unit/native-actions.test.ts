@@ -33,7 +33,7 @@ const shows = (screen: NativeScreen, text: string) => waitFor(() => screen.texts
 describe('native actions', () => {
   it('names what went wrong instead of one message for everything', () => {
     expect(nativeErrorText(new TypeError('fetch failed'), 'Not saved')).toBe('Not saved: no connection to the server.')
-    expect(nativeErrorText(new HttpRejectionError(401, ''), 'Not saved')).toContain('Sign in again')
+    expect(nativeErrorText(new HttpRejectionError(401, ''), 'Not saved')).toBe('Not saved: sign in under Settings first.')
     expect(nativeErrorText(new HttpRejectionError(403, ''), 'Not saved')).toContain('role')
     expect(nativeErrorText(new HttpRejectionError(503, ''), 'Not saved')).toContain('HTTP 503')
     expect(nativeErrorText(new HttpRejectionError(409, 'already flown'), 'Not saved')).toBe('Not saved: already flown')
@@ -61,6 +61,7 @@ describe('native actions', () => {
     expect(disarmsPerimeter('away_holiday', 'lambing_calving')).toBe(true)
     expect(disarmsPerimeter('night_armed', 'away_holiday')).toBe(false)
     expect(disarmsPerimeter('working_day', 'night_armed')).toBe(false)
+    expect([disarmsPerimeter(undefined, 'working_day'), disarmsPerimeter('', 'night_armed')]).toEqual([true, false])
   })
 
   it('declares what the apps send to Apple, with no tracking', () => {
@@ -81,6 +82,8 @@ describe('mobile screens', () => {
   const mount = (screen: string, api: NativeScreenOptions['api'], storage: Record<string, unknown> = {}) =>
     mountNativeScreen(code, screen, { platform: 'ios', capabilities: ['dialog'], storage: { ...PROFILE, ...storage }, api })
 
+  const farms = [{ id: 4, name: 'Hill Farm' }, { id: 9, name: 'Valley Farm' }]
+  const dashboard = (extra: Record<string, unknown> = {}) => ({ ok: true, mode: 'live', farms: farms.slice(0, 1), ...extra })
   const overview = (mode: string) => ({ data: { mode, metrics: { sensorsOnline: 2, sensorsTotal: 2, openIncidents: 0, legalHolds: 0 }, incidents: [] } })
 
   it('takes two taps to disarm the perimeter, and finds a shift started on another device', async () => {
@@ -97,7 +100,7 @@ describe('mobile screens', () => {
           ended.push(body.sessionId)
         return { ok: true, data: { worker: 'me@example.test', sessions: [{ id: 'lw_other', workerId: 'you@example.test', status: 'active' }, { id: 'lw_mine', workerId: 'Me@example.test', status: 'active' }] } }
       }
-      return overview('night_armed')
+      return path.includes('/native/dashboard') ? dashboard() : overview('night_armed')
     })
     await shows(screen, 'Perimeter clear')
     tap(screen, 'Working Day')
@@ -118,6 +121,169 @@ describe('mobile screens', () => {
     await shows(screen, 'Sign in again')
     expect(screen.texts().join(' ')).not.toContain('Perimeter clear')
     expect(screen.texts().join(' ')).toContain('does not say whether the perimeter is clear')
+  }, 60_000)
+
+  it('says when the perimeter was last read once it can no longer be, and keeps the incidents', async () => {
+    let online = true
+    const incident = { id: 3, subject: 'Van at the north gate', severity: 'high', status: 'open', summary: '' }
+    const screen = mount('Security', (path) => {
+      if (!online)
+        throw new Error('offline')
+      if (path.includes('/native/dashboard'))
+        return dashboard()
+      return { data: { ...overview('night_armed').data, incidents: [incident] } }
+    })
+    await shows(screen, 'Van at the north gate')
+    online = false
+    tap(screen, 'Sync')
+    await shows(screen, 'The perimeter is unknown right now. Last checked')
+    const text = screen.texts().join(' ')
+    expect(text).toContain('Van at the north gate')
+    expect(text).not.toContain('Perimeter clear')
+  }, 60_000)
+
+  it('halts nothing until one of several holdings is picked', async () => {
+    const halts: unknown[] = []
+    const screen = mount('Security', (path, init) => {
+      if (path.endsWith('/emergency/halt')) {
+        halts.push(JSON.parse(String(init.body)).farm_id)
+        return { ok: true, message: 'Halted.' }
+      }
+      return path.includes('/native/dashboard') ? dashboard({ farms }) : overview('night_armed')
+    })
+    await shows(screen, 'Choose a holding')
+    tap(screen, 'Halt')
+    await shows(screen, 'Confirm Halt')
+    tap(screen, 'Confirm Halt')
+    await shows(screen, 'The halt was NOT sent')
+    expect(halts).toEqual([])
+    tap(screen, 'Valley Farm')
+    await waitFor(() => JSON.stringify(screen.requests).includes('/api/security?farm_id=9'), 'the other holding to load')
+    tap(screen, 'Halt')
+    await shows(screen, 'Confirm Halt')
+    tap(screen, 'Confirm Halt')
+    await waitFor(() => halts.length === 1, 'the halt')
+    expect(halts).toEqual([9])
+  }, 60_000)
+
+  it('shows the notes on a drive and waits for a second tap before it is authorised or started', async () => {
+    const sent: [string, any][] = []
+    let step = 'planned'
+    const screen = mount('Herding', (path, init) => {
+      if (path.includes('/native/dashboard'))
+        return dashboard({ herdingMoves: [{ id: 7, herdId: 2, herdName: 'Heifers', toFieldId: 5, fromField: 'Hill', toField: 'Dale', status: step }] })
+      if (path.includes('/fleet/summary'))
+        return { data: { assets: [{ serial: 'OF-1', name: 'Collie', dispatchPermitted: true }, { serial: 'OF-2', name: 'Kelpie', dispatchPermitted: true }, { serial: 'OF-3', name: 'Broken', dispatchPermitted: false }] } }
+      if (path.endsWith('/herding/preflight'))
+        return { data: { preflight: { ok: true, blockReasons: [], warnings: ['It is warm for cattle.'] } } }
+      sent.push([path.split('/').at(-1)!, JSON.parse(String(init.body))])
+      step = path.endsWith('/authorise') ? 'authorised' : 'flying'
+      return { data: {}, warnings: ['Calves in the mob.'] }
+    })
+    await shows(screen, 'Authorise')
+    tap(screen, 'Authorise')
+    await shows(screen, 'It is warm for cattle.')
+    expect(sent).toEqual([])
+    tap(screen, 'Confirm Authorise')
+    await shows(screen, 'Move #7 authorised. Take note: Calves in the mob.')
+
+    await shows(screen, 'Start')
+    tap(screen, 'Start')
+    await shows(screen, 'Which aircraft flies this drive?')
+    expect(screen.texts().join(' ')).not.toContain('Broken')
+    tap(screen, 'Confirm Start')
+    await shows(screen, 'Choose the aircraft')
+    tap(screen, 'Kelpie (OF-2)')
+    tap(screen, 'Confirm Start')
+    await shows(screen, 'Move #7 started.')
+    expect(sent).toEqual([['authorise', { farm_id: 4 }], ['start', { aircraft_serial: 'OF-2', farm_id: 4 }]])
+  }, 60_000)
+
+  it('signs in with a code, and says a server address cannot be used', async () => {
+    const screen = mountNativeScreen(code, 'Settings', {
+      platform: 'ios',
+      storage: {},
+      api: (path, init) => {
+        if (path.endsWith('/sign-in'))
+          return { requires_two_factor: true, challenge_token: 'c1' }
+        if (path.endsWith('/two-factor'))
+          return JSON.parse(String(init.body)).code === '123456' ? { ok: true, token: 'signed-in' } : status(401, { message: 'Invalid 2FA verification code.' })
+        return dashboard({ farms })
+      },
+    })
+    const type = (label: string, value: string) => screen.type(screen.all().find(node => node.props['aria-label'] === label || node.props.accessibilityLabel === label)!, value)
+    await shows(screen, 'Sample data')
+    type('Email', 'me@example.test')
+    type('Password', 'pw')
+    type('Server address', 'my farm')
+    tap(screen, 'Sign In')
+    await shows(screen, 'not a server address')
+    expect(screen.requests).toEqual([])
+
+    type('Server address', 'https://openfarm.ing')
+    tap(screen, 'Sign In')
+    await shows(screen, 'authenticator app for me@example.test')
+    await shows(screen, 'Confirm Code')
+    type('Sign-in code', '000000')
+    tap(screen, 'Confirm Code')
+    await shows(screen, 'Invalid 2FA')
+    type('Sign-in code', '123456')
+    tap(screen, 'Confirm Code')
+    await shows(screen, 'Valley Farm')
+    expect(screen.texts().join(' ')).not.toContain('Sample data')
+    tap(screen, 'Valley Farm')
+    expect(JSON.stringify(screen.stored)).toContain('\\"farmId\\":9')
+  }, 60_000)
+
+  it('labels sample data on every screen, and only for someone who is not signed in', async () => {
+    for (const name of ['Briefing', 'Detections', 'Fields', 'Fleet', 'Herding', 'Security', 'Settings']) {
+      const api: NativeScreenOptions['api'] = path => path.includes('/native/dashboard') ? { ok: true, mode: 'demo' } : status(401, {})
+      const sample = mountNativeScreen(code, name, { platform: 'ios', storage: {}, api })
+      await shows(sample, 'Sample data. You are not signed in')
+      const live = mount(name, path => path.includes('/native/dashboard') ? dashboard() : overview('working_day'))
+      await waitFor(() => live.texts().length > 0, name)
+      expect(live.texts().join(' ')).not.toContain('Sample data')
+    }
+  }, 60_000)
+
+  it('drops the rows of the old holding as soon as another one is opened', async () => {
+    let release = () => {}
+    const screen = mount('Fields', async (path) => {
+      if (!path.includes('farm_id=9'))
+        return dashboard({ farms, fields: [{ id: 1, name: 'Hill top', crop: 'Wheat', hectares: 4 }] })
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return dashboard({ farms, fields: [{ id: 2, name: 'Valley floor', crop: 'Maize', hectares: 6 }] })
+    })
+    await shows(screen, 'Hill top')
+    const key = Object.keys(PROFILE)[0]!
+    const stored = JSON.parse(String(screen.stored[key]))
+    screen.stored[key] = JSON.stringify({ ...stored, profiles: stored.profiles.map((item: any) => ({ ...item, farmId: 9 })) })
+    screen.appear()
+    await waitFor(() => !screen.texts().some(text => text.includes('Hill top')), 'the old rows to go')
+    release()
+    await shows(screen, 'Valley floor')
+  }, 60_000)
+
+  it('briefs on the field that was picked, by its name, with the weather that was typed', async () => {
+    const asked: any[] = []
+    const screen = mount('Briefing', (path, init) => {
+      if (path.includes('/native/dashboard'))
+        return dashboard({ fields: [{ id: 5, name: 'Dale', crop: 'Wheat', hectares: 4 }] })
+      asked.push(JSON.parse(String(init.body)))
+      return { data: { farmName: 'A', overallStatus: 'safety_blocks_active', summary: 'Blocked', items: [{ category: 'legal_lockout', severity: 'block', headline: 'Field 5 has an active statutory spray lockout', recommendation: '', citation: '' }] } }
+    })
+    await shows(screen, 'Dale')
+    tap(screen, 'Dale')
+    await shows(screen, 'Dale has an active statutory spray lockout')
+    tap(screen, 'Add the weather measured on site')
+    await shows(screen, 'Check with this weather')
+    screen.type(screen.all().find(node => node.props.placeholder === 'Temperature (°C)')!, '18,5')
+    tap(screen, 'No inversion')
+    tap(screen, 'Check with this weather')
+    await waitFor(() => asked.length === 3, 'the briefing with weather')
+    expect(asked).toEqual([{ farm_id: 4 }, { farm_id: 4, fieldId: 5 }, { farm_id: 4, fieldId: 5, ambientTempC: 18.5, inversionPresent: false }])
   }, 60_000)
 
   it('keeps a decision made offline and does not call an unsent cancellation cancelled', async () => {
@@ -161,7 +327,7 @@ describe('mobile screens', () => {
         calls.push(path.endsWith('/revoke') ? 'end' : JSON.parse(String(init.body)).gate_label)
         return { ok: true, data: { id: 'p1', url: 'https://openfarm.ing/emergency/x' } }
       }
-      return { data: { farmName: 'A', overallStatus: 'all_clear', summary: 'Ready', items: [] } }
+      return path.includes('/native/dashboard') ? dashboard() : { data: { farmName: 'A', overallStatus: 'all_clear', summary: 'Ready', items: [] } }
     })
     await shows(screen, 'Ready')
     tap(screen, 'Feuerwehr')

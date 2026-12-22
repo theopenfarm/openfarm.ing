@@ -1,0 +1,7 @@
+@if($native)
+<View class="p-[12px] rounded-[12px]" style="background-color: #fde68a">
+  <Text class="font-semibold text-[12px]" style="color: #713f12" :text="'Sample data. You are not signed in, so this is the public demo farm and not your holding. Sign in under Settings to see your own.'" />
+</View>
+@else
+<p class="p-3 font-semibold text-[#713f12] text-xs bg-[#fde68a] rounded-xl">Sample data. You are not signed in, so this is the public demo farm and not your holding. Sign in under Settings to see your own.</p>
+@endif
