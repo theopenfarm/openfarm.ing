@@ -1405,7 +1405,9 @@
     "errDeleteConfirm": "Tick the box to confirm that you want to delete your account.",
     "errDeleteReauth": "That password or code is not right. Your account was not deleted.",
     "errDeleteUnavailable": "Your account could not be deleted right now, and nothing was removed. Try again in a few minutes.",
-    "errSegment": "Choose the kind of operation from the list."
+    "errSegment": "Choose the kind of operation from the list.",
+    "errFarmName": "The holding name needs 2 to 160 characters. Nothing was saved.",
+    "errFarmHectares": "Enter the area as a number between 0 and 1,000,000 hectares. Nothing was saved."
   },
   "accountDeleted": {
     "heading": "Your account is deleted",
@@ -2916,7 +2918,7 @@
     "bannerHerdCreated": "Livestock herd registered.",
     "bannerHerdUpdated": "Herd welfare settings updated.",
     "errGeo": "Could not import boundary. Check that your GeoJSON or KML polygon is valid and non-self-intersecting.",
-    "errInvalid": "Provide a field name and positive hectares.",
+    "errInvalid": "Provide a field name of at least two characters and an area between 0.01 and 1,000,000 hectares.",
     "errHerd": "Provide a herd name and positive head count.",
     "errNotFound": "The requested parcel or herd was not found on this holding.",
     "errField": "That field is not part of this holding. Pick one of its own fields for the herd.",

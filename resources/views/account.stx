@@ -60,6 +60,8 @@ const acctErrMessages = {
   erasure_unavailable: '{t:account.errErasureUnavailable}',
   noholding: '{t:account.errNoHolding}',
   segment: '{t:account.errSegment}',
+  farm_name: '{t:account.errFarmName}',
+  farm_hectares: '{t:account.errFarmHectares}',
 }
 // Shown inside the delete section, next to the form they are about.
 const deleteErrMessages = {
@@ -173,7 +175,7 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.holdingName}</span>
-                <input type="text" name="name" value="{{ farm.name }}" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="name" value="{{ farm.name }}" required minlength="2" maxlength="160" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.region}</span>
@@ -195,7 +197,7 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.totalHectares}</span>
-                <input type="number" inputmode="decimal" step="0.1" min="0" name="hectares" value="{{ farm.hectares }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="number" inputmode="decimal" step="0.1" min="0" max="1000000" name="hectares" value="{{ farm.hectares }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <button type="submit" class="btn btn-primary">{t:account.saveHolding}</button>
             </form>

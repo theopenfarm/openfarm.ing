@@ -13,6 +13,7 @@ import { closeHoldingStreamsForApiKey } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
+import { MAX_HECTARES, parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -34,10 +35,17 @@ export const FarmProfileUpdateAction = new Action({
     if (!farm?.id)
       return wantsHtml(request) ? seeOther('/account?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
+    const refuse = (code: string, message: string) => wantsHtml(request)
+      ? seeOther(withFarmQuery(`/account?e=${code}`, farm.id), request)
+      : Response.json({ ok: false, message }, { status: 422, headers: PRIVATE_JSON })
     const patch: Record<string, unknown> = {}
-    const name = String(request.get('name') ?? '').trim()
-    if (name.length >= 2)
-      patch.name = name.slice(0, 160)
+    const rawName = request.get('name')
+    if (rawName !== undefined && rawName !== null) {
+      const name = String(rawName).trim()
+      if (name.length < 2 || name.length > 160)
+        return refuse('farm_name', 'name must be 2 to 160 characters.')
+      patch.name = name
+    }
     const region = String(request.get('region') ?? '').trim()
     if (region)
       patch.region = region.slice(0, 120)
@@ -49,8 +57,13 @@ export const FarmProfileUpdateAction = new Action({
     else if (segment && segment !== String((await Farm.where('id', farm.id).first() as { segment?: unknown } | undefined)?.segment ?? ''))
       return wantsHtml(request) ? seeOther(withFarmQuery('/account?e=segment', farm.id), request) : Response.json({ ok: false, message: `segment must be one of ${USE_CASE_SEGMENTS.join(', ')}.` }, { status: 422, headers: PRIVATE_JSON })
     const haRaw = request.get('hectares')
-    if (haRaw !== undefined && haRaw !== '' && Number.isFinite(Number(haRaw)) && Number(haRaw) >= 0)
-      patch.hectares = Math.round(Number(haRaw) * 10) / 10
+    if (haRaw !== undefined && haRaw !== null) {
+      // Left empty, the holding's area is not recorded.
+      const hectares = String(haRaw).trim() === '' ? null : parseStrictFiniteNumber(haRaw, { min: 0, max: MAX_HECTARES })
+      if (hectares === null && String(haRaw).trim() !== '')
+        return refuse('farm_hectares', `hectares must be a number between 0 and ${MAX_HECTARES}.`)
+      patch.hectares = hectares === null ? null : Math.round(hectares * 10) / 10
+    }
 
     if (Object.keys(patch).length > 0) {
       await Farm.where('id', farm.id).where('user_id', Number(farmer.id)).update(patch as any)

@@ -167,7 +167,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
               <div class="grid gap-3 sm:grid-cols-3">
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:dashboard.hectares}</span>
-                  <input type="number" inputmode="decimal" step="0.1" min="0.1" name="hectares" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.latitude}</span>
@@ -278,7 +278,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:dashboard.hectares}</span>
-                        <input type="number" inputmode="decimal" step="0.1" min="0.1" name="hectares" value="{{ field.hectares }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" value="{{ field.hectares }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:dashboard.statusLabel}</span>

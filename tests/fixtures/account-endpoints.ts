@@ -6,6 +6,7 @@ import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { verifyFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { listCspViolationSummary } from '../../app/Support/security/holding-audit'
 import { hashSecurityPin, setHoldingDuressPins } from '../../app/Support/security/resilience'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -50,6 +51,30 @@ assert.equal(renamed.status, 200)
 const stored = await db.selectFrom('farms').select(['name', 'segment', 'hectares']).where('id', '=', farmId).executeTakeFirst()
 assert.deepEqual({ ...stored, hectares: Number(stored?.hectares) }, { name: 'Hilltop Farm', segment: 'livestock', hectares: 41.3 })
 assert.equal((await send('/api/account/farm', owner.cookie, { farm_id: farmId, segment: 'moon-base' })).status, 422, 'an unknown segment is refused')
+// An area or name that cannot be right is refused, and never reported as saved.
+const savedFarm = () => db.selectFrom('farms').select(['name', 'hectares']).where('id', '=', farmId).executeTakeFirst()
+const formPost = (body: Record<string, unknown>) => send('/api/account/farm', owner.cookie, { farm_id: farmId, ...body }, { 'Accept': 'text/html', 'Sec-Fetch-Dest': 'document' })
+for (const hectares of [1e15, -4, 'lots', 1_000_001])
+  assert.equal((await send('/api/account/farm', owner.cookie, { farm_id: farmId, hectares })).status, 422, `${hectares} ha is refused`)
+assert.match((await formPost({ hectares: '1e15' })).headers.get('location') ?? '', /e=farm_hectares/)
+assert.match((await formPost({ name: 'H' })).headers.get('location') ?? '', /e=farm_name/)
+assert.equal(Number((await savedFarm())?.hectares), 41.3)
+assert.equal((await savedFarm())?.name, 'Hilltop Farm')
+assert.match((await formPost({ hectares: '' })).headers.get('location') ?? '', /ok=farm_saved/)
+assert.equal((await savedFarm())?.hectares, null, 'an area the farmer cleared is no longer recorded')
+for (const hectares of [1e15, 0, 0.004, 'wide'])
+  assert.equal((await send('/api/dashboard/fields', owner.cookie, { farm_id: farmId, name: 'North', hectares })).status, 422, `a field of ${hectares} ha is refused`)
+const field = await send('/api/dashboard/fields', owner.cookie, { farm_id: farmId, name: 'North', crop: 'Barley', hectares: 12.346 })
+assert.equal(field.status, 201)
+const northId = (await field.json() as { data: { id: number, hectares: number } }).data
+assert.equal(northId.hectares, 12.35, 'the area answered is the area stored')
+assert.equal((await send(`/api/dashboard/fields/${northId.id}`, owner.cookie, { hectares: 1e15 })).status, 422)
+assert.equal(Number((await db.selectFrom('fields').select(['hectares']).where('id', '=', northId.id).executeTakeFirst())?.hectares), 12.35)
+
+// A browser's CSP report has a content type of its own, and is still read.
+const report = (body: unknown) => serverResponse(new Request(`${origin}/api/security/csp-report`, { method: 'POST', headers: { 'Content-Type': 'application/csp-report' }, body: JSON.stringify(body) }))
+assert.equal((await report({ 'csp-report': { 'effective-directive': 'font-src', 'blocked-uri': 'https://fonts.example/a.woff' } }))?.status, 202)
+assert.deepEqual(listCspViolationSummary().map(b => [b.effectiveDirective, b.blockedUri]), [['font-src', 'https://fonts.example/a.woff']])
 assert.equal((await send('/api/account/farm', owner.cookie, { farm_id: theirFarmId, name: 'Taken' })).status, 403, 'another account\'s holding is out of scope')
 assert.equal((await db.selectFrom('farms').select(['name']).where('id', '=', theirFarmId).executeTakeFirst())?.name, 'Valley')
 

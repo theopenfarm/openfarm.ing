@@ -51,6 +51,9 @@ export function coerceFiniteNumber(
   return clampToBounds(parsed, bounds)
 }
 
+/** More land than any single holding works: a larger figure is a typing error. */
+export const MAX_HECTARES = 1_000_000
+
 export function parseStrictFiniteNumber(
   raw: unknown,
   bounds?: NumericBounds,

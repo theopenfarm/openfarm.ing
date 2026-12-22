@@ -11,12 +11,19 @@ import { hasSelfIntersection, parseParcelBoundary } from '../../Support/geospati
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 import { inTransaction } from '../../Support/transaction'
+import { MAX_HECTARES, parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
 function slugify(input: string): string {
   const base = input.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'field'
   return `${base}-${randomBytes(4).toString('hex')}`
+}
+
+/** A field's area to the hundredth of a hectare it is stored in, or `null` when it is not a possible one. */
+function fieldHectares(raw: unknown): number | null {
+  const hectares = parseStrictFiniteNumber(raw, { min: 0.01, max: MAX_HECTARES })
+  return hectares === null ? null : Math.round(hectares * 100) / 100
 }
 
 export const FieldCreateAction = new Action({
@@ -39,9 +46,9 @@ export const FieldCreateAction = new Action({
 
     const name = String(request.get('name') ?? '').trim().slice(0, 160)
     const crop = String(request.get('crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
-    const hectares = Number(request.get('hectares') ?? 0)
-    if (name.length < 2 || !Number.isFinite(hectares) || hectares <= 0)
-      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=invalid`, request) : Response.json({ ok: false, message: 'Provide field name and positive hectares.' }, { status: 422, headers: PRIVATE_JSON })
+    const hectares = fieldHectares(request.get('hectares'))
+    if (name.length < 2 || hectares === null)
+      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=invalid`, request) : Response.json({ ok: false, message: `Provide a field name and hectares between 0.01 and ${MAX_HECTARES}.` }, { status: 422, headers: PRIVATE_JSON })
 
     const latRaw = request.get('latitude')
     const lonRaw = request.get('longitude')
@@ -63,7 +70,7 @@ export const FieldCreateAction = new Action({
       name,
       slug: slugify(name),
       crop,
-      hectares: Math.round(hectares * 100) / 100,
+      hectares,
       status: 'active',
       ...(latitude !== null ? { latitude } : {}),
       ...(longitude !== null ? { longitude } : {}),
@@ -130,13 +137,13 @@ export const FieldUpdateAction = new Action({
     }
     const hectaresRaw = request.get('hectares')
     if (hectaresRaw !== undefined && hectaresRaw !== null && String(hectaresRaw).trim() !== '') {
-      const ha = Number(hectaresRaw)
-      if (!Number.isFinite(ha) || ha <= 0) {
+      const ha = fieldHectares(hectaresRaw)
+      if (ha === null) {
         return wantsHtml(request)
           ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=invalid`, request)
-          : Response.json({ ok: false, message: 'Field hectares must be a positive finite number.' }, { status: 422, headers: PRIVATE_JSON })
+          : Response.json({ ok: false, message: `Field hectares must be between 0.01 and ${MAX_HECTARES}.` }, { status: 422, headers: PRIVATE_JSON })
       }
-      patch.hectares = Math.round(ha * 100) / 100
+      patch.hectares = ha
     }
 
     try {

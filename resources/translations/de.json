@@ -1405,7 +1405,9 @@
     "errDeleteConfirm": "Setzen Sie das Häkchen, um zu bestätigen, dass Sie Ihr Konto löschen möchten.",
     "errDeleteReauth": "Passwort oder Code stimmen nicht. Ihr Konto wurde nicht gelöscht.",
     "errDeleteUnavailable": "Ihr Konto konnte gerade nicht gelöscht werden, und es wurde nichts entfernt. Bitte versuchen Sie es in einigen Minuten erneut.",
-    "errSegment": "Wählen Sie die Betriebsart aus der Liste."
+    "errSegment": "Wählen Sie die Betriebsart aus der Liste.",
+    "errFarmName": "Der Betriebsname muss 2 bis 160 Zeichen lang sein. Es wurde nichts gespeichert.",
+    "errFarmHectares": "Geben Sie die Fläche als Zahl zwischen 0 und 1.000.000 Hektar ein. Es wurde nichts gespeichert."
   },
   "accountDeleted": {
     "heading": "Ihr Konto ist gelöscht",
@@ -2916,7 +2918,7 @@
     "bannerHerdCreated": "Viehherde registriert.",
     "bannerHerdUpdated": "Tierwohl-Einstellungen der Herde aktualisiert.",
     "errGeo": "Die Grenze konnte nicht importiert werden. Prüfen Sie, ob Ihr GeoJSON- oder KML-Polygon gültig ist und sich nicht selbst schneidet.",
-    "errInvalid": "Geben Sie einen Schlagnamen und eine Fläche größer als null Hektar an.",
+    "errInvalid": "Geben Sie einen Schlagnamen mit mindestens zwei Zeichen und eine Fläche zwischen 0,01 und 1.000.000 Hektar an.",
     "errHerd": "Geben Sie einen Herdennamen und eine Tierzahl größer als null an.",
     "errNotFound": "Der angefragte Schlag oder die Herde wurde auf diesem Betrieb nicht gefunden.",
     "errField": "Dieser Schlag gehört nicht zu diesem Betrieb. Wählen Sie für die Herde einen Schlag dieses Betriebs.",
