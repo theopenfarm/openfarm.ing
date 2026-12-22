@@ -202,18 +202,14 @@ await db.updateTable('herd_moves').set({ expires_at: new Date(Date.now() + 3_600
 const proposalPage = visibleText(await render('dashboard/herding', 'en'))
 assert.match(proposalPage, /This proposal lapses at \d/)
 assert.doesNotMatch(proposalPage, /Authorisation lapses/)
-// The incident map shows what was sent to look: the rover, the drone, or both.
+// Where an incident is on the ground is not known, so no map is drawn of it.
 const { ingestSecurityTriggers } = await import('../../app/Support/security/incidents')
 const holdingId = Number(ownHolding.id)
 const seen = await ingestSecurityTriggers(holdingId, { signals: [{ sensorName: 'Gate cam', kind: 'fire_thermal', zoneLabel: 'Barn', subject: 'fire', confidence: 0.95 }] })
 assert(seen.ok)
-for (const [platform, rover, drone] of [['ofr1_rover', true, false], ['drone', false, true], ['dual_air_ground', true, true], ['fixed_only', false, false]] as const) {
-  await db.updateTable('security_incidents').set({ verification_platform: platform }).where('id', '=', seen.incident.id).execute()
-  const map: string = (await render('dashboard/security', 'en')).split('<svg').map(part => part.split('</svg>')[0]!).find(svg => svg.includes(`id="sec-mask-dash-inc-${seen.incident.id}"`)) ?? ''
-  assert(map.includes('Dock'), `${platform}: the incident has a map`)
-  assert.equal(map.includes('OFR-1'), rover, `${platform}: rover on the map`)
-  assert.equal(/Drone \(\d+ m AGL\)/.test(map), drone, `${platform}: drone on the map`)
-}
+const incidentPage = await render('dashboard/security', 'en')
+assert(incidentPage.includes('Barn'), 'the incident is listed')
+assert(!incidentPage.includes('sec-mask-'), 'without a map')
 
 // The permit form says whether a control room is saved without printing its
 // address, and the integrations page which ways to be told the holding has.
