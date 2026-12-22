@@ -123,6 +123,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/dashboard-pages-render.test.ts` | Every console page renders signed in, in every language, with each string filled |
 | `tests/unit/console-roles.test.ts` | Each team role sees what it may read, is offered what it may change, and is never told all is clear unread |
 | `tests/unit/detections-close-all.test.ts` | Closing every open detection reaches all of them, on the named holding only, and leaves a later find open |
+| `tests/unit/account-details.test.ts` | Name, address, password and mail choices change only with what each takes; the new address is confirmed first, the old one is told, other sessions end, and the digest link stops only the digest |
 | `tests/unit/api-key-form.test.ts` | An API key gets exactly the ticked rights and lifetime, and the page warns before it stops working |
 | `tests/unit/kept-forms.test.ts` | A refused form keeps what was typed in every language, and signing in (password or Google) leads to the page that was asked for, never another site |
 | `tests/unit/console-figures.test.ts` | The console shows no invented figure as the holding's own, keeps records visible without an area, and dates every grazing lock |
