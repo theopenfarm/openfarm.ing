@@ -15,6 +15,7 @@ import {
   HarvestLotRecordAction,
   PhiReiClearanceCheckAction,
   PhiReiLockoutCreateAction,
+  PhiReiLockoutVoidAction,
   SoilLabAction,
   SpectralPassAction,
   ThermalWelfareAction,
@@ -100,7 +101,7 @@ import { HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '..
 import ArchiveExportAction from '../app/Actions/Herding/ArchiveExportAction'
 import AuditAction from '../app/Actions/Herding/AuditAction'
 import PlaygroundRobustnessAction from '../app/Actions/Herding/PlaygroundRobustnessAction'
-import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction } from '../app/Actions/Herding/Wave9LivestockAction'
+import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction, VeterinaryTreatmentVoidAction } from '../app/Actions/Herding/Wave9LivestockAction'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenceListAction } from '../app/Actions/Drone/SurveyEvidenceActions'
@@ -541,6 +542,7 @@ route.post('/agronomy/damage-claim', DamageClaimAction).skipCsrf()
 route.post('/agronomy/briefing', GroundedBriefingAction).skipCsrf()
 route.get('/agronomy/phi-rei', PhiReiClearanceCheckAction).rateLimit(60, 'minute')
 route.post('/agronomy/phi-rei', PhiReiLockoutCreateAction).skipCsrf()
+route.post('/agronomy/phi-rei/{id}/void', PhiReiLockoutVoidAction).skipCsrf()
 route.get('/agronomy/lots', HarvestLotListAction).rateLimit(60, 'minute')
 route.post('/agronomy/lots', HarvestLotRecordAction).skipCsrf()
 route.post('/herding/thermal-welfare', ThermalWelfareAction).skipCsrf()
@@ -571,6 +573,7 @@ route.post('/agronomy/water-permits', WaterPermitRecordAction).skipCsrf()
 route.post('/herding/grazing-plan', GrazingPlanAction).skipCsrf()
 route.get('/herding/veterinary', VeterinaryClearanceAction).rateLimit(60, 'minute')
 route.post('/herding/veterinary', VeterinaryTreatmentRecordAction).skipCsrf()
+route.post('/herding/veterinary/{id}/void', VeterinaryTreatmentVoidAction).skipCsrf()
 route.post('/security/biosecurity', BiosecurityEvaluateAction).skipCsrf()
 route.post('/security/evidence/sanitize', EvidenceSanitizeAction).skipCsrf()
 route.post('/fleet/energy-optimize', EnergyOptimizeAction).skipCsrf()

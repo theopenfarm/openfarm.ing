@@ -1,4 +1,6 @@
+import type { LedgerVoid } from '../ledger-void'
 import { randomBytes } from 'node:crypto'
+import { standing, voidLedgerEntry } from '../ledger-void'
 import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 
 /**
@@ -13,7 +15,10 @@ import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 export const LIVESTOCK_DISPATCH_ACTIVITIES = ['milk_delivery', 'slaughter_dispatch'] as const
 export type LivestockDispatchActivity = typeof LIVESTOCK_DISPATCH_ACTIVITIES[number]
 
-export interface VeterinaryTreatmentRecord {
+/** Longer than any prescribed withdrawal period: a mistyped one would hold a herd for years. */
+export const WITHDRAWAL_DAYS_MAX = 400
+
+export interface VeterinaryTreatmentRecord extends LedgerVoid {
   id: string
   farmId: number
   herdId: number
@@ -82,6 +87,8 @@ export function recordVeterinaryTreatment(input: {
     throw new RangeError('Supply whole positive treatment days and head counts within the herd size.')
   if (![milkDays, meatDays].every(v => Number.isFinite(v) && v >= 0))
     throw new RangeError('Withdrawal periods must be finite and non-negative.')
+  if (milkDays > WITHDRAWAL_DAYS_MAX || meatDays > WITHDRAWAL_DAYS_MAX)
+    throw new RangeError(`A withdrawal period is at most ${WITHDRAWAL_DAYS_MAX} days.`)
   const endTreatmentMs = adminMs + treatmentDays * 86_400_000
   const rawSubstances = input.activeSubstances
     ?? String(input.activeSubstance ?? 'Unspecified')
@@ -121,13 +128,19 @@ export function recordVeterinaryTreatment(input: {
   })
 }
 
+/** Void a treatment entered by mistake; it stays on record and no longer holds the herd. */
+export function voidVeterinaryTreatment(farmId: number, id: string, by: string, reason: string): VeterinaryTreatmentRecord | null {
+  return voidLedgerEntry<VeterinaryTreatmentRecord>(NS, farmId, id, by, reason)
+}
+
+/** The treatments that count, newest first. Voided ones are left out. */
 export function listVeterinaryTreatments(farmId: number, herdId?: number): VeterinaryTreatmentRecord[] {
   if (herdId !== undefined)
-    return opsKvGet<VeterinaryTreatmentRecord[]>(NS, storageKey(farmId, herdId), Date.now(), true) ?? []
+    return standing(opsKvGet<VeterinaryTreatmentRecord[]>(NS, storageKey(farmId, herdId), Date.now(), true) ?? [])
   const prefix = `${farmId}:`
   const out: VeterinaryTreatmentRecord[] = []
   for (const row of opsKvList<VeterinaryTreatmentRecord[]>(NS, Date.now(), true, prefix))
-    out.push(...row.value)
+    out.push(...standing(row.value))
   return out.sort((a, b) => b.administeredAt.localeCompare(a.administeredAt))
 }
 

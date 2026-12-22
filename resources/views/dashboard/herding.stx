@@ -5,6 +5,7 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const moves = await import(nodePath.join(process.cwd(), 'app/Support/herding/moves.ts'))
 const phiRei = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
+const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const vetMod = await import(nodePath.join(process.cwd(), 'app/Support/herding/veterinary-withdrawal.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
@@ -77,7 +78,16 @@ const planFields = activeFields.map(field => ({
 }))
 const activeVetWithdrawals = farm
   ? vetMod.listVeterinaryTreatments(farm.id).filter(v => Date.parse(v.milkClearedAt) > nowMs || Date.parse(v.meatClearedAt) > nowMs)
+      .map(v => ({
+        ...v,
+        ends: [[copy.herdingConsole.milkAgain, v.milkClearedAt], [copy.herdingConsole.meatAgain, v.meatClearedAt]]
+          .filter(([, at]) => Date.parse(at) > nowMs)
+          .map(([text, at]) => strings.fillPlaceholders(text, { time: strings.formatDateTime(at) }))
+          .join(' · '),
+      }))
   : []
+const canTreat = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fmis:write')
+const latestMinute = localTime.isoToWallMinute(new Date(nowMs).toISOString())
 
 let mobs = []
 // Herds whose drive ended early: on no block, and stuck there, until somebody counts them.
@@ -194,6 +204,8 @@ const herdOk = {
   finished: '{t:herdingConsole.bannerFinished}',
   finished_missing: '{t:herdingConsole.bannerFinishedMissing}',
   recounted: '{t:herdingConsole.bannerRecounted}',
+  treatment_recorded: '{t:herdingConsole.bannerTreatmentRecorded}',
+  treatment_voided: '{t:enteredWrong.done}',
 }[herdOkCode] ?? ''
 const herdErrCode = qs.queryParam(herdUrl, 'e')
 const herdErr = {
@@ -209,6 +221,8 @@ const herdErr = {
   start_grounded: '{t:herdingConsole.errStartGrounded}',
   finish: '{t:herdingConsole.errFinish}',
   recount: '{t:herdingConsole.errRecount}',
+  treatment: '{t:herdingConsole.errTreatment}',
+  treatment_void: '{t:herdingConsole.errTreatmentVoid}',
 }[herdErrCode] ?? ''
 
 const mobsText = strings.countText(mobs.length, copy.herdingConsole.mobsOne, copy.herdingConsole.mobsOther)
@@ -400,6 +414,94 @@ onDestroy(() => {
             </p>
           @endif
         </section>
+
+        @if (mobs.length > 0 && (canTreat || activeVetWithdrawals.length > 0))
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">{t:herdingConsole.treatmentTitle}</h2>
+            <span class="console-panel-meta">{{ activeVetWithdrawals.length }}</span>
+          </div>
+          @if (canTreat)
+            <form method="POST" action="/api/herding/veterinary" class="flight-form">
+              @include('form-refusal.stx')
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.mobLabel}</span>
+                <select name="herd_id" class="flight-input" required>
+                  @foreach (mobs as mob)
+                    <option value="{{ mob.id }}">{{ mob.name }}</option>
+                  @endforeach
+                </select>
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.treatmentProduct}</span>
+                <input type="text" name="product_name" maxlength="120" required class="flight-input">
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.treatmentSubstance}</span>
+                <input type="text" name="active_substance" maxlength="200" required class="flight-input">
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.treatmentAntibiotic}</span>
+                <select name="is_antibiotic" class="flight-input" required>
+                  <option value="">{t:herdingConsole.choose}</option>
+                  <option value="true">{t:herdingConsole.yes}</option>
+                  <option value="false">{t:herdingConsole.no}</option>
+                </select>
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.treatmentHead}</span>
+                <input type="number" inputmode="numeric" name="treated_head_count" min="1" step="1" required class="flight-input">
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.treatmentStart}</span>
+                <input type="datetime-local" name="administered_at" max="{{ latestMinute }}" class="flight-input">
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.treatmentDays}</span>
+                <input type="number" inputmode="numeric" name="treatment_days" min="1" max="365" step="1" required class="flight-input">
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.milkDays}</span>
+                <input type="number" inputmode="decimal" name="milk_withdrawal_days" min="0" max="400" step="any" required class="flight-input">
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.meatDays}</span>
+                <input type="number" inputmode="decimal" name="meat_withdrawal_days" min="0" max="400" step="any" required class="flight-input">
+              </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:herdingConsole.treatmentRef}</span>
+                <input type="text" name="vet_prescription_ref" maxlength="80" class="flight-input">
+              </label>
+              <p class="col-span-full m-0 console-note">{t:herdingConsole.treatmentNote}</p>
+              <button type="submit" class="flight-submit">{t:herdingConsole.treatmentButton}</button>
+            </form>
+          @endif
+          @if (activeVetWithdrawals.length > 0)
+            <ul class="m-0 pb-3 px-4 list-none text-[0.85rem] divide-[var(--line-soft)] divide-y">
+              @foreach (activeVetWithdrawals as treatment)
+                <li class="flex flex-wrap gap-x-3 justify-between py-2">
+                  <span><strong>{{ treatment.herdName }}</strong> · {{ treatment.productName }}</span>
+                  <span class="telemetry">{{ treatment.ends }}</span>
+                  @if (canTreat)
+                    <details class="basis-full mt-1 no-print">
+                      <summary class="text-[0.78rem] text-[var(--text-3)] cursor-pointer">{t:enteredWrong.title}</summary>
+                      <form method="POST" action="/api/herding/veterinary/{{ treatment.id }}/void" data-confirm="{t:enteredWrong.confirm}" class="flex flex-wrap gap-2 items-end mt-1.5">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                          <span>{t:enteredWrong.reason}</span>
+                          <input type="text" name="reason" required maxlength="200" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        </label>
+                        <button type="submit" class="console-chip console-chip-link">{t:enteredWrong.button}</button>
+                      </form>
+                    </details>
+                  @endif
+                </li>
+              @endforeach
+            </ul>
+          @endif
+        </section>
+        @endif
 
         @if (mobs.length > 0)
           <section class="mt-4 console-panel">

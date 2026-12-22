@@ -142,8 +142,9 @@ export async function prescriptionChoices(farmId: number) {
 }
 
 export async function confirmSpray(farmId: number, fieldId: number, mapId: number, operatorId: number, data: Record<string, any>) {
-  const locks = listFieldSprayLockouts(farmId, fieldId)
   return db.transaction(async () => {
+    // Read in the write transaction, so a lockout voided meanwhile cannot be cited.
+    const locks = listFieldSprayLockouts(farmId, fieldId)
     const { prescription: p, revision, approvedAt } = await approvedPrescription(farmId, fieldId, mapId)
     const lock = locks.find(l => l.id === data.lockoutId)
     if (p.productKind !== 'plant_protection' || data.revision !== revision || !lock || lock.productName !== p.productName

@@ -51,6 +51,11 @@ export function wallTimeToIso(value: string, time: { hour: number, minute: numbe
   return new Date(utc).toISOString()
 }
 
+/** A time a form or client sent: a datetime-local value is read on the holding's clock, anything else is left for validation. */
+export function enteredTime(value: unknown): unknown {
+  return typeof value === 'string' ? wallTimeToIso(value) ?? value : value
+}
+
 /** The app-zone calendar day of an instant (`YYYY-MM-DD`), for a date input; empty when it is not one. */
 export function isoToWallDay(value: string | null | undefined, timeZone = appZone()): string {
   const ms = Date.parse(String(value ?? ''))

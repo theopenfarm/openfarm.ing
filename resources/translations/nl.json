@@ -2539,7 +2539,6 @@
   "securityConsole": {
     "confirmEmergencyHalt": "Noodstop van de vloot bevestigen? Alle actieve kuddeverplaatsingen worden direct afgebroken, geplande vluchten geannuleerd en automatische functies gepauzeerd.",
     "confirmRevokePass": "Deze actieve toegangspas direct intrekken?",
-    "confirmToggleKillSwitch": "De status van deze autonome noodschakelaar nu wijzigen?",
     "caseRefAria": "Politie- of verzekeringsreferentie voor incident #{id}",
     "runGnssFailoverDrill": "GNSS-failoveroefening starten",
     "modeLabel": "Modus",
@@ -2563,7 +2562,7 @@
     "okRegional": "Privacyvriendelijke regionale melding gepubliceerd in de buurtwacht binnen de 5 km-geohash.",
     "okDrill": "Paraatheidscontrole klaar: noodstroom, uitwijkverbindingen, referentiewaarden van de afrastering, privacymaskers, vliegvergunning en apparaatupdates zijn bekeken.",
     "okDrillScore": "Paraatheidscontrole klaar met {score} van 100: noodstroom, uitwijkverbindingen, referentiewaarden van de afrastering, privacymaskers, vliegvergunning en apparaatupdates zijn bekeken.",
-    "okKillSwitch": "Noodschakelaar voor autonome functies van het bedrijf bijgewerkt en vastgelegd.",
+    "okKillSwitch": "Gewijzigd en vastgelegd.",
     "okTrigger": "Sensormelding van de erfgrens ontvangen en samengevoegd in het incidentregister.",
     "errMode": "De beveiligingsmodus kon niet worden bijgewerkt.",
     "errRespond": "Deze reactie kon niet op het geselecteerde incident worden toegepast.",
@@ -2572,7 +2571,7 @@
     "errPermit": "De vergunningsinstellingen konden niet worden opgeslagen. Controleer de datums, of de escalatietermijn 30 tot 600 seconden is en of de webhook-URL van de meldkamer een openbaar HTTPS-adres is.",
     "errRegional": "De regionale melding kon niet worden gepubliceerd.",
     "errHalt": "De noodstop kon niet worden voltooid.",
-    "errKillSwitch": "De noodschakelaar van de functie kon niet worden bijgewerkt.",
+    "errKillSwitch": "De functie kon niet worden gewijzigd.",
     "errTrigger": "De sensormelding kon niet worden opgeslagen. Controleer het bedrijf en de ingevulde waarden.",
     "privacyMasksOne": "{count} privacymasker",
     "privacyMasksOther": "{count} privacymaskers",
@@ -2580,7 +2579,7 @@
     "legalHoldsOther": "{count} vastgezet",
     "purgedCount": "{count} verwijderd",
     "regionalTitle": "Regionale buurtwacht en bioveiligheidsmeldingen (5 km-geohash {geohash})",
-    "killSwitchIntro": "Autonome processen voor {farm} direct pauzeren of weer inschakelen, zonder opnieuw uit te rollen.",
+    "killSwitchIntro": "Zet een functie op {farm} direct stil. Ze blijft uit tot iemand haar weer aanzet.",
     "insuranceLine": "{grade}, {score} van 100 punten",
     "aiActLine": "{logged} vastgelegd, {pending} te beoordelen",
     "streamConnecting": "Verbinden met live meldingen...",
@@ -2694,11 +2693,11 @@
     "anonSummary": "Geanonimiseerde samenvatting",
     "anonSummaryPlaceholder": "Bevestigde wolvensporen bij de oostelijke beek na zonsondergang",
     "publishAdvisory": "Melding publiceren",
-    "killSwitchTitle": "Noodschakelaars voor autonome functies van het bedrijf",
-    "ksEnabled": "INGESCHAKELD",
-    "ksPaused": "GEPAUZEERD",
-    "ksPause": "Subsysteem pauzeren",
-    "ksReenable": "Subsysteem weer inschakelen",
+    "killSwitchTitle": "Functies die u kunt pauzeren",
+    "ksEnabled": "Aan",
+    "ksPaused": "Gepauzeerd",
+    "ksPause": "Pauzeren",
+    "ksReenable": "Weer aanzetten",
     "edgeTitle": "Zero-trust edge-hardwareknooppunten",
     "nodeLabel": "Naam van het knooppunt",
     "hardwareClass": "Hardwareklasse",
@@ -2827,7 +2826,9 @@
     "soloEndOther": "Persoon is veilig, timer stoppen",
     "soloCheckedIn": "Melding opgeslagen.",
     "soloEnded": "Timer gestopt.",
-    "liveLoneWorker": "Alleenwerker te laat met melden, herlaad om te zien wie"
+    "liveLoneWorker": "Alleenwerker te laat met melden, herlaad om te zien wie",
+    "confirmPause": "Deze functie nu pauzeren? Ze blijft uit tot iemand haar weer aanzet.",
+    "confirmTurnOn": "Deze functie weer aanzetten? Ze kan direct weer zelf handelen."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
@@ -2967,7 +2968,27 @@
     "recountField": "Staat nu op",
     "recountPick": "Kies een perceel",
     "recountHead": "Geteld aantal",
-    "recountButton": "Telling bevestigen"
+    "recountButton": "Telling bevestigen",
+    "bannerTreatmentRecorded": "Behandeling vastgelegd. Melk en vlees zijn geblokkeerd tot de wachttijden voorbij zijn.",
+    "errTreatment": "Niet vastgelegd. Vul elk veld in, behandel niet meer dieren dan de kudde telt, wachttijden tot 400 dagen, en geen begin in de toekomst.",
+    "errTreatmentVoid": "Niet gewijzigd. Geef een reden en controleer of de invoer nog geldt.",
+    "milkAgain": "Melk vanaf {time}",
+    "meatAgain": "Vlees vanaf {time}",
+    "treatmentTitle": "Behandelingen door de dierenarts",
+    "treatmentProduct": "Geneesmiddel",
+    "treatmentSubstance": "Werkzame stof",
+    "treatmentAntibiotic": "Antibioticum",
+    "choose": "Maak een keuze",
+    "yes": "Ja",
+    "no": "Nee",
+    "treatmentHead": "Behandelde dieren",
+    "treatmentStart": "Eerste dosis, leeg betekent nu",
+    "treatmentDays": "Behandeldagen",
+    "milkDays": "Wachttijd melk (dagen)",
+    "meatDays": "Wachttijd vlees (dagen)",
+    "treatmentRef": "Receptnummer",
+    "treatmentNote": "Neem de wachttijden over van uw dierenarts of het etiket. Ze lopen vanaf de laatste behandeldag.",
+    "treatmentButton": "Behandeling vastleggen"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dit webhook-HMAC-ondertekeningsgeheim roteren? Het vorige geheim blijft 24 uur geldig.",
@@ -3117,7 +3138,10 @@
     "activeGrantsLabel": "Actieve teamtoegangen",
     "activeGrantsNote": "Mede-bedrijfsleiders, gewasadviseurs en loonwerkers met afgebakende toegang",
     "revokedGrantsLabel": "Beëindigde toegang",
-    "revokedGrantsNote": "Verlopen of ingetrokken, bewaard als bewijs van wie toegang had"
+    "revokedGrantsNote": "Verlopen of ingetrokken, bewaard als bewijs van wie toegang had",
+    "fieldsLegend": "Alleen deze percelen (vink niets aan voor het hele bedrijf)",
+    "wholeHolding": "Hele bedrijf",
+    "removedField": "een verwijderd perceel"
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Perceel aangemaakt.",
@@ -3208,7 +3232,7 @@
     "bannerLotRecorded": "Oogst- of silogebeurtenis opgeslagen bij de partij.",
     "bannerLockoutRecorded": "Wettelijke wachttermijn na bespuiting (herbetreding, veiligheidstermijn, graasverbod) vastgelegd.",
     "errLot": "Vul een geldige partijcode in om een traceerbaarheidsgebeurtenis vast te leggen.",
-    "errLockout": "Vul de naam van het gewasbeschermingsmiddel in om een wachttermijn vast te leggen.",
+    "errLockout": "Niet vastgelegd. Noem het middel en neem de termijnen van het etiket over: herbetreding tot 720 uur, weiden en oogsten tot 400 dagen, en geen tijdstip in de toekomst.",
     "certHeading": "Officieel compliance- en risicocertificaat van Open Farming",
     "title": "Duurzaamheid, GLB en eisen van verzekeraars",
     "unsprayedShare": "{percent}% onbespoten",
@@ -3251,7 +3275,7 @@
     "crop": "Gewas",
     "defaultCrop": "Wintertarwe",
     "tonnes": "Ton bij oogst of levering",
-    "eventTime": "Tijdstip in UTC, leeg betekent nu",
+    "eventTime": "Tijdstip van de gebeurtenis, leeg betekent nu",
     "receivingSilo": "Ontvangende silo",
     "buyerReference": "Referentie van de afnemer",
     "evidenceReference": "Bewijsreferentie voor beoordeling",
@@ -3275,7 +3299,12 @@
       "readiness_drill": "Wekelijkse paraatheidscontrole van minstens 80%"
     },
     "estimateNote": "Een voorbeeld, niet uw cijfers. Alleen de oppervlakte is van u; al het andere is aangenomen en staat onder elk resultaat.",
-    "exampleTitle": "Wat gerichte behandeling kan opleveren"
+    "exampleTitle": "Wat gerichte behandeling kan opleveren",
+    "entryAgain": "Betreden vanaf {time}",
+    "grazingAgain": "Weiden vanaf {time}",
+    "harvestAgain": "Oogsten vanaf {time}",
+    "sprayedAt": "Gespoten op, leeg betekent nu",
+    "errLockoutVoid": "Niet gewijzigd. Geef een reden. Invoer waar het spuitjournaal naar verwijst, blijft geldig."
   },
   "fleetConsole": {
     "title": "Vloot, onderhoud & inzet over meerdere bedrijven",
@@ -3286,7 +3315,7 @@
     "exportBillingCsv": "Facturatie als CSV exporteren",
     "downloadIcs": "Agenda als .ics downloaden",
     "createHoldingFirst": "Maak eerst een bedrijf aan",
-    "okTicketCreated": "Maschinenring-opdracht aan de loonwerker verstuurd.",
+    "okTicketCreated": "Opdracht vastgelegd. Er is niemand benachrichtigd: stuur de loonwerker zelf het opdrachtnummer en de gegevens.",
     "okTicketCompleted": "Opdracht van de loonwerker afgerond. Het bewijs legt vast wat is verklaard en welk bedrag verschuldigd is.",
     "okTicketReview": "Het werk van de loonwerker moet worden beoordeeld. Er is geen betaling goedgekeurd.",
     "okTicketCancelled": "Opdracht geannuleerd. Er is geen werk vastgelegd.",
@@ -3328,11 +3357,11 @@
     "taskFertilizing": "Bemesten",
     "taskHarvesting": "Oogsten",
     "taskDroneScouting": "Verkenning met drone",
-    "dispatchTicket": "Opdracht aan loonwerker versturen",
+    "dispatchTicket": "Opdracht aanmaken",
     "measuredHa": "Gemeten ha",
     "select": "Kiezen",
     "recordOutcome": "Resultaat vastleggen",
-    "noTickets": "Nog geen opdrachten aan loonwerkers. Verstuur hierboven de eerste.",
+    "noTickets": "Nog geen opdrachten aan loonwerkers. Maak hierboven de eerste aan.",
     "energyTitle": "Zonnestroom, geluid, positiebepaling en asballast",
     "selfConsumption": "{pct}% eigen verbruik",
     "netGrid": "Netsaldo",
@@ -3612,7 +3641,7 @@
       "grounded": "Vliegverbod"
     },
     "contractorTicketStatus": {
-      "dispatched": "Uitbesteed",
+      "dispatched": "Open",
       "completed": "Afgerond",
       "review": "In beoordeling",
       "cancelled": "Geannuleerd",
@@ -4556,5 +4585,12 @@
     "sprayedAgain": "Opnieuw gespoten voor de volgende vlucht",
     "noEffects": "Nog geen bevestigde bespuiting die op vondsten is gepland.",
     "effectNote": "Vergelijkt de vlucht waarop de bespuiting is gepland met de volgende vlucht van dezelfde soort over dat perceel, voor dezelfde soorten vondsten. Weer, groei en tijd veranderen een perceel ook. Wat de bespuiting zelf deed, laat alleen een onbehandelde strook zien."
+  },
+  "enteredWrong": {
+    "title": "Verkeerd ingevoerd?",
+    "confirm": "Deze invoer ongeldig maken? Hij blijft vastgelegd, maar telt niet meer mee.",
+    "reason": "Reden",
+    "button": "Ongeldig maken",
+    "done": "Invoer ongeldig. Hij blijft met uw reden vastgelegd."
   }
 }

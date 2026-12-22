@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **306 documented HTTP operations across 290 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **308 documented HTTP operations across 292 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -457,13 +457,13 @@ the version that replaced it. Read settings only from the version in force.
 All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 
 - `POST /api/agronomy/soil-lab` (VDLUFA A-E soil lab + `CaO` liming), `POST /api/agronomy/spectral` (NDVI/NDRE/NDWI/EVI/SAVI priority queue), `POST /api/agronomy/damage-claim` (`Wildschaden` BJagdG §34 / hail SHA-256 dossier), `POST /api/agronomy/briefing` (cited deterministic farm morning briefing).
-- `GET/POST /api/agronomy/phi-rei` (statutory spray REI/PHI/grazing lockouts), `GET/POST /api/agronomy/lots` (EU EC 178/2002 seed-to-silo lot traceability ledger), `POST /api/herding/thermal-welfare` (livestock THI heat-stress & wind-chill gate).
+- `GET/POST /api/agronomy/phi-rei` (statutory spray REI/PHI/grazing lockouts; `POST /api/agronomy/phi-rei/{id}/void` with a `reason` voids one entered by mistake and keeps it on record), `GET/POST /api/agronomy/lots` (EU EC 178/2002 seed-to-silo lot traceability ledger), `POST /api/herding/thermal-welfare` (livestock THI heat-stress & wind-chill gate).
 - `POST /api/fleet/battery-adr` (LiPo SoH predictor + ADR UN3481 manifest), `GET/POST /api/fleet/contractor-tickets` `POST /api/fleet/contractor-tickets/complete` and `POST /api/fleet/contractor-tickets/review` (Maschinenring work tickets; an outcome more than 10 % off the planned area, or with a declaration of no, waits in review until the holding accepts it for billing or rejects it: the area worked and the contractor's `geofenceDeclared` and `windDeclared` statements, recorded with who entered them and a SHA-256 receipt of what was declared; nothing measures them).
 - `POST /api/security/storage-hazard` (slurry H2S/CH4/O2, grain silo, cold store; the readings that kind of facility cannot be judged without are required), `GET /api/security/devices` + `POST /api/security/devices/{bootstrap,enroll,rotate}` (zero-trust Ed25519 edge hardware onboarding), `GET/POST /api/security/csp-report` (CSP telemetry), `GET /api/account/security-audit`, and `POST /api/account/sessions/revoke-others`.
 
 ## Wave 9 Veterinary, Biosecurity, Grazing, Seeding, Water & Energy Endpoints
 
-- `GET/POST /api/herding/veterinary` (TAMG milk/meat withdrawal locks & 6-month antibiotic therapy frequency), `POST /api/herding/grazing-plan` (rotational pasture biomass, `GVE/ha`, and `DueV` 170 kg N ceiling).
+- `GET/POST /api/herding/veterinary` (TAMG milk/meat withdrawal locks; `POST /api/herding/veterinary/{id}/void` with a `reason` voids one entered by mistake and keeps it on record & 6-month antibiotic therapy frequency), `POST /api/herding/grazing-plan` (rotational pasture biomass, `GVE/ha`, and `DueV` 170 kg N ceiling).
 - `POST /api/agronomy/seeding-plan` (`TKG` variable-rate seeding), `POST /api/agronomy/tank-mix` (`WALES` mixing sequence, water pH/hardness conditioning, JKI anti-drift nozzles), `GET/POST /api/agronomy/water-permits` (`Wasserrechtliche Erlaubnis` quota ledger), `POST /api/agronomy/eudr-carbon` (EU EUDR 2023/1115 DDS + soil carbon credits), `POST /api/agronomy/orchard-frost` (winter chill & late-frost protection sizing).
 - `POST /api/security/biosecurity` (ASF/HPAI/BTV-3 `Sperrzone` protocols), `POST /api/security/evidence/sanitize` (magic-byte + polyglot check + lossless JPEG EXIF GPS stripper, for a file of up to 750 kB sent as base64 text), `POST /api/fleet/energy-optimize` (Agri-PV & `EPEX SPOT` dynamic load scheduling).
 

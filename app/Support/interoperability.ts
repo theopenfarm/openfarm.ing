@@ -256,6 +256,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/agronomy/damage-claim': { post: { summary: 'Generate SHA-256 sealed Wildschaden (BJagdG §29/§34) or hail loss-adjustment claim dossier' } },
       '/api/agronomy/briefing': { post: { summary: 'Compose zero-hallucination cited farm morning briefing from deterministic engines' } },
       '/api/agronomy/phi-rei': { get: { summary: 'Check active PHI/REI spray lockouts and field entry/grazing/harvest clearance' }, post: { summary: 'Record statutory spray REI/PHI/grazing lockout on a parcel' } },
+      '/api/agronomy/phi-rei/{id}/void': { post: { summary: 'Void a spray lockout entered by mistake, with a reason; it stays on record. One cited by the spray journal cannot be voided' } },
       '/api/agronomy/lots': { get: { summary: 'List or verify EU EC 178/2002 seed-to-silo traceability lots' }, post: { summary: 'Record a SHA-256 chained harvest, silo, or buyer delivery lot event with PHI check' } },
       '/api/herding/thermal-welfare': { post: { summary: 'Evaluate livestock THI heat-stress and wind-chill grazing/herding welfare gate' } },
       '/api/fleet/battery-adr': { post: { summary: 'Predict LiPo battery SoH degradation and build ADR UN3481 road-transport manifest' } },
@@ -277,6 +278,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/agronomy/water-permits': { get: { summary: 'List Wasserrechtliche Erlaubnis irrigation permit quotas' }, post: { summary: 'Log irrigation pump volume against annual water-abstraction permit ceiling' } },
       '/api/herding/grazing-plan': { post: { summary: 'Plan rotational pasture grazing days, GVE/ha density, and DueV 170 kg N compliance' } },
       '/api/herding/veterinary': { get: { summary: 'Check TAMG veterinary milk/meat withdrawal clearance and 6-month therapy frequency' }, post: { summary: 'Record TAMG veterinary/antibiotic treatment withdrawal lock' } },
+      '/api/herding/veterinary/{id}/void': { post: { summary: 'Void a veterinary treatment entered by mistake, with a reason; it stays on record' } },
       '/api/security/biosecurity': { post: { summary: 'Evaluate ASF/HPAI/BTV-3 Sperrzone biosecurity quarantine protocols' } },
       '/api/security/evidence/sanitize': { post: { summary: 'Verify binary magic bytes, reject polyglot scripts, and strip JPEG EXIF GPS metadata (files up to 750 kB)' } },
       '/api/fleet/energy-optimize': { post: { summary: 'Optimize deferrable farm electrical loads across Agri-PV surplus and EPEX SPOT tariffs' } },
@@ -473,6 +475,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/agronomy/briefing',
     'GET /api/agronomy/phi-rei',
     'POST /api/agronomy/phi-rei',
+    'POST /api/agronomy/phi-rei/{id}/void',
     'GET /api/agronomy/lots',
     'POST /api/agronomy/lots',
     'GET /api/fleet/contractor-tickets',
@@ -487,6 +490,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/agronomy/water-permits',
     'GET /api/herding/veterinary',
     'POST /api/herding/veterinary',
+    'POST /api/herding/veterinary/{id}/void',
     'POST /api/security/evidence/sanitize',
     'POST /api/herding/dairy-tank',
     'GET /api/security/kill-switches',
@@ -644,6 +648,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
   const stringIdPaths = new Set([
     '/api/team/grants/{id}/revoke',
     '/api/integrations/webhooks/{id}/action',
+    '/api/agronomy/phi-rei/{id}/void',
+    '/api/herding/veterinary/{id}/void',
   ])
   const createdPostPaths = new Set([
     '/api/demo-requests',

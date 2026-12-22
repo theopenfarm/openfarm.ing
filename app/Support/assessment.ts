@@ -269,6 +269,12 @@ export function jsonBodyOf(request: RequestInstance): Record<string, unknown> {
   return body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
 }
 
+/** A JSON body, or a console form's fields: forms send snake_case names, API clients camelCase JSON. */
+export function bodyOrForm(request: RequestInstance, names: Record<string, string>): Record<string, unknown> {
+  const body = jsonBodyOf(request)
+  return { ...body, ...Object.fromEntries(Object.entries(names).map(([key, formName]) => [key, body[key] ?? request.get(formName)])) }
+}
+
 export interface AssessmentDefinition<F extends AssessmentFields> {
   name: string
   description: string

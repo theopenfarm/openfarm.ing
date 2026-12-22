@@ -24,6 +24,8 @@ const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id),
 // of this page's data is loaded for them.
 const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'team:manage')
 const farm = roleBlocked ? null : accessibleFarm
+const holdingFields = farm ? await board.fieldsFor(farm.id) : []
+const fieldNames = new Map(holdingFields.map(field => [Number(field.id), field.name]))
 const allGrants = farm ? team.listTeamGrants(farm.id) : []
 const grants = allGrants.map(grant => ({
   ...grant,
@@ -33,6 +35,7 @@ const grants = allGrants.map(grant => ({
     ...grant,
     // More than one grant in force for the same person: offer to end them all at once.
     holdsSeveral: !grant.ended && every.filter(other => other.email === grant.email && !other.ended).length > 1,
+    fieldsText: grant.fieldIds?.length > 0 ? grant.fieldIds.map(id => fieldNames.get(id) ?? copy.teamConsole.removedField).join(', ') : '{t:teamConsole.wholeHolding}',
     expiresText: grant.expiresAt ? strings.fillPlaceholders(grant.ended && !grant.revokedAt ? copy.teamConsole.expiredOn : copy.teamConsole.expiresOn, { date: strings.formatDay(grant.expiresAt) }) : '',
   }))
 const activeGrantsCount = grants.filter(g => !g.ended).length
@@ -102,6 +105,16 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
               <span>{t:teamConsole.validDays}</span>
               <input type="number" inputmode="numeric" min="0" max="365" name="valid_days" value="14" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
+            @if (holdingFields.length > 1)
+              <fieldset class="col-span-full m-0 p-0 text-[0.82rem] border-0">
+                <legend class="mb-1">{t:teamConsole.fieldsLegend}</legend>
+                <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+                  @foreach (holdingFields as field)
+                    <label class="flex gap-1.5 items-center"><input type="checkbox" name="field_ids" value="{{ field.id }}"> {{ field.name }}</label>
+                  @endforeach
+                </div>
+              </fieldset>
+            @endif
             <button type="submit" class="btn btn-primary">{t:teamConsole.grantAccess}</button>
           </form>
         </section>
@@ -118,7 +131,7 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
                   <div>
                     <p class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
-                      {t:teamConsole.roleLabel}: {t:enums.teamRole.{{ grant.role }}}
+                      {t:teamConsole.roleLabel}: {t:enums.teamRole.{{ grant.role }}} · {{ grant.fieldsText }}
                       @if (grant.revokedAt) · {t:teamConsole.grantRevoked} @elseif (grant.expiresAt) · {{ grant.expiresText }} @endif
                     </p>
                   </div>

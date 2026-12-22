@@ -1146,7 +1146,7 @@ onMount(() => {
                   <p class="m-0 text-[0.78rem] text-[var(--text-3)]">@if (ks.state.enabled) {t:securityConsole.ksEnabled} @else {t:securityConsole.ksPaused} ({t:enums.killSwitchReason.{{ ks.state.reason }}}) @endif</p>
                 </div>
                 @if (canWriteSecurity)
-                <form method="POST" action="/api/security/kill-switches" data-confirm="{t:securityConsole.confirmToggleKillSwitch}">
+                <form method="POST" action="/api/security/kill-switches" data-confirm="{{ ks.state.enabled ? '{t:securityConsole.confirmPause}' : '{t:securityConsole.confirmTurnOn}' }}">
                   <input type="hidden" name="farm_id" value="{{ farm.id }}">
                   <input type="hidden" name="feature_key" value="{{ ks.key }}">
                   <input type="hidden" name="enabled" value="{{ ks.state.enabled ? 'false' : 'true' }}">

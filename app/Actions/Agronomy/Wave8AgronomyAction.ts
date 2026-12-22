@@ -4,17 +4,18 @@ import { rateLimit } from '@stacksjs/router'
 import { buildAgriculturalDamageClaim, DAMAGE_CAUSES } from '../../Support/agronomy/damage-claim'
 import { BRIEFING_CROPS, buildGroundedFarmBriefing } from '../../Support/agronomy/farm-copilot'
 import { listHarvestLots, LOT_STAGES, recordHarvestLotEvent, verifyHarvestLot } from '../../Support/agronomy/lot-traceability'
-import { checkFieldEntryClearance, FIELD_ENTRY_ACTIVITIES, listFieldSprayLockouts, recordFieldSprayLockout } from '../../Support/agronomy/phi-rei-lockout'
+import { checkFieldEntryClearance, FIELD_ENTRY_ACTIVITIES, listFieldSprayLockouts, LOCKOUT_LIMITS, recordFieldSprayLockout, voidFieldSprayLockout } from '../../Support/agronomy/phi-rei-lockout'
 import { evaluateSoilLabReport, SOIL_TEXTURES } from '../../Support/agronomy/soil-lab'
 import { evaluateSpectralPass } from '../../Support/agronomy/spectral-indices'
-import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, bodyOrForm, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
 import { evaluateLivestockThermalWelfare, LIVESTOCK_SPECIES, SOLAR_LOADS } from '../../Support/herding/thermal-welfare'
+import { defineLedgerVoid } from '../../Support/ledger-void-action'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { requireScopedHolding } from '../../Support/session'
-import { wallTimeToIso } from '../../Support/local-time'
+import { enteredTime, wallTimeToIso } from '../../Support/local-time'
 
 export const SoilLabAction = defineAssessment({
   name: 'SoilLabAction',
@@ -139,12 +140,6 @@ const BRIEFING_FIELDS = {
   slurryO2Pct: maybe.number({ min: 0, max: 100 }),
 }
 
-/** The console's forms send snake_case names, API clients camelCase JSON. */
-function bodyOrForm(request: RequestInstance, names: Record<string, string>): Record<string, unknown> {
-  const body = jsonBodyOf(request)
-  return { ...body, ...Object.fromEntries(Object.entries(names).map(([key, formName]) => [key, body[key] ?? request.get(formName)])) }
-}
-
 export const GroundedBriefingAction = new Action({
   name: 'GroundedBriefingAction',
   description: 'Compose a zero-hallucination cited farm morning briefing from verified safety and agronomy engines',
@@ -237,12 +232,28 @@ const LOCKOUT_FIELDS = {
   activeIngredient: maybe.string({ maxLength: 120 }),
   // The intervals come from the product label. None is assumed: a default
   // shorter than the label's would clear a field too early.
-  reiHours: need.number({ min: 0 }),
-  grazingBanDays: need.number({ min: 0 }),
-  phiDays: need.number({ min: 0 }),
+  reiHours: need.number({ min: 0, max: LOCKOUT_LIMITS.reiHours }),
+  grazingBanDays: need.number({ min: 0, max: LOCKOUT_LIMITS.days }),
+  phiDays: need.number({ min: 0, max: LOCKOUT_LIMITS.days }),
   // Left out, the intervals run from now, which is never too early.
   sprayedAt: maybe.timestamp(),
 }
+
+export const PhiReiLockoutVoidAction = defineLedgerVoid({
+  name: 'PhiReiLockoutVoidAction',
+  description: 'Void a spray lockout entered by mistake; it stays on record',
+  limit: 'agronomy-phi-rei-void',
+  page: '/dashboard/sustainability',
+  ok: 'lockout_voided',
+  error: 'lockout_void',
+  auditAction: 'agronomy.phi_rei_lockout_voided',
+  void: voidFieldSprayLockout,
+  // The spray journal cites it as evidence of an applied map.
+  async refuse(farmId, id) {
+    const cited = await db.selectFrom('confirmed_applications').select(['id']).where('farm_id', '=', farmId).where('lockout_id', '=', id).executeTakeFirst()
+    return cited ? 'The spray journal cites this lockout, so it cannot be voided.' : null
+  },
+})
 
 export const PhiReiLockoutCreateAction = new Action({
   name: 'PhiReiLockoutCreateAction',
@@ -258,7 +269,7 @@ export const PhiReiLockoutCreateAction = new Action({
       return scoped.response
 
     const { actor, farmId } = scoped
-    const parsed = parseAssessmentInput(LOCKOUT_FIELDS, bodyOrForm(request, {
+    const entered = bodyOrForm(request, {
       fieldId: 'field_id',
       fieldName: 'field_name',
       productName: 'product_name',
@@ -266,13 +277,16 @@ export const PhiReiLockoutCreateAction = new Action({
       reiHours: 'rei_hours',
       grazingBanDays: 'grazing_ban_days',
       phiDays: 'phi_days',
-    }))
+      sprayedAt: 'sprayed_at',
+    })
+    const parsed = parseAssessmentInput(LOCKOUT_FIELDS, { ...entered, sprayedAt: enteredTime(entered.sprayedAt) })
     if (!parsed.ok) {
       return wantsHtml(request)
         ? seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
         : assessmentRefusal(parsed, scoped.headers)
     }
     const { fieldId } = parsed.input
+    let fieldName: string | undefined
     try {
       const existingField = await db.selectFrom('fields').selectAll().where('id', '=', fieldId).where('deleted_at', 'is', null).executeTakeFirst() as any
       if (!existingField || Number(existingField.farm_id) !== farmId) {
@@ -280,6 +294,7 @@ export const PhiReiLockoutCreateAction = new Action({
           return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
         return Response.json({ ok: false, message: 'Specified fieldId does not belong to this holding.' }, { status: 403, headers: scoped.headers })
       }
+      fieldName = existingField.name || undefined
     }
     catch {
       return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
@@ -287,7 +302,7 @@ export const PhiReiLockoutCreateAction = new Action({
 
     let record
     try {
-      record = recordFieldSprayLockout({ ...parsed.input, farmId })
+      record = recordFieldSprayLockout({ ...parsed.input, fieldName: parsed.input.fieldName ?? fieldName, farmId })
     }
     catch (error) {
       const invalid = error instanceof RangeError

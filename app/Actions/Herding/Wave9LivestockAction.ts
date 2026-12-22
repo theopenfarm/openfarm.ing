@@ -1,10 +1,13 @@
 import { db } from '@stacksjs/database'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { planRotationalGrazing } from '../../Support/herding/grazing-planner'
-import { checkVeterinaryDispatchClearance, LIVESTOCK_DISPATCH_ACTIVITIES, listVeterinaryTreatments, recordVeterinaryTreatment } from '../../Support/herding/veterinary-withdrawal'
+import { checkVeterinaryDispatchClearance, LIVESTOCK_DISPATCH_ACTIVITIES, listVeterinaryTreatments, recordVeterinaryTreatment, voidVeterinaryTreatment, WITHDRAWAL_DAYS_MAX } from '../../Support/herding/veterinary-withdrawal'
+import { defineLedgerVoid } from '../../Support/ledger-void-action'
+import { enteredTime } from '../../Support/local-time'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -80,8 +83,8 @@ const treatmentFields = {
   isAntibiotic: maybe.boolean(),
   treatedHeadCount: need.integer({ min: 1, max: 1_000_000 }),
   treatmentDays: need.integer({ min: 1, max: 365 }),
-  milkWithdrawalDays: need.number({ min: 0, max: 3650 }),
-  meatWithdrawalDays: need.number({ min: 0, max: 3650 }),
+  milkWithdrawalDays: need.number({ min: 0, max: WITHDRAWAL_DAYS_MAX }),
+  meatWithdrawalDays: need.number({ min: 0, max: WITHDRAWAL_DAYS_MAX }),
   administeredAt: maybe.timestamp(),
   vetPrescriptionRef: maybe.string(),
 }
@@ -99,18 +102,32 @@ export const VeterinaryTreatmentRecordAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = jsonBodyOf(request)
-    const parsed = parseAssessmentInput(treatmentFields, { ...body, herdId: body.herdId ?? body.herd_id })
-    if (!parsed.ok)
-      return assessmentRefusal(parsed)
     const { actor, farmId } = scoped
+    const back = (answer: string) => seeOther(`/dashboard/herding?farm=${farmId}&${answer}`, request)
+    const entered = bodyOrForm(request, {
+      herdId: 'herd_id',
+      productName: 'product_name',
+      activeSubstance: 'active_substance',
+      isAntibiotic: 'is_antibiotic',
+      treatedHeadCount: 'treated_head_count',
+      treatmentDays: 'treatment_days',
+      milkWithdrawalDays: 'milk_withdrawal_days',
+      meatWithdrawalDays: 'meat_withdrawal_days',
+      administeredAt: 'administered_at',
+      vetPrescriptionRef: 'vet_prescription_ref',
+    })
+    const parsed = parseAssessmentInput(treatmentFields, { ...entered, administeredAt: enteredTime(entered.administeredAt) })
+    if (!parsed.ok)
+      return wantsHtml(request) ? back('e=treatment') : assessmentRefusal(parsed)
     const { herdId, ...treatment } = parsed.input
     let herdSize = 0
+    let herdName: string | undefined
     try {
       const existingHerd = await db.selectFrom('herds').selectAll().where('id', '=', herdId).where('deleted_at', 'is', null).executeTakeFirst() as any
       herdSize = Number(existingHerd?.head_count)
+      herdName = existingHerd?.name || undefined
       if (!existingHerd || Number(existingHerd.farm_id) !== farmId)
-        return openFarmProblemResponse({ status: 403, code: 'herd_out_of_scope', title: 'Herd out of scope', detail: 'Specified herdId does not belong to this holding.' })
+        return wantsHtml(request) ? back('e=treatment') : openFarmProblemResponse({ status: 403, code: 'herd_out_of_scope', title: 'Herd out of scope', detail: 'Specified herdId does not belong to this holding.' })
     }
     catch {
       return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
@@ -120,6 +137,7 @@ export const VeterinaryTreatmentRecordAction = new Action({
     try {
       record = recordVeterinaryTreatment({
         ...treatment,
+        herdName: treatment.herdName ?? herdName,
         farmId,
         herdId,
         // A treatment nobody classified counts as an antibiotic, the stricter record.
@@ -129,6 +147,8 @@ export const VeterinaryTreatmentRecordAction = new Action({
     }
     catch (error) {
       const invalid = error instanceof RangeError
+      if (invalid && wantsHtml(request))
+        return back('e=treatment')
       return Response.json({ ok: false, message: invalid ? error.message : 'Treatment ledger unavailable.' }, { status: invalid ? 422 : 503, headers: scoped.headers })
     }
     recordHoldingAudit(farmId, {
@@ -137,8 +157,21 @@ export const VeterinaryTreatmentRecordAction = new Action({
       target: `herd:${record.herdId}`,
       metadata: { productName: record.productName, milkWithdrawalDays: record.milkWithdrawalDays, meatWithdrawalDays: record.meatWithdrawalDays },
     })
+    if (wantsHtml(request))
+      return back('ok=treatment_recorded')
     return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
   },
+})
+
+export const VeterinaryTreatmentVoidAction = defineLedgerVoid({
+  name: 'VeterinaryTreatmentVoidAction',
+  description: 'Void a veterinary treatment entered by mistake; it stays on record',
+  limit: 'herding-vet-void',
+  page: '/dashboard/herding',
+  ok: 'treatment_voided',
+  error: 'treatment_void',
+  auditAction: 'livestock.tamg_treatment_voided',
+  void: voidVeterinaryTreatment,
 })
 
 export default GrazingPlanAction

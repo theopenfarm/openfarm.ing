@@ -2539,7 +2539,6 @@
   "securityConsole": {
     "confirmEmergencyHalt": "Not-Halt der Flotte bestätigen? Alle aktiven Herdenbewegungen werden sofort abgebrochen, geplante Flüge abgesagt und automatisierte Funktionen pausiert.",
     "confirmRevokePass": "Diesen aktiven Zugangs-Pass sofort widerrufen?",
-    "confirmToggleKillSwitch": "Den Schaltzustand dieses autonomen Subsystems jetzt ändern?",
     "caseRefAria": "Polizei- oder Versicherungs-Aktenzeichen für Vorfall #{id}",
     "runGnssFailoverDrill": "GNSS-Ausfallübung starten",
     "modeLabel": "Modus",
@@ -2563,7 +2562,7 @@
     "okRegional": "Datenschutzfreundlicher regionaler Hinweis an die Nachbarschaftswache im 5-km-Geohash veröffentlicht.",
     "okDrill": "Bereitschaftsprüfung abgeschlossen: Notstrom, Ausweichverbindungen, Zaun-Referenzwerte, Privatsphärenmasken, Fluggenehmigung und Geräte-Updates wurden angesehen.",
     "okDrillScore": "Bereitschaftsprüfung abgeschlossen mit {score} von 100: Notstrom, Ausweichverbindungen, Zaun-Referenzwerte, Privatsphärenmasken, Fluggenehmigung und Geräte-Updates wurden angesehen.",
-    "okKillSwitch": "Not-Aus für autonome Funktionen des Betriebs aktualisiert und protokolliert.",
+    "okKillSwitch": "Geändert und protokolliert.",
     "okTrigger": "Sensorauslösung an der Grundstücksgrenze erfasst und mit dem Vorfallregister zusammengeführt.",
     "errMode": "Der Sicherheitsmodus konnte nicht aktualisiert werden.",
     "errRespond": "Diese Reaktion konnte nicht auf den gewählten Vorfall angewendet werden.",
@@ -2572,7 +2571,7 @@
     "errPermit": "Die Genehmigungseinstellungen konnten nicht gespeichert werden. Prüfen Sie die Daten, ob die Eskalationsfrist 30 bis 600 Sekunden beträgt und ob die Webhook-URL der Leitstelle eine öffentliche HTTPS-Adresse ist.",
     "errRegional": "Der regionale Hinweis konnte nicht veröffentlicht werden.",
     "errHalt": "Der Not-Halt konnte nicht abgeschlossen werden.",
-    "errKillSwitch": "Der Not-Aus der Funktion konnte nicht aktualisiert werden.",
+    "errKillSwitch": "Die Funktion konnte nicht geändert werden.",
     "errTrigger": "Die Sensormeldung konnte nicht gespeichert werden. Prüfen Sie den Betrieb und die eingegebenen Werte.",
     "privacyMasksOne": "{count} Datenschutzmaske",
     "privacyMasksOther": "{count} Datenschutzmasken",
@@ -2580,7 +2579,7 @@
     "legalHoldsOther": "{count} gesperrt",
     "purgedCount": "{count} gelöscht",
     "regionalTitle": "Regionale Nachbarschaftswache & Biosicherheitshinweise (5-km-Geohash {geohash})",
-    "killSwitchIntro": "Autonome Abläufe für {farm} sofort pausieren oder wieder aktivieren, ohne neues Deployment.",
+    "killSwitchIntro": "Eine Funktion auf {farm} sofort anhalten. Sie bleibt aus, bis jemand sie wieder einschaltet.",
     "insuranceLine": "{grade}, {score} von 100 Punkten",
     "aiActLine": "{logged} protokolliert, {pending} zu prüfen",
     "streamConnecting": "Verbindung zu Live-Meldungen wird aufgebaut...",
@@ -2694,11 +2693,11 @@
     "anonSummary": "Anonymisierte Zusammenfassung",
     "anonSummaryPlaceholder": "Bestätigte Wolfsspuren am östlichen Bachlauf nach der Dämmerung",
     "publishAdvisory": "Hinweis veröffentlichen",
-    "killSwitchTitle": "Not-Aus für autonome Funktionen des Betriebs",
-    "ksEnabled": "AKTIV",
-    "ksPaused": "PAUSIERT",
-    "ksPause": "Subsystem pausieren",
-    "ksReenable": "Subsystem wieder aktivieren",
+    "killSwitchTitle": "Funktionen, die Sie anhalten können",
+    "ksEnabled": "An",
+    "ksPaused": "Angehalten",
+    "ksPause": "Anhalten",
+    "ksReenable": "Wieder einschalten",
     "edgeTitle": "Zero-Trust-Edge-Hardwareknoten",
     "nodeLabel": "Knotenbezeichnung",
     "hardwareClass": "Hardwareklasse",
@@ -2827,7 +2826,9 @@
     "soloEndOther": "Person ist in Sicherheit, Timer beenden",
     "soloCheckedIn": "Rückmeldung gespeichert.",
     "soloEnded": "Timer beendet.",
-    "liveLoneWorker": "Rückmeldung bei Alleinarbeit überfällig, neu laden für Details"
+    "liveLoneWorker": "Rückmeldung bei Alleinarbeit überfällig, neu laden für Details",
+    "confirmPause": "Diese Funktion jetzt anhalten? Sie bleibt aus, bis jemand sie wieder einschaltet.",
+    "confirmTurnOn": "Diese Funktion wieder einschalten? Sie kann sofort wieder selbst handeln."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
@@ -2967,7 +2968,27 @@
     "recountField": "Steht jetzt auf",
     "recountPick": "Fläche wählen",
     "recountHead": "Gezählte Tiere",
-    "recountButton": "Zählung bestätigen"
+    "recountButton": "Zählung bestätigen",
+    "bannerTreatmentRecorded": "Behandlung erfasst. Milch und Fleisch sind bis zum Ende der Wartezeiten gesperrt.",
+    "errTreatment": "Nicht erfasst. Füllen Sie jedes Feld aus, behandeln Sie höchstens so viele Tiere, wie die Herde hat, Wartezeiten bis 400 Tage, und kein Beginn in der Zukunft.",
+    "errTreatmentVoid": "Nicht geändert. Geben Sie einen Grund an und prüfen Sie, ob der Eintrag noch gilt.",
+    "milkAgain": "Milch ab {time}",
+    "meatAgain": "Fleisch ab {time}",
+    "treatmentTitle": "Tierärztliche Behandlungen",
+    "treatmentProduct": "Arzneimittel",
+    "treatmentSubstance": "Wirkstoff",
+    "treatmentAntibiotic": "Antibiotikum",
+    "choose": "Bitte wählen",
+    "yes": "Ja",
+    "no": "Nein",
+    "treatmentHead": "Behandelte Tiere",
+    "treatmentStart": "Erste Gabe, leer bedeutet jetzt",
+    "treatmentDays": "Behandlungstage",
+    "milkDays": "Wartezeit Milch (Tage)",
+    "meatDays": "Wartezeit Fleisch (Tage)",
+    "treatmentRef": "Belegnummer",
+    "treatmentNote": "Übernehmen Sie die Wartezeiten vom Tierarzt oder Etikett. Sie laufen ab dem letzten Behandlungstag.",
+    "treatmentButton": "Behandlung erfassen"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dieses Webhook-HMAC-Signaturgeheimnis rotieren? Das bisherige Geheimnis bleibt 24 Stunden lang gültig.",
@@ -3117,7 +3138,10 @@
     "activeGrantsLabel": "Aktive Teamfreigaben",
     "activeGrantsNote": "Mitbetriebsleitung, Pflanzenbauberater und Lohnunternehmer mit eingeschränktem Zugriff",
     "revokedGrantsLabel": "Beendete Zugriffe",
-    "revokedGrantsNote": "Abgelaufen oder widerrufen, als Nachweis der früheren Zugriffe aufbewahrt"
+    "revokedGrantsNote": "Abgelaufen oder widerrufen, als Nachweis der früheren Zugriffe aufbewahrt",
+    "fieldsLegend": "Nur diese Schläge (keinen ankreuzen für den ganzen Betrieb)",
+    "wholeHolding": "Ganzer Betrieb",
+    "removedField": "ein entfernter Schlag"
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Schlag angelegt.",
@@ -3208,7 +3232,7 @@
     "bannerLotRecorded": "Ernte- oder Silovorgang in der Partie gespeichert.",
     "bannerLockoutRecorded": "Gesetzliche Sperrfrist nach der Spritzung (Wiederbetreten, Wartezeit, Weideverbot) erfasst.",
     "errLot": "Geben Sie eine gültige Partienummer an, um ein Rückverfolgungsereignis zu erfassen.",
-    "errLockout": "Geben Sie den Namen des Pflanzenschutzmittels an, um eine Sperrfrist zu erfassen.",
+    "errLockout": "Nicht erfasst. Nennen Sie das Mittel und übernehmen Sie die Fristen vom Etikett: Wiederbetreten höchstens 720 Stunden, Beweiden und Ernten höchstens 400 Tage, und kein Zeitpunkt in der Zukunft.",
     "certHeading": "Offizielles Compliance- und Risikozertifikat von Open Farming",
     "title": "Nachhaltigkeit, GAP und Anforderungen der Versicherer",
     "unsprayedShare": "{percent} % ungespritzt",
@@ -3251,7 +3275,7 @@
     "crop": "Kultur",
     "defaultCrop": "Winterweizen",
     "tonnes": "Tonnen bei Ernte oder Lieferung",
-    "eventTime": "Zeitpunkt in UTC, leer bedeutet jetzt",
+    "eventTime": "Zeitpunkt des Vorgangs, leer bedeutet jetzt",
     "receivingSilo": "Annehmendes Silo",
     "buyerReference": "Referenz des Abnehmers",
     "evidenceReference": "Nachweisreferenz für die Prüfung",
@@ -3275,7 +3299,12 @@
       "readiness_drill": "Wöchentliche Bereitschaftsprüfung mit mindestens 80 %"
     },
     "estimateNote": "Ein Beispiel, nicht Ihre Zahlen. Nur die Fläche ist Ihre; alles andere ist angenommen und steht unter dem jeweiligen Ergebnis.",
-    "exampleTitle": "Was gezielte Behandlung bringen könnte"
+    "exampleTitle": "Was gezielte Behandlung bringen könnte",
+    "entryAgain": "Betreten ab {time}",
+    "grazingAgain": "Beweiden ab {time}",
+    "harvestAgain": "Ernten ab {time}",
+    "sprayedAt": "Gespritzt am, leer bedeutet jetzt",
+    "errLockoutVoid": "Nicht geändert. Geben Sie einen Grund an. Ein Eintrag, auf den sich das Spritztagebuch stützt, bleibt gültig."
   },
   "fleetConsole": {
     "title": "Flotte, Wartung & Einsatz über mehrere Betriebe",
@@ -3286,7 +3315,7 @@
     "exportBillingCsv": "Abrechnung als CSV exportieren",
     "downloadIcs": "Kalender als .ics herunterladen",
     "createHoldingFirst": "Legen Sie zuerst einen Betrieb an",
-    "okTicketCreated": "Auftrag an den Lohnunternehmer über den Maschinenring vergeben.",
+    "okTicketCreated": "Auftrag erfasst. Niemand wurde benachrichtigt: Schicken Sie dem Lohnunternehmer Auftragsnummer und Angaben selbst.",
     "okTicketCompleted": "Auftrag des Lohnunternehmers abgeschlossen. Der Beleg hält fest, was erklärt wurde und welcher Betrag zu zahlen ist.",
     "okTicketReview": "Die Arbeit des Lohnunternehmers muss geprüft werden. Es wurde keine Zahlung freigegeben.",
     "okTicketCancelled": "Auftrag storniert. Es wurde keine Arbeit erfasst.",
@@ -3328,11 +3357,11 @@
     "taskFertilizing": "Düngung",
     "taskHarvesting": "Ernte",
     "taskDroneScouting": "Erkundung per Drohne",
-    "dispatchTicket": "Auftrag an Lohnunternehmer vergeben",
+    "dispatchTicket": "Auftrag anlegen",
     "measuredHa": "Gemessene ha",
     "select": "Auswählen",
     "recordOutcome": "Ergebnis erfassen",
-    "noTickets": "Noch keine Aufträge an Lohnunternehmer. Vergeben Sie oben den ersten.",
+    "noTickets": "Noch keine Aufträge an Lohnunternehmer. Legen Sie oben den ersten an.",
     "energyTitle": "Solarstrom, Lärm, Positionierung und Achsballast",
     "selfConsumption": "{pct}% Eigenverbrauch",
     "netGrid": "Netzsaldo",
@@ -3612,7 +3641,7 @@
       "grounded": "Flugverbot"
     },
     "contractorTicketStatus": {
-      "dispatched": "Beauftragt",
+      "dispatched": "Offen",
       "completed": "Abgeschlossen",
       "review": "In Prüfung",
       "cancelled": "Storniert",
@@ -4556,5 +4585,12 @@
     "sprayedAgain": "Vor dem nächsten Flug erneut gespritzt",
     "noEffects": "Noch keine bestätigte Spritzung, die aus Funden geplant wurde.",
     "effectNote": "Verglichen wird der Flug, aus dem die Spritzung geplant wurde, mit dem nächsten Flug derselben Art über den Schlag, und zwar für dieselben Arten von Funden. Auch Wetter, Wachstum und Zeit verändern einen Bestand. Was die Spritzung selbst bewirkt hat, zeigt nur ein unbehandelter Streifen."
+  },
+  "enteredWrong": {
+    "title": "Falsch eingetragen?",
+    "confirm": "Diesen Eintrag ungültig machen? Er bleibt dokumentiert, zählt aber nicht mehr.",
+    "reason": "Grund",
+    "button": "Ungültig machen",
+    "done": "Eintrag ungültig. Er bleibt mit Ihrem Grund dokumentiert."
   }
 }

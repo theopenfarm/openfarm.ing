@@ -238,6 +238,7 @@ describe('translations', () => {
         'enums.sensorStatus.online',
         'enums.sensorStatus.offline',
         'enums.incidentStatus.open',
+        'enums.contractorTicketStatus.dispatched',
         'enums.verificationPlatform.drone',
         // Dutch spells "budget", "score" and "platform" as English does.
         'dashboard.sloBudget',

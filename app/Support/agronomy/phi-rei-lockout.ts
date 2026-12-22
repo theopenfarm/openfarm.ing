@@ -1,4 +1,6 @@
+import type { LedgerVoid } from '../ledger-void'
 import { randomBytes } from 'node:crypto'
+import { standing, voidLedgerEntry } from '../ledger-void'
 import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 
 /**
@@ -13,7 +15,10 @@ import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 export const FIELD_ENTRY_ACTIVITIES = ['human_scout', 'livestock_graze', 'harvest'] as const
 export type FieldEntryActivity = typeof FIELD_ENTRY_ACTIVITIES[number]
 
-export interface FieldSprayLockout {
+/** Longer than any label's interval: a mistyped one would lock a field for years. */
+export const LOCKOUT_LIMITS = { reiHours: 720, days: 400 } as const
+
+export interface FieldSprayLockout extends LedgerVoid {
   id: string
   farmId: number
   fieldId: number
@@ -69,6 +74,8 @@ export function recordFieldSprayLockout(input: {
   const { reiHours, phiDays, grazingBanDays: grazing } = input
   if (![reiHours, phiDays, grazing].every(v => Number.isFinite(v) && v >= 0))
     throw new RangeError('REI hours, PHI days and grazing days must be finite and non-negative.')
+  if (reiHours > LOCKOUT_LIMITS.reiHours || phiDays > LOCKOUT_LIMITS.days || grazing > LOCKOUT_LIMITS.days)
+    throw new RangeError(`REI is at most ${LOCKOUT_LIMITS.reiHours} hours, and PHI and grazing at most ${LOCKOUT_LIMITS.days} days.`)
   const grazingBanDays = Math.max(Math.ceil(reiHours / 24), grazing)
 
   const record: FieldSprayLockout = {
@@ -95,13 +102,19 @@ export function recordFieldSprayLockout(input: {
   })
 }
 
+/** Void a lockout entered by mistake; it stays on record and no longer locks the field. */
+export function voidFieldSprayLockout(farmId: number, id: string, by: string, reason: string): FieldSprayLockout | null {
+  return voidLedgerEntry<FieldSprayLockout>(NS, farmId, id, by, reason)
+}
+
+/** The lockouts that count, newest first. Voided ones are left out. */
 export function listFieldSprayLockouts(farmId: number, fieldId?: number): FieldSprayLockout[] {
   if (fieldId !== undefined)
-    return opsKvGet<FieldSprayLockout[]>(NS, storageKey(farmId, fieldId), Date.now(), true) ?? []
+    return standing(opsKvGet<FieldSprayLockout[]>(NS, storageKey(farmId, fieldId), Date.now(), true) ?? [])
   const prefix = `${farmId}:`
   const out: FieldSprayLockout[] = []
   for (const row of opsKvList<FieldSprayLockout[]>(NS, Date.now(), true, prefix))
-    out.push(...row.value)
+    out.push(...standing(row.value))
   return out.sort((a, b) => b.sprayedAt.localeCompare(a.sprayedAt))
 }
 

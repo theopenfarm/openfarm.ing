@@ -9,6 +9,8 @@ const gmCalc = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/g
 const lotsMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/lot-traceability.ts'))
 const phiMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const latestLotTime = localTime.isoToWallMinute(new Date().toISOString())
 const ins = await import(nodePath.join(process.cwd(), 'app/Support/security/measured-readiness.ts'))
@@ -40,17 +42,31 @@ const recordedHa = Number(summary?.farm?.hectares ?? summary?.totals.hectares)
 const totalHaForCalc = Number.isFinite(recordedHa) && recordedHa > 0 ? recordedHa : 0
 const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const harvestLots = farm ? lotsMod.listHarvestLots(farm.id).slice(0, 8) : []
-const activeLockouts = farm ? phiMod.listFieldSprayLockouts(farm.id).slice(0, 6) : []
-const susOk = qs.queryParam(reqUrl, 'ok') === 'lot_recorded'
-  ? '{t:sustainabilityConsole.bannerLotRecorded}'
-  : qs.queryParam(reqUrl, 'ok') === 'lockout_recorded'
-    ? '{t:sustainabilityConsole.bannerLockoutRecorded}'
-    : ''
-const susErr = qs.queryParam(reqUrl, 'e') === 'lot'
-  ? '{t:sustainabilityConsole.errLot}'
-  : qs.queryParam(reqUrl, 'e') === 'lockout'
-    ? '{t:sustainabilityConsole.errLockout}'
-    : ''
+// Every lockout still running, the last to end first, with when each part ends.
+const nowMs = Date.now()
+const activeLockouts = (farm ? phiMod.listFieldSprayLockouts(farm.id) : [])
+  .map(lock => ({
+    ...lock,
+    fieldName: holdingFields.find(field => Number(field.id) === lock.fieldId)?.name ?? lock.fieldName,
+    lastEnd: Math.max(Date.parse(lock.reiExpiresAt), Date.parse(lock.grazingExpiresAt), Date.parse(lock.phiExpiresAt)),
+    ends: [
+      [copy.sustainabilityConsole.entryAgain, lock.reiExpiresAt],
+      [copy.sustainabilityConsole.grazingAgain, lock.grazingExpiresAt],
+      [copy.sustainabilityConsole.harvestAgain, lock.phiExpiresAt],
+    ].filter(([, at]) => Date.parse(at) > nowMs).map(([text, at]) => strings.fillPlaceholders(text, { time: strings.formatDateTime(at) })).join(' · '),
+  }))
+  .filter(lock => lock.lastEnd > nowMs)
+  .sort((a, b) => b.lastEnd - a.lastEnd)
+const susOk = {
+  lot_recorded: '{t:sustainabilityConsole.bannerLotRecorded}',
+  lockout_recorded: '{t:sustainabilityConsole.bannerLockoutRecorded}',
+  lockout_voided: '{t:enteredWrong.done}',
+}[qs.queryParam(reqUrl, 'ok')] ?? ''
+const susErr = {
+  lot: '{t:sustainabilityConsole.errLot}',
+  lockout: '{t:sustainabilityConsole.errLockout}',
+  lockout_void: '{t:sustainabilityConsole.errLockoutVoid}',
+}[qs.queryParam(reqUrl, 'e')] ?? ''
 // The two worked examples start from the recorded area; everything else in them
 // is assumed, so each assumption is listed under the figure it produced.
 const EXAMPLE = { stripPercent: 4, chemicalFreePercent: 20, yieldTonnes: 8.2, price: 215, seed: 95, fertiliser: 240, protection: 165, machinery: 140, treatedPercent: 25, service: 28, uplift: 2.5 }
@@ -80,11 +96,9 @@ const grossMargin = farm && totalHaForCalc > 0
     })
   : null
 // Lots and lockouts are the holding's own records, whatever area it recorded.
-const canRecord = Boolean(farm) && board.hasHoldingScopePermission(farm, 'sustainability:write')
+const canRecord = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fmis:write')
 
 // Sentences with a value inside are filled here, in the request's locale.
-const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
-const copy = strings.pageTranslations()
 const unsprayedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.unsprayedShare, { percent: ledger.unsprayedSharePercent }) : ''
 const scoutedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.scoutedMinimum, { hectares: ledger.scoutedHectares }) : ''
 const co2eAvoidedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.co2eAvoided, { kg: ledger.co2eAvoidedKg }) : ''
@@ -335,18 +349,22 @@ onDestroy(() => {
                 <span>{t:sustainabilityConsole.productName}</span>
                 <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.sprayedAt}</span>
+                <input type="datetime-local" name="sprayed_at" max="{{ latestLotTime }}" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
               <div class="grid gap-2 grid-cols-1 sm:col-span-2 sm:grid-cols-3">
                 <label class="grid gap-1 min-w-0 text-[0.78rem]">
                   <span>{t:sustainabilityConsole.rei} (h)</span>
-                  <input type="number" inputmode="numeric" min="0" name="rei_hours" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="number" inputmode="numeric" min="0" max="720" name="rei_hours" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 min-w-0 text-[0.78rem]">
                   <span>{t:sustainabilityConsole.grazingBan} (d)</span>
-                  <input type="number" inputmode="numeric" min="0" name="grazing_ban_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="number" inputmode="numeric" min="0" max="400" name="grazing_ban_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 min-w-0 text-[0.78rem]">
                   <span>{t:sustainabilityConsole.phi} (d)</span>
-                  <input type="number" inputmode="numeric" min="0" name="phi_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="number" inputmode="numeric" min="0" max="400" name="phi_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
               </div>
               <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sustainabilityConsole.recordLockout}</button>
@@ -355,9 +373,22 @@ onDestroy(() => {
             @if (activeLockouts.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (activeLockouts as lk)
-                  <li class="flex justify-between py-1.5">
+                  <li class="flex flex-wrap gap-x-3 justify-between py-1.5">
                     <span><strong>{{ lk.fieldName }}</strong> · {{ lk.productName }}</span>
-                    <span class="telemetry">{t:sustainabilityConsole.phi} {{ strings.formatFigure(lk.phiDays) }}d · {t:sustainabilityConsole.rei} {{ strings.formatFigure(lk.reiHours) }}h</span>
+                    <span class="telemetry">{{ lk.ends }}</span>
+                    @if (canRecord)
+                      <details class="basis-full mt-1 no-print">
+                        <summary class="text-[0.78rem] text-[var(--text-3)] cursor-pointer">{t:enteredWrong.title}</summary>
+                        <form method="POST" action="/api/agronomy/phi-rei/{{ lk.id }}/void" data-confirm="{t:enteredWrong.confirm}" class="flex flex-wrap gap-2 items-end mt-1.5">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:enteredWrong.reason}</span>
+                            <input type="text" name="reason" required maxlength="200" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <button type="submit" class="console-chip console-chip-link">{t:enteredWrong.button}</button>
+                        </form>
+                      </details>
+                    @endif
                   </li>
                 @endforeach
               </ul>
