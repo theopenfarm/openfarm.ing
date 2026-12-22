@@ -1,6 +1,6 @@
 /**
  * EU Reg. 2018/1981 Metallic Copper (Cu) Fungicide 7-Year Rolling Cap
- * (28 kg Cu/ha / 7 yr = 4 kg/ha/yr; 3 kg/ha/yr Organic Association Cap) &
+ * (28 kg Cu/ha / 7 yr = 4 kg/ha/yr), the German approvals' 3 kg/ha/yr (hops 4 kg) &
  * Topsoil Accumulation Ledger.
  */
 
@@ -14,6 +14,8 @@ export interface CopperFungicideCapInput {
   currentYearAppliedKgCuHa: number
   plannedNextPassKgCuHa: number
   topsoilCopperMgPerKg: number
+  /** Two-letter country of the parcel. Unknown is held to the German limit, the stricter one. */
+  country?: string
 }
 
 export interface CopperFungicideCapResult {
@@ -60,10 +62,10 @@ export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): Copp
     }
   }
 
-  // EU Reg. 2018/1981: 28 kg Cu/ha over 7 years (4 kg/ha/yr average); German Bioland/Demeter: 3 kg/ha/yr (hops 4 kg)
-  const annualCapKgCuHa = input.scheme === 'bioland_demeter'
-    ? (input.crop === 'hops' ? 4.0 : 3.0)
-    : 4.0
+  // EU Reg. 2018/1981: 28 kg Cu/ha over 7 years, 4 kg/ha/yr on average. German product approvals, and
+  // Bioland and Demeter everywhere, allow 3 kg/ha/yr, and 4 kg in hops.
+  const german = (input.country ?? 'DE').trim().toUpperCase() === 'DE'
+  const annualCapKgCuHa = (german || input.scheme === 'bioland_demeter') && input.crop !== 'hops' ? 3.0 : 4.0
   const sevenYearCapKgCuHa = input.scheme === 'bioland_demeter' ? annualCapKgCuHa * 7 : 28.0
 
   // Caps are checked on the exact sums; only the figures shown are rounded.
@@ -86,7 +88,7 @@ export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): Copp
   // Enforce annual cap across all certification schemes (hard statutory ceiling per season)
   if (annualSum > annualCapKgCuHa) {
     passPermitted = false
-    findings.push(`Annual copper (${projectedAnnualKgCuHa} kg/ha) exceeds ${input.scheme} annual ceiling (${annualCapKgCuHa} kg/ha/yr).`)
+    findings.push(`Annual copper (${projectedAnnualKgCuHa} kg/ha) exceeds the annual limit (${annualCapKgCuHa} kg/ha/yr${german ? ', German approvals' : ''}).`)
   }
   if (!passPermitted) {
     recommendations.push(largestPermittedPassKgCuHa > 0
