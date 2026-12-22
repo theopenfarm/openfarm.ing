@@ -209,11 +209,11 @@ export const features: FeatureContent[] = [
     steps: [
       { title: 'Fly at dawn', text: 'The search runs in the cool hours before mowing, when a warm body contrasts most strongly with the sward.' },
       { title: 'Detect heat', text: 'The thermal camera picks out warm shapes and the model separates animals from stones, molehills and machinery.' },
-      { title: 'Mark', text: 'Every find is pinned to a coordinate and pushed live to the phone of the person on the ground.' },
+      { title: 'Mark', text: 'Every find is pinned to a coordinate on a map that the person on the ground opens on their phone.' },
       { title: 'Clear', text: 'The animal is carried out or boxed, the point is closed off in the app, and the mower follows behind the cleared area.' },
     ],
     sensors: ['Radiometric thermal camera', 'RGB spotlight camera for confirmation', 'RTK positioning'],
-    outputs: ['Live find map on the ground crew\'s phone', 'Search coverage record', 'Signed off log per field', 'Season summary for the hunting tenant'],
+    outputs: ['Find map on the ground crew\'s phone', 'Search coverage record', 'Signed off log per field', 'Season summary for the hunting tenant'],
     cadence: 'Every first cut, and any later cut on fields with known activity.',
     readings: ['Area searched per flight', 'Finds per hectare', 'Search completed before the mower started', 'Coverage gaps flagged'],
     useCases: ['grassland-and-hay', 'dairy-pasture', 'contractors', 'cooperatives'],

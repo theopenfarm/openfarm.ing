@@ -33,12 +33,12 @@ helpers rarely covers it in the time available.
 |---|---|
 | Fly at dawn | The search runs in the cool hours before mowing, when a warm body contrasts most strongly with the sward |
 | Detect heat | The thermal camera picks out warm shapes and the model separates animals from stones, molehills and machinery |
-| Mark | Every find is pinned to a coordinate and pushed live to the phone of the person on the ground |
+| Mark | Every find is pinned to a coordinate on a map that the person on the ground opens on their phone |
 | Clear | The animal is carried out or boxed, the point is closed off in the app, and the mower follows behind the cleared area |
 
 ## What you get
 
-- Live find map on the ground crew's phone
+- Find map on the ground crew's phone
 - Search coverage record
 - Signed off log per field
 - Season summary for the hunting tenant
@@ -105,7 +105,7 @@ flashing light, which this operation depends on. See
 | Budget thermal, 320 x 256 | Halves the altitude, doubles the flights | [Xinfrared / InfiRay Tiny1-C](https://www.infiray.com) | [GroupGets FLIR Lepton 3.5](https://groupgets.com/products/flir-lepton-3-5) | €200 to €900 |
 | RGB spotlight camera | Confirming a warm blob before somebody walks 300 m to it | any USB or CSI camera | same | €30 to €150 |
 | Green anti-collision light | Required for night flight | [Globe Flight](https://www.globe-flight.de) | [GetFPV](https://www.getfpv.com) | €30 to €80 |
-| LTE link | Live find map to the ground crew's phone | [Teltonika RUTX11](https://teltonika-networks.com/products/routers/rutx11) or a Quectel module | [SparkFun](https://www.sparkfun.com) | €150 to €250 |
+| LTE link | Finds from the drone to the farm account while it is still flying | [Teltonika RUTX11](https://teltonika-networks.com/products/routers/rutx11) or a Quectel module | [SparkFun](https://www.sparkfun.com) | €150 to €250 |
 | On-board compute | Detection in the air, so finds appear while the drone is still flying | [Raspberry Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) plus [AI Kit](https://www.raspberrypi.com/products/ai-kit/) at [BerryBase](https://www.berrybase.de) | [The Pi Hut](https://thepihut.com), [Seeed](https://www.seeedstudio.com) | €120 to €200 |
 
 Export control note: thermal cameras above certain frame rates and resolutions

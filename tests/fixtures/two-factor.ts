@@ -177,7 +177,7 @@ assert.match((await signIn(null))!, /\/login\?e=2fa_invalid$/, 'another sign-in 
 assert.match((await broken('INSERT ON oauth_access_tokens', () => signIn(codes[3]!)))!, /\/login\?e=2fa_retry$/)
 assert.match((await broken('DELETE ON two_factor_challenges', () => signIn(null)))!, /\/login\?e=2fa_retry$/, 'a challenge that cannot be used up signs nobody in')
 assert.match((await signIn(null))!, /\/dashboard$/)
-assert.match((await signIn(null))!, /\/login\?e=failed$/, 'the challenge itself works once')
+assert.match((await signIn(null))!, /\/login\?e=2fa_expired$/, 'the challenge itself works once')
 assert.equal(await left(), 8)
 
 // Turning it off, as someone who lost the phone does. The password is still asked for.

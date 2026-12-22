@@ -495,7 +495,7 @@ onDestroy(() => {
                   <input type="password" name="password" autocomplete="current-password" required
                     @if (errKey === 'delete_reauth') aria-invalid="true" aria-describedby="delete-account-error" @endif
                     class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
-                  <span class="text-[0.82rem] text-[var(--text-3)]">{t:account.deletePasswordHint}</span>
+                  <span class="text-[0.82rem] text-[var(--text-3)]">{t:account.deletePasswordHint} <a href="/forgot-password" class="underline">{t:auth.passwordRecovery}</a></span>
                 </label>
               @endif
               <label class="flex gap-2.5 items-start text-[0.88rem]">

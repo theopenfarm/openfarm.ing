@@ -24,7 +24,7 @@ const loginParams = (() => {
 const next = formResponse.signInTarget(loginParams.get('next'))
 const nextQuery = next ? `?next=${encodeURIComponent(next)}` : ''
 const challengeToken = loginParams.get('challenge') ?? ''
-const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', '2fa_invalid', '2fa_retry', 'passkey', 'failed', 'verify_link'])
+const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', '2fa_invalid', '2fa_retry', '2fa_expired', 'passkey', 'failed', 'verify_link'])
 const rawReason = loginParams.get('e') ?? ''
 const reason = validReasons.has(rawReason) ? rawReason : ''
 const passwordWasReset = loginParams.get('reset') === '1'
@@ -116,6 +116,9 @@ onDestroy(() => {
             <button type="submit" class="w-full btn btn-primary">{t:auth.verify2fa}</button>
           </form>
         @endif
+        @if (reason === '2fa_expired')
+          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorExpired}</p>
+        @endif
         @if (reason === 'passkey')
           <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.passkeyRequired}</p>
         @endif
@@ -129,7 +132,7 @@ onDestroy(() => {
             <div class="grid gap-2">
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
               <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email"
-                @if (reason && reason !== '2fa' && reason !== '2fa_invalid' && reason !== '2fa_retry') aria-invalid="true" aria-describedby="auth-error" @endif
+                @if (reason && !reason.startsWith('2fa')) aria-invalid="true" aria-describedby="auth-error" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
             </div>
 

@@ -32,9 +32,13 @@ function nextPath(request: RequestInstance): string {
 }
 
 /** Back to the code prompt, keeping where sign-in was headed. */
-function promptAgain(reason: string, request: RequestInstance): Response {
+function loginPath(reason: string, request: RequestInstance): string {
   const next = nextPath(request)
-  return seeOther(`/login?e=${reason}${next === '/dashboard' ? '' : `&next=${encodeURIComponent(next)}`}`, request)
+  return `/login?e=${reason}${next === '/dashboard' ? '' : `&next=${encodeURIComponent(next)}`}`
+}
+
+function promptAgain(reason: string, request: RequestInstance): Response {
+  return seeOther(loginPath(reason, request), request)
 }
 
 function challengeKey(token: string): string {
@@ -131,7 +135,7 @@ export default new Action({
       if (cookieChallenge)
         expiredHeaders.append('Set-Cookie', clearTwoFactorCookie())
       if (wantsHtml(request)) {
-        expiredHeaders.set('Location', localizedLocation('/login?e=failed', request))
+        expiredHeaders.set('Location', localizedLocation(loginPath('2fa_expired', request), request))
         return new Response(null, { status: 303, headers: expiredHeaders })
       }
       expiredHeaders.set('Content-Type', 'application/json')
@@ -225,7 +229,7 @@ export default new Action({
       releaseCheck(step)
       if (consumed !== pendingUserId) {
         if (wantsHtml(request))
-          return seeOther('/login?e=failed', request)
+          return promptAgain('2fa_expired', request)
         return Response.json({ ok: false, message: '2FA challenge expired or already used.' }, { status: 401, headers: PRIVATE_HEADERS })
       }
     }
@@ -233,12 +237,14 @@ export default new Action({
       try {
         opsKvDelete(NS_2FA_INFLIGHT, attemptKey)
       }
-      catch {}
+      catch (error) {
+        log.warn(`[auth] a two-factor attempt lock could not be released and will expire by itself: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
 
     if (!session) {
       if (wantsHtml(request))
-        return seeOther('/login?e=failed', request)
+        return promptAgain('2fa_expired', request)
       return Response.json({ ok: false, message: 'Unable to issue session token.' }, { status: 500, headers: PRIVATE_HEADERS })
     }
 

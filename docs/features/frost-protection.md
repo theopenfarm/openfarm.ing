@@ -99,7 +99,7 @@ product.
 | Site profile | A per-pixel offset surface: how many degrees below the reference station this spot sits, per wind and sky condition | own code | commercial frost services |
 | Forecast ingest | DWD ICON-D2 from [opendata.dwd.de](https://opendata.dwd.de), free | own code | paid weather APIs |
 | Nightly brief | Forecast minimum plus the offset surface, thresholded per crop and growth stage | own code | |
-| Alerting | Push at a lead time the customer sets, typically 3 to 6 hours before the crossing | this repo | |
+| Alerting | Email at a lead time the customer sets, typically 3 to 6 hours before the crossing | this repo | |
 
 Dew point matters more than temperature for whether protection works at all:
 overhead irrigation frost protection depends on the latent heat of fusion and

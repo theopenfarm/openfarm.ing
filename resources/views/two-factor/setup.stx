@@ -291,7 +291,7 @@ async function copyCodes(codes: string) {
               @if (errCode === 'password') aria-invalid="true" @endif
               class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
             >
-            <span id="tfa-password-hint" class="text-[0.8rem] text-[var(--text-3)]">{t:twoFactorSetup.passwordHint}</span>
+            <span id="tfa-password-hint" class="text-[0.8rem] text-[var(--text-3)]">{t:twoFactorSetup.passwordHint} <a href="/forgot-password" class="underline">{t:auth.passwordRecovery}</a></span>
           </label>
           <label class="grid gap-1.5 text-[0.88rem]">
             <span class="font-semibold">{t:twoFactorSetup.codeLabel}</span>
