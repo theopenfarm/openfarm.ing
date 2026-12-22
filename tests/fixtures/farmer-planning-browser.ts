@@ -68,6 +68,8 @@ async function verifySurveyReview(cdp: Cdp, base: URL, first: BrowserTenant, sec
   assert.match(await text(selector), /Private field 1/)
   assert.doesNotMatch(await text(selector), /Private field 2|Archived field/)
   await choose(`${first.farmId}:${first.fieldId}`)
+  // The button's name carries the import date, in the page's language.
+  await waitFor(async () => /\d{4}/.test(await cdp.evaluate<string>(`document.querySelector('[data-survey-open="${sample.receiptId}"]')?.getAttribute('aria-label') ?? ''`)), 10000, { label: 'review button named after its import date' })
   await tap(cdp, `[data-survey-open="${sample.receiptId}"]`)
   await waitFor(() => text('#survey-review-title'), 10000, { label: 'owned survey evidence' })
   assert.equal(await text('#survey-review-title'), 'Simulated survey')

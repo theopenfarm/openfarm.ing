@@ -229,7 +229,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
                 <tbody>
                   <tr :for="survey in receipts()">
                     <td class="py-2 telemetry">{{ surveyImportDate(survey.createdAt, pageLocale) }}</td><td>{{ statusLabel(survey.status) }}</td>
-                    <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" :aria-label="'{t:surveysConsole.reviewLabel}'.replace('{date}', surveyImportDate(survey.createdAt))" @click="openReceipt(survey.id)">{t:surveysConsole.reviewBtn}</button></td>
+                    <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" :aria-label="'{t:surveysConsole.reviewLabel}'.replace('{date}', surveyImportDate(survey.createdAt, pageLocale))" @click="openReceipt(survey.id)">{t:surveysConsole.reviewBtn}</button></td>
                   </tr>
                 </tbody>
               </table>
