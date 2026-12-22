@@ -1,5 +1,5 @@
 ---
-description: "When software commands aircraft, ground rovers, docks and tractor prescriptions, security failures are safety failures. What the server checks, and what it leaves to the hardware."
+description: "Software that commands aircraft, rovers and docks can hurt people. What the server checks before anything moves, and what it leaves to the hardware."
 ---
 
 # Cyber-physical and hardware security

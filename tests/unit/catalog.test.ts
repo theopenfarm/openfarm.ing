@@ -299,8 +299,11 @@ describe('translations', () => {
         'securityScenarioText.dock',
         'securityScenarioText.dock-ups',
         'agronomyCards.dockValue',
+        // "Zone" is the same word in all three.
+        'securityAlertEmail.rowZone',
         // Dutch writes "incident", "lynx" and "rover" as English does.
         'securityConsole.openIncidentsOne',
+        'securityAlertEmail.rowIncident',
         'enums.securitySubject.lynx',
         'securityScenarioText.ofr-1-rover',
       ])
