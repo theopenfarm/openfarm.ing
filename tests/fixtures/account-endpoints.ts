@@ -71,6 +71,14 @@ assert.equal(northId.hectares, 12.35, 'the area answered is the area stored')
 assert.equal((await send(`/api/dashboard/fields/${northId.id}`, owner.cookie, { hectares: 1e15 })).status, 422)
 assert.equal(Number((await db.selectFrom('fields').select(['hectares']).where('id', '=', northId.id).executeTakeFirst())?.hectares), 12.35)
 
+// A booking check covers every slot sent, or answers nothing.
+const slot = { bookingId: 'b1', assetSerial: 'OF-1', farmId, farmName: 'Hilltop', startsAt: '2026-06-16T06:00:00Z', endsAt: '2026-06-16T08:00:00Z' }
+assert.equal((await send('/api/fleet/conflicts', owner.cookie, {})).status, 422, 'no slots, no all-clear')
+assert.equal((await send('/api/fleet/conflicts', owner.cookie, { slots: [slot, { ...slot, bookingId: 'b2', startsAt: 'soon' }] })).status, 422)
+assert.equal((await send('/api/fleet/conflicts', owner.cookie, { slots: Array.from({ length: 201 }, () => slot) })).status, 422)
+assert.equal((await send('/api/fleet/conflicts', owner.cookie, { slots: [slot] })).status, 200)
+assert.equal((await send('/api/fleet/conflicts', owner.cookie, { slots: [slot, { ...slot, bookingId: 'b2' }] })).status, 409)
+
 // A browser's CSP report has a content type of its own, and is still read.
 const report = (body: unknown) => serverResponse(new Request(`${origin}/api/security/csp-report`, { method: 'POST', headers: { 'Content-Type': 'application/csp-report' }, body: JSON.stringify(body) }))
 assert.equal((await report({ 'csp-report': { 'effective-directive': 'font-src', 'blocked-uri': 'https://fonts.example/a.woff' } }))?.status, 202)
