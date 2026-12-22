@@ -91,7 +91,7 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `GET /api/stream/holding` | Authenticated holding-scoped Server-Sent Events (SSE) live operations stream (`Last-Event-ID` replay) |
 | `GET/POST /api/integrations/webhooks`, `/{id}/action`, `/alert-routing` | Signed SSRF-guarded outbound webhooks, secret rotation, delivery ledger, and quiet-hours routing |
 | `GET /api/calendar/holding.ics` | RFC 5545 iCalendar (`.ics`) feed of scheduled flights, planned herding moves, and SORA permit reminders |
-| `GET /api/herding` | Every move on the holding, each with the welfare envelope it was authorised under and what happened against it |
+| `GET /api/herding` | The holding's moves, newest first, 200 at a time (`hasMore`, then `?before_id=<nextBeforeId>` for older ones), each with the welfare envelope it was authorised under and what happened against it |
 | `POST /api/herding/plan` | Proposes a move. Answers with the row in `planned` and the corridor it would take |
 | `POST /api/herding/{id}/authorise` | The human act. Freezes the envelope onto the row and opens a window |
 | `POST /api/herding/{id}/reject` | Declines a planned proposal without authorising it |
