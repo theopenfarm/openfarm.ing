@@ -3302,7 +3302,19 @@
       "width": "Not recorded. A gate is more than 0 and at most 200 m wide.",
       "full": "Not recorded. A field has at most 32 gates."
     },
-    "bannerGeoImportedSome": "New parcels imported. Those already on this holding were left as they are."
+    "bannerGeoImportedSome": "New parcels imported. Those already on this holding were left as they are.",
+    "missingOne": "{count} animal is missing.",
+    "missingOther": "{count} animals are missing.",
+    "countedOf": "{counted} of {expected} counted",
+    "countHerd": "Count the herd",
+    "countHead": "Animals counted",
+    "countSettled": "This is the new size of the herd (sold, died)",
+    "countSave": "Save the count",
+    "countNote": "If fewer are there than expected, the owner gets an email at once.",
+    "countNone": "No count recorded yet.",
+    "bannerHerdCounted": "Count saved. The herd is complete.",
+    "bannerHerdMissing": "Count saved. Animals are missing, and the holding has been alerted.",
+    "errHerdCount": "Enter how many animals you counted, as a whole number."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Harvest or silo event saved to the lot's record.",
@@ -3901,7 +3913,8 @@
       "herd_move_aborted": "Herd move aborted",
       "herd_move_overdue": "Herd drive never reported back",
       "sensor_offline": "Sensors offline",
-      "lone_worker_overdue": "Lone worker overdue"
+      "lone_worker_overdue": "Lone worker overdue",
+      "herd_animals_missing": "Animals missing"
     },
     "soloTask": {
       "forestry_chainsaw": "Chainsaw work in the woods",
@@ -3978,6 +3991,11 @@
       "moving": "On a drive",
       "housed": "Housed",
       "archived": "Archived"
+    },
+    "herdCountSource": {
+      "size": "herd size set",
+      "count": "counted",
+      "drive": "after a drive"
     }
   },
   "diagrams": {
@@ -4378,7 +4396,12 @@
     "rowSensors": "Sensors",
     "openConsole": "Open the console",
     "reasonOwner": "You receive this email as the owner of {farm} on Open Farming. Quiet hours and the deputy are set under Integrations.",
-    "reasonDeputy": "You receive this email because {farm} named you as its deputy for alerts on Open Farming."
+    "reasonDeputy": "You receive this email because {farm} named you as its deputy for alerts on Open Farming.",
+    "titleAnimalsMissing": "Animals missing",
+    "bodyAnimalsMissing": "A count found fewer animals than the herd should have. Check the fences and the roads nearby, and count again. Record a new count when they are found.",
+    "rowHerd": "Herd",
+    "rowCounted": "Counted",
+    "countedOf": "{counted} of {expected}"
   },
   "welcomeEmail": {
     "subject": "Welcome to {appName}",

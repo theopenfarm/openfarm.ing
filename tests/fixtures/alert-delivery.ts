@@ -9,6 +9,7 @@ import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import DeliverAlerts from '../../app/Jobs/DeliverAlerts'
 import MonitorLoneWorkerCheckIns from '../../app/Jobs/MonitorLoneWorkerCheckIns'
+import { countHerd } from '../../app/Support/herding/herd-counts'
 import { controlRoomSigningSecret, listWebhookReceiptsForFarm, listWebhooksForFarm, registerHoldingWebhook, resumeHoldingWebhook, WEBHOOK_EVENT_TYPES } from '../../app/Support/integrations/webhooks'
 import { getAlertRoutingRule, saveAlertRoutingRule } from '../../app/Support/notifications/alert-routing'
 import { deliverDueAlerts } from '../../app/Support/notifications/alerts'
@@ -325,6 +326,10 @@ async function burning(farmId: number, zone: string): Promise<number> {
   })
   // The herding watchdog raises this one for a drive that never reported back.
   await expecting('herd_move.overdue', () => fanOutSecurityEvent('herd_move.overdue', { farm_id: farmId, moveId: 73, herdId: 3, startedAt: now.toISOString() }))
+  await expecting('herd.animals_missing', async () => {
+    const herd = await db.insertInto('herds').values({ farm_id: farmId, name: 'Short mob', slug: 'short-mob', species: 'sheep', head_count: 40, expected_head: 40 } as any).returning(['id']).executeTakeFirst()
+    assert.deepEqual(await countHerd({ farmId, herdId: Number(herd!.id) }, { head: 37, settled: false, byOwner: false }), { ok: true, head: 37, expected: 40, missing: 3 })
+  })
   assert.deepEqual([...heard].sort(), [...WEBHOOK_EVENT_TYPES].sort())
   assert.equal(listWebhooksForFarm(farmId).length, 1)
 }

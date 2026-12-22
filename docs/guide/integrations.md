@@ -38,6 +38,7 @@ Register HTTPS webhooks via `POST /api/integrations/webhooks` for all events (`*
 | `perimeter.zone_updated` | A perimeter zone's settings change without a mode change |
 | `flight.completed` | A herd drive finishes its flight |
 | `herd_move.aborted`, `herd_move.overdue` | A herd move is stopped, or a drive never reported back |
+| `herd.animals_missing` | A head count found fewer animals than the herd should have |
 | `sensor.offline` | Sensors went quiet |
 | `lone_worker.overdue` | A lone worker missed a check-in |
 

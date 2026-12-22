@@ -12,6 +12,7 @@ export type AlertFacts = { occurredAt: string } & (
   | { kind: 'move_aborted', moveId: number, underWay: boolean }
   | { kind: 'move_overdue', moveId: number, startedAt: string }
   | { kind: 'sensors_offline', sensors: string[] }
+  | { kind: 'animals_missing', herd: string, field: string, counted: number, expected: number }
   | { kind: 'upkeep', items: UpkeepItem[] }
   | { kind: 'frost', fields: Array<{ name: string, lowestC: number, lowestAt: string }>, moreFields: number }
 )
@@ -94,6 +95,12 @@ function content(facts: AlertFacts, locale: SiteLocale): { title: string, body: 
       return { title: copy.titleMoveOverdue, body: copy.bodyMoveOverdue, rows: [[copy.rowMove, `#${facts.moveId}`], [copy.rowStarted, at(facts.startedAt)]] }
     case 'sensors_offline':
       return { title: copy.titleSensorsOffline, body: copy.bodySensorsOffline, rows: [[copy.rowSensors, plain(facts.sensors.join(', '))]] }
+    case 'animals_missing':
+      return {
+        title: copy.titleAnimalsMissing,
+        body: copy.bodyAnimalsMissing,
+        rows: [[copy.rowHerd, plain(facts.herd)], ...(facts.field ? [[copy.rowPlace, plain(facts.field)] as [string, string]] : []), [copy.rowCounted, fill(copy.countedOf, { counted: facts.counted, expected: facts.expected })]],
+      }
     case 'upkeep': {
       const upkeep = translationsFor(locale).upkeepEmail
       return { title: upkeep.title, body: upkeep.body, rows: facts.items.map(item => upkeepRow(item, locale)) }

@@ -99,7 +99,7 @@ import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashb
 import FieldGateAction from '../app/Actions/Dashboard/FieldGateAction'
 import { FieldCreateAction, FieldGeoImportAction, FieldUpdateAction } from '../app/Actions/Dashboard/FieldManageAction'
 import { SeasonDeleteAction, SeasonSaveAction } from '../app/Actions/Dashboard/FieldSeasonAction'
-import { HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '../app/Actions/Dashboard/HerdManageAction'
+import { HerdCountAction, HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '../app/Actions/Dashboard/HerdManageAction'
 import ArchiveExportAction from '../app/Actions/Herding/ArchiveExportAction'
 import AuditAction from '../app/Actions/Herding/AuditAction'
 import PlaygroundRobustnessAction from '../app/Actions/Herding/PlaygroundRobustnessAction'
@@ -431,6 +431,7 @@ route.post('/dashboard/seasons/{id}', SeasonSaveAction).skipCsrf()
 route.post('/dashboard/seasons/{id}/delete', SeasonDeleteAction).skipCsrf()
 route.post('/dashboard/herds', HerdCreateAction).skipCsrf()
 route.post('/dashboard/herds/{id}', HerdUpdateAction).skipCsrf()
+route.post('/dashboard/herds/{id}/count', HerdCountAction).skipCsrf()
 route.get('/herding/register-export', HerdRegisterExportAction).rateLimit(60, 'minute')
 route.get('/herding/{id}/welfare-report', HerdingWelfareReportAction).rateLimit(60, 'minute')
 route.post('/account/onboarding', OnboardingHoldingAction).skipCsrf()

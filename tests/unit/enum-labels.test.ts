@@ -5,6 +5,7 @@ import DemoRequest from '../../app/Models/DemoRequest'
 import Detection from '../../app/Models/Detection'
 import Field from '../../app/Models/Field'
 import Herd from '../../app/Models/Herd'
+import HerdCount from '../../app/Models/HerdCount'
 import HerdMove from '../../app/Models/HerdMove'
 import Mission from '../../app/Models/Mission'
 import SecurityIncident from '../../app/Models/SecurityIncident'
@@ -61,6 +62,7 @@ const DOMAINS: Record<string, () => string[]> = {
   fleetMode: () => modelEnum(HerdMove, 'fleet_mode'),
   herdSpecies: () => modelEnum(Herd, 'species'),
   herdStatus: () => modelEnum(Herd, 'status'),
+  herdCountSource: () => modelEnum(HerdCount, 'source'),
   pressureProfile: () => modelEnum(Herd, 'pressure_profile'),
   incidentSeverity: () => modelEnum(SecurityIncident, 'severity'),
   incidentStatus: () => modelEnum(SecurityIncident, 'status'),

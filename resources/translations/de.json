@@ -3302,7 +3302,19 @@
       "width": "Nicht erfasst. Ein Tor ist breiter als 0 und höchstens 200 m breit.",
       "full": "Nicht erfasst. Eine Fläche hat höchstens 32 Tore."
     },
-    "bannerGeoImportedSome": "Neue Schläge importiert. Bereits vorhandene Schläge dieses Betriebs blieben unverändert."
+    "bannerGeoImportedSome": "Neue Schläge importiert. Bereits vorhandene Schläge dieses Betriebs blieben unverändert.",
+    "missingOne": "{count} Tier fehlt.",
+    "missingOther": "{count} Tiere fehlen.",
+    "countedOf": "{counted} von {expected} gezählt",
+    "countHerd": "Herde zählen",
+    "countHead": "Gezählte Tiere",
+    "countSettled": "Das ist die neue Größe der Herde (verkauft, verendet)",
+    "countSave": "Zählung speichern",
+    "countNote": "Sind es weniger als erwartet, bekommt der Eigentümer sofort eine E-Mail.",
+    "countNone": "Noch keine Zählung erfasst.",
+    "bannerHerdCounted": "Zählung gespeichert. Die Herde ist vollständig.",
+    "bannerHerdMissing": "Zählung gespeichert. Es fehlen Tiere, und der Betrieb wurde alarmiert.",
+    "errHerdCount": "Geben Sie als ganze Zahl ein, wie viele Tiere Sie gezählt haben."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Ernte- oder Silovorgang in der Partie gespeichert.",
@@ -3901,7 +3913,8 @@
       "herd_move_aborted": "Umtrieb abgebrochen",
       "herd_move_overdue": "Umtrieb ohne Rückmeldung",
       "sensor_offline": "Sensoren offline",
-      "lone_worker_overdue": "Rückmeldung bei Alleinarbeit überfällig"
+      "lone_worker_overdue": "Rückmeldung bei Alleinarbeit überfällig",
+      "herd_animals_missing": "Tiere fehlen"
     },
     "soloTask": {
       "forestry_chainsaw": "Motorsägenarbeit im Wald",
@@ -3978,6 +3991,11 @@
       "moving": "Wird getrieben",
       "housed": "Im Stall",
       "archived": "Archiviert"
+    },
+    "herdCountSource": {
+      "size": "Herdengröße festgelegt",
+      "count": "gezählt",
+      "drive": "nach einem Umtrieb"
     }
   },
   "diagrams": {
@@ -4378,7 +4396,12 @@
     "rowSensors": "Sensoren",
     "openConsole": "Konsole öffnen",
     "reasonOwner": "Sie erhalten diese E-Mail, weil {farm} auf Open Farming Ihnen gehört. Ruhezeiten und Vertretung stellen Sie unter Integrationen ein.",
-    "reasonDeputy": "Sie erhalten diese E-Mail, weil {farm} Sie auf Open Farming als Vertretung für Alarme benannt hat."
+    "reasonDeputy": "Sie erhalten diese E-Mail, weil {farm} Sie auf Open Farming als Vertretung für Alarme benannt hat.",
+    "titleAnimalsMissing": "Tiere fehlen",
+    "bodyAnimalsMissing": "Bei einer Zählung waren weniger Tiere da, als die Herde haben sollte. Prüfen Sie die Zäune und die Straßen in der Nähe und zählen Sie noch einmal. Erfassen Sie eine neue Zählung, sobald die Tiere gefunden sind.",
+    "rowHerd": "Herde",
+    "rowCounted": "Gezählt",
+    "countedOf": "{counted} von {expected}"
   },
   "welcomeEmail": {
     "subject": "Willkommen bei {appName}",

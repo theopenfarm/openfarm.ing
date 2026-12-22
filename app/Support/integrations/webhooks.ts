@@ -32,12 +32,13 @@ export const WEBHOOK_EVENT_TYPES = [
   'flight.completed',
   'herd_move.aborted',
   'herd_move.overdue',
+  'herd.animals_missing',
   'sensor.offline',
   'lone_worker.overdue',
 ] as const
 
 /** What a webhook registered without a choice of events gets: the ones that need a person. */
-export const DEFAULT_WEBHOOK_EVENTS: readonly WebhookEventType[] = ['incident.created', 'incident.escalated', 'emergency.halt', 'lone_worker.overdue', 'herd_move.aborted', 'herd_move.overdue']
+export const DEFAULT_WEBHOOK_EVENTS: readonly WebhookEventType[] = ['incident.created', 'incident.escalated', 'emergency.halt', 'lone_worker.overdue', 'herd_move.aborted', 'herd_move.overdue', 'herd.animals_missing']
 
 const ALLOWED_WEBHOOK_EVENTS = new Set<string>([...WEBHOOK_EVENT_TYPES, '*'])
 

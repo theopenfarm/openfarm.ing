@@ -59,6 +59,8 @@ export function eventKeyOf(event: WebhookEventType, payload: Payload): string | 
     case 'herd_move.aborted':
     case 'herd_move.overdue':
       return id(payload.moveId) ? `${event}:${id(payload.moveId)}` : null
+    case 'herd.animals_missing':
+      return id(payload.countId) ? `${event}:${id(payload.countId)}` : null
     case 'flight.completed':
       return id(payload.missionId) ? `${event}:${id(payload.missionId)}` : null
     default:
@@ -126,6 +128,18 @@ export function emailAlertFor(event: WebhookEventType, payload: Payload, now: Da
     }
     case 'herd_move.overdue':
       return { facts: { kind: 'move_overdue', occurredAt, moveId: id(payload.moveId), startedAt: text(payload.startedAt) }, bypassQuietHours: true, escalates: true }
+    case 'herd.animals_missing':
+      // Whoever counted knows already; the email is for an owner who was not there.
+      if (payload.countedByOwner === true)
+        return null
+      return {
+        facts: { kind: 'animals_missing', occurredAt, herd: text(payload.herdName), field: text(payload.fieldName), counted: Number(payload.counted ?? 0), expected: Number(payload.expected ?? 0) },
+        // Loose animals can be on a road by now.
+        bypassQuietHours: true,
+        escalates: false,
+        // Counting again and finding the same number short is no second alarm that day.
+        sameAs: `herd.animals_missing:${id(payload.herdId)}:${Number(payload.missing ?? 0)}:${now.toISOString().slice(0, 10)}`,
+      }
     case 'sensor.offline': {
       const sensors = Array.isArray(payload.sensors) ? payload.sensors as Payload[] : []
       return {
@@ -195,7 +209,7 @@ function consoleUrl(farmId: number, kind: AlertFacts['kind'], locale: SiteLocale
     return null
   const configured = String(config.app.url || 'https://openfarm.ing')
   const site = configured.startsWith('http') ? configured : `https://${configured}`
-  const page = kind === 'move_aborted' || kind === 'move_overdue' ? '/herding' : kind === 'frost' ? '/weather' : kind === 'upkeep' ? '' : '/security'
+  const page = kind === 'move_aborted' || kind === 'move_overdue' ? '/herding' : kind === 'frost' ? '/weather' : kind === 'upkeep' ? '' : kind === 'animals_missing' ? '/fields' : '/security'
   const url = new URL(`/dashboard${page}`, site)
   url.searchParams.set('farm', String(farmId))
   return localizedSiteUrl(url.href, locale)

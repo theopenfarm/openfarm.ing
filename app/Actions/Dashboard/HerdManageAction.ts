@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import Herd from '../../Models/Herd'
 import HerdMove from '../../Models/HerdMove'
 import { holdingId } from '../../Support/farmer-ownership'
+import { countHerd, recordHerdCount } from '../../Support/herding/herd-counts'
 import { everyMoveRowFor } from '../../Support/herding/moves'
 import { withHoldingLock } from '../../Support/herding/moves/scope'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
@@ -13,6 +15,7 @@ import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from 
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { buildLivestockPastureRegisterCsv } from '../../Support/security/predator-dossier'
 import { userFromNativeRequest } from '../../Support/session'
+import { inTransaction } from '../../Support/transaction'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 const ALLOWED_SPECIES = new Set(['cattle', 'sheep', 'goats', 'horses'])
@@ -146,9 +149,14 @@ export const HerdCreateAction = new Action({
       pressure_profile: values.pressure_profile ?? 'standard',
       birthing_active: values.birthing_active ?? false,
       has_breeding_male: values.has_breeding_male ?? false,
+      expected_head: values.head_count!,
       ...(values.field_id ? { field_id: values.field_id } : {}),
     }
-    const created = await Herd.create({ farm_id: farm.id, slug, ...herd } as any) as any
+    const created = await inTransaction(async () => {
+      const row = await Herd.create({ farm_id: farm.id, slug, ...herd } as any) as any
+      await recordHerdCount({ farmId: Number(farm.id), herdId: Number(row.id), head: herd.head_count, expected: herd.head_count, source: 'size' })
+      return row
+    }, sqliteWriteOptions())
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${farm.id}&ok=herd_created`, request)
@@ -211,7 +219,12 @@ export const HerdUpdateAction = new Action({
         const now = await Herd.where('id', herdId).where('farm_id', farmId).first() as any
         if (now?.status === 'moving' || drive)
           return { ok: false, status: 409, error: now?.status === 'moving' ? 'herd_moving' : 'herd_planned' }
-        await Herd.where('id', herdId).where('farm_id', farmId).update(patch as any)
+        // Changing the number here says how many the herd has. A count that
+        // comes up short is recorded with its own form, which keeps this one.
+        const size = patch.head_count === undefined ? {} : { expected_head: patch.head_count }
+        await Herd.where('id', herdId).where('farm_id', farmId).update({ ...patch, ...size } as any)
+        if (patch.head_count !== undefined)
+          await recordHerdCount({ farmId, herdId, head: patch.head_count, expected: patch.head_count, source: 'size' })
         return { ok: true }
       })
       if (!changed.ok) {
@@ -228,6 +241,52 @@ export const HerdUpdateAction = new Action({
       return seeOther(`/dashboard/fields?farm=${existing.farm_id}&ok=herd_updated`, request)
 
     return Response.json({ ok: true, id: herdId, updated: patch }, { headers: PRIVATE_JSON })
+  },
+})
+
+/** `POST /api/dashboard/herds/{id}/count`: how many were there when somebody counted. */
+export const HerdCountAction = new Action({
+  name: 'HerdCountAction',
+  description: 'Record a head count of a herd and alert the holding to missing animals',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('herd-count', 60).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+    const access = await holdingsForAction(request, farmer, 'herding:authorise')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+
+    const herdId = holdingId(request.getParam('id'))
+    const herd = herdId === null ? null : await Herd.where('id', herdId).whereIn('farm_id', access.reach.map(holding => holding.id)).first() as any
+    if (!herd?.id || !reachCovers(access.reach, Number(herd.farm_id), herd.field_id === null ? null : Number(herd.field_id)))
+      return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Herd not found.' }, { status: 404, headers: PRIVATE_JSON })
+    const farmId = Number(herd.farm_id)
+    const refuse = (code: string, message: string, status: number) => wantsHtml(request)
+      ? seeOther(`/dashboard/fields?farm=${farmId}&e=${code}`, request)
+      : Response.json({ ok: false, message }, { status, headers: PRIVATE_JSON })
+
+    const raw = String(request.get('head') ?? '').trim()
+    const head = Number(raw)
+    const settled = request.get('settled') === undefined || request.get('settled') === null || request.get('settled') === '' ? false : readBoolean(String(request.get('settled')))
+    if (!/^\d+$/.test(raw) || head > MAX_HEAD || settled === null)
+      return refuse('herd_count', `head must be a whole number from 0 to ${MAX_HEAD}, and settled a boolean value.`, 422)
+
+    const owner = await db.selectFrom('farms').select(['user_id']).where('id', '=', farmId).executeTakeFirst()
+    const counted = await countHerd({ farmId, herdId: Number(herd.id) }, { head, settled, byOwner: Number(owner?.user_id) === Number(farmer.id) })
+    if (!counted.ok) {
+      return counted.reason === 'herd_moving'
+        ? refuse('herd_moving', 'This herd is on a drive. Finish or reconcile the drive to count it.', 409)
+        : refuse('herd', 'This herd is not in use.', 409)
+    }
+    return wantsHtml(request)
+      ? seeOther(`/dashboard/fields?farm=${farmId}&ok=${counted.missing > 0 ? 'herd_missing' : 'herd_counted'}`, request)
+      : Response.json({ ...counted, id: Number(herd.id) }, { headers: PRIVATE_JSON })
   },
 })
 

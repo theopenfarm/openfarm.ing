@@ -3302,7 +3302,19 @@
       "width": "Niet vastgelegd. Een hek is breder dan 0 en hoogstens 200 m breed.",
       "full": "Niet vastgelegd. Een perceel heeft hoogstens 32 hekken."
     },
-    "bannerGeoImportedSome": "Nieuwe percelen geïmporteerd. Percelen die al bij dit bedrijf horen, zijn ongewijzigd gebleven."
+    "bannerGeoImportedSome": "Nieuwe percelen geïmporteerd. Percelen die al bij dit bedrijf horen, zijn ongewijzigd gebleven.",
+    "missingOne": "{count} dier ontbreekt.",
+    "missingOther": "{count} dieren ontbreken.",
+    "countedOf": "{counted} van {expected} geteld",
+    "countHerd": "Kudde tellen",
+    "countHead": "Getelde dieren",
+    "countSettled": "Dit is de nieuwe grootte van de kudde (verkocht, gestorven)",
+    "countSave": "Telling opslaan",
+    "countNote": "Zijn het er minder dan verwacht, dan krijgt de eigenaar meteen een e-mail.",
+    "countNone": "Nog geen telling vastgelegd.",
+    "bannerHerdCounted": "Telling opgeslagen. De kudde is compleet.",
+    "bannerHerdMissing": "Telling opgeslagen. Er ontbreken dieren en het bedrijf is gewaarschuwd.",
+    "errHerdCount": "Vul als heel getal in hoeveel dieren u hebt geteld."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Oogst- of silogebeurtenis opgeslagen bij de partij.",
@@ -3901,7 +3913,8 @@
       "herd_move_aborted": "Verplaatsing afgebroken",
       "herd_move_overdue": "Verplaatsing zonder terugmelding",
       "sensor_offline": "Sensoren offline",
-      "lone_worker_overdue": "Melding bij alleen werken te laat"
+      "lone_worker_overdue": "Melding bij alleen werken te laat",
+      "herd_animals_missing": "Dieren vermist"
     },
     "soloTask": {
       "forestry_chainsaw": "Kettingzaagwerk in het bos",
@@ -3978,6 +3991,11 @@
       "moving": "Onderweg",
       "housed": "Op stal",
       "archived": "Gearchiveerd"
+    },
+    "herdCountSource": {
+      "size": "grootte van de kudde ingesteld",
+      "count": "geteld",
+      "drive": "na een verplaatsing"
     }
   },
   "diagrams": {
@@ -4378,7 +4396,12 @@
     "rowSensors": "Sensoren",
     "openConsole": "Console openen",
     "reasonOwner": "U ontvangt deze e-mail als eigenaar van {farm} op Open Farming. Stille uren en de vervanger stelt u in onder Integraties.",
-    "reasonDeputy": "U ontvangt deze e-mail omdat {farm} u op Open Farming als vervanger voor meldingen heeft opgegeven."
+    "reasonDeputy": "U ontvangt deze e-mail omdat {farm} u op Open Farming als vervanger voor meldingen heeft opgegeven.",
+    "titleAnimalsMissing": "Dieren vermist",
+    "bodyAnimalsMissing": "Bij een telling waren er minder dieren dan de kudde hoort te hebben. Controleer de afrasteringen en de wegen in de buurt en tel opnieuw. Leg een nieuwe telling vast zodra de dieren zijn gevonden.",
+    "rowHerd": "Kudde",
+    "rowCounted": "Geteld",
+    "countedOf": "{counted} van {expected}"
   },
   "welcomeEmail": {
     "subject": "Welkom bij {appName}",

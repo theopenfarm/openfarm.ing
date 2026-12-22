@@ -6,6 +6,7 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 const Field = (await import(nodePath.join(process.cwd(), 'app/Models/Field.ts'))).default
+const herdCounts = await import(nodePath.join(process.cwd(), 'app/Support/herding/herd-counts.ts'))
 const fieldGates = await import(nodePath.join(process.cwd(), 'app/Support/geospatial/field-gates.ts'))
 
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
@@ -65,12 +66,20 @@ const hedgeCutAllowed = month < 3 || month > 9
 let herds = []
 if (farm && canSeeHerds) {
   try {
+    const counts = await herdCounts.herdCountHistory(farm.id)
     const rows = await Herd.where('farm_id', farm.id).orderBy('name').get()
     herds = rows.map(row => ({
       id: Number(row.id),
       name: String(row.name ?? ''),
       species: String(row.species ?? 'cattle'),
       headCount: Number(row.head_count ?? 0),
+      missing: Math.max(0, herdCounts.expectedHead(row) - Number(row.head_count ?? 0)),
+      expected: herdCounts.expectedHead(row),
+      counts: (counts.get(Number(row.id)) ?? []).map(count => ({
+        ...count,
+        when: strings.formatDateTime(count.countedAt),
+        found: strings.fillPlaceholders(copy.fieldsConsole.countedOf, { counted: count.head, expected: count.expected }),
+      })),
       profile: String(row.pressure_profile ?? 'standard'),
       birthing: Boolean(row.birthing_active),
       breedingMale: Boolean(row.has_breeding_male),
@@ -105,7 +114,11 @@ const bannerOk = qs.queryParam(reqUrl, 'ok') === 'field_created'
               ? '{t:fieldsConsole.bannerGateAdded}'
               : qs.queryParam(reqUrl, 'ok') === 'gate_removed'
                 ? '{t:fieldsConsole.bannerGateRemoved}'
-                : ''
+                : qs.queryParam(reqUrl, 'ok') === 'herd_counted'
+                  ? '{t:fieldsConsole.bannerHerdCounted}'
+                  : qs.queryParam(reqUrl, 'ok') === 'herd_missing'
+                    ? '{t:fieldsConsole.bannerHerdMissing}'
+                    : ''
 
 // Why a boundary was not taken (`PARCEL_REFUSALS`), in the visitor's words.
 const geoCode = /^geo_(\w+)$/.exec(qs.queryParam(reqUrl, 'e'))?.[1] ?? ''
@@ -133,6 +146,8 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'rescue_nofinds'
       ? '{t:fieldsConsole.errHerdMoving}'
     : qs.queryParam(reqUrl, 'e') === 'herd_planned'
       ? '{t:fieldsConsole.errHerdPlanned}'
+    : qs.queryParam(reqUrl, 'e') === 'herd_count'
+      ? '{t:fieldsConsole.errHerdCount}'
     : qs.queryParam(reqUrl, 'e') === 'herd'
       ? '{t:fieldsConsole.errHerd}'
       : qs.queryParam(reqUrl, 'e') === 'notfound'
@@ -486,6 +501,9 @@ onDestroy(() => {
                       {t:enums.herdSpecies.{{ herd.species }}} · {{ strings.countText(herd.headCount, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:enums.herdStatus.{{ herd.status }}} · {{ herd.fieldName }} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
                       @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
                     </p>
+                    @if (herd.missing > 0 && herd.status !== 'archived')
+                      <p class="m-0 mt-1 font-semibold text-[0.82rem] text-[var(--accent)]">{{ strings.countText(herd.missing, copy.fieldsConsole.missingOne, copy.fieldsConsole.missingOther) }} {{ strings.fillPlaceholders(copy.fieldsConsole.countedOf, { counted: herd.headCount, expected: herd.expected }) }}</p>
+                    @endif
                   </div>
                   @if (canWriteFields)
                   <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" data-confirm="{{ herd.birthing ? '{t:fieldsConsole.clearBirthingConfirm}' : '' }}">
@@ -529,7 +547,7 @@ onDestroy(() => {
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:fieldsConsole.headCount}</span>
-                        <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" value="{{ herd.headCount }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" value="{{ herd.headCount || '' }}" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:herdingConsole.profileLabel}</span>
@@ -548,6 +566,36 @@ onDestroy(() => {
                       </label>
                       <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveHerd}</button>
                     </form>
+                  </details>
+                  @endif
+                  @if (herd.status !== 'archived')
+                  <details class="mt-2">
+                    <summary aria-describedby="herd-{{ herd.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.countHerd}</summary>
+                    @if (canWriteFields && !herd.moving)
+                      <form method="POST" action="/api/dashboard/herds/{{ herd.id }}/count" class="flex flex-wrap gap-3 items-end mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                        @include('form-refusal.stx')
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <label class="grid gap-1 text-[0.76rem]">
+                          <span>{t:fieldsConsole.countHead}</span>
+                          <input type="number" inputmode="numeric" min="0" max="100000" step="1" name="head" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        </label>
+                        <label class="flex gap-2 items-center text-[0.8rem]">
+                          <input type="checkbox" name="settled" value="1">
+                          <span>{t:fieldsConsole.countSettled}</span>
+                        </label>
+                        <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.countSave}</button>
+                        <p class="m-0 w-full text-[0.76rem] text-[var(--text-3)]">{t:fieldsConsole.countNote}</p>
+                      </form>
+                    @endif
+                    @if (herd.counts.length)
+                      <ul class="m-0 mt-2 p-0 list-none text-[0.8rem] text-[var(--text-2)]">
+                        @foreach (herd.counts as count)
+                          <li class="py-1">{{ count.when }} · {{ count.found }} · {t:enums.herdCountSource.{{ count.source }}}</li>
+                        @endforeach
+                      </ul>
+                    @else
+                      <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-3)]">{t:fieldsConsole.countNone}</p>
+                    @endif
                   </details>
                   @endif
                 </li>

@@ -17,7 +17,7 @@
 - [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (82 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 313 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 317 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -65,7 +65,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (313)
+## HTTP API Operations (317)
 - `GET /api/csrf`: Set the CSRF cookie before an unsafe request (204, no body)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
@@ -98,6 +98,9 @@
 - `POST /api/dashboard/flight`: Schedule an ad-hoc flight
 - `POST /api/dashboard/flight-cancel`: Cancel a scheduled flight
 - `POST /api/dashboard/detection`: Resolve, dismiss, or reopen a single detection
+- `POST /api/dashboard/detections`: Add a finding by hand, with an optional position and photo
+- `GET /api/dashboard/detections/{id}/photo`: Show the photo of a finding
+- `POST /api/dashboard/detections/{id}/photo/remove`: Delete the photo of a finding
 - `POST /api/dashboard/detections/bulk`: Bulk mark up to 100 listed detections, or every open one of a holding, treated or dismissed
 - `GET /api/dashboard/detections/export`: Export holding detections as safe CSV or GeoJSON
 - `POST /api/dashboard/fields`: Create a field parcel on an owned holding
@@ -108,6 +111,7 @@
 - `POST /api/dashboard/seasons/{id}`: Change a crop season
 - `POST /api/dashboard/seasons/{id}/delete`: Delete a crop season
 - `POST /api/dashboard/herds`: Create a livestock herd on an owned holding
+- `POST /api/dashboard/herds/{id}/count`: Record a head count and alert the holding to missing animals
 - `POST /api/dashboard/herds/{id}`: Rename, move, house or archive a herd, or change its count or welfare flags
 - `POST /api/account/farm`: Update holding profile metadata
 - `POST /api/account/name`: Change the name on the signed-in account

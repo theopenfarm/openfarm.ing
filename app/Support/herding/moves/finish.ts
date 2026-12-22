@@ -6,6 +6,7 @@ import Field from '../../../Models/Field'
 import Herd from '../../../Models/Herd'
 import HerdMove from '../../../Models/HerdMove'
 import { transition } from '../state'
+import { expectedHead, recordHerdCount } from '../herd-counts'
 import { scoreMoveOutcome } from '../welfare-report'
 import { MoveConflict, emitMoveUpdated, normaliseFarmIds, withHoldingLock } from './scope'
 
@@ -185,6 +186,7 @@ export async function completeMove(
         .returning(['id']).executeTakeFirst()
       if (!relocated)
         throw new MoveConflict('Herd changed during completion.')
+      await recordHerdCount({ farmId: Number(move.farm_id), herdId: Number(herd.id), head: headAfter, expected: Math.max(expectedHead(herd), headAfter), source: 'drive' }, now)
     }
 
     return completedRow
@@ -337,9 +339,14 @@ export async function reconcileMove(scope: FarmScope, moveId: number, fieldId: n
       throw new MoveConflict(`Confirm the latest drive, an active field and a head count between 1 and ${headBefore}.`)
     const herd = await db.updateTable('herds').set(lost ? { status: 'archived', head_count: 0 } : { field_id: fieldId, status: 'grazing', head_count: count })
       .where('id', '=', Number(move.herd_id)).where('farm_id', '=', farmId).where('status', '=', 'moving')
-      .where('field_id', 'is', null).returning(['id']).executeTakeFirst()
+      .where('field_id', 'is', null).returning(['id', 'expected_head']).executeTakeFirst()
     if (!herd)
       throw new MoveConflict('Herd is no longer awaiting reconciliation.')
+    // The head that set out was expected to arrive; what is short of it stays missing.
+    const expected = Math.max(Number(herd.expected_head ?? 0), headBefore)
+    if (!lost)
+      await db.updateTable('herds').set({ expected_head: expected }).where('id', '=', Number(move.herd_id)).where('farm_id', '=', farmId).execute()
+    await recordHerdCount({ farmId, herdId: Number(move.herd_id), head: count, expected, source: 'drive' })
     const missing = headBefore - count
     const summary = `${move.summary ?? ''}
 Recount by user ${userId} at ${new Date().toISOString()}: ${lost ? `none of ${headBefore} found` : `${count} of ${headBefore} on block ${fieldId}${missing > 0 ? `, ${missing} missing` : ''}`}.`

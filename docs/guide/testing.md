@@ -214,6 +214,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/wave4-fleet-agronomy-fmis.test.ts` | Fleet maintenance, conflict detection and contractor billing |
 | `tests/unit/hand-findings.test.ts` | A finding added by hand is stored with its cleaned photo or refused with a reason, and only people with access to the field see the photo |
 | `tests/unit/photo-picker.test.ts` | Real Chrome scales a large picture down to one the server takes, and says so when it cannot open a file |
+| `tests/unit/herd-counts.test.ts` | A count that comes up short keeps the expected number, emails the owner once and tells webhooks, and every count, size change and drive is in the herd's history |
 | `tests/unit/owner-notices.test.ts` | The owner is emailed once per stage about permits, batteries, water and the audit trail, and once per night about frost on the fields it covers |
 | `tests/unit/holding-calendar.test.ts` | Holding calendar: herd moves in the reader's language, and private links that follow their maker's access |
 | `tests/unit/shapefile.test.ts` | Prescription shapefile: the zipped files, closed clockwise zones and a rate per zone |

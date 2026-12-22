@@ -48,8 +48,9 @@ async function holding(owner: number, tag: string): Promise<Holding> {
   const season = await insert('field_seasons', { farm_id: farm, field_id: field, year: 2025, crop: 'wheat', yield_t_ha: 7 })
   const scheduled = await insert('missions', { farm_id: farm, field_id: field, purpose: 'field-mapping', status: 'scheduled' })
   const flown = await insert('missions', { farm_id: farm, field_id: field, purpose: 'targeted-weed-control', status: 'complete', flown_at: '2026-06-01 06:00:00', hectares_covered: 10 })
-  const detection = await insert('detections', { mission_id: flown, field_id: field, kind: 'weed', label: 'Thistle', severity: 'high', status: 'open' })
-  const bulkDetection = await insert('detections', { mission_id: flown, field_id: field, kind: 'weed', label: 'Dock', severity: 'low', status: 'open' })
+  const detection = await insert('detections', { farm_id: farm, mission_id: flown, field_id: field, kind: 'weed', label: 'Thistle', severity: 'high', status: 'open' })
+  const bulkDetection = await insert('detections', { farm_id: farm, mission_id: flown, field_id: field, kind: 'weed', label: 'Dock', severity: 'low', status: 'open' })
+  await insert('detection_photos', { farm_id: farm, detection_id: detection, sha256: 'a'.repeat(64), byte_length: 3, content_base64: 'AAAA' })
   const capability = await insert('farm_capabilities', { farm_id: farm, feature_slug: 'field-mapping', status: 'active' })
   const move = (herd: number, status: string) => insert('herd_moves', { farm_id: farm, herd_id: herd, from_field_id: field, to_field_id: spareField, reason: 'rotation', status })
   return { farm, field, spareField, herds, season, scheduled, flown, detection, bulkDetection, capability, planned: await move(herds[0]!, 'planned'), authorised: await move(herds[1]!, 'authorised'), flying: await move(herds[2]!, 'flying') }
@@ -61,7 +62,7 @@ const b = await holding(farmers[1]!.id, 'b')
 /** Every row on a holding, in every table a write could touch. */
 async function snapshot(h: Holding): Promise<string> {
   const tables: Record<string, unknown[]> = {}
-  for (const table of ['farms', 'fields', 'field_seasons', 'herds', 'missions', 'farm_capabilities', 'herd_moves'])
+  for (const table of ['farms', 'fields', 'field_seasons', 'herds', 'herd_counts', 'detection_photos', 'missions', 'farm_capabilities', 'herd_moves'])
     tables[table] = await db.selectFrom(table).selectAll().where(table === 'farms' ? 'id' : 'farm_id', '=', h.farm).orderBy('id').execute()
   tables.detections = await db.selectFrom('detections').selectAll().where('field_id', 'in', [h.field, h.spareField]).orderBy('id').execute()
   return JSON.stringify(tables)
@@ -102,6 +103,9 @@ const attacks: Attack[] = [
   { name: 'delete a season', path: t => `/api/dashboard/seasons/${t.season}/delete`, body: (_t, n) => ({ farm_id: n.farm }) },
   { name: 'add a herd', path: () => '/api/dashboard/herds', body: (t, n) => ({ farm_id: n.farm, field_id: t.field, name: 'Planted herd', species: 'cattle', head_count: 12 }) },
   { name: 'edit a herd', path: t => `/api/dashboard/herds/${t.herds[0]}`, body: (_t, n) => ({ farm_id: n.farm, name: 'Renamed herd', pressure_profile: 'calm' }) },
+  { name: 'count a herd', path: t => `/api/dashboard/herds/${t.herds[0]}/count`, body: (_t, n) => ({ farm_id: n.farm, head: 39 }) },
+  { name: 'add a finding', path: () => '/api/dashboard/detections', body: (t, n) => ({ farm_id: n.farm, field_id: t.field, kind: 'weed', severity: 'low', label: 'Planted finding' }) },
+  { name: 'remove a photo', path: t => `/api/dashboard/detections/${t.detection}/photo/remove`, body: (_t, n) => ({ farm_id: n.farm }) },
   { name: 'authorise a move', path: t => `/api/herding/${t.planned}/authorise`, body: (_t, n) => ({ farm_id: n.farm }) },
   { name: 'reject a move', path: t => `/api/herding/${t.planned}/reject`, body: (_t, n) => ({ farm_id: n.farm, reason: 'not today' }) },
   { name: 'stop a move', path: t => `/api/herding/${t.authorised}/abort`, body: (_t, n) => ({ farm_id: n.farm, reason: 'stopped_manually' }) },
@@ -125,7 +129,7 @@ for (const attack of attacks) {
 // from the tenancy check. Start and complete need a flight plan that this
 // fixture does not build; their own success path is covered where moves are
 // planned and flown.
-const ownControls = new Set(['switch a capability off', 'enable a capability on a field', 'book a flight', 'cancel a flight', 'resolve a detection', 'resolve detections in bulk', 'add a field', 'edit a field', 'add a season', 'edit a season', 'delete a season', 'add a herd', 'edit a herd', 'reject a move', 'stop a move'])
+const ownControls = new Set(['switch a capability off', 'enable a capability on a field', 'book a flight', 'cancel a flight', 'resolve a detection', 'resolve detections in bulk', 'add a field', 'edit a field', 'add a season', 'edit a season', 'delete a season', 'add a herd', 'edit a herd', 'count a herd', 'add a finding', 'remove a photo', 'reject a move', 'stop a move'])
 let accepted = 0
 for (const attack of attacks.filter(attack => ownControls.has(attack.name))) {
   const ownBefore = await snapshot(a)

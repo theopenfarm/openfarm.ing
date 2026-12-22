@@ -52,6 +52,7 @@ export const actions = {
   'Actions/Catalog/UseCaseIndexAction': '../../../app/Actions/Catalog/UseCaseIndexAction.ts',
   'Actions/Catalog/UseCaseShowAction': '../../../app/Actions/Catalog/UseCaseShowAction.ts',
   'Actions/Dashboard/CapabilityUpdateAction': '../../../app/Actions/Dashboard/CapabilityUpdateAction.ts',
+  'Actions/Dashboard/DetectionAddAction': '../../../app/Actions/Dashboard/DetectionAddAction.ts',
   'Actions/Dashboard/DetectionBulkAction': '../../../app/Actions/Dashboard/DetectionBulkAction.ts',
   'Actions/Dashboard/DetectionResolveAction': '../../../app/Actions/Dashboard/DetectionResolveAction.ts',
   'Actions/Dashboard/FieldGateAction': '../../../app/Actions/Dashboard/FieldGateAction.ts',
