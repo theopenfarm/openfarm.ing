@@ -11,6 +11,7 @@ import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher
 import type { SecurityPosture } from '../Support/security/incidents'
 import { securityPostures, securitySummaryFor } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
+import { waitingPeriodEvents } from '../Support/waiting-periods'
 import { opsKvDelete, opsKvGet, opsKvSet, opsKvSetIfAbsent } from '../Support/sqlite-kv'
 
 function resolveDashboardBaseUrl(): string {
@@ -169,6 +170,7 @@ export default new Job({
           openDetections: activity.openDetections,
           openSecurityIncidents: security.openIncidents,
           expiryWarnings: expiries,
+          waitingPeriods: waitingPeriodEvents(farmId, end.getTime(), locale).filter(period => Date.parse(period.startsAt) <= end.getTime() + 7 * 86_400_000),
         }
         if (!digestHasNews(news))
           continue

@@ -4618,7 +4618,9 @@
     "openConsole": "Open my holding",
     "changeChoice": "Change language or stop this email",
     "unsubscribe": "Unsubscribe",
-    "greeting": "Hello {name},"
+    "greeting": "Hello {name},",
+    "waitingEnds": "Waiting periods ending in the next seven days",
+    "waitingNote": "Check the label or the prescription before you harvest or deliver."
   },
   "seasonsConsole": {
     "saved": "The season is saved.",

@@ -4618,7 +4618,9 @@
     "openConsole": "Mijn bedrijf openen",
     "changeChoice": "Taal wijzigen of stoppen",
     "unsubscribe": "Afmelden",
-    "greeting": "Hallo {name},"
+    "greeting": "Hallo {name},",
+    "waitingEnds": "Wachttijden die in de komende zeven dagen aflopen",
+    "waitingNote": "Controleer het etiket of het recept voordat u oogst of levert."
   },
   "seasonsConsole": {
     "saved": "Het seizoen is opgeslagen.",

@@ -1,7 +1,7 @@
 import type { ExpiryWarning } from '../Support/security/insurance'
 import type { SiteLocale } from '../Support/translations'
 import { escapeMarkup } from '../Support/markup'
-import { countText, fillPlaceholders, formatDay, formatNumber, translationsFor } from '../Support/translations'
+import { countText, fillPlaceholders, formatDateTime, formatDay, formatNumber, translationsFor } from '../Support/translations'
 
 /**
  * The Monday summary of one holding, in its owner's language. It carries only
@@ -20,14 +20,16 @@ export interface WeeklyDigestInput {
   securityMode: string
   openSecurityIncidents: number
   expiryWarnings: readonly ExpiryWarning[]
+  /** Waiting periods that end in the coming week, already in the reader's language. */
+  waitingPeriods: readonly { summary: string, startsAt: string }[]
   dashboardUrl: string
   accountUrl: string
   unsubscribeUrl: string
 }
 
 /** Whether there is anything to say; a digest without news is not sent. */
-export function digestHasNews(input: Pick<WeeklyDigestInput, 'flightsCompleted' | 'openDetections' | 'openSecurityIncidents' | 'expiryWarnings'>): boolean {
-  return input.flightsCompleted > 0 || input.openDetections > 0 || input.openSecurityIncidents > 0 || input.expiryWarnings.length > 0
+export function digestHasNews(input: Pick<WeeklyDigestInput, 'flightsCompleted' | 'openDetections' | 'openSecurityIncidents' | 'expiryWarnings' | 'waitingPeriods'>): boolean {
+  return input.flightsCompleted > 0 || input.openDetections > 0 || input.openSecurityIncidents > 0 || input.expiryWarnings.length > 0 || input.waitingPeriods.length > 0
 }
 
 function plainLine(value: string): string {
@@ -76,6 +78,7 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
     [copy.securityMode, mode],
   ]
   const warnings = input.expiryWarnings.map(warning => warningText(warning, locale))
+  const waiting = input.waitingPeriods.map(period => `${plainLine(period.summary)} (${formatDateTime(period.startsAt, locale)})`)
   const links: [string, string][] = [
     [copy.openConsole, safeUrl(input.dashboardUrl)],
     [copy.changeChoice, safeUrl(input.accountUrl)],
@@ -90,6 +93,7 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
     '',
     ...rows.map(([label, value]) => `- ${label}: ${value}`),
     ...(warnings.length > 0 ? ['', copy.attention, ...warnings.map(warning => `- ${warning}`)] : []),
+    ...(waiting.length > 0 ? ['', copy.waitingEnds, ...waiting.map(line => `- ${line}`), copy.waitingNote] : []),
     '',
     ...links.map(([label, url]) => `${label}: ${url}`),
   ].join('\n')
@@ -105,6 +109,9 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
     '</table>',
     warnings.length > 0
       ? `<h2 style="font-size:15px;">${escapeMarkup(copy.attention)}</h2><ul>${warnings.map(warning => `<li>${escapeMarkup(warning)}</li>`).join('')}</ul>`
+      : '',
+    waiting.length > 0
+      ? `<h2 style="font-size:15px;">${escapeMarkup(copy.waitingEnds)}</h2><ul>${waiting.map(line => `<li>${escapeMarkup(line)}</li>`).join('')}</ul><p style="font-size:13px;color:#4c5745;">${escapeMarkup(copy.waitingNote)}</p>`
       : '',
     `<p style="margin-top:16px;">${link(links[0]!, 'color:#b34614;font-weight:600;')}</p>`,
     `<p style="margin-top:24px;font-size:12px;color:#525d4a;">${links.slice(1).map(entry => link(entry, 'color:#525d4a;')).join(' &middot; ')}</p>`,

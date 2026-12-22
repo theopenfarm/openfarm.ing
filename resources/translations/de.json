@@ -4618,7 +4618,9 @@
     "openConsole": "Meinen Betrieb öffnen",
     "changeChoice": "Sprache ändern oder abbestellen",
     "unsubscribe": "Abmelden",
-    "greeting": "Guten Tag {name},"
+    "greeting": "Guten Tag {name},",
+    "waitingEnds": "Wartezeiten, die in den nächsten sieben Tagen enden",
+    "waitingNote": "Prüfen Sie das Etikett oder die Verschreibung, bevor Sie ernten oder abliefern."
   },
   "seasonsConsole": {
     "saved": "Die Saison ist gespeichert.",

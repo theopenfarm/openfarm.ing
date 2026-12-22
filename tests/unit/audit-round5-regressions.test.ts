@@ -514,6 +514,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
       securityMode: 'working_day',
       openSecurityIncidents: 0,
       expiryWarnings: [],
+      waitingPeriods: [],
       dashboardUrl: 'javascript:alert(1)',
       accountUrl: 'javascript:alert(2)',
       unsubscribeUrl: 'javascript:alert(3)',

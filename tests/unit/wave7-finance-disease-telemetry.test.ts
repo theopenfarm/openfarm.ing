@@ -181,11 +181,14 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
       securityMode: 'night_armed',
       openSecurityIncidents: 0,
       expiryWarnings: [{ kind: 'sora_permit', severity: 'warning', message: 'EASA SORA night permit expires in 14 days', daysLeft: 14 }],
+      waitingPeriods: [{ summary: 'Field <Nord>: harvest allowed again', startsAt: '2026-06-18T08:00:00.000Z' }],
       dashboardUrl: 'https://openfarm.ing/dashboard',
       accountUrl: 'https://openfarm.ing/account',
       unsubscribeUrl: 'https://openfarm.ing/unsubscribe?token=t',
     })
     expect(digest.html).toContain('Anna &lt;Farmer&gt;')
+    expect(digest.html).toContain('Field &lt;Nord&gt;: harvest allowed again')
+    expect(digest.text).toContain('- Field <Nord>: harvest allowed again (')
     expect(digest.html).not.toContain('\u2014')
     expect(digest.text).not.toContain('\u2014')
 
