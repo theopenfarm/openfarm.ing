@@ -100,7 +100,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/subscribe-return.test.ts` | A refused waitlist signup is answered on the page it came from |
 | `tests/unit/subscription-email-locale.test.ts` | Waitlist emails are written in the language the visitor signed up in |
 | `tests/unit/mail-suppression.test.ts` | The mailer refusing unsubscribed and bounced addresses from `email_suppressions` |
-| `tests/unit/mail-jobs.test.ts` | The welcome and weekly digest jobs send real emails, once, to the right people |
+| `tests/unit/mail-jobs.test.ts` | The welcome and weekly digest jobs send real emails, once, to the right people, and a digest whose worker died is sent after its claim lapses |
 | `tests/unit/hq-and-marketing.test.ts` | HQ services configuration |
 
 ### Holdings, the console and tenancy

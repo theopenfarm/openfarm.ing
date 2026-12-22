@@ -4,6 +4,7 @@ import { database, email } from '@stacksjs/config'
 import { CaptureEmailDriver } from '@stacksjs/email'
 import SendWeeklyHoldingDigest from '../../app/Jobs/SendWeeklyHoldingDigest'
 import SendWelcomeEmail from '../../app/Jobs/SendWelcomeEmail'
+import { configureOperationalStorePath, opsKvCount } from '../../app/Support/sqlite-kv'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -89,4 +90,77 @@ assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCou
 assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCount: 0, failedCount: 1 }, 'the unsent digest is retried')
 assert.equal(CaptureEmailDriver.count(), 2)
 
-console.log(JSON.stringify({ oracle: 'mail-jobs', welcomeHasBody: true, digestOncePerWeek: true, missingAddressRetried: true }))
+// 3. A worker killed between claiming a digest and hearing from the provider.
+//    A fresh operational store, so nothing is marked yet; a file, so a trigger
+//    can refuse a write to it below.
+const crashed = new Database(privateDatabase, { readwrite: true })
+crashed.exec('DELETE FROM farms WHERE id = 4')
+crashed.close()
+configureOperationalStorePath(`${privateDatabase}.ops`)
+CaptureEmailDriver.clear()
+const send = CaptureEmailDriver.prototype.send
+const realNow = Date.now
+const recipients = () => CaptureEmailDriver.all().map(m => String(m.to)).sort()
+const minutesLater = (minutes: number) => { Date.now = () => realNow() + minutes * 60_000 }
+
+let reachedProvider!: () => void
+const atProvider = new Promise<void>((resolve) => { reachedProvider = resolve })
+CaptureEmailDriver.prototype.send = () => { reachedProvider(); return new Promise(() => {}) }
+void run(SendWeeklyHoldingDigest)
+await atProvider
+CaptureEmailDriver.prototype.send = send
+
+// The queue hands the job to the next worker at once. The claim is live, so
+// that digest waits, the other goes out, and the run fails so it is tried again.
+await assert.rejects(run(SendWeeklyHoldingDigest), /1 weekly digest/, 'a live claim fails the job, or the queue would never come back')
+assert.deepEqual(recipients(), ['cas@farm.test'], 'a claimed digest is not sent')
+minutesLater(14)
+await assert.rejects(run(SendWeeklyHoldingDigest), /1 weekly digest/)
+assert.equal(CaptureEmailDriver.count(), 1)
+
+// The claim has lapsed: the digest goes out, and the accepted one does not again.
+minutesLater(16)
+assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCount: 1, failedCount: 0 })
+assert.deepEqual(recipients(), ['bea@farm.test', 'cas@farm.test'])
+for (const minutes of [32, 60, 24 * 60]) {
+  minutesLater(minutes)
+  await run(SendWeeklyHoldingDigest)
+}
+assert.equal(CaptureEmailDriver.count(), 2, 'an accepted digest is never sent twice')
+
+// The queue does come back after a claim has lapsed, whichever early run died,
+// and gives up while it is still the same ISO week.
+const { tries, backoff } = SendWeeklyHoldingDigest as unknown as { tries: number, backoff: number[] }
+assert(backoff.slice(1).reduce((sum, seconds) => sum + seconds, 0) > 15 * 60 && backoff.length === tries - 1)
+assert(backoff.reduce((sum, seconds) => sum + seconds, 0) < 6 * 86_400)
+Date.now = realNow
+
+// 4. The provider accepts a digest but the sent mark cannot be written: the
+//    claim stays, so nothing sends it again at once, and the run writes the
+//    mark at its end if the store takes writes again by then.
+const unwritable = `${privateDatabase}.unwritable`
+configureOperationalStorePath(unwritable)
+opsKvCount()
+const store = new Database(unwritable, { readwrite: true })
+store.exec(`CREATE TRIGGER refuse_mark BEFORE INSERT ON operational_kv_store WHEN NEW.value_json LIKE '%sentAt%' BEGIN SELECT RAISE(ABORT, 'store is full'); END`)
+CaptureEmailDriver.clear()
+assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 2, sentCount: 2, failedCount: 0 }, 'accepted is accepted')
+await assert.rejects(run(SendWeeklyHoldingDigest), /2 weekly digest/)
+assert.equal(CaptureEmailDriver.count(), 2, 'the claim holds back an immediate second copy')
+
+store.exec('DELETE FROM operational_kv_store')
+CaptureEmailDriver.clear()
+CaptureEmailDriver.prototype.send = async function (this: CaptureEmailDriver, ...args: Parameters<typeof send>) {
+  if (CaptureEmailDriver.count() === 1)
+    store.exec('DROP TRIGGER refuse_mark')
+  return send.apply(this, args)
+}
+await run(SendWeeklyHoldingDigest)
+CaptureEmailDriver.prototype.send = send
+store.close()
+minutesLater(16)
+assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 0, sentCount: 0, failedCount: 0 }, 'marked late, but before the claim lapsed')
+assert.equal(CaptureEmailDriver.count(), 2)
+Date.now = realNow
+
+console.log(JSON.stringify({ oracle: 'mail-jobs', welcomeHasBody: true, digestOncePerWeek: true, missingAddressRetried: true, abandonedClaimSent: true }))

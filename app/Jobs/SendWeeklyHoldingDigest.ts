@@ -10,7 +10,7 @@ import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher
 import type { SecurityPosture } from '../Support/security/incidents'
 import { securityPostures, securitySummaryFor } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
-import { opsKvDelete, opsKvGet, opsKvSetIfAbsent } from '../Support/sqlite-kv'
+import { opsKvDelete, opsKvGet, opsKvSet, opsKvSetIfAbsent } from '../Support/sqlite-kv'
 
 function resolveDashboardBaseUrl(): string {
   const raw = (process.env.APP_URL || 'https://openfarm.ing').trim().replace(/\/+$/, '')
@@ -33,6 +33,31 @@ function isoWeekKey(date: Date): string {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`
 }
 
+/** A holding's digest this week: a run has it in hand, or the provider accepted it. */
+type DigestMark = { claimedAt: string } | { sentAt: string }
+
+const MARKS = 'digest:sent'
+
+/**
+ * How long a run keeps a digest to itself. The slowest send, three tries of
+ * half a minute, is well inside it; a claim older than this was abandoned.
+ */
+const CLAIM_SECONDS = 15 * 60
+
+const SENT_SECONDS = 6 * 86_400
+
+/** Record that the provider accepted a digest. False when the store refused the write. */
+function markSent(key: string, sentAt: string): boolean {
+  try {
+    opsKvSet<DigestMark>(MARKS, key, { sentAt }, SENT_SECONDS)
+    return true
+  }
+  catch (error) {
+    log.error(`[digest] ${key} was sent but could not be marked as sent: ${error instanceof Error ? error.message : String(error)}`)
+    return false
+  }
+}
+
 /**
  * Monday-morning Weekly Holding Executive Digest Job.
  *
@@ -44,6 +69,11 @@ function isoWeekKey(date: Date): string {
  * queue is what honours `tries`: a run that could not reach the mail provider
  * fails, and the worker runs it again until every digest is out. A holding
  * whose digest went out is marked for the week, so a retry skips it.
+ *
+ * A digest is claimed before it is sent. A worker killed in between leaves the
+ * claim behind, and nobody can tell whether that digest went out. A run that
+ * meets a live claim therefore fails too, which brings the queue back once the
+ * claim has lapsed, and the digest is sent then.
  */
 export default new Job({
   name: 'SendWeeklyHoldingDigest',
@@ -78,6 +108,8 @@ export default new Job({
     let failedCount = 0
     // Failures another run can mend. A missing address is not one of them.
     let retryCount = 0
+    /** Accepted by the provider, but the mark could not be written. */
+    const unmarked = new Map<string, string>()
 
     // Batch-load all holding owners in a single query; fail explicitly if owner batch lookup errors.
     const activeFarms = farms.filter(f => f.userId !== null)
@@ -101,8 +133,15 @@ export default new Job({
     for (const farm of activeFarms) {
       const farmId = farm.id
       const idempotencyKey = `${weekKey}:${farmId}`
-      if (opsKvGet<{ sentAt: string }>('digest:sent', idempotencyKey))
+      const mark = opsKvGet<DigestMark>(MARKS, idempotencyKey)
+      if (mark && 'sentAt' in mark)
         continue
+      if (mark) {
+        failedCount += 1
+        retryCount += 1
+        log.warn(`[digest] farm ${farmId} is claimed by a run that has not finished; trying again later`)
+        continue
+      }
 
       try {
         const end = new Date()
@@ -111,7 +150,7 @@ export default new Job({
 
         let owner = ownersById.get(Number(farm.userId)) ?? null
         if (!owner && !ownersLoaded) {
-          // Retry single lookup; on transient DB failure, do NOT mark digest:sent!
+          // Retry single lookup; on transient DB failure, do NOT mark it sent!
           owner = await User.find(Number(farm.userId)) as { email?: string, name?: string } | null
         }
 
@@ -137,13 +176,15 @@ export default new Job({
 
         if (!recipientEmail) {
           failedCount += 1
-          log.warn(`[digest] missing recipient email for farm ${farmId}; skipping digest:sent marker`)
+          log.warn(`[digest] missing recipient email for farm ${farmId}; not marked as sent`)
           continue
         }
-        // Marked before sending and unmarked if the send fails: the other way
-        // round, a mark that could not be written would send it again.
-        if (!opsKvSetIfAbsent('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400))
+        if (!opsKvSetIfAbsent<DigestMark>(MARKS, idempotencyKey, { claimedAt: new Date().toISOString() }, CLAIM_SECONDS)) {
+          // Another run took it since the look above, and may yet fail.
+          failedCount += 1
+          retryCount += 1
           continue
+        }
         try {
           // sendOrFail throws when the provider refuses or cannot be reached.
           await mail.sendOrFail({
@@ -152,14 +193,19 @@ export default new Job({
             text: digest.text,
             html: digest.html,
           })
-          sentCount += 1
         }
         catch (err) {
+          log.warn(`[digest] failed sending digest to farm ${farmId}: ${err instanceof Error ? err.message : String(err)}`)
+          // The provider refused it, so the next run need not wait for the claim.
+          opsKvDelete(MARKS, idempotencyKey)
           failedCount += 1
           retryCount += 1
-          opsKvDelete('digest:sent', idempotencyKey)
-          log.warn(`[digest] failed sending digest to farm ${farmId}: ${err instanceof Error ? err.message : String(err)}`)
+          continue
         }
+        sentCount += 1
+        const sentAt = new Date().toISOString()
+        if (!markSent(idempotencyKey, sentAt))
+          unmarked.set(idempotencyKey, sentAt)
       }
       catch (err) {
         failedCount += 1
@@ -168,13 +214,17 @@ export default new Job({
       }
     }
 
+    // Once more, before a retry for another holding could outlive the claim.
+    for (const [key, sentAt] of unmarked)
+      markSent(key, sentAt)
+
     recordScheduledJobHeartbeat(
       'SendWeeklyHoldingDigest',
       failedCount > 0 ? 'failed' : 'ok',
       `${composedCount} composed, ${sentCount} sent, ${failedCount} failed`,
     )
     if (retryCount > 0)
-      throw new Error(`${retryCount} weekly digest(s) could not be sent; the queue runs this job again for them.`)
+      throw new Error(`${retryCount} weekly digest(s) are not known to be sent; the queue runs this job again for them.`)
     return { composedCount, sentCount, failedCount }
   },
 })
