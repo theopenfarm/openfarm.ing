@@ -26,7 +26,7 @@ export interface FieldWeatherSnapshot {
   deltaT: ReturnType<typeof evaluateDeltaTSprayWindow>
   flightWindow: ReturnType<typeof evaluateWeatherWindow>
   /** `not_assessed` when the figures are a sample and no live observation was available. */
-  frostRisk: Omit<FrostInversionVerdict, 'risk'> & { risk: FrostInversionVerdict['risk'] | 'not_assessed' }
+  frostRisk: FrostInversionVerdict
 }
 
 interface CacheItem {
@@ -90,8 +90,8 @@ export function buildDeterministicFallbackWeather(latitude: number, longitude: n
     },
     frostRisk: {
       risk: 'not_assessed',
-      inversionStrengthC: Number.NaN,
-      estimatedCoolingRateCPerHr: Number.NaN,
+      inversionStrengthC: null,
+      estimatedCoolingRateCPerHr: null,
       hoursUntilDamageThreshold: null,
       mixingFlightEffective: false,
       advisory: 'Live observations unavailable. Frost risk was not assessed.',

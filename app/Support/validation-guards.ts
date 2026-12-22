@@ -83,13 +83,6 @@ export function parseEnumValue<T extends string>(
   return null
 }
 
-export function clampArray<T>(raw: unknown, maxLength: number): T[] {
-  if (!Array.isArray(raw))
-    return []
-  const cap = Number.isFinite(maxLength) ? Math.max(0, Math.floor(maxLength)) : 0
-  return raw.slice(0, cap) as T[]
-}
-
 export function isValidIsoTimestamp(raw: unknown): boolean {
   if (typeof raw !== 'string')
     return false
@@ -136,16 +129,4 @@ export function isUtcInstant(value: unknown): boolean {
     return false
   const parsed = new Date(value)
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 19) === value.slice(0, 19)
-}
-
-/**
- * The keys of `body` that were not sent, or were sent empty. Endpoints that
- * evaluate a farm's own figures use it to refuse a request missing one, rather
- * than filling the gap with a sample value.
- */
-export function missingFields(body: Record<string, unknown>, keys: readonly string[]): string[] {
-  return keys.filter((key) => {
-    const value = body[key]
-    return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
-  })
 }
