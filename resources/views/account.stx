@@ -259,7 +259,10 @@ onDestroy(() => {
 
             <form method="POST" action="/api/account/email" class="grid gap-3 content-start">
               <h3 class="m-0 text-[0.95rem]">{t:auth.email}</h3>
-              <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">{t:account.emailChangeBody}</p>
+              <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
+                {t:account.emailChangeBody} {t:account.noPasswordYet}
+                <a href="/forgot-password" class="font-semibold text-[var(--accent)]">{t:account.setPasswordLink}</a>
+              </p>
               @include('form-refusal.stx')
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.newEmail}</span>
