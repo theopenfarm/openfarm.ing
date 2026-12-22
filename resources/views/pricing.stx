@@ -1,5 +1,6 @@
 <script server>
 const nodePath = require('node:path')
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const sus = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/sustainability.ts'))
 
 const title = '{t:pageMeta.pricingTitle}'
@@ -7,16 +8,38 @@ const description = '{t:pageMeta.pricingDesc}'
 const activeNav = 'pricing'
 const pagePath = '/pricing'
 
-const rawHa = Number((typeof query === 'object' && query && query.ha) ?? 240)
-const rawSpend = Number((typeof query === 'object' && query && query.spend) ?? 140)
-const roiHa = Number.isFinite(rawHa) && rawHa > 0 ? Math.min(20000, Math.max(10, rawHa)) : 240
-const roiSpend = Number.isFinite(rawSpend) && rawSpend > 0 ? Math.min(1000, Math.max(30, rawSpend)) : 140
-const roi = sus.calculateAgronomicRoi({ hectares: roiHa, annualInputSpendEurHa: roiSpend })
-const roiRecommendedLabel = roi.recommendedTier === 'scout_service'
-  ? '{t:pricing.tierScoutService}'
-  : roi.recommendedTier === 'owned_dock_fleet'
-    ? '{t:pricing.tierOwnedDockFleet}'
-    : '{t:pricing.tierCooperativeAirGround}'
+// The visitor's own figures, or a worked example until they enter them.
+const figure = (name, fallback, min, max) => {
+  const asked = typeof query === 'object' && query ? String(query[name] ?? '').trim().replace(',', '.') : ''
+  const value = asked === '' ? Number.NaN : Number(asked)
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+}
+const roiHa = figure('ha', 240, 1, 20000)
+const roiSpend = figure('spend', 140, 0, 1000)
+const roiShare = figure('share', 55, 0, 100)
+const roiOther = figure('other', 0, 0, 1000000)
+const roi = sus.calculateAgronomicRoi({ hectares: roiHa, annualInputSpendEurHa: roiSpend, expectedSavingsShare: roiShare / 100, annualSecurityLossAvoidedEur: roiOther })
+const euros = value => `EUR ${strings.formatFigure(Math.round(value))}`
+const payback = months => months === null
+  ? '{t:pricing.roiNoPayback}'
+  : months > 120
+    ? '{t:pricing.roiLongPayback}'
+    : strings.fillPlaceholders('{t:pricing.roiMonths}', { count: months })
+const roiRecommendedLabel = {
+  defer: '{t:pricing.roiDefer}',
+  scout_service: '{t:pricing.tierScoutService}',
+  owned_dock_fleet: '{t:pricing.tierOwnedDockFleet}',
+  cooperative_air_ground: '{t:pricing.tierCooperativeAirGround}',
+}[roi.recommendedTier]
+const costs = sus.ROI_COSTS
+const roiAssumptions = [
+  strings.fillPlaceholders('{t:pricing.roiAssumeShare}', { share: roiShare }),
+  strings.fillPlaceholders('{t:pricing.roiAssumeOther}', { other: euros(roiOther) }),
+  strings.fillPlaceholders('{t:pricing.roiAssumeService}', { fee: euros(costs.serviceEurHaYear) }),
+  strings.fillPlaceholders('{t:pricing.roiAssumeDock}', { price: euros(costs.dockEur), running: euros(costs.dockRunningEurYear) }),
+  strings.fillPlaceholders('{t:pricing.roiAssumeRover}', { price: euros(costs.roverEur), running: euros(costs.roverRunningEurYear) }),
+  '{t:pricing.roiAssumeLeftOut}',
+]
 
 const tiers = [
   {
@@ -199,24 +222,38 @@ const pricingSchemaJson = JSON.stringify([
     <p class="mt-2 max-w-[64ch] text-[0.92rem] text-[var(--text-2)] sm:text-[0.94rem]">
       {t:pricing.roiLede}
     </p>
-    <form method="GET" action="/{t:og.localePrefix}pricing#roi-calculator" class="grid gap-3.5 sm:grid-cols-[1fr_1fr_auto] sm:items-end mt-5">
+    <form method="GET" action="/{t:og.localePrefix}pricing#roi-calculator" class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end mt-5">
       <label class="grid gap-1.5">
         <span class="flight-label">{t:pricing.roiHaLabel}</span>
-        <input type="number" name="ha" value="{{ roiHa }}" min="10" max="20000" inputmode="numeric" class="w-full flight-input telemetry">
+        <input type="number" name="ha" value="{{ roiHa }}" min="1" max="20000" step="any" inputmode="decimal" class="w-full flight-input telemetry">
       </label>
       <label class="grid gap-1.5">
         <span class="flight-label">{t:pricing.roiSpendLabel}</span>
-        <input type="number" name="spend" value="{{ roiSpend }}" min="30" max="1000" inputmode="numeric" class="w-full flight-input telemetry">
+        <input type="number" name="spend" value="{{ roiSpend }}" min="0" max="1000" step="any" inputmode="decimal" class="w-full flight-input telemetry">
+      </label>
+      <label class="grid gap-1.5">
+        <span class="flight-label">{t:pricing.roiShareLabel}</span>
+        <input type="number" name="share" value="{{ roiShare }}" min="0" max="100" step="any" inputmode="decimal" class="w-full flight-input telemetry">
+      </label>
+      <label class="grid gap-1.5">
+        <span class="flight-label">{t:pricing.roiOtherLabel}</span>
+        <input type="number" name="other" value="{{ roiOther }}" min="0" max="1000000" step="any" inputmode="decimal" class="w-full flight-input telemetry">
       </label>
       <button type="submit" class="w-full sm:w-auto btn btn-primary">{t:pricing.roiSubmit}</button>
     </form>
     <dl class="mt-6 herd-envelope">
-      <div><dt>{t:pricing.roiSavings}</dt><dd class="text-[var(--accent)] telemetry">EUR {{ roi.annualInputSavingsEur }}</dd></div>
-      <div><dt>{t:pricing.roiTotalBenefit}</dt><dd class="telemetry">EUR {{ roi.totalAnnualBenefitEur }}</dd></div>
-      <div><dt>{t:pricing.roiDockPayback}</dt><dd class="telemetry">{{ roi.ownedDockPaybackMonths }} {t:pricing.monthsShort}</dd></div>
-      <div><dt>{t:pricing.roiRoverPayback}</dt><dd class="telemetry">{{ roi.ofr1RoverPaybackMonths }} {t:pricing.monthsShort}</dd></div>
+      <div><dt>{t:pricing.roiSavings}</dt><dd class="text-[var(--accent)] telemetry">{{ euros(roi.annualInputSavingsEur) }}</dd></div>
+      <div><dt>{t:pricing.roiServiceNet}</dt><dd class="telemetry">{{ euros(roi.serviceNetBenefitEur) }}</dd></div>
+      <div><dt>{t:pricing.roiDockPayback}</dt><dd class="telemetry">{{ payback(roi.ownedDockPaybackMonths) }}</dd></div>
+      <div><dt>{t:pricing.roiRoverPayback}</dt><dd class="telemetry">{{ payback(roi.ofr1RoverPaybackMonths) }}</dd></div>
       <div><dt>{t:pricing.roiRecommended}</dt><dd class="telemetry">{{ roiRecommendedLabel }}</dd></div>
     </dl>
+    <h3 class="mt-6 text-[0.95rem]">{t:pricing.roiAssumeTitle}</h3>
+    <ul class="grid gap-1.5 sm:grid-cols-2 sm:gap-x-8 m-0 mt-2 pl-4 max-w-[96ch] leading-relaxed text-[0.86rem] text-[var(--text-2)]">
+      @foreach (roiAssumptions as assumption)
+        <li>{{ assumption }}</li>
+      @endforeach
+    </ul>
   </div>
 </section>
 

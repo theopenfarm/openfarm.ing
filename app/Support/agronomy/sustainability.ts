@@ -104,25 +104,40 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
   }
 }
 
+/**
+ * The prices behind the payback estimate, excluding VAT. Dock and rover lie
+ * within the ranges of docs/build/costs.md and docs/robotics/costs-and-bom.md;
+ * the service fee is a planning figure, not an offer. The pricing page prints
+ * every one of them next to the result.
+ */
+export const ROI_COSTS = {
+  serviceEurHaYear: 18,
+  dockEur: 24_000,
+  /** Batteries, insurance, connectivity and upkeep, without vehicle or labour. */
+  dockRunningEurYear: 6000,
+  roverEur: 22_000,
+  /** Upkeep and insurance (3,800) plus a quarter of a worker's time (12,000). */
+  roverRunningEurYear: 15_800,
+} as const
+
 export interface AgronomicRoiInput {
   hectares: number
-  /** Annual blanket herbicide + fungicide + variable-N spend per ha (EUR). */
+  /** Yearly spend per ha on inputs that can be applied to part of a field (EUR). */
   annualInputSpendEurHa?: number
-  /** Expected spot-treatment input savings share (0..0.9, default 0.55). */
+  /** Share of that spend saved by treating only where needed (0..1, default 0.55). */
   expectedSavingsShare?: number
-  /** Expected annual theft / predator / fire risk avoided (EUR). */
+  /** Yearly theft, predator or fire losses avoided (EUR). Nothing is assumed: 0 unless given. */
   annualSecurityLossAvoidedEur?: number
 }
 
 export interface AgronomicRoiResult {
   annualInputSavingsEur: number
-  annualSecuritySavingsEur: number
   totalAnnualBenefitEur: number
   serviceNetBenefitEur: number
+  /** Null when the yearly running costs take the whole benefit, so it never pays back. */
   ownedDockPaybackMonths: number | null
   ofr1RoverPaybackMonths: number | null
   assumptions: Required<AgronomicRoiInput>
-  sizeTier: 'scout_service' | 'owned_dock_fleet' | 'cooperative_air_ground'
   recommendedTier: 'defer' | 'scout_service' | 'owned_dock_fleet' | 'cooperative_air_ground'
 }
 
@@ -130,27 +145,22 @@ export function calculateAgronomicRoi(input: AgronomicRoiInput): AgronomicRoiRes
   const ha = input.hectares
   const spendHa = input.annualInputSpendEurHa ?? 140
   const share = input.expectedSavingsShare ?? 0.55
-  const securitySaved = input.annualSecurityLossAvoidedEur ?? 2500
+  const securitySaved = input.annualSecurityLossAvoidedEur ?? 0
   if (![ha, spendHa, share, securitySaved].every(v => Number.isFinite(v) && v >= 0) || ha <= 0 || share > 1)
     throw new RangeError('Supply positive hectares, a savings share from 0 to 1 and non-negative expenses.')
 
   const annualInputSavingsEur = Math.round(ha * spendHa * share)
   const totalAnnualBenefitEur = annualInputSavingsEur + securitySaved
+  const serviceNetBenefitEur = totalAnnualBenefitEur - Math.round(ha * ROI_COSTS.serviceEurHaYear)
 
-  // Indicative 2026 cost assumptions grounded in docs/build/costs.md.
-  const annualServiceFeeEur = Math.round(ha * 18)
-  const serviceNetBenefitEur = totalAnnualBenefitEur - annualServiceFeeEur
-  const ownedDockCapexEur = 24_000
-  const ofr1CapexEur = 32_000
+  const paybackMonths = (price: number, runningPerYear: number): number | null => {
+    const left = totalAnnualBenefitEur - runningPerYear
+    return left > 0 ? Math.max(1, Math.ceil((price / left) * 12)) : null
+  }
+  const ownedDockPaybackMonths = paybackMonths(ROI_COSTS.dockEur, ROI_COSTS.dockRunningEurYear)
 
-  const ownedDockPaybackMonths = totalAnnualBenefitEur > 0
-    ? Math.max(1, Math.round((ownedDockCapexEur / totalAnnualBenefitEur) * 12))
-    : null
-  const ofr1RoverPaybackMonths = totalAnnualBenefitEur > 0
-    ? Math.max(1, Math.round((ofr1CapexEur / totalAnnualBenefitEur) * 12))
-    : null
-
-  const sizeTier = ha < 150
+  // Owned equipment is only suggested where it pays back at all.
+  const forSize = ha < 150 || ownedDockPaybackMonths === null
     ? 'scout_service'
     : ha < 600
       ? 'owned_dock_fleet'
@@ -158,14 +168,12 @@ export function calculateAgronomicRoi(input: AgronomicRoiInput): AgronomicRoiRes
 
   return {
     annualInputSavingsEur,
-    annualSecuritySavingsEur: securitySaved,
     totalAnnualBenefitEur,
     serviceNetBenefitEur,
     ownedDockPaybackMonths,
-    ofr1RoverPaybackMonths,
+    ofr1RoverPaybackMonths: paybackMonths(ROI_COSTS.roverEur, ROI_COSTS.roverRunningEurYear),
     assumptions: { hectares: ha, annualInputSpendEurHa: spendHa, expectedSavingsShare: share, annualSecurityLossAvoidedEur: securitySaved },
-    sizeTier,
-    recommendedTier: serviceNetBenefitEur > 0 ? sizeTier : 'defer',
+    recommendedTier: serviceNetBenefitEur > 0 ? forSize : 'defer',
   }
 }
 

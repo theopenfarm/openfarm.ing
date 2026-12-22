@@ -70,6 +70,15 @@ test('forecasts preserve downside, zero savings, small gains and precise invento
   expect(roi.annualInputSavingsEur).toBe(0)
   expect(roi.recommendedTier).toBe('defer')
   expect(() => calculateAgronomicRoi({ hectares: 0 })).toThrow()
+  // No benefit is assumed that nobody entered, and running costs come off before the price is paid back.
+  const plain = calculateAgronomicRoi({ hectares: 200, annualInputSpendEurHa: 100, expectedSavingsShare: 0.5 })
+  expect(plain.totalAnnualBenefitEur).toBe(10_000)
+  expect(plain.ownedDockPaybackMonths).toBe(72)
+  expect(plain.ofr1RoverPaybackMonths).toBeNull()
+  // Equipment that never pays back is not suggested, however large the holding.
+  const thin = calculateAgronomicRoi({ hectares: 250, annualInputSpendEurHa: 40, expectedSavingsShare: 0.5 })
+  expect(thin.ownedDockPaybackMonths).toBeNull()
+  expect(thin.recommendedTier).toBe('scout_service')
   for (const isPreHarvest of [true, false]) {
     const input = { commodity: 'corn' as const, expectedHarvestTonnes: 1000, alreadyForwardSoldTonnes: isPreHarvest ? 649 : 999,
       proposedNewSaleTonnes: 1, matifFuturesEurPerTonne: 200, regionalBasisEurPerTonne: 1, breakEvenCostEurPerTonne: 190, isPreHarvest, initialMarginPct: 12 }
