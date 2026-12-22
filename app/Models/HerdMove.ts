@@ -27,6 +27,7 @@ import { schema } from '@stacksjs/validation'
  *   planned -> authorised -> flying -> complete
  *      |            |          |
  *      |            +-> expired (window passed unstarted)
+ *      +-> expired (nobody answered)
  *      +-> rejected           +-> aborted (envelope breached, or a person
  *                                          pressed stop)
  *
@@ -504,7 +505,8 @@ export default defineModel({
     },
 
     /**
-     * When the authorisation lapses.
+     * When the proposal lapses unanswered or, once authorised, the
+     * authorisation lapses unused.
      *
      * An authorised move that has not started by this point becomes `expired`
      * rather than flying late. Somebody agreed to a drone working their stock at

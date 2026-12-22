@@ -2829,6 +2829,7 @@
     "envMaxEaseOffs": "Max ease-offs",
     "envRestAfter": "Rest after",
     "authorisationLapses": "Authorisation lapses at {time} if nothing has flown by then.",
+    "proposalLapses": "This proposal lapses at {time} if nobody has answered it by then.",
     "inAirTitle": "In the air",
     "startedAt": "Started {time}",
     "recordTitle": "The record",

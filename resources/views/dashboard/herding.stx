@@ -27,7 +27,7 @@ const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id),
 const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'herding:read')
 const farm = roleBlocked ? null : accessibleFarm
 
-// `movesFor` lapses any authorisation whose window has closed before it reads,
+// `movesFor` lapses any proposal or authorisation whose window has closed before it reads,
 // so this page can never show a move as authorised hours after the fact.
 // The route in the reader's language, built from what the planner recorded:
 // the stored summary is the move's English audit record.
@@ -54,7 +54,7 @@ const all = (farm ? await moves.movesFor(farm.id) : []).map(move => ({
   routeSummaryText: routeSummary(move.route as Parameters<typeof routeSummary>[0]),
   abortCode: moves.systemAbortReason(move.abortReason),
   routeText: strings.fillPlaceholders(copy.herdingConsole.moveRoute, { from: String(move.from ?? ''), to: String(move.to ?? '') }),
-  lapseText: strings.fillPlaceholders(copy.herdingConsole.authorisationLapses, { time: strings.formatDateTime(String(move.expiresAt ?? '')) }),
+  lapseText: strings.fillPlaceholders(move.status === 'planned' ? copy.herdingConsole.proposalLapses : copy.herdingConsole.authorisationLapses, { time: strings.formatDateTime(String(move.expiresAt ?? '')) }),
   startedText: strings.fillPlaceholders(copy.herdingConsole.startedAt, { time: strings.formatDateTime(String(move.startedAt ?? '')) }),
 }))
 const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []

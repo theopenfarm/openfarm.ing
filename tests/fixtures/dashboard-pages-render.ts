@@ -216,6 +216,12 @@ assert((await render('dashboard/herding', 'en')).includes('{t:herdingConsole.unp
 await db.updateTable('herd_moves').set({ reason: 'rotation' }).where('id', '=', Number(waitingMove.id)).execute()
 assert(!(await render('dashboard/herding', 'en')).includes('{t:herdingConsole.unplacedThreat}'))
 
+// A proposal says when it lapses as a proposal, not as an authorisation.
+await db.updateTable('herd_moves').set({ expires_at: new Date(Date.now() + 3_600_000).toISOString() }).where('id', '=', Number(waitingMove.id)).execute()
+const proposalPage = visibleText(await render('dashboard/herding', 'en'))
+assert.match(proposalPage, /This proposal lapses at \d/)
+assert.doesNotMatch(proposalPage, /Authorisation lapses/)
+
 // A night watch sees the security console and nothing their role leaves out:
 // no team list, no integrations, no herding, and no field of the holding.
 const farm = await db.selectFrom('farms').select(['id']).where('user_id', '=', Number(user.id)).executeTakeFirst()

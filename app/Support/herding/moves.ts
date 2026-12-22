@@ -35,7 +35,7 @@ import type { DriveReading } from './weather'
 import { civilHour, readDriveWeather } from './weather'
 import { ringCentroid, vec } from './geometry'
 import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from './planner'
-import { expiryFrom, hasExpired, transition } from './state'
+import { expiryFrom, hasExpired, PROPOSAL_WINDOW_MINUTES, transition } from './state'
 import { scoreMoveOutcome } from './welfare-report'
 import { escapeMarkup } from '../markup'
 
@@ -219,10 +219,10 @@ function surveyRevision(fields: any[]) {
 }
 
 /** Unresolved incidents that keep a drive out of a block. */
-function openThreats(farmId: number): Promise<any[]> {
-  return SecurityIncident.where('farm_id', farmId)
+async function openThreats(farmId: number): Promise<any[]> {
+  return await SecurityIncident.where('farm_id', farmId)
     .whereIn('status', ['open', 'verifying', 'escalated'])
-    .whereIn('threat_kind', ['predator', 'fence_fault', 'theft_livestock', 'fire_hotspot', 'gate_stuck_open']).get() as Promise<any[]>
+    .whereIn('threat_kind', ['predator', 'fence_fault', 'theft_livestock', 'fire_hotspot', 'gate_stuck_open']).get() as any[]
 }
 
 /**
@@ -256,7 +256,8 @@ async function emergencyWarnings(farmId: number, reason: string): Promise<string
   return EMERGENCY_REASONS.has(reason) && await hasUnplacedThreat(farmId) ? [UNPLACED_THREAT_WARNING] : []
 }
 
-async function checkRoute(farmId: number, herd: any, ids: number[], corridor: Corridor, now: Date, reason: string, moveId?: number): Promise<string | null> {
+async function checkRoute(farmId: number, herd: any, ids: number[], corridor: Corridor, now: Date, options: { reason: string, moveId?: number, replacesMoveId?: number }): Promise<string | null> {
+  const { reason, moveId, replacesMoveId } = options
   if (!isHoldingFeatureEnabled('autonomous_herding', farmId).enabled)
     return 'Automated herding is disabled.'
   if (!ids.length)
@@ -291,7 +292,7 @@ async function checkRoute(farmId: number, herd: any, ids: number[], corridor: Co
   }
   const live = await HerdMove.where('farm_id', farmId).whereIn('status', ['planned', 'authorised', 'flying']).get() as any[]
   for (const other of live) {
-    if (Number(other.id) === moveId)
+    if (Number(other.id) === moveId || Number(other.id) === replacesMoveId)
       continue
     const reserved = traversedBlocksFromMove(other)
     if (!reserved.length || reserved.some(id => ids.includes(id)))
@@ -742,20 +743,36 @@ export function corridorFor(
 }
 
 /**
- * Propose a move. Writes a row in `planned` and nothing else happens.
+ * Whether an emergency may take this live move's place: a routine proposal
+ * nobody has answered. One a person has authorised is theirs to stop, and an
+ * emergency already proposed is waiting for the same answer.
+ */
+export function yieldsToEmergency(move: { status?: unknown, reason?: unknown }): boolean {
+  return move.status === 'planned' && !EMERGENCY_REASONS.has(String(move.reason ?? ''))
+}
+
+/**
+ * Propose a move. Writes a row in `planned`, which lapses if nobody answers
+ * it. Nothing else happens, except that an emergency lapses the routine
+ * proposal it replaces.
  */
 export async function planMove(request: PlanRequest, now = new Date()): Promise<MoveResult> {
   const reading = request.reading ?? await (async () => {
     const herd = await Herd.where('id', Number(request.herdId)).where('farm_id', request.farmId).first() as any
     return readDriveWeather(herd?.field_id, request.weather, now)
   })()
-  return withHoldingLock(request.farmId, () => reserveMove(request, reading, now))
+  await expireStaleMoves(request.farmId, now)
+  let replaced: unknown
+  const result = await withHoldingLock(request.farmId, () => reserveMove(request, reading, now, (row) => { replaced = row }))
+  if (result.ok)
+    emitMoveUpdated(replaced)
+  return result
 }
 
 /** The weather was read for one block and the mob now stands on another. */
 const MOB_LEFT_THE_READING = 'The mob changed block while its weather was being read. Try again.'
 
-async function reserveMove(request: PlanRequest, reading: DriveReading, now: Date): Promise<MoveResult> {
+async function reserveMove(request: PlanRequest, reading: DriveReading, now: Date, onReplaced: (row: unknown) => void): Promise<MoveResult> {
   const { farmId, herdId, toFieldId } = request
   const reason = String(request.reason ?? 'rotation')
 
@@ -789,7 +806,8 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
     .whereIn('status', ['planned', 'authorised', 'flying'])
     .first() as any
 
-  if (waiting?.id)
+  const replaced = waiting?.id && EMERGENCY_REASONS.has(reason) && yieldsToEmergency(waiting) ? waiting : null
+  if (waiting?.id && !replaced)
     return { ok: false, status: 409, error: 'That mob already has a move planned or under way.' }
 
   // Enforce ops visit-gated approval for automated herding.
@@ -867,7 +885,7 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
 
   if (planned.corridor.points.length < 2 || planned.gateAssumed || !(planned.clearanceM > 0))
     return { ok: false, status: 422, error: 'Confirm an unobstructed gate before reserving this route.' }
-  const blocked = await checkRoute(farmId, herd, hopFieldIds, planned.corridor, now, reason)
+  const blocked = await checkRoute(farmId, herd, hopFieldIds, planned.corridor, now, { reason, replacesMoveId: replaced ? Number(replaced.id) : undefined })
   if (blocked)
     return { ok: false, status: 409, error: blocked }
 
@@ -889,6 +907,13 @@ function isUniqueViolation(err: unknown): boolean {
     || /UNIQUE constraint failed|duplicate key value/i.test(msg)
 }
 
+  if (replaced) {
+    const row = await lapseMove(replaced, now)
+    if (!row)
+      throw new MoveConflict('That mob already has a move planned or under way.')
+    onReplaced(row)
+  }
+
   let move: any
   try {
     move = await HerdMove.create({
@@ -898,6 +923,7 @@ function isUniqueViolation(err: unknown): boolean {
       to_field_id: Number(to.id),
       reason,
       status: 'planned',
+      expires_at: expiryFrom(now, PROPOSAL_WINDOW_MINUTES),
       corridor: JSON.stringify({
         ...planned.corridor,
         gate: planned.gate,
@@ -928,8 +954,9 @@ function isUniqueViolation(err: unknown): boolean {
     } as any)
   }
   catch (err) {
+    // Thrown, so a replaced proposal is put back along with everything else.
     if (isUniqueViolation(err))
-      return { ok: false, status: 409, error: 'That mob already has a move planned or under way.' }
+      throw new MoveConflict('That mob already has a move planned or under way.')
     throw err
   }
 
@@ -976,6 +1003,11 @@ async function grantAuthorisation(farmId: number, moveId: number, userId: number
   if (!move?.id)
     return { ok: false, status: 404, error: 'No such move on this holding.' }
 
+  if (move.status === 'planned' && hasExpired(move, now)) {
+    await lapseMove(move, now)
+    return { ok: false, status: 409, error: 'Nobody answered this proposal in time, so it has lapsed. Plan a fresh move.' }
+  }
+
   const step = transition(String(move.status ?? ''), 'authorise')
   if (!step.ok)
     return { ok: false, status: 409, error: step.error }
@@ -991,7 +1023,7 @@ async function grantAuthorisation(farmId: number, moveId: number, userId: number
     return { ok: false, status: 403, error: 'Automated herding requires active on-site ops approval covering all traversed blocks before authorising moves.' }
 
   const blocked = await checkRoute(Number(move.farm_id), herd, traversedBlocks,
-    traversedBlocks.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, String(move.reason ?? ''), moveId)
+    traversedBlocks.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, { reason: String(move.reason ?? ''), moveId })
   if (blocked)
     return { ok: false, status: 409, error: blocked }
 
@@ -1068,15 +1100,9 @@ export async function startMove(
   if (!move?.id)
     return { ok: false, status: 404, error: 'No such move on this holding.' }
 
-  if (hasExpired(move, now)) {
-    // Expired as the sweep expires it: stamped, and announced so its alert and webhooks fire.
-    const expiredRow = await db.updateTable('herd_moves')
-      .set({ status: 'expired', updated_at: now.toISOString() })
-      .where('id', '=', Number(move.id))
-      .where('status', '=', 'authorised')
-      .returning(['id', 'farm_id', 'herd_id', 'status'])
-      .executeTakeFirst()
-    emitMoveUpdated(expiredRow)
+  if (move.status === 'authorised' && hasExpired(move, now)) {
+    // Announced as the sweep announces it, so its alert and webhooks fire.
+    emitMoveUpdated(await lapseMove(move, now))
     return { ok: false, status: 409, error: 'This authorisation window has lapsed. Plan or authorise a fresh move.' }
   }
 
@@ -1094,7 +1120,7 @@ export async function startMove(
     if (!approvalsCoverAllBlocks(approvals, ids))
       throw new MoveConflict('Active approval is required across the entire route.')
     const blocked = await checkRoute(farmId, herd, ids,
-      ids.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, String(move.reason ?? ''), moveId)
+      ids.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, { reason: String(move.reason ?? ''), moveId })
     if (blocked)
       throw new MoveConflict(blocked)
     if (Number(move.head_before) !== Number(herd.head_count))
@@ -1469,7 +1495,17 @@ export async function rejectMove(farmScope: FarmScope, moveId: number, reason: s
   return { ok: true, move: updated as any }
 }
 
-/** Lapse the authorisations nobody acted on directly in SQL (chunked to stay below SQLite's 999-param limit). */
+/** Expire one move that is still in the state it was read in. */
+async function lapseMove(move: { id?: unknown, status?: unknown }, now: Date) {
+  return db.updateTable('herd_moves')
+    .set({ status: transition(String(move.status ?? ''), 'expire').status, updated_at: now.toISOString() })
+    .where('id', '=', Number(move.id))
+    .where('status', '=', String(move.status))
+    .returning(['id', 'farm_id', 'herd_id', 'status'])
+    .executeTakeFirst()
+}
+
+/** Lapse the proposals nobody answered and the authorisations nobody acted on, directly in SQL (chunked to stay below SQLite's 999-param limit). */
 export async function expireStaleMoves(farmScope: FarmScope, now = new Date()): Promise<number> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
@@ -1484,7 +1520,7 @@ export async function expireStaleMoves(farmScope: FarmScope, now = new Date()): 
     const updatedRows = await db.updateTable('herd_moves')
       .set({ status: 'expired', updated_at: nowIso })
       .where('farm_id', 'in', chunk)
-      .where('status', '=', 'authorised')
+      .where('status', 'in', ['planned', 'authorised'])
       .where('expires_at', 'is not', null)
       .where('expires_at', '>', '')
       .where('expires_at', '<=', nowIso)

@@ -2829,6 +2829,7 @@
     "envMaxEaseOffs": "Max. drukverlagingen",
     "envRestAfter": "Rustperiode na afloop",
     "authorisationLapses": "De goedkeuring vervalt om {time} als er tegen die tijd nog niet is gevlogen.",
+    "proposalLapses": "Dit voorstel vervalt om {time} als niemand het tegen die tijd heeft beantwoord.",
     "inAirTitle": "In de lucht",
     "startedAt": "Gestart: {time}",
     "recordTitle": "Het logboek",

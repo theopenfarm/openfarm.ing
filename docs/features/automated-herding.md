@@ -96,7 +96,15 @@ no code path from the scheduler to an aircraft over livestock.
 
 An authorisation lapses if nothing acts on it. Somebody agreeing to a drone
 working their stock at seven in the morning has not agreed to it happening at
-dusk.
+dusk. A proposal lapses too, 20 hours after it was made, so one nobody
+answered never holds back the next morning's. A way out of a threatened block
+does not wait for that: it takes the place of a routine proposal still waiting
+for an answer.
+
+A drive never enters a block with an unresolved predator, fire, theft, fence
+or gate incident. Leaving one is allowed, for a hazard or a broken fence only.
+An incident nobody has placed on a block holds back ordinary moves; an
+emergency move goes ahead with a warning to check the route.
 
 ### The controller is stockmanship, not path planning
 

@@ -2829,6 +2829,7 @@
     "envMaxEaseOffs": "Max. Druckentlastungen",
     "envRestAfter": "Ruhezeit danach",
     "authorisationLapses": "Die Freigabe verfällt um {time}, falls bis dahin kein Flug stattgefunden hat.",
+    "proposalLapses": "Dieser Vorschlag verfällt um {time}, falls ihn bis dahin niemand beantwortet hat.",
     "inAirTitle": "In der Luft",
     "startedAt": "Gestartet: {time}",
     "recordTitle": "Das Protokoll",

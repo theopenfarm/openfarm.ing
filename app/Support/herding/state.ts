@@ -11,8 +11,8 @@
  *
  *   planned ─── authorise ──▶ authorised ─── start ──▶ flying ─── finish ──▶ complete
  *      │                          │                       │
- *      │                          ├── expire ──▶ expired  └── abort ──▶ aborted
- *      └── reject ──▶ rejected    └── abort ──▶ aborted
+ *      ├── reject ──▶ rejected    ├── expire ──▶ expired  └── abort ──▶ aborted
+ *      └── expire ──▶ expired     └── abort ──▶ aborted
  *
  * `complete`, `aborted`, `expired` and `rejected` are terminal. A move that
  * happened is a welfare record answerable to a regulator, so nothing reopens
@@ -39,7 +39,9 @@ const TRANSITIONS: Record<MoveAction, { from: MoveStatus[], to: MoveStatus }> = 
   // between authorising and the aircraft leaving the dock is the commonest
   // case, and it must not require waiting for it to take off first.
   abort: { from: ['authorised', 'flying'], to: 'aborted' },
-  expire: { from: ['authorised'], to: 'expired' },
+  // A proposal nobody answers lapses too: a mob has one live move at a time,
+  // so an old one left standing would hold back every newer one.
+  expire: { from: ['planned', 'authorised'], to: 'expired' },
 }
 
 export const TERMINAL: MoveStatus[] = ['complete', 'aborted', 'expired', 'rejected']
@@ -58,7 +60,7 @@ const REFUSALS: Record<MoveAction, { verb: string, instead: string }> = {
   start: { verb: 'started', instead: 'A move has to be authorised before it can fly.' },
   finish: { verb: 'finished', instead: 'Only a move that is flying can be finished.' },
   abort: { verb: 'stopped', instead: 'A move that has not been authorised yet is rejected rather than stopped.' },
-  expire: { verb: 'expired', instead: 'Only an authorised move can lapse.' },
+  expire: { verb: 'expired', instead: 'Only a planned or authorised move can lapse.' },
 }
 
 export function isTerminal(status: string): boolean {
@@ -102,18 +104,19 @@ export function transition(from: string, action: MoveAction): TransitionResult {
 }
 
 /**
- * Has an authorisation lapsed?
+ * Has a proposal or an authorisation lapsed?
  *
  * Somebody agreed to a drone working their stock at seven this morning. That
  * is not consent to it happening at dusk, so an authorised move that has not
- * started by `expires_at` becomes `expired` rather than flying late.
+ * started by `expires_at` becomes `expired` rather than flying late. A
+ * proposal nobody answered by its own `expires_at` goes the same way.
  *
  * `now` is a parameter rather than a `Date.now()` call so the rule can be
  * tested against fixed instants, the same discipline the rest of the herding
  * modules keep.
  */
 export function hasExpired(move: { status?: unknown, expires_at?: unknown }, now: Date): boolean {
-  if (String(move.status ?? '') !== 'authorised')
+  if (!TRANSITIONS.expire.from.includes(String(move.status ?? '') as MoveStatus))
     return false
 
   const expires = move.expires_at ? new Date(String(move.expires_at)) : null
@@ -131,6 +134,15 @@ export function hasExpired(move: { status?: unknown, expires_at?: unknown }, now
  * morning authorises it tomorrow morning.
  */
 export const AUTHORISATION_WINDOW_MINUTES = 90
+
+/**
+ * How long a proposal waits for an answer, in minutes.
+ *
+ * Long enough to plan in the evening and answer in the morning. Shorter than a
+ * day by more than the hour a clock change takes, so the proposals of one
+ * morning's `PlanHerdMoves` have lapsed by the next.
+ */
+export const PROPOSAL_WINDOW_MINUTES = 20 * 60
 
 export function expiryFrom(now: Date, minutes = AUTHORISATION_WINDOW_MINUTES): string {
   return new Date(now.getTime() + minutes * 60_000).toISOString()

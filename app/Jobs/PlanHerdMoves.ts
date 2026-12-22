@@ -9,7 +9,7 @@ import HerdMove from '../Models/HerdMove'
 import SecurityIncident from '../Models/SecurityIncident'
 import { checkFieldEntryClearance } from '../Support/agronomy/phi-rei-lockout'
 import { isMoveDue } from '../Support/herding/move-due'
-import { expireStaleMoves, parseGates, planMove } from '../Support/herding/moves'
+import { expireStaleMoves, parseGates, planMove, yieldsToEmergency } from '../Support/herding/moves'
 import { readDriveWeather } from '../Support/herding/weather'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
@@ -34,14 +34,17 @@ import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
  *    a route survey before a first flight, so a proposal would be a promise
  *    the schedule cannot keep.
  *  - **One live proposal per mob.** `planMove` refuses a second, so a job that
- *    runs twice does not fill somebody's morning with duplicates.
+ *    runs twice does not fill somebody's morning with duplicates. A way out of
+ *    a threatened block is the exception: it takes the place of a routine
+ *    proposal nobody has answered.
  *  - **It proposes nothing it cannot route.** A mob with no destination block
  *    free, or none recorded on a block at all, is skipped rather than guessed
  *    at.
  *
- * It also lapses yesterday's unanswered authorisations on the way past, so a
- * farmer never opens the console to a move still described as authorised from
- * a window that closed overnight.
+ * It also lapses yesterday's unanswered proposals and unused authorisations on
+ * the way past, so neither holds back today's, and a farmer never opens the
+ * console to a move still described as authorised from a window that closed
+ * overnight.
  */
 export default new Job({
   name: 'PlanHerdMoves',
@@ -173,8 +176,10 @@ export default new Job({
             if (toId > 0 && moving)
               herdsByField.set(toId, [...(herdsByField.get(toId) ?? []), moving])
           }
-          // A mob with a move already in hand is not offered another.
-          const herdsWithAMove = new Set<number>(activeMoves.map(move => Number(move.herd_id)))
+          // A mob with a move already in hand is not offered another, unless
+          // it has to leave and what it has is a routine proposal still
+          // waiting for an answer.
+          const liveMoveByHerd = new Map<number, any>(activeMoves.map(move => [Number(move.herd_id), move]))
 
           const bordersRivalMale = (candidateField: any, movingHerd: any): boolean => {
             if (!movingHerd?.has_breeding_male)
@@ -230,9 +235,12 @@ export default new Job({
             const capability = fieldScopes.get(Number(herd.field_id)) ?? holdingScope
             if (!capability || String(capability.status) !== 'active')
               continue
-            if (Boolean(herd.birthing_active) || herdsWithAMove.has(Number(herd.id)))
+            if (Boolean(herd.birthing_active))
               continue
             const herdInThreatenedBlock = threatenedFieldIds.has(Number(herd.field_id))
+            const inHand = liveMoveByHerd.get(Number(herd.id))
+            if (inHand && !(herdInThreatenedBlock && yieldsToEmergency(inHand)))
+              continue
             if (!herdInThreatenedBlock && !isMoveDue(
               latestFinishedByHerd.get(Number(herd.id)),
               latestCompleteByHerd.get(Number(herd.id)),
@@ -246,7 +254,8 @@ export default new Job({
             const fit = (field: any): boolean =>
               Boolean(field)
               && Number(field.id) !== Number(herd.field_id)
-              && !occupied.has(Number(field.id))
+              // The block its own replaced proposal held is free to it.
+              && (!occupied.has(Number(field.id)) || Number(field.id) === Number(inHand?.to_field_id))
               && !threatenedFieldIds.has(Number(field.id))
               && !bordersRivalMale(field, herd)
               && isGrazingCleared(Number(field.id))
@@ -273,7 +282,6 @@ export default new Job({
               const destId = Number(destination.id)
               occupied.add(destId)
               herdsByField.set(destId, [...(herdsByField.get(destId) ?? []), herd])
-              herdsWithAMove.add(Number(herd.id))
               scheduledCapabilityIds.add(Number(capability.id))
               planned++
               break
@@ -293,7 +301,7 @@ export default new Job({
       }
 
       if (planned > 0 || expired > 0)
-        log.info(`[herding] proposed ${planned} move(s), lapsed ${expired} unanswered authorisation(s)`)
+        log.info(`[herding] proposed ${planned} move(s), lapsed ${expired} unanswered move(s)`)
       recordScheduledJobHeartbeat(
         'PlanHerdMoves',
         farmFailures > 0 ? 'failed' : 'ok',

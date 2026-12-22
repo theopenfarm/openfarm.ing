@@ -109,7 +109,9 @@ Three phases rather than one endpoint, because the thing being automated moves
 live animals. `plan` is free and reversible, which is what makes it safe for
 the nightly job to call unattended; `authorise` is the only way a move becomes
 flyable, and an authorisation that nothing acts on inside its window lapses to
-`expired` rather than flying late.
+`expired` rather than flying late. A proposal nobody answers lapses after 20
+hours, and at once when a `hazard` or `fence_breach` move is planned for the
+same mob.
 
 `abort` is the most generously rate limited endpoint on this site, at 240 a
 minute. A farmer pressing it repeatedly is a farmer watching something go

@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
 import { database } from '@stacksjs/config'
 import PlanHerdMoves from '../../app/Jobs/PlanHerdMoves'
-import { abortMove, movesFor, systemAbortReason } from '../../app/Support/herding/moves'
+import { abortMove, authoriseMove, expireStaleMoves, movesFor, planMove, systemAbortReason } from '../../app/Support/herding/moves'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -112,5 +112,43 @@ await run(PlanHerdMoves)
 const dale = db.query('SELECT herd_id, to_field_id FROM herd_moves WHERE farm_id = 2 ORDER BY herd_id').all() as Array<{ herd_id: number, to_field_id: number }>
 assert.deepEqual(dale, [{ herd_id: 11, to_field_id: 13 }], 'the Wethers go to the next block when the first is refused, and the paused Ram park plans nothing')
 
+// A proposal nobody answers lapses, so it does not hold back the next one.
+const wethers = () => db.query('SELECT id, reason, status, to_field_id FROM herd_moves WHERE herd_id = 11 ORDER BY id').all() as Array<{ id: number, reason: string, status: string, to_field_id: number }>
+const waitsUntil = Date.parse(String((db.query('SELECT expires_at FROM herd_moves WHERE herd_id = 11').get() as { expires_at: string }).expires_at))
+assert.ok(waitsUntil > Date.now() + 12 * 3_600_000, 'an evening proposal can still be answered in the morning')
+assert.ok(waitsUntil < Date.now() + 23 * 3_600_000, 'it has lapsed before the next morning\'s run, across a clock change too')
+db.query('UPDATE herd_moves SET expires_at = ? WHERE herd_id = 11').run(new Date(Date.now() - 60_000).toISOString())
+const late = await authoriseMove(2, wethers()[0]!.id, 1, new Date(), { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3 })
+assert.equal(late.status, 409, 'a lapsed proposal cannot be authorised')
+assert.equal(wethers()[0]!.status, 'expired')
+await run(PlanHerdMoves)
+assert.deepEqual(wethers().map(m => [m.reason, m.status]), [['rotation', 'expired'], ['rotation', 'planned']], 'the next run proposes again')
+
+// A fire on their block does not wait for that answer: the way out takes the
+// routine proposal's place, on the same free block. Rerunning keeps it.
+db.exec(`INSERT INTO security_incidents(farm_id, field_id, threat_kind, severity, status) VALUES (2, 11, 'fire_hotspot', 'high', 'open')`)
+await run(PlanHerdMoves)
+await run(PlanHerdMoves)
+assert.deepEqual(wethers().map(m => [m.reason, m.status, m.to_field_id]), [['rotation', 'expired', 13], ['rotation', 'expired', 13], ['hazard', 'planned', 13]])
+
+// A routine proposal never takes an emergency's place, and a move somebody
+// authorised is theirs to stop.
+const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3 }
+assert.equal((await planMove({ farmId: 2, herdId: 11, toFieldId: 13, reason: 'rotation', weather: mild })).status, 409)
+db.exec(`UPDATE herd_moves SET reason = 'rotation', status = 'authorised' WHERE herd_id = 11 AND status = 'planned'`)
+assert.equal((await planMove({ farmId: 2, herdId: 11, toFieldId: 13, reason: 'hazard', weather: mild })).status, 409)
+assert.equal(wethers().at(-1)!.status, 'authorised')
+
+// An emergency that cannot be routed leaves the proposal it would have replaced.
+db.exec(`UPDATE herd_moves SET status = 'planned' WHERE herd_id = 11 AND status = 'authorised'`)
+assert.equal((await planMove({ farmId: 2, herdId: 11, toFieldId: 12, reason: 'hazard', weather: mild })).ok, false)
+assert.equal(wethers().at(-1)!.status, 'planned')
+
+// A proposal made before proposals had a window gets the one it would have had.
+db.exec(`UPDATE herd_moves SET expires_at = NULL, created_at = '2026-12-20 06:00:00' WHERE herd_id = 11 AND status = 'planned'`)
+db.exec(readFileSync('database/migrations/0000000233-lapse-unanswered-herd-move-proposals.sql', 'utf8'))
+assert.equal((db.query(`SELECT expires_at FROM herd_moves WHERE herd_id = 11 AND status = 'planned'`).get() as { expires_at: string }).expires_at, '2026-12-21T02:00:00.000Z')
+assert.equal(await expireStaleMoves(2, new Date('2026-12-21T02:00:00Z')), 1)
+
 db.close()
-console.log(JSON.stringify({ oracle: 'plan-herd-moves', planned: first.length, oneMovePerMob: true, throughSurveyedGates: true, rerunPlansNothing: true, routeIsData: true, abortReasonsAreCodes: true, fieldScopeGoverns: true, triesNextBlock: true }))
+console.log(JSON.stringify({ oracle: 'plan-herd-moves', planned: first.length, oneMovePerMob: true, throughSurveyedGates: true, rerunPlansNothing: true, routeIsData: true, abortReasonsAreCodes: true, fieldScopeGoverns: true, triesNextBlock: true, unansweredLapse: true, emergencyTakesOver: true }))

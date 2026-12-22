@@ -140,11 +140,11 @@ of somebody's real numbers.
 ## Scheduling
 
 `app/Scheduler.ts` runs `ScheduleCapabilityFlights` at 05:30 Europe/Berlin and
-`PlanHerdMoves` at 05:00 Europe/Berlin daily. `ScheduleCapabilityFlights`
+`PlanHerdMoves` at 06:00 Europe/Berlin daily. `ScheduleCapabilityFlights`
 converts active flight-eligible `FarmCapability` rows into `Mission` rows when
 their cadence has come round; `PlanHerdMoves` proposes `planned` `HerdMove`
-records that still wait for human authorisation and lapses stale authorisations
-overnight.
+records that still wait for human authorisation, and lapses unanswered
+proposals and unused authorisations.
 
 Three things it deliberately does not do:
 

@@ -437,7 +437,7 @@ describe('the words a refusal uses', () => {
       transition('planned', 'start'),
       transition('planned', 'finish'),
       transition('planned', 'abort'),
-      transition('planned', 'expire'),
+      transition('flying', 'expire'),
     ]
 
     for (const refusal of refusals) {

@@ -37,9 +37,9 @@ await (PlanHerdMoves.handle as (this: Job) => Promise<unknown>).call(PlanHerdMov
 const proposed = db.query('SELECT id, reason, status, to_field_id FROM herd_moves').all() as { id: number, reason: string, status: string, to_field_id: number }[]
 assert.deepEqual(proposed.map(m => [m.reason, m.status, m.to_field_id]), [['hazard', 'planned', 2]], 'the job proposes the way out of the fire')
 const authorised = await authoriseMove(1, proposed[0]!.id, 1, new Date(), mild)
-assert.ok(authorised.ok, authorised.error)
+assert.ok(authorised.ok, authorised.error ?? 'refused')
 const started = await startMove(1, proposed[0]!.id)
-assert.ok(started.ok, started.error)
+assert.ok(started.ok, started.error ?? 'refused')
 assert.equal((db.query('SELECT status FROM herds WHERE id = 1').get() as { status: string }).status, 'moving')
 
 // Only the two emergency reasons may leave a threatened block.
@@ -50,7 +50,7 @@ for (const reason of ['rotation', 'gather', 'weather', 'manual']) {
   assert.match(refused.error!, /unresolved security incident/)
 }
 const breach = await plan('fence_breach')
-assert.ok(breach.ok, breach.error)
+assert.ok(breach.ok, breach.error ?? 'refused')
 assert.deepEqual(breach.warnings, [], 'a threat somebody has placed needs no warning')
 
 // A threat on a block the mob would enter refuses the emergency too, at each
@@ -72,10 +72,10 @@ clearThreats()
 threat(3, null)
 assert.equal((await plan('rotation')).status, 409)
 const unplaced = await plan('hazard')
-assert.ok(unplaced.ok, unplaced.error)
+assert.ok(unplaced.ok, unplaced.error ?? 'refused')
 assert.match(unplaced.warnings!.join(' '), /no block recorded/)
 const unplacedAuthorised = await authoriseMove(1, Number(unplaced.move!.id), 1, new Date(), mild)
-assert.ok(unplacedAuthorised.ok, unplacedAuthorised.error)
+assert.ok(unplacedAuthorised.ok, unplacedAuthorised.error ?? 'refused')
 assert.match(unplacedAuthorised.warnings!.join(' '), /no block recorded/)
 assert.ok((await startMove(1, Number(unplaced.move!.id))).ok)
 
