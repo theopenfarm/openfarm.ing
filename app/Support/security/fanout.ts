@@ -6,6 +6,14 @@ import { getAlertRoutingRule } from '../notifications/alert-routing'
 import { deliverDueAlerts, emailAlertFor, eventKeyOf, incidentFacts, incidentNeedsPerson, isDuress, queueAlertEmail } from '../notifications/alerts'
 import { queueControlRoom, startEscalation } from '../notifications/escalation'
 import { publishHoldingEvent } from '../realtime/stream-hub'
+import { opsKvGet, opsKvSet } from '../sqlite-kv'
+
+/** Raised again every few minutes for as long as nobody has settled them. */
+const STANDING_EVENTS: ReadonlySet<WebhookEventType> = new Set(['herd_move.overdue', 'lone_worker.overdue'])
+
+/** Standing events the live stream has shown. Kept as long as an unanswered alert is. */
+const NS_STREAMED = 'alerts:streamed'
+const STREAMED_TTL_SECONDS = 30 * 86_400
 
 /**
  * Tells everyone who has to know about an event on a holding:
@@ -13,7 +21,9 @@ import { publishHoldingEvent } from '../realtime/stream-hub'
  *    somebody, not one for the diary);
  * 2. its owner, by email, when the event needs a person, with the deputy and
  *    the control room to follow if nobody answers;
- * 3. the console's live stream, every event.
+ * 3. the console's live stream, every event, though one that stands until
+ *    somebody settles it is shown once: repeats would push the rest out of the
+ *    stream's short history.
  *
  * All of 1 and 2 is written to the outbox before anything is sent. A silent
  * coercion alarm goes to the deputy, the control room and the webhooks at
@@ -57,7 +67,12 @@ export async function fanOutSecurityEvent(
 
   if (!concealed) {
     try {
-      publishHoldingEvent(farmId, event, payload)
+      const shownKey = STANDING_EVENTS.has(event) ? `${farmId}:${eventKey}` : null
+      if (shownKey === null || opsKvGet(NS_STREAMED, shownKey) === null) {
+        publishHoldingEvent(farmId, event, payload)
+        if (shownKey)
+          opsKvSet(NS_STREAMED, shownKey, true, STREAMED_TTL_SECONDS)
+      }
     }
     catch (error) {
       log.warn(`[security-fanout] live stream of farm ${farmId} missed ${event}: ${error instanceof Error ? error.message : String(error)}`)

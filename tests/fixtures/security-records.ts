@@ -15,7 +15,7 @@ import { recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
 import { fuseSecurityTriggers } from '../../app/Support/security/fusion'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { ingestSecurityTriggers, purgeExpiredIncidents, respondToIncident, securityOverviewFor, setIncidentLegalHold, setSecurityMode, updateSecurityPermit } from '../../app/Support/security/incidents'
-import { opsKvList } from '../../app/Support/sqlite-kv'
+import { opsKvList, opsKvSet } from '../../app/Support/sqlite-kv'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -169,8 +169,9 @@ raw.close()
 
 // 7. Deleting the holding deletes its alerts with it.
 assert(waitingDeliveries(farmId).length > 0)
+opsKvSet('alerts:streamed', `${farmId}:herd_move.overdue:1`, true, 60)
 eraseHoldingKv([farmId], userId, 'records@farm.test')
-for (const namespace of ['alerts:outbox', 'alerts:outcomes', 'alerts:escalations'])
+for (const namespace of ['alerts:outbox', 'alerts:outcomes', 'alerts:escalations', 'alerts:streamed'])
   assert.deepEqual(opsKvList(namespace).filter(item => item.key.startsWith(`${farmId}:`)), [], `${namespace} is emptied`)
 
 console.log(JSON.stringify({ oracle: 'security-records' }))

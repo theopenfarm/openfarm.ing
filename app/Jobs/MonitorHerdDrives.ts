@@ -16,8 +16,8 @@ const DEFAULT_MAX_DRIVE_MINUTES = 20
  * A drive ends when the aircraft or its pilot reports it finished or stopped.
  * If neither does, the move stays `flying` and the mob belongs to no block,
  * with nobody told. Every five minutes this raises `herd_move.overdue` for
- * each drive past its limit; the fan-out alerts once per move, however often
- * the event is repeated.
+ * each drive past its limit; the fan-out alerts, and shows it on the live
+ * feed, once per move, however often the event is repeated.
  *
  * It only tells. Where the animals are is something a person has to go and
  * see, so the move stays as it is until somebody reports it.

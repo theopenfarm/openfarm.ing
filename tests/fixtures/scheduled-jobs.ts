@@ -80,8 +80,8 @@ assert.deepEqual(await watch(), { flying: 3, overdue: 2, failed: 0 })
 const started = (before[0] as { started_at: string }).started_at
 assert.deepEqual(overdue(1), [{ farm_id: 1, moveId: 1, herdId: 1, startedAt: started }], 'only the drive past its own limit')
 assert.deepEqual(overdue(2), [{ farm_id: 2, moveId: 3, herdId: 3, startedAt: null }], 'a drive with no readable start is not taken to be on time')
-await watch()
-assert.equal(overdue(1).length, 2, 'every run raises it again')
+assert.deepEqual(await watch(), { flying: 3, overdue: 2, failed: 0 }, 'it is raised again until somebody reports the drive')
+assert.equal(overdue(1).length, 1, 'and the live feed shows it once')
 assert.deepEqual(stored(), before, 'the move is never changed')
 assert.equal(getScheduledJobHeartbeats().find(job => job.jobName === 'MonitorHerdDrives')?.status, 'ok')
 
