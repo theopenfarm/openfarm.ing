@@ -38,7 +38,7 @@ async function count(sql: string, ...params: unknown[]): Promise<number> {
 await db.unsafe(`CREATE TRIGGER refuse_exploding_field BEFORE INSERT ON fields WHEN NEW.name = 'Explode' BEGIN SELECT RAISE(ABORT, 'refused by fixture'); END`)
 
 // 1. Onboarding creates the holding and its first field together.
-const created = await post('/api/account/onboarding', { name: 'Hillside', region: 'Bavaria', segment: 'arable', hectares: 42, first_field_name: 'Top Ten', first_field_crop: 'Spring barley' })
+const created = await post('/api/account/onboarding', { name: 'Hillside', region: 'Bavaria', segment: 'arable', hectares: 42, first_field_name: 'Top Ten', first_field_hectares: 6.5, first_field_crop: 'Spring barley' })
 assert.equal(created.status, 201)
 const { farmId } = await created.json() as { farmId: number }
 assert(Number.isSafeInteger(farmId) && farmId > 0)
@@ -50,8 +50,17 @@ const noArea = await post('/api/account/onboarding', { name: 'Unmeasured', regio
 assert.equal(noArea.status, 422, 'onboarding without hectares is refused')
 assert.equal(await count(`SELECT COUNT(*) AS n FROM farms WHERE name = 'Unmeasured'`), 0, 'and no holding is created')
 
+// The first field has its own area and no shape until one is imported.
+const firstField = await db.selectFrom('fields').select(['hectares', 'boundary']).where('farm_id', '=', farmId).executeTakeFirst()
+assert.deepEqual({ hectares: Number(firstField?.hectares), boundary: firstField?.boundary }, { hectares: 6.5, boundary: '[]' })
+for (const area of [undefined, 0, 50]) {
+  const badArea = await post('/api/account/onboarding', { name: 'Unmeasured', region: 'Bavaria', segment: 'arable', hectares: 42, first_field_name: 'Somewhere', first_field_hectares: area })
+  assert.equal(badArea.status, 422, `a first field with an area of ${area} is refused`)
+}
+assert.equal(await count(`SELECT COUNT(*) AS n FROM farms WHERE name = 'Unmeasured'`), 0, 'and no holding is created for it')
+
 // ...and when the field cannot be stored, the holding is not left behind without it.
-const refused = await post('/api/account/onboarding', { name: 'Lowland', region: 'Bavaria', segment: 'arable', hectares: 12, first_field_name: 'Explode' })
+const refused = await post('/api/account/onboarding', { name: 'Lowland', region: 'Bavaria', segment: 'arable', hectares: 12, first_field_name: 'Explode', first_field_hectares: 6.5 })
 assert(refused.status >= 500, `a failed onboarding is reported as a failure, not ${refused.status}`)
 assert.equal(await count(`SELECT COUNT(*) AS n FROM farms WHERE name = 'Lowland'`), 0, 'the holding is rolled back with its field')
 

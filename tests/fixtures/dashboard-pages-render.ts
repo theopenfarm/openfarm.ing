@@ -32,7 +32,7 @@ const token = String(session.token)
 const onboarded = await serverResponse(new Request(`${origin}/api/account/onboarding`, {
   method: 'POST',
   headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Origin': origin, 'Sec-Fetch-Site': 'same-origin', 'Cookie': `${authCookieName()}=${token}` },
-  body: JSON.stringify({ name: 'Hillside', region: 'Bavaria', segment: 'arable', hectares: 42, first_field_name: 'Top Ten', first_field_crop: 'Spring barley' }),
+  body: JSON.stringify({ name: 'Hillside', region: 'Bavaria', segment: 'arable', hectares: 42, first_field_name: 'Top Ten', first_field_hectares: 6.5, first_field_crop: 'Spring barley' }),
 }))
 assert(onboarded instanceof Response)
 assert.equal(onboarded.status, 201)

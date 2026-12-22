@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { WriteOf } from '@stacksjs/database'
 import { sqliteWriteOptions } from '@stacksjs/database'
 import { Action } from '@stacksjs/actions'
+import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -53,6 +54,14 @@ export default new Action({
     const starterFieldName = String(request.get('first_field_name') ?? '').trim().slice(0, 140)
     const starterFieldCrop = String(request.get('first_field_crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
 
+    // The field's own area, never the holding's: a first field is rarely the whole farm.
+    const starterFieldHectares = Number(String(request.get('first_field_hectares') ?? '').trim() || Number.NaN)
+    if (starterFieldName && (starterFieldName.length < 2 || !(starterFieldHectares > 0) || starterFieldHectares > hectares)) {
+      return wantsHtml(request)
+        ? seeOther('/dashboard?e=onboarding', request)
+        : Response.json({ ok: false, message: 'Give the first field a name of at least 2 characters and its own area in hectares, no larger than the holding.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
     // The holding and its first field are created together or not at all, and
     // the cap is counted inside the same write transaction, so two requests
     // at once cannot both see room for one more.
@@ -76,16 +85,17 @@ export default new Action({
         if (!created?.id)
           throw new Error('The holding insert returned no row')
         const id = Number(created.id)
-        if (starterFieldName.length >= 2) {
+        if (starterFieldName) {
           const fieldValues: WriteOf<'fields'> = {
             uuid: randomUUID(),
             farm_id: id,
             name: starterFieldName,
             slug: makeSlug(starterFieldName),
             crop: starterFieldCrop,
-            hectares: Math.max(1, Math.round(hectares * 10) / 10),
+            hectares: Math.round(starterFieldHectares * 100) / 100,
             status: 'active',
-            boundary: JSON.stringify([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]),
+            // Not drawn yet. An invented shape would look like a surveyed one.
+            boundary: '[]',
             exclusions: '[]',
             gates: '[]',
           }
@@ -102,13 +112,22 @@ export default new Action({
         : Response.json({ ok: false, message: `Maximum of ${MAX_HOLDINGS_PER_ACCOUNT} holdings per account reached.` }, { status: 422, headers: PRIVATE_JSON })
     }
 
-    if (farmId > 0 && (request.get('seed_security') === '1' || request.get('seed_security') === true)) {
-      await seedSecurityBaselineForFarm(farmId).catch(() => {})
+    // The holding stands without its sensor list, so a failure here is reported rather than undone.
+    let securitySeeded: boolean | undefined
+    if (request.get('seed_security') === '1' || request.get('seed_security') === true) {
+      try {
+        await seedSecurityBaselineForFarm(farmId)
+        securitySeeded = true
+      }
+      catch (error) {
+        securitySeeded = false
+        log.error(`[onboarding] The security starter list for holding ${farmId} was not created: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard?farm=${farmId}`, request)
+      return seeOther(`/dashboard?farm=${farmId}${securitySeeded === false ? '&e=security_seed' : ''}`, request)
 
-    return Response.json({ ok: true, farmId, name }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, farmId, name, ...(securitySeeded === undefined ? {} : { securitySeeded }) }, { status: 201, headers: PRIVATE_JSON })
   },
 })

@@ -55,7 +55,9 @@ const dashNotice = qs.queryParam(dashUrl, 'e') === 'noholding'
     ? '{t:dashboard.noticeOnboarding}'
     : qs.queryParam(dashUrl, 'e') === 'limit'
       ? '{t:dashboard.noticeLimit}'
-      : ''
+      : qs.queryParam(dashUrl, 'e') === 'security_seed'
+        ? '{t:dashboard.noticeSecuritySeed}'
+        : ''
 
 // The imagery panel. The same renderer the field report uses, so the picture
 // on the dashboard is the picture behind the numbers rather than a stock
@@ -321,7 +323,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                       <input type="text" name="region" placeholder="{t:dashboard.regionPlaceholder}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                   </div>
-                  <div class="grid gap-3 sm:grid-cols-3">
+                  <div class="grid gap-3 sm:grid-cols-2">
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>{t:dashboard.hectares}</span>
                       <input type="number" inputmode="decimal" step="0.1" min="0" name="hectares" required class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
@@ -329,6 +331,10 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>{t:dashboard.firstParcel}</span>
                       <input type="text" name="first_field_name" placeholder="{t:dashboard.firstParcelPlaceholder}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                    </label>
+                    <label class="grid gap-1 text-[0.8rem]">
+                      <span>{t:dashboard.firstParcelHectares}</span>
+                      <input type="number" inputmode="decimal" step="0.01" min="0.01" name="first_field_hectares" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>{t:dashboard.primaryCrop}</span>

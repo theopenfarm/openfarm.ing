@@ -61,7 +61,7 @@ async function call(method: 'GET' | 'POST', path: string, body?: Record<string, 
   return response
 }
 
-const onboarded = await call('POST', '/api/account/onboarding', { name: 'Hillside', region: 'Bavaria', segment: 'arable', hectares: '42', first_field_name: 'Meadow', first_field_crop: 'Grass' })
+const onboarded = await call('POST', '/api/account/onboarding', { name: 'Hillside', region: 'Bavaria', segment: 'arable', hectares: '42', first_field_name: 'Meadow', first_field_hectares: '6.5', first_field_crop: 'Grass' })
 assert.equal(onboarded.status, 201)
 const farm = await db.selectFrom('farms').select(['id']).where('user_id', '=', Number(user.id)).executeTakeFirst()
 const field = await db.selectFrom('fields').select(['id']).where('farm_id', '=', Number(farm?.id)).executeTakeFirst()

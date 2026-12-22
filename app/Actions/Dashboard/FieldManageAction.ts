@@ -67,7 +67,8 @@ export const FieldCreateAction = new Action({
       status: 'active',
       ...(latitude !== null ? { latitude } : {}),
       ...(longitude !== null ? { longitude } : {}),
-      boundary: JSON.stringify([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]),
+      // Not drawn yet: importing the parcel sets it.
+      boundary: '[]',
       exclusions: '[]',
       gates: '[]',
     } as any) as any
