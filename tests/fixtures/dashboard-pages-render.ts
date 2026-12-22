@@ -222,6 +222,10 @@ assert(!watchSecurity.includes('{t:dashboard.noAccessTitle}'), 'night watch: the
 for (const page of ['dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/seasons', 'dashboard/weather', 'dashboard'])
   assert(!(await render(page, 'en', watcherToken)).includes('Top Ten'), `night watch: /${page} shows no field`)
 
+// "Revoke all" is offered only for someone holding more than one grant.
+assert(!(await render('dashboard/team', 'en')).includes('{t:teamConsole.revokeAll}'), 'one grant: no "revoke all"')
+assert(grantFarmTeamAccess({ farmId: Number(farm.id), email: 'night-watch@example.test', displayName: 'Night watch', role: 'agronomist', invitedByUserId: Number(user.id) }).ok)
+assert((await render('dashboard/team', 'en')).includes('{t:teamConsole.revokeAll}'), 'two grants: "revoke all"')
 // Crop history: the owner sees a margin once every cost is in, a contractor
 // sees the crops and yields without the money, and a night watch sees neither.
 const seasonField = Number(weatherField.id)

@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingId } from '../../Support/farmer-ownership'
 import { ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { db } from '@stacksjs/database/runtime'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
@@ -12,6 +13,19 @@ import { userFromNativeRequest } from '../../Support/session'
 import { FARM_ROLE_PERMISSIONS, grantFarmTeamAccess, listTeamGrants, revokeFarmTeamAccess } from '../../Support/team/access'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+function isBlank(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+}
+
+/** The fields a grant names: null when it names none, `invalid` when any of them is not an id. */
+function requestedFieldIds(raw: unknown): number[] | null | 'invalid' {
+  if (isBlank(raw))
+    return null
+  const items = Array.isArray(raw) ? raw : String(raw).split(',').map(item => item.trim())
+  const ids = items.map(holdingId)
+  return ids.length > 0 && ids.every(id => id !== null) ? [...new Set(ids as number[])] : 'invalid'
+}
 
 export const TeamIndexAction = new Action({
   name: 'TeamIndexAction',
@@ -57,67 +71,47 @@ export const TeamGrantAction = new Action({
       return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
     const { farm } = access
 
-    const rawFields = request.get('field_ids')
-    const requestedFieldIds = Array.isArray(rawFields)
-      ? rawFields.map(Number).filter(n => Number.isSafeInteger(n) && n > 0)
-      : String(rawFields ?? '').split(',').map(Number).filter(n => Number.isSafeInteger(n) && n > 0)
+    const refuse = (error: string) => wantsHtml(request)
+      ? seeOther(`/dashboard/team?farm=${farm.id}&e=grant`, request)
+      : Response.json({ ok: false, error }, { status: 422, headers: PRIVATE_JSON })
 
-    let verifiedFieldIds: number[] | null = requestedFieldIds.length > 0 ? [...new Set(requestedFieldIds)] : null
-    if (verifiedFieldIds && verifiedFieldIds.length > 0) {
-      try {
-        const ownedFields = await Field.where('farm_id', farm.id).whereIn('id', verifiedFieldIds).get() as Array<{ id?: number }>
-        const ownedSet = new Set(ownedFields.map(f => Number(f.id)).filter(n => Number.isSafeInteger(n) && n > 0))
-        const filtered = verifiedFieldIds.filter(id => ownedSet.has(id))
-        if (filtered.length !== verifiedFieldIds.length) {
-          return wantsHtml(request)
-            ? seeOther(`/dashboard/team?farm=${farm.id}&e=grant`, request)
-            : Response.json({ ok: false, error: 'One or more field_ids do not belong to this holding.' }, { status: 422, headers: PRIVATE_JSON })
-        }
-        verifiedFieldIds = filtered
-      }
-      catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        const isTestMissingTable = (process.env.NODE_ENV === 'test' || process.env.APP_ENV === 'test') && /no such table/i.test(msg)
-        if (!isTestMissingTable)
-          throw err
-      }
+    const fieldIds = requestedFieldIds(request.get('field_ids'))
+    if (fieldIds === 'invalid')
+      return refuse('field_ids must be a list of field ids. Leave it out for the whole holding.')
+    if (fieldIds) {
+      const owned = await Field.where('farm_id', farm.id).whereIn('id', fieldIds).get()
+      if (owned.length !== fieldIds.length)
+        return refuse('One or more field_ids do not belong to this holding.')
     }
 
     const rawValidDays = request.get('valid_days')
-    const validDays = rawValidDays !== undefined && rawValidDays !== null && String(rawValidDays).trim() !== ''
-      ? Number(rawValidDays)
-      : 0
-    if (!Number.isFinite(validDays) || validDays < 0 || validDays > 365) {
-      return wantsHtml(request)
-        ? seeOther(`/dashboard/team?farm=${farm.id}&e=grant`, request)
-        : Response.json({ ok: false, error: 'valid_days must be a finite number between 0 and 365.' }, { status: 422, headers: PRIVATE_JSON })
-    }
+    const validDays = isBlank(rawValidDays) ? 0 : typeof rawValidDays === 'number' || typeof rawValidDays === 'string' ? Number(rawValidDays) : Number.NaN
 
     const result = grantFarmTeamAccess({
       farmId: farm.id,
       email: String(request.get('email') ?? ''),
       displayName: String(request.get('display_name') ?? ''),
       role: String(request.get('role') ?? 'agronomist') as FarmTeamRole,
-      fieldIds: verifiedFieldIds,
-      validDays: Math.floor(validDays),
+      fieldIds,
+      validDays,
       invitedByUserId: Number(farmer.id),
     })
 
     if (!result.ok)
-      return wantsHtml(request) ? seeOther(`/dashboard/team?farm=${farm.id}&e=grant`, request) : Response.json(result, { status: 422, headers: PRIVATE_JSON })
+      return refuse(result.error)
 
     recordHoldingAudit(farm.id, {
       actor: farmer.email || `user:${farmer.id}`,
       action: 'team.access_granted',
       target: result.grant.email,
       outcome: 'allow',
-      metadata: { grantId: result.grant.id, role: result.grant.role, fieldIds: result.grant.fieldIds },
+      metadata: { grantId: result.grant.id, role: result.grant.role, fieldIds: result.grant.fieldIds, expiresAt: result.grant.expiresAt, renewed: result.renewed },
     })
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/team?farm=${farm.id}&ok=granted`, request)
 
-    return Response.json({ ok: true, data: result.grant }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: result.grant, renewed: result.renewed }, { status: result.renewed ? 200 : 201, headers: PRIVATE_JSON })
   },
 })
 
@@ -142,7 +136,9 @@ export const TeamRevokeAction = new Action({
 
     const grantId = String(request.getParam('id') ?? request.get('grant_id') ?? '').trim()
     const targetGrant = listTeamGrants(farm.id).find(g => g.id === grantId)
-    const ok = revokeFarmTeamAccess(farm.id, grantId)
+    // `all` ends every grant this person holds here, not just this one.
+    const everything = ['1', 'true', 'on'].includes(String(request.get('all') ?? '').toLowerCase())
+    const ok = revokeFarmTeamAccess(farm.id, grantId, { everything })
     if (ok) {
       if (targetGrant?.email) {
         try {
@@ -161,6 +157,7 @@ export const TeamRevokeAction = new Action({
         action: 'team.access_revoked',
         target: grantId,
         outcome: 'allow',
+        metadata: { email: targetGrant?.email, role: targetGrant?.role, everything },
       })
     }
 

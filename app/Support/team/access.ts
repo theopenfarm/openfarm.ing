@@ -70,6 +70,8 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
 const NS_TEAM = 'team:grants'
 const NS_TEAM_EMAIL_INDEX = 'team:email_index'
 const MAX_ACTIVE_GRANTS_PER_FARM = 50
+const MAX_FIELDS_PER_GRANT = 100
+export const MAX_GRANT_DAYS = 365
 
 function isGrantExpired(expiresAt: string | null | undefined, nowMs: number): boolean {
   if (!expiresAt)
@@ -131,6 +133,21 @@ export function listDelegatedGrantsForEmail(email: string, now = new Date()): Fa
   return out
 }
 
+function sameFields(a: number[] | null, b: number[] | null): boolean {
+  return (a?.length ?? 0) === (b?.length ?? 0) && (b ?? []).every(id => a?.includes(id))
+}
+
+/** The same access given twice: one person, one role, the same fields. */
+function sameAccess(a: FarmTeamMemberGrant, b: Pick<FarmTeamMemberGrant, 'email' | 'role' | 'fieldIds'>): boolean {
+  return a.email === b.email && a.role === b.role && sameFields(a.fieldIds, b.fieldIds)
+}
+
+/**
+ * Give someone a role on a holding. Without `fieldIds` it covers the whole
+ * holding, and without `validDays` (or with 0) it has no end date, so a value
+ * that cannot be read is refused, never taken as either. Granting access the
+ * person already has renews that grant instead of adding a second one.
+ */
 export function grantFarmTeamAccess(input: {
   farmId: number
   email: string
@@ -140,7 +157,7 @@ export function grantFarmTeamAccess(input: {
   validDays?: number
   invitedByUserId: number
   now?: Date
-}): { ok: true, grant: FarmTeamMemberGrant } | { ok: false, error: string } {
+}): { ok: true, grant: FarmTeamMemberGrant, renewed: boolean } | { ok: false, error: string } {
   const email = input.email.trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return { ok: false, error: 'Valid email address is required.' }
@@ -151,11 +168,29 @@ export function grantFarmTeamAccess(input: {
   if (input.role === 'owner')
     return { ok: false, error: 'Owner role cannot be delegated via team access grants.' }
 
+  if (input.fieldIds && (input.fieldIds.length === 0 || input.fieldIds.length > MAX_FIELDS_PER_GRANT || !input.fieldIds.every(id => Number.isSafeInteger(id) && id > 0)))
+    return { ok: false, error: `Name 1 to ${MAX_FIELDS_PER_GRANT} fields by id, or leave them out for the whole holding.` }
+
+  const validDays = input.validDays ?? 0
+  if (!Number.isInteger(validDays) || validDays < 0 || validDays > MAX_GRANT_DAYS)
+    return { ok: false, error: `Access lasts a whole number of days from 1 to ${MAX_GRANT_DAYS}, or 0 for no end date.` }
+
   const now = input.now ?? new Date()
   const nowMs = now.getTime()
+  const fieldIds = input.fieldIds ? [...new Set(input.fieldIds)] : null
+  const expiresAt = validDays > 0 ? new Date(nowMs + validDays * 86_400_000).toISOString() : null
+  const displayName = input.displayName.trim().slice(0, 120) || email.split('@')[0] || 'Member'
 
   return opsKvTransaction(() => {
     const list = loadGrants(input.farmId)
+    const held = list.find(g => !g.revokedAt && !isGrantExpired(g.expiresAt, nowMs) && sameAccess(g, { email, role: input.role, fieldIds }))
+    if (held) {
+      held.expiresAt = expiresAt
+      held.displayName = displayName
+      saveGrants(input.farmId, list)
+      return { ok: true as const, grant: held, renewed: true }
+    }
+
     // Exclude expired grants from the 50-grant cap so short-lived seasonal invitations don't permanently exhaust slots.
     const activeCount = list.filter(g => !g.revokedAt && !isGrantExpired(g.expiresAt, nowMs)).length
     if (activeCount >= MAX_ACTIVE_GRANTS_PER_FARM)
@@ -165,12 +200,10 @@ export function grantFarmTeamAccess(input: {
       id: `mbr_${randomBytes(6).toString('hex')}`,
       farmId: input.farmId,
       email,
-      displayName: input.displayName.trim().slice(0, 120) || email.split('@')[0] || 'Member',
+      displayName,
       role: input.role,
-      fieldIds: input.fieldIds && input.fieldIds.length > 0 ? [...new Set(input.fieldIds)].slice(0, 100) : null,
-      expiresAt: input.validDays && Number.isFinite(input.validDays) && input.validDays > 0
-        ? new Date(now.getTime() + Math.min(365, input.validDays) * 86_400_000).toISOString()
-        : null,
+      fieldIds,
+      expiresAt,
       invitedByUserId: input.invitedByUserId,
       createdAt: now.toISOString(),
       revokedAt: null,
@@ -179,17 +212,26 @@ export function grantFarmTeamAccess(input: {
     list.unshift(grant)
     saveGrants(input.farmId, list)
     indexEmailFarm(email, input.farmId)
-    return { ok: true as const, grant }
+    return { ok: true as const, grant, renewed: false }
   })
 }
 
-export function revokeFarmTeamAccess(farmId: number, grantId: string): boolean {
+/**
+ * End a grant, and any duplicate of it: the access itself must be gone. With
+ * `everything`, end all of that person's grants on the holding. Answers false
+ * when the grant is unknown or already revoked.
+ */
+export function revokeFarmTeamAccess(farmId: number, grantId: string, options: { everything?: boolean } = {}): boolean {
   return opsKvTransaction(() => {
     const list = loadGrants(farmId)
     const grant = list.find(g => g.id === grantId)
-    if (!grant)
+    if (!grant || grant.revokedAt)
       return false
-    grant.revokedAt = new Date().toISOString()
+    const revokedAt = new Date().toISOString()
+    for (const other of list) {
+      if (!other.revokedAt && (options.everything ? other.email === grant.email : sameAccess(other, grant)))
+        other.revokedAt = revokedAt
+    }
     saveGrants(farmId, list)
     return true
   })

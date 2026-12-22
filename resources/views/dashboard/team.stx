@@ -24,8 +24,11 @@ const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id),
 // of this page's data is loaded for them.
 const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'team:manage')
 const farm = roleBlocked ? null : accessibleFarm
-const grants = (farm ? team.listTeamGrants(farm.id) : []).map(grant => ({
+const allGrants = farm ? team.listTeamGrants(farm.id) : []
+const grants = allGrants.map(grant => ({
   ...grant,
+  // More than one grant in force for the same person: offer to end them all at once.
+  holdsSeveral: !grant.revokedAt && allGrants.filter(other => other.email === grant.email && !other.revokedAt).length > 1,
   expiresText: grant.expiresAt ? strings.fillPlaceholders(copy.teamConsole.expiresOn, { date: strings.formatDay(grant.expiresAt) }) : '',
 }))
 const activeGrantsCount = grants.filter(g => !g.revokedAt).length
@@ -117,10 +120,19 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
                     </p>
                   </div>
                   @if (!grant.revokedAt)
-                    <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeGrant}">
-                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <button type="submit" class="console-chip console-chip-link">{t:teamConsole.revoke}</button>
-                    </form>
+                    <div class="flex flex-wrap gap-1.5">
+                      <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeGrant}">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <button type="submit" class="console-chip console-chip-link">{t:teamConsole.revoke}</button>
+                      </form>
+                      @if (grant.holdsSeveral)
+                        <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeAll}">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="all" value="1">
+                          <button type="submit" class="console-chip console-chip-link">{t:teamConsole.revokeAll}</button>
+                        </form>
+                      @endif
+                    </div>
                   @endif
                 </li>
               @endforeach

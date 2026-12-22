@@ -141,4 +141,30 @@ for (const path of ['/api/security?farm=2x', '/api/calendar/holding.ics?farm=2x'
 assert.equal(await status('owner', '/api/security/lone-worker?farm=2x', { operation: 'start' }), 422, 'the shared API-key resolver refuses it too')
 assert.equal(await status('night_watch', '/api/security'), 200, 'with none named, the holding the role covers is used')
 
+// An invitation says exactly what it gives: a value that cannot be read is
+// refused, never widened to every field or to access without an end date.
+const invite = (extra: Record<string, unknown>) => send('owner', '/api/team/grants', { farm_id: 1, email: 'helper@farm.test', role: 'agronomist', ...extra })
+const grants = async () => ((await (await send('owner', '/api/team?farm=1')).json()) as { grants: Array<{ id: string, email: string, role: string, fieldIds: number[] | null, expiresAt: string | null, revokedAt: string | null }> }).grants.filter(g => g.email === 'helper@farm.test')
+for (const extra of [{ field_ids: ['abc'] }, { field_ids: [1, 'abc'] }, { field_ids: '1,,2' }, { field_ids: [] }, { field_ids: [1.5] }, { field_ids: { id: 1 } }, { field_ids: [3] }, { valid_days: 0.5 }, { valid_days: 'soon' }, { valid_days: -1 }, { valid_days: 366 }, { valid_days: true }])
+  assert.equal((await invite(extra)).status, 422, JSON.stringify(extra))
+assert.deepEqual(await grants(), [], 'nothing was granted')
+
+// Sending the same invitation twice renews it; one revocation ends it.
+assert.equal((await invite({ field_ids: '1, 2', valid_days: 7 })).status, 201)
+assert.equal((await invite({ field_ids: [2, 1], valid_days: '14' })).status, 200)
+const [first, ...others] = await grants()
+assert(first && others.length === 0, 'one grant, not two')
+assert.deepEqual([...first.fieldIds!].sort(), [1, 2])
+assert(Date.parse(first.expiresAt!) - Date.now() > 13 * 86_400_000, 'the later end date holds')
+assert.equal(await status('owner', `/api/team/grants/${first.id}/revoke`, { farm_id: 1 }), 200)
+assert.equal(await status('owner', `/api/team/grants/${first.id}/revoke`, { farm_id: 1 }), 404, 'already revoked')
+
+// Different roles are separate grants; "revoke all" ends every one of them.
+assert.equal((await invite({})).status, 201)
+assert.equal((await invite({ role: 'contractor', field_ids: [1] })).status, 201)
+const live = (await grants()).filter(g => !g.revokedAt)
+assert.equal(live.length, 2)
+assert.equal(await status('owner', `/api/team/grants/${live[0]!.id}/revoke`, { farm_id: 1, all: 1 }), 200)
+assert((await grants()).every(g => g.revokedAt), 'no access is left behind')
+
 console.log(JSON.stringify({ oracle: 'team-roles', people: people.length }))
