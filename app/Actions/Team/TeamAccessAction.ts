@@ -4,11 +4,10 @@ import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
-import { ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
+import { auditHoldingAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { db } from '@stacksjs/database/runtime'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
 import { FARM_ROLE_PERMISSIONS, grantFarmTeamAccess, listTeamGrants, revokeFarmTeamAccess } from '../../Support/team/access'
 
@@ -100,8 +99,7 @@ export const TeamGrantAction = new Action({
     if (!result.ok)
       return refuse(result.error)
 
-    recordHoldingAudit(farm.id, {
-      actor: farmer.email || `user:${farmer.id}`,
+    auditHoldingAction(request, farmer, farm.id, {
       action: 'team.access_granted',
       target: result.grant.email,
       outcome: 'allow',
@@ -152,8 +150,7 @@ export const TeamRevokeAction = new Action({
         }
         catch {}
       }
-      recordHoldingAudit(farm.id, {
-        actor: farmer.email || `user:${farmer.id}`,
+      auditHoldingAction(request, farmer, farm.id, {
         action: 'team.access_revoked',
         target: grantId,
         outcome: 'allow',

@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
-import { holdingForAction, refuseHolding } from '../../Support/holding-request'
+import { auditHoldingAction, holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { updateSecurityPermit } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
@@ -53,7 +53,7 @@ export default new Action({
         : Response.json({ ok: false, message: 'sora_expires_at must be a valid ISO date string.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
-    const result = await updateSecurityPermit(primary.id, {
+    const permit = {
       soraPermitRef: String(request.get('sora_permit_ref') ?? '').trim().slice(0, 120),
       soraExpiresAt: rawExpires,
       nightStrobeVerified: boolFlag('night_strobe_verified'),
@@ -62,10 +62,19 @@ export default new Action({
       controlRoomProvider: String(request.get('control_room_provider') ?? '').trim().slice(0, 120),
       ...(rawWebhook !== undefined ? { controlRoomWebhookUrl: String(rawWebhook).trim() } : {}),
       autoEscalateSeconds: Math.round(rawEscalate),
-    })
+    }
+    const result = await updateSecurityPermit(primary.id, permit)
 
     if (!result.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/security?farm=${primary.id}&e=permit`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+
+    // The webhook address can carry a token, so the trail says only whether one is set.
+    const { controlRoomWebhookUrl, ...recorded } = permit
+    auditHoldingAction(request, farmer, primary.id, {
+      action: 'security.permit_updated',
+      target: `farm:${primary.id}`,
+      metadata: { ...recorded, ...(controlRoomWebhookUrl === undefined ? {} : { controlRoomWebhook: controlRoomWebhookUrl ? 'set' : 'cleared' }) },
+    })
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/security?farm=${primary.id}&ok=permit`, request)

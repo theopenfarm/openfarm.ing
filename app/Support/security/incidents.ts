@@ -394,6 +394,12 @@ async function updateZoneMode(zone: any, farmId: number, mode: string, ruralWatc
   })).catch(() => {})
 }
 
+/** The mode a holding is in now. Throws when it cannot be read: nobody should act on a guess. */
+export async function currentSecurityMode(farmId: number): Promise<SecurityMode> {
+  const zone = await PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any
+  return resolveSecurityMode(zone?.security_mode).id
+}
+
 export async function setSecurityMode(farmId: number, mode: string, ruralWatchOptIn?: boolean) {
   if (!isValidSecurityMode(mode))
     return { ok: false as const, status: 422, error: 'Unsupported security operating mode.' }
@@ -707,7 +713,9 @@ export async function respondToIncident(
       ...(note ? { note } : {}),
     })
     const next = statusAfter(action as IncidentResponseActionKind, currentStatus, String(row.verification_platform ?? 'fixed_only'))
-    const stamp = now.getTime() > Date.parse(String(row.updated_at ?? '')) ? now.toISOString() : new Date(Date.parse(String(row.updated_at)) + 1).toISOString()
+    // Later than the last change even within one millisecond. A row never changed has none.
+    const lastChange = Date.parse(String(row.updated_at ?? ''))
+    const stamp = new Date(lastChange >= now.getTime() ? lastChange + 1 : now).toISOString()
 
     let query = db.updateTable('security_incidents')
       .set({
@@ -728,7 +736,7 @@ export async function respondToIncident(
       const fresh = await SecurityIncident.find(Number(row.id))
       if (fresh)
         void Promise.resolve(dispatch('securityincident:updated', fresh)).catch(() => {})
-      return { ok: true as const, status: next.status, action, id: Number(row.id) }
+      return { ok: true as const, status: next.status, action, id: Number(row.id), farmId: Number(row.farm_id) }
     }
   }
   return { ok: false as const, status: 409, error: 'The incident changed while responding. Reload and try again.' }
@@ -741,6 +749,7 @@ export async function setIncidentLegalHold(
   caseRef: string,
   actorId: number,
   now = new Date(),
+  from: { actor?: string, ip?: string | null } = {},
 ) {
   if (farmIds.length === 0)
     return { ok: false as const, status: 403, error: 'No holding in scope.' }
@@ -790,7 +799,8 @@ export async function setIncidentLegalHold(
 
   try {
     recordHoldingAudit(Number(row.farm_id), {
-      actor: `user:${actorId}`,
+      actor: from.actor || `user:${actorId}`,
+      ip: from.ip,
       action: legalHold ? 'security.incident_legal_hold_locked' : 'security.incident_legal_hold_released',
       target: `incident:${row.id}`,
       metadata: { caseRef: legalHold ? cleanRef : '' },
@@ -845,7 +855,7 @@ export async function exportIncidentEvidence(farmIds: number[], incidentId: numb
     },
   )
 
-  return { ok: true as const, manifest }
+  return { ok: true as const, manifest, farmId: Number(row.farm_id) }
 }
 
 export async function createDeliveryPass(
@@ -897,7 +907,7 @@ export async function revokeDeliveryPass(farmIds: number[], passId: number, now 
     revoked_at: now.toISOString(),
   } as any)
 
-  return { ok: true as const, id: Number(row.id) }
+  return { ok: true as const, id: Number(row.id), farmId: Number(row.farm_id), label: String(row.label ?? '') }
 }
 
 /**
@@ -960,10 +970,13 @@ export async function updateSecurityPermit(
     try {
       await SecurityPermit.create(patch as any)
     }
-    catch {
+    catch (error) {
+      // Only a permit saved by a concurrent request is settled here. Any other
+      // failure is a failure, not a permit that was saved.
       const raced = await SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any
-      if (raced?.id)
-        await SecurityPermit.where('id', Number(raced.id)).where('farm_id', farmId).update(patch as any)
+      if (!raced?.id)
+        throw error
+      await SecurityPermit.where('id', Number(raced.id)).where('farm_id', farmId).update(patch as any)
     }
   }
 

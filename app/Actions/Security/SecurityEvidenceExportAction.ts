@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
-import { holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
+import { auditHoldingAction, holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
 import { exportIncidentEvidence } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -34,6 +34,11 @@ export default new Action({
     const result = await exportIncidentEvidence(wholeHoldingIds(access.reach), incidentId, Number(farmer.id))
     if (!result.ok)
       return Response.json({ ok: false, message: result.error }, { status: result.status, headers: SANDBOXED_JSON })
+
+    auditHoldingAction(request, farmer, result.farmId, {
+      action: 'security.evidence_exported',
+      target: `incident:${incidentId}`,
+    })
 
     return new Response(JSON.stringify(result.manifest, null, 2), {
       status: 200,

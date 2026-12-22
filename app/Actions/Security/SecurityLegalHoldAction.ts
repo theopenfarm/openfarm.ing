@@ -5,7 +5,7 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { setIncidentLegalHold } from '../../Support/security/incidents'
-import { userFromNativeRequest } from '../../Support/session'
+import { resolveTrustedClientIp, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 
@@ -37,7 +37,7 @@ export default new Action({
     const caseRef = String(request.get('case_ref') ?? '')
     const farmQuery = access.requestedFarmId ? `farm=${access.requestedFarmId}&` : ''
 
-    const result = await setIncidentLegalHold(wholeHoldingIds(access.reach), incidentId, legalHold, caseRef, Number(farmer.id))
+    const result = await setIncidentLegalHold(wholeHoldingIds(access.reach), incidentId, legalHold, caseRef, Number(farmer.id), new Date(), { actor: farmer.email, ip: resolveTrustedClientIp(request) })
     if (!result.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/security?${farmQuery}e=hold`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 

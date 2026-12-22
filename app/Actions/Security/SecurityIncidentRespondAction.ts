@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
-import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
+import { auditHoldingAction, holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { respondToIncident } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
@@ -44,9 +44,16 @@ export default new Action({
       return wantsHtml(request) ? seeOther(`/dashboard/security?e=${code}${farmSuffix}`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
     }
 
+    const { farmId, ...answer } = result
+    auditHoldingAction(request, farmer, farmId, {
+      action: 'security.incident_response',
+      target: `incident:${result.id}`,
+      metadata: { response: result.action, status: result.status },
+    })
+
     if (wantsHtml(request))
       return seeOther(`/dashboard/security?ok=responded${farmSuffix}`, request)
 
-    return Response.json(result, { headers: PRIVATE_JSON })
+    return Response.json(answer, { headers: PRIVATE_JSON })
   },
 })

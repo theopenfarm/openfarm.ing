@@ -1,9 +1,9 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
-import { holdingForAction, refuseHolding } from '../../Support/holding-request'
+import { auditHoldingAction, holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { setSecurityMode } from '../../Support/security/incidents'
+import { currentSecurityMode, setSecurityMode } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
@@ -34,9 +34,16 @@ export default new Action({
       ? undefined
       : rawWatch === true || rawWatch === 'true' || rawWatch === '1' || rawWatch === 'on'
 
+    const previous = await currentSecurityMode(primary.id)
     const result = await setSecurityMode(primary.id, mode, ruralWatch)
     if (!result.ok)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=mode', primary.id), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+
+    auditHoldingAction(request, farmer, primary.id, {
+      action: 'security.mode_changed',
+      target: `farm:${primary.id}`,
+      metadata: { from: previous, to: result.mode, ...(ruralWatch === undefined ? {} : { ruralWatch }) },
+    })
 
     if (wantsHtml(request))
       return seeOther(withFarmQuery('/dashboard/security?ok=mode', primary.id), request)

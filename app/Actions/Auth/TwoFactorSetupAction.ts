@@ -11,9 +11,9 @@ import { db } from '@stacksjs/database/runtime'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { farmFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { auditHoldingAction } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { resolveTrustedClientIp, revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
+import { revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
 import { opsKvSet } from '../../Support/sqlite-kv'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -89,11 +89,9 @@ export const TwoFactorEnableAction = new Action({
     await endOtherSessions(userId, request)
     const farm = await farmFor(userId)
     if (farm?.id) {
-      recordHoldingAudit(Number(farm.id), {
-        actor: farmer.email,
+      auditHoldingAction(request, farmer, Number(farm.id), {
         action: 'account.two_factor_enabled',
         target: `user:${userId}`,
-        ip: resolveTrustedClientIp(request as unknown as { headers?: Headers }),
         outcome: 'allow',
       })
     }
@@ -162,12 +160,9 @@ export const TwoFactorDisableAction = new Action({
 
     const farm = await farmFor(userId)
     if (farm?.id) {
-      const ip = resolveTrustedClientIp(request as unknown as { headers?: Headers })
-      recordHoldingAudit(Number(farm.id), {
-        actor: farmer.email,
+      auditHoldingAction(request, farmer, Number(farm.id), {
         action: 'account.two_factor_disabled',
         target: `user:${userId}`,
-        ip,
         outcome: 'warn',
       })
     }

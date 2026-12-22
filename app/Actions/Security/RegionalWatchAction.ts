@@ -2,9 +2,8 @@ import type { RegionalAdvisoryCategory } from '../../Support/security/regional-w
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
-import { holdingForAction, refuseHolding } from '../../Support/holding-request'
+import { auditHoldingAction, holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { advisoryPosition, publishRegionalAdvisory, queryRegionalAdvisories } from '../../Support/security/regional-watch'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -84,8 +83,7 @@ export const RegionalAdvisoryCreateAction = new Action({
       severity: (['info', 'warning', 'critical'].includes(sevRaw) ? sevRaw : 'warning') as 'info' | 'warning' | 'critical',
       summary,
     })
-    recordHoldingAudit(targetFarmId, {
-      actor: farmer.email || `user:${farmer.id}`,
+    auditHoldingAction(request, farmer, targetFarmId, {
       action: 'regional_watch.advisory_published',
       target: advisory.category,
       outcome: 'allow',

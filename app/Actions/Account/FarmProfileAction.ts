@@ -5,12 +5,11 @@ import { planAccountErasure, summarizeKept } from '../../Support/account-erasure
 import { USE_CASE_SEGMENTS } from '../../Support/content/use-cases'
 import { evaluateFarmerGdprErasure } from '../../Support/account-gdpr'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
-import { ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
+import { auditHoldingAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { createFarmApiKey, listFarmApiKeys, revokeFarmApiKey, rotateFarmApiKey } from '../../Support/integrations/scoped-keys'
 import { stashSecretForReveal } from '../../Support/integrations/secret-reveal'
 import { closeHoldingStreamsForApiKey } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
 import { MAX_HECTARES, parseStrictFiniteNumber } from '../../Support/validation-guards'
 
@@ -67,8 +66,7 @@ export const FarmProfileUpdateAction = new Action({
 
     if (Object.keys(patch).length > 0) {
       await Farm.where('id', farm.id).where('user_id', Number(farmer.id)).update(patch as any)
-      recordHoldingAudit(farm.id, {
-        actor: farmer.email || `user:${farmer.id}`,
+      auditHoldingAction(request, farmer, farm.id, {
         action: 'farm.profile_updated',
         target: `farm:${farm.id}`,
         outcome: 'allow',
@@ -109,8 +107,7 @@ export const ApiKeyManageAction = new Action({
       const ok = revokeFarmApiKey(farm.id, keyId)
       if (ok) {
         closeHoldingStreamsForApiKey(keyId, farm.id)
-        recordHoldingAudit(farm.id, {
-          actor: farmer.email || `user:${farmer.id}`,
+        auditHoldingAction(request, farmer, farm.id, {
           action: 'api_key.revoked',
           target: keyId,
           outcome: 'allow',
@@ -126,8 +123,7 @@ export const ApiKeyManageAction = new Action({
       const rotated = rotateFarmApiKey(farm.id, keyId)
       if (!rotated.ok)
         return wantsHtml(request) ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=${rotated.reason === 'expired' ? 'key_expired' : 'key'}`, request) : Response.json(rotated, { status: rotated.reason === 'expired' ? 409 : 404, headers: PRIVATE_JSON })
-      recordHoldingAudit(farm.id, {
-        actor: farmer.email || `user:${farmer.id}`,
+      auditHoldingAction(request, farmer, farm.id, {
         action: 'api_key.rotated',
         target: keyId,
         outcome: 'allow',
@@ -174,8 +170,7 @@ export const ApiKeyManageAction = new Action({
         return seeOther(`/dashboard/integrations?farm=${farm.id}&e=key`, request)
       return Response.json({ ok: false, message: err instanceof Error ? err.message : 'Unable to create API key.' }, { status: 422, headers: PRIVATE_JSON })
     }
-    recordHoldingAudit(farm.id, {
-      actor: farmer.email || `user:${farmer.id}`,
+    auditHoldingAction(request, farmer, farm.id, {
       action: 'api_key.created',
       target: created.record.id,
       outcome: 'allow',

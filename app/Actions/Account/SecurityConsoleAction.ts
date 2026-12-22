@@ -4,10 +4,10 @@ import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
-import { ownedHoldingForAction } from '../../Support/holding-request'
+import { auditHoldingAction, ownedHoldingForAction } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { listHoldingAudit, recordHoldingAudit, verifyHoldingAuditChain } from '../../Support/security/holding-audit'
-import { resolveTrustedClientIp, revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
+import { revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -75,12 +75,9 @@ export const RevokeOtherSessionsAction = new Action({
 
     const farm = await farmFor(userId)
     if (farm?.id) {
-      const ip = resolveTrustedClientIp(request as unknown as { headers?: Headers })
-      recordHoldingAudit(Number(farm.id), {
-        actor: farmer.email,
+      auditHoldingAction(request, farmer, Number(farm.id), {
         action: 'account.revoke_other_sessions',
         target: `user:${farmer.id}`,
-        ip,
         metadata: { keptCurrentSessions: 1, revokedCount },
       })
     }

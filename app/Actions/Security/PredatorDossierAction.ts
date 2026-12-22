@@ -3,7 +3,7 @@ import { rateLimit } from '@stacksjs/router'
 import Farm from '../../Models/Farm'
 import SecurityIncident from '../../Models/SecurityIncident'
 import { holdingId } from '../../Support/farmer-ownership'
-import { holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
+import { auditHoldingAction, holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { buildPredatorCompensationDossier } from '../../Support/security/predator-dossier'
 import { userFromNativeRequest } from '../../Support/session'
@@ -74,6 +74,11 @@ export default new Action({
       headBefore: Math.round(rawHeadBefore),
       headAffected: Math.round(rawHeadAffected),
       summary: String(incident.summary ?? 'Predator perimeter verification incident.'),
+    })
+
+    auditHoldingAction(request, farmer, farmId, {
+      action: 'security.dossier_exported',
+      target: `incident:${incidentId}`,
     })
 
     return Response.json({ ok: true, data: dossier }, {

@@ -5,10 +5,9 @@ import Field from '../../Models/Field'
 import Detection from '../../Models/Detection'
 import { holdingId } from '../../Support/farmer-ownership'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
-import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
+import { auditHoldingAction, holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { buildKitzrettungGpx, buildKitzrettungKml } from '../../Support/interoperability'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
 import { RESOLVED_DETECTION_STATES } from '../../Support/dashboard'
 import type { FawnPinInput } from '../../Support/wildlife/kitzrettung'
@@ -99,8 +98,7 @@ export const KitzrettungCreateLinkAction = new Action({
       return wantsHtml(request) ? back('rescue') : Response.json({ ok: false, message: error instanceof Error ? error.message : 'Could not create the rescue link.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
-    recordHoldingAudit(farmId, {
-      actor: String(farmer.email ?? farmer.id),
+    auditHoldingAction(request, farmer, farmId, {
       action: 'wildlife.rescue_link.create',
       target: `field:${field.id}:${created.session.id}`,
       outcome: 'allow',
@@ -141,8 +139,7 @@ export const KitzrettungRevokeLinkAction = new Action({
     const sessionId = String(request.getParam('sessionId') ?? '').trim()
     const revoked = revokeKitzrettungLink(farm.id, sessionId)
     if (revoked) {
-      recordHoldingAudit(farm.id, {
-        actor: String(farmer.email ?? farmer.id),
+      auditHoldingAction(request, farmer, farm.id, {
         action: 'wildlife.rescue_link.revoke',
         target: sessionId,
         outcome: 'allow',

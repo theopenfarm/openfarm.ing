@@ -2,6 +2,8 @@ import type { ScopeActor } from './dashboard'
 import { accessibleFarmsFor, allowedFieldIdsForScope } from './dashboard'
 import { holdingId } from './farmer-ownership'
 import { seeOther, wantsHtml } from './formResponse'
+import { recordHoldingAudit } from './security/holding-audit'
+import { resolveTrustedClientIp } from './session'
 
 /**
  * Which holding a signed-in request may act on.
@@ -142,4 +144,14 @@ function permittedFields(permission: HoldingPermission, fieldsFor: (scope: strin
 /** The holdings within reach as a whole: records that belong to no field need all of the holding. */
 export function wholeHoldingIds(reach: readonly HoldingReach[]): number[] {
   return reach.filter(holding => holding.fieldIds === null).map(holding => holding.id)
+}
+
+/** Write one entry in a holding's audit trail for what this person just did, with where they did it from. */
+export function auditHoldingAction(
+  request: Parameters<typeof resolveTrustedClientIp>[0],
+  actor: Pick<ScopeActor, 'id' | 'email'>,
+  farmId: number,
+  entry: Omit<Parameters<typeof recordHoldingAudit>[1], 'actor' | 'ip'>,
+): void {
+  recordHoldingAudit(farmId, { ...entry, actor: actor.email || `user:${actor.id}`, ip: resolveTrustedClientIp(request) })
 }

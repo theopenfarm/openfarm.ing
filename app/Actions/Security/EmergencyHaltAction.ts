@@ -2,9 +2,8 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { fanOutSecurityEvent } from '../../Support/security/fanout'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
-import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
+import { auditHoldingAction, holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { emergencyHaltHolding } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -49,8 +48,7 @@ export default new Action({
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=halt', redirectFarmId), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
     for (const farmId of farmIds) {
-      recordHoldingAudit(farmId, {
-        actor: farmer.email || `user:${farmer.id}`,
+      auditHoldingAction(request, farmer, farmId, {
         action: 'fleet.emergency_halt',
         target: `farm:${farmId}`,
         outcome: 'warn',

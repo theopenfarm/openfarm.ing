@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
-import { holdingForAction, holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
+import { auditHoldingAction, holdingForAction, holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { createDeliveryPass, revokeDeliveryPass } from '../../Support/security/incidents'
@@ -52,6 +52,13 @@ export const SecurityDeliveryPassCreateAction = new Action({
         if (!result.ok)
           return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=pass', primary.id), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
+        const pass = result.presence as unknown as { id: number, label: string, kind: string, gate_scope: string, valid_until: string | null }
+        auditHoldingAction(request, farmer, primary.id, {
+          action: 'security.pass_created',
+          target: `pass:${pass.id}`,
+          metadata: { label: pass.label, kind: pass.kind, gates: pass.gate_scope, validUntil: pass.valid_until },
+        })
+
         if (wantsHtml(request))
           return seeOther(withFarmQuery('/dashboard/security?ok=pass', primary.id), request)
 
@@ -88,10 +95,16 @@ export const SecurityDeliveryPassRevokeAction = new Action({
     if (!result.ok)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=pass', requestedFarmId), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
+    auditHoldingAction(request, farmer, result.farmId, {
+      action: 'security.pass_revoked',
+      target: `pass:${result.id}`,
+      metadata: { label: result.label },
+    })
+
     if (wantsHtml(request))
       return seeOther(withFarmQuery('/dashboard/security?ok=revoked', requestedFarmId), request)
 
-    return Response.json(result, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, id: result.id }, { headers: PRIVATE_JSON })
   },
 })
 
