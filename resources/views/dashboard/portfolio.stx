@@ -74,6 +74,21 @@ const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchma
 const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkNone, { minK: benchmarkPolicy.minK })
 </script>
 
+<script client>
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -151,6 +166,16 @@ const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchma
           @else
             <p class="p-4 text-[0.88rem] text-[var(--text-3)]">{t:portfolioConsole.emptyHoldings}</p>
           @endif
+        </section>
+
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">{t:portfolioConsole.addHolding}</h2>
+          </div>
+          <details @if (portfolioRows.length === 0) open @endif>
+            <summary class="text-[0.85rem] cursor-pointer">{t:portfolioConsole.addHoldingBody}</summary>
+            @include('holding-form.stx')
+          </details>
         </section>
 
         <section class="mt-4 p-4 console-panel">

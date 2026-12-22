@@ -12,7 +12,8 @@ Paste or post a GeoJSON `Polygon` / `FeatureCollection` or KML `<Polygon>` to `P
 
 1. Validates WGS84 bounds and rejects self-intersecting (bowtie) geometries or oversized vertex rings (`> 500` vertices).
 2. Computes geodesic parcel area in hectares and WGS84 centroid coordinates.
-3. Projects the boundary into normalized `[0..1]` field space for Open Farming maps, survey previews, and herding corridors.
+3. Leaves out a parcel the holding already has, whatever order its corners are in, and names it under `skipped`, so the same file can be sent again.
+4. Projects the boundary into normalized `[0..1]` field space for Open Farming maps, survey previews, and herding corridors.
 
 ## Holding-scoped Live Operations Stream (`GET /api/stream/holding`)
 

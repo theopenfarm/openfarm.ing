@@ -1503,7 +1503,7 @@
     "scoreLabel": "Punktzahl",
     "missingControlEvidence": "Nachweise der Schutzmaßnahmen fehlen",
     "noticeNoHolding": "Ihr Konto hat noch keinen aktiven Betrieb. Legen Sie Ihren Betrieb unten an, um Ihre Schläge einzutragen.",
-    "noticeOnboarding": "Der Betrieb konnte nicht angelegt werden. Geben Sie einen gültigen Betriebsnamen (mindestens 2 Zeichen) und eine Fläche größer als null Hektar ein. Ein erster Schlag braucht außerdem seine eigene Fläche, höchstens so groß wie der Betrieb.",
+    "noticeOnboarding": "Der Betrieb konnte nicht angelegt werden. Geben Sie einen gültigen Betriebsnamen (mindestens 2 Zeichen) und eine Fläche größer als null Hektar ein. Ein erster Schlag braucht außerdem seine Kultur und seine eigene Fläche, höchstens so groß wie der Betrieb.",
     "noticeSecuritySeed": "Der Betrieb wurde angelegt, die Startliste mit Sensoren aber nicht. Schreiben Sie uns, dann holen wir das nach.",
     "noticeLimit": "Dieses Konto verwaltet bereits 25 Betriebe, die Höchstzahl für ein Konto. Sprechen Sie uns an, wenn Ihr Unternehmen mehr braucht.",
     "movesAwaitingOne": "{count} Umtrieb wartet auf Freigabe",
@@ -1802,7 +1802,9 @@
     "historyPages": "Seiten des Flugverlaufs",
     "olderFlights": "Ältere Flüge",
     "newestFlights": "Neueste Flüge",
-    "retiredCapability": "Eine nicht mehr angebotene Leistung"
+    "retiredCapability": "Eine nicht mehr angebotene Leistung",
+    "notFlown": "Nicht geflogen",
+    "notFlownBody": "Die letzten zehn Flüge, die abgesagt wurden oder nie gestartet sind. Sie zählen in keiner Summe mit."
   },
   "detections": {
     "resolved": "Erledigt",
@@ -3158,7 +3160,7 @@
     "bannerGeoImported": "Schlaggrenzen importiert, mit geodätisch berechneten Hektar und normalisierten Kartengrenzen.",
     "bannerHerdCreated": "Viehherde registriert.",
     "bannerHerdUpdated": "Tierwohl-Einstellungen der Herde aktualisiert.",
-    "errInvalid": "Geben Sie einen Schlagnamen mit mindestens zwei Zeichen und eine Fläche zwischen 0,01 und 1.000.000 Hektar an.",
+    "errInvalid": "Geben Sie einen Schlagnamen mit mindestens zwei Zeichen, die Kultur und eine Fläche zwischen 0,01 und 1.000.000 Hektar an.",
     "errHerd": "Geben Sie einen Herdennamen mit mindestens zwei Zeichen und eine ganze Tierzahl von 1 bis 100.000 an.",
     "errNotFound": "Der angefragte Schlag oder die Herde wurde auf diesem Betrieb nicht gefunden.",
     "errField": "Dieser Schlag gehört nicht zu diesem Betrieb. Wählen Sie für die Herde einen Schlag dieses Betriebs.",
@@ -3234,7 +3236,8 @@
       "crossing": "Die Grenze kreuzt sich selbst. Korrigieren Sie sie und versuchen Sie es erneut.",
       "holes": "Ausgesparte Flächen müssen innerhalb des Flurstücks liegen und dürfen einander nicht berühren, höchstens 25 insgesamt.",
       "too_small": "Das Flurstück ist kleiner als 0,01 ha.",
-      "one_only": "Ein Schlag hat eine Grenze. Wählen Sie eine Datei mit genau einem Flurstück."
+      "one_only": "Ein Schlag hat eine Grenze. Wählen Sie eine Datei mit genau einem Flurstück.",
+      "duplicate": "Nichts importiert. Alle Schläge in dieser Datei sind in diesem Betrieb bereits vorhanden."
     },
     "bannerGateAdded": "Tor erfasst. Umtriebe können jetzt hindurch geplant werden.",
     "bannerGateRemoved": "Tor entfernt.",
@@ -3258,7 +3261,8 @@
       "far": "Nicht erfasst. Die Position liegt mehr als 50 m von einer der beiden Flächen entfernt. Prüfen Sie sie und versuchen Sie es erneut.",
       "width": "Nicht erfasst. Ein Tor ist breiter als 0 und höchstens 200 m breit.",
       "full": "Nicht erfasst. Eine Fläche hat höchstens 32 Tore."
-    }
+    },
+    "bannerGeoImportedSome": "Neue Schläge importiert. Bereits vorhandene Schläge dieses Betriebs blieben unverändert."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Ernte- oder Silovorgang in der Partie gespeichert.",
@@ -3487,7 +3491,9 @@
     "benchmarkBody": "Genossenschaftliche Vergleichswerte zu Ertrag und Betriebsmitteleinsparung setzen mindestens {minK} verschiedene Betriebe je 5-km-Zelle voraus und werden mit kalibriertem Laplace-Rauschen (epsilon={epsilon}) versehen, sodass sich kein einzelner Betrieb zurückrechnen lässt.",
     "benchmarkNone": "Noch ist kein genossenschaftlicher Vergleich veröffentlicht. Er erscheint, sobald mindestens {minK} Betriebe in derselben 5-km-Zelle ihre Zahlen teilen.",
     "signedBundleShort": "Prüfpaket",
-    "signedBundleFor": "Signiertes Prüfpaket für {name}"
+    "signedBundleFor": "Signiertes Prüfpaket für {name}",
+    "addHolding": "Betrieb hinzufügen",
+    "addHoldingBody": "Bewirtschaften Sie mehr als einen Betrieb? Fügen Sie hier den nächsten hinzu."
   },
   "fieldMap": {
     "stageScanTitle": "Schlaggrenze und Fahrgassenkorridore der Feldspritze",

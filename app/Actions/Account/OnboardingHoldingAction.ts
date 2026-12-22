@@ -52,14 +52,14 @@ export default new Action({
       return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: 'Provide a holding name and valid hectares (0..100000).' }, { status: 422, headers: PRIVATE_JSON })
 
     const starterFieldName = String(request.get('first_field_name') ?? '').trim().slice(0, 140)
-    const starterFieldCrop = String(request.get('first_field_crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
+    const starterFieldCrop = String(request.get('first_field_crop') ?? '').trim().slice(0, 80)
 
     // The field's own area, never the holding's: a first field is rarely the whole farm.
     const starterFieldHectares = Number(String(request.get('first_field_hectares') ?? '').trim() || Number.NaN)
-    if (starterFieldName && (starterFieldName.length < 2 || !(starterFieldHectares > 0) || starterFieldHectares > hectares)) {
+    if (starterFieldName && (starterFieldName.length < 2 || !starterFieldCrop || !(starterFieldHectares > 0) || starterFieldHectares > hectares)) {
       return wantsHtml(request)
         ? seeOther('/dashboard?e=onboarding', request)
-        : Response.json({ ok: false, message: 'Give the first field a name of at least 2 characters and its own area in hectares, no larger than the holding.' }, { status: 422, headers: PRIVATE_JSON })
+        : Response.json({ ok: false, message: 'Give the first field a name of at least 2 characters, its crop and its own area in hectares, no larger than the holding.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
     // The holding and its first field are created together or not at all, and

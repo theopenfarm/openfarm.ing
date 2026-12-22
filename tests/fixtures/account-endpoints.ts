@@ -63,7 +63,7 @@ assert.equal((await savedFarm())?.name, 'Hilltop Farm')
 assert.match((await formPost({ hectares: '' })).headers.get('location') ?? '', /ok=farm_saved/)
 assert.equal((await savedFarm())?.hectares, null, 'an area the farmer cleared is no longer recorded')
 for (const hectares of [1e15, 0, 0.004, 'wide'])
-  assert.equal((await send('/api/dashboard/fields', owner.cookie, { farm_id: farmId, name: 'North', hectares })).status, 422, `a field of ${hectares} ha is refused`)
+  assert.equal((await send('/api/dashboard/fields', owner.cookie, { farm_id: farmId, name: 'North', crop: 'Barley', hectares })).status, 422, `a field of ${hectares} ha is refused`)
 const field = await send('/api/dashboard/fields', owner.cookie, { farm_id: farmId, name: 'North', crop: 'Barley', hectares: 12.346 })
 assert.equal(field.status, 201)
 const northId = (await field.json() as { data: { id: number, hectares: number } }).data

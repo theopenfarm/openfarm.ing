@@ -91,6 +91,8 @@ const bannerOk = qs.queryParam(reqUrl, 'ok') === 'field_created'
   ? '{t:fieldsConsole.bannerFieldCreated}'
   : qs.queryParam(reqUrl, 'ok') === 'field_updated'
     ? '{t:fieldsConsole.bannerFieldUpdated}'
+    : qs.queryParam(reqUrl, 'ok') === 'geo_imported_some'
+      ? '{t:fieldsConsole.bannerGeoImportedSome}'
     : qs.queryParam(reqUrl, 'ok') === 'geo_imported'
       ? '{t:fieldsConsole.bannerGeoImported}'
       : qs.queryParam(reqUrl, 'ok') === 'herd_created'
@@ -214,7 +216,7 @@ onDestroy(() => {
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.cropLabel}</span>
-                  <input type="text" name="crop" value="{t:fieldsConsole.cropDefault}" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="text" name="crop" maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
               </div>
               <div class="grid gap-3 sm:grid-cols-3">
@@ -246,11 +248,11 @@ onDestroy(() => {
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.defaultParcelName}</span>
-                  <input type="text" name="name" value="{t:fieldsConsole.defaultParcelValue}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="text" name="name" required maxlength="160" placeholder="{t:fieldsConsole.defaultParcelValue}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.cropLabel}</span>
-                  <input type="text" name="crop" value="{t:fieldsConsole.cropDefault}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="text" name="crop" required maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
               </div>
               <label class="grid gap-1 text-[0.82rem]">

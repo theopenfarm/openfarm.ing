@@ -1503,7 +1503,7 @@
     "scoreLabel": "Score",
     "missingControlEvidence": "Bewijs van beveiligingsmaatregelen ontbreekt",
     "noticeNoHolding": "Uw account heeft nog geen actief bedrijf. Maak hieronder uw bedrijf aan om uw percelen toe te voegen.",
-    "noticeOnboarding": "Het bedrijf kon niet worden aangemaakt. Vul een geldige bedrijfsnaam (minimaal 2 tekens) en een positief aantal hectares in. Een eerste perceel heeft ook een eigen oppervlakte nodig, niet groter dan het bedrijf.",
+    "noticeOnboarding": "Het bedrijf kon niet worden aangemaakt. Vul een geldige bedrijfsnaam (minimaal 2 tekens) en een positief aantal hectares in. Een eerste perceel heeft ook een gewas en een eigen oppervlakte nodig, niet groter dan het bedrijf.",
     "noticeSecuritySeed": "Het bedrijf is aangemaakt, maar de startlijst met sensoren niet. Neem contact met ons op, dan voegen wij die toe.",
     "noticeLimit": "Dit account beheert al 25 bedrijven, het maximum voor één account. Neem contact met ons op als uw onderneming er meer nodig heeft.",
     "movesAwaitingOne": "{count} verplaatsing wacht op goedkeuring",
@@ -1802,7 +1802,9 @@
     "historyPages": "Pagina's van de vluchtgeschiedenis",
     "olderFlights": "Oudere vluchten",
     "newestFlights": "Nieuwste vluchten",
-    "retiredCapability": "Een dienst die niet meer wordt aangeboden"
+    "retiredCapability": "Een dienst die niet meer wordt aangeboden",
+    "notFlown": "Niet gevlogen",
+    "notFlownBody": "De laatste tien vluchten die zijn afgezegd of nooit zijn opgestegen. Ze tellen in geen enkel totaal mee."
   },
   "detections": {
     "resolved": "Afgehandeld",
@@ -3158,7 +3160,7 @@
     "bannerGeoImported": "Perceelgrenzen geïmporteerd, met geodetisch berekende hectares en genormaliseerde kaartgrenzen.",
     "bannerHerdCreated": "Veekudde geregistreerd.",
     "bannerHerdUpdated": "Welzijnsinstellingen van de kudde bijgewerkt.",
-    "errInvalid": "Geef een perceelnaam van minstens twee tekens op en een oppervlakte tussen 0,01 en 1.000.000 hectare.",
+    "errInvalid": "Vul een perceelnaam van minstens twee tekens, het gewas en een oppervlakte tussen 0,01 en 1.000.000 hectare in.",
     "errHerd": "Vul een kuddenaam van minstens twee tekens en een heel aantal dieren van 1 tot 100.000 in.",
     "errNotFound": "Het gevraagde perceel of de kudde is op dit bedrijf niet gevonden.",
     "errField": "Dat perceel hoort niet bij dit bedrijf. Kies voor de kudde een perceel van dit bedrijf.",
@@ -3234,7 +3236,8 @@
       "crossing": "De grens kruist zichzelf. Corrigeer hem en probeer het opnieuw.",
       "holes": "Uitgespaarde delen moeten binnen het perceel liggen en mogen elkaar niet raken, hoogstens 25 in totaal.",
       "too_small": "Het perceel is kleiner dan 0,01 ha.",
-      "one_only": "Een perceel heeft één grens. Kies een bestand met precies één perceel."
+      "one_only": "Een perceel heeft één grens. Kies een bestand met precies één perceel.",
+      "duplicate": "Niets geïmporteerd. Alle percelen in dat bestand horen al bij dit bedrijf."
     },
     "bannerGateAdded": "Hek vastgelegd. Verplaatsingen kunnen er nu doorheen worden gepland.",
     "bannerGateRemoved": "Hek verwijderd.",
@@ -3258,7 +3261,8 @@
       "far": "Niet vastgelegd. Die positie ligt meer dan 50 m van een van de twee percelen. Controleer de positie en probeer het opnieuw.",
       "width": "Niet vastgelegd. Een hek is breder dan 0 en hoogstens 200 m breed.",
       "full": "Niet vastgelegd. Een perceel heeft hoogstens 32 hekken."
-    }
+    },
+    "bannerGeoImportedSome": "Nieuwe percelen geïmporteerd. Percelen die al bij dit bedrijf horen, zijn ongewijzigd gebleven."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Oogst- of silogebeurtenis opgeslagen bij de partij.",
@@ -3487,7 +3491,9 @@
     "benchmarkBody": "Coöperatieve benchmarks voor opbrengst en inputreductie vereisen minstens {minK} verschillende bedrijven per cel van 5 km en voegen gekalibreerde Laplace-ruis toe (epsilon={epsilon}), zodat geen enkel bedrijf te herleiden is.",
     "benchmarkNone": "Er is nog geen coöperatieve benchmark gepubliceerd. Die verschijnt zodra minstens {minK} bedrijven in dezelfde cel van 5 km hun cijfers delen.",
     "signedBundleShort": "Auditbundel",
-    "signedBundleFor": "Ondertekend auditbundel voor {name}"
+    "signedBundleFor": "Ondertekend auditbundel voor {name}",
+    "addHolding": "Bedrijf toevoegen",
+    "addHoldingBody": "Runt u meer dan één bedrijf? Voeg hier het volgende toe."
   },
   "fieldMap": {
     "stageScanTitle": "Perceelgrens en rijpaden waar de veldspuit overheen rijdt",

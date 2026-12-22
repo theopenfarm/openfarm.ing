@@ -54,13 +54,14 @@ assert.equal(await count(`SELECT COUNT(*) AS n FROM farms WHERE name = 'Unmeasur
 const firstField = await db.selectFrom('fields').select(['hectares', 'boundary']).where('farm_id', '=', farmId).executeTakeFirst()
 assert.deepEqual({ hectares: Number(firstField?.hectares), boundary: firstField?.boundary }, { hectares: 6.5, boundary: '[]' })
 for (const area of [undefined, 0, 50]) {
-  const badArea = await post('/api/account/onboarding', { name: 'Unmeasured', region: 'Bavaria', segment: 'arable', hectares: 42, first_field_name: 'Somewhere', first_field_hectares: area })
+  const badArea = await post('/api/account/onboarding', { name: 'Unmeasured', region: 'Bavaria', segment: 'arable', hectares: 42, first_field_name: 'Somewhere', first_field_crop: 'Rye', first_field_hectares: area })
   assert.equal(badArea.status, 422, `a first field with an area of ${area} is refused`)
 }
+assert.equal((await post('/api/account/onboarding', { name: 'Unmeasured', hectares: 42, first_field_name: 'Somewhere', first_field_hectares: 5 })).status, 422, 'no crop is assumed either')
 assert.equal(await count(`SELECT COUNT(*) AS n FROM farms WHERE name = 'Unmeasured'`), 0, 'and no holding is created for it')
 
 // ...and when the field cannot be stored, the holding is not left behind without it.
-const refused = await post('/api/account/onboarding', { name: 'Lowland', region: 'Bavaria', segment: 'arable', hectares: 12, first_field_name: 'Explode', first_field_hectares: 6.5 })
+const refused = await post('/api/account/onboarding', { name: 'Lowland', region: 'Bavaria', segment: 'arable', hectares: 12, first_field_name: 'Explode', first_field_crop: 'Rye', first_field_hectares: 6.5 })
 assert(refused.status >= 500, `a failed onboarding is reported as a failure, not ${refused.status}`)
 assert.equal(await count(`SELECT COUNT(*) AS n FROM farms WHERE name = 'Lowland'`), 0, 'the holding is rolled back with its field')
 
@@ -85,6 +86,16 @@ assert.equal(body.count, 2)
 assert.deepEqual(body.data.map(row => row.name), ['North Strip', 'South Strip'])
 assert(body.data.every(row => Number.isSafeInteger(row.id) && row.id > 0), 'each imported parcel reports its stored id')
 assert.equal(await count(`SELECT COUNT(*) AS n FROM fields WHERE farm_id = ? AND name IN ('North Strip', 'South Strip')`, farmId), 2)
+
+// Sent again with a corner written less exactly and the ring started elsewhere, only the new parcel is added.
+const again = parcel('North Strip, exported again', 0)
+again.geometry.coordinates = [[[11.004, 48.003], [11, 48.003], [11.0000008, 48], [11.004, 48], [11.004, 48.003]]]
+const second = await post('/api/dashboard/fields/import-geo', { farm_id: farmId, crop: 'Rye', geometry: JSON.stringify({ type: 'FeatureCollection', features: [again, parcel('West Strip', 5), parcel('West Strip twice', 5)] }) })
+const added = await second.json() as { count: number, skipped: { name: string, fieldId: number }[] }
+assert.deepEqual([second.status, added.count, added.skipped.map(row => row.name)], [201, 1, ['North Strip, exported again', 'West Strip twice']])
+assert.equal(added.skipped[0]!.fieldId, body.data[0]!.id)
+const nothingNew = await post('/api/dashboard/fields/import-geo', { farm_id: farmId, crop: 'Rye', geometry: JSON.stringify(parcel('North Strip', 0)) })
+assert.deepEqual([nothingNew.status, ((await nothingNew.json()) as { count: number }).count], [200, 0])
 
 // ...or none of them.
 const partial = await post('/api/dashboard/fields/import-geo', { farm_id: farmId, crop: 'Winter wheat', geometry: JSON.stringify({ type: 'FeatureCollection', features: [parcel('East Strip', 2), parcel('Explode', 3)] }) })

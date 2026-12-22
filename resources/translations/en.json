@@ -1503,7 +1503,7 @@
     "scoreLabel": "Score",
     "missingControlEvidence": "Missing control evidence",
     "noticeNoHolding": "Your account does not have an active holding yet. Create your holding below to add your fields.",
-    "noticeOnboarding": "Could not create holding. Enter a valid holding name (at least 2 characters) and positive hectares. A first parcel also needs its own area, no larger than the holding.",
+    "noticeOnboarding": "Could not create holding. Enter a valid holding name (at least 2 characters) and positive hectares. A first parcel also needs its crop and its own area, no larger than the holding.",
     "noticeSecuritySeed": "The holding was created, but its starter list of sensors was not. Write to us and we will add it.",
     "noticeLimit": "This account already manages 25 holdings, the most one account can hold. Contact us if your operation needs more.",
     "movesAwaitingOne": "{count} move awaiting approval",
@@ -1802,7 +1802,9 @@
     "historyPages": "Flight history pages",
     "olderFlights": "Older flights",
     "newestFlights": "Newest flights",
-    "retiredCapability": "A capability no longer offered"
+    "retiredCapability": "A capability no longer offered",
+    "notFlown": "Did not fly",
+    "notFlownBody": "The last ten flights that were called off or never took off. They count towards no total."
   },
   "detections": {
     "resolved": "Resolved",
@@ -3158,7 +3160,7 @@
     "bannerGeoImported": "Parcel polygons imported with geodesic hectares and normalized map bounds.",
     "bannerHerdCreated": "Livestock herd registered.",
     "bannerHerdUpdated": "Herd welfare settings updated.",
-    "errInvalid": "Provide a field name of at least two characters and an area between 0.01 and 1,000,000 hectares.",
+    "errInvalid": "Provide a field name of at least two characters, its crop and an area between 0.01 and 1,000,000 hectares.",
     "errHerd": "Provide a herd name of at least two characters and a whole number of animals from 1 to 100,000.",
     "errNotFound": "The requested parcel or herd was not found on this holding.",
     "errField": "That field is not part of this holding. Pick one of its own fields for the herd.",
@@ -3234,7 +3236,8 @@
       "crossing": "The boundary crosses itself. Correct it and try again.",
       "holes": "Areas cut out of the parcel must lie inside it and not touch each other, up to 25 in all.",
       "too_small": "The parcel is smaller than 0.01 ha.",
-      "one_only": "A field has one boundary. Choose a file with exactly one parcel."
+      "one_only": "A field has one boundary. Choose a file with exactly one parcel.",
+      "duplicate": "Nothing imported. Every parcel in that file is already on this holding."
     },
     "bannerGateAdded": "Gate recorded. Herd drives can now be planned through it.",
     "bannerGateRemoved": "Gate removed.",
@@ -3258,7 +3261,8 @@
       "far": "Not recorded. That position is more than 50 m from one of the two fields. Check it and try again.",
       "width": "Not recorded. A gate is more than 0 and at most 200 m wide.",
       "full": "Not recorded. A field has at most 32 gates."
-    }
+    },
+    "bannerGeoImportedSome": "New parcels imported. Those already on this holding were left as they are."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Harvest or silo event saved to the lot's record.",
@@ -3487,7 +3491,9 @@
     "benchmarkBody": "Cooperative yield and input-reduction benchmarks require at least {minK} distinct holdings per 5 km cell and apply calibrated Laplace noise (epsilon={epsilon}) so no single farm can be reverse-engineered.",
     "benchmarkNone": "No cooperative benchmark is published yet. One appears once at least {minK} holdings in the same 5 km cell share their figures.",
     "signedBundleShort": "Audit bundle",
-    "signedBundleFor": "Signed audit bundle for {name}"
+    "signedBundleFor": "Signed audit bundle for {name}",
+    "addHolding": "Add a holding",
+    "addHoldingBody": "Farm more than one holding? Add the next one here."
   },
   "fieldMap": {
     "stageScanTitle": "The field boundary and the tramline corridors the sprayer runs on",

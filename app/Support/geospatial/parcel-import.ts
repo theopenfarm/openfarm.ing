@@ -97,6 +97,17 @@ export function hasSelfIntersection(ring: readonly LonLat[]): boolean {
   return false
 }
 
+/** Exports of one parcel round its corners differently; this is about 20 cm. */
+const SAME_CORNER_DEG = 2e-6
+
+/** Whether two outlines are the same parcel: the same corners, wherever each starts and whichever way it runs. */
+export function sameOutline(a: readonly LonLat[], b: readonly LonLat[]): boolean {
+  const near = (p: LonLat, q: LonLat) => Math.abs(p[0] - q[0]) <= SAME_CORNER_DEG && Math.abs(p[1] - q[1]) <= SAME_CORNER_DEG
+  const corners = (ring: readonly LonLat[]) => ring.length > 1 && near(ring[0]!, ring[ring.length - 1]!) ? ring.slice(0, -1) : ring
+  const [one, other] = [corners(a), corners(b)]
+  return one.length === other.length && one.every(p => other.some(q => near(p, q))) && other.every(q => one.some(p => near(p, q)))
+}
+
 export function computeGeodesicHectares(ring: readonly LonLat[]): number {
   if (ring.length < 3)
     return 0

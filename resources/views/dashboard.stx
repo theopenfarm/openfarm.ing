@@ -479,45 +479,7 @@ onDestroy(() => {
               <div class="mt-5 p-4 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r)]">
                 <h3 class="m-0 font-semibold text-[1rem]">{t:dashboard.createHoldingTitle}</h3>
                 <p class="mt-1 text-[0.82rem] text-[var(--text-3)]">{t:dashboard.createHoldingBody}</p>
-                <form method="POST" action="/api/account/onboarding" class="grid gap-3 mt-3">
-                  @include('form-refusal.stx')
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    <label class="grid gap-1 text-[0.8rem]">
-                      <span>{t:account.holdingName}</span>
-                      <input type="text" name="name" required placeholder="{t:dashboard.holdingNamePlaceholder}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    </label>
-                    <label class="grid gap-1 text-[0.8rem]">
-                      <span>{t:account.region}</span>
-                      <input type="text" name="region" placeholder="{t:dashboard.regionPlaceholder}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    </label>
-                  </div>
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    <label class="grid gap-1 text-[0.8rem]">
-                      <span>{t:dashboard.hectares}</span>
-                      <input type="number" inputmode="decimal" step="0.1" min="0" name="hectares" required class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    </label>
-                    <label class="grid gap-1 text-[0.8rem]">
-                      <span>{t:dashboard.firstParcel}</span>
-                      <input type="text" name="first_field_name" placeholder="{t:dashboard.firstParcelPlaceholder}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    </label>
-                    <label class="grid gap-1 text-[0.8rem]">
-                      <span>{t:dashboard.firstParcelHectares}</span>
-                      <input type="number" inputmode="decimal" step="0.01" min="0.01" name="first_field_hectares" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    </label>
-                    <label class="grid gap-1 text-[0.8rem]">
-                      <span>{t:dashboard.primaryCrop}</span>
-                      <input type="text" name="first_field_crop" value="{t:fieldsConsole.cropDefault}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    </label>
-                  </div>
-                  <label class="flex gap-2 items-center text-[0.8rem]">
-                    <input type="checkbox" name="seed_security" value="1">
-                    <span>{t:dashboard.seedSecurity}</span>
-                  </label>
-                  <div class="flex flex-wrap gap-2">
-                    <button type="submit" class="btn btn-primary">{t:dashboard.createHolding}</button>
-                    <a href="/contact" class="btn btn-ghost">{t:cta.book}</a>
-                  </div>
-                </form>
+                @include('holding-form.stx')
               </div>
             </section>
 

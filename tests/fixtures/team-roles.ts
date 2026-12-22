@@ -66,7 +66,7 @@ await matrix('calendar', '/api/calendar/holding.ics?farm=1', undefined, ['owner'
 await matrix('sustainability', '/api/sustainability?farm=1', undefined, ['owner', 'co_manager', 'agronomist'])
 await matrix('compliance archive', '/api/compliance/export?farm=1', undefined, ['owner', 'co_manager'])
 await matrix('register export', '/api/herding/register-export?farm=1', undefined, ['owner', 'co_manager'])
-await matrix('new field', '/api/dashboard/fields', { farm_id: 1, name: 'New parcel', hectares: 3 }, ['owner', 'co_manager'], 201)
+await matrix('new field', '/api/dashboard/fields', { farm_id: 1, name: 'New parcel', crop: 'Rye', hectares: 3 }, ['owner', 'co_manager'], 201)
 await matrix('new herd', '/api/dashboard/herds', { farm_id: 1, name: 'Heifers', head_count: 12 }, ['owner', 'co_manager'], 201)
 await matrix('team list', '/api/team?farm=1', undefined, ['owner'])
 await matrix('team grant', '/api/team/grants', { farm_id: 1, email: 'new@farm.test', role: 'contractor' }, ['owner'], 201)

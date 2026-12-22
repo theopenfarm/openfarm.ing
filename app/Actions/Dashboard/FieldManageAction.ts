@@ -7,7 +7,8 @@ import Field from '../../Models/Field'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import type { LonLat, ParsedParcelImport } from '../../Support/geospatial/parcel-import'
-import { fromFieldSpace, hasSelfIntersection, parseParcelBoundary, toFieldSpace } from '../../Support/geospatial/parcel-import'
+import { surveyOf } from '../../Support/geospatial/field-gates'
+import { fromFieldSpace, hasSelfIntersection, parseParcelBoundary, sameOutline, toFieldSpace } from '../../Support/geospatial/parcel-import'
 import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -102,10 +103,10 @@ export const FieldCreateAction = new Action({
     const { farm } = access
 
     const name = String(request.get('name') ?? '').trim().slice(0, 160)
-    const crop = String(request.get('crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
+    const crop = String(request.get('crop') ?? '').trim().slice(0, 80)
     const hectares = fieldHectares(request.get('hectares'))
-    if (name.length < 2 || hectares === null)
-      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=invalid`, request) : Response.json({ ok: false, message: `Provide a field name and hectares between 0.01 and ${MAX_HECTARES}.` }, { status: 422, headers: PRIVATE_JSON })
+    if (name.length < 2 || !crop || hectares === null)
+      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=invalid`, request) : Response.json({ ok: false, message: `Provide a field name, its crop and hectares between 0.01 and ${MAX_HECTARES}.` }, { status: 422, headers: PRIVATE_JSON })
 
     const latRaw = request.get('latitude')
     const lonRaw = request.get('longitude')
@@ -357,16 +358,31 @@ export const FieldGeoImportAction = new Action({
     const { farm } = access
 
     const rawBoundary = String(request.get('geometry') ?? request.get('geojson') ?? request.get('kml') ?? '')
-    const defaultCrop = String(request.get('crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
+    const crop = String(request.get('crop') ?? '').trim().slice(0, 80)
+    if (!crop)
+      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=invalid`, request) : Response.json({ ok: false, message: 'Name the crop on these fields.' }, { status: 422, headers: PRIVATE_JSON })
     const parsed = parseParcelBoundary(rawBoundary, String(request.get('name') ?? 'Imported Parcel'))
     if (!parsed.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=geo_${parsed.code}`, request) : Response.json({ ok: false, code: parsed.code, message: parsed.error }, { status: 422, headers: PRIVATE_JSON })
 
-    // Every parcel or none: the batch is written in one transaction.
-    const imported = await inTransaction(async (trx) => {
+    // Every new parcel or none: the batch is written in one transaction. A
+    // parcel the holding already has is left as it is, so sending the same
+    // file twice does not double the farm.
+    const { imported, skipped } = await inTransaction(async (trx) => {
       const nowIso = new Date().toISOString()
       const rows: Array<{ id: number, name: string, hectares: number, centroidLat: number, centroidLon: number }> = []
+      const already: Array<{ name: string, fieldId: number }> = []
+      const known = (await trx.selectFrom('fields').select(['id', 'world_geometry']).where('farm_id', '=', farm.id).execute())
+        .flatMap((field) => {
+          const survey = surveyOf(field)
+          return survey ? [{ id: Number(field.id), ring: survey.ring }] : []
+        })
       for (const parcel of parsed.parcels) {
+        const same = known.find(field => sameOutline(field.ring, parcel.ring))
+        if (same) {
+          already.push({ name: parcel.name, fieldId: same.id })
+          continue
+        }
         const columns = parcelColumns(parcel)
         const values: WriteOf<'fields'> = {
           ...columns,
@@ -374,7 +390,7 @@ export const FieldGeoImportAction = new Action({
           farm_id: farm.id,
           name: parcel.name,
           slug: slugify(parcel.name),
-          crop: defaultCrop,
+          crop,
           status: 'active',
           exclusions: JSON.stringify(columns.exclusions),
           gates: '[]',
@@ -382,6 +398,7 @@ export const FieldGeoImportAction = new Action({
         const created = await trx.insertInto('fields').values({ ...values, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
         if (!created?.id)
           throw new Error('The parcel insert returned no row')
+        known.push({ id: Number(created.id), ring: parcel.ring })
         rows.push({
           id: Number(created.id),
           name: parcel.name,
@@ -390,13 +407,13 @@ export const FieldGeoImportAction = new Action({
           centroidLon: parcel.centroidLon,
         })
       }
-      return rows
+      return { imported: rows, skipped: already }
     }, sqliteWriteOptions())
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/fields?farm=${farm.id}&ok=geo_imported`, request)
+      return seeOther(`/dashboard/fields?farm=${farm.id}&${imported.length === 0 ? 'e=geo_duplicate' : skipped.length > 0 ? 'ok=geo_imported_some' : 'ok=geo_imported'}`, request)
 
-    return Response.json({ ok: true, count: imported.length, data: imported }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, count: imported.length, data: imported, skipped }, { status: imported.length > 0 ? 201 : 200, headers: PRIVATE_JSON })
   },
 })
 
