@@ -2688,7 +2688,18 @@
     "openIncidentsOne": "{count} offener Vorfall",
     "openIncidentsOther": "{count} offene Vorfälle",
     "mapDock": "Dock",
-    "edgeNodeDefaultLabel": "Dock-Knoten Nord"
+    "edgeNodeDefaultLabel": "Dock-Knoten Nord",
+    "soloTitle": "Arbeitet gerade allein",
+    "soloSince": "seit",
+    "soloDue": "Nächste Rückmeldung bis",
+    "soloLate": "Überfällig seit",
+    "soloLateAct": "Rufen Sie jetzt an, und fahren Sie hin, wenn niemand antwortet.",
+    "soloCheckIn": "Mir geht es gut",
+    "soloEnd": "Ich bin fertig",
+    "soloEndOther": "Person ist in Sicherheit, Timer beenden",
+    "soloCheckedIn": "Rückmeldung gespeichert.",
+    "soloEnded": "Timer beendet.",
+    "liveLoneWorker": "Rückmeldung bei Alleinarbeit überfällig, neu laden für Details"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",

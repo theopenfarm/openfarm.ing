@@ -2688,7 +2688,18 @@
     "openIncidentsOne": "{count} open incident",
     "openIncidentsOther": "{count} open incidenten",
     "mapDock": "Dock",
-    "edgeNodeDefaultLabel": "Dockknooppunt noord"
+    "edgeNodeDefaultLabel": "Dockknooppunt noord",
+    "soloTitle": "Werkt nu alleen",
+    "soloSince": "sinds",
+    "soloDue": "Volgende melding uiterlijk",
+    "soloLate": "Te laat sinds",
+    "soloLateAct": "Bel nu, en ga erheen als er niemand opneemt.",
+    "soloCheckIn": "Het gaat goed",
+    "soloEnd": "Ik ben klaar",
+    "soloEndOther": "Persoon is veilig, timer stoppen",
+    "soloCheckedIn": "Melding opgeslagen.",
+    "soloEnded": "Timer gestopt.",
+    "liveLoneWorker": "Alleenwerker te laat met melden, herlaad om te zien wie"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",

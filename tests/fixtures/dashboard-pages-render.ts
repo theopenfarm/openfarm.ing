@@ -238,6 +238,22 @@ assert(!/1123|2000|877|1998|Still needed|seasonsConsole\.(?:margin|income|costs|
 
 // What a spray did: the survey it was planned from against the next flight of
 // the same kind, per hectare flown, and nothing claimed when that is unclear.
+// Working alone: the owner sees who is out and who is overdue, can say they
+// are fine for themself only, and can end a colleague's timer. A night watch
+// sees the list and has no button.
+const { startLoneWorkerSession } = await import('../../app/Support/security/lone-worker-safety')
+assert(!(await render('dashboard/security', 'en')).includes('{t:securityConsole.soloTitle}'), 'solo: no list while nobody works alone')
+const solo = (workerId: string, locationLabel: string, minutesAgo: number) => startLoneWorkerSession({ farmId: Number(farm.id), workerId, taskType: 'remote_pasture_fencing', locationLabel, ropsAndPtoChecked: true, nowMs: Date.now() - minutesAgo * 60_000 })
+assert(solo('console-farmer@example.test', 'Hill paddock', 5).ok && solo('colleague@example.test', 'Far wood', 90).ok)
+const soloOwner = await render('dashboard/security', 'en')
+const soloList = soloOwner.slice(soloOwner.indexOf('id="solo-title"'), soloOwner.indexOf('{t:securityConsole.modeSectionTitle}'))
+assert(soloList.indexOf('Far wood') < soloList.indexOf('Hill paddock'), 'solo: the overdue worker comes first')
+assert.equal(soloList.split('{t:securityConsole.soloLateAct}').length - 1, 1, 'solo: one of the two is overdue')
+assert.equal(soloList.split('{t:securityConsole.soloCheckIn}').length - 1, 1, 'solo: nobody checks in for a colleague')
+assert.equal(soloList.split('{t:securityConsole.soloEndOther}').length - 1, 1, 'solo: the owner can end a colleague\'s timer')
+const soloWatch = await render('dashboard/security', 'en', watcherToken)
+assert(soloWatch.includes('Far wood') && !/securityConsole\.solo(?:CheckIn|End)/.test(soloWatch), 'solo: a night watch sees who is out, without the buttons')
+
 const { treatmentEffects } = await import('../../app/Support/agronomy/treatment-effect')
 const sprayFarm = Number(farm.id)
 const flight = async (flownAt: string, purpose: string, hectares: number, found: ['weed' | 'disease', number, 'open' | 'treated' | 'dismissed'][]) => {

@@ -2688,7 +2688,18 @@
     "openIncidentsOne": "{count} open incident",
     "openIncidentsOther": "{count} open incidents",
     "mapDock": "Dock",
-    "edgeNodeDefaultLabel": "North dock node"
+    "edgeNodeDefaultLabel": "North dock node",
+    "soloTitle": "Working alone now",
+    "soloSince": "since",
+    "soloDue": "Next check-in by",
+    "soloLate": "Overdue since",
+    "soloLateAct": "Call them now, and go there if they do not answer.",
+    "soloCheckIn": "I am fine",
+    "soloEnd": "I am done",
+    "soloEndOther": "They are safe, end the timer",
+    "soloCheckedIn": "Checked in.",
+    "soloEnded": "Timer ended.",
+    "liveLoneWorker": "Lone worker overdue, reload to see who"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
