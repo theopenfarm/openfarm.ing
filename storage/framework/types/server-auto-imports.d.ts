@@ -101,6 +101,7 @@ declare global {
   const FarmCapability: typeof import('../../../app/Models/FarmCapability')['default']
   const Feature: typeof import('../../../app/Models/Feature')['default']
   const Field: typeof import('../../../app/Models/Field')['default']
+  const FieldSeason: typeof import('../../../app/Models/FieldSeason')['default']
   const GdprRequest: typeof import('../../../app/Models/GdprRequest')['default']
   const Herd: typeof import('../../../app/Models/Herd')['default']
   const HerdMove: typeof import('../../../app/Models/HerdMove')['default']

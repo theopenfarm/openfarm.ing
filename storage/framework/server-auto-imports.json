@@ -70,6 +70,7 @@
     "Feature": true,
     "FeedbackToken": true,
     "Field": true,
+    "FieldSeason": true,
     "Form": true,
     "FormField": true,
     "FormRequest": true,
