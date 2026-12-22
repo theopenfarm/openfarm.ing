@@ -41,6 +41,9 @@ export interface GroundedBriefingInput {
   effectiveRainfallMm7d?: number
   soilAvailableWaterCapacityMm?: number
   currentSoilWaterPercentNfk?: number
+  /** The day and place the water demand is worked out for. */
+  dateIso?: string
+  latitude?: number
   /** Slurry pit air. Without both readings the briefing says to stay out. */
   slurryH2sPpm?: number
   slurryO2Pct?: number
@@ -251,6 +254,8 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
       effectiveRainfallMm7d: rain7,
       soilAvailableWaterCapacityMm: awc,
       currentSoilWaterPercentNfk: nfk,
+      dateIso: input.dateIso,
+      latitude: input.latitude,
     })
     items.push(water.recommendedIrrigationMm === null
       ? notAssessed('irrigation', 'Soil water not assessed: a reading is out of range', water.advisory, 'engine:evapotranspiration (FAO-56 Hargreaves)')

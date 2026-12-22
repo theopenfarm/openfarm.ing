@@ -20,7 +20,7 @@ import { buildHofladenLmivLabel } from '../../app/Support/agronomy/hofladen-reca
 import { evaluateOrganicCertificationAudit } from '../../app/Support/agronomy/organic-audit'
 import { evaluateParametricInsurance } from '../../app/Support/agronomy/parametric-insurance'
 import { evaluateCropDiseaseRisk } from '../../app/Support/agronomy/disease-models'
-import { computeSoilWaterBalance } from '../../app/Support/agronomy/evapotranspiration'
+import { computeSoilWaterBalance, extraterrestrialRadiation } from '../../app/Support/agronomy/evapotranspiration'
 import { buildGroundedFarmBriefing } from '../../app/Support/agronomy/farm-copilot'
 import { estimateGapEcoSchemeSubsidies, latestEcoSchemeYear } from '../../app/Support/agronomy/gap-subsidy'
 import { calculateGrainDrying } from '../../app/Support/agronomy/grain-drying'
@@ -210,6 +210,20 @@ describe('disease and soil water', () => {
     })
     const headlines = items.filter(item => ['disease_risk', 'irrigation'].includes(item.category)).map(item => [item.severity, item.headline.includes('not assessed')])
     expect(headlines).toEqual([['advisory', true], ['advisory', true]])
+  })
+
+  it('works out the sun for the day and place', () => {
+    // FAO-56 example 8: 3 September at 20 degrees south, 32.2 MJ, which is 13.1 mm.
+    expect(extraterrestrialRadiation('2026-09-03', -20)!).toBeCloseTo(13.1, 1)
+    const at = (dateIso: string) => computeSoilWaterBalance({ ...potato, dateIso, latitude: 52 })
+    const [june, october] = [at('2026-06-21'), at('2026-10-28')]
+    expect(june.radiationSource).toBe('date_and_latitude')
+    expect(june.et0MmPerDay!).toBeCloseTo(computeSoilWaterBalance(potato).et0MmPerDay!, 0)
+    expect(october.et0MmPerDay!).toBeLessThan(june.et0MmPerDay! / 2)
+    expect(october.advisory).not.toContain('midsummer')
+    expect(computeSoilWaterBalance(potato).advisory).toContain('midsummer')
+    expect(at('not a day').et0MmPerDay).toBeNull()
+    expect(extraterrestrialRadiation('2026-12-21', 80)).toBe(0)
   })
 
   it('works out the water demand for midsummer when the radiation is not given', () => {

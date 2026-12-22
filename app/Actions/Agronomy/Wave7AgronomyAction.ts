@@ -75,7 +75,9 @@ export const WaterBalanceAction = defineAssessment({
     bbchStage: need.integer({ min: 0, max: 99 }),
     tMinC: need.number({ min: -40, max: 60 }),
     tMaxC: need.number({ min: -40, max: 60 }),
-    // Left out, the engine takes the midsummer maximum and says so.
+    // The day and place give the sun's strength. Left out, the engine takes the midsummer maximum and says so.
+    dateIso: maybe.timestamp(),
+    latitude: maybe.number({ min: -90, max: 90 }),
     extraterrestrialRadiationMmDay: maybe.number({ min: 0.1, max: 20 }),
     effectiveRainfallMm7d: need.number({ min: 0 }),
     soilAvailableWaterCapacityMm: need.number({ min: 1, max: 1000 }),

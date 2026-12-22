@@ -175,8 +175,15 @@ export const GroundedBriefingAction = new Action({
       fieldId = requested!
     }
 
+    // The sun's strength, and so the crop's thirst, follows from the day and
+    // the latitude: the field's own, or any mapped field's of the holding.
+    const mapped = await db.selectFrom('fields').select(['id', 'latitude']).where('farm_id', '=', scoped.farmId).where('deleted_at', 'is', null).where('latitude', 'is not', null).orderBy('id', 'asc').execute()
+    const latitude = (mapped.find(field => Number(field.id) === fieldId) ?? mapped[0])?.latitude
+
     const data = buildGroundedFarmBriefing({
       ...parsed.input,
+      dateIso: new Date().toISOString(),
+      latitude: latitude === undefined || latitude === null ? undefined : Number(latitude),
       farmId: scoped.farmId,
       farmName: String(scoped.farmName ?? 'Open Farming Holding'),
       fieldId,

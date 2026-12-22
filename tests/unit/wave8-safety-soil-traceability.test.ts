@@ -475,13 +475,16 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
       scopes: ['fmis:read', 'fmis:write', 'fleet:read', 'fleet:write', 'security:read', 'security:write', 'edge:ingest'],
     })
     const authHeaders = { Authorization: `Bearer ${key.plaintext}` }
-    expect((await GroundedBriefingAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(200)
-
-    await db.unsafe('CREATE TEMP TABLE fields (id INTEGER, farm_id INTEGER, head_count INTEGER, deleted_at TEXT)').execute()
+    await db.unsafe('CREATE TEMP TABLE fields (id INTEGER, farm_id INTEGER, head_count INTEGER, deleted_at TEXT, latitude REAL)').execute()
     try {
       const check = () => PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3, activity: 'harvest' } }))
       expect((await check()).status).toBe(403)
-      await db.unsafe('INSERT INTO temp.fields VALUES (3, 809, 40, NULL)').execute()
+      await db.unsafe('INSERT INTO temp.fields VALUES (3, 809, 40, NULL, 52.6)').execute()
+      // The water demand is worked out for today's sun at the holding, not for midsummer.
+      const soil = { crop: 'potato', bbchStage: 50, tMinC: 8, tMaxC: 18, effectiveRainfallMm7d: 5, soilAvailableWaterCapacityMm: 120, currentSoilWaterPercentNfk: 60 }
+      const briefing = await GroundedBriefingAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { ambientTempC: 20, relativeHumidityPct: 60, ...soil } }))
+      expect(briefing.status).toBe(200)
+      expect(JSON.stringify(await briefing.json())).not.toContain('midsummer')
       expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(422)
       // The label's intervals are required: none is filled in for the farmer.
       expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14 } }))).status).toBe(422)
