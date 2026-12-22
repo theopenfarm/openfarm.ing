@@ -171,14 +171,15 @@ async function resolve(token: string): Promise<SignedInFarmer | null> {
   }
 }
 
-export async function currentUser(): Promise<SignedInFarmer | null> {
+/** The session token of the page being rendered. */
+export function currentSessionToken(): string | null {
   const context = (globalThis as { requestContext?: { cookie?: (name: string) => string | null } }).requestContext
-  const token = context?.cookie?.(authCookieName())
+  return context?.cookie?.(authCookieName()) || null
+}
 
-  if (!token)
-    return null
-
-  return resolve(token)
+export async function currentUser(): Promise<SignedInFarmer | null> {
+  const token = currentSessionToken()
+  return token ? resolve(token) : null
 }
 
 const API_KEY_QUOTA_NS = 'api_key_quota_hits'

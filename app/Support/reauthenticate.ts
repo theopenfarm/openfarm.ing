@@ -4,7 +4,10 @@ import {
   verifyTwoFactorLoginCode,
   verifyTwoFactorRecoveryCode,
 } from '@stacksjs/auth'
+import { log } from '@stacksjs/logging'
 import { lockedForSeconds } from './auth-throttle'
+import type { CodedStep } from './step-up'
+import { checkStands, holdCheck } from './step-up'
 
 /**
  * Checking that it is the account holder at the keyboard, for actions a
@@ -53,20 +56,34 @@ export async function checkPassword(userId: number, password: string): Promise<C
 
 /**
  * A current authenticator code (each works once) or an unused recovery code
- * (which it spends). Throws when it cannot be checked.
+ * (which it spends). Throws when it cannot be checked. When `step` failed
+ * after an accepted code, its retry passes without looking at, or spending,
+ * another one.
  */
-export async function checkSecondFactor(userId: number, code: string): Promise<CredentialCheck> {
+export async function checkSecondFactor(userId: number, code: string, step: CodedStep): Promise<CredentialCheck> {
+  if (checkStands(step, userId))
+    return { ok: true }
   if (!isSecondFactorCode(code))
     return { ok: false, reason: 'missing' }
-  return check(`2fa:${userId}`, () => AUTHENTICATOR_CODE.test(code)
+  const result = await check(`2fa:${userId}`, () => AUTHENTICATOR_CODE.test(code)
     ? verifyTwoFactorLoginCode(userId, code)
     : verifyTwoFactorRecoveryCode(userId, code))
+  if (result.ok) {
+    try {
+      holdCheck(step, userId)
+    }
+    catch (error) {
+      // The code was right, so the action goes on; only a retry would need a new one.
+      log.warn(`[reauthenticate] could not hold the ${step.action} check: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return result
 }
 
 /** The strongest proof the account has: its second factor when two-factor sign-in is on, else its password. */
-export async function checkAccountHolder(userId: number, request: { get: (key: string) => unknown }): Promise<CredentialCheck> {
+export async function checkAccountHolder(userId: number, request: { get: (key: string) => unknown }, step: CodedStep): Promise<CredentialCheck> {
   const { enabled } = await getTwoFactorState(userId)
   return enabled
-    ? checkSecondFactor(userId, readSecondFactorCode(request))
+    ? checkSecondFactor(userId, readSecondFactorCode(request), step)
     : checkPassword(userId, String(request.get('password') ?? ''))
 }

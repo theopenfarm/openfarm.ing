@@ -7,7 +7,8 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import type { CredentialCheck } from '../../Support/reauthenticate'
 import { checkAccountHolder } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { userFromNativeRequest } from '../../Support/session'
+import { requestSessionToken, userFromNativeRequest } from '../../Support/session'
+import { releaseCheck } from '../../Support/step-up'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -18,7 +19,7 @@ const MESSAGE: Record<Refusal, string> = {
   delete_confirm: 'Confirm that you want to delete the account.',
   delete_reauth: 'Enter your password, or an authenticator or recovery code when two-factor sign-in is on.',
   delete_locked: 'Too many attempts. Nothing was deleted; wait 15 minutes and try again.',
-  delete_unavailable: 'The account could not be deleted right now. Nothing was deleted; try again.',
+  delete_unavailable: 'The account could not be deleted right now. Nothing was deleted; try again. A code that was accepted is not needed again for five minutes.',
 }
 
 function refuse(request: RequestInstance, reason: Refusal, retryAfter?: number): Response {
@@ -34,6 +35,7 @@ function refuse(request: RequestInstance, reason: Refusal, retryAfter?: number):
  * origin, the framework's double-submit CSRF token, an explicit confirmation
  * and the password (or, with two-factor sign-in on, an authenticator or
  * recovery code) are all required before anything is touched.
+ * When the deletion then fails, a retry within five minutes needs no new code.
  * Answers the erasure receipt: what went, and what a law keeps and until when.
  */
 export default new Action({
@@ -46,17 +48,20 @@ export default new Action({
       return sameOriginRejection()
     await rateLimit('account-delete', 10).per('hour')
 
-    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
-    if (!farmer?.id)
+    const carrier = request as unknown as { headers: Headers }
+    const farmer = await userFromNativeRequest(carrier)
+    const token = requestSessionToken(carrier)
+    if (!farmer?.id || !token)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     if (String(request.get('confirm') ?? '') !== 'delete')
       return refuse(request, 'delete_confirm')
 
     const userId = Number(farmer.id)
+    const step = { action: 'delete_account', token } as const
     let holder: CredentialCheck
     try {
-      holder = await checkAccountHolder(userId, request)
+      holder = await checkAccountHolder(userId, request, step)
     }
     catch (err) {
       log.error(`[account-delete] re-authentication failed for user ${userId}: ${err instanceof Error ? err.message : String(err)}`)
@@ -75,6 +80,7 @@ export default new Action({
       return refuse(request, 'delete_unavailable')
     }
 
+    releaseCheck(step)
     const headers = new Headers(PRIVATE_JSON)
     headers.append('Set-Cookie', clearAuthCookie())
     headers.append('Set-Cookie', createCsrfCookie(request as unknown as Request))

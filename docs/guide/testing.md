@@ -71,7 +71,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/email-verification.test.ts` | The mailed single-use email confirmation link, resend spacing, and session and same-origin checks |
 | `tests/unit/password-reset.test.ts` | Resetting a forgotten password through the site |
 | `tests/unit/password-reset-pages.test.ts` | The forgot-password and reset pages |
-| `tests/unit/two-factor.test.ts` | Two-factor sign-in: re-authentication, a stable QR code, the sign-in challenge, recovery codes (sign-in, replacing them, turning 2FA off, deleting the account) and the answer during a lockout |
+| `tests/unit/two-factor.test.ts` | Two-factor sign-in: re-authentication, a stable QR code, the sign-in challenge, recovery codes (sign-in, replacing them, turning 2FA off, deleting the account), the answer during a lockout, and a retry without a new code when the step after an accepted one failed |
 | `tests/unit/sessions.test.ts` | How long browser and API sessions last, the single-use refresh exchange, and what ends them: sign-out, a password change, signing out other sessions |
 | `tests/unit/step-up.test.ts` | The confirmation asked before ending holiday mode, releasing a legal hold and exporting evidence, per session and for five minutes; arming and the halt never ask. The break-glass grant that lets a co-manager release a hold |
 | `tests/unit/disarm-pins.test.ts` | Setting the disarm and duress PINs, and that a duress disarm looks like any other in the answer, the audit trail, every incident action and the account export |
@@ -142,7 +142,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/team-roles.test.ts` | Each team role reaches what it was granted and nothing else, field grants stay on their fields, and a badly named holding is refused |
 | `tests/unit/security-audit-trail.test.ts` | Mode, permit, pass, incident, evidence, halt, team and API key changes each leave one audit entry with who did it and their masked address |
 | `tests/unit/emergency-halt-access.test.ts` | Only holdings granting `emergency:halt` can be halted, and a requested holding narrows the halt |
-| `tests/unit/rescue-links.test.ts` | Fawn rescue links: shared by the holding, read and confirmed by token, ended by the holding |
+| `tests/unit/rescue-links.test.ts` | Fawn rescue links: shared by the holding, read and confirmed by token, ended by the holding or by a team member with a grant for that field |
 | `tests/unit/cyber-physical-security.test.ts` | GNSS, RTK, NTRIP, datum and challenge-response landing integrity |
 | `tests/unit/launch-preflight.test.ts` | A launch check blocks on every section left out, the rover position and correction source included |
 

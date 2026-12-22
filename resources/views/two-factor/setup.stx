@@ -37,6 +37,8 @@ let setupSecret = ''
 let setupError = ''
 let recoveryCodes = []
 let codesLeft = null
+let disableCodeStands = false
+let codesCodeStands = false
 
 if (farmer?.id) {
   try {
@@ -51,6 +53,11 @@ if (farmer?.id) {
     }
     if (tfaEnabled) {
       codesLeft = await authPkg.remainingTwoFactorRecoveryCodes(userId)
+      // After an accepted code whose change then failed, the retry needs no new one.
+      const stepUp = await import(nodePath.join(process.cwd(), 'app/Support/step-up.ts'))
+      const token = session.currentSessionToken()
+      disableCodeStands = stepUp.checkStands({ action: 'disable_two_factor', token }, userId)
+      codesCodeStands = stepUp.checkStands({ action: 'recovery_codes', token }, userId)
     }
     else {
       // Reuse a setup still waiting to be confirmed, so the QR code the farmer
@@ -189,6 +196,9 @@ async function copyCodes(codes: string) {
             class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
           >
         </label>
+        @if (disableCodeStands)
+          <p class="text-[0.88rem] text-[var(--text-2)]">{t:auth.codeAccepted}</p>
+        @else
         <label class="grid gap-1.5 text-[0.88rem]">
           <span class="font-semibold">{t:twoFactorSetup.currentCodeLabel}</span>
           <input
@@ -207,6 +217,7 @@ async function copyCodes(codes: string) {
           >
           <span id="tfa-code-hint" class="text-[0.8rem] text-[var(--text-3)]">{t:twoFactorSetup.currentCodeHint}</span>
         </label>
+        @endif
         <div class="mobile-cta-group">
           <button type="submit" class="btn btn-ghost">{t:twoFactorSetup.disableBtn}</button>
           <a href="/account" class="btn btn-primary">{t:twoFactorSetup.backToAccount}</a>
@@ -221,6 +232,9 @@ async function copyCodes(codes: string) {
           @if (codesLeft <= 3) {t:twoFactorSetup.codesLow} @endif
         </p>
         <form method="POST" action="/api/auth/two-factor/recovery-codes" data-confirm="{t:twoFactorSetup.codesConfirm}" class="mt-4 space-y-4 max-w-[340px]">
+          @if (codesCodeStands)
+            <p class="text-[0.88rem] text-[var(--text-2)]">{t:auth.codeAccepted}</p>
+          @else
           <label class="grid gap-1.5 text-[0.88rem]">
             <span class="font-semibold">{t:twoFactorSetup.currentCodeLabel}</span>
             <input
@@ -238,6 +252,7 @@ async function copyCodes(codes: string) {
             >
             <span id="codes-hint" class="text-[0.8rem] text-[var(--text-3)]">{t:twoFactorSetup.codesRegenerateBody}</span>
           </label>
+          @endif
           <button type="submit" class="btn btn-ghost">{t:twoFactorSetup.codesRegenerate}</button>
         </form>
       </section>

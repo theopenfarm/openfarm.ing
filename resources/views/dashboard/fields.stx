@@ -23,11 +23,11 @@ const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.em
 const applications = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/applications.ts'))
 const choices = farm?.accessVia === 'owner' ? await applications.prescriptionChoices(farm.id).catch(() => null) : {}
 const parcels = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
-// Sharing finds with volunteers, and ending a shared link, is for roles that may change fields or finds.
-const canShareFinds = Boolean(farm) && (board.hasHoldingScopePermission(farm, 'fields:write') || board.hasHoldingScopePermission(farm, 'detections:write'))
+// Sharing finds with volunteers, and ending a shared link, is for whoever may change that field or its finds.
+const canShareFinds = fieldId => board.hasHoldingScopePermission(farm, 'fields:write', fieldId) || board.hasHoldingScopePermission(farm, 'detections:write', fieldId)
 const kitz = await import(nodePath.join(process.cwd(), 'app/Support/wildlife/kitzrettung.ts'))
-const rescueLinks = farm && canShareFinds
-  ? kitz.listKitzrettungLinks(farm.id).map(link => ({ ...link, rescuedCount: link.pins.filter(pin => pin.rescued).length }))
+const rescueLinks = farm
+  ? kitz.listKitzrettungLinks(farm.id).filter(link => canShareFinds(link.fieldId)).map(link => ({ ...link, rescuedCount: link.pins.filter(pin => pin.rescued).length }))
   : []
 const fields = parcels.map(field => ({ ...field, prescriptions: choices?.[field.id] ?? [] }))
 const totalFieldHa = fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0) || 45
@@ -243,7 +243,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                       <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                      @if (canShareFinds)
+                      @if (canShareFinds(field.id))
                         <form method="POST" action="/api/wildlife/rescue-links">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="field_id" value="{{ field.id }}">

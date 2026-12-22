@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
+import { resolve } from 'node:path'
 import { Auth, authCookieName, generateTwoFactorSecret, generateTwoFactorToken, getTwoFactorState, RateLimiter, remainingTwoFactorRecoveryCodes, stashPendingTwoFactorSecret } from '@stacksjs/auth'
 import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { renderTemplate } from '@stacksjs/stx/render'
 import { configureOperationalStorePath, opsKvTake } from '../../app/Support/sqlite-kv'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -32,6 +35,18 @@ async function post(path: string, body: Record<string, string>, options: { cooki
   }))
   assert(response instanceof Response)
   return response
+}
+
+/** A page as this device sees it. */
+async function render(page: string): Promise<string> {
+  const scope = globalThis as { requestContext?: unknown, __stxServeContext?: unknown }
+  scope.requestContext = { url: () => `${origin}/${page}`, cookie: (name: string) => name === authCookieName() ? String(here!.token) : null }
+  scope.__stxServeContext = { locale: 'en' }
+  return await renderTemplate(resolve(`resources/views/${page}.stx`), {
+    options: { partialsDir: resolve('resources/partials'), layoutsDir: resolve('resources/views/layouts') },
+    processClientScripts: false,
+    templateOnly: true,
+  })
 }
 
 const signUp = await post('/api/auth/sign-up', { name: 'Two Factor Farmer', email, password })
@@ -120,8 +135,63 @@ assert.match(lockedPage.headers.get('location') ?? '', /\/two-factor\/setup\?e=l
 assert.equal(await remainingTwoFactorRecoveryCodes(userId), 10, 'no recovery code was spent on it')
 await RateLimiter.resetAttempts(`confirm-password:${userId}`)
 
-// 8. Someone who lost the phone turns two-factor sign-in off with a recovery code.
-assert.equal((await settings('/api/auth/two-factor/disable', { code: revealed[0]!, password })).status, 200)
+// 8. An accepted code is spent, once. When the step after it fails, the same
+// step on the same session can be tried again without another code.
+const store = new Database(privateDatabase, { readwrite: true })
+store.exec('PRAGMA busy_timeout = 5000')
+/** Make every write of this kind fail while `work` runs. */
+async function broken<T>(write: string, work: () => Promise<T>): Promise<T> {
+  store.exec(`CREATE TRIGGER fixture_broken BEFORE ${write} BEGIN SELECT RAISE(ABORT, 'fixture: the store refused this write'); END`)
+  try {
+    return await work()
+  }
+  finally {
+    store.exec('DROP TRIGGER fixture_broken')
+  }
+}
+const left = () => remainingTwoFactorRecoveryCodes(userId)
+const disablePath = '/api/auth/two-factor/disable'
+
+// Replacing the recovery codes.
+assert.equal((await broken('INSERT ON two_factor_recovery_codes', () => settings(codesPath, { code: revealed[0]! }))).status, 503)
+assert.equal(await left(), 9, 'the code is spent and the others are untouched')
+assert.equal((await settings(disablePath, { password })).status, 422, 'the check does not stand for another action')
+const secondTry = await settings(codesPath, {})
+assert.equal(secondTry.status, 200, 'the retry needs no new code')
+assert.equal(await left(), 10)
+assert.equal((await settings(codesPath, {})).status, 422, 'and it works once')
+const codes = secondTry.body.recoveryCodes!
+
+// Signing in.
+const challengeNow = async () => {
+  const response = await post('/api/auth/sign-in', { email, password }, { as: 'form' })
+  return `of_2fa_challenge=${(response.headers.get('set-cookie') ?? '').match(/of_2fa_challenge=([^;]+)/)![1]}`
+}
+const [mine, other] = [await challengeNow(), await challengeNow()]
+const signIn = async (code: string | null, challengeOf = mine) => (await post('/api/auth/two-factor', code === null ? {} : { code }, { cookie: challengeOf, as: 'form' })).headers.get('location')
+assert.match((await broken('INSERT ON oauth_access_tokens', () => signIn(codes[0]!)))!, /\/login\?e=2fa_retry$/)
+assert.equal(await left(), 9)
+assert.match((await signIn(null, other))!, /\/login\?e=2fa_invalid$/, 'another sign-in still needs its own code')
+assert.match((await broken('DELETE ON two_factor_challenges', () => signIn(null)))!, /\/login\?e=2fa_retry$/, 'a challenge that cannot be used up signs nobody in')
+assert.match((await signIn(null))!, /\/dashboard$/)
+assert.match((await signIn(null))!, /\/login\?e=failed$/, 'the challenge itself works once')
+assert.equal(await left(), 9)
+
+// Turning it off, as someone who lost the phone does. The password is still asked for.
+assert.equal((await broken('UPDATE ON users', () => settings(disablePath, { code: codes[1]!, password }))).status, 503)
+assert.equal((await getTwoFactorState(userId)).enabled, true)
+assert.equal(await left(), 8)
+const elsewhereAgain = `${authCookieName()}=${(await Auth.loginUsingId(userId))!.token}`
+assert.equal((await post(disablePath, { password }, { cookie: elsewhereAgain })).status, 422, 'another session cannot use it')
+assert.equal((await settings(disablePath, { password: 'wrong-password-0000' })).status, 401)
+const setupPage = await render('two-factor/setup')
+assert(setupPage.includes('{t:auth.codeAccepted}'), 'the page says no new code is needed')
+assert.equal(setupPage.match(/name="code"/g)?.length, 1, 'and asks for one only to replace the recovery codes')
+// Five minutes later it no longer stands, and a new code does.
+store.run('UPDATE operational_kv_store SET expires_at_ms = 1 WHERE namespace = ?', ['auth:step_up'])
+assert.equal((await settings(disablePath, { password })).status, 422, 'the check has lapsed')
+assert.equal((await broken('UPDATE ON users', () => settings(disablePath, { code: codes[2]!, password }))).status, 503)
+assert.equal((await settings(disablePath, { code: codes[2]!, password })).status, 200, 'sending the spent code again is fine too')
 assert.equal((await getTwoFactorState(userId)).enabled, false)
 
 // 9. The same holds for deleting the account: a recovery code will do, and a lockout says so.
@@ -138,6 +208,9 @@ assert.equal(lockedDelete.status, 429)
 assert(Number(lockedDelete.headers.get('retry-after')) > 800)
 assert.match((await remove(again.body.recoveryCodes![0]!, 'form')).headers.get('location') ?? '', /\/account\?e=delete_locked#delete-account$/)
 await RateLimiter.resetAttempts(`2fa:${userId}`)
-assert.equal((await remove(again.body.recoveryCodes![0]!)).status, 200, 'a recovery code confirms the deletion')
+assert.equal((await broken('UPDATE ON users', () => remove(again.body.recoveryCodes![0]!))).status, 503, 'the deletion fails')
+assert.equal(await left(), 9, 'the recovery code is spent')
+assert((await render('account')).includes('{t:auth.codeAccepted}'), 'the account page says no new code is needed')
+assert.equal((await remove('')).status, 200, 'the retry confirms the deletion without another')
 
 console.log(JSON.stringify({ oracle: 'two-factor' }))

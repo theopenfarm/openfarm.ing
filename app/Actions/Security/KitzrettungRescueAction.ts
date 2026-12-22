@@ -4,14 +4,14 @@ import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import Detection from '../../Models/Detection'
 import { holdingId } from '../../Support/farmer-ownership'
-import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
-import { auditHoldingAction, holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
+import { normalizedAppUrl, seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { auditHoldingAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { buildKitzrettungGpx, buildKitzrettungKml } from '../../Support/interoperability'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 import { RESOLVED_DETECTION_STATES } from '../../Support/dashboard'
 import type { FawnPinInput } from '../../Support/wildlife/kitzrettung'
-import { confirmFawnRescued, createKitzrettungLink, RESCUE_LINK_MAX_PINS, revokeKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
+import { confirmFawnRescued, createKitzrettungLink, listKitzrettungLinks, RESCUE_LINK_MAX_PINS, revokeKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 /** How recent a wildlife find must be to go on a rescue link: fawns do not stay put for long. */
@@ -115,7 +115,8 @@ export const KitzrettungCreateLinkAction = new Action({
 
 /**
  * `POST /api/wildlife/rescue-links/{sessionId}/revoke`
- * Ends a rescue link before it expires.
+ * Ends a rescue link before it expires. Whoever may share finds of a field may
+ * end that field's links; any other link answers as if it did not exist.
  */
 export const KitzrettungRevokeLinkAction = new Action({
   name: 'KitzrettungRevokeLinkAction',
@@ -131,22 +132,24 @@ export const KitzrettungRevokeLinkAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const access = await holdingForAction(request, farmer, { any: ['fields:write', 'detections:write'] })
+    const access = await holdingsForAction(request, farmer, { any: ['fields:write', 'detections:write'] })
     if (!access.ok)
       return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
-    const { farm } = access
 
     const sessionId = String(request.getParam('sessionId') ?? '').trim()
-    const revoked = revokeKitzrettungLink(farm.id, sessionId)
+    const link = access.reach
+      .flatMap(holding => listKitzrettungLinks(holding.id))
+      .find(item => item.sessionId === sessionId && reachCovers(access.reach, item.farmId, item.fieldId))
+    const revoked = link !== undefined && revokeKitzrettungLink(link.farmId, sessionId)
     if (revoked) {
-      auditHoldingAction(request, farmer, farm.id, {
+      auditHoldingAction(request, farmer, link.farmId, {
         action: 'wildlife.rescue_link.revoke',
         target: sessionId,
         outcome: 'allow',
       })
     }
     if (wantsHtml(request))
-      return seeOther(`/dashboard/fields?farm=${farm.id}&${revoked ? 'ok' : 'e'}=rescue_revoked`, request)
+      return seeOther(withFarmQuery(`/dashboard/fields?${revoked ? 'ok' : 'e'}=rescue_revoked`, revoked ? link.farmId : access.requestedFarmId), request)
     return Response.json({ ok: revoked }, { status: revoked ? 200 : 404, headers: PRIVATE_JSON })
   },
 })

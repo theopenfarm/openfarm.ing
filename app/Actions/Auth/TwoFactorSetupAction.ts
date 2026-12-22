@@ -14,8 +14,9 @@ import type { CredentialCheck } from '../../Support/reauthenticate'
 import { lockedForSeconds } from '../../Support/auth-throttle'
 import { checkPassword, checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
+import { requestSessionToken, revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
 import { opsKvSet } from '../../Support/sqlite-kv'
+import { checkStands, releaseCheck } from '../../Support/step-up'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -40,7 +41,7 @@ const REFUSAL: Record<Refusal, { status: number, message: string }> = {
   mismatch: { status: 422, message: 'That code did not match. Check your authenticator clock and retry.' },
   expired: { status: 409, message: 'Two-factor setup expired; reload the setup page and scan the new QR code.' },
   locked: { status: 429, message: 'Too many attempts; wait 15 minutes and retry.' },
-  unavailable: { status: 503, message: 'Two-factor settings are unavailable right now. Nothing was changed.' },
+  unavailable: { status: 503, message: 'Two-factor settings could not be changed right now; try again. A code that was accepted is not needed again for five minutes.' },
 }
 
 function refuse(request: RequestInstance, reason: Refusal, retryAfter = 0): Response {
@@ -57,7 +58,7 @@ function refusalFor(request: RequestInstance, result: CredentialCheck, wrong: Re
   return result.reason === 'locked' ? refuse(request, 'locked', result.retryAfter) : refuse(request, wrong)
 }
 
-/** Run a change that needs the credential store. When that cannot be read, nothing was changed and the answer says so. */
+/** Run a change that needs the credential store, and answer 503 when that cannot be read or written. */
 async function orUnavailable(request: RequestInstance, what: string, work: () => Promise<Response>): Promise<Response> {
   try {
     return await work()
@@ -138,25 +139,30 @@ export const TwoFactorDisableAction = new Action({
       return sameOriginRejection()
     await rateLimit('two-factor-disable', 10).per('minute')
 
-    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
-    if (!farmer?.id)
+    const carrier = request as unknown as { headers: Headers }
+    const farmer = await userFromNativeRequest(carrier)
+    const token = requestSessionToken(carrier)
+    if (!farmer?.id || !token)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     const userId = farmer.id
     const code = readSecondFactorCode(request)
-    if (!isSecondFactorCode(code))
-      return refuse(request, 'invalid_code')
+    const step = { action: 'disable_two_factor', token } as const
 
     return orUnavailable(request, 'disable', async () => {
+      if (!isSecondFactorCode(code) && !checkStands(step, userId))
+        return refuse(request, 'invalid_code')
       // The password first, so a recovery code is not spent on a mistyped one.
       const password = String(request.get('password') ?? request.get('current_password') ?? '')
       const refused = refusalFor(request, await checkPassword(userId, password), 'password')
-        ?? refusalFor(request, await checkSecondFactor(userId, code), 'mismatch')
+        ?? refusalFor(request, await checkSecondFactor(userId, code, step), 'mismatch')
       if (refused)
         return refused
 
-      await disableTwoFactor(userId)
+      // The other devices first: if that fails, two-factor sign-in is still on and this can be tried again.
       await endOtherSessions(userId, request)
+      await disableTwoFactor(userId)
+      releaseCheck(step)
       await auditFor(request, farmer, 'account.two_factor_disabled', 'warn')
 
       const rotatedCsrf = createCsrfCookie(request as unknown as Request)
@@ -183,25 +189,30 @@ export const TwoFactorRecoveryCodesAction = new Action({
       return sameOriginRejection()
     await rateLimit('two-factor-recovery-codes', 10).per('minute')
 
-    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
-    if (!farmer?.id)
+    const carrier = request as unknown as { headers: Headers }
+    const farmer = await userFromNativeRequest(carrier)
+    const token = requestSessionToken(carrier)
+    if (!farmer?.id || !token)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     const code = readSecondFactorCode(request)
-    if (!isSecondFactorCode(code))
-      return refuse(request, 'invalid_code')
+    const step = { action: 'recovery_codes', token } as const
 
     return orUnavailable(request, 'recovery code change', async () => {
-      const refused = refusalFor(request, await checkSecondFactor(farmer.id, code), 'mismatch')
+      if (!isSecondFactorCode(code) && !checkStands(step, farmer.id))
+        return refuse(request, 'invalid_code')
+      const refused = refusalFor(request, await checkSecondFactor(farmer.id, code, step), 'mismatch')
       if (refused)
         return refused
       const recoveryCodes = await generateTwoFactorRecoveryCodes(farmer.id)
       await auditFor(request, farmer, 'account.recovery_codes_replaced', 'allow')
-
-      if (wantsHtml(request)) {
+      if (wantsHtml(request))
         opsKvSet(NS_2FA_RECOVERY_REVEAL, `${farmer.id}:codes`, recoveryCodes, RECOVERY_REVEAL_SECONDS)
+      // Until here a failure would leave new codes nobody has seen, so the retry stays open.
+      releaseCheck(step)
+
+      if (wantsHtml(request))
         return seeOther('/two-factor/setup?ok=codes', request)
-      }
       return Response.json({ ok: true, recoveryCodes }, { headers: PRIVATE_JSON })
     })
   },

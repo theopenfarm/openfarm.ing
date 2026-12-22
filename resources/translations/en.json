@@ -1319,6 +1319,8 @@
     "resetDone": "Your password has been changed. Sign in with the new one.",
     "requestNewLink": "Ask for a new link",
     "twoFactorInvalid": "That code did not match. Check that your phone's clock is right and try again, or enter one of your recovery codes.",
+    "codeAccepted": "Your code was accepted, so you do not need another one if you try again within five minutes.",
+    "twoFactorRetry": "You could not be signed in just now. Your code was accepted, so press the button again within five minutes; you do not need another one.",
     "totpCodeHint": "Lost your phone? Enter one of your recovery codes instead.",
     "confirmTitle": "Confirm it is you",
     "confirmLede": "You asked for something a stranger at your screen should not be able to do. Confirm, then press the button again within five minutes. Arming and the emergency halt never ask.",

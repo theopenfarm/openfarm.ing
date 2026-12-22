@@ -1319,6 +1319,8 @@
     "resetDone": "Ihr Passwort wurde geändert. Melden Sie sich mit dem neuen an.",
     "requestNewLink": "Neuen Link anfordern",
     "twoFactorInvalid": "Dieser Code stimmt nicht. Prüfen Sie, ob die Uhrzeit Ihres Telefons stimmt, und versuchen Sie es erneut, oder geben Sie einen Ihrer Wiederherstellungscodes ein.",
+    "codeAccepted": "Ihr Code wurde angenommen. Wenn Sie es innerhalb von fünf Minuten erneut versuchen, brauchen Sie keinen neuen.",
+    "twoFactorRetry": "Die Anmeldung hat gerade nicht geklappt. Ihr Code wurde angenommen: Drücken Sie innerhalb von fünf Minuten erneut auf die Schaltfläche, einen neuen brauchen Sie nicht.",
     "totpCodeHint": "Telefon verloren? Geben Sie stattdessen einen Ihrer Wiederherstellungscodes ein.",
     "confirmTitle": "Bestätigen Sie, dass Sie es sind",
     "confirmLede": "Sie möchten etwas tun, das niemand Fremdes an Ihrem Bildschirm tun können soll. Bestätigen Sie und drücken Sie dann innerhalb von fünf Minuten die Schaltfläche noch einmal. Scharfschalten und Not-Halt fragen nie nach.",

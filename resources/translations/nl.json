@@ -1319,6 +1319,8 @@
     "resetDone": "Uw wachtwoord is gewijzigd. Meld u aan met het nieuwe.",
     "requestNewLink": "Vraag een nieuwe link aan",
     "twoFactorInvalid": "Die code klopt niet. Controleer of de klok van uw telefoon goed staat en probeer het opnieuw, of voer een van uw herstelcodes in.",
+    "codeAccepted": "Uw code is geaccepteerd. Als u het binnen vijf minuten opnieuw probeert, hebt u geen nieuwe nodig.",
+    "twoFactorRetry": "Inloggen lukte zojuist niet. Uw code is geaccepteerd: druk binnen vijf minuten opnieuw op de knop, een nieuwe hebt u niet nodig.",
     "totpCodeHint": "Telefoon kwijt? Voer in plaats daarvan een van uw herstelcodes in.",
     "confirmTitle": "Bevestig dat u het bent",
     "confirmLede": "U wilt iets doen wat een vreemde achter uw scherm niet mag kunnen. Bevestig en druk daarna binnen vijf minuten nogmaals op de knop. Inschakelen en de noodstop vragen dit nooit.",

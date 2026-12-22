@@ -4,7 +4,7 @@ import { isSafeRelativeRedirectPath, seeOther, wantsHtml } from '../../Support/f
 import { checkAccountHolder } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requestSessionToken, userFromNativeRequest } from '../../Support/session'
-import { noteCredentialCheck, STEP_UP_SECONDS } from '../../Support/step-up'
+import { noteCredentialCheck, releaseCheck, STEP_UP_SECONDS } from '../../Support/step-up'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -38,7 +38,8 @@ export default new Action({
         : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
     }
 
-    const checked = await checkAccountHolder(Number(farmer.id), request)
+    const step = { action: 'confirm', token } as const
+    const checked = await checkAccountHolder(Number(farmer.id), request, step)
     if (!checked.ok) {
       if (html)
         return back(checked.reason)
@@ -54,6 +55,7 @@ export default new Action({
     }
 
     noteCredentialCheck(token, Number(farmer.id))
+    releaseCheck(step)
     return html
       ? seeOther(next, request)
       : Response.json({ ok: true, valid_for_seconds: STEP_UP_SECONDS }, { headers: PRIVATE_JSON })

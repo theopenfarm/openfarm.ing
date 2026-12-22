@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import {
+  Auth,
   consumeTwoFactorChallenge,
   passkeySignInRefusal,
   passkeySignInRequired,
@@ -8,13 +9,15 @@ import {
 } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { parseSqlDateTime } from '@stacksjs/database/runtime'
+import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import type { IssuedSession } from '../../Support/issue-session'
 import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-session'
 import { checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { opsKvDelete, opsKvSetIfAbsent, opsKvUpdate } from '../../Support/sqlite-kv'
-import { noteCredentialCheck } from '../../Support/step-up'
+import { checkStands, noteCredentialCheck, releaseCheck } from '../../Support/step-up'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' }
 const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
@@ -54,6 +57,19 @@ async function peekTwoFactorChallenge(challengeToken: string): Promise<number | 
   }
   catch {
     return null
+  }
+}
+
+/** Use up the challenge. A session that was issued for one already used, or that could not be used up, is ended again. */
+async function consumeChallenge(challengeToken: string, session: IssuedSession | null): Promise<number | null> {
+  let userId: number | null = null
+  try {
+    userId = Number(await consumeTwoFactorChallenge(challengeToken)) || null
+    return userId
+  }
+  finally {
+    if (userId === null && session)
+      await Auth.revokeToken(session.token)
   }
 }
 
@@ -102,11 +118,11 @@ export default new Action({
     const challengeToken = (cookieChallenge || String(request.get('challenge_token') ?? '')).trim()
     const code = readSecondFactorCode(request)
 
-    if (!challengeToken || !isSecondFactorCode(code)) {
-      if (wantsHtml(request))
-        return promptAgain(challengeToken ? '2fa_invalid' : '2fa', request)
-      return Response.json({ ok: false, message: 'Provide a valid 6-digit verification code and challenge token.' }, { status: 422, headers: PRIVATE_HEADERS })
-    }
+    const refuseCode = () => wantsHtml(request)
+      ? promptAgain(challengeToken ? '2fa_invalid' : '2fa', request)
+      : Response.json({ ok: false, message: 'Provide a valid 6-digit verification code and challenge token.' }, { status: 422, headers: PRIVATE_HEADERS })
+    if (!challengeToken || (code && !isSecondFactorCode(code)))
+      return refuseCode()
 
     // Peek challenge WITHOUT burning it first so a mistyped digit doesn't invalidate the user's challenge.
     const pendingUserId = await peekTwoFactorChallenge(challengeToken)
@@ -122,13 +138,18 @@ export default new Action({
       return new Response(JSON.stringify({ ok: false, message: '2FA challenge expired or invalid.' }), { status: 401, headers: expiredHeaders })
     }
 
+    // Without a code, only a retry of a sign-in that failed after its code was accepted.
+    const step = { action: 'sign_in', token: challengeToken } as const
+    if (!code && !checkStands(step, pendingUserId))
+      return refuseCode()
+
     const attemptKey = challengeKey(challengeToken)
     // Cross-process SQLite in-flight lock so concurrent workers cannot race verification on the same challenge.
     if (!opsKvSetIfAbsent(NS_2FA_INFLIGHT, attemptKey, 1, 15)) {
       return Response.json({ ok: false, message: 'Verification already in progress; try again.' }, { status: 429, headers: PRIVATE_HEADERS })
     }
 
-    let validCode = false
+    let session: IssuedSession | null
     try {
       // Atomically reserve an attempt in SQLite BEFORE verifying so concurrent requests cannot race past MAX_CHALLENGE_ATTEMPTS.
       const prior = opsKvUpdate<number, number>(
@@ -153,15 +174,14 @@ export default new Action({
         return new Response(JSON.stringify({ ok: false, message: 'Too many invalid 2FA attempts; please sign in again.' }), { status: 429, headers: lockedHeaders })
       }
 
-      const checked = await checkSecondFactor(pendingUserId, code)
+      const checked = await checkSecondFactor(pendingUserId, code, step)
       if (!checked.ok && checked.reason === 'locked') {
         if (wantsHtml(request))
           return seeOther('/login?e=locked', request)
         return Response.json({ ok: false, message: 'Too many invalid 2FA attempts; try again later.' }, { status: 429, headers: { ...PRIVATE_HEADERS, 'Retry-After': String(checked.retryAfter) } })
       }
-      validCode = checked.ok
 
-      if (!validCode) {
+      if (!checked.ok) {
         if (prior >= MAX_CHALLENGE_ATTEMPTS) {
           await consumeTwoFactorChallenge(challengeToken).catch(() => null)
           opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
@@ -188,6 +208,26 @@ export default new Action({
           return seeOther('/login?e=passkey', request)
         return Response.json(passkeySignInRefusal(), { status: 403, headers: PRIVATE_HEADERS })
       }
+
+      // The session first and the challenge after it: if either cannot be written,
+      // the challenge is still there to try again with, and the code is not asked for twice.
+      let consumed: number | null
+      try {
+        session = await issueSession(pendingUserId, request)
+        consumed = await consumeChallenge(challengeToken, session)
+      }
+      catch (error) {
+        log.error(`[two-factor] sign-in of user ${pendingUserId} failed after its code was accepted: ${error instanceof Error ? error.message : String(error)}`)
+        return wantsHtml(request)
+          ? promptAgain('2fa_retry', request)
+          : Response.json({ ok: false, code: 'try_again', message: 'You could not be signed in just now. Send this again within five minutes; the code is not needed again.' }, { status: 503, headers: PRIVATE_HEADERS })
+      }
+      releaseCheck(step)
+      if (consumed !== pendingUserId) {
+        if (wantsHtml(request))
+          return seeOther('/login?e=failed', request)
+        return Response.json({ ok: false, message: '2FA challenge expired or already used.' }, { status: 401, headers: PRIVATE_HEADERS })
+      }
     }
     finally {
       try {
@@ -196,23 +236,20 @@ export default new Action({
       catch {}
     }
 
-    // Atomically consume the challenge only after the TOTP code verified.
-    const userId = await consumeTwoFactorChallenge(challengeToken).catch(() => null)
-    opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
-    if (!userId || Number(userId) !== pendingUserId) {
-      if (wantsHtml(request))
-        return seeOther('/login?e=failed', request)
-      return Response.json({ ok: false, message: '2FA challenge expired or already used.' }, { status: 401, headers: PRIVATE_HEADERS })
-    }
-
-    const session = await issueSession(pendingUserId, request)
     if (!session) {
       if (wantsHtml(request))
         return seeOther('/login?e=failed', request)
       return Response.json({ ok: false, message: 'Unable to issue session token.' }, { status: 500, headers: PRIVATE_HEADERS })
     }
 
-    noteCredentialCheck(session.token, pendingUserId)
+    try {
+      opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
+      noteCredentialCheck(session.token, pendingUserId)
+    }
+    catch (error) {
+      // Signed in all the same: the protected actions will just ask again.
+      log.warn(`[two-factor] could not note the check of user ${pendingUserId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
     const headers = new Headers({ ...PRIVATE_HEADERS, Vary: 'Cookie' })
     for (const cookie of sessionCookies(session, request))
       headers.append('Set-Cookie', cookie)

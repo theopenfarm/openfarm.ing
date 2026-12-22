@@ -103,6 +103,8 @@ const keptCount = {
 let deleteKept = []
 let deletePreviewFailed = false
 let deleteNeedsCode = false
+// After an accepted code whose deletion then failed, the retry needs no new one.
+let deleteCodeStands = false
 if (farmer) {
   try {
     deleteKept = erasurePlan.summarizeKept(await erasurePlan.planAccountErasure(Number(farmer.id))).map(kept => ({
@@ -110,6 +112,10 @@ if (farmer) {
       why: strings.fillPlaceholders(keptWhy[kept.category], { date: kept.retainUntil ? strings.formatDay(kept.retainUntil) : copy.account.deleteKeptOpenEnded }),
     }))
     deleteNeedsCode = Boolean((await authPkg.getTwoFactorState(Number(farmer.id)))?.enabled)
+    if (deleteNeedsCode) {
+      const stepUp = await import(nodePath.join(process.cwd(), 'app/Support/step-up.ts'))
+      deleteCodeStands = stepUp.checkStands({ action: 'delete_account', token: session.currentSessionToken() }, Number(farmer.id))
+    }
   }
   catch {
     deletePreviewFailed = true
@@ -336,7 +342,9 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
           @if (!deletePreviewFailed)
             <form method="POST" action="/api/account/delete" data-confirm="{t:account.deleteConfirmDialog}" class="grid gap-4 mt-5 max-w-[420px]">
               <input type="hidden" name="_token" value="{{ csrfToken }}">
-              @if (deleteNeedsCode)
+              @if (deleteNeedsCode && deleteCodeStands)
+                <p class="m-0 text-[0.88rem] text-[var(--text-2)]">{t:auth.codeAccepted}</p>
+              @elseif (deleteNeedsCode)
                 <label class="grid gap-1.5 text-[0.88rem]">
                   <span class="font-semibold">{t:account.deleteCodeLabel}</span>
                   <input type="text" name="code" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" required

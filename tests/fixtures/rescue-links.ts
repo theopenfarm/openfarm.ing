@@ -5,6 +5,7 @@ import { database } from '@stacksjs/config'
 import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { grantFarmTeamAccess } from '../../app/Support/team/access'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -87,5 +88,27 @@ assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 200, 'still o
 assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: owner, body: { farm_id: 1 } })).status, 200)
 assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 403, 'an ended link reads nothing')
 assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-2', volunteer: 'Max' } })).status, 400, 'and confirms nothing')
+
+// 5. A grant for one field shares that field's finds, and ends that field's links only.
+seed.exec(`
+  INSERT INTO users(id, name, email, password, email_verified_at) VALUES
+    (3, 'Meadow helper', 'meadow@farm.test', 'x', '2026-01-01 00:00:00'),
+    (4, 'Paddock helper', 'paddock@farm.test', 'x', '2026-01-01 00:00:00');
+  INSERT INTO fields(id, farm_id, name, slug, crop, hectares) VALUES (3, 1, 'Paddock', 'paddock', 'grass', 5);
+`)
+for (const [email, fieldId] of [['meadow@farm.test', 1], ['paddock@farm.test', 3]] as const)
+  assert(grantFarmTeamAccess({ farmId: 1, email, displayName: email, role: 'co_manager', fieldIds: [fieldId], invitedByUserId: 1 }).ok)
+const [meadow, paddock] = [await cookieFor(3), await cookieFor(4)]
+const shared = await call('/api/wildlife/rescue-links', { cookie: meadow, body: { field_id: 1, pins } })
+assert.equal(shared.status, 201)
+const link = shared.body.data as { token: string, id: string }
+const revoke = (cookie: string, linkId: string, body: Record<string, unknown> = {}) => call(`/api/wildlife/rescue-links/${linkId}/revoke`, { cookie, body })
+const outOfReach = await revoke(paddock, link.id)
+const unknown = await revoke(paddock, 'no-such-link')
+assert.deepEqual([outOfReach.status, outOfReach.body], [404, { ok: false }], 'a grant for another field cannot end it')
+assert.deepEqual([unknown.status, unknown.body], [outOfReach.status, outOfReach.body], 'and cannot tell it from no link at all')
+assert.equal((await call(`/api/wildlife/rescue/${link.token}`)).status, 200, 'still open')
+assert.equal((await revoke(meadow, link.id, { farm_id: 1 })).status, 200, 'whoever shared it can end it')
+assert.equal((await call(`/api/wildlife/rescue/${link.token}`)).status, 403)
 
 console.log(JSON.stringify({ oracle: 'rescue-links', create: true, show: true, confirm: true, revoke: true }))
