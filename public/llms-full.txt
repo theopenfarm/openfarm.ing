@@ -118,7 +118,7 @@
 - `POST /api/integrations/webhooks`: Register an SSRF-guarded signed HTTPS outbound webhook
 - `POST /api/integrations/webhooks/{id}/action`: Ping, rotate secret, or delete an owned webhook
 - `POST /api/integrations/alert-routing`: Save quiet hours and deputy escalation alert routing
-- `GET /api/calendar/holding.ics`: RFC 5545 iCalendar feed of holding flights, herding, and permit renewals
+- `GET /api/calendar/holding.ics`: RFC 5545 iCalendar feed of holding flights, waiting periods, and permit renewals
 - `GET /api/native/dashboard`: Native desktop & iOS holding dashboard snapshot
 - `POST /api/native/detections/{id}`: Native detection triage mutation
 - `POST /api/native/flights`: Native flight booking mutation

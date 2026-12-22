@@ -11,6 +11,8 @@ import { createContractorTicket, completeContractorTicket, contractorTicketsToCs
 import { aircraftGrounded, analyzeAndRecordFlightBlackbox, launchHold, releaseGrounding } from '../../app/Support/fleet/flight-blackbox'
 import { getScheduledJobHeartbeats } from '../../app/Support/notifications/dispatcher'
 import { recordScheduledJobFailure } from '../../app/Support/notifications/job-failure'
+import { recordVeterinaryTreatment } from '../../app/Support/herding/veterinary-withdrawal'
+import { waitingPeriodEvents } from '../../app/Support/waiting-periods'
 import { recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance, listHoldingAiDecisions } from '../../app/Support/security/ai-act-ledger'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
 import { configureOperationalStorePath, opsKvSet } from '../../app/Support/sqlite-kv'
@@ -142,4 +144,18 @@ test('a failed job marks its heartbeat, and a broken store never replaces the jo
     configureOperationalStorePath(null)
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('the calendar says when the last waiting period of a field or herd ends, without naming products', () => {
+  const farmId = 9994
+  const now = Date.now()
+  const daysAgo = (days: number) => new Date(now - days * 86400000).toISOString()
+  recordFieldSprayLockout({ farmId, fieldId: 1, fieldName: 'Long Acre', productName: 'Secret Mix', sprayedAt: daysAgo(1), reiHours: 48, grazingBanDays: 7, phiDays: 14 })
+  recordFieldSprayLockout({ farmId, fieldId: 1, fieldName: 'Long Acre', productName: 'Secret Mix', sprayedAt: daysAgo(3), reiHours: 24, grazingBanDays: 7, phiDays: 35 })
+  recordVeterinaryTreatment({ farmId, herdId: 2, herdName: 'Dairy', productName: 'Secret Drug', treatedHeadCount: 1, totalHerdHeadCount: 10, treatmentDays: 1, administeredAt: daysAgo(6), milkWithdrawalDays: 2, meatWithdrawalDays: 10 })
+  const events = waitingPeriodEvents(farmId, now)
+  const inDays = Object.fromEntries(events.map(e => [e.summary, Math.round((Date.parse(e.startsAt) - now) / 86400000)]))
+  expect(inDays).toEqual({ 'Entry allowed again: Long Acre': 1, 'Grazing allowed again: Long Acre': 6, 'Harvest allowed again: Long Acre': 32, 'Meat waiting period ends: Dairy': 5 })
+  expect(JSON.stringify(events)).not.toContain('Secret')
+  expect(waitingPeriodEvents(9995, now)).toEqual([])
 })

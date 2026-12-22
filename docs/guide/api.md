@@ -90,7 +90,7 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `GET /api/team`, `POST /api/team/grants`, `/{id}/revoke` | Multi-user farm team role delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`) |
 | `GET /api/stream/holding` | Authenticated holding-scoped Server-Sent Events (SSE) live operations stream (`Last-Event-ID` replay) |
 | `GET/POST /api/integrations/webhooks`, `/{id}/action`, `/alert-routing` | Signed SSRF-guarded outbound webhooks, secret rotation, delivery ledger, and quiet-hours routing |
-| `GET /api/calendar/holding.ics` | RFC 5545 iCalendar (`.ics`) feed of scheduled flights, planned herding moves, and SORA permit reminders |
+| `GET /api/calendar/holding.ics` | RFC 5545 iCalendar (`.ics`) feed of scheduled flights, the end of spray and veterinary waiting periods (one entry per field or herd and kind, for the last to end; no product names), and SORA permit reminders |
 | `GET /api/herding` | The holding's moves, newest first, 200 at a time (`hasMore`, then `?before_id=<nextBeforeId>` for older ones), each with the welfare envelope it was authorised under and what happened against it |
 | `POST /api/herding/plan` | Proposes a move. Answers with the row in `planned` and the corridor it would take |
 | `POST /api/herding/{id}/authorise` | The human act. Freezes the envelope onto the row and opens a window |

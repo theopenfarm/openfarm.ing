@@ -4,12 +4,14 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { buildHoldingCalendarIcs } from '../../Support/interoperability'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
+import { waitingPeriodEvents } from '../../Support/waiting-periods'
 
 const PRIVATE_ICS = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
 /**
  * `GET /api/calendar/holding.ics`
- * Exports scheduled scouting flights and SORA permit expiry reminders as RFC 5545 iCalendar.
+ * Exports scheduled scouting flights, the end of spray and veterinary waiting
+ * periods and SORA permit expiry reminders as RFC 5545 iCalendar.
  */
 export default new Action({
   name: 'CalendarFeedAction',
@@ -59,7 +61,7 @@ export default new Action({
       })
     }
 
-    const ics = buildHoldingCalendarIcs(farm.name, events)
+    const ics = buildHoldingCalendarIcs(farm.name, [...events, ...waitingPeriodEvents(farm.id)])
     return new Response(ics, {
       status: 200,
       headers: {

@@ -219,7 +219,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/integrations/webhooks': { get: { summary: 'List outbound webhooks, receipts, and alert routing' }, post: { summary: 'Register an SSRF-guarded signed HTTPS outbound webhook' } },
       '/api/integrations/webhooks/{id}/action': { post: { summary: 'Ping, rotate secret, or delete an owned webhook' } },
       '/api/integrations/alert-routing': { post: { summary: 'Save quiet hours and deputy escalation alert routing' } },
-      '/api/calendar/holding.ics': { get: { summary: 'RFC 5545 iCalendar feed of holding flights, herding, and permit renewals' } },
+      '/api/calendar/holding.ics': { get: { summary: 'RFC 5545 iCalendar feed of holding flights, waiting periods, and permit renewals' } },
       '/api/native/dashboard': { get: { summary: 'Native desktop & iOS holding dashboard snapshot' } },
       '/api/native/detections/{id}': { post: { summary: 'Native detection triage mutation' } },
       '/api/native/flights': { post: { summary: 'Native flight booking mutation' } },
