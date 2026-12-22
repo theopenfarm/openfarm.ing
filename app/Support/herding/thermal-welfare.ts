@@ -1,3 +1,4 @@
+import { pow } from './detmath'
 /**
  * Livestock Thermal Welfare Engine: Temperature-Humidity Index (THI) Heat-Stress
  * & Wind-Chill Cold-Stress Gate for Automated Herding and Grazing.
@@ -56,7 +57,8 @@ function windChill(ambientTempC: number, windSpeedMs: number): number {
   const kmh = windSpeedMs * 3.6
   if (ambientTempC > 10 || kmh < 4.8)
     return ambientTempC
-  return 13.12 + 0.6215 * ambientTempC - 11.37 * (kmh ** 0.16) + 0.3965 * ambientTempC * (kmh ** 0.16)
+  const wind = pow(kmh, 0.16)
+  return 13.12 + 0.6215 * ambientTempC - 11.37 * wind + 0.3965 * ambientTempC * wind
 }
 
 export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): LivestockThermalAssessment {
