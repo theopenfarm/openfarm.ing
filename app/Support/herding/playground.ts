@@ -667,7 +667,7 @@ export function parsePlaygroundOverrides(rawQuery: Record<string, unknown> | nul
   const gateX = parseBoundedNumber(rawQuery.gateX, 0.2, 0.8, false, 2)
   if (gateX != null)
     opts.gateX = gateX
-  const gateY = parseBoundedNumber(rawQuery.gateY, 0.18, 0.82, false, 2)
+  const gateY = parseBoundedNumber(rawQuery.gateY, 0.12, 0.82, false, 2)
   if (gateY != null)
     opts.gateY = gateY
 
@@ -869,7 +869,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   const activeFleet = options?.fleet != null ? options.fleet : baseFleet
   const activeFooting: 'dry' | 'wet' | 'muddy' = options?.footing ?? baseFooting
   const activeGateX = options?.gateX != null ? Number(clamp(options.gateX, 0.2, 0.8).toFixed(2)) : baseGateX
-  const activeGateY = options?.gateY != null ? Number(clamp(options.gateY, 0.18, 0.82).toFixed(2)) : baseGateY
+  const activeGateY = options?.gateY != null ? Number(clamp(options.gateY, 0.12, 0.82).toFixed(2)) : baseGateY
 
   const isCustom = (customSeed != null && customSeed !== baseWorld.seed)
     || formation !== defaultFormation

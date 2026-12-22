@@ -1274,7 +1274,7 @@ export function mountHerdingPlayground(): () => void {
         const vx = -0.05 + ((event.clientX - rect.left) / rect.width) * 1.10
         const vy = -0.05 + ((event.clientY - rect.top) / rect.height) * 1.10
         const gx = clampVal(vx, 0.20, 0.80).toFixed(2)
-        const gy = clampVal(vy, 0.18, 0.82).toFixed(2)
+        const gy = clampVal(vy, 0.12, 0.82).toFixed(2)
         const inX = deck.querySelector<HTMLInputElement>('input[name="gateX"]')
         const inY = deck.querySelector<HTMLInputElement>('input[name="gateY"]')
         if (inX)

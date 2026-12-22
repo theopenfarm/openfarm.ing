@@ -409,12 +409,12 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labUpwind}</span>
-              <input type="number" inputmode="decimal" name="wind" min="0" max="8" step="0.5" value="{{ run.lab.windMs }}" class="flight-input telemetry">
+              <input type="number" inputmode="decimal" name="wind" min="0" max="8" step="0.1" value="{{ run.lab.windMs }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labSlopeField}</span>
-              <input type="number" name="slope" min="-10" max="10" step="1" value="{{ run.lab.slopeDeg }}" class="flight-input telemetry">
+              <input type="number" name="slope" min="-10" max="10" step="0.1" value="{{ run.lab.slopeDeg }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
@@ -446,12 +446,12 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labGateX}</span>
-              <input type="number" inputmode="decimal" name="gateX" min="0.2" max="0.8" step="0.02" value="{{ run.lab.gateX }}" class="flight-input telemetry">
+              <input type="number" inputmode="decimal" name="gateX" min="0.2" max="0.8" step="0.01" value="{{ run.lab.gateX }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labGateY}</span>
-              <input type="number" inputmode="decimal" name="gateY" min="0.18" max="0.82" step="0.02" value="{{ run.lab.gateY }}" class="flight-input telemetry">
+              <input type="number" inputmode="decimal" name="gateY" min="0.12" max="0.82" step="0.01" value="{{ run.lab.gateY }}" class="flight-input telemetry">
             </label>
 
             <div class="herd-lab-actions">

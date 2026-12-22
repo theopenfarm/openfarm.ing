@@ -9,10 +9,10 @@ const ORIGIN = 'http://localhost'
 /**
  * A page's HTML as the site renders it for one visitor: `token` signs them in,
  * `query` is the address's query string. Translation markers (`{t:key}`) stay
- * as written, so a test can name the string it expects. Dynamic pages read
- * their route from the address (`path`).
+ * as written, so a test can name the string it expects. A dynamic page
+ * gets its route's values as `params`, next to the address (`path`).
  */
-export async function renderPage(page: string, options: { locale?: PageLocale, token?: string | null, query?: string, path?: string, cookies?: Record<string, string> } = {}): Promise<string> {
+export async function renderPage(page: string, options: { locale?: PageLocale, token?: string | null, query?: string, path?: string, params?: Record<string, string>, cookies?: Record<string, string> } = {}): Promise<string> {
   const locale = options.locale ?? 'en'
   const prefix = locale === 'en' ? '' : `/${locale}`
   const path = options.path ?? page
@@ -23,6 +23,7 @@ export async function renderPage(page: string, options: { locale?: PageLocale, t
   }
   scope.__stxServeContext = { locale }
   return await renderTemplate(resolve(`resources/views/${page}.stx`), {
+    context: { params: options.params ?? {} },
     options: { partialsDir: resolve('resources/partials'), layoutsDir: resolve('resources/views/layouts') },
     processClientScripts: false,
     templateOnly: true,
