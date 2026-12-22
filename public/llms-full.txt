@@ -14,10 +14,10 @@
 - [Herding Playground](https://openfarm.ing/playground/herding): 27 deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof
 - [Herding Scenario Comparator](https://openfarm.ing/playground/herding/compare): Synchronized side-by-side SMIL playback and welfare delta table
 - [Security Playground](https://openfarm.ing/playground/security): 12 multi-sensor perimeter fusion, GDPR privacy-mask, and GewO sec. 34a standoff scenarios
-- [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (81 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
+- [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (82 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 306 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 308 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -65,7 +65,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (306)
+## HTTP API Operations (308)
 - `GET /api/csrf`: Set the CSRF cookie before an unsafe request (204, no body)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
@@ -151,6 +151,7 @@
 - `POST /api/agronomy/briefing`: Compose zero-hallucination cited farm morning briefing from deterministic engines
 - `GET /api/agronomy/phi-rei`: Check active PHI/REI spray lockouts and field entry/grazing/harvest clearance
 - `POST /api/agronomy/phi-rei`: Record statutory spray REI/PHI/grazing lockout on a parcel
+- `POST /api/agronomy/phi-rei/{id}/void`: Void a spray lockout entered by mistake, with a reason; it stays on record. One cited by the spray journal cannot be voided
 - `GET /api/agronomy/lots`: List or verify EU EC 178/2002 seed-to-silo traceability lots
 - `POST /api/agronomy/lots`: Record a SHA-256 chained harvest, silo, or buyer delivery lot event with PHI check
 - `POST /api/herding/thermal-welfare`: Evaluate livestock THI heat-stress and wind-chill grazing/herding welfare gate
@@ -177,6 +178,7 @@
 - `POST /api/herding/grazing-plan`: Plan rotational pasture grazing days, GVE/ha density, and DueV 170 kg N compliance
 - `GET /api/herding/veterinary`: Check TAMG veterinary milk/meat withdrawal clearance and 6-month therapy frequency
 - `POST /api/herding/veterinary`: Record TAMG veterinary/antibiotic treatment withdrawal lock
+- `POST /api/herding/veterinary/{id}/void`: Void a veterinary treatment entered by mistake, with a reason; it stays on record
 - `POST /api/security/biosecurity`: Evaluate ASF/HPAI/BTV-3 Sperrzone biosecurity quarantine protocols
 - `POST /api/security/evidence/sanitize`: Verify binary magic bytes, reject polyglot scripts, and strip JPEG EXIF GPS metadata (files up to 750 kB)
 - `POST /api/fleet/energy-optimize`: Optimize deferrable farm electrical loads across Agri-PV surplus and EPEX SPOT tariffs
@@ -331,13 +333,13 @@
 - `GET /api/compliance/spray-journal`: Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV)
 - `GET /api/compliance/export`: Annual Regulator & Insurer Compliance Archive with Risk Certificate
 - `GET /api/security`: Holding property security overview
-- `POST /api/security/triggers`: Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session)
+- `POST /api/security/triggers`: Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session); 200 when the trigger repeats an open incident
 - `POST /api/security/heartbeats`: Record perimeter sensor heartbeats from the holding's edge dock (HMAC webhook or edge:ingest API key)
 - `POST /api/security/mode`: Switch holding security operating mode
 - `POST /api/security/incidents/{id}/respond`: Execute operator response on a security incident
 - `POST /api/security/incidents/{id}/legal-hold`: Freeze or release GDPR Legal Hold on an incident
 - `GET /api/security/incidents/{id}/evidence`: Export signed SHA-256 chain-of-custody evidence manifest
-- `GET /api/security/predator-dossier/{incidentId}`: Compile signed Wolfsriss predator-loss state compensation dossier
+- `GET /api/security/predator-dossier/{incidentId}`: Compile signed Wolfsriss predator-loss state compensation dossier from species, head_before and head_affected
 - `POST /api/security/passes`: Create an authorized staff, vehicle, guardian dog, or delivery pass
 - `POST /api/security/passes/{id}/revoke`: Revoke an authorized presence pass
 - `POST /api/security/permits`: Update SORA aviation, GDPR signage, and control-room permit settings

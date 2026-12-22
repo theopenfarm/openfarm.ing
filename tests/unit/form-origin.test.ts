@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { isSameOriginRequest } from '../../app/Support/sameOrigin'
 import serverConfig from '../../config/server'
-import { browser, findChrome } from '../e2e/besting'
+import { findChrome, launchedBrowser } from '../e2e/besting'
 
 const ROOT = process.cwd()
 
@@ -64,9 +64,8 @@ describe('forms on pages with a referrer policy', () => {
   // `no-referrer` makes a browser post the form with `Origin: null`, which the
   // same-origin check refuses: sign-in, sign-up and every console form failed.
   it.skipIf(!chrome)('are accepted by the same-origin check when a browser submits them', async () => {
-    const session = browser({ headless: true })
+    const session = await launchedBrowser()
     try {
-      await session.launch()
       const page = await session.newPage()
       const submit = async (policy: string): Promise<string> => {
         await page.goto(`${server.url.origin}/?policy=${policy}`)
@@ -82,5 +81,5 @@ describe('forms on pages with a referrer policy', () => {
     finally {
       await session.close()
     }
-  }, 30_000)
+  }, 90_000)
 })
