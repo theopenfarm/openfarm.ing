@@ -141,7 +141,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     `- [How It Works](${origin}/how-it-works): Docked aerial + OFR-1 ground rover architecture`,
     `- [Pricing](${origin}/pricing): Per-hectare seasonal service and dock pricing`,
     `- [Features](${origin}/features): ${features.length} platform capabilities`,
-    `- [Use Cases](${origin}/use-cases): ${useCases.length} working farm deployments`,
+    `- [Use Cases](${origin}/use-cases): ${useCases.length} guides to a season with the platform, by crop, livestock or kind of business`,
     '',
     '## Interactive Deterministic Simulators',
     `- [Herding Playground](${origin}/playground/herding): ${scenarios.length} deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof`,

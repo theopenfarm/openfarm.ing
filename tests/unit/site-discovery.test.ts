@@ -31,6 +31,9 @@ test('discovery includes canonical public locales and omits private and result r
   expect(docs['robots.txt']).toContain('Sitemap: https://openfarm.ing/sitemap.xml')
   expect(docs['llms.txt']).toContain('# Open Farming')
   expect(docs['llms.txt']).toContain('/api/openapi.json')
+  // The use cases are guides, not farms the platform runs on.
+  expect(docs['llms.txt']).toMatch(/Use Cases\]\(\S+\): \d+ guides/)
+  expect(docs['llms.txt']).not.toMatch(/deployments/i)
   expect(docs['llms-full.txt']).toContain('/playground/herding/wildlife-predator-alert')
 })
 
