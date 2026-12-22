@@ -1,5 +1,5 @@
 import type { AgentHandler } from '@stacksjs/desktop-build'
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -27,6 +27,7 @@ export interface DiscoveredFarmProfile {
 }
 
 export interface DesktopSettingsState {
+  /** Whether the person asked for the scan of their project folders, which reads tokens from `.env` files. */
   autoScan: boolean
   scanRoots: string[]
   refreshIntervalSec: number
@@ -137,21 +138,16 @@ const ALLOWED_DESKTOP_ORIGINS = new Set([
   'app://openfarm.ing',
   'app://openfarming',
 ])
-export function desktopAgentToken(): string {
-  return (process.env.OPENFARM_DESKTOP_AGENT_TOKEN || '').trim()
-}
 
 function isWithinDirectory(candidate: string, parent: string): boolean {
   const rel = relative(parent, candidate)
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
-function constantTimeMatch(actual: string, expected: string): boolean {
-  const a = createHash('sha256').update(actual, 'utf8').digest()
-  const b = createHash('sha256').update(expected, 'utf8').digest()
-  return timingSafeEqual(a, b)
-}
-
+/**
+ * A second check behind the launcher's. `startDesktopAgent` answers only its
+ * own window: every request needs the session cookie it made for this launch.
+ */
 function isAllowedLocalRequest(request: Request): boolean {
   const url = new URL(request.url)
   if (!LOOPBACK_HOSTS.has(url.hostname.toLowerCase()))
@@ -174,11 +170,6 @@ function isAllowedLocalRequest(request: Request): boolean {
     if (fetchSite === 'cross-site' || (request.method !== 'GET' && request.method !== 'HEAD'))
       return false
   }
-
-  const requiredToken = desktopAgentToken()
-  const auth = request.headers.get('authorization') || ''
-  if (requiredToken && url.pathname !== '/__desktop/health' && !constantTimeMatch(auth, `Bearer ${requiredToken}`))
-    return false
 
   const origin = request.headers.get('origin')?.trim()
   if (origin) {
@@ -285,16 +276,22 @@ function writePrivateJson(filePath: string, data: unknown): void {
   renameSync(tmpPath, filePath)
 }
 
+/**
+ * The scan is on only once somebody turned it on. Earlier versions stored
+ * `autoScan: true` without asking, so the answer has a name of its own.
+ */
+type StoredSettings = Omit<DesktopSettingsState, 'autoScan'> & { scanOptIn: boolean }
+
 function readSettings(): DesktopSettingsState {
   const fallback: DesktopSettingsState = {
-    autoScan: true,
+    autoScan: false,
     scanRoots: defaultScanRoots(),
     refreshIntervalSec: 60,
   }
   try {
-    const raw = JSON.parse(readFileSync(settingsFile(), 'utf8')) as Partial<DesktopSettingsState>
+    const raw = JSON.parse(readFileSync(settingsFile(), 'utf8')) as Partial<StoredSettings>
     return {
-      autoScan: raw.autoScan !== false,
+      autoScan: raw.scanOptIn === true,
       scanRoots: Array.isArray(raw.scanRoots) && raw.scanRoots.length > 0 ? raw.scanRoots.map(String) : fallback.scanRoots,
       refreshIntervalSec: typeof raw.refreshIntervalSec === 'number' && raw.refreshIntervalSec >= 0 ? raw.refreshIntervalSec : 60,
     }
@@ -563,8 +560,8 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
       }
       return await withWriteMutex(() => {
         const prev = readSettings()
-        const next: DesktopSettingsState = {
-          autoScan: typeof body.autoScan === 'boolean' ? body.autoScan : prev.autoScan,
+        const next: StoredSettings = {
+          scanOptIn: typeof body.autoScan === 'boolean' ? body.autoScan : prev.autoScan,
           scanRoots: body.resetRoots
             ? defaultScanRoots()
             : (Array.isArray(body.scanRoots) && body.scanRoots.length > 0 ? body.scanRoots.map(String) : prev.scanRoots),

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import process from 'node:process'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
 import { formatConfidencePct } from '../../resources/functions/openfarm-tones'
@@ -97,4 +99,36 @@ describe('Open Farming native client helpers', () => {
     expect(maskToken('')).toBe('Demo mode (no token)')
     expect(maskToken('of_live_1234567890abcdef')).toBe('of_liv••••cdef')
   })
+
+  it('answers only its own window, and reads no project folder until it is asked to', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'openfarm-agent-')))
+    const child = Bun.spawn(['bun', join(root, 'tests/fixtures/desktop-agent.ts')], {
+      cwd: root,
+      env: { ...process.env, HOME: home, STACKS_DESKTOP_DATA_DIR: join(home, 'data') },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const stop = setTimeout(() => child.kill('SIGKILL'), 30_000)
+    try {
+      const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+      const line = out.split('\n').find(item => item.startsWith('RESULT '))
+      if (!line)
+        throw new Error(`The agent gave no result: ${out}${err}`)
+      expect(JSON.parse(line.slice(7))).toEqual({
+        withoutCookie: 403,
+        wrongCookie: 403,
+        own: 200,
+        autoScan: false,
+        atFirst: [],
+        afterOtherSetting: [],
+        turnedOn: ['https://farm.example'],
+        turnedOff: [],
+      })
+    }
+    finally {
+      clearTimeout(stop)
+      child.kill('SIGKILL')
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 40_000)
 })

@@ -514,8 +514,16 @@ export async function syncLocalFarmProjects(forceRescan = false): Promise<{ stor
       })
     }
     for (const local of store.profiles) {
-      if (local.source === 'saved' || local.token)
+      // One read from a project's `.env` lasts as long as the scan finds it,
+      // or until what waits to be sent with its token has gone.
+      const gone = local.source === 'env' && !byId.has(local.id) && pendingOfflineMutationCount(local) === 0
+      if (gone) {
+        tokensInTransit.delete(local.id)
+        void writeSecureToken(local.id, '')
+      }
+      else if (local.source === 'saved' || local.token) {
         byId.set(local.id, local)
+      }
     }
     const prevActive = store.profiles.find(p => p.id === store.activeId)
     store.profiles = [...byId.values()]
@@ -524,7 +532,13 @@ export async function syncLocalFarmProjects(forceRescan = false): Promise<{ stor
       || (prevActive?.source === 'default' && snapshot.activeProfileId && byId.has(snapshot.activeProfileId))
     )
       store.activeId = snapshot.activeProfileId || store.profiles[0]!.id
+    // A token the agent found goes to the keychain as a new sign-in's does.
+    const found = secureStorage() ? store.profiles.filter(p => p.token && secureToken(p.id) !== p.token) : []
+    for (const p of found)
+      tokensInTransit.set(p.id, p.token)
     saveStore(store)
+    for (const p of found)
+      void keepToken(p.id, p.token)
     // Earlier versions also left saved tokens in the desktop agent's own file.
     // Clear them there once this store has them.
     const agentTokens = snapshot.profiles.filter(p => p.source === 'saved' && p.token)
@@ -543,9 +557,8 @@ export async function updateDiscoverySettings(input: {
   refreshIntervalSec?: number
   resetRoots?: boolean
 }): Promise<{ store: FarmProfileStore, snapshot: LocalDiscoverySnapshot }> {
-  const snapshot = await saveDesktopDiscoverySettings(input)
-  const store = loadProfiles()
-  return { store, snapshot }
+  await saveDesktopDiscoverySettings(input)
+  return syncLocalFarmProjects()
 }
 
 /** The sign-in as stored now: a screen may still hold the profile from before it was renewed. */

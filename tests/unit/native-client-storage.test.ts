@@ -246,6 +246,34 @@ describe('signing in', () => {
   })
 })
 
+describe('sign-ins found in project folders', () => {
+  it('forgets them, and their tokens, once the scan no longer finds them', async () => {
+    const env = { id: 'p1', name: 'Local', url: 'https://farm.example', token: 'from-env', source: 'env', updatedAt: '' }
+    let profiles: unknown[] = [env]
+    g.__stxNativeBridge = { appURL: 'http://127.0.0.1:47911' }
+    answer = url => url.startsWith('/__desktop/') ? Response.json({ profiles, activeProfileId: '', scanRoots: [], autoScan: profiles.length > 0 }) : Response.json({})
+    const saved = saveFarmProfile({ url: 'https://openfarm.ing', token: 't', name: 'North' })
+    await syncLocalFarmProjects()
+    await settle()
+    expect(keychain.get(`${TOKEN}p1`)).toBe('from-env')
+    expect(plain.get(PROFILES)).not.toContain('from-env')
+
+    // The agent always lists the default server.
+    profiles = [{ id: 'default', name: 'Open Farming', url: 'https://openfarm.ing', token: '', source: 'default', updatedAt: '' }]
+    const { store } = await syncLocalFarmProjects()
+    await settle()
+    expect(store.profiles.map(p => p.id).sort()).toEqual(['default', saved.id].sort())
+    expect([keychain.has(`${TOKEN}p1`), keychain.get(TOKEN + saved.id)]).toEqual([false, 't'])
+
+    // Turning the scan on again puts it in the keychain, not in plain storage.
+    profiles = [env]
+    await syncLocalFarmProjects()
+    await settle()
+    expect(keychain.get(`${TOKEN}p1`)).toBe('from-env')
+    expect(plain.get(PROFILES)).not.toContain('from-env')
+  })
+})
+
 describe('an account with several holdings', () => {
   const both = [{ id: 4, name: 'Hill' }, { id: 9, name: 'Valley' }]
   const signedIn = () => saveFarmProfile({ url: 'https://openfarm.ing', token: 't', name: 'North' })

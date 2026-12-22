@@ -199,7 +199,7 @@ function emptySnapshot(): LocalDiscoverySnapshot {
     profiles: [],
     activeProfileId: '',
     scanRoots: ['~/Code', '~/Code/Apps'],
-    autoScan: true,
+    autoScan: false,
     refreshIntervalSec: getRefreshIntervalSec(),
     stacksRegistryPath: '~/.config/stacks/hq-desktop.json',
     stacksRegistryExists: false,
@@ -208,15 +208,9 @@ function emptySnapshot(): LocalDiscoverySnapshot {
   }
 }
 
+// The window's session cookie for this launch goes along by itself.
 function desktopAgentHeaders(withJson = false): Record<string, string> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (withJson)
-    headers['Content-Type'] = 'application/json'
-  const g = globalThis as Record<string, any>
-  const token = String(g.__OPENFARM_DESKTOP_AGENT_TOKEN__ ?? g.craft?.desktopAgentToken ?? '').trim()
-  if (token)
-    headers.Authorization = `Bearer ${token}`
-  return headers
+  return { Accept: 'application/json', ...(withJson ? { 'Content-Type': 'application/json' } : {}) }
 }
 
 export async function fetchLocalDiscoverySnapshot(forceRescan = false): Promise<LocalDiscoverySnapshot> {
@@ -239,7 +233,7 @@ export async function fetchLocalDiscoverySnapshot(forceRescan = false): Promise<
       profiles: body.profiles,
       activeProfileId: String(body.activeProfileId ?? ''),
       scanRoots: Array.isArray(body.scanRoots) ? body.scanRoots : ['~/Code', '~/Code/Apps'],
-      autoScan: body.autoScan !== false,
+      autoScan: body.autoScan === true,
       refreshIntervalSec: typeof body.refreshIntervalSec === 'number' ? body.refreshIntervalSec : getRefreshIntervalSec(),
       stacksRegistryPath: String(body.stacksRegistryPath ?? '~/.config/stacks/hq-desktop.json'),
       stacksRegistryExists: Boolean(body.stacksRegistryExists),
@@ -333,7 +327,7 @@ export async function saveDesktopDiscoverySettings(input: {
       profiles: snap.profiles,
       activeProfileId: String(snap.activeProfileId ?? ''),
       scanRoots: Array.isArray(snap.scanRoots) ? snap.scanRoots : ['~/Code', '~/Code/Apps'],
-      autoScan: snap.autoScan !== false,
+      autoScan: snap.autoScan === true,
       refreshIntervalSec: typeof snap.refreshIntervalSec === 'number' ? snap.refreshIntervalSec : getRefreshIntervalSec(),
       stacksRegistryPath: String(snap.stacksRegistryPath ?? '~/.config/stacks/hq-desktop.json'),
       stacksRegistryExists: Boolean(snap.stacksRegistryExists),
