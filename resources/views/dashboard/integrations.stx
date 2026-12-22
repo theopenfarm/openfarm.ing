@@ -67,6 +67,9 @@ const serverRevealLabel = serverReveal ? serverRevealLabels[serverReveal.kind] :
 const serverRevealSecret = serverReveal ? serverReveal.secret : ''
 const routing = isOwner ? alertRouting.getAlertRoutingRule(farm.id) : null
 const channels = isOwner ? await alerts.alertChannelsFor(farm.id) : null
+const channelWebhookText = channels
+  ? strings.fillPlaceholders(copy.integrationsConsole.channelWebhookCount, { active: channels.activeWebhooks, paused: channels.pausedWebhooks })
+  : ''
 // A key stops working on its end date, and renewing it takes a new key, so the
 // page says so before the dock or the control room falls silent.
 const KEY_NOTICE_DAYS = 14
@@ -396,7 +399,7 @@ async function copyRevealedSecret() {
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelOwner}</span><span class="text-[var(--text-3)]">{{ channels.ownerEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelDeputy}</span><span class="text-[var(--text-3)]">{{ channels.deputyEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelControlRoom}</span><span class="text-[var(--text-3)]">{{ channels.controlRoom ? '{t:integrationsConsole.channelSet}' : '{t:integrationsConsole.channelMissing}' }}</span></li>
-              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelWebhooks}</span><span class="text-[var(--text-3)]">{{ strings.fillPlaceholders(copy.integrationsConsole.channelWebhookCount, { active: channels.activeWebhooks, paused: channels.pausedWebhooks }) }}</span></li>
+              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelWebhooks}</span><span class="text-[var(--text-3)]">{{ channelWebhookText }}</span></li>
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelPhone}</span><span class="text-[var(--text-3)]">{t:integrationsConsole.channelNotOffered}</span></li>
             </ul>
             @if (channels.controlRoom)

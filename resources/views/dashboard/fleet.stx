@@ -335,7 +335,7 @@ onDestroy(() => {
               <span class="console-panel-meta">{{ contractorTickets.length }}</span>
             </div>
             @if (canWriteFleet)
-              <form method="POST" action="/api/fleet/contractor-tickets" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b">
+              <form method="POST" action="/api/fleet/contractor-tickets" class="grid gap-2 items-start sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b">
                 @include('form-refusal.stx')
                 <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                 <label class="grid gap-1 text-[0.78rem]">

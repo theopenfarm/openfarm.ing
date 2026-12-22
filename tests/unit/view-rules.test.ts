@@ -39,6 +39,8 @@ describe('view rules', () => {
   it('writes no directive stx does not know, which would print as text', () => {
     // `@elsepaused` rendered both branches' text into the integrations page.
     expect(offending(/@else[A-Za-z]+/g, match => match !== '@elseif')).toEqual([])
+    // `@else-@endif` printed itself into the portfolio table.
+    expect(offending(/@else[^\sA-Za-z{<(]/g)).toEqual([])
   })
 
   it('reaches for no browser globals in a template, only signals and composables', () => {

@@ -55,6 +55,9 @@ const repeatedLine = repeats => repeats
   : ''
 const soraExpiryDay = localTime.isoToWallDay(overview?.permit.soraExpiresAt)
 
+const sensorsOnlineText = overview
+  ? strings.countText(overview.metrics.sensorsTotal, copy.securityConsole.sensorsOnlineOne, copy.securityConsole.sensorsOnlineOther, { online: overview.metrics.sensorsOnline, total: overview.metrics.sensorsTotal })
+  : ''
 const openIncidents = overview
   ? overview.incidents
       .filter(item => !['resolved', 'dismissed', 'suppressed'].includes(item.status))
@@ -496,7 +499,7 @@ onMount(() => {
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.security}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · {t:securityConsole.modeLabel}: {t:enums.securityMode.{{ overview.mode }}} · {{ strings.countText(overview.metrics.sensorsTotal, copy.securityConsole.sensorsOnlineOne, copy.securityConsole.sensorsOnlineOther, { online: overview.metrics.sensorsOnline, total: overview.metrics.sensorsTotal }) }} · {{ strings.countText(overview.metrics.openIncidents, copy.securityConsole.openIncidentsOne, copy.securityConsole.openIncidentsOther) }}
+              {{ farm.name }} · {t:securityConsole.modeLabel}: {t:enums.securityMode.{{ overview.mode }}} · {{ sensorsOnlineText }} · {{ strings.countText(overview.metrics.openIncidents, copy.securityConsole.openIncidentsOne, copy.securityConsole.openIncidentsOther) }}
             </p>
           </div>
 

@@ -91,6 +91,10 @@ for (const page of PAGES) {
     const translated = html.replace(/\{t!?:([a-z][\w.-]*)\}/gi, (_m, key: string) => lookup(LOCALES[locale], key)!)
 
     const text = visibleText(translated)
+    // An expression the server leaves for the browser cannot use the server's
+    // own helpers there, so it shows nothing at all.
+    const left = [...text.matchAll(/\{\{[^\n]*?\b(?:strings|copy)\.[^\n]{0,80}/g)].map(match => match[0])
+    assert.deepEqual(left, [], `${where}: server expressions sent to the browser`)
     const unfilled = text.match(/\{[a-z][a-zA-Z]*\}/g)
     assert.equal(unfilled, null, `${where}: placeholders left unfilled: ${unfilled?.join(', ')}`)
     for (const broken of ['undefined', 'NaN', '[object Object]'])

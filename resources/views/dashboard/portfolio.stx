@@ -138,8 +138,8 @@ onDestroy(() => {
                         <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.region }}</span>
                       </td>
                       <td>{t:enums.teamRole.{{ row.role }}} ({t:enums.accessVia.{{ row.accessVia }}})</td>
-                      <td class="telemetry">@if (row.canSeeFields){{ row.fieldCount }}@else-@endif / {{ strings.formatFigure(row.hectares) }} ha</td>
-                      <td class="telemetry">@if (row.canSeeDetections){{ row.openDetections }}@else-@endif</td>
+                      <td class="telemetry">@if (row.canSeeFields){{ row.fieldCount }}@else - @endif / {{ strings.formatFigure(row.hectares) }} ha</td>
+                      <td class="telemetry">@if (row.canSeeDetections){{ row.openDetections }}@else - @endif</td>
                       @if (row.canSeeSecurity)
                         <td>{t:enums.securityMode.{{ row.securityMode }}}</td>
                         <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>
