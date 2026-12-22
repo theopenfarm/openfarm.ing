@@ -217,6 +217,7 @@ async function userRow(id: number) {
 
 interface Post { farmer: Farmer, body: Record<string, unknown>, origin?: string | null, csrf?: string | null, html?: boolean }
 
+// eslint-disable-next-line pickier/no-unused-vars
 async function deleteRequest({ farmer: who, body, origin: from = origin, csrf = CSRF, html = false }: Post): Promise<Response> {
   const headers: Record<string, string> = {
     'Accept': html ? 'text/html' : 'application/json',

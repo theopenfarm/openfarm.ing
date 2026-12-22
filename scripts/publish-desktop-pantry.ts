@@ -29,6 +29,7 @@ function loadToken(): string {
     if (match?.[1])
       return match[1].trim()
   }
+  // eslint-disable-next-line eslint/no-var
   throw new Error('PANTRY_TOKEN is required (env var or ~/.config/pantry/hq-desktop-publisher.env)')
 }
 

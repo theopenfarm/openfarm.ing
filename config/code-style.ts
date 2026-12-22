@@ -15,6 +15,7 @@ const config: PickierOptions = {
   },
 
   pluginRules: {
+    'eslint/no-var': 'error',
     // Disable regexp rules that cause false positives on route definitions
     'regexp/no-unused-capturing-group': 'off',
     'regexp/no-super-linear-backtracking': 'off',
@@ -74,7 +75,6 @@ const config: PickierOptions = {
   },
 
   ignores: [
-    '**/fixtures/**',
     '**/coverage/**',
     '**/temp/**',
     // Build caches and vendored deps — never user-editable source

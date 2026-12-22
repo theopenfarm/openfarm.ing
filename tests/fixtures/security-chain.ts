@@ -60,6 +60,7 @@ function verifyChain(): { exitCode: number, output: string } {
   const result = Bun.spawnSync([process.execPath, '--no-install', '--no-env-file', 'node_modules/@stacksjs/buddy/dist/cli.js', 'security:verify-chain'], { env: process.env, stdout: 'pipe', stderr: 'pipe', timeout: 120_000 })
   return { exitCode: result.exitCode ?? -1, output: `${result.stdout.toString()}${result.stderr.toString()}` }
 }
+// eslint-disable-next-line pickier/no-unused-vars
 const rows = () => seed.query('SELECT * FROM security_incidents ORDER BY id').all() as Record<string, unknown>[]
 const pristine = rows()
 
