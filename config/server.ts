@@ -119,19 +119,21 @@ export default {
       'Cache-Control': 'private, no-store',
     },
     // The reset link carries the reset token and the address in its query string.
+    // `same-origin` keeps them from other sites. `no-referrer` would too, but the
+    // browser then posts the page's form with `Origin: null`, which is refused.
     '/reset-password': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/de/reset-password': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/nl/reset-password': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/two-factor': {
@@ -165,35 +167,35 @@ export default {
       'Cache-Control': 'private, no-store',
     },
     // The double opt-in and unsubscribe pages carry a signed token in the
-    // address: never cached, never sent on as a referrer, never indexed.
+    // address: never cached, never sent to another site, never indexed.
     '/subscribe/confirm': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/de/subscribe/confirm': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/nl/subscribe/confirm': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/unsubscribe': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/de/unsubscribe': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/nl/unsubscribe': {
       'Cache-Control': 'private, no-store',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     // Every action sets its own Cache-Control (the catalog is public, account
@@ -203,37 +205,37 @@ export default {
     },
     '/rescue/*': {
       'Cache-Control': 'private, no-store, max-age=0',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
     '/de/rescue/*': {
       'Cache-Control': 'private, no-store, max-age=0',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
     '/nl/rescue/*': {
       'Cache-Control': 'private, no-store, max-age=0',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
     '/emergency/*': {
       'Cache-Control': 'private, no-store, max-age=0',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
     '/de/emergency/*': {
       'Cache-Control': 'private, no-store, max-age=0',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
     '/nl/emergency/*': {
       'Cache-Control': 'private, no-store, max-age=0',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },

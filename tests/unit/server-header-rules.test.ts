@@ -30,7 +30,7 @@ describe('path header rules', () => {
       const headers = headersFor(path)
       expect(headers.get('cache-control'), path).toBe('private, no-store, max-age=0')
       expect(headers.get('x-robots-tag'), path).toBe('noindex, nofollow, noarchive')
-      expect(headers.get('referrer-policy'), path).toBe('no-referrer')
+      expect(headers.get('referrer-policy'), path).toBe('same-origin')
     }
   })
 

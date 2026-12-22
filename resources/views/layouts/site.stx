@@ -35,10 +35,11 @@ const layoutIsPrivateOrManaged = /^\/(?:dashboard|account|login|register|two-fac
 const layoutIsSensitivePrivate = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue|emergency|reset-password)(?:\/|$)/.test(layoutPagePath)
 if (typeof setResponseHeader === 'function') {
   // Always prevent CDN/SW caching whenever a signed-in session or sensitive/tokenized route is served,
-  // and emit Referrer-Policy: no-referrer on tokenized/private routes so secrets never leak via Referer.
+  // and emit Referrer-Policy: same-origin on tokenized/private routes so secrets never leak to another site
+  // via Referer. Not no-referrer: a form post from such a page carries `Origin: null`, which sameOrigin.ts refuses.
   if (layoutFarmer || layoutIsSensitivePrivate) {
     setResponseHeader('Cache-Control', 'private, no-store')
-    setResponseHeader('Referrer-Policy', 'no-referrer')
+    setResponseHeader('Referrer-Policy', 'same-origin')
   }
   else if (!layoutIsPrivateOrManaged && !layoutPageNoIndex) {
     setResponseHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')

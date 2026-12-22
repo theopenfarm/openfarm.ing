@@ -6,7 +6,7 @@ const copy = strings.pageTranslations()
 
 if (typeof setResponseHeader === 'function') {
   setResponseHeader('Cache-Control', 'private, no-store')
-  setResponseHeader('Referrer-Policy', 'no-referrer')
+  setResponseHeader('Referrer-Policy', 'same-origin')
 }
 
 const rawToken = String((typeof params === 'object' && params && params.token) || '').trim()
