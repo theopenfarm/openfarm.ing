@@ -1,7 +1,5 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
-import { createHmac } from 'node:crypto'
 import { deferEvents } from '@stacksjs/events'
-import { validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 
@@ -10,7 +8,6 @@ import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
  * 1. Idempotency-Key guard (deduplicates flaky rural-LTE POST retries across restarts)
  * 2. Weak ETag / 304 Not Modified response helper
  * 3. Scheduled-job heartbeat monitor persisted in SQLite
- * 4. SSRF-safe signed webhook helper
  */
 
 interface IdemRecord {
@@ -181,6 +178,7 @@ export const SCHEDULED_JOB_CADENCE_MS: Readonly<Record<string, number>> = {
   MonitorSecurityHeartbeats: 5 * MINUTE_MS,
   MonitorLoneWorkerCheckIns: 5 * MINUTE_MS,
   MonitorHerdDrives: 5 * MINUTE_MS,
+  DeliverAlerts: MINUTE_MS,
   RunSecurityReadinessDrill: 7 * DAY_MS,
   CheckSecurityExpiries: DAY_MS,
   AuditIntegrityAndEnergy: DAY_MS,
@@ -226,21 +224,4 @@ export function scheduledJobHealth(now = new Date()): ScheduledJobHealth[] {
       ...(entry.detail ? { detail: entry.detail } : {}),
     }
   })
-}
-
-export function signOutboundAlertWebhook(url: string, secret: string, payload: unknown, now = new Date()): {
-  safe: boolean
-  reason?: string
-  timestamp: number
-  signatureHeader: string
-  body: string
-} {
-  const timestamp = Math.floor(now.getTime() / 1000)
-  const body = canonicalJson(payload)
-  const signatureHeader = `sha256=${createHmac('sha256', secret).update(`${timestamp}.${body}`, 'utf8').digest('hex')}`
-
-  const check = validateOutboundWebhookUrl(url)
-  if (!check.safe)
-    return { safe: false, reason: check.reason, timestamp, signatureHeader, body }
-  return { safe: true, timestamp, signatureHeader, body }
 }

@@ -1,17 +1,19 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import { dispatchHoldingWebhookEvent } from '../Support/integrations/webhooks'
+import { eventKeyOf } from '../Support/notifications/alerts'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
-import { publishHoldingEvent } from '../Support/realtime/stream-hub'
+import { deliveryOutcomes } from '../Support/notifications/outbox'
+import { fanOutSecurityEvent } from '../Support/security/fanout'
 import { evaluateLoneWorkerCheckIns, listAllLoneWorkerFarmIds, recordLoneWorkerEscalation } from '../Support/security/lone-worker-safety'
 
 /**
  * SVLFG Lone-Worker Dead-Man Switch Watchdog Job.
  *
  * Scans active solo-work sessions across all holdings every 5 minutes and
- * escalates overdue check-ins to the holding's live stream and webhooks. An
- * alarm stays owed until a webhook accepts it, or the holding has none to
- * call, and every run retries the ones still owed.
+ * raises the alarm for each overdue check-in: the owner's email, the webhooks,
+ * then the deputy and the control room. An alarm stays owed until one of them
+ * accepts it. The outbox retries each delivery on its own schedule, so raising
+ * the same alarm again on the next run sends nothing twice.
  */
 export default new Job({
   name: 'MonitorLoneWorkerCheckIns',
@@ -57,9 +59,8 @@ export default new Job({
         }
         let delivered = false
         try {
-          publishHoldingEvent(farmId, 'lone_worker.overdue', payload)
-          const receipts = await dispatchHoldingWebhookEvent(farmId, 'lone_worker.overdue', payload)
-          delivered = receipts.length === 0 || receipts.some(receipt => receipt.ok)
+          await fanOutSecurityEvent('lone_worker.overdue', payload)
+          delivered = deliveryOutcomes(farmId, `${eventKeyOf('lone_worker.overdue', payload)}:`).some(outcome => outcome.accepted)
         }
         catch (err) {
           log.warn(`[lone-worker] alarm for session ${overdue.id} on farm ${farmId} failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -72,7 +73,7 @@ export default new Job({
         }
         if (!delivered) {
           undelivered += 1
-          log.warn(`[lone-worker] alarm for session ${overdue.id} on farm ${farmId} not accepted by any webhook; retrying next run`)
+          log.warn(`[lone-worker] alarm for session ${overdue.id} on farm ${farmId} not accepted by any email address, control room or webhook yet`)
         }
       }
     }

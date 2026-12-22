@@ -433,13 +433,11 @@ describe('Round 2 Audit Regressions: Jobs, CLI Backups, Migrations, Native Contr
     expect(session().escalationDeliveredAt).toBeNull()
     expect(session().escalationAttempts).toBe(2)
 
-    // With no webhook left to call, the live stream is the alarm: delivered, and not sent again.
+    // With no webhook left to call nobody has been told, so it stays owed.
     if (hook.ok)
       expect(deleteHoldingWebhook(farmId, hook.subscription.id)).toBe(true)
     await runJobHandler(MonitorLoneWorkerCheckIns)
-    expect(session().escalationDeliveredAt).toBeString()
-    expect(session().escalationAttempts).toBe(3)
-    await runJobHandler(MonitorLoneWorkerCheckIns)
+    expect(session().escalationDeliveredAt).toBeNull()
     expect(session().escalationAttempts).toBe(3)
   })
 

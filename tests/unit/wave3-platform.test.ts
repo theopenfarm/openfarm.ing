@@ -14,7 +14,6 @@ import {
   readIdempotencyKey,
   recordScheduledJobHeartbeat,
   runWithIdempotency,
-  signOutboundAlertWebhook,
 } from '../../app/Support/notifications/dispatcher'
 import { planNonLethalResponse } from '../../app/Support/security/deterrence'
 import { fuseSecurityTriggers } from '../../app/Support/security/fusion'
@@ -283,9 +282,6 @@ describe('Operational resilience, Insurer Risk Certificate, What-If Playground &
 
     recordScheduledJobHeartbeat('PurgeExpiredSecurityClips', 'ok')
     expect(getScheduledJobHeartbeats().some(h => h.jobName === 'PurgeExpiredSecurityClips')).toBe(true)
-
-    expect(signOutboundAlertWebhook('http://127.0.0.1:9000/hook', 'secret', { a: 1 }).safe).toBe(false)
-    expect(signOutboundAlertWebhook('https://nsl.example.de/webhook', 'secret', { a: 1 }).safe).toBe(true)
 
     expect(isCapabilityInSeason('wildlife-rescue', new Date('2026-05-15T00:00:00Z'))).toBe(true)
     expect(isCapabilityInSeason('wildlife-rescue', new Date('2026-12-15T00:00:00Z'))).toBe(false)

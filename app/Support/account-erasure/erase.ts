@@ -4,6 +4,7 @@ import { disableTwoFactor, disableUser, revokeTwoFactorRecoveryCodes } from '@st
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { eraseSubject } from '@stacksjs/orm'
 import { closeHoldingStreamsForUser } from '../realtime/stream-hub'
+import { purgedResponseLog } from '../security/incident-record'
 import { canonicalJson, incidentPurgeReceipt, sha256Hex } from '../security/privacy'
 import { requireOperationalStore } from '../sqlite-kv'
 import { eraseHoldingKv, restoreHoldingKv } from './holding-kv'
@@ -110,7 +111,7 @@ async function idsOn(table: 'detections' | 'treatment_maps', missionIds: number[
 async function purgeIncidentsInPlace(incidentIds: number[], now: string): Promise<number> {
   let purged = 0
   for (let i = 0; i < incidentIds.length; i += 500) {
-    const rows = await db.selectFrom('security_incidents').select(['id', 'farm_id', 'evidence_sha256', 'purged_at', 'field_id'])
+    const rows = await db.selectFrom('security_incidents').select(['id', 'farm_id', 'evidence_sha256', 'purged_at', 'field_id', 'response_log'])
       .where('id', 'in', incidentIds.slice(i, i + 500)).execute()
     for (const row of rows) {
       // Purged and unlinked by an earlier run: nothing left to change.
@@ -119,6 +120,8 @@ async function purgeIncidentsInPlace(incidentIds: number[], now: string): Promis
       const values: Record<string, unknown> = { field_id: null, updated_at: now }
       if (!row.purged_at) {
         values.fused_triggers = '[]'
+        values.response_log = purgedResponseLog(row.response_log)
+        values.feedback_label = ''
         values.summary = 'Erased at the account holder\'s request under GDPR Art. 17.'
         values.purged_at = now
         values.purge_receipt_sha256 = incidentPurgeReceipt(String(row.evidence_sha256 ?? ''), 'gdpr.erasure_purged', Number(row.id), Number(row.farm_id), now)

@@ -30,6 +30,8 @@ for (const [farm, zone, minutes] of [[1, 'Yard', 0], [1, 'Lane', 1], [1, 'Barn',
   assert(result.ok, `incident in ${zone} recorded`)
   incidents.push(Number(result.incident.id))
 }
+// The holding has a control room to call; its host never resolves.
+seed.exec(`INSERT INTO security_permits(farm_id, control_room_webhook_url) VALUES (1, 'https://control-room.invalid/alarm')`)
 // A response is logged on the incident without breaking its link.
 const responded = await respondToIncident([1], incidents[1]!, 'escalate_control_room', 1, { note: 'Called the neighbour' }, at(3))
 assert(responded.ok, 'response recorded')

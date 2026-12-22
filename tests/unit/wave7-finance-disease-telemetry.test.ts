@@ -189,17 +189,15 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
     expect(digest.text).not.toContain('\u2014')
 
     const alert = composeSecurityAlertEmail({
-      farmName: 'Hofgut Lindenbach',
-      eventKind: 'emergency_halt',
-      severity: 'critical',
-      zoneLabel: 'North Yard Gate',
-      summary: 'Emergency Fleet Halt issued.',
-      incidentId: 91,
-      occurredAt: '2026-06-15T23:14:00Z',
-      securityConsoleUrl: 'https://openfarm.ing/dashboard/security',
+      facts: { kind: 'incident', occurredAt: '2026-06-15T23:14:00Z', incidentId: 91, threatKind: 'fire_hotspot', severity: 'critical', zone: 'North <Yard> Gate' },
+      farmName: 'Hofgut\r\nBcc: x@evil.test',
+      recipient: 'owner',
+      locale: 'en',
+      consoleUrl: 'https://openfarm.ing/dashboard/security',
     })
-    expect(alert.subject).toContain('[CRITICAL]')
-    expect(alert.html).toContain('North Yard Gate')
+    expect(alert.subject).toBe('Fire hotspot at Hofgut Bcc: x@evil.test')
+    expect(alert.html).toContain('North &lt;Yard&gt; Gate')
+    expect(alert.text).toContain('16 June 2026')
   })
 
   it('fixes discovery robots/sitemap, resolves delegated grants in ownedFarmIds, and protects X-Request-Id', async () => {

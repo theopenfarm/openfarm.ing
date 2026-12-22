@@ -14,12 +14,12 @@ import { computeGeodesicHectares, hasSelfIntersection, parseParcelBoundary } fro
 import { createFarmApiKey, rotateFarmApiKey, verifyFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import {
   buildSignedHoldingWebhook,
-  dispatchHoldingWebhookEvent,
   listWebhooksForFarm,
   registerHoldingWebhook,
   rotateHoldingWebhookSecret,
 } from '../../app/Support/integrations/webhooks'
 import { createHoldingSseResponse, holdingSseSubscriberCount, publishHoldingEvent, recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
+import { fanOutSecurityEvent } from '../../app/Support/security/fanout'
 import { buildLivestockPastureRegisterCsv, buildPredatorCompensationDossier } from '../../app/Support/security/predator-dossier'
 import { grantFarmTeamAccess, hasFarmPermission, listTeamGrants, revokeFarmTeamAccess } from '../../app/Support/team/access'
 
@@ -259,7 +259,7 @@ describe('Wave 5: SSE, Webhooks, Scoped API Keys, Team Delegation, Predator Doss
 
     const failFetch = (async () => new Response('err', { status: 502 })) as unknown as typeof fetch
     for (let i = 0; i < 5; i++)
-      await dispatchHoldingWebhookEvent(902, 'incident.escalated', { attempt: i }, { fetchImpl: failFetch })
+      await fanOutSecurityEvent('incident.escalated', { farm_id: 902, id: i + 1, status: 'escalated' }, { fetchImpl: failFetch })
     const persisted = listWebhooksForFarm(902).find(item => item.id === reg.subscription.id)
     expect(persisted?.active).toBe(false)
   })

@@ -62,6 +62,14 @@ export default function () {
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping(10)
 
+  // Runs behind a slow receiver finish well inside five minutes; the outbox
+  // leases each delivery, so even an overlap sends nothing twice.
+  schedule
+    .job('DeliverAlerts')
+    .everyMinute()
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping(5)
+
   schedule
     .job('RunSecurityReadinessDrill')
     .weekly()

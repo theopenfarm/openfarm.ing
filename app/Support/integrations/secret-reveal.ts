@@ -4,7 +4,7 @@ import { opsKvSet, opsKvTake } from '../sqlite-kv'
 const NS_SECRET_REVEAL = 'holding_secret_reveal'
 const REVEAL_TTL_SECONDS = 300
 
-export type RevealedSecretKind = 'webhook_created' | 'webhook_rotated' | 'key_created' | 'key_rotated'
+export type RevealedSecretKind = 'webhook_created' | 'webhook_rotated' | 'key_created' | 'key_rotated' | 'control_room'
 
 interface StashedSecret {
   userId: number

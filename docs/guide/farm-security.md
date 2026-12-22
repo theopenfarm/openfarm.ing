@@ -55,7 +55,7 @@ presets in `app/Support/security/modes.ts` govern arming sensitivity:
 | `night_armed` | Active perimeter fusion | Always armed | No | Yes |
 | `harvest_rush` | Allows after-hours allowlisted harvest traffic | Always armed | No | Yes |
 | `lambing_calving` | Active perimeter fusion | Always armed | Yes (0 dB acoustics; visual cues only) | Yes |
-| `away_holiday` | Heightened sensitivity + randomized patrols | Always armed | No | Yes (immediate control room / backup) |
+| `away_holiday` | Heightened sensitivity + randomized patrols | Always armed | No | Yes |
 
 ## Multi-sensor fusion and threat taxonomy
 
@@ -64,8 +64,8 @@ and wind-blown branches until nobody checks alerts. `fuseSecurityTriggers()`
 correlates independent sensor modalities with noisy-OR fusion:
 
 - **Single low-confidence trigger** on a non-critical sensor stays **Tier 1** (silent diary review; never wakes the farmer or launches an aircraft).
-- **Corroborated multi-sensor trigger** (e.g., gate contact + yard thermal + ultrasonic fuel drop) receives a multi-modality corroboration bonus and escalates to **Tier 2** (farmer critical alert) or **Tier 3** (guaranteed-ACK ladder + VdS EN 50518 control room).
-- **Life-safety and catastrophic hazards** (`fire_hotspot`, `barn_life_support`, `battery_thermal_runaway`, `duress_coercion`, `chemical_breach`) bypass quiet hours and escalate straight to **Tier 3** even from `working_day`.
+- **Corroborated multi-sensor trigger** (e.g., gate contact + yard thermal + ultrasonic fuel drop) receives a multi-modality corroboration bonus and escalates to **Tier 2** (an alert to the farmer) or **Tier 3** (the most urgent). A critical incident nobody answers goes on to the deputy and the control room, see [below](#who-is-told).
+- **Life-safety and catastrophic hazards** (`fire_hotspot`, `barn_life_support`, `battery_thermal_runaway`, `duress_coercion`, `chemical_breach`) bypass quiet hours and go straight to **Tier 3** even from `working_day`.
 
 ### Supported sensor and threat categories
 
@@ -118,8 +118,24 @@ hard-locked in software:
 - **Step-up confirmation (`app/Support/step-up.ts`, `POST /api/auth/confirm`):** Ending `away_holiday`, releasing a Legal Hold, exporting evidence and changing the disarm PINs need the password, or the authenticator or a recovery code when two-factor sign-in is on, given in this session within the last 5 minutes. Signing in counts; refreshing a token does not. The console asks on `/account/confirm`; an API client gets `403` with `step_up_required`. An account that only ever signed in with Google or Apple sets a password once through the forgot-password mail. Arming and the emergency halt never ask.
 - **Disarm and duress PINs (`POST /api/security/pins`, `POST /api/security/duress-check`):** The owner sets a disarm PIN and, if wanted, a duress PIN in the security console, after confirming who they are. Both are stored as scrypt hashes, and nothing on site says whether a duress PIN exists. Either PIN switches the holding to `working_day` with the same answer, in the same time and with the same audit entry; the duress PIN also raises a Tier 3 `duress_coercion` incident under Legal Hold. For 72 hours every action that takes an incident id answers as if that incident did not exist, and the account export leaves it out, so an export made in that time is not complete. After that the owner can export its evidence with the number from the off-site alert. Five wrong PINs lock the keypad for 15 minutes.
 - **Offline "Island Mode" Edge Sync (`GET /api/security/island-snapshot`):** Exports a signed 24-hour snapshot of the active mode, delivery passes, and privacy mask digest so the local edge hub survives severed fiber and jammed LTE.
-- **Guaranteed-ACK Escalation Ladder:** Unacknowledged critical incidents step automatically from Critical Push (0 s) -> SMS (+45 s) -> Voice Call (+90 s) -> Backup Contact (+150 s) -> LoRaWAN Neighbour Relay (+180 s) -> VdS EN 50518 Control Room (+210 s), issuing a cryptographic ACK receipt when confirmed.
 - **Weekly Silent Readiness & Chaos Drill (`RunSecurityReadinessDrill`):** Runs every Sunday at 03:00 (and on demand via `POST /api/security/readiness-drill`) to audit dock UPS reserve, dual-SIM/LoRaWAN failover, electric fence baseline voltage, privacy-mask digest, SORA permit expiry (`< 30 days` warning), and TPM2/OTA integrity without waking neighbours.
+
+## Who is told
+
+An alert that needs a person is emailed to the owner of the holding, in the language chosen under Integrations or, without one, the language they signed up in. That covers critical and high incidents, power cuts, sensors that went offline, an emergency halt, an overdue lone worker, and a herd move that was aborted or never reported back.
+
+| Step | When | Channel |
+|---|---|---|
+| Owner | At once. During quiet hours only urgent alerts are sent: critical incidents, intruders, power cuts, emergency halts, overdue lone workers and herd drives. The rest waits until quiet hours end | Email |
+| Deputy | When nobody has answered a critical incident, an overdue lone worker or a silent herd drive within the delay you set (1 to 60 minutes, 5 by default) | Email |
+| Control room | After a further 30 to 600 seconds (90 by default), or at the deputy's turn when there is no deputy | Signed HTTPS webhook |
+
+- **No SMS, calls or push messages.** Open Farming has no provider for them. A deputy's phone number is stored for people to call and is never contacted by the system, so the deputy needs an email address to be alerted.
+- **Answering stops it.** Any response to the incident, a check-in by the worker or a report from the drive ends the escalation. Placing a legal hold does not. Each step is taken once and logged on the incident.
+- **Nothing is lost in an outage.** Alerts wait in a stored outbox. `DeliverAlerts` sends them every minute and repeats a refused one up to nine more times over about nine hours. An alert counts as delivered only once the mail provider or the receiver has accepted it.
+- **Silent coercion alarm.** A duress code alerts the deputy, the control room and the holding's webhooks. It is never shown on the console, its live stream or the audit list, and it is not emailed to the owner, whose mailbox may be watched. A holding with none of the three has nobody to alert, and the integrations page says so.
+
+`/dashboard/integrations` lists which of these channels a holding really has.
 
 ## Deterministic Security Playground (12 scenarios)
 
@@ -137,7 +153,7 @@ Every scenario at `/playground/security/<slug>` runs the exact production module
 | `gnss-spoof-ntrip-drift` | `resilience` | SDR GNSS vs. IMU divergence + NTRIP drift -> inertial/optical hold and margin inflation |
 | `dock-battery-thermal-runaway` | `hazard` | 6S LiPo cell delta + VOC/H2 gas -> charger contactor open + battery serial quarantine |
 | `rogue-drone-adsb-yield` | `intrusion` | Unauthorized third-party scout drone -> passive legal Remote ID log, farm fleet held |
-| `barn-ventilation-life-support` | `hazard` | 03:20 poultry barn CO2 / airflow failure -> bypasses quiet hours, fires escalation ladder + `OFR-1` |
+| `barn-ventilation-life-support` | `hazard` | 03:20 poultry barn CO2 / airflow failure -> bypasses quiet hours, alerts at once + `OFR-1` |
 | `chemical-bunker-breach` | `asset_theft` | Forced chemical/ammonium-nitrate store entry -> Tier 3 precursor escalation + 30 m standoff |
 
 ## Related pages

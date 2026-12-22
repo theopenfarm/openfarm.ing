@@ -13,7 +13,7 @@ function holdingWithControlRoom(farmId: number): void {
 
 const run = (action: { handle: unknown }, payload: Record<string, unknown>) => (action.handle as (p: Record<string, unknown>) => Promise<unknown>)(payload)
 const streamed = (farmId: number) => recentHoldingEvents(farmId).map(e => e.event)
-const delivered = (farmId: number) => listWebhookReceiptsForFarm(farmId).map(r => r.event).reverse()
+const delivered = (farmId: number) => listWebhookReceiptsForFarm(farmId).filter(r => r.subscriptionId.startsWith('wh_')).map(r => r.event).reverse()
 
 describe('security incident fan-out', () => {
   it('streams every new incident and calls the control room only for a serious one', async () => {
@@ -21,18 +21,26 @@ describe('security incident fan-out', () => {
     holdingWithControlRoom(farmId)
     await run(FanOutSecurityIncident, { farm_id: farmId, id: 1, severity: 'low', status: 'open' })
     await run(FanOutSecurityIncident, { farm_id: farmId, id: 2, severity: 'critical', status: 'open' })
-    await run(FanOutSecurityIncident, { farm_id: farmId, id: 3, severity: 'medium', status: 'escalated' })
-    expect(streamed(farmId)).toEqual(['incident.created', 'incident.created', 'incident.escalated'])
-    expect(delivered(farmId)).toEqual(['incident.created', 'incident.escalated'])
+    expect(streamed(farmId)).toEqual(['incident.created', 'incident.created'])
+    expect(delivered(farmId)).toEqual(['incident.created'])
   })
 
   it('names each status change and escalates to the control room', async () => {
     const farmId = 97_302
     holdingWithControlRoom(farmId)
-    for (const status of ['verifying', 'escalated', 'resolved', 'dismissed'])
-      await run(FanOutSecurityIncidentUpdated, { farm_id: farmId, id: 1, severity: 'medium', status })
+    const changes = [['open', 'verifying'], ['verifying', 'escalated'], ['escalated', 'resolved'], ['open', 'dismissed']]
+    for (const [previous_status, status] of changes)
+      await run(FanOutSecurityIncidentUpdated, { farm_id: farmId, id: 1, severity: 'medium', status, previous_status })
     expect(streamed(farmId)).toEqual(['incident.updated', 'incident.escalated', 'incident.resolved', 'incident.dismissed'])
     expect(delivered(farmId)).toEqual(['incident.escalated'])
+  })
+
+  it('does not announce an old status again when something else about the incident changes', async () => {
+    const farmId = 97_303
+    await run(FanOutSecurityIncidentUpdated, { farm_id: farmId, id: 1, severity: 'high', status: 'escalated', previous_status: 'escalated', summary: 'Two people at the barn' })
+    await run(FanOutSecurityIncidentUpdated, { farm_id: farmId, id: 2, status: 'resolved' })
+    expect(streamed(farmId)).toEqual(['incident.updated', 'incident.updated'])
+    expect(JSON.stringify(recentHoldingEvents(farmId))).not.toContain('Two people')
   })
 
   it('sends nothing for a payload with no holding', async () => {

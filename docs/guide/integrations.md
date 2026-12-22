@@ -24,11 +24,32 @@ Authenticated holding owners can subscribe to a zero-dependency Server-Sent Even
 
 ## Signed outbound webhooks (`/dashboard/integrations`)
 
-Register HTTPS webhooks via `POST /api/integrations/webhooks` for events including `incident.created`, `incident.escalated`, `emergency.halt`, `security.mode_changed`, `flight.completed`, `prescription.ready`, `herd_move.aborted`, and `sensor.offline`.
+Register HTTPS webhooks via `POST /api/integrations/webhooks` for all events (`*`) or any of these:
+
+| Event | Sent when |
+|---|---|
+| `incident.created` | A critical or high security incident is raised |
+| `incident.updated` | An incident's record changes in another way: a response, a legal hold, or its data being purged |
+| `incident.escalated` | An incident is passed to the control room, by a person or because nobody answered |
+| `incident.resolved`, `incident.dismissed` | An incident is closed |
+| `emergency.halt` | The Fleet Emergency Halt is used |
+| `security.mode_changed` | The operating mode changes |
+| `perimeter.zone_updated` | A perimeter zone's settings change without a mode change |
+| `flight.completed` | A herd drive finishes its flight |
+| `herd_move.aborted`, `herd_move.overdue` | A herd move is stopped, or a drive never reported back |
+| `sensor.offline` | Sensors went quiet |
+| `lone_worker.overdue` | A lone worker missed a check-in |
 
 - **SSRF protection:** Rejects non-HTTPS, loopback (`127.0.0.1`, `::1`), RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`), `.local`, and `.internal` URLs.
 - **HMAC-SHA256 dual-secret rotation:** Signs every payload with `X-OpenFarming-Timestamp` and `X-OpenFarming-Signature: v1=<hex>[,v1_prev=<hex>]` so receivers can rotate secrets with zero downtime.
-- **Automatic circuit-breaker pause:** Endpoints failing 5 consecutive deliveries are automatically paused with a recorded reason in the delivery ledger.
+- **Retries:** A delivery that is not accepted is repeated up to nine more times over about nine hours. Every attempt of one delivery carries the same `X-OpenFarming-Delivery` id, so a receiver can drop a repeat.
+- **Automatic pause and resume:** An endpoint is paused after 5 different deliveries in a row fail. **Resume** switches it on again, and so does a live test the endpoint accepts. The ledger keeps the reason for the pause and the result of each attempt.
+- **Secrets at rest:** Signing secrets are encrypted with the application key. Secrets saved before that are encrypted on the next run of `DeliverAlerts`.
+- **Control room:** The control-room webhook under Farm security uses the same signature with a secret of its own, which the owner can show on this page.
+
+## Alert routing (`/dashboard/integrations`)
+
+`POST /api/integrations/alert-routing` saves `quiet_start` and `quiet_end` (`HH:MM`), `deputy_email`, `deputy_phone`, `escalate_minutes` (1 to 60) and `locale` (`en`, `de` or `nl`). A field left out keeps its value. The deputy is alerted by email only. [Who is told](/guide/farm-security#who-is-told) describes the order.
 
 ## Scoped machine API keys (`of_live_...`)
 

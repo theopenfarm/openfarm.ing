@@ -6,14 +6,12 @@ import { fanOutSecurityEvent } from '../Support/security/fanout'
  */
 export default new Action({
   name: 'FanOutSecurityIncident',
-  description: 'Fan out newly created security incidents to holding SSE streams and signed webhooks',
+  description: 'Fan out newly created security incidents to the holding\'s live stream, webhooks and alert emails',
 
   async handle(payload: Record<string, unknown> | undefined) {
     if (!payload)
       return { ok: true }
-    const status = String(payload.status ?? '')
-    const eventName = status === 'escalated' ? 'incident.escalated' : 'incident.created'
-    await fanOutSecurityEvent(eventName, payload)
+    await fanOutSecurityEvent('incident.created', payload)
     return { ok: true }
   },
 })

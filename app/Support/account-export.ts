@@ -56,6 +56,9 @@ export const EXPORT_EXCLUDED_NAMESPACES: Readonly<Record<string, string>> = {
   'holding_secret_reveal': 'one-time secret reveals',
   'holding_canary_tokens': 'decoy credentials whose value has to stay unknown to work',
   'holding_dpop_jti': 'replay nonces of signed requests, gone within minutes',
+  'alerts:outbox': 'alerts on their way, each about an event that is in the export, and possibly a silent coercion alarm that must not show',
+  'alerts:outcomes': 'markers that an alert was sent, kept so none is sent twice',
+  'alerts:escalations': 'markers of which alerts are still waiting for an answer',
   'holding_sse_ring': 'the last live events, each of which is also in the record it announced',
   'holding_sse_seq': 'a sequence counter',
 }

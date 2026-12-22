@@ -41,7 +41,7 @@ export default new Action({
     })
 
     if (!result.ok) {
-      const code = result.status === 409 ? 'incident_closed' : 'incident'
+      const code = 'code' in result ? result.code : result.status === 409 ? 'incident_closed' : 'incident'
       return wantsHtml(request) ? seeOther(`/dashboard/security?e=${code}${farmSuffix}`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
     }
 

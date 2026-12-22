@@ -8,6 +8,9 @@ interface HerdMoveEventPayload {
   herd_id?: unknown
   status?: unknown
   abort_reason?: unknown
+  started_at?: unknown
+  mission_id?: unknown
+  completed_at?: unknown
   head_stragglers?: unknown
   closest_approach_m?: unknown
   peak_received_spl_db?: unknown
@@ -44,6 +47,7 @@ export default new Action({
           herdId,
           status,
           abortReason: reason,
+          startedAt: payload.started_at ? String(payload.started_at) : null,
         })
       }
       catch (err) {
@@ -56,6 +60,20 @@ export default new Action({
         log.warn(`[herding:alert] Move #${id} (farm ${farmId}, herd ${herdId}) completed with ${stragglers} straggler(s) left on origin block.`)
       else
         log.info(`[herding] Move #${id} (farm ${farmId}, herd ${herdId}) completed cleanly (closest ${payload.closest_approach_m ?? 0} m, peak ${payload.peak_received_spl_db ?? 0} dB).`)
+      if (Number(payload.mission_id ?? 0) > 0) {
+        try {
+          await fanOutSecurityEvent('flight.completed', {
+            farm_id: farmId,
+            missionId: Number(payload.mission_id),
+            moveId: id,
+            herdId,
+            completedAt: payload.completed_at ? String(payload.completed_at) : null,
+          })
+        }
+        catch (err) {
+          log.warn(`[herding:alert] failed to fan out flight.completed for move #${id}: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
     }
     else if (status === 'authorised') {
       log.info(`[herding] Move #${id} (farm ${farmId}, herd ${herdId}) authorised until ${String(payload.expires_at ?? '')}.`)

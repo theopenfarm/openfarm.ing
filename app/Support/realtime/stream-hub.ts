@@ -133,6 +133,16 @@ export function recentHoldingEvents(farmId: number, afterEventId?: string | null
   return list.filter(item => sequenceOf(item.id) > after)
 }
 
+/** Forget buffered events, so a stream that reconnects is not sent data that has been purged. */
+export function dropHoldingEvents(farmId: number, matches: (event: HoldingStreamEvent) => boolean): void {
+  opsKvTransaction(() => {
+    const list = readPersistedBuffer(farmId)
+    const kept = list.filter(event => !matches(event))
+    if (kept.length < list.length)
+      opsKvSet(SSE_RING_NS, String(farmId), kept, SSE_RING_TTL_SECONDS)
+  })
+}
+
 export function clearHoldingEvents(farmId: number): void {
   opsKvDelete(SSE_RING_NS, String(farmId))
 }

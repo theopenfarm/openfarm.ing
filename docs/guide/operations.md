@@ -152,7 +152,8 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries |
 | `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows, and deletes gate passes 30 days after they expired or were revoked (the longest incident window a zone can set) |
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
-| `MonitorLoneWorkerCheckIns` | Every 5 minutes | Escalates overdue SVLFG lone-worker dead-man switch check-ins to SSE streams and webhooks |
+| `MonitorLoneWorkerCheckIns` | Every 5 minutes | Raises the alarm for overdue lone-worker check-ins: owner email, webhooks, and the live stream |
+| `DeliverAlerts` | Every minute | Sends the alert emails and webhooks that are due, retries the ones not accepted, and passes unanswered alerts on to the deputy and the control room |
 | `MonitorHerdDrives` | Every 5 minutes | Raises `herd_move.overdue` for a drone drive still flying 10 minutes past its longest allowed time, and never changes the move: a person has to find the mob and report it |
 
 A job whose process died leaves a lock behind that holds back the next run.

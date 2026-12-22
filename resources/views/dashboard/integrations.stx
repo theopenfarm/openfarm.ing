@@ -4,6 +4,8 @@ const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const wh = await import(nodePath.join(process.cwd(), 'app/Support/integrations/webhooks.ts'))
+const alertRouting = await import(nodePath.join(process.cwd(), 'app/Support/notifications/alert-routing.ts'))
+const alerts = await import(nodePath.join(process.cwd(), 'app/Support/notifications/alerts.ts'))
 const keys = await import(nodePath.join(process.cwd(), 'app/Support/integrations/scoped-keys.ts'))
 const secretReveal = await import(nodePath.join(process.cwd(), 'app/Support/integrations/secret-reveal.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
@@ -31,10 +33,19 @@ const receipts = (farm ? wh.listWebhookReceiptsForFarm(farm.id) : []).map(rec =>
   ...rec,
   outcome: rec.ok
     ? `HTTP ${rec.status} OK`
-    : strings.fillPlaceholders(copy.integrationsConsole.deliveryFailed, { error: rec.error || copy.integrationsConsole.deliveryErrorUnknown }),
+    : strings.fillPlaceholders(rec.nextRetryDelaySeconds ? copy.integrationsConsole.deliveryFailedRetry : copy.integrationsConsole.deliveryFailed, {
+        error: rec.error || copy.integrationsConsole.deliveryErrorUnknown,
+        attempt: rec.attempt,
+        minutes: Math.max(1, Math.round((rec.nextRetryDelaySeconds ?? 0) / 60)),
+      }),
+}))
+const webhookEvents = wh.WEBHOOK_EVENT_TYPES.map(event => ({
+  event,
+  key: event.replace('.', '_'),
+  checked: wh.DEFAULT_WEBHOOK_EVENTS.includes(event),
 }))
 // Webhooks are shared with co-managers (`webhooks:manage`); API keys and the
-// alert routing (with the deputy's phone or email) stay with the owner.
+// alert routing (with the deputy's contact details) stay with the owner.
 const isOwner = farm?.accessVia === 'owner'
 
 // A secret minted by a form posted without JavaScript arrives here once,
@@ -50,10 +61,12 @@ const serverRevealLabels = {
   webhook_rotated: '{t:integrationsConsole.secretLabelWebhookRotated}',
   key_created: '{t:integrationsConsole.secretLabelNewKey}',
   key_rotated: '{t:integrationsConsole.secretLabelRotatedKey}',
+  control_room: '{t:integrationsConsole.secretLabelControlRoom}',
 }
 const serverRevealLabel = serverReveal ? serverRevealLabels[serverReveal.kind] : ''
 const serverRevealSecret = serverReveal ? serverReveal.secret : ''
-const routing = isOwner ? wh.getAlertRoutingRule(farm.id) : null
+const routing = isOwner ? alertRouting.getAlertRoutingRule(farm.id) : null
+const channels = isOwner ? await alerts.alertChannelsFor(farm.id) : null
 const apiKeys = (isOwner ? keys.listFarmApiKeys(farm.id) : []).map(k => ({ ...k, expired: !k.revokedAt && Boolean(k.expiresAt) && Date.parse(k.expiresAt) <= Date.now() }))
 
 // The key-format note carries a <code> element inside a translated sentence,
@@ -65,6 +78,8 @@ const bannerOk = qs.queryParam(reqUrl, 'ok') === 'webhook_created'
   ? '{t:integrationsConsole.bannerWebhookCreated}'
   : qs.queryParam(reqUrl, 'ok') === 'webhook_tested'
     ? '{t:integrationsConsole.bannerWebhookTested}'
+    : qs.queryParam(reqUrl, 'ok') === 'webhook_resumed'
+      ? '{t:integrationsConsole.bannerWebhookResumed}'
     : qs.queryParam(reqUrl, 'ok') === 'webhook_rotated'
       ? '{t:integrationsConsole.bannerWebhookRotated}'
       : qs.queryParam(reqUrl, 'ok') === 'webhook_deleted'
@@ -88,6 +103,10 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'webhook'
       ? '{t:integrationsConsole.errNoHolding}'
       : qs.queryParam(reqUrl, 'e') === 'routing'
         ? '{t:integrationsConsole.errRouting}'
+      : qs.queryParam(reqUrl, 'e') === 'deputy'
+        ? '{t:integrationsConsole.errDeputy}'
+      : qs.queryParam(reqUrl, 'e') === 'webhook_test'
+        ? '{t:integrationsConsole.errWebhookTest}'
         : ''
 </script>
 
@@ -219,10 +238,15 @@ async function copyRevealedSecret() {
                 <span>{t:integrationsConsole.httpsUrl}</span>
                 <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:integrationsConsole.eventsLabel}</span>
-                <input type="text" name="events" value="incident.escalated,emergency.halt,prescription.ready" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-              </label>
+              <fieldset class="grid gap-1.5 sm:grid-cols-2 m-0 p-0 text-[0.82rem] border-0">
+                <legend class="mb-1 p-0">{t:integrationsConsole.eventsLabel}</legend>
+                @foreach (webhookEvents as item)
+                  <label class="flex gap-2 items-start">
+                    <input type="checkbox" name="events" value="{{ item.event }}" class="mt-0.5" @if (item.checked) checked @endif>
+                    <span>{t:enums.webhookEvent.{{ item.key }}} <code class="text-[0.72rem] text-[var(--text-3)]">{{ item.event }}</code></span>
+                  </label>
+                @endforeach
+              </fieldset>
               <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.addWebhook}</button>
             </form>
 
@@ -233,13 +257,28 @@ async function copyRevealedSecret() {
                     <div class="min-w-0">
                       <p class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? '{t:integrationsConsole.hookActive}' : '{t:integrationsConsole.hookPaused}' }})</p>
                       <p class="m-0 break-all font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
+                      <p class="m-0 break-words text-[0.76rem] text-[var(--text-3)]">{{ hook.events.join(', ') }}</p>
+                      @if (!hook.active)
+                        <p class="m-0 text-[0.76rem]">{t:integrationsConsole.hookPausedHelp}</p>
+                      @endif
+                      @if (!hook.secretPreview)
+                        <p class="m-0 text-[0.76rem]">{t:integrationsConsole.hookSecretUnreadable}</p>
+                      @endif
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                       <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="ping">
+                        <input type="hidden" name="live" value="1">
                         <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.test}</button>
                       </form>
+                      @if (!hook.active)
+                        <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="op" value="resume">
+                          <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.resume}</button>
+                        </form>
+                      @endif
                       <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmRotateWebhook}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhookRotated}')">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="rotate">
@@ -317,7 +356,21 @@ async function copyRevealedSecret() {
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
               {t:integrationsConsole.routingBody}
             </p>
-            <form method="POST" action="/api/integrations/alert-routing" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
+            <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelOwner}</span><span class="text-[var(--text-3)]">{{ channels.ownerEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
+              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelDeputy}</span><span class="text-[var(--text-3)]">{{ channels.deputyEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
+              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelControlRoom}</span><span class="text-[var(--text-3)]">{{ channels.controlRoom ? '{t:integrationsConsole.channelSet}' : '{t:integrationsConsole.channelMissing}' }}</span></li>
+              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelWebhooks}</span><span class="text-[var(--text-3)]">{{ strings.fillPlaceholders(copy.integrationsConsole.channelWebhookCount, { active: channels.activeWebhooks, paused: channels.pausedWebhooks }) }}</span></li>
+              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelPhone}</span><span class="text-[var(--text-3)]">{t:integrationsConsole.channelNotOffered}</span></li>
+            </ul>
+            @if (channels.controlRoom)
+              <form method="POST" action="/api/integrations/alert-routing" class="mt-2" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelControlRoom}')">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <input type="hidden" name="op" value="control_room_secret">
+                <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.showControlRoomSecret}</button>
+              </form>
+            @endif
+            <form method="POST" action="/api/integrations/alert-routing" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-3 mt-4">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.quietStart}</span>
@@ -328,10 +381,28 @@ async function copyRevealedSecret() {
                 <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:integrationsConsole.deputyContact}</span>
-                <input type="text" name="deputy" value="{{ routing.deputyPhoneOrEmail }}" placeholder="{t:integrationsConsole.deputyPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <span>{t:integrationsConsole.escalateMinutes}</span>
+                <input type="number" inputmode="numeric" name="escalate_minutes" min="1" max="60" step="1" required value="{{ routing.escalateAfterMinutes }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
-              <button type="submit" class="btn btn-primary">{t:integrationsConsole.saveRouting}</button>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:integrationsConsole.deputyEmail}</span>
+                <input type="email" name="deputy_email" value="{{ routing.deputyEmail }}" maxlength="160" autocapitalize="off" autocorrect="off" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:integrationsConsole.deputyPhone}</span>
+                <input type="tel" name="deputy_phone" value="{{ routing.deputyPhone }}" maxlength="60" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:integrationsConsole.alertLanguage}</span>
+                <select name="locale" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <option value="" @if (!routing.locale) selected @endif>{t:integrationsConsole.alertLanguageAuto}</option>
+                  <option value="en" lang="en" @if (routing.locale === 'en') selected @endif>English</option>
+                  <option value="de" lang="de" @if (routing.locale === 'de') selected @endif>Deutsch</option>
+                  <option value="nl" lang="nl" @if (routing.locale === 'nl') selected @endif>Nederlands</option>
+                </select>
+              </label>
+              <p class="sm:col-span-2 lg:col-span-3 m-0 text-[0.76rem] text-[var(--text-3)]">{t:integrationsConsole.deputyHelp}</p>
+              <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.saveRouting}</button>
             </form>
           </section>
         @endif

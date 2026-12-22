@@ -7,20 +7,30 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { holdingForAction } from '../../Support/holding-request'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import {
+  controlRoomSigningSecret,
+  DEFAULT_WEBHOOK_EVENTS,
   deleteHoldingWebhook,
-  dispatchHoldingWebhookEvent,
-  getAlertRoutingRule,
   listWebhookReceiptsForFarm,
   listWebhooksForFarm,
   registerHoldingWebhook,
+  resumeHoldingWebhook,
   rotateHoldingWebhookSecret,
-  saveAlertRoutingRule,
+  testHoldingWebhook,
   validateOutboundWebhookDns,
 } from '../../Support/integrations/webhooks'
 import { stashSecretForReveal } from '../../Support/integrations/secret-reveal'
+import { getAlertRoutingRule, isEmailAddress, saveAlertRoutingRule } from '../../Support/notifications/alert-routing'
+import { alertChannelsFor } from '../../Support/notifications/alerts'
 import { createHoldingSseResponse } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { allSessionTokensFromRequest, userFromNativeRequest } from '../../Support/session'
+import { siteLocale } from '../../Support/translations'
+
+/** Who the audit log names for a change made here. */
+function auditActor(farmer: { id?: unknown, email?: unknown }): string {
+  return String(farmer.email ?? '') || `user:${String(farmer.id)}`
+}
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -84,12 +94,14 @@ export const WebhookIndexAction = new Action({
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
+    // The deputy's contact details stay with the owner, as on the page.
+    const isOwner = Boolean(await farmFor(Number(farmer.id), farm.id))
     return Response.json({
       ok: true,
       farmId: farm.id,
       webhooks: listWebhooksForFarm(farm.id),
       receipts: listWebhookReceiptsForFarm(farm.id),
-      alertRouting: getAlertRoutingRule(farm.id),
+      ...(isOwner ? { alertRouting: getAlertRoutingRule(farm.id), alertChannels: await alertChannelsFor(farm.id) } : {}),
     }, { headers: PRIVATE_JSON })
   },
 })
@@ -115,7 +127,7 @@ export const WebhookCreateAction = new Action({
     const rawEvents = request.get('events')
     const events = Array.isArray(rawEvents)
       ? rawEvents.map(String)
-      : String(rawEvents ?? 'incident.escalated,emergency.halt').split(',').map(s => s.trim()).filter(Boolean)
+      : String(rawEvents ?? DEFAULT_WEBHOOK_EVENTS.join(',')).split(',').map(s => s.trim()).filter(Boolean)
 
     const targetUrl = String(request.get('url') ?? '')
     const dnsCheck = await validateOutboundWebhookDns(targetUrl)
@@ -130,6 +142,7 @@ export const WebhookCreateAction = new Action({
       label: String(request.get('label') ?? 'Control room webhook'),
       url: targetUrl,
       events,
+      actor: auditActor(farmer),
     })
 
     if (!result.ok)
@@ -144,7 +157,7 @@ export const WebhookCreateAction = new Action({
 
 export const WebhookTestAction = new Action({
   name: 'WebhookTestAction',
-  description: 'Send a signed dry-run or live test ping or rotate secret on an owned webhook',
+  description: 'Test, resume, rotate the secret of, or delete an owned webhook',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -164,7 +177,7 @@ export const WebhookTestAction = new Action({
     const subId = String(request.getParam('id') ?? request.get('webhook_id') ?? '').trim()
 
     if (op === 'rotate') {
-      const res = rotateHoldingWebhookSecret(farm.id, subId)
+      const res = rotateHoldingWebhookSecret(farm.id, subId, auditActor(farmer))
       if (wantsHtml(request)) {
         // Without JavaScript the new secret is shown once on the page the
         // redirect lands on; the receiver needs it to verify signatures.
@@ -176,30 +189,34 @@ export const WebhookTestAction = new Action({
     }
 
     if (op === 'delete') {
-      const ok = deleteHoldingWebhook(farm.id, subId)
+      const ok = deleteHoldingWebhook(farm.id, subId, auditActor(farmer))
       if (wantsHtml(request))
         return seeOther(`/dashboard/integrations?farm=${farm.id}&${ok ? 'ok=webhook_deleted' : 'e=webhook'}`, request)
       return Response.json({ ok }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
     }
 
-    const rawLive = request.get('live')
-    const isLive = rawLive === true || rawLive === 1 || String(rawLive ?? '').trim().toLowerCase() === '1' || String(rawLive ?? '').trim().toLowerCase() === 'true'
-    const receipts = await dispatchHoldingWebhookEvent(farm.id, 'incident.escalated', {
-      test: true,
-      farmId: farm.id,
-      message: 'Signed Open Farming webhook verification ping.',
-    }, { dryRun: !isLive, subscriptionId: subId || undefined })
+    if (op === 'resume') {
+      const ok = resumeHoldingWebhook(farm.id, subId, auditActor(farmer))
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/integrations?farm=${farm.id}&${ok ? 'ok=webhook_resumed' : 'e=webhook'}`, request)
+      return Response.json({ ok }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
+    }
 
+    if (op !== 'ping')
+      return wantsHtml(request) ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=webhook`, request) : Response.json({ ok: false, error: 'Unknown webhook operation.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const live = ['1', 'true'].includes(String(request.get('live') ?? '').trim().toLowerCase())
+    const result = await testHoldingWebhook(farm.id, subId, { live })
     if (wantsHtml(request))
-      return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=webhook_tested`, request)
-
-    return Response.json({ ok: true, receipts }, { headers: PRIVATE_JSON })
+      return seeOther(`/dashboard/integrations?farm=${farm.id}&${result.ok && result.sent ? 'ok=webhook_tested' : 'e=webhook_test'}`, request)
+    const status = result.ok ? 200 : 'status' in result ? result.status : result.sent ? 502 : 422
+    return Response.json(result, { status, headers: PRIVATE_JSON })
   },
 })
 
 export const AlertRoutingUpdateAction = new Action({
   name: 'AlertRoutingUpdateAction',
-  description: 'Save quiet hours and deputy escalation routing rules for an owned holding',
+  description: 'Save the quiet hours, deputy, escalation delay and email language of an owned holding\'s alerts',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -215,34 +232,51 @@ export const AlertRoutingUpdateAction = new Action({
     if (!farm?.id)
       return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
-    const quietStart = String(request.get('quiet_start') ?? '22:00').trim()
-    const quietEnd = String(request.get('quiet_end') ?? '06:00').trim()
-    const hhmm = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-    const tier1Raw = String(request.get('tier1_channel') ?? 'digest').trim().toLowerCase()
-    const tier2Raw = String(request.get('tier2_channel') ?? 'push_sms').trim().toLowerCase()
-    const escalateRaw = Number(request.get('escalate_minutes') ?? 5)
-
-    if (
-      !hhmm.test(quietStart)
-      || !hhmm.test(quietEnd)
-      || !['digest', 'push', 'webhook'].includes(tier1Raw)
-      || !['push_sms', 'webhook'].includes(tier2Raw)
-      || !Number.isFinite(escalateRaw) || escalateRaw < 1 || escalateRaw > 60
-    ) {
+    if (String(request.get('op') ?? '') === 'control_room_secret') {
+      const secret = controlRoomSigningSecret(farm.id)
+      recordHoldingAudit(farm.id, { actor: auditActor(farmer), action: 'control_room.secret_revealed', target: `farm:${farm.id}`, outcome: 'allow' })
       return wantsHtml(request)
-        ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=routing`, request)
-        : Response.json({ ok: false, message: 'Invalid quiet-hours (HH:MM), channel, or escalation window (1-60 min).' }, { status: 422, headers: PRIVATE_JSON })
+        ? seeOther(`/dashboard/integrations?farm=${farm.id}&reveal=${stashSecretForReveal(farm.id, Number(farmer.id), 'control_room', secret)}`, request)
+        : Response.json({ ok: true, secret }, { headers: PRIVATE_JSON })
     }
+
+    // A field the request leaves out keeps its saved value.
+    const current = getAlertRoutingRule(farm.id)
+    const field = (name: string, saved: string) => String(request.get(name) ?? saved).trim()
+    const quietHoursStart = field('quiet_start', current.quietHoursStart)
+    const quietHoursEnd = field('quiet_end', current.quietHoursEnd)
+    const deputyEmail = field('deputy_email', current.deputyEmail).toLowerCase()
+    const deputyPhone = field('deputy_phone', current.deputyPhone).slice(0, 60)
+    const escalateAfterMinutes = Number(field('escalate_minutes', String(current.escalateAfterMinutes)) || Number.NaN)
+    const locale = field('locale', current.locale ?? '')
+    const hhmm = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+
+    const refuse = (code: string, message: string) => wantsHtml(request)
+      ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=${code}`, request)
+      : Response.json({ ok: false, message }, { status: 422, headers: PRIVATE_JSON })
+    if (deputyEmail && !isEmailAddress(deputyEmail))
+      return refuse('deputy', 'The deputy needs an email address: alerts are sent by email, not by SMS or phone.')
+    if (!hhmm.test(quietHoursStart) || !hhmm.test(quietHoursEnd) || !Number.isInteger(escalateAfterMinutes) || escalateAfterMinutes < 1 || escalateAfterMinutes > 60)
+      return refuse('routing', 'Quiet hours need HH:MM times and the escalation delay must be 1 to 60 whole minutes.')
+    if (locale && siteLocale(locale) !== locale)
+      return refuse('routing', 'The email language must be en, de or nl.')
 
     const saved = saveAlertRoutingRule({
       farmId: farm.id,
-      quietHoursStart: quietStart,
-      quietHoursEnd: quietEnd,
-      tier1Channel: tier1Raw as 'digest' | 'push' | 'webhook',
-      tier2Channel: tier2Raw as 'push_sms' | 'webhook',
-      tier3BypassQuietHours: true,
-      deputyPhoneOrEmail: String(request.get('deputy') ?? '').trim().slice(0, 160),
-      escalateAfterMinutes: Math.round(escalateRaw),
+      quietHoursStart,
+      quietHoursEnd,
+      deputyEmail,
+      deputyPhone,
+      escalateAfterMinutes,
+      locale: locale ? siteLocale(locale) : null,
+    })
+    recordHoldingAudit(farm.id, {
+      actor: auditActor(farmer),
+      action: 'alert_routing.updated',
+      target: `farm:${farm.id}`,
+      outcome: 'allow',
+      // Which settings changed; the log does not repeat the deputy's contact details.
+      metadata: { changed: (Object.keys(saved) as Array<keyof typeof saved>).filter(key => saved[key] !== current[key]) },
     })
 
     if (wantsHtml(request))

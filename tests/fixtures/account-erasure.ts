@@ -142,7 +142,7 @@ const bVisit = await insert('demo_requests', { name: 'Farmer b', email: b.email 
 // Operational records on every holding, through the modules that write them.
 for (const [farm, owner] of [[aClean.farm, a.id], [aKept.farm, a.id], [bHolding.farm, b.id]] as const) {
   createFarmApiKey({ farmId: farm, userId: owner, label: 'Edge', scopes: ['fmis:read'], expiresInDays: 30 })
-  assert(registerHoldingWebhook({ farmId: farm, label: 'Control room', url: 'https://hooks.example.com/farm', events: ['security.incident'] }).ok)
+  assert(registerHoldingWebhook({ farmId: farm, label: 'Control room', url: 'https://hooks.example.com/farm', events: ['incident.created'] }).ok)
   recordHoldingAudit(farm, { actor: owner === a.id ? a.email : b.email, action: 'farm.profile_updated', target: `farm:${farm}`, outcome: 'allow' })
 }
 assert(grantFarmTeamAccess({ farmId: aClean.farm, email: 'helper@example.test', displayName: 'Helper', role: 'agronomist', invitedByUserId: a.id }).ok)

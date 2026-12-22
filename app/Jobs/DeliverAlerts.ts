@@ -1,0 +1,41 @@
+import { log } from '@stacksjs/logging'
+import { Job } from '@stacksjs/queue'
+import { encryptStoredWebhookSecrets } from '../Support/integrations/webhooks'
+import { deliverDueAlerts } from '../Support/notifications/alerts'
+import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { runEscalations } from '../Support/notifications/escalation'
+
+/**
+ * Keeps the alerts moving, every minute: takes the escalation steps that are
+ * due for alerts nobody answered, then attempts every delivery in the outbox
+ * whose time has come, first attempts and retries alike.
+ */
+export default new Job({
+  name: 'DeliverAlerts',
+  description: 'Escalate unanswered alerts and deliver the alert emails and webhooks that are due',
+  queue: 'default',
+  tries: 1,
+
+  async handle() {
+    try {
+      const sealed = encryptStoredWebhookSecrets()
+      if (sealed > 0)
+        log.info(`[alerts] sealed the webhook signing secrets of ${sealed} holding(s)`)
+      const escalations = await runEscalations()
+      const delivered = await deliverDueAlerts()
+      const detail = `${escalations.steps} escalated, ${delivered.accepted} accepted, ${delivered.failed} not accepted, ${delivered.waiting} waiting`
+      // A receiver that is down is not this job failing; a holding it could not work through is.
+      recordScheduledJobHeartbeat('DeliverAlerts', escalations.failed > 0 ? 'failed' : 'ok', detail)
+      return { ...delivered, escalated: escalations.steps }
+    }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      log.error(`[alerts] DeliverAlerts failed: ${message}`)
+      try {
+        recordScheduledJobHeartbeat('DeliverAlerts', 'failed', message.slice(0, 200))
+      }
+      catch {}
+      throw error
+    }
+  },
+})

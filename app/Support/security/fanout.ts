@@ -1,42 +1,68 @@
+import type { WebhookEventType } from '../integrations/webhooks'
+import { randomUUID } from 'node:crypto'
 import { log } from '@stacksjs/logging'
-import { dispatchHoldingWebhookEvent } from '../integrations/webhooks'
+import { queueWebhookEvent } from '../integrations/webhooks'
+import { getAlertRoutingRule } from '../notifications/alert-routing'
+import { deliverDueAlerts, emailAlertFor, eventKeyOf, incidentFacts, incidentNeedsPerson, isDuress, queueAlertEmail } from '../notifications/alerts'
+import { queueControlRoom, startEscalation } from '../notifications/escalation'
 import { publishHoldingEvent } from '../realtime/stream-hub'
 
 /**
- * Fans a holding's security events (incidents, mode switches, emergency
- * halts, overdue lone workers, aborted herd moves) out to:
- * 1. the holding's live console stream, every event;
- * 2. its signed, SSRF-guarded webhooks (control room, FMIS), only for the
- *    events that need someone to act: a halt, a mode switch, an overdue
- *    worker, an aborted move, or a high, critical or escalated incident.
+ * Tells everyone who has to know about an event on a holding:
+ * 1. its webhooks that subscribe to the event (an incident only when it needs
+ *    somebody, not one for the diary);
+ * 2. its owner, by email, when the event needs a person, with the deputy and
+ *    the control room to follow if nobody answers;
+ * 3. the console's live stream, every event.
  *
- * Called by the `FanOut*` actions that app/Events.ts names.
+ * All of 1 and 2 is written to the outbox before anything is sent. A silent
+ * coercion alarm goes to the deputy, the control room and the webhooks at
+ * once, and never to the stream or the owner's own mailbox: the person
+ * forcing the disarm may be reading either.
+ *
+ * Called by the `FanOut*` actions that app/Events.ts names, and by the jobs
+ * and actions that raise an event themselves.
  */
 export async function fanOutSecurityEvent(
-  eventName: string,
-  payload: Record<string, unknown>,
+  event: WebhookEventType,
+  raw: Record<string, unknown>,
+  options: { now?: Date, fetchImpl?: typeof fetch } = {},
 ): Promise<void> {
-  const farmId = Number(payload.farm_id ?? payload.farmId ?? 0)
+  const farmId = Number(raw.farm_id ?? raw.farmId ?? 0)
   if (!Number.isSafeInteger(farmId) || farmId <= 0)
     return
+  // An observed model arrives as the model itself; its row is what is sent.
+  const payload = typeof raw.toJSON === 'function' ? raw.toJSON() as Record<string, unknown> : raw
+  const now = options.now ?? new Date()
+  const concealed = isDuress(payload)
+  const eventKey = eventKeyOf(event, payload) ?? `${event}:${randomUUID()}`
 
-  publishHoldingEvent(farmId, eventName, payload)
+  if (!event.startsWith('incident.') || incidentNeedsPerson(payload))
+    queueWebhookEvent(farmId, event, payload, { eventKey, concealed, now })
 
-  const severity = String(payload.severity ?? '').toLowerCase()
-  const shouldWebhook = eventName === 'emergency.halt'
-    || eventName === 'security.mode_changed'
-    || eventName === 'lone_worker.overdue'
-    || eventName === 'herd_move.aborted'
-    || severity === 'high'
-    || severity === 'critical'
-    || String(payload.status ?? '') === 'escalated'
+  const alert = emailAlertFor(event, payload, now)
+  if (alert && concealed) {
+    if (getAlertRoutingRule(farmId).deputyEmail)
+      queueAlertEmail(farmId, event, 'deputy', alert, eventKey, now)
+    queueControlRoom(farmId, event, eventKey, alert.facts, now)
+  }
+  else if (event === 'incident.escalated') {
+    queueControlRoom(farmId, event, eventKey, incidentFacts(payload, now), now)
+  }
+  else if (alert) {
+    queueAlertEmail(farmId, event, 'owner', alert, eventKey, now)
+    if (alert.escalates)
+      startEscalation(farmId, { event, eventKey, facts: alert.facts, sameAs: alert.sameAs }, now)
+  }
 
-  if (shouldWebhook) {
+  if (!concealed) {
     try {
-      await dispatchHoldingWebhookEvent(farmId, eventName, payload)
+      publishHoldingEvent(farmId, event, payload)
     }
     catch (error) {
-      log.warn(`[security-fanout] webhook dispatch failed for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
+      log.warn(`[security-fanout] live stream of farm ${farmId} missed ${event}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+
+  await deliverDueAlerts({ farmId, now, fetchImpl: options.fetchImpl })
 }

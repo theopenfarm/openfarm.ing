@@ -2,31 +2,44 @@ import { Buffer } from 'node:buffer'
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { fetchPublicUrl } from '@stacksjs/security'
+import { attemptDelivery, enqueueDelivery } from '../notifications/outbox'
+import type { AttemptResult, OutboxDelivery } from '../notifications/outbox'
 import { recordHoldingAudit } from '../security/holding-audit'
 import { requireAppKeyMaterial } from '../security/key-material'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
-import { opsKvGet, opsKvList, opsKvSet, opsKvUpdate } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 
 /**
- * SQLite-persisted Holding-Scoped Outbound Webhook Registry, Delivery Ledger,
- * Dual-Secret Rotation, Runtime Secret Scrubber, Circuit-Breaker Auto-Pause,
- * and Quiet-Hours Alert Routing.
+ * A holding's outbound webhooks: the registry with its sealed signing
+ * secrets, the signature, the guarded delivery, and the delivery ledger.
+ * Every delivery goes through the persistent outbox, which retries it.
  */
 
+/**
+ * The events a holding's webhook can subscribe to. `fanOutSecurityEvent`
+ * accepts these names and no others, so nothing is offered that is never sent
+ * and nothing is sent that nobody could subscribe to.
+ */
 export const WEBHOOK_EVENT_TYPES = [
   'incident.created',
+  'incident.updated',
   'incident.escalated',
+  'incident.resolved',
+  'incident.dismissed',
   'emergency.halt',
   'security.mode_changed',
   'perimeter.zone_updated',
   'flight.completed',
-  'prescription.ready',
   'herd_move.aborted',
+  'herd_move.overdue',
   'sensor.offline',
   'lone_worker.overdue',
 ] as const
 
-const ALLOWED_WEBHOOK_EVENTS = new Set<string>(WEBHOOK_EVENT_TYPES)
+/** What a webhook registered without a choice of events gets: the ones that need a person. */
+export const DEFAULT_WEBHOOK_EVENTS: readonly WebhookEventType[] = ['incident.created', 'incident.escalated', 'emergency.halt', 'lone_worker.overdue', 'herd_move.aborted', 'herd_move.overdue']
+
+const ALLOWED_WEBHOOK_EVENTS = new Set<string>([...WEBHOOK_EVENT_TYPES, '*'])
 
 export type WebhookEventType = typeof WEBHOOK_EVENT_TYPES[number]
 
@@ -56,24 +69,13 @@ export interface WebhookDeliveryReceipt {
   attempt: number
   nextRetryDelaySeconds: number | null
   error?: string
+  /** When the attempt was made. It says nothing about success; `ok` does. */
   deliveredAt: string
-}
-
-export interface AlertRoutingRule {
-  farmId: number
-  quietHoursStart: string
-  quietHoursEnd: string
-  tier1Channel: 'digest' | 'push' | 'webhook'
-  tier2Channel: 'push_sms' | 'webhook'
-  tier3BypassQuietHours: boolean
-  deputyPhoneOrEmail: string
-  escalateAfterMinutes: number
 }
 
 const NS_SUBS = 'webhooks:subs'
 const NS_RECEIPTS = 'webhooks:receipts'
 export const WEBHOOK_RECEIPTS_NS = NS_RECEIPTS
-const NS_ROUTING = 'webhooks:routing'
 
 const SECRET_ENC_PREFIX = 'enc:v1:'
 
@@ -268,21 +270,38 @@ export function isBlockedSsrfHost(rawHost: string): boolean {
 let totalWebhookFailures = 0
 
 function loadSubs(farmId: number): HoldingWebhookSubscription[] {
-  const raw = opsKvGet<HoldingWebhookSubscription[]>(NS_SUBS, String(farmId)) ?? []
-  return raw.map(sub => ({
-    ...sub,
-    secret: decryptWebhookSecret(sub.secret),
-    previousSecret: sub.previousSecret ? decryptWebhookSecret(sub.previousSecret) : null,
-  }))
+  return opsKvGet<HoldingWebhookSubscription[]>(NS_SUBS, String(farmId)) ?? []
 }
 
-function saveSubs(farmId: number, list: HoldingWebhookSubscription[]): void {
-  const encrypted = list.map(sub => ({
-    ...sub,
-    secret: encryptWebhookSecret(sub.secret),
-    previousSecret: sub.previousSecret ? encryptWebhookSecret(sub.previousSecret) : null,
-  }))
-  opsKvSet(NS_SUBS, String(farmId), encrypted)
+/**
+ * Change a holding's webhooks in one transaction. Secrets are sealed on the
+ * way in, whatever the change, so no write can leave one readable; a sealed
+ * one is stored as it is.
+ */
+function updateSubs<R>(farmId: number, change: (subs: HoldingWebhookSubscription[]) => R): R {
+  return opsKvUpdate<HoldingWebhookSubscription[], R>(NS_SUBS, String(farmId), (current) => {
+    const subs = Array.isArray(current) ? [...current] : []
+    const result = change(subs)
+    return {
+      value: subs.map(sub => ({
+        ...sub,
+        secret: encryptWebhookSecret(sub.secret),
+        previousSecret: sub.previousSecret ? encryptWebhookSecret(sub.previousSecret) : null,
+      })),
+      result,
+    }
+  })
+}
+
+const isReadable = (secret: string | null | undefined): boolean => Boolean(secret) && !secret!.startsWith(SECRET_ENC_PREFIX)
+
+/** Seal the signing secrets stored before they were encrypted. Answers how many holdings had one; none after the first run. */
+export function encryptStoredWebhookSecrets(): number {
+  const holdings = opsKvList<HoldingWebhookSubscription[]>(NS_SUBS)
+    .filter(row => Array.isArray(row.value) && row.value.some(sub => isReadable(sub.secret) || isReadable(sub.previousSecret)))
+  for (const row of holdings)
+    updateSubs(Number(row.key), () => {})
+  return holdings.length
 }
 
 export function validateOutboundWebhookUrl(rawUrl: string): { safe: boolean, reason?: string } {
@@ -331,7 +350,17 @@ export async function validateOutboundWebhookDns(
   }
 }
 
-export function listWebhooksForFarm(farmId: number): Array<Omit<HoldingWebhookSubscription, 'secret' | 'previousSecret'> & { secretPreview: string }> {
+/** The start of a signing secret, or null when the app key it was sealed with has changed. */
+function secretPreview(sealed: string): string | null {
+  try {
+    return `${decryptWebhookSecret(sealed).slice(0, 8)}...`
+  }
+  catch {
+    return null
+  }
+}
+
+export function listWebhooksForFarm(farmId: number): Array<Omit<HoldingWebhookSubscription, 'secret' | 'previousSecret'> & { secretPreview: string | null }> {
   return loadSubs(farmId).map(sub => ({
     id: sub.id,
     farmId: sub.farmId,
@@ -343,7 +372,7 @@ export function listWebhooksForFarm(farmId: number): Array<Omit<HoldingWebhookSu
     pausedReason: sub.pausedReason,
     createdAt: sub.createdAt,
     lastDeliveredAt: sub.lastDeliveredAt,
-    secretPreview: `${sub.secret.slice(0, 8)}...`,
+    secretPreview: secretPreview(sub.secret),
   }))
 }
 
@@ -367,13 +396,17 @@ export function registerHoldingWebhook(input: {
   label: string
   url: string
   events: readonly string[]
+  actor?: string
 }): { ok: true, subscription: HoldingWebhookSubscription, secret: string } | { ok: false, error: string } {
   const check = validateOutboundWebhookUrl(input.url)
   if (!check.safe)
     return { ok: false, error: check.reason || 'Invalid webhook URL.' }
 
   const secret = `whsec_${randomBytes(24).toString('hex')}`
-  const events = [...new Set(input.events.map(e => e.trim()).filter(e => ALLOWED_WEBHOOK_EVENTS.has(e)))].slice(0, 16)
+  const events = [...new Set(input.events.map(e => e.trim()).filter(Boolean))]
+  const unknown = events.filter(event => !ALLOWED_WEBHOOK_EVENTS.has(event))
+  if (unknown.length > 0)
+    return { ok: false, error: `Unknown webhook event: ${unknown.join(', ').slice(0, 200)}.` }
   const sub: HoldingWebhookSubscription = {
     id: `wh_${randomBytes(6).toString('hex')}`,
     farmId: input.farmId,
@@ -382,27 +415,22 @@ export function registerHoldingWebhook(input: {
     secret,
     previousSecret: null,
     previousSecretExpiresAt: null,
-    events: events.length > 0 ? events : ['incident.escalated', 'emergency.halt'],
+    events: events.length > 0 ? events : [...DEFAULT_WEBHOOK_EVENTS],
     active: true,
     consecutiveFailures: 0,
     pausedReason: null,
     createdAt: new Date().toISOString(),
     lastDeliveredAt: null,
   }
-  const res = opsKvUpdate<HoldingWebhookSubscription[], { ok: true, subscription: HoldingWebhookSubscription, secret: string } | { ok: false, error: string }>(
-    NS_SUBS,
-    String(input.farmId),
-    (current) => {
-      const list = Array.isArray(current) ? [...current] : []
-      if (list.length >= 12)
-        return { value: list, result: { ok: false, error: 'Maximum of 12 outbound webhooks per holding reached.' } }
-      list.push(sub)
-      return { value: list, result: { ok: true, subscription: sub, secret } }
-    },
-  )
+  const res = updateSubs(input.farmId, (subs): { ok: true, subscription: HoldingWebhookSubscription, secret: string } | { ok: false, error: string } => {
+    if (subs.length >= 12)
+      return { ok: false, error: 'Maximum of 12 outbound webhooks per holding reached.' }
+    subs.push(sub)
+    return { ok: true, subscription: sub, secret }
+  })
   if (res.ok) {
     recordHoldingAudit(input.farmId, {
-      actor: `holding:${input.farmId}`,
+      actor: input.actor ?? `holding:${input.farmId}`,
       action: 'webhook.created',
       target: sub.id,
       outcome: 'allow',
@@ -412,51 +440,53 @@ export function registerHoldingWebhook(input: {
   return res
 }
 
-export function rotateHoldingWebhookSecret(farmId: number, subscriptionId: string): { ok: true, secret: string } | { ok: false, error: string } {
-  const res = opsKvUpdate<HoldingWebhookSubscription[], { ok: true, secret: string } | { ok: false, error: string }>(
-    NS_SUBS,
-    String(farmId),
-    (current) => {
-      const list = Array.isArray(current) ? [...current] : []
-      const sub = list.find(item => item.id === subscriptionId)
-      if (!sub)
-        return { value: list, result: { ok: false, error: 'Webhook subscription not found on this holding.' } }
-      sub.previousSecret = sub.secret
-      sub.previousSecretExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-      sub.secret = `whsec_${randomBytes(24).toString('hex')}`
-      return { value: list, result: { ok: true, secret: sub.secret } }
-    },
-  )
-  if (res.ok) {
-    recordHoldingAudit(farmId, {
-      actor: `holding:${farmId}`,
-      action: 'webhook.secret_rotated',
-      target: subscriptionId,
-      outcome: 'allow',
-    })
-  }
+export function rotateHoldingWebhookSecret(farmId: number, subscriptionId: string, actor = `holding:${farmId}`): { ok: true, secret: string } | { ok: false, error: string } {
+  const res = updateSubs(farmId, (subs): { ok: true, secret: string } | { ok: false, error: string } => {
+    const sub = subs.find(item => item.id === subscriptionId)
+    if (!sub)
+      return { ok: false, error: 'Webhook subscription not found on this holding.' }
+    const secret = `whsec_${randomBytes(24).toString('hex')}`
+    sub.previousSecret = sub.secret
+    sub.previousSecretExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+    sub.secret = secret
+    return { ok: true, secret }
+  })
+  if (res.ok)
+    recordHoldingAudit(farmId, { actor, action: 'webhook.secret_rotated', target: subscriptionId, outcome: 'allow' })
   return res
 }
 
-export function deleteHoldingWebhook(farmId: number, subscriptionId: string): boolean {
-  const deleted = opsKvUpdate<HoldingWebhookSubscription[], boolean>(
-    NS_SUBS,
-    String(farmId),
-    (current) => {
-      const list = Array.isArray(current) ? current : []
-      const next = list.filter(item => item.id !== subscriptionId)
-      return { value: next, result: next.length !== list.length }
-    },
-  )
-  if (deleted) {
-    recordHoldingAudit(farmId, {
-      actor: `holding:${farmId}`,
-      action: 'webhook.deleted',
-      target: subscriptionId,
-      outcome: 'allow',
-    })
-  }
+export function deleteHoldingWebhook(farmId: number, subscriptionId: string, actor = `holding:${farmId}`): boolean {
+  const deleted = updateSubs(farmId, (subs) => {
+    const at = subs.findIndex(item => item.id === subscriptionId)
+    if (at < 0)
+      return false
+    subs.splice(at, 1)
+    return true
+  })
+  if (deleted)
+    recordHoldingAudit(farmId, { actor, action: 'webhook.deleted', target: subscriptionId, outcome: 'allow' })
   return deleted
+}
+
+/** Send events to a paused webhook again. False when the holding has no such webhook. */
+export function resumeHoldingWebhook(farmId: number, subscriptionId: string, actor = `holding:${farmId}`): boolean {
+  const resumed = updateSubs(farmId, (subs) => {
+    const sub = subs.find(item => item.id === subscriptionId)
+    if (!sub)
+      return false
+    markHealthy(sub)
+    return true
+  })
+  if (resumed)
+    recordHoldingAudit(farmId, { actor, action: 'webhook.resumed', target: subscriptionId, outcome: 'allow' })
+  return resumed
+}
+
+function markHealthy(sub: HoldingWebhookSubscription): void {
+  sub.active = true
+  sub.consecutiveFailures = 0
+  sub.pausedReason = null
 }
 
 export function buildSignedHoldingWebhook(
@@ -529,162 +559,200 @@ function redactIpLiterals(msg: string): string {
     .replace(/\[?(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}\]?|::1\b|::ffff:[0-9a-fA-F:.]+/gi, '[redacted-ip]')
 }
 
-export async function dispatchHoldingWebhookEvent(
+interface PostResult { ok: boolean, status: number, error?: string }
+
+/** POST a signed body to a public HTTPS address. Only a 2xx answer counts as accepted. */
+async function postSigned(url: string, signed: ReturnType<typeof buildSignedHoldingWebhook>, fetchImpl?: typeof fetch): Promise<PostResult> {
+  if (!signed.safe)
+    return { ok: false, status: 0, error: signed.reason }
+  const request = { method: 'POST', headers: signed.headers, body: signed.body }
+  try {
+    // fetchPublicUrl pins the resolved address for the TLS connection, so a
+    // name that changes its address between check and call cannot reach inside.
+    const res = fetchImpl
+      ? await fetchImpl(url, { ...request, redirect: 'error', signal: AbortSignal.timeout(4_000) })
+      : await fetchPublicUrl(url, request, { maxRedirects: 0, timeoutMs: 4_000 })
+    return { ok: res.ok, status: res.status, ...(res.ok ? {} : { error: `HTTP ${res.status}` }) }
+  }
+  catch (error) {
+    return { ok: false, status: 0, error: redactIpLiterals(error instanceof Error ? error.message : 'Network error') }
+  }
+}
+
+/** Sign for one webhook and post. The delivery id stays the same on every retry, so a receiver can drop a copy. */
+async function postToSubscription(sub: HoldingWebhookSubscription, event: string, payload: unknown, deliveryId: string, options: { fetchImpl?: typeof fetch, now?: Date }): Promise<PostResult> {
+  let opened: HoldingWebhookSubscription
+  try {
+    opened = { ...sub, secret: decryptWebhookSecret(sub.secret), previousSecret: sub.previousSecret ? decryptWebhookSecret(sub.previousSecret) : null }
+  }
+  catch {
+    return { ok: false, status: 0, error: 'The signing secret cannot be read. Rotate it.' }
+  }
+  return await postSigned(sub.url, withDeliveryId(buildSignedHoldingWebhook(opened, event, payload, options.now), deliveryId), options.fetchImpl)
+}
+
+function withDeliveryId(signed: ReturnType<typeof buildSignedHoldingWebhook>, deliveryId: string): ReturnType<typeof buildSignedHoldingWebhook> {
+  return { ...signed, headers: { ...signed.headers, 'X-OpenFarming-Delivery': createHash('sha256').update(deliveryId, 'utf8').digest('hex').slice(0, 32) } }
+}
+
+/** The key a holding's control room verifies our signature with. It follows from the app key, so it is not stored. */
+export function controlRoomSigningSecret(farmId: number): string {
+  return `whsec_${requireAppKeyMaterial(`openfarm.ing:control-room-webhook:farm:${farmId}`).subarray(0, 24).toString('hex')}`
+}
+
+function recordReceipt(farmId: number, receipt: Omit<WebhookDeliveryReceipt, 'id' | 'farmId'>): WebhookDeliveryReceipt {
+  const full: WebhookDeliveryReceipt = { id: `dlv_${randomBytes(5).toString('hex')}`, farmId, ...receipt }
+  opsKvUpdate<WebhookDeliveryReceipt[], void>(NS_RECEIPTS, String(farmId), current => ({
+    value: [full, ...(Array.isArray(current) ? current : [])].slice(0, 50),
+    result: undefined,
+  }))
+  return full
+}
+
+const PAUSE_AFTER_FAILED_DELIVERIES = 5
+
+/**
+ * What an attempt says about the webhook. A delivery counts against it once,
+ * on its first failed attempt, so the retries of one event through a short
+ * outage do not pause it. Anything it accepts makes it healthy again.
+ */
+function recordHealth(farmId: number, subscriptionId: string, ok: boolean, firstAttempt: boolean, now: Date): void {
+  updateSubs(farmId, (subs) => {
+    const sub = subs.find(item => item.id === subscriptionId)
+    if (!sub)
+      return
+    if (ok) {
+      markHealthy(sub)
+      sub.lastDeliveredAt = now.toISOString()
+    }
+    else if (firstAttempt) {
+      sub.consecutiveFailures += 1
+      if (sub.active && sub.consecutiveFailures >= PAUSE_AFTER_FAILED_DELIVERIES) {
+        sub.active = false
+        sub.pausedReason = `Paused after ${sub.consecutiveFailures} deliveries in a row failed.`
+      }
+    }
+  })
+}
+
+/** Active webhooks of a holding that subscribe to an event. */
+export function subscribedWebhooks(farmId: number, event: WebhookEventType): HoldingWebhookSubscription[] {
+  return loadSubs(farmId).filter(sub => sub.active && (sub.events.includes('*') || sub.events.includes(event)))
+}
+
+/** Put an event in the outbox for every active webhook that subscribes to it. Answers how many are new. */
+export function queueWebhookEvent(
   farmId: number,
-  event: string,
+  event: WebhookEventType,
   payload: Record<string, unknown>,
-  options: { fetchImpl?: typeof fetch, dryRun?: boolean, subscriptionId?: string } = {},
-): Promise<WebhookDeliveryReceipt[]> {
-  const initialSubs = loadSubs(farmId)
-  const subs = initialSubs.filter(
-    s => s.active
-      && (!options.subscriptionId || s.id === options.subscriptionId)
-      && (Boolean(options.subscriptionId) || s.events.includes('*') || s.events.includes(event)),
-  )
-  const receipts: WebhookDeliveryReceipt[] = []
-  const updates = new Map<string, { ok: boolean, deliveredAt: string }>()
+  options: { eventKey: string, concealed?: boolean, now?: Date },
+): number {
+  const scrubbed = scrubSecretsFromObject(payload)
+  return subscribedWebhooks(farmId, event).filter(sub => enqueueDelivery({
+    farmId,
+    id: `${options.eventKey}:${sub.id}`,
+    channel: 'webhook',
+    target: sub.id,
+    event,
+    payload: scrubbed,
+    ...(options.concealed ? { concealed: true } : {}),
+  }, { now: options.now })).length
+}
 
-  const deliverOne = async (sub: HoldingWebhookSubscription): Promise<WebhookDeliveryReceipt> => {
-    const signed = buildSignedHoldingWebhook(sub, event, payload)
-    let ok = false
-    let status = 0
-    let error: string | undefined
-
-    if (!signed.safe) {
-      error = signed.reason
-    }
-    else if (options.dryRun) {
-      ok = true
-      status = 200
-    }
-    else if (options.fetchImpl) {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 4_000)
-      try {
-        const res = await options.fetchImpl(sub.url, {
-          method: 'POST',
-          headers: signed.headers,
-          body: signed.body,
-          redirect: 'error',
-          signal: controller.signal,
-        })
-        ok = res.ok
-        status = res.status
-        if (!res.ok)
-          error = `HTTP ${res.status}`
-      }
-      catch (err) {
-        error = redactIpLiterals(err instanceof Error ? err.message : 'Network error')
-      }
-      finally {
-        clearTimeout(timer)
-      }
+/**
+ * Attempt one waiting webhook or control-room delivery, and enter the attempt
+ * in the ledger. `controlRoomUrl` reads the address the holding has saved now.
+ */
+export async function attemptWebhookDelivery(
+  waiting: Pick<OutboxDelivery, 'farmId' | 'id'>,
+  controlRoomUrl: (farmId: number) => Promise<string>,
+  options: { fetchImpl?: typeof fetch, now?: Date } = {},
+): Promise<WebhookDeliveryReceipt | null> {
+  const now = options.now ?? new Date()
+  let status = 0
+  const attempt = await attemptDelivery(waiting.farmId, waiting.id, async (delivery): Promise<AttemptResult> => {
+    let posted: PostResult
+    if (delivery.channel === 'control_room') {
+      const url = await controlRoomUrl(delivery.farmId)
+      if (!url)
+        return { accepted: false, final: true, error: 'No control room is configured.' }
+      posted = await postSigned(url, withDeliveryId(buildSignedHoldingWebhook({ url, secret: controlRoomSigningSecret(delivery.farmId) }, delivery.event, delivery.payload, now), delivery.id), options.fetchImpl)
     }
     else {
-      // Use @stacksjs/security fetchPublicUrl for DNS-pinned TLS SNI fetch (prevents DNS rebinding TOCTOU).
-      try {
-        const res = await fetchPublicUrl(sub.url, {
-          method: 'POST',
-          headers: signed.headers,
-          body: signed.body,
-        }, { maxRedirects: 0, timeoutMs: 4_000 })
-        ok = res.ok
-        status = res.status
-        if (!res.ok)
-          error = `HTTP ${res.status}`
-      }
-      catch (err) {
-        const msg = err instanceof Error ? err.message : 'Webhook delivery blocked'
-        error = redactIpLiterals(msg)
-      }
+      const sub = loadSubs(delivery.farmId).find(item => item.id === delivery.target)
+      if (!sub)
+        return { accepted: false, final: true, error: 'The webhook was deleted.' }
+      posted = await postToSubscription(sub, delivery.event, delivery.payload, delivery.id, { fetchImpl: options.fetchImpl, now })
     }
+    status = posted.status
+    return { accepted: posted.ok, error: posted.error }
+  }, now)
+  if (!attempt)
+    return null
 
-    const deliveredAt = new Date().toISOString()
-    updates.set(sub.id, { ok, deliveredAt })
-    if (!ok) {
-      totalWebhookFailures += 1
-    }
-
-    const projectedFailures = ok ? 0 : sub.consecutiveFailures + 1
-    const willAutoPause = !ok && projectedFailures >= 5
-    return {
-      id: `dlv_${randomBytes(5).toString('hex')}`,
-      subscriptionId: sub.id,
-      farmId,
-      event,
-      ok,
-      status,
-      attempt: 1,
-      nextRetryDelaySeconds: ok || willAutoPause ? null : 30,
-      ...(error ? { error } : {}),
-      deliveredAt,
-    }
+  const { delivery, result } = attempt
+  // Nothing was posted: there was no address left to post to.
+  if (result.final)
+    return null
+  if (!result.accepted)
+    totalWebhookFailures += 1
+  if (delivery.channel === 'webhook')
+    recordHealth(delivery.farmId, delivery.target, result.accepted, delivery.attempts === 0, now)
+  const receipt = {
+    subscriptionId: delivery.target,
+    event: delivery.event,
+    ok: result.accepted,
+    status,
+    attempt: delivery.attempts + 1,
+    nextRetryDelaySeconds: attempt.nextRetrySeconds,
+    ...(result.error ? { error: result.error } : {}),
+    deliveredAt: now.toISOString(),
   }
-
-  // Bounded parallel fanout (concurrency 4) so multiple slow webhooks never stall requests sequentially for up to 48s.
-  const CONCURRENCY = 4
-  for (let i = 0; i < subs.length; i += CONCURRENCY) {
-    const chunk = subs.slice(i, i + CONCURRENCY)
-    const settled = await Promise.allSettled(chunk.map(deliverOne))
-    for (const item of settled) {
-      if (item.status === 'fulfilled')
-        receipts.push(item.value)
-    }
-  }
-
-  // Atomic SQLite KV updates after async I/O so concurrent rotations/deletions are never clobbered.
-  if (updates.size > 0) {
-    opsKvUpdate<HoldingWebhookSubscription[], void>(NS_SUBS, String(farmId), (current) => {
-      const freshSubs = Array.isArray(current) ? [...current] : []
-      for (const sub of freshSubs) {
-        const outcome = updates.get(sub.id)
-        if (!outcome) continue
-        if (outcome.ok) {
-          sub.consecutiveFailures = 0
-          sub.pausedReason = null
-          sub.lastDeliveredAt = outcome.deliveredAt
-        }
-        else {
-          sub.consecutiveFailures += 1
-          if (sub.consecutiveFailures >= 5) {
-            sub.active = false
-            sub.pausedReason = `Auto-paused after ${sub.consecutiveFailures} consecutive failures.`
-          }
-        }
-      }
-      return { value: freshSubs, result: undefined }
-    })
-  }
-
-  if (receipts.length > 0) {
-    opsKvUpdate<WebhookDeliveryReceipt[], void>(NS_RECEIPTS, String(farmId), (current) => {
-      const freshHistory = Array.isArray(current) ? current : []
-      return { value: [...receipts.slice().reverse(), ...freshHistory].slice(0, 50), result: undefined }
-    })
-  }
-  return receipts
+  // The ledger is on the console and in the export, where a coercion alarm must not show.
+  return delivery.concealed ? { id: '', farmId: delivery.farmId, ...receipt } : recordReceipt(delivery.farmId, receipt)
 }
 
-export function getAlertRoutingRule(farmId: number): AlertRoutingRule {
-  return opsKvGet<AlertRoutingRule>(NS_ROUTING, String(farmId)) ?? {
-    farmId,
-    quietHoursStart: '22:00',
-    quietHoursEnd: '06:00',
-    tier1Channel: 'digest',
-    tier2Channel: 'push_sms',
-    tier3BypassQuietHours: true,
-    deputyPhoneOrEmail: '',
-    escalateAfterMinutes: 5,
-  }
-}
+export type WebhookTestResult
+  = | { ok: false, sent: false, status: 404, error: string }
+    /** A dry run: the request was built and signed, and nothing was sent or recorded. */
+    | { ok: boolean, sent: false, error?: string }
+    | { ok: boolean, sent: true, receipt: WebhookDeliveryReceipt }
 
-export function saveAlertRoutingRule(rule: AlertRoutingRule): AlertRoutingRule {
-  const clean: AlertRoutingRule = {
-    ...rule,
-    escalateAfterMinutes: Math.max(1, Math.min(60, Math.round(rule.escalateAfterMinutes || 5))),
-    tier3BypassQuietHours: true,
-    deputyPhoneOrEmail: rule.deputyPhoneOrEmail.trim().slice(0, 160),
+const TEST_EVENT: WebhookEventType = 'incident.escalated'
+
+/**
+ * Try a webhook. A live test posts a marked event, paused or not, and one the
+ * receiver accepts sets a paused webhook working again. A dry run sends
+ * nothing and so changes nothing.
+ */
+export async function testHoldingWebhook(
+  farmId: number,
+  subscriptionId: string,
+  options: { live: boolean, fetchImpl?: typeof fetch, now?: Date },
+): Promise<WebhookTestResult> {
+  const sub = loadSubs(farmId).find(item => item.id === subscriptionId)
+  if (!sub)
+    return { ok: false, sent: false, status: 404, error: 'Webhook subscription not found on this holding.' }
+  if (!options.live) {
+    const check = await validateOutboundWebhookDns(sub.url)
+    return { ok: check.safe, sent: false, ...(check.reason ? { error: check.reason } : {}) }
   }
-  opsKvSet(NS_ROUTING, String(rule.farmId), clean)
-  return clean
+
+  const now = options.now ?? new Date()
+  const posted = await postToSubscription(sub, TEST_EVENT, { test: true, farmId, message: 'Signed Open Farming webhook verification ping.' }, `test:${randomBytes(8).toString('hex')}`, { fetchImpl: options.fetchImpl, now })
+  if (posted.ok)
+    recordHealth(farmId, sub.id, true, false, now)
+  else
+    totalWebhookFailures += 1
+  const receipt = recordReceipt(farmId, {
+    subscriptionId: sub.id,
+    event: TEST_EVENT,
+    ok: posted.ok,
+    status: posted.status,
+    attempt: 1,
+    nextRetryDelaySeconds: null,
+    ...(posted.error ? { error: posted.error } : {}),
+    deliveredAt: now.toISOString(),
+  })
+  return { ok: posted.ok, sent: true, receipt }
 }

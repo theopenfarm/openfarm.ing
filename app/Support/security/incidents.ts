@@ -1,5 +1,6 @@
 import type { DeterrenceSpecies, ProtectedSpeciesRule, QuietZoneSector } from './deterrence'
 import type { AuthorizedPresenceRecord, SensorTriggerSignal, SiteWeatherSnapshot } from './fusion'
+import type { IncidentRow } from './incident-record'
 import type { SecurityMode } from './modes'
 import { randomUUID } from 'node:crypto'
 import type { WriteOf } from '@stacksjs/database'
@@ -18,6 +19,7 @@ import { HOLDING_FEATURES, isHoldingFeatureEnabled } from './feature-killswitch'
 import { fuseSecurityTriggers } from './fusion'
 import { isValidSecurityMode, resolveSecurityMode, SECURITY_MODE_LIST } from './modes'
 import { recordHoldingAudit } from './holding-audit'
+import { amendIncident, DURESS_THREAT, purgedResponseLog, safeJsonArray } from './incident-record'
 import { requireAppKeyMaterial } from './key-material'
 import {
   buildSecurityEvidenceManifest,
@@ -33,6 +35,8 @@ import {
 } from './privacy'
 import type { SystemAbortReason } from '../herding/moves'
 import { emitMoveUpdated, STOP_CLEARS } from '../herding/moves'
+import { canEscalateIncident, forgetIncidentAlerts } from '../notifications/escalation'
+import { dropHoldingEvents } from '../realtime/stream-hub'
 import { queryFallback } from '../query-fallback'
 import { inTransaction } from '../transaction'
 import type { TransactionDb } from '../transaction'
@@ -44,18 +48,6 @@ const MAX_INCIDENTS = 120
 /** An incident still being worked: not yet resolved, dismissed or purged. */
 const OPEN_INCIDENT_STATUSES = ['open', 'verifying', 'escalated'] as const
 
-function safeJsonArray<T = Record<string, unknown>>(raw: unknown): T[] {
-  if (!raw)
-    return []
-  try {
-    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
-    return Array.isArray(parsed) ? parsed as T[] : []
-  }
-  catch {
-    return []
-  }
-}
-
 function signingSecret(): string {
   return requireAppKeyMaterial('openfarming:evidence:v1').toString('hex')
 }
@@ -65,6 +57,11 @@ function isFutureIso(value: unknown, now: Date): boolean {
     return false
   const date = new Date(String(value))
   return !Number.isNaN(date.getTime()) && date.getTime() > now.getTime()
+}
+
+/** The incidents the console may show and count: all but a silent coercion alarm. */
+function shownIncidents(farmId: number) {
+  return SecurityIncident.where('farm_id', farmId).where('threat_kind', '!=', DURESS_THREAT)
 }
 
 export interface SecurityOverview {
@@ -250,7 +247,7 @@ export async function securitySummaryFor(farmId: number): Promise<SecuritySummar
   const [zoneRow, sensorRows, openIncidents] = await Promise.all([
     safely(() => PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
     safely(() => db.selectFrom('security_sensors').select(['status', 'last_heartbeat_at']).where('farm_id', '=', farmId).execute() as Promise<any[]>, []),
-    safely(() => SecurityIncident.where('farm_id', farmId).whereIn('status', [...OPEN_INCIDENT_STATUSES]).count(), 0),
+    safely(() => shownIncidents(farmId).whereIn('status', [...OPEN_INCIDENT_STATUSES]).count(), 0),
   ])
   return {
     mode: resolveSecurityMode(zoneRow?.security_mode).id,
@@ -275,12 +272,12 @@ export async function securityOverviewFor(farmId: number, now = new Date()): Pro
   const [zoneRow, sensorRows, incidentRows, presenceRows, permitRow, openIncidents, legalHolds, purgedCount] = await Promise.all([
     safely(() => PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
     safely(() => SecuritySensor.where('farm_id', farmId).orderBy('id', 'asc').get() as unknown as Promise<any[]>, []),
-    safely(() => SecurityIncident.where('farm_id', farmId).orderByDesc('id').limit(MAX_INCIDENTS).get() as unknown as Promise<any[]>, []),
+    safely(() => shownIncidents(farmId).orderByDesc('id').limit(MAX_INCIDENTS).get() as unknown as Promise<any[]>, []),
     safely(() => presencesInForce(farmId, now.toISOString()).orderBy('id', 'desc').execute() as Promise<any[]>, []),
     safely(() => SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
-    safely(() => SecurityIncident.where('farm_id', farmId).whereIn('status', [...OPEN_INCIDENT_STATUSES]).count(), 0),
-    safely(() => SecurityIncident.where('farm_id', farmId).where('legal_hold', true).count(), 0),
-    safely(() => SecurityIncident.where('farm_id', farmId).whereNotNull('purged_at').count(), 0),
+    safely(() => shownIncidents(farmId).whereIn('status', [...OPEN_INCIDENT_STATUSES]).count(), 0),
+    safely(() => shownIncidents(farmId).where('legal_hold', true).count(), 0),
+    safely(() => shownIncidents(farmId).whereNotNull('purged_at').count(), 0),
   ])
 
   const mode = resolveSecurityMode(zoneRow?.security_mode).id
@@ -688,58 +685,40 @@ export async function respondToIncident(
   if (action === 'dismiss' && !(INCIDENT_DISMISS_REASONS as readonly string[]).includes(feedbackLabel))
     return { ok: false as const, status: 422, error: `A dismissal needs a reason: ${INCIDENT_DISMISS_REASONS.join(', ')}.` }
 
-  // Read, check the transition, then write only if nobody wrote in between:
-  // a concurrent response is retried on the fresh row, so no log entry is lost.
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const row = await db.selectFrom('security_incidents')
-      .select(['id', 'farm_id', 'status', 'verification_platform', 'response_log', 'purged_at', 'updated_at'])
-      .where('id', '=', incidentId)
-      .where('farm_id', 'in', farmIds)
-      .executeTakeFirst() as { id: number, farm_id: number, status: string | null, verification_platform: string | null, response_log: string | null, purged_at: string | null, updated_at: string | null } | undefined
-    if (!row?.id)
-      return { ok: false as const, status: 404, error: 'Security incident not found.' }
+  if (action === 'escalate_control_room') {
+    const row = await db.selectFrom('security_incidents').select(['farm_id']).where('id', '=', incidentId).where('farm_id', 'in', farmIds).executeTakeFirst()
+    // An incident marked escalated says somebody outside was told.
+    if (row && !await canEscalateIncident(Number(row.farm_id)))
+      return { ok: false as const, status: 409, code: 'no_control_room' as const, error: 'Nobody would be told: this holding has no control room and no webhook for escalated incidents.' }
+  }
+
+  let status = ''
+  const result = await amendIncident(farmIds, incidentId, (row) => {
     if (row.purged_at)
-      return { ok: false as const, status: 409, error: 'This incident was purged under the retention policy.' }
+      return { ok: false, status: 409, error: 'This incident was purged under the retention policy.' }
     const currentStatus = String(row.status ?? 'open')
     if (!incidentResponseAllowed(currentStatus, action))
-      return { ok: false as const, status: 409, error: `A ${currentStatus} incident does not take the ${action} response.` }
-
-    const logEntries = safeJsonArray<Record<string, unknown>>(row.response_log)
-    logEntries.push({
-      at: now.toISOString(),
-      actor: `user:${actorId}`,
-      action,
-      ...(feedbackLabel ? { feedbackLabel } : {}),
-      ...(note ? { note } : {}),
-    })
+      return { ok: false, status: 409, error: `A ${currentStatus} incident does not take the ${action} response.` }
     const next = statusAfter(action as IncidentResponseActionKind, currentStatus, String(row.verification_platform ?? 'fixed_only'))
-    // Later than the last change even within one millisecond. A row never changed has none.
-    const lastChange = Date.parse(String(row.updated_at ?? ''))
-    const stamp = new Date(lastChange >= now.getTime() ? lastChange + 1 : now).toISOString()
-
-    let query = db.updateTable('security_incidents')
-      .set({
-        status: next.status,
-        verification_platform: next.platform,
-        response_log: JSON.stringify(logEntries.slice(-100)),
-        updated_at: stamp,
-        ...(feedbackLabel ? { feedback_label: feedbackLabel } : {}),
-      } as never)
-      .where('id', '=', Number(row.id))
-      .where('farm_id', '=', Number(row.farm_id))
-      .where('status', '=', currentStatus)
-      .where('purged_at', 'is', null)
-    query = row.updated_at === null ? query.where('updated_at', 'is', null) : query.where('updated_at', '=', row.updated_at)
-    const written = await query.returning(['id']).executeTakeFirst()
-    if (written) {
-      // A direct update skips the model observer, so the realtime fan-out is told here.
-      const fresh = await SecurityIncident.find(Number(row.id))
-      if (fresh)
-        void Promise.resolve(dispatch('securityincident:updated', fresh)).catch(() => {})
-      return { ok: true as const, status: next.status, action, id: Number(row.id), farmId: Number(row.farm_id) }
+    status = next.status
+    return {
+      entry: { actor: `user:${actorId}`, action, ...(feedbackLabel ? { feedbackLabel } : {}), ...(note ? { note } : {}) },
+      set: { status: next.status, verification_platform: next.platform, ...(feedbackLabel ? { feedback_label: feedbackLabel } : {}) },
     }
-  }
-  return { ok: false as const, status: 409, error: 'The incident changed while responding. Reload and try again.' }
+  }, now)
+  if (!result.ok)
+    return result
+  await announceIncidentUpdate(result.before)
+  return { ok: true as const, status, action, id: Number(result.before.id), farmId: Number(result.before.farm_id) }
+}
+
+/** A direct update skips the model observer, so the listeners are told here, with the status it replaced. */
+async function announceIncidentUpdate(before: IncidentRow): Promise<void> {
+  const fresh = await SecurityIncident.find(Number(before.id)) as any
+  if (!fresh)
+    return
+  const row = typeof fresh.toJSON === 'function' ? fresh.toJSON() : { ...fresh }
+  void Promise.resolve(dispatch('securityincident:updated', { ...row, previous_status: before.status })).catch(() => {})
 }
 
 export async function setIncidentLegalHold(
@@ -758,55 +737,30 @@ export async function setIncidentLegalHold(
   if (legalHold && cleanRef.length < 3)
     return { ok: false as const, status: 422, error: 'A police or insurer case reference (3+ characters) is required to lock evidence.' }
 
-  const row = await SecurityIncident.where('id', incidentId).whereIn('farm_id', farmIds).first() as any
-  if (!row?.id)
-    return { ok: false as const, status: 404, error: 'Security incident not found.' }
-  if (row.purged_at)
-    return { ok: false as const, status: 409, error: 'Cannot lock an incident whose retention media was already purged.' }
+  const result = await amendIncident(farmIds, incidentId, row => row.purged_at
+    ? { ok: false, status: 409, error: 'Cannot lock an incident whose retention media was already purged.' }
+    : {
+        entry: { actor: `user:${actorId}`, action: legalHold ? 'legal_hold_locked' : 'legal_hold_released', caseRef: cleanRef },
+        set: { legal_hold: legalHold, legal_hold_case_ref: legalHold ? cleanRef : '', legal_hold_by: legalHold ? actorId : null },
+      }, now)
+  if (!result.ok)
+    return result
+  const row = result.before
+  await announceIncidentUpdate(row)
 
-  const logEntries = safeJsonArray<Record<string, unknown>>(row.response_log)
-  logEntries.push({
-    at: now.toISOString(),
-    actor: `user:${actorId}`,
-    action: legalHold ? 'legal_hold_locked' : 'legal_hold_released',
-    caseRef: cleanRef,
-  })
-
-  const updatedRow = await db.updateTable('security_incidents')
-    .set({
-      legal_hold: legalHold,
-      legal_hold_case_ref: legalHold ? cleanRef : '',
-      legal_hold_by: legalHold ? actorId : null,
-      response_log: JSON.stringify(logEntries.slice(-100)),
-      updated_at: now.toISOString(),
-    })
-    .where('id', '=', Number(row.id))
-    .where('farm_id', '=', Number(row.farm_id))
-    .where('purged_at', 'is', null)
-    .returning(['id'])
-    .executeTakeFirst()
-
-  if (!updatedRow)
-    return { ok: false as const, status: 409, error: 'Cannot update legal hold because incident media was concurrently purged.' }
-
-  void Promise.resolve(dispatch('securityincident:updated', {
-    ...row,
-    legal_hold: legalHold,
-    legal_hold_case_ref: legalHold ? cleanRef : '',
-    legal_hold_by: legalHold ? actorId : null,
-    updated_at: now.toISOString(),
-  })).catch(() => {})
-
-  try {
-    recordHoldingAudit(Number(row.farm_id), {
-      actor: from.actor || `user:${actorId}`,
-      ip: from.ip,
-      action: legalHold ? 'security.incident_legal_hold_locked' : 'security.incident_legal_hold_released',
-      target: `incident:${row.id}`,
-      metadata: { caseRef: legalHold ? cleanRef : '' },
-    })
+  // The console shows this log, and a coercion alarm must leave no trace there.
+  if (row.threat_kind !== DURESS_THREAT) {
+    try {
+      recordHoldingAudit(Number(row.farm_id), {
+        actor: from.actor || `user:${actorId}`,
+        ip: from.ip,
+        action: legalHold ? 'security.incident_legal_hold_locked' : 'security.incident_legal_hold_released',
+        target: `incident:${row.id}`,
+        metadata: { caseRef: legalHold ? cleanRef : '' },
+      })
+    }
+    catch {}
   }
-  catch {}
 
   return { ok: true as const, id: Number(row.id), legalHold, caseRef: legalHold ? cleanRef : '' }
 }
@@ -926,6 +880,21 @@ export async function purgeEndedPresences(now = new Date()): Promise<number> {
   return revoked.length + expired.length
 }
 
+export const AUTO_ESCALATE_SECONDS = { min: 30, max: 600 } as const
+
+/** When something was verified: as recorded, now if it is new, or null when it no longer holds. */
+function verifiedAt(answer: boolean | undefined, recorded: unknown, now: Date): string | null {
+  const since = recorded ? String(recorded) : null
+  if (answer === undefined)
+    return since
+  return answer ? since ?? now.toISOString() : null
+}
+
+/**
+ * Save a holding's permit and control-room settings. A field left out keeps
+ * its value, and so does a control-room address left blank, since the form
+ * never shows the saved one: `removeControlRoom` is what clears it.
+ */
 export async function updateSecurityPermit(
   farmId: number,
   input: {
@@ -979,7 +948,6 @@ export async function updateSecurityPermit(
       await SecurityPermit.where('id', Number(raced.id)).where('farm_id', farmId).update(patch as any)
     }
   }
-
   return { ok: true as const }
 }
 
@@ -1007,10 +975,15 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
     const deletionReceiptHash = incidentPurgeReceipt(String(row.evidence_sha256 ?? ''), 'gdpr.retention_purged', Number(row.id), Number(row.farm_id), nowIso)
 
     // Preserve `evidence_sha256` intact so the next incident's `prev_hash` chain remains valid.
+
+
     // Atomic WHERE legal_hold = false AND purged_at IS NULL prevents TOCTOU race with concurrent setIncidentLegalHold.
     const claimed = await db.updateTable('security_incidents')
       .set({
         fused_triggers: '[]',
+        response_log: purgedResponseLog(row.response_log),
+        // A dismissal reason is one of our own words; anything else was typed.
+        feedback_label: (INCIDENT_DISMISS_REASONS as readonly string[]).includes(String(row.feedback_label)) ? row.feedback_label : '',
         summary: 'Retention window elapsed; media and raw trigger data purged under GDPR Art. 6(1)(f).',
         purged_at: nowIso,
         purge_receipt_sha256: deletionReceiptHash,
@@ -1024,7 +997,12 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
       .executeTakeFirst()
     if (claimed) {
       purged++
-      void Promise.resolve(dispatch('securityincident:updated', { ...row, purged_at: nowIso, updated_at: nowIso })).catch(() => {})
+      const [farmId, id] = [Number(row.farm_id), Number(row.id)]
+      // The same data waits in the live stream's buffer and in the outbox.
+      dropHoldingEvents(farmId, event => event.event.startsWith('incident.') && Number(event.data?.id) === id)
+      forgetIncidentAlerts(farmId, id)
+      // Only that it was purged: the listeners must not pass on what was deleted.
+      void Promise.resolve(dispatch('securityincident:updated', { id, farm_id: farmId, threat_kind: row.threat_kind, purged_at: nowIso, updated_at: nowIso } as any)).catch(() => {})
     }
   }
 
