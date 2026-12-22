@@ -30,18 +30,22 @@ import {
   runAgronomyAssessment,
   syncAgronomyUrl,
 } from '../../functions/agronomy-lab'
-import type { AgronomyText } from '../../functions/agronomy-lab'
+import type { AgronomyInputs, AgronomyText } from '../../functions/agronomy-lab'
 
 const airTemp = state(18)
 const humidity = state(58)
 const beeClass = state<'B1' | 'B2' | 'B4'>('B2')
 const flowering = state(true)
+const date = state('2026-05-08')
 const localHour = state(14)
+const windSpeed = state(2.8)
+const tempAloft = state(17.4)
+const cloudOctas = state(3)
 const axleLoadT = state(9)
 const rain72hMm = state(28)
 const dockSoc = state(68)
 const sunHours48h = state(5)
-const cards = state<Array<{ label: string, value: string, detail: string, tone: 'ok' | 'warn' | 'neutral' }>>([])
+const cards = state<Array<{ label: string, value: string, detail: string, tone: 'ok' | 'warn' | 'neutral', basis: string }>>([])
 const lastRaw = state<Record<string, unknown> | null>(null)
 const errorText = state('')
 const busy = state(false)
@@ -65,7 +69,11 @@ function currentInputs() {
     humidity: Number(humidity()),
     beeClass: beeClass(),
     flowering: Boolean(flowering()),
+    date: String(date()),
     localHour: Number(localHour()),
+    windSpeed: Number(windSpeed()),
+    tempAloft: Number(tempAloft()),
+    cloudOctas: Number(cloudOctas()),
     axleLoadT: Number(axleLoadT()),
     rain72hMm: Number(rain72hMm()),
     dockSoc: Number(dockSoc()),
@@ -117,19 +125,41 @@ async function runAssessment(syncUrl = false) {
   }
 }
 
+/** Sets the inputs a preset or a shared link names; the others stay as they are. */
+function applyInputs(values: Partial<AgronomyInputs>) {
+  if (values.airTemp !== undefined)
+    airTemp.set(values.airTemp)
+  if (values.humidity !== undefined)
+    humidity.set(values.humidity)
+  if (values.beeClass !== undefined)
+    beeClass.set(values.beeClass)
+  if (values.flowering !== undefined)
+    flowering.set(values.flowering)
+  if (values.date !== undefined)
+    date.set(values.date)
+  if (values.localHour !== undefined)
+    localHour.set(values.localHour)
+  if (values.windSpeed !== undefined)
+    windSpeed.set(values.windSpeed)
+  if (values.tempAloft !== undefined)
+    tempAloft.set(values.tempAloft)
+  if (values.cloudOctas !== undefined)
+    cloudOctas.set(values.cloudOctas)
+  if (values.axleLoadT !== undefined)
+    axleLoadT.set(values.axleLoadT)
+  if (values.rain72hMm !== undefined)
+    rain72hMm.set(values.rain72hMm)
+  if (values.dockSoc !== undefined)
+    dockSoc.set(values.dockSoc)
+  if (values.sunHours48h !== undefined)
+    sunHours48h.set(values.sunHours48h)
+}
+
 function applyPreset(presetId: 'spring' | 'heatwave' | 'wet_clay' | 'frost') {
   const hit = AGRONOMY_PRESETS.find(p => p.id === presetId)
   if (!hit)
     return
-  airTemp.set(hit.inputs.airTemp)
-  humidity.set(hit.inputs.humidity)
-  beeClass.set(hit.inputs.beeClass)
-  flowering.set(hit.inputs.flowering)
-  localHour.set(hit.inputs.localHour)
-  axleLoadT.set(hit.inputs.axleLoadT)
-  rain72hMm.set(hit.inputs.rain72hMm)
-  dockSoc.set(hit.inputs.dockSoc)
-  sunHours48h.set(hit.inputs.sunHours48h)
+  applyInputs(hit.inputs)
   runAssessment(true)
 }
 
@@ -148,25 +178,7 @@ onMount(() => {
   const ctx = readAgronomyClientContext()
   cardText = ctx.text
   includeBriefing.set(ctx.signedIn)
-  const parsed = ctx.queryOverrides
-  if (parsed.airTemp !== undefined)
-    airTemp.set(parsed.airTemp)
-  if (parsed.humidity !== undefined)
-    humidity.set(parsed.humidity)
-  if (parsed.beeClass !== undefined)
-    beeClass.set(parsed.beeClass)
-  if (parsed.flowering !== undefined)
-    flowering.set(parsed.flowering)
-  if (parsed.localHour !== undefined)
-    localHour.set(parsed.localHour)
-  if (parsed.axleLoadT !== undefined)
-    axleLoadT.set(parsed.axleLoadT)
-  if (parsed.rain72hMm !== undefined)
-    rain72hMm.set(parsed.rain72hMm)
-  if (parsed.dockSoc !== undefined)
-    dockSoc.set(parsed.dockSoc)
-  if (parsed.sunHours48h !== undefined)
-    sunHours48h.set(parsed.sunHours48h)
+  applyInputs(ctx.queryOverrides)
   runAssessment(false)
   return () => {
     if (activeController) {
@@ -228,11 +240,11 @@ onMount(() => {
         <div class="grid gap-3.5 mt-4 text-[0.86rem]">
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.airTemp}</span>
-            <input type="number" min="-30" max="55" :value="airTemp()" @input="setFinite(airTemp, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+            <input type="number" step="any" min="-30" max="55" :value="airTemp()" @input="setFinite(airTemp, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.humidity}</span>
-            <input type="number" inputmode="numeric" min="10" max="100" :value="humidity()" @input="setFinite(humidity, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" step="any" min="10" max="100" :value="humidity()" @input="setFinite(humidity, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.beeClass}</span>
@@ -247,8 +259,24 @@ onMount(() => {
             <span>{t:agronomyLab.flowering}</span>
           </label>
           <label class="grid gap-1.5">
+            <span class="font-semibold">{t:agronomyLab.date}</span>
+            <input type="date" required :value="date()" @input="date.set($event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.localHour}</span>
             <input type="number" inputmode="numeric" min="0" max="23" :value="localHour()" @input="setFinite(localHour, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">{t:agronomyLab.windSpeed}</span>
+            <input type="number" inputmode="decimal" step="any" min="0" max="30" :value="windSpeed()" @input="setFinite(windSpeed, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">{t:agronomyLab.tempAloft}</span>
+            <input type="number" step="any" min="-30" max="60" :value="tempAloft()" @input="setFinite(tempAloft, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">{t:agronomyLab.cloudOctas}</span>
+            <input type="number" inputmode="numeric" step="1" min="0" max="8" :value="cloudOctas()" @input="setFinite(cloudOctas, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
         </div>
       </div>
@@ -258,19 +286,19 @@ onMount(() => {
         <div class="grid gap-3.5 mt-4 text-[0.86rem]">
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.rain72h}</span>
-            <input type="number" inputmode="decimal" min="0" :value="rain72hMm()" @input="setFinite(rain72hMm, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" step="any" min="0" max="300" :value="rain72hMm()" @input="setFinite(rain72hMm, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.axleLoad}</span>
-            <input type="number" inputmode="decimal" min="1" max="20" :value="axleLoadT()" @input="setFinite(axleLoadT, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" step="any" min="1" max="20" :value="axleLoadT()" @input="setFinite(axleLoadT, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.dockSoc}</span>
-            <input type="number" inputmode="numeric" min="5" max="100" :value="dockSoc()" @input="setFinite(dockSoc, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" step="any" min="5" max="100" :value="dockSoc()" @input="setFinite(dockSoc, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.sunHours48h}</span>
-            <input type="number" inputmode="decimal" min="0" max="32" :value="sunHours48h()" @input="setFinite(sunHours48h, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" step="any" min="0" max="32" :value="sunHours48h()" @input="setFinite(sunHours48h, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <button type="submit" class="mt-2 w-full btn btn-primary" :disabled="busy()">
             @if (busy()) {t:agronomyLab.runningBtn} @else {t:agronomyLab.runBtn} @endif
@@ -298,6 +326,8 @@ onMount(() => {
         </div>
       </div>
 
+      <p class="mb-5 max-w-[68ch] text-[0.84rem] text-[var(--text-2)]">{t:agronomyLab.exampleNote}</p>
+
       <noscript>
         <p class="mb-4 p-4 text-[0.9rem] text-[var(--text-2)] bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
           {t:agronomyLab.noscriptNotice} <a href="/{t:og.localePrefix}api-docs" class="font-semibold text-[var(--accent)]">OpenAPI 3.1</a>.
@@ -321,6 +351,10 @@ onMount(() => {
               <p class="verdict-card-label">{{ card.label }}</p>
               <p class="telemetry verdict-card-value">{{ card.value }}</p>
               <p class="verdict-card-detail">{{ card.detail }}</p>
+              <details @if="card.basis" class="mt-3 text-[0.78rem] text-[var(--text-3)]">
+                <summary class="cursor-pointer">{t:agronomyLab.basisSummary}</summary>
+                <p class="mt-1.5 leading-relaxed">{{ card.basis }}</p>
+              </details>
             </article>
           @endforeach
         </div>

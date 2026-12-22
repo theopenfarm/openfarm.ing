@@ -66,7 +66,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/redirect-notices.test.ts` | Every notice code a redirect carries lands on a page that reads it |
 | `tests/unit/query-param.test.ts` | `queryParam` reading one value from a query string |
 | `tests/unit/console-clipboard.test.ts` | The console's copy-to-clipboard helper |
-| `tests/unit/agronomy-lab.test.ts` | The agronomy lab client helper and API explorer |
+| `tests/unit/agronomy-lab.test.ts` | The agronomy lab: request bodies the real calculators accept, cards in three languages, sunset from the date, and the API explorer |
 | `tests/unit/service-worker.test.ts` | The offline service worker, run in a stand-in worker scope: what it keeps, what it never keeps, and what it serves offline |
 
 ### Accounts, sign-in and sign-up

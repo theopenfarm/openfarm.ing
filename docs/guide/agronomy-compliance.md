@@ -4,7 +4,7 @@ description: "Open Farming pairs autonomous scouting and targeted treatment with
 
 # Precision Agronomy & EU Farm Compliance
 
-Open Farming pairs autonomous scouting and targeted treatment with deterministic compliance engines modeled on German and European agricultural law. Every engine runs server-side with zero external dependencies and can be tested interactively at [/playground/agronomy](/playground/agronomy).
+Open Farming pairs autonomous scouting and targeted treatment with deterministic compliance engines modeled on German and European agricultural law. Every engine runs server-side with zero external dependencies. Eighteen of the calculators can be tried at [/playground/agronomy](/playground/agronomy): the visitor's conditions go in as set, every other figure is an example shown on the card, and sunset is worked out from the date for the middle of Germany (51° N, 10° E).
 
 ## Delta-T spray microclimate (`POST /api/agronomy/weather-window`)
 
