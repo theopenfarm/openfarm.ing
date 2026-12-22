@@ -6,9 +6,12 @@ import { EgressDlpCheckAction, MachineryRingAction, MicrogridAgriPvAction, Poult
 import { ForageBalanceAction, NetworkThreatCheckAction, PumpHydraulicsAction, SwineWelfareAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
 import { AbacEvaluateAction, EquineWelfareAction, MilkingRobotAction, TractorBallastAction } from '../../app/Actions/Fleet/Wave15SecurityOpsAction'
 import { EasaRemoteIdAction, LoRaWanBudgetAction, RtkGnssAction, SmallRuminantAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
+import { BatterySwapPlannerAction, CalfColostrumAction, FGasComplianceAction } from '../../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
 import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
+import { evaluateBatterySwapPlan } from '../../app/Support/fleet/battery-swap-planner'
+import { evaluateFGasCompliance } from '../../app/Support/fleet/fgas-refrigerant'
 import { evaluateMachineryEfficiency } from '../../app/Support/fleet/machinery-efficiency'
 import { planSwarmFieldRoute } from '../../app/Support/fleet/swarm-router'
 import { computeMachineryRingSettlement } from '../../app/Support/fleet/machinery-ring'
@@ -19,6 +22,7 @@ import { evaluateLoRaWanBudget } from '../../app/Support/fleet/lorawan-budget'
 import { evaluateRtkGnss } from '../../app/Support/fleet/rtk-gnss'
 import { evaluateTractorBallast } from '../../app/Support/fleet/tractor-ballast'
 import { evaluateAquaculturePond } from '../../app/Support/herding/aquaculture-pond'
+import { evaluateCalfColostrum } from '../../app/Support/herding/calf-colostrum'
 import { evaluateEquineWelfare } from '../../app/Support/herding/equine-welfare'
 import { evaluateForageBalance } from '../../app/Support/herding/forage-balance'
 import { planRotationalGrazing } from '../../app/Support/herding/grazing-planner'
@@ -86,6 +90,17 @@ const remoteId = {
 }
 const radio = { spreadingFactor: 9, payloadBytes: 24, uplinksPerHour: 6, distanceKm: 3.5, txPowerDbm: 14, batteryCapacityMah: 3600 } as const
 const rtk = { fixMode: 'rtk_fix', satellitesUsed: 15, pdop: 1.5, baselineDistanceKm: 4.5, correctionAgeSeconds: 1.5, operationType: 'precision_hoe_or_seed' } as const
+const calf = {
+  calfBirthWeightKg: 42, colostrumBrixPct: 24, hoursSinceBirthAtFirstFeed: 2, firstFeedVolumeLiters: 4, calfAgeWeeks: 10, housedIndividually: false,
+  hutchOrPenAreaM2PerCalf: 1.8, starterGrainIntakeKgPerDay: 1.6,
+}
+const swap = {
+  activeDroneCount: 2, flightTimeMinutes: 24, swapOverheadMinutes: 4, coolDownMinutesBeforeCharge: 15, chargeTimeMinutes: 40, packCapacityWh: 980, hectaresPerSortie: 14,
+  availablePacksTotal: 6, availableChargerKw: 6,
+}
+const chiller = {
+  refrigerant: 'R134a', chargeKg: 3.4, hermeticallySealed: false, automaticLeakDetectionInstalled: false, monthsSinceLastLeakCheck: 20, planningVirginRefill: false,
+} as const
 const noFailures = { distinctAccountsFailedByIp15m: 0, distinctIpsFailedForAccount15m: 0 }
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
@@ -114,6 +129,9 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/fleet/remote-id', EasaRemoteIdAction, remoteId],
   ['/api/fleet/lorawan-budget', LoRaWanBudgetAction, radio],
   ['/api/fleet/rtk-gnss', RtkGnssAction, rtk],
+  ['/api/herding/calf-colostrum', CalfColostrumAction, calf],
+  ['/api/fleet/battery-swap', BatterySwapPlannerAction, swap],
+  ['/api/fleet/fgas-compliance', FGasComplianceAction, chiller],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -311,6 +329,27 @@ describe('what an engine does without a figure', () => {
     let far = 1
     while (evaluateLoRaWanBudget({ ...radio, distanceKm: far }).linkViable) far *= 1.0005
     expect(evaluateLoRaWanBudget({ ...radio, distanceKm: far }).linkMarginDb).toBeLessThan(6)
+  })
+
+  it('does not clear a calf pen without knowing whether the calf is alone', () => {
+    expect(evaluateCalfColostrum(calf).tierSchNutztVCompliant).toBe(true)
+    expect(evaluateCalfColostrum({ ...calf, housedIndividually: undefined } as never).tierSchNutztVCompliant).toBe(false)
+    // 70 % of the 4.24 L a 42.4 kg calf needs is 2.968 L; rounding the target first asked for 2.94.
+    expect(evaluateCalfColostrum({ ...calf, calfBirthWeightKg: 42.4, firstFeedVolumeLiters: 2.95 }).passiveTransferStatus).toBe('failure_risk')
+  })
+
+  it('sizes a charging bay from the given fleet, not a typical one', () => {
+    const needed = ((60 / 28) * 2 * 980 / 1000) / 0.88
+    expect(evaluateBatterySwapPlan({ ...swap, availableChargerKw: needed }).chargerPowerSufficient).toBe(true)
+    expect(evaluateBatterySwapPlan({ ...swap, availableChargerKw: needed - 0.001 }).chargerPowerSufficient).toBe(false)
+    expect(() => evaluateBatterySwapPlan({ ...swap, coolDownMinutesBeforeCharge: Number.NaN })).toThrow('A battery plan needs')
+  })
+
+  it('starts a leak-check duty at its threshold, and clears no unanswered refill', () => {
+    // 3.4965 kg of R134a is 4.999995 t, which used to round into the 5 t duty.
+    expect(evaluateFGasCompliance({ ...chiller, chargeKg: 3.4965 })).toMatchObject({ requiredLeakCheckIntervalMonths: null, co2eTonnes: 4.99 })
+    expect(evaluateFGasCompliance({ ...chiller, chargeKg: 3.497 })).toMatchObject({ requiredLeakCheckIntervalMonths: 12, compliant: false })
+    expect(evaluateFGasCompliance({ ...chiller, refrigerant: 'R404A', chargeKg: 1, planningVirginRefill: undefined } as never).compliant).toBe(false)
   })
 })
 

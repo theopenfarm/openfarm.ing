@@ -2,11 +2,14 @@
  * Multi-Drone Swarm Battery-Swap Staging, Charge-Bay Sizing & Mission Throughput Planner.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+import { isBelow, roundDown, roundUp } from '../limits'
+
 export interface BatterySwapPlannerInput {
   activeDroneCount: number
   flightTimeMinutes: number
   swapOverheadMinutes: number
-  coolDownMinutesBeforeCharge?: number
+  coolDownMinutesBeforeCharge: number
   chargeTimeMinutes: number
   packCapacityWh: number
   hectaresPerSortie: number
@@ -26,15 +29,22 @@ export interface BatterySwapPlannerEvaluation {
 }
 
 export function evaluateBatterySwapPlan(input: BatterySwapPlannerInput): BatterySwapPlannerEvaluation {
-  const drones = Number.isFinite(input.activeDroneCount) ? Math.max(1, Math.round(input.activeDroneCount)) : 1
-  const flightMin = Number.isFinite(input.flightTimeMinutes) ? Math.max(5, input.flightTimeMinutes) : 20
-  const swapMin = Number.isFinite(input.swapOverheadMinutes) ? Math.max(1, input.swapOverheadMinutes) : 4
-  const coolMin = Number.isFinite(input.coolDownMinutesBeforeCharge) ? Math.max(5, input.coolDownMinutesBeforeCharge!) : 15
-  const chargeMin = Number.isFinite(input.chargeTimeMinutes) ? Math.max(10, input.chargeTimeMinutes) : 40
-  const packWh = Number.isFinite(input.packCapacityWh) && input.packCapacityWh > 0 ? input.packCapacityWh : 980
-  const haPerSortie = Number.isFinite(input.hectaresPerSortie) && input.hectaresPerSortie > 0 ? input.hectaresPerSortie : 0
-  const availPacks = Number.isFinite(input.availablePacksTotal) && input.availablePacksTotal > 0 ? input.availablePacksTotal : 0
-  const availKw = Number.isFinite(input.availableChargerKw) && input.availableChargerKw > 0 ? input.availableChargerKw : 0
+  const {
+    activeDroneCount: drones,
+    flightTimeMinutes: flightMin,
+    swapOverheadMinutes: swapMin,
+    coolDownMinutesBeforeCharge: coolMin,
+    chargeTimeMinutes: chargeMin,
+    packCapacityWh: packWh,
+    hectaresPerSortie: haPerSortie,
+    availablePacksTotal: availPacks,
+    availableChargerKw: availKw,
+  } = input
+  const readable = [swapMin, coolMin, haPerSortie, availPacks, availKw].every(v => Number.isFinite(v) && v >= 0)
+    && [flightMin, chargeMin, packWh].every(v => Number.isFinite(v) && v > 0)
+    && Number.isInteger(drones) && drones >= 1
+  if (!readable)
+    throw new AssessmentRefusal('A battery plan needs the number of drones, every time, the pack size, the packs at hand and the charger power.')
 
   const sortieCycleMin = flightMin + swapMin
   const packTurnaroundMin = flightMin + swapMin + coolMin + chargeMin
@@ -43,18 +53,20 @@ export function evaluateBatterySwapPlan(input: BatterySwapPlannerInput): Battery
 
   // Average continuous charge power (kW) accounting for 88% charger efficiency
   const sortiesPerHourAllDrones = (60 / sortieCycleMin) * drones
-  const requiredChargerKw = Number((((sortiesPerHourAllDrones * packWh) / 1000) / 0.88).toFixed(2))
+  const chargerKw = ((sortiesPerHourAllDrones * packWh) / 1000) / 0.88
+  const requiredChargerKw = roundUp(chargerKw, 2)
 
   const packsSufficient = availPacks >= minPacksForContinuousOps
-  const chargerPowerSufficient = availKw >= requiredChargerKw
+  const chargerPowerSufficient = !isBelow(availKw, chargerKw)
 
   // Zero packs or zero charger power yields zero continuous throughput (never a phantom 20% floor!)
-  const packScale = packsSufficient ? 1 : (availPacks <= 0 ? 0 : Math.min(1, availPacks / minPacksForContinuousOps))
-  const powerScale = chargerPowerSufficient ? 1 : (availKw <= 0 ? 0 : Math.min(1, availKw / Math.max(0.1, requiredChargerKw)))
+  const packScale = packsSufficient ? 1 : availPacks / minPacksForContinuousOps
+  const powerScale = chargerPowerSufficient ? 1 : availKw / chargerKw
   const effScale = Math.min(packScale, powerScale)
 
-  const continuousSortiesPerHour = Number((sortiesPerHourAllDrones * effScale).toFixed(1))
-  const continuousHectaresPerHour = Number((continuousSortiesPerHour * haPerSortie).toFixed(1))
+  const sortiesPerHour = sortiesPerHourAllDrones * effScale
+  const continuousSortiesPerHour = roundDown(sortiesPerHour, 1)
+  const continuousHectaresPerHour = roundDown(sortiesPerHour * haPerSortie, 1)
 
   let bottleneck: BatterySwapPlannerEvaluation['bottleneck'] = 'none'
   if (!packsSufficient && !chargerPowerSufficient) bottleneck = 'both_short'

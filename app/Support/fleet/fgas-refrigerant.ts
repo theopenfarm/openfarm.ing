@@ -3,7 +3,11 @@
  * Refrigerant Charge, Leak-Check Interval, Mandatory ALD (>= 500 t CO2e) & High-GWP Service Ban Guard.
  */
 
-export type RefrigerantType = 'R404A' | 'R449A' | 'R134a' | 'R32' | 'R290_propane' | 'R744_co2' | 'R717_ammonia'
+import { isBelow, roundDown } from '../limits'
+
+export const REFRIGERANT_TYPES = ['R404A', 'R449A', 'R134a', 'R32', 'R290_propane', 'R744_co2', 'R717_ammonia'] as const
+
+export type RefrigerantType = typeof REFRIGERANT_TYPES[number]
 
 export interface FGasRefrigerantInput {
   refrigerant: RefrigerantType
@@ -50,7 +54,9 @@ export function evaluateFGasCompliance(input: FGasRefrigerantInput): FGasRefrige
   const validCharge = typeof input.chargeKg === 'number' && Number.isFinite(input.chargeKg) && input.chargeKg >= 0
   const validMonths = typeof input.monthsSinceLastLeakCheck === 'number' && Number.isFinite(input.monthsSinceLastLeakCheck) && input.monthsSinceLastLeakCheck >= 0
 
-  if (!knownRefrigerant || !validCharge || !validMonths) {
+  const answered = [input.hermeticallySealed, input.automaticLeakDetectionInstalled, input.planningVirginRefill].every(v => typeof v === 'boolean')
+
+  if (!knownRefrigerant || !validCharge || !validMonths || !answered) {
     return {
       gwpValue: 0,
       co2eTonnes: 0,
@@ -62,25 +68,27 @@ export function evaluateFGasCompliance(input: FGasRefrigerantInput): FGasRefrige
       alerts: [
         !knownRefrigerant
           ? `Unknown or unsupported refrigerant "${String(input.refrigerant)}"; EU 2024/573 compliance check failed closed.`
-          : 'Non-finite or negative chargeKg / monthsSinceLastLeakCheck; EU 2024/573 compliance check failed closed.',
+          : 'Missing, non-finite or negative chargeKg, monthsSinceLastLeakCheck or equipment answer; EU 2024/573 compliance check failed closed.',
       ],
     }
   }
 
   const gwpValue = GWP_EU_2024_573[input.refrigerant]
-  const co2eTonnes = Number(((input.chargeKg * gwpValue) / 1000).toFixed(2))
+  const co2e = (input.chargeKg * gwpValue) / 1000
+  // A duty starts at its threshold, so the figure is cut rather than rounded up to one it has not reached.
+  const co2eTonnes = roundDown(co2e, 2)
   const isNatural = NATURAL_REFRIGERANTS.has(input.refrigerant)
 
   // Natural refrigerants (R290, R744, R717) are exempt from Annex I fluorinated F-gas leak cadences
   let baseInterval: number | null = null
   if (!isNatural) {
     const minThreshold = input.hermeticallySealed ? 10 : 5
-    if (co2eTonnes >= 500) baseInterval = 3
-    else if (co2eTonnes >= 50) baseInterval = 6
-    else if (co2eTonnes >= minThreshold) baseInterval = 12
+    if (!isBelow(co2e, 500)) baseInterval = 3
+    else if (!isBelow(co2e, 50)) baseInterval = 6
+    else if (!isBelow(co2e, minThreshold)) baseInterval = 12
   }
 
-  const automaticLeakDetectionRequired = !isNatural && co2eTonnes >= 500
+  const automaticLeakDetectionRequired = !isNatural && !isBelow(co2e, 500)
   const aldMissing = automaticLeakDetectionRequired && !input.automaticLeakDetectionInstalled
   if (aldMissing) {
     alerts.push(`EU 2024/573 Art. 6 mandate: stationary equipment >= 500 t CO2e (${co2eTonnes} t CO2e) requires an installed Automatic Leak Detection (ALD) system.`)

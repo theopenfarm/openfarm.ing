@@ -1,85 +1,99 @@
-import type { RefrigerantType } from '../../Support/fleet/fgas-refrigerant'
-import type { CoopBenchmarkBucket } from '../../Support/security/coop-privacy'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateBatterySwapPlan } from '../../Support/fleet/battery-swap-planner'
-import { evaluateFGasCompliance } from '../../Support/fleet/fgas-refrigerant'
+import { evaluateFGasCompliance, REFRIGERANT_TYPES } from '../../Support/fleet/fgas-refrigerant'
 import { evaluateCalfColostrum } from '../../Support/herding/calf-colostrum'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { protectCooperativeBenchmarks } from '../../Support/security/coop-privacy'
-import { attestArtifactSlsa, buildProjectCycloneDxSbom, verifyArtifactSlsa } from '../../Support/security/cra-sbom-slsa'
+import { MAX_BENCHMARK_BUCKETS, protectCooperativeBenchmarks } from '../../Support/security/coop-privacy'
+import { attestArtifactSlsa, buildProjectCycloneDxSbom, MAX_SLSA_ARTIFACT_BYTES, verifyArtifactSlsa } from '../../Support/security/cra-sbom-slsa'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { issueHoldingSecretLease, revokeHoldingLeasesByPrefix } from '../../Support/security/lease-ssrf'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+const attestFields = {
+  artifactName: need.string({ maxLength: 255 }),
+  artifactContent: need.string({ maxLength: MAX_SLSA_ARTIFACT_BYTES }),
+  gitCommitSha: need.string({ maxLength: 64 }),
 }
 
-export const CalfColostrumAction = new Action({
+const attestationCheckFields = {
+  payloadBase64: need.string({ maxLength: 2 * MAX_SLSA_ARTIFACT_BYTES }),
+  signatureBase64: need.string({ maxLength: 256 }),
+  expectedContent: maybe.string({ maxLength: MAX_SLSA_ARTIFACT_BYTES }),
+}
+
+const benchmarkFields = {
+  buckets: need.array(need.object({
+    regionGeohash5: need.string({ maxLength: 12 }),
+    metric: need.string({ maxLength: 64 }),
+    distinctHoldings: need.integer({ min: 0 }),
+    rawAverage: need.number(),
+  }), { minItems: 1, maxItems: MAX_BENCHMARK_BUCKETS }),
+  minK: maybe.integer({ min: 5, max: 1000 }),
+  epsilon: maybe.number({ min: 0.1, max: 2 }),
+  sensitivity: maybe.number({ min: 0.0001, max: 1_000_000, description: 'How far one holding can move the average. 0.35 when left out' }),
+}
+
+const leaseFields = {
+  prefix: need.string({ maxLength: 80 }),
+  subjectId: need.string({ maxLength: 80 }),
+  scope: need.string({ maxLength: 80 }),
+  ttlSeconds: maybe.number({ min: 1, description: 'Held between 60 and 14400. 900 when left out' }),
+}
+
+export const CalfColostrumAction = defineAssessment({
   name: 'CalfColostrumAction',
   description: 'Evaluate calf colostrum Brix/IgG passive transfer, weaning readiness, and TierSchNutztV calf housing',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-calf-colostrum', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateCalfColostrum({
-      calfBirthWeightKg: Number(body.calfBirthWeightKg ?? 42),
-      colostrumBrixPct: Number(body.colostrumBrixPct ?? 24),
-      hoursSinceBirthAtFirstFeed: Number(body.hoursSinceBirthAtFirstFeed ?? 2.5),
-      firstFeedVolumeLiters: Number(body.firstFeedVolumeLiters ?? 4.0),
-      calfAgeWeeks: Number(body.calfAgeWeeks ?? 6),
-      housedIndividually: Boolean(body.housedIndividually),
-      hutchOrPenAreaM2PerCalf: Number(body.hutchOrPenAreaM2PerCalf ?? 1.8),
-      starterGrainIntakeKgPerDay: Number(body.starterGrainIntakeKgPerDay ?? 1.2),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/calf-colostrum',
+  limit: 'herding-calf-colostrum',
+  fields: {
+    calfBirthWeightKg: need.number({ min: 5, max: 120 }),
+    colostrumBrixPct: need.number({ min: 0, max: 60 }),
+    hoursSinceBirthAtFirstFeed: need.number({ min: 0, max: 240 }),
+    firstFeedVolumeLiters: need.number({ min: 0, max: 20 }),
+    calfAgeWeeks: need.number({ min: 0, max: 104 }),
+    housedIndividually: need.boolean(),
+    hutchOrPenAreaM2PerCalf: need.number({ min: 0, max: 1000 }),
+    starterGrainIntakeKgPerDay: need.number({ min: 0, max: 50 }),
   },
+  evaluate: evaluateCalfColostrum,
 })
 
-export const BatterySwapPlannerAction = new Action({
+export const BatterySwapPlannerAction = defineAssessment({
   name: 'BatterySwapPlannerAction',
   description: 'Size multi-drone LiPo battery packs, charger kW capacity, thermal cool-down, and ha/h throughput',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-battery-swap', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateBatterySwapPlan({
-      activeDroneCount: Number(body.activeDroneCount ?? 2),
-      flightTimeMinutes: Number(body.flightTimeMinutes ?? 24),
-      swapOverheadMinutes: Number(body.swapOverheadMinutes ?? 4),
-      coolDownMinutesBeforeCharge: body.coolDownMinutesBeforeCharge !== undefined ? Number(body.coolDownMinutesBeforeCharge) : 15,
-      chargeTimeMinutes: Number(body.chargeTimeMinutes ?? 40),
-      packCapacityWh: Number(body.packCapacityWh ?? 980),
-      hectaresPerSortie: Number(body.hectaresPerSortie ?? 14),
-      availablePacksTotal: Number(body.availablePacksTotal ?? 6),
-      availableChargerKw: Number(body.availableChargerKw ?? 6),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/battery-swap',
+  limit: 'fleet-battery-swap',
+  fields: {
+    activeDroneCount: need.integer({ min: 1, max: 1000 }),
+    flightTimeMinutes: need.number({ min: 1, max: 1440 }),
+    swapOverheadMinutes: need.number({ min: 0, max: 1440 }),
+    coolDownMinutesBeforeCharge: need.number({ min: 0, max: 1440 }),
+    chargeTimeMinutes: need.number({ min: 1, max: 1440 }),
+    packCapacityWh: need.number({ min: 1, max: 100_000 }),
+    hectaresPerSortie: need.number({ min: 0, max: 10_000 }),
+    availablePacksTotal: need.integer({ min: 0, max: 10_000 }),
+    availableChargerKw: need.number({ min: 0, max: 10_000 }),
   },
+  evaluate: evaluateBatterySwapPlan,
 })
 
-export const FGasComplianceAction = new Action({
+export const FGasComplianceAction = defineAssessment({
   name: 'FGasComplianceAction',
   description: 'Audit farm milk chillers and cold rooms under EU F-Gas Regulation (EU 2024/573)',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-fgas', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateFGasCompliance({
-      refrigerant: (body.refrigerant ?? 'R449A') as RefrigerantType,
-      chargeKg: Number(body.chargeKg ?? 18),
-      hermeticallySealed: Boolean(body.hermeticallySealed),
-      automaticLeakDetectionInstalled: Boolean(body.automaticLeakDetectionInstalled),
-      monthsSinceLastLeakCheck: Number(body.monthsSinceLastLeakCheck ?? 7),
-      planningVirginRefill: Boolean(body.planningVirginRefill),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/fgas-compliance',
+  limit: 'fleet-fgas',
+  fields: {
+    refrigerant: need.oneOf(REFRIGERANT_TYPES),
+    chargeKg: need.number({ min: 0, max: 100_000 }),
+    hermeticallySealed: need.boolean(),
+    automaticLeakDetectionInstalled: need.boolean(),
+    monthsSinceLastLeakCheck: need.number({ min: 0, max: 1200 }),
+    planningVirginRefill: need.boolean(),
   },
+  evaluate: evaluateFGasCompliance,
 })
 
 export const SbomExportAction = new Action({
@@ -121,17 +135,21 @@ export const SlsaAttestAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const op = String(body.operation ?? 'attest').trim()
     const actor = formatActorLabel(scoped.actor)
 
     if (op === 'verify') {
       // Never accept caller-supplied untrusted publicKeyPem; verify strictly against holding server key.
+      const check = parseAssessmentInput(attestationCheckFields, body)
+      if (!check.ok)
+        return assessmentRefusal(check)
       const res = verifyArtifactSlsa({
-        payloadBase64: String(body.payloadBase64 ?? ''),
-        signatureBase64: String(body.signatureBase64 ?? ''),
+        payloadBase64: check.input.payloadBase64,
+        signatureBase64: check.input.signatureBase64,
         farmId: scoped.farmId,
-        expectedContent: body.expectedContent !== undefined ? String(body.expectedContent) : undefined,
+        // Compared exactly as sent; an empty artifact is still something to compare with.
+        expectedContent: typeof body.expectedContent === 'string' ? body.expectedContent : undefined,
       })
       return Response.json({ ok: true, data: res }, { headers: scoped.headers })
     }
@@ -140,17 +158,16 @@ export const SlsaAttestAction = new Action({
       return Response.json({ ok: false, error: 'Unsupported SLSA operation; expected "attest" or "verify".' }, { status: 422, headers: scoped.headers })
     }
 
+    const parsed = parseAssessmentInput(attestFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
     try {
-      const att = attestArtifactSlsa({
-        artifactName: String(body.artifactName ?? 'compliance-pack.json'),
-        artifactContent: String(body.artifactContent ?? '{}'),
-        gitCommitSha: String(body.gitCommitSha ?? 'main'),
-        farmId: scoped.farmId,
-      })
+      // Signed exactly as sent: a trailing newline is part of the artifact.
+      const att = attestArtifactSlsa({ ...parsed.input, artifactContent: String(body.artifactContent), farmId: scoped.farmId })
       recordHoldingAudit(scoped.farmId, {
         actor,
         action: 'security.slsa.attest',
-        target: String(body.artifactName ?? 'compliance-pack.json').slice(0, 120),
+        target: parsed.input.artifactName.slice(0, 120),
         outcome: 'allow',
         metadata: { subjectSha256Prefix: att.subjectSha256.slice(0, 16) },
       })
@@ -174,14 +191,11 @@ export const CoopPrivacyBenchmarkAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
-    const buckets: CoopBenchmarkBucket[] = Array.isArray(body.buckets)
-      ? body.buckets.slice(0, 100)
-      : [{ regionGeohash5: 'u0x8q', metric: 'wheat_t_ha', distinctHoldings: 7, rawAverage: 8.3 }]
-    const data = protectCooperativeBenchmarks(buckets, {
-      minK: body.minK !== undefined ? Number(body.minK) : 5,
-      epsilon: body.epsilon !== undefined ? Number(body.epsilon) : 1.0,
-    })
+    const parsed = parseAssessmentInput(benchmarkFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const { buckets, ...privacy } = parsed.input
+    const data = protectCooperativeBenchmarks(buckets, privacy)
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },
 })
@@ -198,7 +212,7 @@ export const SecretLeaseAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const op = String(body.operation ?? 'issue').trim()
     const actor = formatActorLabel(scoped.actor)
     if (op === 'revoke_prefix') {
@@ -214,19 +228,13 @@ export const SecretLeaseAction = new Action({
       return Response.json({ ok: false, error: 'Unsupported lease operation; expected "issue" or "revoke_prefix".' }, { status: 422, headers: scoped.headers })
     }
 
-    const ttlSeconds = body.ttlSeconds !== undefined ? Number(body.ttlSeconds) : 900
-    if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
-      return Response.json({ ok: false, error: 'ttlSeconds must be a positive finite number.' }, { status: 422, headers: scoped.headers })
-    }
+    const parsed = parseAssessmentInput(leaseFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    if (parsed.input.prefix.length < 2)
+      return Response.json({ ok: false, error: 'A lease prefix must be at least 2 characters.' }, { status: 422, headers: scoped.headers })
 
-    const lease = issueHoldingSecretLease({
-      farmId: scoped.farmId,
-      prefix: String(body.prefix ?? 'contractor').trim() || 'contractor',
-      subjectId: String(body.subjectId ?? 'worker-1').trim() || 'worker-1',
-      scope: String(body.scope ?? 'telemetry:write').trim() || 'telemetry:write',
-      ttlSeconds,
-      actor,
-    })
+    const lease = issueHoldingSecretLease({ ...parsed.input, farmId: scoped.farmId, actor })
     return Response.json({ ok: true, data: lease }, { status: 201, headers: scoped.headers })
   },
 })

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { AssessmentRefusal } from '../assessment-refusal'
 
 /**
  * K-Anonymity (k >= 5) & Epsilon-Laplace Differential-Privacy Guard
@@ -21,7 +22,7 @@ export interface ProtectedCoopBucket {
   privacyGuarantee: string
 }
 
-const MAX_BUCKETS = 100
+export const MAX_BENCHMARK_BUCKETS = 100
 
 function laplaceNoise(sensitivity: number, epsilon: number, uOverride?: number): number {
   const safeU = uOverride !== undefined && Number.isFinite(uOverride)
@@ -51,11 +52,12 @@ export function protectCooperativeBenchmarks(
     : 1.0
   const rawSens = options.sensitivity
   const sensitivity = typeof rawSens === 'number' && Number.isFinite(rawSens) && rawSens > 0
-    ? Math.min(100, rawSens)
+    ? rawSens
     : 0.35
 
-  const bounded = Array.isArray(buckets) ? buckets.slice(0, MAX_BUCKETS) : []
-  const protectedList: ProtectedCoopBucket[] = bounded.map((b) => {
+  if (buckets.length > MAX_BENCHMARK_BUCKETS)
+    throw new AssessmentRefusal(`At most ${MAX_BENCHMARK_BUCKETS} benchmarks are protected at a time and ${buckets.length} were given.`)
+  const protectedList: ProtectedCoopBucket[] = buckets.map((b) => {
     const region = String(b?.regionGeohash5 ?? 'unknown').slice(0, 12)
     const metric = String(b?.metric ?? 'unknown').slice(0, 64)
     const distinct = Number(b?.distinctHoldings)
@@ -77,7 +79,7 @@ export function protectCooperativeBenchmarks(
       suppressed: false,
       distinctHoldings: Math.floor(distinct),
       publishedValue: noisy,
-      privacyGuarantee: `k>=${minK} anonymity + epsilon=${epsilon} Laplace DP`,
+      privacyGuarantee: `k>=${minK} anonymity + epsilon=${epsilon} Laplace DP, for one holding moving the average by at most ${sensitivity}`,
     }
   })
 

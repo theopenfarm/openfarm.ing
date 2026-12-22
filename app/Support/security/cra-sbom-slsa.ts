@@ -134,7 +134,7 @@ function declaredComponents(dependencies: Record<string, string>): CycloneDxComp
     .map(name => componentFor(name, String(dependencies[name] ?? '0.0.0').replace(/^[\^~>=<\s]+/, '') || '0.0.0'))
 }
 
-const MAX_SLSA_ARTIFACT_BYTES = 2 * 1024 * 1024 // 2 MiB
+export const MAX_SLSA_ARTIFACT_BYTES = 2 * 1024 * 1024 // 2 MiB
 const NS_SLSA_KEY = 'platform_slsa_keypair'
 const IN_TOTO_PAYLOAD_TYPE = 'application/vnd.in-toto+json'
 
@@ -288,7 +288,7 @@ export function verifyArtifactSlsa(input: {
   publicKeyPem?: string
   farmId?: number
   expectedContent?: string | Uint8Array
-}): { valid: boolean, subjectSha256?: string, reason?: string } {
+}): { valid: boolean, subjectSha256?: string, contentChecked?: boolean, reason?: string } {
   if (typeof input.payloadBase64 !== 'string' || !input.payloadBase64 || typeof input.signatureBase64 !== 'string' || !input.signatureBase64) {
     return { valid: false, reason: 'missing_envelope_fields' }
   }
@@ -321,7 +321,8 @@ export function verifyArtifactSlsa(input: {
       const actual = createHash('sha256').update(input.expectedContent).digest('hex')
       if (actual !== sha) return { valid: false, subjectSha256: sha, reason: 'artifact_digest_mismatch' }
     }
-    return { valid: true, subjectSha256: sha }
+    // Without the artifact only the signature was checked, not that it is about this file.
+    return { valid: true, subjectSha256: sha, contentChecked: input.expectedContent !== undefined }
   }
   catch {
     return { valid: false, reason: 'malformed_statement' }

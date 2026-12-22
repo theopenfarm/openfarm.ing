@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { AiActDecisionRecordAction, ConsentLedgerAction, LoneWorkerAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
 import { CommitRevealAction, EdgeEntitlementAction, InsuranceActuarialAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
 import { BloomRevocationAction, DpopVerifyAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
+import { CoopPrivacyBenchmarkAction, SecretLeaseAction, SlsaAttestAction } from '../../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { callAction } from '../support/call-action'
 
@@ -70,6 +71,29 @@ describe('security records are written only from what was sent', () => {
   it('compares a proof only with the request it was told about', async () => {
     expect((await send(DpopVerifyAction, { proofJwt: 'a.b.c' })).body.missingFields).toEqual(['expectedHtm', 'expectedHtu'])
     expect((await send(DpopVerifyAction, { proofJwt: 'a.b.c', expectedHtm: 'POST', expectedHtu: 'https://openfarm.ing/api/x' })).status).toBe(401)
+  })
+
+  it('signs the artifact it was sent, to the last byte', async () => {
+    expect((await send(SlsaAttestAction, {})).body.missingFields).toEqual(['artifactName', 'artifactContent', 'gitCommitSha'])
+    const attested = (await send(SlsaAttestAction, { artifactName: 'pack.json', artifactContent: '{}\n', gitCommitSha: 'abc1234' })).body.data
+    const check = async (rest: Record<string, unknown>) =>
+      (await send(SlsaAttestAction, { operation: 'verify', payloadBase64: attested.payloadBase64, signatureBase64: attested.signatureBase64, ...rest })).body.data
+    expect(await check({ expectedContent: '{}\n' })).toMatchObject({ valid: true, contentChecked: true })
+    expect(await check({ expectedContent: '{}' })).toMatchObject({ valid: false, reason: 'artifact_digest_mismatch' })
+    expect(await check({ expectedContent: '' })).toMatchObject({ valid: false, reason: 'artifact_digest_mismatch' })
+    expect(await check({})).toMatchObject({ valid: true, contentChecked: false })
+  })
+
+  it('publishes no sample benchmark and issues no lease to a stand-in', async () => {
+    expect((await send(CoopPrivacyBenchmarkAction, {})).body.missingFields).toEqual(['buckets'])
+    const bucket = { regionGeohash5: 'u0x8q', metric: 'wheat_t_ha', distinctHoldings: 8, rawAverage: 8.4 }
+    expect((await send(CoopPrivacyBenchmarkAction, { buckets: [bucket], minK: 2 })).status).toBe(422)
+    expect((await send(CoopPrivacyBenchmarkAction, { buckets: Array.from({ length: 101 }, () => bucket) })).status).toBe(422)
+    expect((await send(CoopPrivacyBenchmarkAction, { buckets: [bucket] })).body.data.publishedCount).toBe(1)
+
+    expect((await send(SecretLeaseAction, {})).body.missingFields).toEqual(['prefix', 'subjectId', 'scope'])
+    expect((await send(SecretLeaseAction, { prefix: 'x', subjectId: 'c1', scope: 'telemetry:write' })).status).toBe(422)
+    expect((await send(SecretLeaseAction, { prefix: 'contractor', subjectId: 'c1', scope: 'telemetry:write' })).status).toBe(201)
   })
 
   it('checks a licence only when it is given one', async () => {
