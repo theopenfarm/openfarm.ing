@@ -3720,6 +3720,7 @@
       "account_two_factor_disabled": "Two-factor sign-in turned off",
       "account_two_factor_enabled": "Two-factor sign-in turned on",
       "agronomy_phi_rei_lockout": "Spray lockout recorded",
+      "agronomy_spray_recorded": "Spray added to the journal",
       "ai_act_decision_logged": "Automated decision logged",
       "api_key_created": "API key created",
       "api_key_revoked": "API key revoked",
@@ -4653,5 +4654,30 @@
     "reason": "Reason",
     "button": "Void entry",
     "done": "Entry voided. It stays on record with your reason."
+  },
+  "sprayRecord": {
+    "headingOne": "{count} spray is not in the spray journal yet",
+    "headingOther": "{count} sprays are not in the spray journal yet",
+    "body": "A waiting period is on record for each of these, but the journal needs the details of the spray. Until they are added, the export lists the spray as not confirmed.",
+    "open": "Add to the journal",
+    "crop": "Crop sprayed",
+    "eppo": "EPPO code of the crop",
+    "hectares": "Hectares treated",
+    "rate": "Amount per hectare",
+    "unit": "Unit",
+    "registration": "Approval number (BVL)",
+    "beeClass": "Bee class on the label",
+    "choose": "Choose",
+    "operator": "Name of the person who sprayed",
+    "certificate": "Certificate of competence no.",
+    "parcel": "Parcel in the aid application (FLIK)",
+    "stage": "Growth stage (BBCH)",
+    "wind": "Wind (m/s)",
+    "deltaT": "Delta-T (°C)",
+    "buffer": "Distance to water (m)",
+    "help": "Without a FLIK the record uses the position of the field. Give the growth stage if the approval limits the product to certain stages. The start time is the time recorded for the spray. Codes for every crop:",
+    "save": "Add to the spray journal",
+    "done": "Added to the spray journal.",
+    "refused": "Not added. Check the EPPO code (five or six letters and digits), the area, which cannot exceed the field, and the parcel if the field has no position. A spray can be added once."
   }
 }

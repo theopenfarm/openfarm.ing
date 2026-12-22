@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **309 documented HTTP operations across 293 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **310 documented HTTP operations across 293 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -172,7 +172,7 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | `GET /api/operator/flights`, `POST /api/operator/flights/{id}/results` | Lists the holding's open flights and closes one with its outcome, findings and treatment map. API key with the `flights:write` scope only ([how to report a flight](/guide/integrations#reporting-a-flight-s-results)) |
 | `GET/POST /api/fleet/blackbox` | Post-flight `EASA AMC1 UAS.SPEC.050` telemetry anomaly analyzer and SHA-256 logbook. An owner releases a held aircraft with `operation: "inspection"`, the `logId` and 12 to 1000 characters of `evidence` saying what was checked; the release is signed with their account and written to the holding's audit log |
 | `GET/POST /api/security/regional-advisory` | Regional watch and biosecurity advisories in ~5 km Geohash cells, 7 days; posted near the holding's own mapped fields, at most 3 per holding per cell. Reading needs `lat` and `lon`; there is no default place |
-| `GET /api/compliance/spray-journal`, `/signed-bundle` | Statutory 3-year `PflSchG §11` Spray Journal and Ed25519-signed multi-artifact regulator & insurer audit bundle |
+| `GET/POST /api/compliance/spray-journal`, `GET /signed-bundle` | Statutory 3-year `PflSchG §11` Spray Journal and Ed25519-signed multi-artifact regulator & insurer audit bundle |
 | `POST /api/security/uspace-check` | EUROCAE ED-269 U-Space airspace zone check |
 | `POST /api/security/emergency-pass`, `POST /emergency-pass/{passId}/revoke`, `GET /emergency-pass/{token}` | First-responder pass (`/emergency/{token}`, 15 minutes to 12 hours) showing the gate, an optional contact to call and the notes the farmer recorded; a note left empty shows as not recorded. Revocable, and removed when the holding is erased |
 | `GET /api/security/predator-dossier/{incidentId}` | Signed `Wolfsriss` predator-loss state compensation dossier with the hash-chain proof and the fence voltage recorded when the incident was raised. Needs `species`, `head_before` and `head_affected`, and an incident with a predator |
@@ -540,10 +540,12 @@ Send JSON to `POST /api/compliance/prescription-evidence` with `farmId`, `fieldI
 | Intent | Required evidence |
 |---|---|
 | `approve` | A ready map on an active surveyed field, a completed survey mission, `productKind`, `zones`, `seasonNitrogenAppliedKgHa`, `seasonHistoryRef` and `setbackSurveyRef`; for nitrogen, also `nitrogenFraction` and `nitrogenRequirementKgHa`, the field's determined requirement for the season, which the season's total may not exceed. Include `nitrogenFraction` for nitrogen fertiliser. Store the returned revision. |
-| `confirm` | `revision`, matching `lockoutId`, `treatedHectares`, `rateLPerHa`, `bvlRegistrationNo`, `operatorCertificateId`, `beeClass`, `windSpeedMs`, `deltaTC` and `waterwayBufferM`. The recorded spray time is the application time. |
+| `confirm` | `revision`, matching `lockoutId`, `treatedHectares`, `rateLPerHa` or `rateKgPerHa`, `bvlRegistrationNo`, `operatorName`, `operatorCertificateId`, `beeClass`, `eppoCode`, `windSpeedMs`, `deltaTC` and `waterwayBufferM`. Optional: `iacsParcel` (the FLIK, say; otherwise the field's position is recorded) and `growthStageBbch`. The recorded spray time is the application time. |
 | `confirmNitrogen` | `revision`, `appliedAt` in UTC with milliseconds, `treatedHectares`, `rateKgNHa` and `unit` set to `kg_n_ha`. |
 
 Each zone needs a unique `zoneId`, a longitude and latitude polygon, `areaHa`, `waterwayDistanceM`, `ratePerHa` and compatible `unit`. Include zero-rate buffers. Each physical pass uses a distinct map. Corrections require a fresh revision. The spray journal accepts ISO timestamps in `from` and `until`.
+
+A spray without a map goes in with `POST /api/compliance/spray-journal` and `fmis:write`: `lockoutId` of its recorded waiting period, `eppoCode`, `treatedHectares`, `rate` with `rateUnit` (`l_ha` or `kg_ha`), `bvlRegistrationNo`, `beeClass`, `operatorName` and `operatorCertificateId`, and optionally `crop`, `iacsParcel`, `growthStageBbch`, `windSpeedMs`, `deltaTC` and `waterwayBufferM`. Field, product and time come from the waiting period. The export lists every recorded spray that is not in the journal under `unconfirmed`, and every entry from 2026 that lacks a required detail under `incomplete`.
 
 A late harvest stays in progress until an authenticated reviewer posts a `harvest_review` stage with the same lot, field and crop plus an `evidenceRef`. Supply `occurredAt` on the original event. The server sets the review time. A treatment hold blocks delivery even after review.
 

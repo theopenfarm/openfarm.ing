@@ -3720,6 +3720,7 @@
       "account_two_factor_disabled": "Zwei-Faktor-Anmeldung ausgeschaltet",
       "account_two_factor_enabled": "Zwei-Faktor-Anmeldung eingeschaltet",
       "agronomy_phi_rei_lockout": "Sperrfrist nach Spritzung erfasst",
+      "agronomy_spray_recorded": "Spritzung ins Spritzbuch eingetragen",
       "ai_act_decision_logged": "Automatische Entscheidung protokolliert",
       "api_key_created": "API-Schlüssel erstellt",
       "api_key_revoked": "API-Schlüssel widerrufen",
@@ -4653,5 +4654,30 @@
     "reason": "Grund",
     "button": "Ungültig machen",
     "done": "Eintrag ungültig. Er bleibt mit Ihrem Grund dokumentiert."
+  },
+  "sprayRecord": {
+    "headingOne": "{count} Spritzung fehlt noch im Spritzbuch",
+    "headingOther": "{count} Spritzungen fehlen noch im Spritzbuch",
+    "body": "Für jede davon ist eine Wartezeit erfasst, aber das Spritzbuch braucht die Angaben zur Anwendung. Bis sie ergänzt sind, führt der Export die Spritzung als nicht bestätigt auf.",
+    "open": "Ins Spritzbuch eintragen",
+    "crop": "Behandelte Kultur",
+    "eppo": "EPPO-Code der Kultur",
+    "hectares": "Behandelte Hektar",
+    "rate": "Aufwandmenge je Hektar",
+    "unit": "Einheit",
+    "registration": "Zulassungsnummer (BVL)",
+    "beeClass": "Bienenschutz-Einstufung laut Etikett",
+    "choose": "Auswählen",
+    "operator": "Name der Person, die gespritzt hat",
+    "certificate": "Nr. des Sachkundenachweises",
+    "parcel": "Fläche im Agrarantrag (FLIK)",
+    "stage": "Entwicklungsstadium (BBCH)",
+    "wind": "Windgeschwindigkeit (m/s)",
+    "deltaT": "Delta T (°C)",
+    "buffer": "Abstand zum Gewässer (m)",
+    "help": "Ohne FLIK nennt der Eintrag die Koordinaten des Schlags. Geben Sie das Entwicklungsstadium an, wenn die Zulassung das Mittel auf bestimmte Stadien beschränkt. Als Startzeit gilt die erfasste Uhrzeit der Spritzung. Codes aller Kulturen:",
+    "save": "Ins Spritzbuch übernehmen",
+    "done": "Ins Spritzbuch eingetragen.",
+    "refused": "Nicht eingetragen. Prüfen Sie den EPPO-Code (fünf oder sechs Buchstaben und Ziffern), die Fläche, die nicht größer als der Schlag sein darf, und die Flächenbezeichnung, falls der Schlag keine Koordinaten hat. Jede Spritzung lässt sich nur einmal eintragen."
   }
 }

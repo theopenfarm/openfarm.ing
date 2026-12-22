@@ -3930,7 +3930,7 @@
             "type": "bigint",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": false,
+            "isNullable": true,
             "hasDefault": false,
             "references": {
               "table": "treatment_maps",
@@ -4575,7 +4575,7 @@
       }
     ]
   },
-  "hash": "9e673cd9ad201dd1a38f4bcd007f8ba598c6f1e124034be34de5c867fc4d9b8f",
+  "hash": "24dea9b9f902ca231fdd36c4fa861727174444dbd0e7c815b142fb393082d4fb",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-22T20:48:47.569Z"
+  "updatedAt": "2026-12-22T22:03:43.799Z"
 }

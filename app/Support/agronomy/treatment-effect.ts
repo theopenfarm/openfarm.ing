@@ -37,12 +37,13 @@ const atMs = (value: unknown) => parseStoredTimestamp(value == null ? null : Str
 export async function treatmentEffects(farmId: number, fieldIds: number[] | null, limit = 20): Promise<TreatmentEffect[]> {
   if (fieldIds?.length === 0)
     return []
-  let query = db.selectFrom('confirmed_applications').innerJoin('treatment_maps', 'treatment_maps.id', '=', 'confirmed_applications.treatment_map_id')
+  let query = db.selectFrom('confirmed_applications').leftJoin('treatment_maps', 'treatment_maps.id', '=', 'confirmed_applications.treatment_map_id')
     .select(['confirmed_applications.id as id', 'confirmed_applications.lockout_id as lockout_id', 'confirmed_applications.field_id as field_id', 'confirmed_applications.applied_at as applied_at', 'treatment_maps.mission_id as mission_id', 'treatment_maps.product as product'])
     .where('confirmed_applications.farm_id', '=', farmId)
   if (fieldIds)
     query = query.where('confirmed_applications.field_id', 'in', fieldIds)
   const sprays = (await query.execute() as Record<string, unknown>[])
+    // One made without a map has no survey to compare with, but still counts as a later spray of the field.
     // A nitrogen dressing is confirmed under an `N:` number and treats no finding.
     .filter(row => !String(row.lockout_id).startsWith('N:'))
     .map(row => ({ id: Number(row.id), fieldId: Number(row.field_id), missionId: Number(row.mission_id), product: String(row.product ?? ''), appliedAt: String(row.applied_at), atMs: atMs(row.applied_at) }))

@@ -426,7 +426,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/fleet/conflicts': { post: { summary: 'Detect equipment double-booking conflicts across holdings' } },
       '/api/fleet/dock-energy': { post: { summary: 'Forecast 48-hour off-grid solar and LiFePO4 dock autonomy' } },
       '/api/compliance/prescription-evidence': { post: { summary: 'Approve a surveyed map revision or confirm spray or nitrogen application evidence' } },
-      '/api/compliance/spray-journal': { get: { summary: 'Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV)' } },
+      '/api/compliance/spray-journal': { get: { summary: 'Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV), naming recorded sprays not in it yet' }, post: { summary: 'Put a recorded spray that has no drone map in the spray journal' } },
       '/api/compliance/export': { get: { summary: 'Annual Regulator & Insurer Compliance Archive with Risk Certificate' } },
       '/api/security': { get: { summary: 'Holding property security overview' } },
       '/api/security/triggers': { post: { summary: 'Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session); 200 when the trigger repeats an open incident' } },

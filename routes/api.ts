@@ -5,7 +5,7 @@ import GdprExportAction from '../app/Actions/Account/GdprExportAction'
 import OnboardingHoldingAction from '../app/Actions/Account/OnboardingHoldingAction'
 import { HoldingAuditListAction, RevokeOtherSessionsAction } from '../app/Actions/Account/SecurityConsoleAction'
 import FieldScienceAction from '../app/Actions/Agronomy/FieldScienceAction'
-import { DockEnergyAction, MissionSplitAction, PrescriptionEvidenceAction, SprayJournalAction, WeatherWindowAction } from '../app/Actions/Agronomy/SprayComplianceAction'
+import { DockEnergyAction, MissionSplitAction, PrescriptionEvidenceAction, SprayJournalAction, SprayJournalRecordAction, WeatherWindowAction } from '../app/Actions/Agronomy/SprayComplianceAction'
 import { BbchForecastAction, BufferCheckAction, NutrientBalanceAction, ResistanceCheckAction } from '../app/Actions/Agronomy/Wave6AgronomyAction'
 import { DiseaseRiskAction, GapSubsidyAction, GrossMarginAction, WaterBalanceAction } from '../app/Actions/Agronomy/Wave7AgronomyAction'
 import {
@@ -473,6 +473,7 @@ route.post('/agronomy/disease-risk', DiseaseRiskAction).skipCsrf()
 route.post('/agronomy/water-balance', WaterBalanceAction).skipCsrf()
 route.post('/compliance/prescription-evidence', PrescriptionEvidenceAction).skipCsrf()
 route.get('/compliance/spray-journal', SprayJournalAction).rateLimit(60, 'minute')
+route.post('/compliance/spray-journal', SprayJournalRecordAction).skipCsrf()
 route.get('/compliance/signed-bundle', SignedAuditBundleAction).rateLimit(30, 'minute')
 route.get('/portfolio/summary', PortfolioSummaryAction).rateLimit(60, 'minute')
 route.post('/security/uspace-check', UspaceCheckAction).skipCsrf()

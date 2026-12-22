@@ -121,6 +121,28 @@ export function evaluateBeeProtectionGate(input: BeeProtectionInput): BeeProtect
   }
 }
 
+/** How the record names the treated place: the parcel of the area aid application, or a point where there is none. */
+export interface SprayLocation {
+  kind: 'iacs_parcel' | 'coordinates'
+  value: string
+}
+
+/**
+ * What Reg. (EU) 2023/564 adds to a record of a spray from this day on:
+ * the crop's EPPO code, the type of use, the place, and the growth stage and
+ * start time where the approval limits them.
+ */
+export const RECORD_CONTENT_FROM = '2026-01-01'
+
+/** A recorded spray whose details nobody has confirmed yet. */
+export interface UnconfirmedSpray {
+  lockoutId: string
+  fieldId: number
+  fieldName: string
+  productName: string
+  appliedAt: string
+}
+
 export interface SprayJournalEntry {
   entryId: string
   mapId?: number
@@ -132,13 +154,34 @@ export interface SprayJournalEntry {
   treatedHectares: number
   productName: string
   bvlRegistrationNo: string
-  rateLPerHa: number
+  /** The amount per hectare, in litres or in kilograms: one of the two. */
+  rateLPerHa?: number
+  rateKgPerHa?: number
   beeClass: BeeHazardClass
+  operatorName?: string
   operatorCertificateId: string
-  windSpeedMs: number
-  deltaTC: number
-  waterwayBufferM: number
+  /** Weather and buffer at the spray. A spray recorded without a map may not have them. */
+  windSpeedMs?: number
+  deltaTC?: number
+  waterwayBufferM?: number
+  /** Annex to Reg. (EU) 2023/564. A field is always the first of its three types of use. */
+  typeOfUse?: 'surface_treatment'
+  eppoCode?: string
+  growthStageBbch?: number
+  location?: SprayLocation
   retainUntil: string
+}
+
+/** What the law asks of a record from 2026 that this one, made earlier, does not hold. */
+export function missingRecordContent(entry: SprayJournalEntry): string[] {
+  if (entry.appliedAt < RECORD_CONTENT_FROM)
+    return []
+  return [
+    ...(entry.eppoCode ? [] : ['eppo_code']),
+    ...(entry.typeOfUse ? [] : ['type_of_use']),
+    ...(entry.location ? [] : ['location']),
+    ...(entry.operatorName ? [] : ['operator_name']),
+  ]
 }
 
 export function buildSprayJournal(
@@ -146,9 +189,11 @@ export function buildSprayJournal(
   entries: readonly SprayJournalEntry[],
   now = new Date(),
   interval?: { from: string, until: string, sourceCount: number },
+  /** Sprays on record that are not in the journal yet. They are listed, never left out in silence. */
+  unconfirmed: readonly UnconfirmedSpray[] = [],
 ) {
   const core = {
-    standard: 'PflSchG §11 / EU 1107/2009 Art. 67',
+    standard: 'PflSchG §11 / EU 1107/2009 Art. 67 / EU 2023/564',
     retentionYears: 3,
     ...(interval ? { interval } : {}),
     farmName,
@@ -156,6 +201,12 @@ export function buildSprayJournal(
     entryCount: entries.length,
     totalTreatedHectares: Math.round(entries.reduce((acc, e) => acc + e.treatedHectares, 0) * 100) / 100,
     entries,
+    incomplete: entries.flatMap((e) => {
+      const missing = missingRecordContent(e)
+      return missing.length > 0 ? [{ entryId: e.entryId, missing }] : []
+    }),
+    unconfirmedCount: unconfirmed.length,
+    unconfirmed,
   }
 
   const csv = toSafeCsv(
@@ -174,8 +225,9 @@ export function buildSprayJournal(
       'delta_t_c',
       'waterway_buffer_m',
       'statutory_retain_until', 'map_id', 'revision', 'operator_id',
+      'rate_kg_per_ha', 'operator_name', 'type_of_use', 'eppo_code', 'bbch_stage', 'location_kind', 'location', 'record_status',
     ],
-    entries.map(e => [
+    [...entries.map(e => [
       e.entryId,
       e.appliedAt,
       e.fieldName,
@@ -183,14 +235,19 @@ export function buildSprayJournal(
       e.treatedHectares,
       e.productName,
       e.bvlRegistrationNo,
-      e.rateLPerHa,
+      e.rateLPerHa ?? '',
       e.beeClass,
       e.operatorCertificateId,
-      e.windSpeedMs,
-      e.deltaTC,
-      e.waterwayBufferM,
+      e.windSpeedMs ?? '',
+      e.deltaTC ?? '',
+      e.waterwayBufferM ?? '',
       e.retainUntil, e.mapId ?? '', e.revision ?? '', e.operatorId ?? '',
-    ]),
+      e.rateKgPerHa ?? '', e.operatorName ?? '', e.typeOfUse ?? '', e.eppoCode ?? '', e.growthStageBbch ?? '',
+      e.location?.kind ?? '', e.location?.value ?? '',
+      missingRecordContent(e).length > 0 ? `missing ${missingRecordContent(e).join(' ')}` : 'complete',
+    ]), ...unconfirmed.map(u => [
+      u.lockoutId, u.appliedAt, u.fieldName, '', '', u.productName, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'details not confirmed',
+    ])],
   )
 
   return {

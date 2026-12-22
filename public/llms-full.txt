@@ -17,7 +17,7 @@
 - [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (82 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 309 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 310 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -65,7 +65,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (309)
+## HTTP API Operations (310)
 - `GET /api/csrf`: Set the CSRF cookie before an unsafe request (204, no body)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
@@ -331,7 +331,8 @@
 - `POST /api/fleet/conflicts`: Detect equipment double-booking conflicts across holdings
 - `POST /api/fleet/dock-energy`: Forecast 48-hour off-grid solar and LiFePO4 dock autonomy
 - `POST /api/compliance/prescription-evidence`: Approve a surveyed map revision or confirm spray or nitrogen application evidence
-- `GET /api/compliance/spray-journal`: Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV)
+- `GET /api/compliance/spray-journal`: Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV), naming recorded sprays not in it yet
+- `POST /api/compliance/spray-journal`: Put a recorded spray that has no drone map in the spray journal
 - `GET /api/compliance/export`: Annual Regulator & Insurer Compliance Archive with Risk Certificate
 - `GET /api/security`: Holding property security overview
 - `POST /api/security/triggers`: Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session); 200 when the trigger repeats an open incident

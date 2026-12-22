@@ -44,7 +44,18 @@ assert(checkFieldEntryClearance(farm.id, field, 'human_scout').cleared && !check
 // The page gives the ends still to come, and leaves out a lockout that is over.
 assert.equal(await answer('/api/agronomy/phi-rei', { ...spray, product_name: 'Long gone', phi_days: 1, grazing_ban_days: 1, sprayed_at: sprayed }), 'ok=lockout_recorded')
 let shown = await page('dashboard/sustainability')
-assert(shown.includes('Fungicide') && shown.includes('Harvest from') && shown.includes('Grazing from') && !shown.includes('Entry from') && !shown.includes('Long gone'))
+assert(shown.includes('Fungicide') && shown.includes('Harvest from') && shown.includes('Grazing from') && !shown.includes('Entry from'))
+const [running, notInJournal] = shown.split('not in the spray journal yet')
+assert(notInJournal && !running!.includes('Long gone') && notInJournal.includes('Long gone') && notInJournal.includes('Fungicide'), 'both sprays still need their details')
+// The details of a spray without a map go into the journal from the same page, once.
+const gone = listFieldSprayLockouts(farm.id, field).find(entry => entry.productName === 'Long gone')!
+const details = { lockout_id: gone.id, crop: 'Barley', eppo_code: 'horvw', treated_hectares: '1', rate: '0.8', rate_unit: 'l_ha', bvl_registration_no: '008412-00', bee_class: 'B4', operator_name: 'Ada Feld', operator_certificate_id: 'SKN-1', iacs_parcel: 'DEBYLI0123456789', growth_stage_bbch: '', wind_speed_ms: '', delta_t_c: '', waterway_buffer_m: '' }
+assert.equal(await answer('/api/compliance/spray-journal', { ...details, eppo_code: 'x' }), 'e=spray_record')
+assert.equal(await answer('/api/compliance/spray-journal', details, neighbour, other), 'e=spray_record')
+assert.equal(await answer('/api/compliance/spray-journal', details), 'ok=spray_recorded')
+assert.equal(await answer('/api/compliance/spray-journal', details), 'e=spray_record')
+shown = await page('dashboard/sustainability')
+assert(!shown.includes('Long gone'))
 const refusedSprays: Record<string, string | number>[] = [{ phi_days: 2100 }, { rei_hours: 721 }, { sprayed_at: isoToWallMinute(new Date(Date.now() + DAY).toISOString()) }]
 for (const bad of refusedSprays)
   assert.equal(await answer('/api/agronomy/phi-rei', { ...spray, ...bad }), 'e=lockout', JSON.stringify(bad))
@@ -88,7 +99,7 @@ async function invite(email: string, fields: number[]) {
   for (const id of fields)
     body.append('field_ids', String(id))
   const response = await serverResponse(new Request('http://localhost/api/team/grants', { method: 'POST', headers: { 'Accept': 'text/html', 'Content-Type': 'application/x-www-form-urlencoded', 'Origin': 'http://localhost', 'Sec-Fetch-Site': 'same-origin', 'Cookie': `${authCookieName()}=${owner.token}` }, body }))
-  assert.match(String(response!.headers.get('location')), /ok=granted/)
+  assert.match(String(response!.headers.get('location')), /ok=invited/)
   return listTeamGrants(farm.id).find(grant => grant.email === email)!.fieldIds
 }
 assert.deepEqual(await invite('one@example.test', [second]), [second])

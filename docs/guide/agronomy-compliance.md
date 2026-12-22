@@ -45,6 +45,10 @@ Live field-centroid weather is fetched from Open-Meteo, which picks the best mod
 
 `GET /api/compliance/spray-journal` (JSON or `?format=csv`) exports legally required plant-protection logs (`Datum`, `Schlag`, `Kultur`, `Mittel`, `BVL-Zulassungsnr`, `Aufwandmenge`, `Anwender-Sachkundenachweis`, `Wind`, `Delta-T`, `Gewässerabstand`, `B-Einstufung`, and 3-year `retainUntil` dates) sealed with a SHA-256 digest (`X-Journal-Sha256`) and DDE formula-injection protection.
 
+Since 1 January 2026 a record also names the crop by its EPPO code, the approval number, the type of use and the place, as the area aid application names it (`FLIK`) or by coordinates, plus the growth stage where the approval limits it (Annex to Implementing Regulation (EU) 2023/564). From 1 January 2027 German records have to be electronic and machine-readable.
+
+A spray made without a drone map, such as a tractor pass, starts as a waiting period on the sustainability page. The same page then lists it until its details are added, and the export marks it `details not confirmed` rather than leaving it out.
+
 ## Multi-sortie tank-mix & battery mission splitter (`POST /api/agronomy/mission-split`)
 
 Splits large prescriptions (`> 10 ha`) into realistic multi-sortie plans that strictly honor payload tank capacity (L), aircraft battery endurance, and a mandatory `>= 25%` return-to-dock battery reserve. Requires `treatedHectares`, `applicationRateLPerHa`, `tankCapacityL`, `batteryEnduranceMinutes`, `coverageRateHaPerMin` and `returnMinutes`; none of them is assumed. The ground time between sorties is 5 minutes unless `refillTurnaroundMinutes` says otherwise, and the plan shows it.

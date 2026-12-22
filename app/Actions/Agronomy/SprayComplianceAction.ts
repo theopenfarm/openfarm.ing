@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { approvePrescription, confirmNitrogen, confirmSpray, sprayJournal } from '../../Support/agronomy/applications'
+import { approvePrescription, confirmNitrogen, confirmSpray, recordUnmappedSpray, sprayJournal } from '../../Support/agronomy/applications'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { BEE_HAZARD_CLASSES, PYRETHROID_MIX_NOTES } from '../../Support/agronomy/bee-protection-b1b4'
 import { planMultiSortieMission } from '../../Support/agronomy/mission-planner'
@@ -9,11 +9,13 @@ import {
   evaluateDeltaTSprayWindow,
 } from '../../Support/agronomy/spray-compliance'
 import { fetchFieldWeather } from '../../Support/agronomy/weather-provider'
-import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, bodyOrForm, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { forecastDockEnergyAutonomy } from '../../Support/fleet/dock-energy'
-import { resolveHoldingApiActor, userFromNativeRequest } from '../../Support/session'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
+import { formatActorLabel, requireScopedHolding, resolveHoldingApiActor, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -53,6 +55,79 @@ export const SprayJournalAction = new Action({
     }
 
     return Response.json({ ok: true, data: journal }, { headers: PRIVATE_JSON })
+  },
+})
+
+const SPRAY_RECORD_FIELDS = {
+  lockoutId: need.string({ maxLength: 120 }),
+  crop: maybe.string({ maxLength: 80 }),
+  eppoCode: need.string({ maxLength: 6 }),
+  treatedHectares: need.number({ min: 0.0001, max: 1_000_000 }),
+  rate: need.number({ min: 0.0001, max: 10_000 }),
+  rateUnit: need.oneOf(['l_ha', 'kg_ha'] as const),
+  bvlRegistrationNo: need.string({ maxLength: 60 }),
+  beeClass: need.oneOf(BEE_HAZARD_CLASSES),
+  operatorName: need.string({ maxLength: 120 }),
+  operatorCertificateId: need.string({ maxLength: 80 }),
+  // Left out, the record names the place by the field's own coordinates.
+  iacsParcel: maybe.string({ maxLength: 40 }),
+  growthStageBbch: maybe.integer({ min: 0, max: 99 }),
+  windSpeedMs: maybe.number({ min: 0, max: 60 }),
+  deltaTC: maybe.number({ min: 0, max: 40 }),
+  waterwayBufferM: maybe.number({ min: 0, max: 10_000 }),
+}
+
+export const SprayJournalRecordAction = new Action({
+  name: 'SprayJournalRecordAction',
+  description: 'Put a recorded spray that has no drone map in the spray journal',
+  method: 'POST',
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('spray-journal-record', 40).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:write')
+    if (!scoped.ok)
+      return scoped.response
+    const { actor, farmId } = scoped
+    const parsed = parseAssessmentInput(SPRAY_RECORD_FIELDS, bodyOrForm(request, {
+      lockoutId: 'lockout_id',
+      crop: 'crop',
+      eppoCode: 'eppo_code',
+      treatedHectares: 'treated_hectares',
+      rate: 'rate',
+      rateUnit: 'rate_unit',
+      bvlRegistrationNo: 'bvl_registration_no',
+      beeClass: 'bee_class',
+      operatorName: 'operator_name',
+      operatorCertificateId: 'operator_certificate_id',
+      iacsParcel: 'iacs_parcel',
+      growthStageBbch: 'growth_stage_bbch',
+      windSpeedMs: 'wind_speed_ms',
+      deltaTC: 'delta_t_c',
+      waterwayBufferM: 'waterway_buffer_m',
+    }))
+    if (!parsed.ok)
+      return wantsHtml(request) ? seeOther(`/dashboard/sustainability?farm=${farmId}&e=spray_record`, request) : assessmentRefusal(parsed, scoped.headers)
+    const { lockoutId, rate, rateUnit, ...details } = parsed.input
+    try {
+      const entry = await recordUnmappedSpray(farmId, lockoutId, actor.userId, { ...details, ...(rateUnit === 'l_ha' ? { rateLPerHa: rate } : { rateKgPerHa: rate }) })
+      recordHoldingAudit(farmId, {
+        actor: formatActorLabel(actor),
+        action: 'agronomy.spray_recorded',
+        target: `spray:${entry.entryId}`,
+        metadata: { productName: entry.productName, treatedHectares: entry.treatedHectares },
+      })
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/sustainability?farm=${farmId}&ok=spray_recorded`, request)
+        : Response.json({ ok: true, data: entry }, { status: 201, headers: scoped.headers })
+    }
+    catch (error) {
+      if (!(error instanceof RangeError))
+        throw error
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/sustainability?farm=${farmId}&e=spray_record`, request)
+        : Response.json({ ok: false, message: error.message }, { status: 422, headers: scoped.headers })
+    }
   },
 })
 

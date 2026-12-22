@@ -78,7 +78,7 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `Mission` | One flight: `purpose` (a feature slug), `status`, `flown_at`, `resolution_cm`, `duration_minutes`, and the orthomosaic fields | `status` is one of `scheduled`, `flying`, `processing`, `complete`, `weather_cancelled`, `cancelled`, `failed` |
 | `Detection` | One finding: `kind`, `label`, `x`, `y`, `area_m2`, `severity`, `confidence`, `status` | `kind` is one of `weed`, `disease`, `pest`, `nutrient`, `moisture`, `compaction`, `wildlife`, `gap`, `livestock`, `fence`, `intruder`, `perimeter` |
 | `FieldSeason` | One crop on one field in one harvest year, with its yield, price and costs per hectare | A figure nobody entered is null, never zero, so no margin is made up |
-| `ConfirmedApplication` | Immutable operator evidence for an applied map revision | Supplies spray journals and measured nitrogen mass |
+| `ConfirmedApplication` | Immutable operator evidence for an applied map revision, or for a spray made without a map | Supplies spray journals and measured nitrogen mass |
 | `OperationReceipt` | Scoped request hash and response committed with the mutation | Replays retries without repeating database work |
 | `TreatmentMap` | The prescription: zone geometry and `treated_hectares` | The thing a sprayer actually loads |
 | `FarmCapability` | A standing instruction: feature slug, `status`, `cadence_days`, optional `field_id` | `status` is `active`, `paused` or `requested` |

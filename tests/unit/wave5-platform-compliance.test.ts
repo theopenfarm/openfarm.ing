@@ -109,6 +109,8 @@ describe('Wave 5: Spray microclimate, BienSchV pollinator gate, Spritzbuch & Wea
     expect(journal.journalSha256).toHaveLength(64)
     expect(journal.csv).toContain('"\'=MALICIOUS(""field"")"')
     expect(journal.retentionYears).toBe(3)
+    // Made before the record held these: named, not passed over.
+    expect(journal.incomplete).toEqual([{ entryId: 'SPR-1-10', missing: ['eppo_code', 'type_of_use', 'location', 'operator_name'] }])
   })
 
   it('falls back cleanly when live weather upstream fails and serves offline forecast', async () => {

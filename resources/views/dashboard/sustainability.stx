@@ -57,15 +57,29 @@ const activeLockouts = (farm ? phiMod.listFieldSprayLockouts(farm.id) : [])
   }))
   .filter(lock => lock.lastEnd > nowMs)
   .sort((a, b) => b.lastEnd - a.lastEnd)
+// Sprays of the last three years that are not in the journal yet, newest first.
+const applied = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/applications.ts'))
+const backlog = farm
+  ? (await applied.unconfirmedSprays(farm.id, new Date(new Date().setUTCFullYear(new Date().getUTCFullYear() - 3)).toISOString(), new Date().toISOString())).reverse()
+      .flatMap((spray) => {
+        const field = holdingFields.find(held => Number(held.id) === spray.fieldId)
+        return field ? [{ ...spray, fieldName: field.name, crop: field.crop, hectares: field.hectares, needsParcel: !field.positioned, when: strings.formatDateTime(spray.appliedAt) }] : []
+      })
+      .map(spray => ({ ...spray, label: `${copy.sprayRecord.open}: ${spray.fieldName}, ${spray.productName}, ${spray.when}` }))
+  : []
+const sprayBacklog = backlog.slice(0, 10)
+const backlogHeading = strings.countText(backlog.length, copy.sprayRecord.headingOne, copy.sprayRecord.headingOther)
 const susOk = {
   lot_recorded: '{t:sustainabilityConsole.bannerLotRecorded}',
   lockout_recorded: '{t:sustainabilityConsole.bannerLockoutRecorded}',
   lockout_voided: '{t:enteredWrong.done}',
+  spray_recorded: '{t:sprayRecord.done}',
 }[qs.queryParam(reqUrl, 'ok')] ?? ''
 const susErr = {
   lot: '{t:sustainabilityConsole.errLot}',
   lockout: '{t:sustainabilityConsole.errLockout}',
   lockout_void: '{t:sustainabilityConsole.errLockoutVoid}',
+  spray_record: '{t:sprayRecord.refused}',
 }[qs.queryParam(reqUrl, 'e')] ?? ''
 // The two worked examples start from the recorded area; everything else in them
 // is assumed, so each assumption is listed under the figure it produced.
@@ -394,6 +408,94 @@ onDestroy(() => {
               </ul>
             @else
               <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLockouts}</p>
+            @endif
+            @if (sprayBacklog.length > 0)
+              <h3 class="m-0 mt-4 font-semibold text-[0.88rem]">{{ backlogHeading }}</h3>
+              <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{t:sprayRecord.body}</p>
+              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                @foreach (sprayBacklog as spray)
+                  <li class="py-1.5">
+                    <span><strong>{{ spray.fieldName }}</strong> · {{ spray.productName }} · {{ spray.when }}</span>
+                    @if (canRecord)
+                      <details class="mt-1 no-print">
+                        <summary class="text-[0.78rem] cursor-pointer" aria-label="{{ spray.label }}">{t:sprayRecord.open}</summary>
+                        <form method="POST" action="/api/compliance/spray-journal" class="grid gap-2 items-end sm:grid-cols-2 mt-2">
+                          @include('form-refusal.stx')
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="lockout_id" value="{{ spray.lockoutId }}">
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.crop}</span>
+                            <input type="text" name="crop" required maxlength="80" value="{{ spray.crop }}" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.eppo}</span>
+                            <input type="text" name="eppo_code" required minlength="5" maxlength="6" pattern="[A-Za-z0-9]{5,6}" placeholder="TRZAW" autocapitalize="characters" spellcheck="false" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.hectares}</span>
+                            <input type="number" inputmode="decimal" step="any" min="0" max="{{ spray.hectares }}" name="treated_hectares" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.rate}</span>
+                            <input type="number" inputmode="decimal" step="any" min="0" name="rate" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.unit}</span>
+                            <select name="rate_unit" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                              <option value="l_ha">l/ha</option>
+                              <option value="kg_ha">kg/ha</option>
+                            </select>
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.registration}</span>
+                            <input type="text" name="bvl_registration_no" required maxlength="60" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.beeClass}</span>
+                            <select name="bee_class" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                              <option value="">{t:sprayRecord.choose}</option>
+                              <option value="B1">B1</option>
+                              <option value="B2">B2</option>
+                              <option value="B3">B3</option>
+                              <option value="B4">B4</option>
+                            </select>
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.operator}</span>
+                            <input type="text" name="operator_name" required maxlength="120" autocomplete="name" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.certificate}</span>
+                            <input type="text" name="operator_certificate_id" required maxlength="80" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.parcel}</span>
+                            <input type="text" name="iacs_parcel" maxlength="40" @if (spray.needsParcel) required @endif class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.stage}</span>
+                            <input type="number" inputmode="numeric" min="0" max="99" name="growth_stage_bbch" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.wind}</span>
+                            <input type="number" inputmode="decimal" step="any" min="0" max="60" name="wind_speed_ms" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.deltaT}</span>
+                            <input type="number" inputmode="decimal" step="any" min="0" max="40" name="delta_t_c" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                            <span>{t:sprayRecord.buffer}</span>
+                            <input type="number" inputmode="decimal" step="any" min="0" max="10000" name="waterway_buffer_m" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          </label>
+                          <p class="sm:col-span-2 m-0 text-[0.75rem] text-[var(--text-3)]">{t:sprayRecord.help} <a href="https://gd.eppo.int/" rel="noopener noreferrer" class="underline">gd.eppo.int</a></p>
+                          <button type="submit" class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sprayRecord.save}</button>
+                        </form>
+                      </details>
+                    @endif
+                  </li>
+                @endforeach
+              </ul>
             @endif
           </section>
         </div>

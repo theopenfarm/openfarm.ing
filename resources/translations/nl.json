@@ -3720,6 +3720,7 @@
       "account_two_factor_disabled": "Tweestapsverificatie uitgeschakeld",
       "account_two_factor_enabled": "Tweestapsverificatie ingeschakeld",
       "agronomy_phi_rei_lockout": "Wachttermijn na bespuiting vastgelegd",
+      "agronomy_spray_recorded": "Bespuiting aan het logboek toegevoegd",
       "ai_act_decision_logged": "Automatische beslissing vastgelegd",
       "api_key_created": "API-sleutel aangemaakt",
       "api_key_revoked": "API-sleutel ingetrokken",
@@ -4653,5 +4654,30 @@
     "reason": "Reden",
     "button": "Ongeldig maken",
     "done": "Invoer ongeldig. Hij blijft met uw reden vastgelegd."
+  },
+  "sprayRecord": {
+    "headingOne": "{count} bespuiting staat nog niet in het spuitlogboek",
+    "headingOther": "{count} bespuitingen staan nog niet in het spuitlogboek",
+    "body": "Van elk hiervan is een wachttijd vastgelegd, maar het logboek heeft de gegevens van de bespuiting nodig. Tot die zijn ingevuld, vermeldt de export de bespuiting als niet bevestigd.",
+    "open": "Aan het logboek toevoegen",
+    "crop": "Bespoten gewas",
+    "eppo": "EPPO-code van het gewas",
+    "hectares": "Behandelde hectares",
+    "rate": "Hoeveelheid per hectare",
+    "unit": "Eenheid",
+    "registration": "Toelatingsnummer (BVL)",
+    "beeClass": "Bijenklasse op het etiket",
+    "choose": "Kies",
+    "operator": "Naam van wie heeft gespoten",
+    "certificate": "Nr. van het vakbekwaamheidsbewijs",
+    "parcel": "Perceel in de steunaanvraag (FLIK)",
+    "stage": "Groeistadium (BBCH)",
+    "wind": "Windsnelheid (m/s)",
+    "deltaT": "Delta-T in °C",
+    "buffer": "Afstand tot water (m)",
+    "help": "Zonder FLIK gebruikt het logboek de positie van het perceel. Vul het groeistadium in als de toelating het middel tot bepaalde stadia beperkt. De begintijd is de tijd die voor de bespuiting is vastgelegd. Codes van alle gewassen:",
+    "save": "In het spuitlogboek zetten",
+    "done": "Aan het spuitlogboek toegevoegd.",
+    "refused": "Niet toegevoegd. Controleer de EPPO-code (vijf of zes letters en cijfers), de oppervlakte, die niet groter mag zijn dan het perceel, en het perceelnummer als het perceel geen positie heeft. Een bespuiting kan één keer worden toegevoegd."
   }
 }

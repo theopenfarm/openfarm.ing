@@ -186,16 +186,17 @@ export async function eraseHolding(farmId: number, keptApplications: Set<number>
     const applications = await db.selectFrom('confirmed_applications').select(['treatment_map_id', 'field_id'])
       .where('farm_id', '=', farmId).where('id', 'in', [...keptApplications]).execute()
     for (const row of applications) {
-      keptMaps.add(Number(row.treatment_map_id))
+      if (row.treatment_map_id != null)
+        keptMaps.add(Number(row.treatment_map_id))
       keptFields.add(Number(row.field_id))
     }
-    const maps = await db.selectFrom('treatment_maps').select(['mission_id', 'field_id']).where('id', 'in', [...keptMaps]).execute()
+    const maps = await db.selectFrom('treatment_maps').select(['mission_id', 'field_id']).where('id', 'in', inList(keptMaps)).execute()
     for (const row of maps) {
       keptMissions.add(Number(row.mission_id))
       if (row.field_id != null)
         keptFields.add(Number(row.field_id))
     }
-    const missions = await db.selectFrom('missions').select(['field_id']).where('id', 'in', [...keptMissions]).execute()
+    const missions = await db.selectFrom('missions').select(['field_id']).where('id', 'in', inList(keptMissions)).execute()
     for (const row of missions)
       keptFields.add(Number(row.field_id))
   }

@@ -439,7 +439,7 @@ export async function evaluateFarmRoleAccess(
 export async function fieldsFor(
   farmId: number,
   allowedFieldIds?: number[] | null,
-): Promise<{ id: number, name: string, crop: string, hectares: number, status: FieldStatus }[]> {
+): Promise<{ id: number, name: string, crop: string, hectares: number, status: FieldStatus, /** Whether its position is on record. */ positioned: boolean }[]> {
   const scopeIds = fieldScope(allowedFieldIds)
   if (scopeIds?.length === 0)
     return []
@@ -459,6 +459,7 @@ export async function fieldsFor(
     // form; without it every parcel's form offered "active", so saving a
     // fallow or archived parcel quietly reactivated it.
     status: fieldStatus(row.status),
+    positioned: row.latitude != null && row.longitude != null,
   }))
 }
 
@@ -820,7 +821,9 @@ export async function dashboardFor(
       FROM treatment_maps t JOIN missions m ON m.id = t.mission_id AND m.field_id = t.field_id
       LEFT JOIN confirmed_applications a ON a.treatment_map_id = t.id AND a.farm_id = m.farm_id AND a.field_id = m.field_id
       WHERE m.farm_id = ? AND ((t.status = 'ready' AND a.id IS NULL)
-      OR (a.applied_at >= ? AND a.applied_at <= ?))`, [farmId, period.from, period.until])
+      OR (a.applied_at >= ? AND a.applied_at <= ?))
+      UNION ALL SELECT field_id, 'applied', NULL, evidence FROM confirmed_applications
+      WHERE farm_id = ? AND treatment_map_id IS NULL AND applied_at >= ? AND applied_at <= ?`, [farmId, period.from, period.until, farmId, period.from, period.until])
     const passes = []
     let prescribed = 0
     for (const row of rows) {

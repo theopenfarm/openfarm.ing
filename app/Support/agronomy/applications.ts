@@ -1,5 +1,5 @@
 import type { IsoxmlPrescriptionRequest } from './isoxml'
-import type { SprayJournalEntry } from './spray-compliance'
+import type { SprayJournalEntry, SprayLocation, UnconfirmedSpray } from './spray-compliance'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import type { LonLat } from '../geospatial/parcel-import'
 import { ringRelation } from '../geospatial/parcel-import'
@@ -7,6 +7,7 @@ import { canonicalJson, sha256Hex } from '../security/privacy'
 import { keptUntilYearEnd, STATUTORY_RETENTION } from '../statutory-retention'
 import { generateSignedIsoxmlBundle } from './isoxml'
 import { listFieldSprayLockouts } from './phi-rei-lockout'
+import { BEE_HAZARD_CLASSES } from './bee-protection-b1b4'
 import { buildSprayJournal } from './spray-compliance'
 
 interface Approval {
@@ -38,6 +39,50 @@ function measure(value: unknown, label: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
     throw new RangeError(`Supply a non-negative measurement for ${label}.`)
   return value
+}
+
+function optionalMeasure(value: unknown, label: string): number | undefined {
+  return value === undefined || value === null ? undefined : measure(value, label)
+}
+
+/** The place as the area aid application names it, or else the field's own point (Reg. (EU) 2023/564, Annex). */
+function sprayLocation(iacsParcel: unknown, field: { latitude?: unknown, longitude?: unknown }): SprayLocation {
+  if (iacsParcel !== undefined && iacsParcel !== null && iacsParcel !== '') {
+    const value = String(iacsParcel).trim().toUpperCase()
+    if (!/^[A-Z0-9][A-Z0-9 ./_-]{2,39}$/.test(value))
+      throw new RangeError('Give the parcel as the area aid application names it, for example its FLIK.')
+    return { kind: 'iacs_parcel', value }
+  }
+  const [latitude, longitude] = [field.latitude, field.longitude].map(at => at === null || at === undefined || at === '' ? Number.NaN : Number(at))
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude))
+    throw new RangeError('This field has no position yet. Give its parcel from the area aid application, for example its FLIK.')
+  return { kind: 'coordinates', value: `${latitude!.toFixed(6)}, ${longitude!.toFixed(6)}` }
+}
+
+/** What the record of any spray holds from 2026, with a map behind it or not. */
+function recordDetails(data: Record<string, any>, field: any) {
+  const eppoCode = required(data.eppoCode, 'the EPPO code of the crop').toUpperCase()
+  if (!/^[A-Z0-9]{5,6}$/.test(eppoCode))
+    throw new RangeError('An EPPO code has five or six letters and digits, for example TRZAW for winter wheat.')
+  const stage = data.growthStageBbch
+  if (stage !== undefined && stage !== null && (!Number.isInteger(stage) || stage < 0 || stage > 99))
+    throw new RangeError('A BBCH growth stage is a whole number from 0 to 99.')
+  const [litres, kilograms] = [optionalMeasure(data.rateLPerHa, 'litres per hectare'), optionalMeasure(data.rateKgPerHa, 'kilograms per hectare')]
+  if (!(litres || kilograms) || (litres !== undefined && kilograms !== undefined))
+    throw new RangeError('Give the amount per hectare, in litres or in kilograms.')
+  if (!BEE_HAZARD_CLASSES.includes(data.beeClass))
+    throw new RangeError('Verify the bee class.')
+  return {
+    ...(litres ? { rateLPerHa: litres } : { rateKgPerHa: kilograms! }),
+    bvlRegistrationNo: required(data.bvlRegistrationNo, 'product registration'),
+    operatorName: required(data.operatorName, 'the name of the person who sprayed'),
+    operatorCertificateId: required(data.operatorCertificateId, 'operator certificate'),
+    beeClass: data.beeClass as SprayJournalEntry['beeClass'],
+    typeOfUse: 'surface_treatment' as const,
+    eppoCode,
+    ...(typeof stage === 'number' ? { growthStageBbch: stage } : {}),
+    location: sprayLocation(data.iacsParcel, field),
+  }
 }
 
 async function context(farmId: number, fieldId: number, mapId: number) {
@@ -115,6 +160,10 @@ export async function approvePrescription(farmId: number, fieldId: number, mapId
 }
 
 export async function approvedPrescription(farmId: number, fieldId: number, mapId: number): Promise<Approval> {
+  return (await approvedMap(farmId, fieldId, mapId)).approval
+}
+
+async function approvedMap(farmId: number, fieldId: number, mapId: number): Promise<{ approval: Approval, field: any }> {
   const { field, map } = await context(farmId, fieldId, mapId)
   if (!map.approval_snapshot)
     throw new RangeError('No approved prescription on this map.')
@@ -125,7 +174,7 @@ export async function approvedPrescription(farmId: number, fieldId: number, mapI
     || p.crop !== field.crop || p.fieldHectares !== field.hectares || p.productName !== map.product
     || JSON.stringify(p.zones) !== map.zones || revisionOf(snapshot, field) !== revision)
     throw new RangeError('The field or map changed. Review a new revision.')
-  return approval
+  return { approval, field }
 }
 
 /** Resolve current revisions again on download, even after a successful listing. */
@@ -154,7 +203,7 @@ export async function confirmSpray(farmId: number, fieldId: number, mapId: numbe
   return db.transaction(async () => {
     // Read in the write transaction, so a lockout voided meanwhile cannot be cited.
     const locks = listFieldSprayLockouts(farmId, fieldId)
-    const { prescription: p, revision, approvedAt } = await approvedPrescription(farmId, fieldId, mapId)
+    const { approval: { prescription: p, revision, approvedAt }, field } = await approvedMap(farmId, fieldId, mapId)
     const lock = locks.find(l => l.id === data.lockoutId)
     if (p.productKind !== 'plant_protection' || data.revision !== revision || !lock || lock.productName !== p.productName
       || lock.fieldId !== fieldId || lock.farmId !== farmId || Date.parse(lock.sprayedAt) < Date.parse(approvedAt)
@@ -163,19 +212,15 @@ export async function confirmSpray(farmId: number, fieldId: number, mapId: numbe
     // One recorded spray is evidence for one map. Checked here, inside the
     // write transaction, so a second map gets a plain answer, not the unique
     // index's error.
-    const claimed = await db.selectFrom('confirmed_applications').select(['treatment_map_id']).where('lockout_id', '=', lock.id).executeTakeFirst()
-    if (claimed)
-      throw new RangeError('This application is already recorded against another map. Link the spray made for this map.')
+    await refuseRecorded(lock.id)
     const treatedHectares = measure(data.treatedHectares, 'treated hectares')
-    const rateLPerHa = measure(data.rateLPerHa, 'litres per hectare')
-    if (!treatedHectares || treatedHectares > p.fieldHectares! || !rateLPerHa || !['B1', 'B2', 'B3', 'B4'].includes(data.beeClass))
-      throw new RangeError('Verify actual area, application rate and bee class.')
+    if (!treatedHectares || treatedHectares > p.fieldHectares!)
+      throw new RangeError('Verify the area actually treated.')
     const entry: SprayJournalEntry = {
       entryId: lock.id, mapId, revision, operatorId, appliedAt: lock.sprayedAt,
-      fieldName: p.fieldName, crop: p.crop, productName: p.productName, treatedHectares, rateLPerHa,
-      bvlRegistrationNo: required(data.bvlRegistrationNo, 'product registration'),
-      operatorCertificateId: required(data.operatorCertificateId, 'operator certificate'),
-      beeClass: data.beeClass, windSpeedMs: measure(data.windSpeedMs, 'wind speed'),
+      fieldName: p.fieldName, crop: p.crop, productName: p.productName, treatedHectares,
+      ...recordDetails(data, field),
+      windSpeedMs: measure(data.windSpeedMs, 'wind speed'),
       deltaTC: measure(data.deltaTC, 'Delta-T'), waterwayBufferM: measure(data.waterwayBufferM, 'waterway buffer'),
       retainUntil: sprayKeptUntil(lock.sprayedAt),
     }
@@ -189,6 +234,64 @@ export async function confirmSpray(farmId: number, fieldId: number, mapId: numbe
     }).execute()
     return entry
   }, sqliteWriteOptions())
+}
+
+async function refuseRecorded(lockoutId: string): Promise<void> {
+  const claimed = await db.selectFrom('confirmed_applications').select(['treatment_map_id']).where('lockout_id', '=', lockoutId).executeTakeFirst()
+  if (claimed) {
+    throw new RangeError(claimed.treatment_map_id === null
+      ? 'This spray is already in the journal.'
+      : 'This application is already recorded against another map. Link the spray made for this map.')
+  }
+}
+
+/**
+ * Put a spray made without a surveyed map in the journal: a tractor pass, say,
+ * whose waiting period is on record. Its field, product and time come from
+ * that record; the rest is what the person who sprayed states.
+ */
+export async function recordUnmappedSpray(farmId: number, lockoutId: string, operatorId: number, data: Record<string, any>): Promise<SprayJournalEntry> {
+  return db.transaction(async () => {
+    const lock = listFieldSprayLockouts(farmId).find(l => l.id === lockoutId)
+    if (!lock || lock.farmId !== farmId || !(Date.parse(lock.sprayedAt) <= Date.now()))
+      throw new RangeError('That spray is not on record for this holding.')
+    await refuseRecorded(lock.id)
+    const field = await db.selectFrom('fields').selectAll().where('farm_id', '=', farmId).where('id', '=', lock.fieldId).executeTakeFirst() as any
+    if (!field)
+      throw new RangeError('The field of this spray is no longer on record.')
+    const treatedHectares = measure(data.treatedHectares, 'treated hectares')
+    if (!treatedHectares || treatedHectares > Number(field.hectares) + 0.01)
+      throw new RangeError('The treated area is more than nothing and no larger than the field.')
+    const optional = {
+      windSpeedMs: optionalMeasure(data.windSpeedMs, 'wind speed'),
+      deltaTC: optionalMeasure(data.deltaTC, 'Delta-T'),
+      waterwayBufferM: optionalMeasure(data.waterwayBufferM, 'waterway buffer'),
+    }
+    const entry: SprayJournalEntry = {
+      entryId: lock.id, operatorId, appliedAt: lock.sprayedAt, fieldName: String(field.name),
+      crop: required(data.crop ?? field.crop, 'the crop'), productName: lock.productName, treatedHectares,
+      ...recordDetails(data, field),
+      ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
+      retainUntil: sprayKeptUntil(lock.sprayedAt),
+    }
+    await db.insertInto('confirmed_applications').values({
+      lockout_id: lock.id, farm_id: farmId, field_id: lock.fieldId, treatment_map_id: null, applied_at: entry.appliedAt,
+      recorded_at: new Date().toISOString(), operator_id: operatorId, evidence: JSON.stringify(entry),
+    }).execute()
+    return entry
+  }, sqliteWriteOptions())
+}
+
+/** Sprays on record in this time that nobody has put in the journal, oldest first. A voided one is no spray. */
+export async function unconfirmedSprays(farmId: number, from: string, until: string): Promise<UnconfirmedSpray[]> {
+  const locks = listFieldSprayLockouts(farmId).filter(lock => lock.sprayedAt >= from && lock.sprayedAt <= until)
+  if (locks.length === 0)
+    return []
+  const recorded = new Set((await db.selectFrom('confirmed_applications').select(['lockout_id']).where('farm_id', '=', farmId)
+    .where('applied_at', '>=', from).where('applied_at', '<=', until).execute()).map(row => String(row.lockout_id)))
+  return locks.filter(lock => !recorded.has(lock.id))
+    .map(lock => ({ lockoutId: lock.id, fieldId: lock.fieldId, fieldName: lock.fieldName, productName: lock.productName, appliedAt: lock.sprayedAt }))
+    .sort((a, b) => a.appliedAt.localeCompare(b.appliedAt) || a.lockoutId.localeCompare(b.lockoutId))
 }
 
 interface NitrogenEntry {
@@ -257,17 +360,22 @@ export async function applicationHistory(farmId: number, name: string, from?: st
         .where('id', '>', cursor).orderBy('id', 'asc').limit(200).execute() as any[]
       if (!rows.length)
         break
-      const maps = await db.selectFrom('treatment_maps').innerJoin('missions', 'missions.id', '=', 'treatment_maps.mission_id')
+      const mapIds = rows.flatMap(r => r.treatment_map_id === null ? [] : [Number(r.treatment_map_id)])
+      const maps = mapIds.length === 0 ? [] : await db.selectFrom('treatment_maps').innerJoin('missions', 'missions.id', '=', 'treatment_maps.mission_id')
         .select(['treatment_maps.id as id', 'treatment_maps.field_id as field_id', 'missions.field_id as parcel', 'treatment_maps.approval_snapshot as approval_snapshot'])
-        .where('missions.farm_id', '=', farmId).where('treatment_maps.id', 'in', rows.map(r => r.treatment_map_id)).execute() as any[]
+        .where('missions.farm_id', '=', farmId).where('treatment_maps.id', 'in', mapIds).execute() as any[]
       for (const row of rows) {
         const entry = JSON.parse(row.evidence) as SprayJournalEntry | NitrogenEntry
+        const unmapped = row.treatment_map_id === null
         const map = maps.find(m => m.id === row.treatment_map_id && m.field_id === row.field_id)
-        if (!map || map.parcel !== row.field_id || entry.entryId !== row.lockout_id || !entry.revision
-          || !Number.isFinite(entry.treatedHectares) || entry.treatedHectares <= 0 || entry.mapId !== map.id || JSON.parse(map.approval_snapshot)?.revision !== entry.revision
+        if (unmapped
+          ? entry.mapId !== undefined || entry.revision !== undefined
+          : !map || map.parcel !== row.field_id || !entry.revision || entry.mapId !== map.id || JSON.parse(map.approval_snapshot)?.revision !== entry.revision)
+          throw new Error('Inconsistent application history.')
+        if (entry.entryId !== row.lockout_id || !Number.isFinite(entry.treatedHectares) || entry.treatedHectares <= 0
           || entry.appliedAt !== row.applied_at || entry.operatorId !== row.operator_id || row.id <= cursor)
           throw new Error('Inconsistent application history.')
-        const nitrogen = row.lockout_id === `N:${map.id}`
+        const nitrogen = !unmapped && row.lockout_id === `N:${map!.id}`
         if (nitrogen !== isNitrogenEvidence(entry))
           throw new Error('Application type mismatch.')
         if ('rateKgNHa' in entry) {
@@ -277,8 +385,8 @@ export async function applicationHistory(farmId: number, name: string, from?: st
         }
         else {
           if (!entry.productName || !entry.operatorCertificateId || !entry.bvlRegistrationNo || !entry.fieldName || !entry.crop
-            || ![entry.rateLPerHa, entry.windSpeedMs, entry.deltaTC, entry.waterwayBufferM].every(n => Number.isFinite(n) && n >= 0)
-            || !['B1', 'B2', 'B3', 'B4'].includes(entry.beeClass) || !entry.rateLPerHa || !entry.retainUntil)
+            || ![entry.windSpeedMs, entry.deltaTC, entry.waterwayBufferM].every(n => unmapped && n === undefined ? true : Number.isFinite(n) && n! >= 0)
+            || !BEE_HAZARD_CLASSES.includes(entry.beeClass) || !((entry.rateLPerHa ?? entry.rateKgPerHa ?? 0) > 0) || !entry.retainUntil)
             throw new Error('Incomplete spray application.')
           // Entries recorded before the period was counted from the year's end say too early a day.
           entries.push({ ...entry, retainUntil: sprayKeptUntil(entry.appliedAt) })
@@ -287,7 +395,8 @@ export async function applicationHistory(farmId: number, name: string, from?: st
         cursor = row.id
       }
     }
-    const journal = buildSprayJournal(name, entries, now, { from: start.toISOString(), until: end.toISOString(), sourceCount: entries.length })
+    const journal = buildSprayJournal(name, entries, now, { from: start.toISOString(), until: end.toISOString(), sourceCount: entries.length },
+      await unconfirmedSprays(farmId, start.toISOString(), end.toISOString()))
     return { passes, journal }
   }, sqliteWriteOptions())
 }

@@ -4,13 +4,13 @@ import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, sep } from 'node:path'
 import { database } from '@stacksjs/config'
-import { approvePrescription, approvedPrescription, prescriptionChoices, confirmSpray, confirmNitrogen, sprayJournal } from '../../app/Support/agronomy/applications'
+import { approvePrescription, approvedPrescription, prescriptionChoices, confirmSpray, confirmNitrogen, recordUnmappedSpray, sprayJournal, unconfirmedSprays } from '../../app/Support/agronomy/applications'
 import { scheduleFlight } from '../../app/Support/flight-scheduling'
 import { managedCapabilities } from '../../app/Support/capabilities'
 import { holdingReport } from '../../app/Support/agronomy/holding-report'
 import { updateDetections } from '../../app/Support/detection-workflow'
 import { computeGeodesicHectares } from '../../app/Support/geospatial/parcel-import'
-import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
+import { recordFieldSprayLockout, voidFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 
 // Only ever a disposable database in a fresh directory under the system temp
 // directory, and the one the app's config resolved, never a real one.
@@ -23,7 +23,7 @@ for (const file of Array.from(new Bun.Glob('database/migrations/*.sql').scanSync
     s.exec("INSERT INTO farms(id,name,slug) VALUES(9,'Existing','existing'); INSERT INTO farm_capabilities(farm_id,feature_slug) VALUES (9,'existing')")
     assert.throws(() => s.exec("INSERT INTO farm_capabilities(farm_id,feature_slug,field_id) VALUES (9,'existing',1)"))
   }
-  if (/00000001(22|24|26|27|29|30|32|33|47|48|53|56|72|73|74|75|78|79|81)/.test(file))
+  if (/00000001(22|24|26|27|29|30|32|33|47|48|53|56|72|73|74|75|78|79|81)|0000000252/.test(file))
     s.exec(await Bun.file(file).text())
 }
 assert.equal(s.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM farm_capabilities WHERE farm_id=9").get()?.n, 1)
@@ -59,7 +59,7 @@ const data = {
 }
 s.exec("UPDATE fields SET exclusions='[[[0.2,0.2],[0.3,0.2],[0.3,0.3]]]' WHERE id=1")
 await assert.rejects(approvePrescription(1, 1, 1, 7, data), /exclusion/)
-s.exec("UPDATE fields SET exclusions='[]' WHERE id=1")
+s.exec("UPDATE fields SET exclusions='[]', latitude=48.0025, longitude=12.002 WHERE id=1")
 const approval = await approvePrescription(1, 1, 1, 7, data)
 assert.equal((await approvedPrescription(1, 1, 1)).revision, approval.revision)
 assert.deepEqual((await prescriptionChoices(1))[1], [{ id: 1, product: 'P' }])
@@ -71,9 +71,12 @@ s.exec("update fields set status='active'")
 s.exec(`INSERT INTO treatment_maps(id,mission_id,field_id,product,field_hectares,treated_hectares) VALUES(2,1,1,'P',${area},${area})`)
 const second = await approvePrescription(1, 1, 2, 7, data)
 const lock = recordFieldSprayLockout({ farmId: 1, fieldId: 1, productName: 'P', reiHours: 24, grazingBanDays: 14, phiDays: 21 })
-const evidence = { revision: approval.revision, lockoutId: lock.id, treatedHectares: area, rateLPerHa: 1.2, bvlRegistrationNo: 'B', operatorCertificateId: 'CERT', beeClass: 'B4', windSpeedMs: 3, deltaTC: 4, waterwayBufferM: 20 }
+const evidence = { revision: approval.revision, lockoutId: lock.id, treatedHectares: area, rateLPerHa: 1.2, bvlRegistrationNo: 'B', operatorCertificateId: 'CERT', operatorName: 'Ada Feld', eppoCode: 'poatr', beeClass: 'B4', windSpeedMs: 3, deltaTC: 4, waterwayBufferM: 20 }
 await assert.rejects(confirmSpray(1, 1, 1, 8, { ...evidence, operatorCertificateId: '' }))
+await assert.rejects(confirmSpray(1, 1, 1, 8, { ...evidence, eppoCode: 'grass!' }), /EPPO/)
+await assert.rejects(confirmSpray(1, 1, 1, 8, { ...evidence, rateKgPerHa: 2 }), /litres or in kilograms/)
 const entry = await confirmSpray(1, 1, 1, 8, evidence)
+assert.deepEqual([entry.eppoCode, entry.typeOfUse, entry.location], ['POATR', 'surface_treatment', { kind: 'coordinates', value: '48.002500, 12.002000' }])
 // The same recorded spray cannot also be the evidence for the second map: that
 // is a plain refusal, not the unique index's error.
 await assert.rejects(confirmSpray(1, 1, 2, 8, { ...evidence, revision: second.revision }), (error: unknown) => error instanceof RangeError && /already recorded against another map/.test(error.message))
@@ -102,6 +105,25 @@ assert.equal(report.journal?.entryCount, 1)
 assert.equal(report.nutrient.mineralNitrogenKg, 50)
 assert.equal(report.nutrient.harvestNitrogenOfftakeKg, null)
 assert.equal((await holdingReport(1, 'Farm', new Date(), [2])).activity.detectionsTotal, 0)
+// A tractor pass has no map. Until its details are given the export says so, and then it is an entry like any other.
+const tractor = recordFieldSprayLockout({ farmId: 1, fieldId: 2, productName: 'Granules', reiHours: 24, grazingBanDays: 0, phiDays: 0 })
+const mistake = recordFieldSprayLockout({ farmId: 1, fieldId: 2, productName: 'Mistake', reiHours: 24, grazingBanDays: 0, phiDays: 0 })
+voidFieldSprayLockout(1, mistake.id, 'tester', 'typed twice')
+const waiting = await sprayJournal(1, 'Farm')
+assert.deepEqual([waiting.entryCount, waiting.unconfirmed.map(u => u.productName)], [1, ['Granules']], 'a voided spray is not missing')
+assert.match(waiting.csv, /Granules.*details not confirmed/)
+const byHand = { eppoCode: 'POATR', treatedHectares: 0.5, rateKgPerHa: 5, bvlRegistrationNo: 'B2', operatorName: 'Ada Feld', operatorCertificateId: 'CERT', beeClass: 'B4', growthStageBbch: 31 }
+await assert.rejects(recordUnmappedSpray(1, tractor.id, 8, byHand), /no position/)
+await assert.rejects(recordUnmappedSpray(1, tractor.id, 8, { ...byHand, iacsParcel: 'DEBYLI0123456789', treatedHectares: 3 }), /no larger than the field/)
+await assert.rejects(recordUnmappedSpray(9, tractor.id, 8, { ...byHand, iacsParcel: 'DEBYLI0123456789' }), /not on record/, 'another holding cannot claim it')
+const unmapped = await recordUnmappedSpray(1, tractor.id, 8, { ...byHand, iacsParcel: 'debyli0123456789' })
+assert.deepEqual([unmapped.mapId, unmapped.rateKgPerHa, unmapped.rateLPerHa, unmapped.location], [undefined, 5, undefined, { kind: 'iacs_parcel', value: 'DEBYLI0123456789' }])
+await assert.rejects(recordUnmappedSpray(1, tractor.id, 8, { ...byHand, iacsParcel: 'DEBYLI0123456789' }), /already in the journal/)
+const complete = await sprayJournal(1, 'Farm')
+assert.deepEqual([complete.entryCount, complete.unconfirmedCount, complete.incomplete], [2, 0, []])
+assert.deepEqual(await unconfirmedSprays(1, '2000-01-01', new Date().toISOString()), [])
+assert.equal((await holdingReport(1, 'Farm')).journal?.entryCount, 2)
+s.query('DELETE FROM confirmed_applications WHERE lockout_id = ?').run(tractor.id)
 s.exec("update fields set crop='barley'")
 assert.equal((await sprayJournal(1, 'Farm')).entries[0]?.crop, 'grass')
 for (let i = 2; i <= 201; i++) {
