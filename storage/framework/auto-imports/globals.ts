@@ -36,6 +36,7 @@ declare global {
   const formatQuantity: typeof autoImports.formatQuantity
   const formatDurationSeconds: typeof autoImports.formatDurationSeconds
   const formatInstant: typeof autoImports.formatInstant
+  const mountPhotoPickers: typeof autoImports.mountPhotoPickers
   const requestDronePlanningFields: typeof autoImports.requestDronePlanningFields
   const requestDronePreview: typeof autoImports.requestDronePreview
   const planningFormData: typeof autoImports.planningFormData
