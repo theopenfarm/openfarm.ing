@@ -21,7 +21,7 @@ const updated = strings.fillPlaceholders(strings.pageTranslations().legal.update
 // cookies' real names; the lifetimes are the ones config/auth.ts, the CSRF
 // middleware, app/Support/social.ts and the locale route give them.
 const cookies = [
-  { name: 'auth-token', purpose: '{t:legal.cookieAuth}', lifetime: '{t:legal.lifetimeHour}' },
+  { name: 'auth-token', purpose: '{t:legal.cookieAuth}', lifetime: '{t:legal.lifetimeTwoWeeks}' },
   { name: 'X-CSRF-Token', purpose: '{t:legal.cookieCsrf}', lifetime: '{t:legal.lifetimeTwoHours}' },
   { name: 'of_2fa_challenge', purpose: '{t:legal.cookie2fa}', lifetime: '{t:legal.lifetimeFiveMinutes}' },
   { name: 'of_oauth_*', purpose: '{t:legal.cookieOauth}', lifetime: '{t:legal.lifetimeTenMinutes}' },

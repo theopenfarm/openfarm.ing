@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **297 documented HTTP operations across 281 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **298 documented HTTP operations across 282 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -32,7 +32,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | **Farm & cyber-physical security** | `/api/security/*`, `/api/emergency/halt` (fusion, preflight, DPoP, Macaroons, STH, Detached JWS, Envelope KMS, receipts, SBOM, SLSA, SIEM, AI Act) | Cookie / Bearer / API Key |
 | **Health & observability** | `/api/health/live`, `/api/health/ready`, `/api/health/metrics` | Public (probes) / Scoped |
 
-- **Authentication schemes:** Session cookie (`openfarming_session`, `SameSite=Lax`), `Authorization: Bearer of_live_...` (scoped API key or native token), or `X-API-Key: of_live_...`.
+- **Authentication schemes:** Session cookie (`auth-token`, `SameSite=Lax`), `Authorization: Bearer of_live_...` (scoped API key or native token), or `X-API-Key: of_live_...`.
 - **Choosing a holding:** Name it in `farm_id` (or `farm` in the address). With none named, the first holding your role covers is used; Fleet Emergency Halt then stops every holding you may halt. A value that is not a holding id, or two that disagree, answers `422` and changes nothing; a holding outside your access answers `403`.
 - **Errors & safety headers:** Security and operational failures return RFC 9457 `application/problem+json` with `X-RateLimit-*` quota headers and optional `Idempotency-Key` replay safety on mutating endpoints.
 
@@ -50,7 +50,9 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | `POST /api/email/subscribe` | Records a waitlist signup as pending and mails a link to confirm it. Rate limited, deduplicated |
 | `POST /api/email/subscribe/confirm` | The confirm button on `/subscribe/confirm`: turns a pending signup into a subscription with a consent record |
 | `GET/POST /api/email/unsubscribe` | Signed unsubscribe link: a GET shows `/unsubscribe`, a POST (the page's button, or a mail client's RFC 8058 one-click) unsubscribes |
-| `POST /api/auth/sign-in`, `/two-factor`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints with TOTP 2FA challenge completion |
+| `POST /api/auth/sign-in`, `/two-factor`, `/sign-out` | Farmer sessions, with the 2FA challenge when it is on. See [Sessions](#sessions) |
+| `POST /api/auth/refresh` | Exchange the `refresh_token` from sign-in for a new `token` and `refresh_token`. Native and API clients only |
+| `POST /api/auth/sign-up` | Create an account. Answers `202` with the same words whether or not the address already has one; the email that follows tells its owner which. Sign in afterwards |
 | `POST /api/auth/two-factor/enable`, `/disable`, `/recovery-codes` | Turn two-factor sign-in on (password and a code from the app) or off (password and an authenticator or recovery code), and replace the recovery codes (an authenticator or recovery code). Five wrong tries lock the check for 15 minutes: `429` with `Retry-After`, also for a right answer |
 | `POST /api/auth/password/forgot`, `/password/reset` | Password reset: mails a single-use link to `/reset-password` (the same answer whether or not the account exists), then sets the new password and signs out every session |
 | `GET /api/auth/verify-email/{id}/{token}` | The single-use link the sign-up mail carries; confirms the address and lands on `/account` |
@@ -372,6 +374,32 @@ under its own scope, so one cannot stand in for the other. Unsubscribing sets
 the subscriber's status to `unsubscribed` rather than adding the address to
 the mail suppression list, which is strict and would also stop the farmer's
 account mail.
+
+## Sessions
+
+A browser signs in to an `HttpOnly` cookie that lasts two weeks from sign-in, or
+until it has gone unused for seven days. It gets no refresh token.
+
+Any other client gets the session in the JSON answer of `POST /api/auth/sign-in`
+(or `POST /api/auth/two-factor`, with the `challenge_token` and a `code`):
+
+```json
+{ "success": true, "token": "...", "expires_in": 3600, "refresh_token": "..." }
+```
+
+Send `token` as `Authorization: Bearer <token>`. It lasts an hour. Before it runs
+out, or on a `401`, exchange the refresh token:
+
+```bash
+curl -X POST https://openfarm.ing/api/auth/refresh \
+  -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  -d '{"refresh_token":"..."}'
+```
+
+The answer has the same three fields. Store the new `refresh_token`: each one works
+once, and the old access token stops working with it. After 30 days, a sign-out, a
+password change or "sign out other sessions", the exchange answers `401` and the
+person has to sign in again. For a machine, use a scoped API key instead.
 
 ## CSRF protection
 

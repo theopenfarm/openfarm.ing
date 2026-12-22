@@ -1281,8 +1281,10 @@
     "alreadyIn": "U bent aangemeld",
     "toAccount": "Naar uw account",
     "failed": "Deze gegevens horen bij geen account.",
+    "checkEmail": "Kijk in uw mailbox. Is het adres hier nieuw, dan hebben we een link gestuurd om het te bevestigen en kunt u hieronder inloggen met het gekozen wachtwoord. Is er al een account, dan staat in de e-mail hoe u erin komt.",
+    "emailConfirmed": "Uw e-mailadres is bevestigd. Log in om naar uw bedrijf te gaan.",
+    "confirmLinkInvalid": "Deze bevestigingslink is verlopen of al gebruikt. Log in, dan kan uw accountpagina een nieuwe sturen.",
     "locked": "Te veel pogingen. Uw wachtwoord is niet gecontroleerd. Probeer het over 15 minuten opnieuw.",
-    "exists": "Dit account kon niet worden aangemaakt. Is het adres al geregistreerd, meld u dan aan.",
     "weak": "Wachtwoorden hebben minstens 8 tekens nodig.",
     "invalid": "Een naam van minstens twee tekens is nodig.",
     "orContinue": "of ga verder met",
@@ -3723,7 +3725,7 @@
     "cookie2fa": "Houdt een aanmelding open terwijl u uw tweestapscode invoert",
     "cookieOauth": "Beveiligt het inloggen met Google of Apple",
     "cookieLocale": "Onthoudt een taal die u via een taallink hebt gekozen",
-    "lifetimeHour": "1 uur",
+    "lifetimeTwoWeeks": "Tot 2 weken",
     "lifetimeTwoHours": "2 uur",
     "lifetimeFiveMinutes": "5 minuten",
     "lifetimeTenMinutes": "10 minuten",
@@ -4005,6 +4007,15 @@
     "expiry": "De link werkt één keer en verloopt over {expiry}.",
     "ignore": "Heeft u hier niet om gevraagd? Negeer deze e-mail. Uw wachtwoord blijft ongewijzigd.",
     "ignoreSetup": "Had u dit niet verwacht? Negeer deze e-mail."
+  },
+  "accountExistsEmail": {
+    "subject": "U hebt al een account bij {appName}",
+    "heading": "U hebt al een account",
+    "intro": "Iemand, hopelijk u, wilde met dit adres een nieuw account maken bij {appName}. Er is er al een, dus er is niets aangemaakt of gewijzigd.",
+    "button": "Inloggen",
+    "forgot": "Wachtwoord vergeten, of altijd met Google of Apple ingelogd?",
+    "forgotLink": "Kies een nieuw wachtwoord.",
+    "ignore": "Was u dit niet, dan kunt u deze e-mail negeren. Wie het probeerde, heeft niet te horen gekregen dat het account bestaat."
   },
   "passwordChangedEmail": {
     "subject": "Uw wachtwoord voor {appName} is gewijzigd",

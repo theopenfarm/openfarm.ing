@@ -1,8 +1,8 @@
 import { Action } from '@stacksjs/actions'
-import { normalizeAuthEmail, passwordResets, RateLimiter } from '@stacksjs/auth'
-import { log } from '@stacksjs/logging'
+import { normalizeAuthEmail, RateLimiter } from '@stacksjs/auth'
 import { rateLimit } from '@stacksjs/router'
-import { sendPasswordResetEmail } from '../../Mail/AccountEmails'
+import SendPasswordResetLinkJob from '../../Jobs/SendPasswordResetLink'
+import { lockedForSeconds } from '../../Support/auth-throttle'
 import { localePrefixFromRequest, seeOther, wantsHtml } from '../../Support/formResponse'
 import { siteLocale } from '../../Support/translations'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -41,16 +41,11 @@ export default new Action({
 
     const email = normalizeAuthEmail(raw)
     const key = `password_reset:${email}`
-    if (!await RateLimiter.isRateLimited(key)) {
+    if (await lockedForSeconds(key) === 0) {
       await RateLimiter.recordFailedAttempt(key)
-      try {
-        // Sends only when an account exists; the result is deliberately unused.
-        const locale = siteLocale(localePrefixFromRequest(request).slice(1))
-        await passwordResets(email).sendEmail({ deliver: delivery => sendPasswordResetEmail(delivery, locale) })
-      }
-      catch (error) {
-        log.error('[password-reset] could not send the reset email', error)
-      }
+      // Queued for every address, so an unknown one takes as long as a known one.
+      const locale = siteLocale(localePrefixFromRequest(request).slice(1))
+      await SendPasswordResetLinkJob.dispatch({ email, locale })
     }
 
     if (wantsHtml(request))

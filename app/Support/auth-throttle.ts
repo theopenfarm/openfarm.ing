@@ -39,7 +39,8 @@ function callerNetwork(): string {
   const ip = resolveTrustedClientIp(getCurrentRequest() as Parameters<typeof resolveTrustedClientIp>[0])
   if (!ip)
     return 'unknown'
-  return ip.includes(':') ? ip.toLowerCase().split(':').slice(0, 3).join(':') : ip
+  const plain = ip.toLowerCase().replace(/^::ffff:(?=\d+\.)/, '')
+  return plain.includes(':') ? plain.split(':').slice(0, 3).join(':') : plain
 }
 
 function keysFor(key: string): { own: string, shared: string | null } {

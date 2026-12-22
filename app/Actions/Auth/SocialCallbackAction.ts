@@ -2,8 +2,6 @@ import type { AppleProvider } from '@stacksjs/socials'
 import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import {
-  Auth,
-  authCookie,
   createTwoFactorChallenge,
   getTwoFactorState,
   passkeySignInRequired,
@@ -14,9 +12,10 @@ import { dispatch } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { db, sqlDateTime } from '@stacksjs/database'
-import { createCsrfCookie, rateLimit } from '@stacksjs/router'
+import { rateLimit } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
 import { seeOther, withLocalePrefix } from '../../Support/formResponse'
+import { issueSession, sessionCookies } from '../../Support/issue-session'
 import {
   clearLocaleCookie,
   clearNonceCookie,
@@ -246,8 +245,8 @@ export default new Action({
       return new Response(null, { status: 303, headers })
     }
 
-    const result = await Auth.loginUsingId(accountId)
-    if (!result)
+    const session = await issueSession(accountId, request)
+    if (!session)
       return failed('failed')
 
     const headers = new Headers({
@@ -255,8 +254,8 @@ export default new Action({
       'Cache-Control': 'private, no-store',
       'Vary': 'Cookie',
     })
-    headers.append('Set-Cookie', authCookie(String(result.token)))
-    headers.append('Set-Cookie', createCsrfCookie(request as unknown as Request))
+    for (const cookie of sessionCookies(session, request))
+      headers.append('Set-Cookie', cookie)
     headers.append('Set-Cookie', clearStateCookie(name))
     if (name === 'google')
       headers.append('Set-Cookie', clearPkceCookie(name))

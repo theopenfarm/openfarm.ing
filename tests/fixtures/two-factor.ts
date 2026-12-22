@@ -35,7 +35,7 @@ async function post(path: string, body: Record<string, string>, options: { cooki
 }
 
 const signUp = await post('/api/auth/sign-up', { name: 'Two Factor Farmer', email, password })
-assert.equal(signUp.status, 201, 'sign-up succeeds')
+assert.equal(signUp.status, 202, 'sign-up succeeds')
 const user = await db.selectFrom('users').select(['id']).where('email', '=', email).executeTakeFirst()
 assert(user?.id)
 const userId = Number(user.id)

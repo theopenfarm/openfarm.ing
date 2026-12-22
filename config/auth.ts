@@ -49,16 +49,35 @@ export default {
   /**
    * Access-token expiry in milliseconds (default: 1 hour).
    *
-   * Access tokens are deliberately short-lived: a leaked bearer (logs,
-   * proxy, browser storage) is then usable for an hour, not a month. The
-   * paired refresh token (`refreshTokenExpiry`) carries the long-lived
-   * session and is rotated on use, so UX is unaffected.
+   * For native and API clients, which keep the token somewhere it can leak
+   * (logs, proxies, app storage): a leaked one is usable for an hour, not a
+   * month. They exchange the refresh token from sign-in at
+   * `POST /api/auth/refresh`, which replaces both. A browser uses neither:
+   * see `browserSession`.
    */
   tokenExpiry: env.AUTH_TOKEN_EXPIRY || 60 * 60 * 1000,
 
   /**
-   * Refresh-token expiry in milliseconds (default: 30 days). This is the
-   * long-lived credential exchanged for fresh access tokens.
+   * A browser's session is one HttpOnly cookie, out of reach of page scripts,
+   * so it lasts through normal work: two weeks at most from sign-in, and it
+   * ends sooner when left unused (`idleTimeout`). Signing out, changing the
+   * password and "sign out other sessions" end it at once, and what matters
+   * most asks for the password or code again anyway (`app/Support/step-up.ts`).
+   */
+  browserSession: {
+    baselineLifetime: 14 * 24 * 60 * 60 * 1000,
+    withRefreshToken: false,
+  },
+
+  /** Any session unused for this long ends (7 days). */
+  idleTimeout: 7 * 24 * 60 * 60 * 1000,
+
+  /** The longest a native or API client can keep refreshing before it must sign in again (30 days). */
+  sessionLifetime: 30 * 24 * 60 * 60 * 1000,
+
+  /**
+   * Refresh-token expiry in milliseconds (default: 30 days). Each refresh
+   * token works once; the exchange answers the next one.
    */
   refreshTokenExpiry: env.AUTH_REFRESH_TOKEN_EXPIRY || 30 * 24 * 60 * 60 * 1000,
 
@@ -112,7 +131,7 @@ export default {
    * things on this site lean on that address: the farmer's field-visit history
    * (`visitsFor`), delegated holding grants (`ownedFarmIds`) and linking a
    * Google or Apple sign-in onto the account. All three wait for a verified
-   * address, so `register()` mails the link straight away and the account page
+   * address, so `SendSignUpEmail` mails the link straight away and the account page
    * offers a resend until it is followed.
    *
    * The link is served by `Actions/Auth/VerifyEmailAction` under the API
@@ -123,6 +142,7 @@ export default {
     expire: 24 * 60,
     url: '/api/auth/verify-email/{id}/{token}',
     redirectTo: '/account',
-    sendOnRegister: true,
+    // Queued by the sign-up action, so the page answers a new address as fast as a known one.
+    sendOnRegister: false,
   },
 } satisfies AuthConfig

@@ -60,9 +60,10 @@ async function verifiedAt(userId: number): Promise<unknown> {
 
 // 1. Sign-up mails a link and leaves the address unverified.
 const signUp = await call('/api/auth/sign-up', { method: 'POST', body: { name: 'Verify Farmer', email, password: 'a-long-enough-password-1234' } })
-assert.equal(signUp.status, 201, 'sign-up succeeds')
-const { token: session } = await signUp.json() as { token: string }
-assert(session, 'sign-up returns a session token')
+assert.equal(signUp.status, 202, 'sign-up succeeds')
+const signedIn = await call('/api/auth/sign-in', { method: 'POST', body: { email, password: 'a-long-enough-password-1234' } })
+assert.equal(signedIn.status, 200, 'the new account can sign in before its address is confirmed')
+const { token: session } = await signedIn.json() as { token: string }
 const user = await db.selectFrom('users').where('email', '=', email).select(['id']).executeTakeFirst()
 assert(user)
 const userId = Number(user.id)
@@ -94,12 +95,13 @@ assert(crossSite instanceof Response)
 assert.equal(crossSite.status, 403, 'a cross-site resend is refused')
 
 // 5. The current link verifies once; a browser lands on the account page.
-const followed = await call(second.path, { accept: 'text/html' })
+const followed = await call(second.path, { accept: 'text/html', cookie: session })
 assert.equal(followed.status, 303, 'a browser is redirected')
 assert.equal(followed.headers.get('location'), '/account?ok=email_verified')
 assert.notEqual(await verifiedAt(userId), null, 'the address is now verified')
-const replay = await call(second.path, { accept: 'text/html' })
+const replay = await call(second.path, { accept: 'text/html', cookie: session })
 assert.equal(replay.headers.get('location'), '/account?e=verify_link', 'a used link is refused')
+assert.equal((await call(second.path, { accept: 'text/html' })).headers.get('location'), '/login?e=verify_link', 'opened where nobody is signed in, it lands on the sign-in page')
 
 // 6. A verified account is told so instead of being mailed again.
 const mailsBefore = sent.length

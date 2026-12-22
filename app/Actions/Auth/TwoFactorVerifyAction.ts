@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import {
-  Auth,
-  authCookie,
   consumeTwoFactorChallenge,
   passkeySignInRefusal,
   passkeySignInRequired,
@@ -10,8 +8,9 @@ import {
 } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { parseSqlDateTime } from '@stacksjs/database/runtime'
-import { createCsrfCookie, rateLimit } from '@stacksjs/router'
+import { rateLimit } from '@stacksjs/router'
 import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-session'
 import { checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { opsKvDelete, opsKvSetIfAbsent, opsKvUpdate } from '../../Support/sqlite-kv'
@@ -205,31 +204,24 @@ export default new Action({
       return Response.json({ ok: false, message: '2FA challenge expired or already used.' }, { status: 401, headers: PRIVATE_HEADERS })
     }
 
-    const loginResult = await Auth.loginUsingId(Number(userId))
-    if (!loginResult?.token) {
+    const session = await issueSession(pendingUserId, request)
+    if (!session) {
       if (wantsHtml(request))
         return seeOther('/login?e=failed', request)
       return Response.json({ ok: false, message: 'Unable to issue session token.' }, { status: 500, headers: PRIVATE_HEADERS })
     }
 
-    const csrfHeader = createCsrfCookie(request as unknown as Request)
-    const headers = new Headers({
-      ...PRIVATE_HEADERS,
-      'Vary': 'Cookie',
-      ...(wantsHtml(request)
-        ? { Location: localizedLocation(nextPath(request), request) }
-        : { 'Content-Type': 'application/json' }),
-    })
-    const sameOrigin = isSameOriginRequest(request as unknown as { headers?: Headers, url?: string })
-    if (wantsHtml(request) || sameOrigin) {
-      headers.append('Set-Cookie', authCookie(String(loginResult.token)))
-      headers.append('Set-Cookie', csrfHeader)
+    const headers = new Headers({ ...PRIVATE_HEADERS, Vary: 'Cookie' })
+    for (const cookie of sessionCookies(session, request))
+      headers.append('Set-Cookie', cookie)
+    if (cookieChallenge)
       headers.append('Set-Cookie', clearTwoFactorCookie())
+
+    if (wantsHtml(request)) {
+      headers.set('Location', localizedLocation(nextPath(request), request))
+      return new Response(null, { status: 303, headers })
     }
 
-    if (wantsHtml(request))
-      return new Response(null, { status: 303, headers })
-
-    return new Response(JSON.stringify({ ok: true, token: loginResult.token }), { status: 200, headers })
+    return Response.json({ ok: true, ...sessionBody(session) }, { headers })
   },
 })

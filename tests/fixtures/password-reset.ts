@@ -37,7 +37,7 @@ const forgot = (address: string, as: 'json' | 'form' = 'json', from = origin) =>
 const reset = (fields: Record<string, string>, as: 'json' | 'form' = 'json') => call('/api/auth/password/reset', fields, as)
 
 const signUp = await call('/api/auth/sign-up', { name: 'Reset Farmer', email, password: oldPassword })
-assert.equal(signUp.status, 201, 'sign-up succeeds')
+assert.equal(signUp.status, 202, 'sign-up succeeds')
 
 // 1. An unknown address and a known one get the same answer; only the known one gets mail.
 const unknown = await forgot('nobody@example.test')
@@ -80,7 +80,7 @@ assert(crossSite.status >= 400, 'a cross-site form post is refused')
 
 // 5. A request from the German page gets the email in German, and its link opens the German reset page.
 const germanEmail = 'reset-german@example.test'
-assert.equal((await call('/api/auth/sign-up', { name: 'Bea', email: germanEmail, password: oldPassword })).status, 201)
+assert.equal((await call('/api/auth/sign-up', { name: 'Bea', email: germanEmail, password: oldPassword })).status, 202)
 const germanRequest = await serverResponse(new Request(`${origin}/api/auth/password/forgot`, {
   method: 'POST',
   headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Origin': origin, 'Sec-Fetch-Site': 'same-origin', 'Referer': `${origin}/de/forgot-password` },

@@ -1281,8 +1281,10 @@
     "alreadyIn": "You are signed in",
     "toAccount": "Go to your account",
     "failed": "Those details did not match an account.",
+    "checkEmail": "Check your email. If the address is new here, we sent a link to confirm it, and you can sign in below with the password you chose. If it already has an account, the email says how to get in.",
+    "emailConfirmed": "Your email address is confirmed. Sign in to go to your farm.",
+    "confirmLinkInvalid": "That confirmation link has expired or was already used. Sign in, and your account page can send a new one.",
     "locked": "Too many attempts. Your password was not checked. Try again in 15 minutes.",
-    "exists": "That account could not be created. If the address is already registered, sign in instead.",
     "weak": "Passwords need to be at least 8 characters.",
     "invalid": "A name of at least two characters is required.",
     "orContinue": "or continue with",
@@ -3723,7 +3725,7 @@
     "cookie2fa": "Holds a sign-in open while you enter your two-factor code",
     "cookieOauth": "Protects signing in with Google or Apple",
     "cookieLocale": "Remembers a language you chose through a language link",
-    "lifetimeHour": "1 hour",
+    "lifetimeTwoWeeks": "Up to 2 weeks",
     "lifetimeTwoHours": "2 hours",
     "lifetimeFiveMinutes": "5 minutes",
     "lifetimeTenMinutes": "10 minutes",
@@ -4005,6 +4007,15 @@
     "expiry": "The link works once and expires in {expiry}.",
     "ignore": "If you did not ask for this, ignore this email. Your password stays as it is.",
     "ignoreSetup": "If you were not expecting this, ignore this email."
+  },
+  "accountExistsEmail": {
+    "subject": "You already have a {appName} account",
+    "heading": "You already have an account",
+    "intro": "Somebody, hopefully you, tried to create a new {appName} account with this address. It already has one, so nothing was created or changed.",
+    "button": "Sign in",
+    "forgot": "Forgot your password, or always signed in with Google or Apple?",
+    "forgotLink": "Choose a new password.",
+    "ignore": "If this was not you, you can ignore this email. Whoever tried was not told that the account exists."
   },
   "passwordChangedEmail": {
     "subject": "Your {appName} password was changed",

@@ -1,5 +1,5 @@
 import type { ApiKeyScope } from './integrations/scoped-keys'
-import { Auth, authCookieName } from '@stacksjs/auth'
+import { Auth, authCookieName, findToken } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { verifyFarmApiKey } from './integrations/scoped-keys'
 import { closeHoldingStreamsForUser } from './realtime/stream-hub'
@@ -72,18 +72,10 @@ export async function currentSessionTokenId(userId: number, request: { headers?:
   catch {}
 
   // Outside the framework's request scope: resolve the token the request carries.
-  const internal = Auth as unknown as {
-    parseToken?: (token: string) => { plainToken: string, encryptedId: string } | null
-    decryptTokenId?: (encryptedId: string) => Promise<string | null>
-  }
   for (const raw of allSessionTokensFromRequest(request)) {
-    try {
-      const parsed = internal.parseToken?.(raw)
-      const id = parsed?.encryptedId ? Number(await internal.decryptTokenId?.(parsed.encryptedId)) : Number.NaN
-      if (owned(id))
-        return id
-    }
-    catch {}
+    const id = Number((await findToken(raw))?.id)
+    if (owned(id))
+      return id
   }
   return undefined
 }

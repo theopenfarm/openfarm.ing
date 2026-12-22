@@ -25,10 +25,11 @@ const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNex
   ? rawNext
   : ''
 const challengeToken = loginParams.get('challenge') ?? ''
-const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', '2fa_invalid', 'passkey', 'failed'])
+const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', '2fa_invalid', 'passkey', 'failed', 'verify_link'])
 const rawReason = loginParams.get('e') ?? ''
 const reason = validReasons.has(rawReason) ? rawReason : ''
 const passwordWasReset = loginParams.get('reset') === '1'
+const notice = loginParams.get('ok') ?? ''
 </script>
 
 @layout('layouts/site')
@@ -51,6 +52,15 @@ const passwordWasReset = loginParams.get('reset') === '1'
       @else
         @if (passwordWasReset)
           <p role="status" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">{t:auth.resetDone}</p>
+        @endif
+        @if (notice === 'check_email')
+          <p role="status" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">{t:auth.checkEmail}</p>
+        @endif
+        @if (notice === 'email_verified')
+          <p role="status" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">{t:auth.emailConfirmed}</p>
+        @endif
+        @if (reason === 'verify_link')
+          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.confirmLinkInvalid}</p>
         @endif
         @if (reason === 'locked')
           <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.locked}</p>

@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { normalizeAuthEmail, passwordResets, RateLimiter } from '@stacksjs/auth'
 import { rateLimit } from '@stacksjs/router'
+import { lockedForSeconds } from '../../Support/auth-throttle'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
@@ -45,8 +46,12 @@ export default new Action({
 
     const email = normalizeAuthEmail(rawEmail)
     const key = `password_reset_attempt:${email}`
-    if (await RateLimiter.isRateLimited(key))
-      return refuse('locked', 429, 'Too many attempts. Try again later.')
+    const retryAfter = await lockedForSeconds(key)
+    if (retryAfter > 0) {
+      const refusal = refuse('locked', 429, 'Too many attempts. Try again later.')
+      refusal.headers.set('Retry-After', String(retryAfter))
+      return refusal
+    }
 
     const result = await passwordResets(email).resetPassword(token, password)
     if (!result.success) {

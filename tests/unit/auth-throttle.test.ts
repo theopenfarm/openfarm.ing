@@ -43,6 +43,12 @@ describe('lockouts', () => {
     expect(wait).toBeLessThanOrEqual(900)
   })
 
+  it('tells IPv4 visitors apart when the socket writes them as IPv6', async () => {
+    await fail('::ffff:198.51.100.7', 5)
+    expect(await isLocked('198.51.100.7')).toBe(true)
+    expect(await isLocked('::ffff:203.0.113.20')).toBe(false)
+  })
+
   it('counts an IPv6 customer as one network', async () => {
     for (let i = 1; i <= 5; i++)
       await fail(`2001:db8:77:${i}::${i}`, 1)

@@ -1281,8 +1281,10 @@
     "alreadyIn": "Sie sind angemeldet",
     "toAccount": "Zum Konto",
     "failed": "Diese Angaben passen zu keinem Konto.",
+    "checkEmail": "Sehen Sie in Ihr Postfach. Ist die Adresse hier neu, haben wir einen Link zur Bestätigung geschickt, und Sie können sich unten mit dem gewählten Passwort anmelden. Gibt es bereits ein Konto, steht in der E-Mail, wie Sie hineinkommen.",
+    "emailConfirmed": "Ihre E-Mail-Adresse ist bestätigt. Melden Sie sich an, um zu Ihrem Betrieb zu gelangen.",
+    "confirmLinkInvalid": "Dieser Bestätigungslink ist abgelaufen oder wurde schon benutzt. Melden Sie sich an, Ihre Kontoseite kann einen neuen schicken.",
     "locked": "Zu viele Versuche. Ihr Passwort wurde nicht geprüft. Versuchen Sie es in 15 Minuten erneut.",
-    "exists": "Dieses Konto konnte nicht angelegt werden. Falls die Adresse bereits registriert ist, melden Sie sich an.",
     "weak": "Passwörter brauchen mindestens 8 Zeichen.",
     "invalid": "Ein Name mit mindestens zwei Zeichen wird benötigt.",
     "orContinue": "oder weiter mit",
@@ -3723,7 +3725,7 @@
     "cookie2fa": "Hält eine Anmeldung offen, während Sie Ihren Zwei-Faktor-Code eingeben",
     "cookieOauth": "Sichert die Anmeldung mit Google oder Apple ab",
     "cookieLocale": "Merkt sich eine Sprache, die Sie über einen Sprachlink gewählt haben",
-    "lifetimeHour": "1 Stunde",
+    "lifetimeTwoWeeks": "Bis zu 2 Wochen",
     "lifetimeTwoHours": "2 Stunden",
     "lifetimeFiveMinutes": "5 Minuten",
     "lifetimeTenMinutes": "10 Minuten",
@@ -4005,6 +4007,15 @@
     "expiry": "Der Link funktioniert einmal und läuft in {expiry} ab.",
     "ignore": "Falls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail. Ihr Passwort bleibt unverändert.",
     "ignoreSetup": "Falls Sie das nicht erwartet haben, ignorieren Sie diese E-Mail."
+  },
+  "accountExistsEmail": {
+    "subject": "Sie haben bereits ein Konto bei {appName}",
+    "heading": "Sie haben bereits ein Konto",
+    "intro": "Jemand, hoffentlich Sie, wollte mit dieser Adresse ein neues Konto bei {appName} anlegen. Es gibt bereits eines, deshalb wurde nichts angelegt oder geändert.",
+    "button": "Anmelden",
+    "forgot": "Passwort vergessen, oder bisher immer mit Google oder Apple angemeldet?",
+    "forgotLink": "Wählen Sie ein neues Passwort.",
+    "ignore": "Wenn Sie das nicht waren, können Sie diese E-Mail ignorieren. Wer es versucht hat, hat nicht erfahren, dass es das Konto gibt."
   },
   "passwordChangedEmail": {
     "subject": "Ihr Passwort für {appName} wurde geändert",

@@ -775,6 +775,7 @@ route.post('/security/clock-cert-guard', ClockCertGuardAction).skipCsrf()
  */
 route.post('/auth/sign-in', 'Actions/Auth/SignInAction').skipCsrf()
 route.post('/auth/two-factor', TwoFactorVerifyAction).skipCsrf()
+route.post('/auth/refresh', 'Actions/Auth/RefreshSessionAction').skipCsrf()
 route.post('/auth/two-factor/enable', TwoFactorEnableAction).skipCsrf()
 route.post('/auth/two-factor/disable', TwoFactorDisableAction).skipCsrf()
 route.post('/auth/two-factor/recovery-codes', TwoFactorRecoveryCodesAction).skipCsrf()

@@ -442,6 +442,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/health/metrics': { get: { summary: 'Sanitized OpenMetrics / Prometheus process, SSE, WAL & job-heartbeat telemetry' } },
       '/api/auth/sign-in': { post: { summary: 'Sign in with farmer credentials' } },
       '/api/auth/two-factor': { post: { summary: 'Complete TOTP 2FA verification challenge' } },
+      '/api/auth/refresh': { post: { summary: 'Exchange a refresh token from sign-in for a new access token and refresh token' } },
       '/api/auth/two-factor/enable': { post: { summary: 'Verify 6-digit TOTP setup code and enable native 2FA for the signed-in farmer' } },
       '/api/auth/two-factor/disable': { post: { summary: 'Disable native 2FA for the signed-in farmer, with the password and an authenticator or recovery code' } },
       '/api/auth/two-factor/recovery-codes': { post: { summary: 'Replace the recovery codes, with an authenticator or recovery code' } },

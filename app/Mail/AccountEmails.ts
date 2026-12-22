@@ -41,6 +41,13 @@ export async function sendWelcomeEmail({ to, name, locale }: WelcomeEmailOptions
   await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
 }
 
+/** Tells the holder of an account that somebody signed up with its address. */
+export async function sendAccountExistsEmail({ to, locale }: { to: string, locale: SiteLocale }): Promise<void> {
+  const subject = fillPlaceholders(translationsFor(locale).accountExistsEmail.subject, { appName: appName() }, locale)
+  const { html, text } = await template('account-exists', { subject, variables: { lang: locale } })
+  await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
+}
+
 /**
  * The password reset (or first password) link, as the framework's `deliver`
  * hook. The link opens the reset page in the same language.

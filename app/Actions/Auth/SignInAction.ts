@@ -1,16 +1,16 @@
 import { Action } from '@stacksjs/actions'
 import {
   Auth,
-  authCookie,
   createTwoFactorChallenge,
   getTwoFactorState,
   passkeySignInRefusal,
   passkeySignInRequired,
-  RateLimiter,
   shouldSecureAuthCookie,
 } from '@stacksjs/auth'
-import { createCsrfCookie, rateLimit } from '@stacksjs/router'
+import { rateLimit } from '@stacksjs/router'
 import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import { lockedForSeconds } from '../../Support/auth-throttle'
+import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-session'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 const MAX_PASSWORD_LENGTH = 128
@@ -51,13 +51,14 @@ export default new Action({
       )
     }
 
-    if (await RateLimiter.isRateLimited(email)) {
+    const retryAfter = await lockedForSeconds(email)
+    if (retryAfter > 0) {
       if (wantsHtml(request))
         return seeOther('/login?e=locked', request)
 
       return Response.json(
-        { success: false, message: 'Too many attempts. Try again later.' },
-        { status: 429, headers: { 'Cache-Control': 'private, no-store' } },
+        { success: false, message: 'Too many attempts. Your password was not checked. Try again later.' },
+        { status: 429, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': String(retryAfter) } },
       )
     }
 
@@ -76,7 +77,7 @@ export default new Action({
 
       return {
         kind: 'login' as const,
-        result: await Auth.loginUsingId(userId),
+        session: await issueSession(userId, request),
       }
     })
 
@@ -125,8 +126,8 @@ export default new Action({
       )
     }
 
-    const result = decision.result
-    if (!result) {
+    const { session } = decision
+    if (!session) {
       if (wantsHtml(request))
         return seeOther('/login?e=failed', request)
 
@@ -136,28 +137,15 @@ export default new Action({
       )
     }
 
-    const csrfHeader = createCsrfCookie(request as unknown as Request)
+    const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Vary': 'Cookie' })
+    for (const cookie of sessionCookies(session, request))
+      headers.append('Set-Cookie', cookie)
 
     if (wantsHtml(request)) {
-      const headers = new Headers({
-        'Location': localizedLocation(safeNext, request),
-        'Cache-Control': 'private, no-store',
-        'Vary': 'Cookie',
-      })
-      headers.append('Set-Cookie', authCookie(String(result.token)))
-      headers.append('Set-Cookie', csrfHeader)
+      headers.set('Location', localizedLocation(safeNext, request))
       return new Response(null, { status: 303, headers })
     }
 
-    const headers = new Headers({
-      'Content-Type': 'application/json',
-      'Cache-Control': 'private, no-store',
-      'Vary': 'Cookie',
-    })
-    if (isSameOriginRequest(request as unknown as { headers?: Headers, url?: string })) {
-      headers.append('Set-Cookie', authCookie(String(result.token)))
-      headers.append('Set-Cookie', csrfHeader)
-    }
-    return new Response(JSON.stringify({ success: true, token: result.token }), { status: 200, headers })
+    return Response.json({ success: true, ...sessionBody(session) }, { headers })
   },
 })
