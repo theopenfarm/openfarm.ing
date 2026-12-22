@@ -120,16 +120,24 @@ export interface NtripAnchorVerdict {
 
 export function validateNtripAnchor(input: NtripAnchorInput): NtripAnchorVerdict {
   const reasons: string[] = []
-  const isLocalBase = input.casterUrl.startsWith('rtk-local://') || input.casterUrl.startsWith('radio://')
-  if (!isLocalBase && (!input.casterUrl.startsWith('https://') && !input.casterUrl.startsWith('ntrips://')))
+  // The input is a request body, so a field may be missing whatever the type says.
+  const casterUrl = String(input.casterUrl ?? '')
+  const isLocalBase = casterUrl.startsWith('rtk-local://') || casterUrl.startsWith('radio://')
+  if (!isLocalBase && (!casterUrl.startsWith('https://') && !casterUrl.startsWith('ntrips://')))
     reasons.push('NTRIP correction caster must use encrypted TLS (ntrips:// or https://) or a signed local base link.')
   if (!isLocalBase && !input.tlsVerified)
     reasons.push('NTRIP TLS certificate pinning/verification failed.')
-  if (!Number.isFinite(input.anchorDriftM) || input.anchorDriftM > 0.25)
+  if (!Number.isFinite(input.anchorDriftM))
+    reasons.push('RTCM3 base station anchor drift is not reported.')
+  else if (input.anchorDriftM > 0.25)
     reasons.push(`RTCM3 base station anchor drifted ${input.anchorDriftM.toFixed(2)} m (max allowed 0.25 m).`)
-  if (!Number.isFinite(input.baselineKm) || input.baselineKm > 35)
+  if (!Number.isFinite(input.baselineKm))
+    reasons.push('RTK baseline length is not reported.')
+  else if (input.baselineKm > 35)
     reasons.push(`RTK baseline ${input.baselineKm.toFixed(1)} km exceeds reliable 35 km ceiling.`)
-  if (!Number.isFinite(input.correctionAgeSeconds) || input.correctionAgeSeconds > 10)
+  if (!Number.isFinite(input.correctionAgeSeconds))
+    reasons.push('RTCM3 correction age is not reported.')
+  else if (input.correctionAgeSeconds > 10)
     reasons.push(`RTCM3 corrections stale (${input.correctionAgeSeconds}s > 10s).`)
 
   return { valid: reasons.length === 0, reasons }

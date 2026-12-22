@@ -5,6 +5,7 @@ import { evaluateAirspaceGate } from '../../Support/security/airspace'
 import { assessRfLinkHealth, verifyDualPlaneGeofence } from '../../Support/security/c2-integrity'
 import { evaluateDockPreflight } from '../../Support/security/dock-safety'
 import { securityOverviewFor } from '../../Support/security/incidents'
+import { missingPreflightSections } from '../../Support/security/launch-preflight'
 import { assessGnssIntegrity, computeAccuracyMargins, validateNtripAnchor } from '../../Support/security/positioning'
 import { checkAirGroundDeconfliction } from '../../Support/security/rover-safety'
 import { requireScopedHolding } from '../../Support/session'
@@ -17,7 +18,8 @@ import { requireScopedHolding } from '../../Support/session'
  * TPM/icing/radar, airspace/NOTAM/ADS-B/lightning, and air-ground OFR-1 deconfliction.
  *
  * Fails closed (HTTP 422) whenever live telemetry sections or hardware geofence
- * digests are omitted.
+ * digests are omitted. A gate that does not apply is declared
+ * (`ntripInUse: false`, `roverOnSite: false`) and answered as null.
  */
 export default new Action({
   name: 'CyberPhysicalPreflightAction',
@@ -36,22 +38,7 @@ export default new Action({
     const overview = await securityOverviewFor(scoped.farmId)
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
 
-    const missingSections: string[] = []
-    if (!body.gnss || typeof body.gnss !== 'object')
-      missingSections.push('Missing live GNSS/RTK telemetry ("gnss") required for launch preflight.')
-    if (!body.rf || typeof body.rf !== 'object')
-      missingSections.push('Missing RF/C2 link health telemetry ("rf") required for launch preflight.')
-    if (!body.dock || typeof body.dock !== 'object')
-      missingSections.push('Missing dock cabinet/BMS/TPM telemetry ("dock") required for launch preflight.')
-    if (!body.airspace || typeof body.airspace !== 'object')
-      missingSections.push('Missing airspace/NOTAM/Remote-ID telemetry ("airspace") required for launch preflight.')
-
-    const fcDigest = typeof body.flightControllerDigestSha256 === 'string' ? body.flightControllerDigestSha256.trim() : ''
-    const companionDigest = typeof body.companionDigestSha256 === 'string' ? body.companionDigestSha256.trim() : ''
-    if (!fcDigest || !companionDigest) {
-      missingSections.push('Both flightControllerDigestSha256 and companionDigestSha256 hardware geofence digests are required.')
-    }
-
+    const missingSections = missingPreflightSections(body)
     if (missingSections.length > 0) {
       return Response.json({
         ok: false,
@@ -69,12 +56,12 @@ export default new Action({
       baseHumanStandoffM: overview.zone.humanStandoffM,
     })
 
-    const ntrip = body.ntrip ? validateNtripAnchor(body.ntrip) : { valid: true, reasons: [] }
+    const ntrip = body.ntripInUse === false ? null : validateNtripAnchor(body.ntrip)
 
     const geofence = verifyDualPlaneGeofence({
       registeredZoneDigestSha256: overview.zone.zoneDigestSha256,
-      flightControllerDigestSha256: fcDigest,
-      companionDigestSha256: companionDigest,
+      flightControllerDigestSha256: body.flightControllerDigestSha256.trim(),
+      companionDigestSha256: body.companionDigestSha256.trim(),
     })
 
     const rf = assessRfLinkHealth(body.rf)
@@ -84,18 +71,16 @@ export default new Action({
       operatorRegistrationId: body.airspace.operatorRegistrationId ?? overview.permit.soraPermitRef,
     })
 
-    const deconfliction = body.dronePose && body.roverPose
-      ? checkAirGroundDeconfliction(body.dronePose, body.roverPose)
-      : { clear: true, horizontalDistanceM: 999, verticalSeparationM: 999, recommendedAction: 'clear' as const }
+    const deconfliction = body.roverOnSite === false ? null : checkAirGroundDeconfliction(body.dronePose, body.roverPose)
 
     const blockingReasons = [
       ...(!gnss.trusted ? gnss.reasons : []),
-      ...(!ntrip.valid ? ntrip.reasons : []),
+      ...(ntrip && !ntrip.valid ? ntrip.reasons : []),
       ...geofence.reasons,
       ...rf.reasons,
       ...dock.reasons,
       ...airspace.reasons,
-      ...(!deconfliction.clear ? ['Drone pose overlaps OFR-1 dynamic air-ground exclusion cylinder.'] : []),
+      ...(deconfliction && !deconfliction.clear ? ['Drone pose overlaps OFR-1 dynamic air-ground exclusion cylinder.'] : []),
     ]
 
     const launchPermitted = blockingReasons.length === 0

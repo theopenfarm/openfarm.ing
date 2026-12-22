@@ -134,7 +134,7 @@ triggers for another holding. An `edge:ingest` API key is the simpler choice.
 | `GET /api/security/incidents/{id}/evidence` | Export signed SHA-256 chain-of-custody evidence manifest |
 | `POST /api/security/passes`, `/{id}/revoke` | Create or revoke authorized presence, guardian-dog, and scheduled delivery passes |
 | `POST /api/security/permits` | Save SORA night-aviation permit, green strobe, GDPR signage, and VdS control-room settings |
-| `POST /api/security/preflight` | Unified 7-gate cyber-physical pre-flight check (GNSS/NTRIP, geofence, RF/FTS, dock BMS/tamper/icing, airspace/ADS-B/lightning, `OFR-1` deconfliction) |
+| `POST /api/security/preflight` | Unified 7-gate cyber-physical pre-flight check (GNSS/NTRIP, geofence, RF/FTS, dock BMS/tamper/icing, airspace/ADS-B/lightning, `OFR-1` deconfliction). A missing section blocks the launch; a gate that does not apply is declared with `"ntripInUse": false` or `"roverOnSite": false` |
 | `POST /api/security/prescriptions/verify` | Validate `Düngeverordnung` / `Pflanzenschutzgesetz` agronomic safety clamps and read-only CAN/ISOBUS diode rules |
 | `POST /api/security/readiness-drill` | Run a silent cyber-physical readiness and failover drill across the holding |
 | `POST /api/security/duress-check` | Verify primary vs. silent duress disarm PIN (indistinguishable response on coercion; silently raises Tier 3 + Legal Hold) |

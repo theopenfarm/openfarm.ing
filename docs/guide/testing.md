@@ -134,6 +134,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/emergency-halt-access.test.ts` | Only holdings granting `emergency:halt` can be halted, and a requested holding narrows the halt |
 | `tests/unit/rescue-links.test.ts` | Fawn rescue links: shared by the holding, read and confirmed by token, ended by the holding |
 | `tests/unit/cyber-physical-security.test.ts` | GNSS, RTK, NTRIP, datum and challenge-response landing integrity |
+| `tests/unit/launch-preflight.test.ts` | A launch check blocks on every section left out, the rover position and correction source included |
 
 ### Herding
 
