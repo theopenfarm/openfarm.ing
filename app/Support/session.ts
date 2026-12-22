@@ -384,6 +384,10 @@ export async function resolveHoldingApiActor(
   return res.ok ? res.actor : null
 }
 
+export type ScopedHolding =
+  | { ok: true, actor: HoldingApiActor, farmId: number, farmName?: string, accessVia: 'owner' | 'delegated' | 'api_key', role: string, permits: (scope: string) => boolean, headers: Record<string, string> }
+  | { ok: false, response: Response }
+
 /**
  * Resolves both the authenticated actor (scoped API key or signed-in farmer)
  * AND a verified holding `farmId` with zero fallback to holding `#1`.
@@ -392,11 +396,9 @@ export async function resolveHoldingApiActor(
 export async function requireScopedHolding(
   request: { headers?: Headers | null, get?: (key: string) => unknown, url?: string, jsonBody?: Record<string, unknown> } | null | undefined,
   requiredScope: ApiKeyScope,
-  options?: { problemJson?: boolean },
-): Promise<
-  | { ok: true, actor: HoldingApiActor, farmId: number, farmName?: string, accessVia: 'owner' | 'delegated' | 'api_key', role: string, headers: Record<string, string> }
-  | { ok: false, response: Response }
-> {
+  /** `memberScope`: what a signed-in person needs instead, on any field of the holding. API keys still need `requiredScope`. */
+  options?: { problemJson?: boolean, memberScope?: string },
+): Promise<ScopedHolding> {
   const privateHeaders: Record<string, string> = {
     'Cache-Control': 'private, no-store',
     'Vary': 'Cookie, Authorization',
@@ -419,7 +421,7 @@ export async function requireScopedHolding(
 
   const actor = resolved.actor
   const headers = { ...privateHeaders, ...actor.quotaHeaders }
-  const { accessibleFarmsFor, hasHoldingScopePermission } = await import('./dashboard')
+  const { accessibleFarmsFor, allowedFieldIdsForScope, hasHoldingScopePermission } = await import('./dashboard')
   const { requestedHolding } = await import('./holding-request')
   const requested = requestedHolding(request ?? {})
   if (!requested.ok)
@@ -429,13 +431,15 @@ export async function requireScopedHolding(
     // Reject cross-holding requests when an API key is scoped to a different holding.
     if (requested.id !== null && requested.id !== actor.farmId)
       return refuse(403, 'holding_forbidden', 'Holding forbidden', 'API key is not authorized for the requested holding.', headers)
-    return { ok: true, actor, farmId: actor.farmId, accessVia: 'api_key', role: 'api_key', headers }
+    return { ok: true, actor, farmId: actor.farmId, accessVia: 'api_key', role: 'api_key', permits: scope => scope === requiredScope, headers }
   }
 
   const farm = (await accessibleFarmsFor(actor.userId, actor.email, Boolean(actor.emailVerified)))
-    .find(holding => (requested.id === null || holding.id === requested.id) && hasHoldingScopePermission(holding, requiredScope))
+    .find(holding => (requested.id === null || holding.id === requested.id) && (options?.memberScope
+      ? allowedFieldIdsForScope(holding, options.memberScope)?.length !== 0
+      : hasHoldingScopePermission(holding, requiredScope)))
   if (!farm)
     return refuse(403, 'no_holding', 'Holding required', 'No holding is associated with this account.', headers)
 
-  return { ok: true, actor, farmId: farm.id, farmName: farm.name, accessVia: farm.accessVia, role: farm.role, headers }
+  return { ok: true, actor, farmId: farm.id, farmName: farm.name, accessVia: farm.accessVia, role: farm.role, permits: scope => hasHoldingScopePermission(farm, scope), headers }
 }

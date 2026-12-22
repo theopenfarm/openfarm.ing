@@ -23,6 +23,9 @@ export interface FarmTeamMemberGrant {
 /**
  * Single canonical RBAC role-to-scope map shared across team delegation,
  * dashboard loaders, and holding-scoped API authorization.
+ *
+ * `lone_worker:self` is the safety timer for one's own shift. Whoever works on
+ * the holding has it, also through a grant for some of its fields only.
  */
 export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
   owner: ['*'],
@@ -47,6 +50,7 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
     'calendar:read',
     'sustainability:read',
     'webhooks:manage',
+    'lone_worker:self',
   ],
   agronomist: [
     'fmis:read',
@@ -55,6 +59,7 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
     'detections:write',
     'prescriptions:read',
     'sustainability:read',
+    'lone_worker:self',
   ],
   contractor: [
     'fmis:read',
@@ -63,8 +68,9 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
     'detections:read',
     'prescriptions:read',
     'fleet:read',
+    'lone_worker:self',
   ],
-  night_watch: ['security:read', 'security:respond', 'emergency:halt'],
+  night_watch: ['security:read', 'security:respond', 'emergency:halt', 'lone_worker:self'],
 }
 
 const NS_TEAM = 'team:grants'

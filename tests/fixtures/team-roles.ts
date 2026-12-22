@@ -142,6 +142,40 @@ for (const path of ['/api/security?farm=2x', '/api/calendar/holding.ics?farm=2x'
 assert.equal(await status('owner', '/api/security/lone-worker?farm=2x', { operation: 'start' }), 422, 'the shared API-key resolver refuses it too')
 assert.equal(await status('night_watch', '/api/security'), 200, 'with none named, the holding the role covers is used')
 
+// Whoever works on the holding runs the safety timer for their own shift, also
+// when they were invited to one field. Nobody ends a colleague's.
+const lone = async (who: Person, body: Record<string, unknown>) => {
+  const response = await send(who, '/api/security/lone-worker', { farm_id: 1, ...body })
+  return { status: response.status, data: (await response.json() as NativeBody).data }
+}
+const shift = { operation: 'start', taskType: 'remote_pasture_fencing', locationLabel: 'Hill paddock', ropsAndPtoChecked: true }
+const members = ['owner', 'co_manager', 'agronomist', 'contractor', 'night_watch', 'field_manager'] as const
+const shifts = new Map<Person, string>()
+for (const who of members) {
+  const started = await lone(who, shift)
+  assert.equal(started.status, 201, `${who} starts a timer`)
+  shifts.set(who, started.data.id)
+}
+assert.equal((await lone('neighbour', shift)).status, 403, 'someone who does not work here')
+for (const who of members) {
+  const seen = (await lone(who, { operation: 'list' })).data.sessions.map((s: { id: string }) => s.id)
+  const everyone = ['owner', 'co_manager', 'night_watch'].includes(who)
+  assert.deepEqual([...seen].sort(), (everyone ? [...shifts.values()] : [shifts.get(who)]).sort(), `${who} sees ${everyone ? 'everyone' : 'their own'}`)
+  assert.equal((await lone(who, { operation: 'check_overdue' })).status, ['owner', 'co_manager'].includes(who) ? 200 : 403, `${who}: everyone's overdue timers`)
+}
+assert.equal((await lone('contractor', { operation: 'close', sessionId: shifts.get('agronomist') })).status, 403)
+assert.equal((await lone('contractor', { operation: 'close', sessionId: shifts.get('agronomist'), ownerOverride: true })).status, 403)
+assert.equal((await lone('contractor', { operation: 'check_in', sessionId: shifts.get('agronomist') })).status, 403)
+for (const who of members) {
+  assert.equal((await lone(who, { operation: 'check_in', sessionId: shifts.get(who) })).status, 200, `${who} checks in`)
+  assert.equal((await lone(who, { operation: 'end', sessionId: shifts.get(who) })).status, 200, `${who} ends it`)
+}
+// The overview page posts the same as a form, and says how it went.
+assert.equal(await formTo('contractor', '/api/security/lone-worker', { farm_id: 1, ...shift }), '/dashboard?ok=solo_started&farm=1')
+assert.equal(await formTo('contractor', '/api/security/lone-worker', { farm_id: 1, ...shift, ropsAndPtoChecked: undefined }), '/dashboard?e=solo_start&farm=1')
+assert.equal(await formTo('contractor', '/api/security/lone-worker', { farm_id: 1, operation: 'close', sessionId: 'gone' }), '/dashboard?e=solo&farm=1')
+assert.equal(await formTo('neighbour', '/api/security/lone-worker', { farm_id: 1, ...shift }), '/dashboard?e=noholding')
+
 // An invitation says exactly what it gives: a value that cannot be read is
 // refused, never widened to every field or to access without an end date.
 const invite = (extra: Record<string, unknown>) => send('owner', '/api/team/grants', { farm_id: 1, email: 'helper@farm.test', role: 'agronomist', ...extra })

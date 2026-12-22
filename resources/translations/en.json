@@ -1541,7 +1541,12 @@
     "roleLimited": "Your role on this holding does not include its fields, flights or detections. The menu leads to the pages it does include.",
     "workedExample": "Worked example",
     "noHoldingBody": "This account has no holding yet. Set one up on the dashboard: it takes about a minute, and every console page works from it.",
-    "seasons": "Crop history"
+    "seasons": "Crop history",
+    "soloOwnTitle": "You are working alone",
+    "soloOwnLate": "Check in now, or somebody will be sent to look for you.",
+    "soloIntro": "Going out alone? Set how often you will check in. If you miss one, the owner is told, and then the deputy.",
+    "noticeSolo": "The timer was not changed. It may have ended already.",
+    "noticeSoloStart": "The timer was not started. Tick the safety check, and for slurry pit or silo work wear a gas monitor and tick that too."
   },
   "detail": {
     "moreIn": "More in"

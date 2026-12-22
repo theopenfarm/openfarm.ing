@@ -1541,7 +1541,12 @@
     "roleLimited": "Uw rol op dit bedrijf omvat geen percelen, vluchten of waarnemingen. De pagina's die er wel bij horen, bereikt u via het menu.",
     "workedExample": "Rekenvoorbeeld",
     "noHoldingBody": "Bij dit account hoort nog geen bedrijf. Richt het in op het overzicht: dat duurt ongeveer een minuut, en elke consolepagina werkt ermee.",
-    "seasons": "Teelthistorie"
+    "seasons": "Teelthistorie",
+    "soloOwnTitle": "U werkt alleen",
+    "soloOwnLate": "Meld u nu, anders gaat iemand u zoeken.",
+    "soloIntro": "Gaat u alleen op pad? Kies hoe vaak u zich meldt. Mist u een melding, dan krijgt de eigenaar bericht en daarna de vervanger.",
+    "noticeSolo": "De timer is niet gewijzigd. Misschien is hij al gestopt.",
+    "noticeSoloStart": "De timer is niet gestart. Vink de veiligheidscontrole aan. Draag bij werk in een mestput of silo een gasmeter en vink ook dat aan."
   },
   "detail": {
     "moreIn": "Meer in"

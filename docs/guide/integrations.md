@@ -67,6 +67,8 @@ Grant explicit, optional field-scoped and time-bounded roles to collaborators:
 | `contractor` | Field-scoped read access to flights, signed ISOXML prescriptions, and fleet summary |
 | `night_watch` | Security console read/respond and Fleet Emergency Halt |
 
+Every role can also run the lone-worker timer for their own shift, from the overview page or the apps, including people invited to some fields only.
+
 The same roles decide what the API answers, for the native app and for a browser session. A field-scoped grant reaches the records on its fields and no others. Team access, API keys, the holding's profile and its audit trail stay with the owner.
 
 ## OpenAPI 3.1 explorer (`/api-docs`)

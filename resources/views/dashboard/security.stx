@@ -83,12 +83,12 @@ const openIncidents = overview
 // Who is out alone right now, most urgent first. Only the worker can say they
 // are fine; the owner may end a timer that was left running.
 const loneWork = await import(nodePath.join(process.cwd(), 'app/Support/security/lone-worker-safety.ts'))
-const soloSelf = farmer ? String(farmer.email || `user:${farmer.id}`).toLowerCase() : ''
+const soloSelf = farmer ? String(farmer.email || `user:${farmer.id}`) : ''
 const soloRows = (farm ? loneWork.listLoneWorkerSessions(farm.id) : [])
   .filter(shift => shift.status !== 'closed')
   .sort((a, b) => a.nextDueAt.localeCompare(b.nextDueAt))
   .map((shift) => {
-    const own = shift.workerId.trim().toLowerCase() === soloSelf
+    const own = loneWork.isLoneWorker(shift, soloSelf)
     return {
       id: shift.id,
       worker: shift.workerId,
@@ -97,8 +97,8 @@ const soloRows = (farm ? loneWork.listLoneWorkerSessions(farm.id) : [])
       since: strings.formatDateTime(shift.startedAt),
       due: strings.formatDateTime(shift.nextDueAt),
       late: shift.status === 'overdue_escalated' || Date.parse(shift.nextDueAt) < Date.now(),
-      canCheckIn: own && canWriteSecurity,
-      canEnd: canWriteSecurity && (own || accessibleFarm.accessVia === 'owner'),
+      canCheckIn: own,
+      canEnd: own || accessibleFarm.accessVia === 'owner',
       own,
     }
   })

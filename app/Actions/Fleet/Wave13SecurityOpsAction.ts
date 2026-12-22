@@ -22,6 +22,7 @@ import {
   closeLoneWorkerSession,
   evaluateAgriculturalLaborSafety,
   evaluateLoneWorkerCheckIns,
+  isLoneWorker,
   listLoneWorkerSessions,
   SOLO_TASK_TYPES,
   startLoneWorkerSession,
@@ -130,13 +131,19 @@ export const LoneWorkerAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-lone-worker', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true, memberScope: 'lone_worker:self' })
     if (!scoped.ok)
-      return scoped.response
+      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : scoped.response
 
-    const parsed = parseAssessmentInput(loneWorkerFields, jsonBodyOf(request))
+    // The overview page posts a form; the security page and the apps post JSON.
+    const fromForm = wantsHtml(request)
+    const back = (outcome: string) => seeOther(withFarmQuery(`/dashboard?${outcome}`, scoped.farmId), request)
+    const refuse = (problem: Parameters<typeof openFarmProblemResponse>[0], outcome = 'solo') => fromForm ? back(`e=${outcome}`) : openFarmProblemResponse(problem)
+    const answer = (data: unknown, outcome: string, status = 200) => fromForm ? back(`ok=${outcome}`) : Response.json({ ok: true, data }, { status, headers: scoped.headers })
+
+    const parsed = parseAssessmentInput(loneWorkerFields, fromForm ? Object.fromEntries(Object.keys(loneWorkerFields).map(key => [key, request.get(key)])) : jsonBodyOf(request))
     if (!parsed.ok) {
-      return openFarmProblemResponse({
+      return refuse({
         status: 422,
         code: 'lone_worker_request_unreadable',
         title: 'Lone-worker request cannot be read',
@@ -152,16 +159,27 @@ export const LoneWorkerAction = new Action({
       return Response.json({ ok: true, data: evaluateAgriculturalLaborSafety(labor.input) }, { headers: scoped.headers })
     }
     if (op === 'check_overdue') {
+      if (!scoped.permits('security:write')) {
+        return refuse({
+          status: 403,
+          code: 'lone_worker_overdue_forbidden',
+          title: 'Not available to this role',
+          detail: 'Checking everyone\'s timers needs permission to manage the holding\'s security.',
+        })
+      }
       return Response.json({ ok: true, data: evaluateLoneWorkerCheckIns(scoped.farmId) }, { headers: scoped.headers })
     }
     const authenticatedActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
     if (op === 'list') {
       // `worker` is the caller, so a second device can find the shift they already started.
-      return Response.json({ ok: true, data: { worker: authenticatedActor, sessions: listLoneWorkerSessions(scoped.farmId) } }, { headers: scoped.headers })
+      // Who else is out alone, and where, is for those who see the holding's security.
+      const everyone = scoped.actor.apiKeyId || scoped.permits('security:read')
+      const sessions = listLoneWorkerSessions(scoped.farmId).filter(session => everyone || isLoneWorker(session, authenticatedActor))
+      return Response.json({ ok: true, data: { worker: authenticatedActor, sessions } }, { headers: scoped.headers })
     }
     if (op === 'check_in') {
       if (scoped.actor.apiKeyId) {
-        return openFarmProblemResponse({
+        return refuse({
           status: 403,
           code: 'lone_worker_human_required',
           title: 'Human operator session required for lone-worker check-in',
@@ -171,19 +189,19 @@ export const LoneWorkerAction = new Action({
       const sessionId = body.sessionId ?? ''
       const res = checkInLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor)
       if (!res.ok) {
-        return openFarmProblemResponse({
+        return refuse({
           status: res.error.includes('belongs to another worker') ? 403 : 422,
           code: 'lone_worker_checkin_failed',
           title: 'Lone-worker check-in failed',
           detail: res.error,
         })
       }
-      return Response.json({ ok: true, data: res.session }, { headers: scoped.headers })
+      return answer(res.session, 'solo_checked_in')
     }
     // Installed apps send `end`. It must close the shift, or its timer runs out as a false alarm.
     if (op === 'close' || op === 'end') {
       if (scoped.actor.apiKeyId) {
-        return openFarmProblemResponse({
+        return refuse({
           status: 403,
           code: 'lone_worker_human_required',
           title: 'Human operator session required to close lone-worker session',
@@ -193,7 +211,7 @@ export const LoneWorkerAction = new Action({
       const sessionId = body.sessionId ?? ''
       const requestedOverride = body.ownerOverride === true
       if (requestedOverride && scoped.accessVia !== 'owner') {
-        return openFarmProblemResponse({
+        return refuse({
           status: 403,
           code: 'lone_worker_owner_override_required',
           title: 'Holding owner required for lone-worker override',
@@ -203,18 +221,18 @@ export const LoneWorkerAction = new Action({
       const allowOwnerOverride = requestedOverride && scoped.accessVia === 'owner'
       const res = closeLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor, Date.now(), { allowOwnerOverride })
       if (!res.ok) {
-        return openFarmProblemResponse({
+        return refuse({
           status: res.error.includes('belongs to another worker') ? 403 : 422,
           code: 'lone_worker_close_failed',
           title: 'Lone-worker close failed',
           detail: res.error,
         })
       }
-      return Response.json({ ok: true, data: res.session }, { headers: scoped.headers })
+      return answer(res.session, 'solo_ended')
     }
 
     if (op !== 'start') {
-      return openFarmProblemResponse({
+      return refuse({
         status: 422,
         code: 'lone_worker_unknown_operation',
         title: 'Unknown operation',
@@ -225,7 +243,7 @@ export const LoneWorkerAction = new Action({
     // The worker names the task and the place, and ticks the checklist themself: nothing is assumed.
     const { taskType, locationLabel } = body
     if (!taskType || !locationLabel) {
-      return openFarmProblemResponse({
+      return refuse({
         status: 422,
         code: 'lone_worker_task_required',
         title: 'Name the task and where it happens',
@@ -242,14 +260,14 @@ export const LoneWorkerAction = new Action({
       gasMonitorActive: body.gasMonitorActive === true,
     })
     if (!started.ok) {
-      return openFarmProblemResponse({
+      return refuse({
         status: 422,
         code: 'lone_worker_safety_blocked',
         title: 'Lone-worker safety precondition failed',
         detail: started.error,
-      })
+      }, 'solo_start')
     }
-    return Response.json({ ok: true, data: started.session }, { status: 201, headers: scoped.headers })
+    return answer(started.session, 'solo_started', 201)
   },
 })
 

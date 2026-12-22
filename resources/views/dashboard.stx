@@ -58,7 +58,16 @@ const dashNotice = qs.queryParam(dashUrl, 'e') === 'noholding'
       ? '{t:dashboard.noticeLimit}'
       : qs.queryParam(dashUrl, 'e') === 'security_seed'
         ? '{t:dashboard.noticeSecuritySeed}'
-        : ''
+        : qs.queryParam(dashUrl, 'e') === 'solo'
+          ? '{t:dashboard.noticeSolo}'
+          : qs.queryParam(dashUrl, 'e') === 'solo_start'
+            ? '{t:dashboard.noticeSoloStart}'
+            : ''
+const dashDone = {
+  solo_started: '{t:securityConsole.opLoneWorkerDone}',
+  solo_checked_in: '{t:securityConsole.soloCheckedIn}',
+  solo_ended: '{t:securityConsole.soloEnded}',
+}[qs.queryParam(dashUrl, 'ok')] ?? ''
 
 // The imagery panel. The same renderer the field report uses, so the picture
 // on the dashboard is the picture behind the numbers rather than a stock
@@ -88,6 +97,20 @@ const anchoredLeavesText = merkleAnchor
   ? strings.countText(merkleAnchor.leafCount, copy.dashboard.anchoredLeavesOne, copy.dashboard.anchoredLeavesOther)
   : ''
 const openIncidentsText = securityOverview ? strings.fillPlaceholders(copy.detections.openCount, { count: securityOverview.metrics.openIncidents }) : ''
+// Whoever works on the holding can run the safety timer for their own shift
+// from here; the security page, which shows everyone's, is not open to all.
+const loneWork = await import(nodePath.join(process.cwd(), 'app/Support/security/lone-worker-safety.ts'))
+const ownShifts = (selectedFarm && farmer ? loneWork.listLoneWorkerSessions(selectedFarm.id) : [])
+  .filter(shift => shift.status !== 'closed' && loneWork.isLoneWorker(shift, String(farmer.email || `user:${farmer.id}`)))
+  .map(shift => ({
+    id: shift.id,
+    task: shift.taskType,
+    place: shift.locationLabel,
+    since: strings.formatDateTime(shift.startedAt),
+    due: strings.formatDateTime(shift.nextDueAt),
+    late: shift.status === 'overdue_escalated' || Date.parse(shift.nextDueAt) < Date.now(),
+  }))
+const soloTaskTypes = [...loneWork.SOLO_TASK_TYPES]
 const recentFlights = (data?.flights ?? []).map(flight => ({
   ...flight,
   dayText: flight.status === 'scheduled' ? strings.formatDayRange(flight.plannedFrom, flight.plannedUntil) : strings.formatDay(flight.flownOn),
@@ -170,6 +193,39 @@ onDestroy(() => {
         @if (dashNotice)
           <p data-form-notice role="alert" class="console-banner console-banner-error">{{ dashNotice }}</p>
         @endif
+        @if (dashDone)
+          <p role="status" class="console-banner console-banner-ok">{{ dashDone }}</p>
+        @endif
+
+        @foreach (ownShifts as shift)
+          <section class="console-panel" aria-label="{t:dashboard.soloOwnTitle}">
+            <div class="flex flex-wrap gap-3 items-center justify-between">
+              <div class="text-[0.85rem]">
+                <h2 class="console-panel-title">{t:dashboard.soloOwnTitle}</h2>
+                <p class="m-0 mt-1 text-[var(--text-2)]">{t:enums.soloTask.{{ shift.task }}} · {{ shift.place }}, {t:securityConsole.soloSince} {{ shift.since }}</p>
+                @if (shift.late)
+                  <p role="alert" class="m-0 mt-1 font-semibold text-[var(--danger)]">{t:securityConsole.soloLate} {{ shift.due }}. {t:dashboard.soloOwnLate}</p>
+                @else
+                  <p class="m-0 mt-1 text-[var(--text-3)]">{t:securityConsole.soloDue} {{ shift.due }}</p>
+                @endif
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <form method="POST" action="/api/security/lone-worker">
+                  <input type="hidden" name="farm_id" value="{{ selectedFarm.id }}">
+                  <input type="hidden" name="operation" value="check_in">
+                  <input type="hidden" name="sessionId" value="{{ shift.id }}">
+                  <button type="submit" class="flight-submit">{t:securityConsole.soloCheckIn}</button>
+                </form>
+                <form method="POST" action="/api/security/lone-worker">
+                  <input type="hidden" name="farm_id" value="{{ selectedFarm.id }}">
+                  <input type="hidden" name="operation" value="close">
+                  <input type="hidden" name="sessionId" value="{{ shift.id }}">
+                  <button type="submit" class="console-chip console-chip-link">{t:securityConsole.soloEnd}</button>
+                </form>
+              </div>
+            </div>
+          </section>
+        @endforeach
 
         @if (data.farm)
           @if (canSeeFields || canSeeDetections)
@@ -282,6 +338,43 @@ onDestroy(() => {
             </section>
             @endif
           </div>
+          @endif
+
+          @if (selectedFarm && ownShifts.length === 0)
+            <details class="mt-4 console-panel">
+              <summary class="font-semibold cursor-pointer">{t:securityConsole.loneTitle}</summary>
+              <p class="mt-2 max-w-[68ch] text-[0.85rem] text-[var(--text-2)]">{t:dashboard.soloIntro}</p>
+              <form method="POST" action="/api/security/lone-worker" class="flight-form">
+                <input type="hidden" name="farm_id" value="{{ selectedFarm.id }}">
+                <input type="hidden" name="operation" value="start">
+                <label class="flight-field">
+                  <span class="flight-label">{t:securityConsole.loneTask}</span>
+                  <select name="taskType" required class="flight-input">
+                    <option value="">{t:securityConsole.loneTaskPick}</option>
+                    @foreach (soloTaskTypes as task)
+                      <option value="{{ task }}">{t:enums.soloTask.{{ task }}}</option>
+                    @endforeach
+                  </select>
+                </label>
+                <label class="flight-field">
+                  <span class="flight-label">{t:securityConsole.loneLocation}</span>
+                  <input type="text" name="locationLabel" required maxlength="120" class="flight-input">
+                </label>
+                <label class="flight-field">
+                  <span class="flight-label">{t:securityConsole.loneInterval}</span>
+                  <input type="number" inputmode="numeric" name="checkInIntervalMinutes" min="10" max="60" step="5" value="20" required class="flight-input">
+                </label>
+                <label class="flex gap-2 items-start text-[0.82rem]">
+                  <input type="checkbox" name="ropsAndPtoChecked" value="true" required class="mt-0.5">
+                  <span>{t:securityConsole.loneRopsPto}</span>
+                </label>
+                <label class="flex gap-2 items-start text-[0.82rem]">
+                  <input type="checkbox" name="gasMonitorActive" value="true" class="mt-0.5">
+                  <span>{t:securityConsole.loneGasMonitor}</span>
+                </label>
+                <button type="submit" class="flight-submit">{t:securityConsole.loneStart}</button>
+              </form>
+            </details>
           @endif
 
           @if (selectedFarm && actuarialPosture && aiActSummary && merkleAnchor)

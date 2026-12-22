@@ -1541,7 +1541,12 @@
     "roleLimited": "Ihre Rolle auf diesem Betrieb umfasst weder Schläge noch Flüge oder Erkennungen. Die Seiten, die sie umfasst, erreichen Sie über das Menü.",
     "workedExample": "Rechenbeispiel",
     "noHoldingBody": "Für dieses Konto ist noch kein Betrieb angelegt. Legen Sie ihn auf der Übersicht an: Das dauert etwa eine Minute, und jede Konsolenseite baut darauf auf.",
-    "seasons": "Anbauhistorie"
+    "seasons": "Anbauhistorie",
+    "soloOwnTitle": "Sie arbeiten allein",
+    "soloOwnLate": "Melden Sie sich jetzt, sonst wird nach Ihnen gesucht.",
+    "soloIntro": "Gehen Sie allein raus? Legen Sie fest, wie oft Sie sich melden. Bleibt eine Meldung aus, wird der Betriebsinhaber benachrichtigt, danach die Vertretung.",
+    "noticeSolo": "Der Timer wurde nicht geändert. Vielleicht ist er schon beendet.",
+    "noticeSoloStart": "Der Timer wurde nicht gestartet. Bestätigen Sie die Sicherheitsprüfung. Für Arbeiten in Güllegrube oder Silo tragen Sie ein Gaswarngerät und bestätigen Sie auch das."
   },
   "detail": {
     "moreIn": "Mehr in"

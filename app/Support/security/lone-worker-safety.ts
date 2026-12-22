@@ -110,6 +110,12 @@ export function listLoneWorkerSessions(farmId: number): LoneWorkerSession[] {
   return loadSessions(farmId)
 }
 
+/** Whether a timer is this person's own. */
+export function isLoneWorker(session: Pick<LoneWorkerSession, 'workerId'>, worker: string): boolean {
+  const caller = worker.trim().toLowerCase()
+  return caller.length > 0 && caller === session.workerId.trim().toLowerCase()
+}
+
 export function listAllLoneWorkerFarmIds(): number[] {
   return opsKvList<LoneWorkerSession[]>(NS_LONE)
     .map(row => Number(row.key))
@@ -132,8 +138,7 @@ export function checkInLoneWorkerSession(
         return { value: list, ttlSeconds: null, result: { ok: false, error: 'Lone-worker session not found.' } }
       if (session.status === 'closed')
         return { value: list, ttlSeconds: null, result: { ok: false, error: 'Lone-worker session is already closed.' } }
-      const normalizedCaller = workerId.trim().toLowerCase()
-      if (!normalizedCaller || normalizedCaller !== session.workerId.trim().toLowerCase())
+      if (!isLoneWorker(session, workerId))
         return { value: list, ttlSeconds: null, result: { ok: false, error: 'Check-in denied: lone-worker session belongs to another worker.' } }
 
       session.lastCheckInAt = new Date(nowMs).toISOString()
@@ -171,8 +176,7 @@ export function closeLoneWorkerSession(
       const session = list.find(s => s.id === sessionId)
       if (!session)
         return { value: list, ttlSeconds: null, result: { ok: false, error: 'Lone-worker session not found.' } }
-      const normalizedCaller = workerId.trim().toLowerCase()
-      const isSessionOwner = normalizedCaller.length > 0 && normalizedCaller === session.workerId.trim().toLowerCase()
+      const isSessionOwner = isLoneWorker(session, workerId)
       if (!isSessionOwner && !options.allowOwnerOverride)
         return { value: list, ttlSeconds: null, result: { ok: false, error: 'Close denied: lone-worker session belongs to another worker.' } }
       if (session.status === 'closed')
