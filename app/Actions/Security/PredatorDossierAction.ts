@@ -5,9 +5,10 @@ import SecurityIncident from '../../Models/SecurityIncident'
 import { holdingId } from '../../Support/farmer-ownership'
 import { auditHoldingAction, holdingsForAction, wholeHoldingIds } from '../../Support/holding-request'
 import { visibleIncidentId } from '../../Support/security/duress'
-import { securityOverviewFor } from '../../Support/security/incidents'
+import { storedFenceReading } from '../../Support/security/fence-reading'
 import { buildPredatorCompensationDossier } from '../../Support/security/predator-dossier'
 import { userFromNativeRequest } from '../../Support/session'
+import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -15,8 +16,9 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Au
  * `GET /api/security/predator-dossier/{incidentId}`
  *
  * Compiles a signed Wolfsriss / predator-loss state compensation dossier
- * linking the incident hash chain, fence voltage >= 4.0 kV proof, and
- * Legal Hold reference for an owned holding.
+ * linking the incident hash chain, the fence voltage recorded when the incident
+ * was raised, and the Legal Hold reference for an owned holding. The species
+ * and head counts are the farmer's own, so they have to be sent.
  */
 export default new Action({
   name: 'PredatorDossierAction',
@@ -42,20 +44,19 @@ export default new Action({
 
     const farmId = Number(incident.farm_id)
     const farm = await Farm.where('id', farmId).first() as any
-    const overview = await securityOverviewFor(farmId)
-
-    const fenceSensor = overview.sensors.find(s => s.kind === 'fence_energiser')
-    const fenceKv = fenceSensor?.lastReading ? Number.parseFloat(fenceSensor.lastReading) : null
-    const validKv = fenceKv !== null && Number.isFinite(fenceKv) ? fenceKv : null
+    if (String(incident.threat_kind) !== 'predator')
+      return Response.json({ ok: false, message: 'Only an incident with a predator can be compiled into a predator-loss dossier.' }, { status: 422, headers: PRIVATE_JSON })
+    if (incident.purged_at)
+      return Response.json({ ok: false, message: 'This incident was purged under the retention policy, so its evidence is gone.' }, { status: 409, headers: PRIVATE_JSON })
+    // The fence as it was when the incident was raised, not as it is today.
+    const fence = storedFenceReading(incident.response_log)
 
     const allowedSpecies = new Set(['sheep', 'cattle', 'goats', 'horses', 'alpacas', 'poultry'])
-    const rawSpecies = String(request.get('species') ?? 'sheep').trim().toLowerCase()
-    const herdSpecies = allowedSpecies.has(rawSpecies) ? rawSpecies : 'sheep'
-    const rawHeadBefore = Number(request.get('head_before') ?? 45)
-    const rawHeadAffected = Number(request.get('head_affected') ?? 0)
-    if (!Number.isFinite(rawHeadBefore) || rawHeadBefore < 0 || rawHeadBefore > 100_000
-      || !Number.isFinite(rawHeadAffected) || rawHeadAffected < 0 || rawHeadAffected > rawHeadBefore) {
-      return Response.json({ ok: false, message: 'Provide finite head_before (0..100000) and head_affected (0..head_before).' }, { status: 422, headers: PRIVATE_JSON })
+    const herdSpecies = String(request.get('species') ?? '').trim().toLowerCase()
+    const headBefore = parseStrictFiniteNumber(request.get('head_before'), { min: 1, max: 100_000 })
+    const headAffected = parseStrictFiniteNumber(request.get('head_affected'), { min: 0, max: headBefore ?? 0 })
+    if (!allowedSpecies.has(herdSpecies) || headBefore === null || headAffected === null || !Number.isInteger(headBefore) || !Number.isInteger(headAffected)) {
+      return Response.json({ ok: false, message: `Provide species (${[...allowedSpecies].join(', ')}), head_before (1 to 100000) and head_affected (0 to head_before) as whole numbers.` }, { status: 422, headers: PRIVATE_JSON })
     }
 
     const dossier = buildPredatorCompensationDossier({
@@ -66,14 +67,13 @@ export default new Action({
       threatKind: String(incident.threat_kind ?? 'predator'),
       severity: String(incident.severity ?? 'high'),
       zoneLabel: String(incident.zone_label ?? 'Pasture perimeter'),
-      fenceBaselineKv: validKv,
-      fenceMeetsWolfStandard: validKv !== null && validKv >= 4.0,
+      fence,
       evidenceChainSha256: String(incident.evidence_sha256 ?? incident.evidence_hash ?? ''),
       legalHoldActive: Boolean(incident.legal_hold),
       legalHoldRef: (incident.legal_hold_case_ref ?? incident.legal_hold_ref) ? String(incident.legal_hold_case_ref ?? incident.legal_hold_ref) : null,
       herdSpecies,
-      headBefore: Math.round(rawHeadBefore),
-      headAffected: Math.round(rawHeadAffected),
+      headBefore,
+      headAffected,
       summary: String(incident.summary ?? 'Predator perimeter verification incident.'),
     })
 

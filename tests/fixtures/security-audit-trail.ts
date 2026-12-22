@@ -17,7 +17,8 @@ const seed = new Database(privateDatabase, { readwrite: true })
 seed.exec(`
   INSERT INTO users(id, name, email, password, email_verified_at) VALUES (1, 'Owner', 'owner@farm.test', 'x', '2026-01-01 00:00:00'), (2, 'Helper', 'helper@farm.test', 'x', '2026-01-01 00:00:00');
   INSERT INTO farms(id, user_id, name, slug) VALUES (1, 1, 'Home farm', 'home'), (2, 1, 'Hill farm', 'hill');
-  INSERT INTO security_incidents(id, uuid, farm_id, threat_kind, subject, severity, status, zone_label, summary) VALUES (1, 'i1', 2, 'intruder', 'person', 'high', 'open', 'Yard', 'Someone at the gate');
+  INSERT INTO security_incidents(id, uuid, farm_id, threat_kind, subject, severity, status, zone_label, summary) VALUES (1, 'i1', 2, 'intruder', 'person', 'high', 'open', 'Yard', 'Someone at the gate'),
+    (2, 'i2', 2, 'predator', 'wolf', 'high', 'open', 'Hill paddock', 'A wolf at the fence');
 `)
 assert(grantFarmTeamAccess({ farmId: 2, email: 'helper@farm.test', displayName: 'Helper', role: 'co_manager', invitedByUserId: 1 }).ok)
 const cookies = await Promise.all([1, 2].map(async id => `${authCookieName()}=${String((await Auth.loginUsingId(id))!.token)}`))
@@ -69,7 +70,9 @@ await audited(2, 2, 'security.incident_response', '/api/security/incidents/1/res
 await audited(1, 2, 'security.incident_legal_hold_locked', '/api/security/incidents/1/legal-hold', { legal_hold: true, case_ref: 'POL-1' })
 noteCredentialCheck(cookies[0]!.split('=')[1]!, 1)
 await audited(1, 2, 'security.evidence_exported', '/api/security/incidents/1/evidence')
-await audited(1, 2, 'security.dossier_exported', '/api/security/predator-dossier/1')
+await audited(1, 2, 'security.dossier_exported', '/api/security/predator-dossier/2?species=sheep&head_before=40&head_affected=2')
+assert.equal((await send(1, '/api/security/predator-dossier/1?species=sheep&head_before=40&head_affected=2')).status, 422, 'an intruder is no wolf')
+assert.equal((await send(1, '/api/security/predator-dossier/2')).status, 422, 'the flock\'s size is not guessed')
 await audited(1, 1, 'fleet.emergency_halt', '/api/emergency/halt', { farm_id: 1 })
 await audited(1, 1, 'team.access_granted', '/api/team/grants', { farm_id: 1, email: 'x@farm.test', role: 'contractor' })
 await audited(1, 1, 'api_key.created', '/api/account/api-keys', { farm_id: 1, label: 'Dock', scopes: ['edge:ingest'] })

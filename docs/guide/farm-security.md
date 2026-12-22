@@ -66,6 +66,7 @@ correlates independent sensor modalities with noisy-OR fusion:
 - **Single low-confidence trigger** on a non-critical sensor stays **Tier 1** (silent diary review; never wakes the farmer or launches an aircraft).
 - **Corroborated multi-sensor trigger** (e.g., gate contact + yard thermal + ultrasonic fuel drop) receives a multi-modality corroboration bonus and escalates to **Tier 2** (an alert to the farmer) or **Tier 3** (the most urgent). A critical incident nobody answers goes on to the deputy and the control room, see [below](#who-is-told).
 - **Life-safety and catastrophic hazards** (`fire_hotspot`, `barn_life_support`, `battery_thermal_runaway`, `duress_coercion`, `chemical_breach`) bypass quiet hours and go straight to **Tier 3** even from `working_day`.
+- **The same alarm again** (same threat, subject, zone and field) within 15 minutes is counted on the incident already open, so a fence fault that reports every minute raises one incident, not sixty. After an hour, or when it gets more serious, it is raised afresh.
 
 ### Supported sensor and threat categories
 

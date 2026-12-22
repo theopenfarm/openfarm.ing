@@ -3,7 +3,6 @@ const nodePath = require('node:path')
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
-const secMap = await import(nodePath.join(process.cwd(), 'app/Support/security/securitymap.ts'))
 const regWatch = await import(nodePath.join(process.cwd(), 'app/Support/security/regional-watch.ts'))
 const passMod = await import(nodePath.join(process.cwd(), 'app/Support/security/emergency-pass.ts'))
 const edgeEnroll = await import(nodePath.join(process.cwd(), 'app/Support/security/edge-enrollment.ts'))
@@ -50,6 +49,10 @@ const incidentQuickActions = [
 ]
 const overview = farm ? await sec.securityOverviewFor(farm.id) : null
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
+// The same alarm reported again is counted on the incident, not raised anew.
+const repeatedLine = repeats => repeats
+  ? strings.fillPlaceholders(copy.securityConsole.repeatedLine, { count: repeats.count, time: localTime.isoToWallMinute(repeats.lastAt).replace('T', ' ') })
+  : ''
 const soraExpiryDay = localTime.isoToWallDay(overview?.permit.soraExpiresAt)
 
 const openIncidents = overview
@@ -59,25 +62,7 @@ const openIncidents = overview
         ...item,
         canDismiss: sec.incidentResponseAllowed(item.status, 'dismiss'),
         canEscalate: sec.incidentResponseAllowed(item.status, 'escalate_control_room'),
-        previewSvg: secMap.renderSecurityMap({
-          id: `dash-inc-${item.id}`,
-          title: strings.fillPlaceholders(copy.securityConsole.mapPreviewTitle, { id: item.id }),
-          propertyBoundary: [[0.14, 0.16], [0.86, 0.16], [0.86, 0.84], [0.14, 0.84]],
-          privacyMasks: [
-            { label: copy.securityConsole.mapPublicRoadMasked, kind: 'public_road', ring: [[0.03, 0.03], [0.97, 0.03], [0.97, 0.13], [0.03, 0.13]] },
-          ],
-          points: [
-            { x: 0.22, y: 0.72, label: copy.securityConsole.mapDock, kind: 'dock' },
-            { x: 0.56, y: 0.42, label: String(item.zoneLabel || item.threatKind), kind: 'threat' },
-            ...(item.verificationPlatform === 'ofr1_rover' || item.verificationPlatform === 'dual_air_ground'
-              ? [{ x: 0.42, y: 0.58, label: 'OFR-1', kind: 'rover' as const }]
-              : []),
-            ...(item.verificationPlatform === 'drone' || item.verificationPlatform === 'dual_air_ground'
-              ? [{ x: 0.66, y: 0.30, label: strings.fillPlaceholders(copy.securityConsole.mapDroneLabel, { agl: overview.zone.humanStandoffAglM }), kind: 'drone' as const }]
-              : []),
-          ],
-          standoffRing: { cx: 0.56, cy: 0.42, r: 0.13, label: strings.fillPlaceholders(copy.securityConsole.mapStandoffLabel, { m: overview.zone.humanStandoffM }) },
-        }),
+        repeatedLine: repeatedLine(sec.incidentRepeats(item.responseLog)),
       }))
   : []
 // Who is out alone right now, most urgent first. Only the worker can say they
@@ -670,6 +655,9 @@ onMount(() => {
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:securityConsole.openIncidentsTitle} ({{ openIncidents.length }})</h2>
             </div>
+            @if (canRespond)
+              <p class="m-0 mb-2 max-w-[68ch] text-[0.82rem] text-[var(--text-3)]">{t:securityConsole.quickActionsNote}</p>
+            @endif
 
             @foreach (openIncidents as incident)
               <div class="herd-move">
@@ -723,10 +711,8 @@ onMount(() => {
 
                 <p class="m-0 mt-2 text-[0.85rem] text-[var(--text-2)]">{{ incident.summary }}</p>
 
-                @if (incident.previewSvg)
-                  <div class="overflow-hidden mt-3 max-w-[420px] bg-[#0f172a] border border-[var(--line-soft)] rounded-[8px]">
-                    {!! incident.previewSvg !!}
-                  </div>
+                @if (incident.repeatedLine)
+                  <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{{ incident.repeatedLine }}</p>
                 @endif
 
                 <div class="flex flex-wrap gap-3 items-center mt-3">

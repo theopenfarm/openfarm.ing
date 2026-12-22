@@ -42,7 +42,7 @@ export async function emergencyHaltHolding(
         .set(stopPatch as any)
         .where('id', 'in', live.map(move => Number(move.id)))
         .where('status', 'in', ['planned', 'authorised', 'flying'])
-        .returning(['id'])
+        .returning(['id', 'farm_id'])
         .execute()
 
     const airborne = live.filter(move => move.status === 'flying')
@@ -56,7 +56,7 @@ export async function emergencyHaltHolding(
         .execute()
     }
 
-    let stoppedInFlight = 0
+    const stoppedFlights: Array<{ farm_id: number | null }> = []
     for (const move of airborne) {
       if (!move.mission_id)
         continue
@@ -65,10 +65,10 @@ export async function emergencyHaltHolding(
         .where('id', '=', Number(move.mission_id))
         .where('farm_id', '=', Number(move.farm_id))
         .where('status', '=', 'flying')
-        .returning(['id'])
+        .returning(['farm_id'])
         .executeTakeFirst()
       if (failed)
-        stoppedInFlight++
+        stoppedFlights.push(failed)
     }
 
     // Any other flight in the air is stopped short, so it failed; one not yet
@@ -77,14 +77,15 @@ export async function emergencyHaltHolding(
       .set({ status: 'failed', updated_at: haltedAt, cancellation_reason: cleanReason })
       .where('farm_id', 'in', farmIds)
       .where('status', '=', 'flying')
-      .returning(['id'])
+      .returning(['farm_id'])
       .execute()
     const cancelledFlights = await runner.updateTable('missions')
       .set({ status: 'cancelled', updated_at: haltedAt, cancellation_reason: cleanReason })
       .where('farm_id', 'in', farmIds)
       .where('status', '=', 'scheduled')
-      .returning(['id'])
+      .returning(['farm_id'])
       .execute()
+    stoppedFlights.push(...failedFlights, ...cancelledFlights)
 
     const pausedCapabilities = await runner.updateTable('farm_capabilities')
       .set({ status: 'paused', updated_at: haltedAt })
@@ -93,7 +94,7 @@ export async function emergencyHaltHolding(
       .returning(['id'])
       .execute()
 
-    return { abortedMoves, stoppedFlights: stoppedInFlight + failedFlights.length + cancelledFlights.length, pausedCapabilities }
+    return { abortedMoves, stoppedFlights, pausedCapabilities }
   }
 
   const { abortedMoves, stoppedFlights, pausedCapabilities } = await inTransaction(runHalt, sqliteWriteOptions())
@@ -108,12 +109,15 @@ export async function emergencyHaltHolding(
       emitMoveUpdated(move)
   }
 
-  log.warn(`[security:emergency-halt] user=${actorId} farms=${farmIds.join(',')} abortedMoves=${abortedMoves.length} stoppedFlights=${stoppedFlights} pausedCapabilities=${pausedCapabilities.length}`)
+  log.warn(`[security:emergency-halt] user=${actorId} farms=${farmIds.join(',')} abortedMoves=${abortedMoves.length} stoppedFlights=${stoppedFlights.length} pausedCapabilities=${pausedCapabilities.length}`)
 
+  const on = (farmId: number, rows: ReadonlyArray<{ farm_id: number | null }>) => rows.filter(row => Number(row.farm_id) === farmId).length
   return {
     ok: true as const,
     abortedMoves: abortedMoves.length,
-    cancelledFlights: stoppedFlights,
+    cancelledFlights: stoppedFlights.length,
+    /** What stopped on each holding: one owner's log must not count another's flights. */
+    holdings: farmIds.map(farmId => ({ farmId, abortedMoves: on(farmId, abortedMoves), cancelledFlights: on(farmId, stoppedFlights) })),
     pausedCapabilities: pausedCapabilities.length,
     haltedAt,
   }

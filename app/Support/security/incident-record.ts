@@ -44,6 +44,21 @@ export function purgedResponseLog(raw: unknown): string {
   return JSON.stringify(safeJsonArray(raw).map(({ at, actor, action }) => ({ at, actor, action })))
 }
 
+/** A purged log that no longer says which account acted either, for a holding whose owner is erased. */
+export function anonymousResponseLog(raw: unknown): string {
+  return JSON.stringify(safeJsonArray(raw).map(({ at, actor, action }) => ({ at, actor: String(actor ?? '').startsWith('user:') ? 'user' : actor, action })))
+}
+
+/** How the incident was classified. The chain hash is checked against these, so they are never trimmed away. */
+const FOUNDING_ACTORS = new Set(['system:fusion', 'system:deterrence', 'system:fence'])
+
+/** The log with one more entry, kept to its founding entries and the newest hundred. */
+export function appendToLog(raw: unknown, entry: Record<string, unknown>): string {
+  const log = [...safeJsonArray(raw), entry]
+  const founding = log.filter(item => FOUNDING_ACTORS.has(String(item.actor)))
+  return JSON.stringify([...founding, ...log.filter(item => !FOUNDING_ACTORS.has(String(item.actor))).slice(-100)])
+}
+
 /**
  * Change an incident and add to its response log. The row is read, `decide`
  * says what to do with it, and the write happens only if nobody wrote in
@@ -74,7 +89,7 @@ export async function amendIncident(
     let query = db.updateTable('security_incidents')
       .set({
         ...decided.set,
-        response_log: JSON.stringify([...safeJsonArray(row.response_log), { at: now.toISOString(), ...decided.entry }].slice(-100)),
+        response_log: appendToLog(row.response_log, { at: now.toISOString(), ...decided.entry }),
         updated_at: stamp,
       } as never)
       .where('id', '=', Number(row.id))

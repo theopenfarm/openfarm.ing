@@ -53,9 +53,13 @@ export async function revokeDeliveryPass(farmIds: number[], passId: number, now 
   if (!row?.id)
     return { ok: false as const, status: 404, error: 'Authorized presence record not found.' }
 
-  await AuthorizedPresence.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).update({
-    revoked_at: now.toISOString(),
-  } as any)
+  // Revoked twice, it ended the first time: that date stands.
+  await db.updateTable('authorized_presences')
+    .set({ revoked_at: now.toISOString() })
+    .where('id', '=', Number(row.id))
+    .where('farm_id', '=', Number(row.farm_id))
+    .where('revoked_at', 'is', null)
+    .execute()
 
   return { ok: true as const, id: Number(row.id), farmId: Number(row.farm_id), label: String(row.label ?? '') }
 }

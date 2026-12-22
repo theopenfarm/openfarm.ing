@@ -2,6 +2,7 @@ import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 import Farm from '../Models/Farm'
 import SecurityIncident from '../Models/SecurityIncident'
+import { storedFenceReading } from '../Support/security/fence-reading'
 import { computeIncidentChainHash, incidentPurgeReceipt, SECURITY_GENESIS_HASH } from '../Support/security/privacy'
 
 /** Why one incident failed verification. */
@@ -66,6 +67,7 @@ function verifyIncidentPayloadHash(inc: Record<string, any>, prevHash: string, s
     return false
 
   const deterrenceEntry = responseLog.find(e => e.actor === 'system:deterrence')
+  const fence = storedFenceReading(responseLog)
   const basePayload = {
     farmId: Number(inc.farm_id),
     threatKind: String(inc.threat_kind),
@@ -73,6 +75,8 @@ function verifyIncidentPayloadHash(inc: Record<string, any>, prevHash: string, s
     severity: String(inc.severity),
     zoneLabel: String(inc.zone_label ?? ''),
     triggers,
+    // Only an incident raised with a fence reading has one in its hash.
+    ...(fence ? { fence } : {}),
   }
 
   if (!deterrenceEntry) {

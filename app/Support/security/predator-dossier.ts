@@ -1,3 +1,4 @@
+import type { FenceReading } from './fence-reading'
 import { toSafeCsv } from '../interoperability'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
@@ -16,8 +17,8 @@ export interface PredatorDossierInput {
   threatKind: string
   severity: string
   zoneLabel: string
-  fenceBaselineKv: number | null
-  fenceMeetsWolfStandard: boolean
+  /** The reading stored with the incident; null when no energiser reported within the hour before it. */
+  fence: FenceReading | null
   evidenceChainSha256: string
   legalHoldActive: boolean
   legalHoldRef?: string | null
@@ -39,9 +40,12 @@ export function buildPredatorCompensationDossier(input: PredatorDossierInput, no
     severity: input.severity,
     zoneLabel: input.zoneLabel,
     herdProtectionProof: {
-      fenceVoltageBaselineKv: input.fenceBaselineKv,
+      fenceVoltageBaselineKv: input.fence?.kv ?? null,
+      fenceVoltageReadAt: input.fence?.at ?? null,
+      fenceSensor: input.fence?.sensorName ?? null,
       minimumRequiredKv: 4.0,
-      meetsBasicWolfProtectionStandard: input.fenceMeetsWolfStandard,
+      // Unknown is not a pass, and not a failure either.
+      meetsBasicWolfProtectionStandard: input.fence ? input.fence.kv >= 4.0 : null,
     },
     forensicEvidence: {
       chainOfCustodySha256: input.evidenceChainSha256,

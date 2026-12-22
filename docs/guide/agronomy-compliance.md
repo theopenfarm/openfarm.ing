@@ -55,7 +55,7 @@ Models 48-hour battery state-of-charge combining solar array Wp, expected sun ho
 
 ## Livestock compliance: `Wolfsriss` dossier & `HI-Tier` / `VVVO` pasture register
 
-- **`GET /api/security/predator-dossier/{incidentId}`:** Compiles a signed SHA-256 state compensation dossier (`DE-Wolfsriss-Dossier-v1`) linking the tamper-evident `SecurityIncident` chain, proof of wolf-deterrent electric fence voltage (`>= 4.0 kV` baseline), Legal Hold case reference, and livestock counts.
+- **`GET /api/security/predator-dossier/{incidentId}`:** Compiles a signed SHA-256 state compensation dossier (`DE-Wolfsriss-Dossier-v1`) linking the tamper-evident `SecurityIncident` chain, the electric fence voltage recorded within the hour before the incident (against the `4.0 kV` wolf-deterrent baseline, or `null` when no energiser reported), the Legal Hold case reference, and the livestock counts the farmer sends (`species`, `head_before`, `head_affected`). Only an incident with a predator can be compiled.
 - **`GET /api/herding/register-export`:** Exports completed rotational grazing moves and herd inventories as CSV/JSON ready for German/EU `HI-Tier` / `VVVO` pasture registers (`Bestandsregister`) and organic grazing logs (`Bio-Weidejournal`).
 
 ## HRAC herbicide resistance guard (`POST /api/agronomy/resistance-check`)

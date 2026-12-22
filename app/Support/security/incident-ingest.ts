@@ -2,6 +2,7 @@ import type { WriteOf } from '@stacksjs/database'
 import type { TransactionDb } from '../transaction'
 import type { DeterrenceSpecies, ProtectedSpeciesRule, QuietZoneSector } from './deterrence'
 import type { AuthorizedPresenceRecord, SensorTriggerSignal, SiteWeatherSnapshot } from './fusion'
+import type { FenceReading } from './fence-reading'
 import { sqliteWriteOptions } from '@stacksjs/database'
 import { dispatch } from '@stacksjs/events'
 import { randomUUID } from 'node:crypto'
@@ -13,10 +14,61 @@ import { inTransaction } from '../transaction'
 import { planNonLethalResponse } from './deterrence'
 import { HOLDING_FEATURES, isHoldingFeatureEnabled } from './feature-killswitch'
 import { fuseSecurityTriggers } from './fusion'
-import { isFutureIso, safeJsonArray } from './incident-record'
+import { fenceReadingAt } from './fence-reading'
+import { DURESS_THREAT, isFutureIso, OPEN_INCIDENT_STATUSES, safeJsonArray } from './incident-record'
 import { resolveSecurityMode } from './modes'
 import { computeIncidentChainHash, computeSecurityRetentionExpiry, SECURITY_GENESIS_HASH } from './privacy'
 import { presencesInForce } from './security-overview'
+
+/** The same thing seen again within this long of the last time belongs to the incident already open. */
+const REPEAT_QUIET_MS = 15 * 60_000
+/** After this long it is raised afresh, so something that never stops is not forgotten. */
+const REPEAT_LONGEST_MS = 60 * 60_000
+
+/** How often an open incident was reported again, and when last; null when it was not. */
+export function incidentRepeats(responseLog: unknown): { count: number, lastAt: string } | null {
+  const entry = safeJsonArray(responseLog).find(item => item.actor === 'system:repeat')
+  return entry ? { count: Number(entry.count ?? 1), lastAt: String(entry.at ?? '') } : null
+}
+
+/**
+ * Count a trigger towards the incident it repeats, and return that incident's
+ * id. It repeats one that is open, has the same threat, subject, zone and
+ * field, and is at least as serious. A coercion alarm never repeats: each is raised.
+ */
+async function countAsRepeat(trx: TransactionDb, farmId: number, trigger: { threatKind: string, subject: string, zoneLabel: string, fieldId: number | null, escalationTier: number }, now: Date): Promise<number | null> {
+  if (trigger.threatKind === DURESS_THREAT)
+    return null
+  let query = trx.selectFrom('security_incidents')
+    .select(['id', 'created_at', 'updated_at', 'response_log'])
+    .where('farm_id', '=', farmId)
+    .where('threat_kind', '=', trigger.threatKind as never)
+    .where('subject', '=', trigger.subject)
+    .where('zone_label', '=', trigger.zoneLabel)
+    .where('status', 'in', [...OPEN_INCIDENT_STATUSES])
+    .where('purged_at', 'is', null)
+    .where('escalation_tier', '>=', trigger.escalationTier)
+    .where('created_at', '>', new Date(now.getTime() - REPEAT_LONGEST_MS).toISOString())
+    .where('created_at', '<=', now.toISOString())
+  query = trigger.fieldId === null ? query.where('field_id', 'is', null) : query.where('field_id', '=', trigger.fieldId)
+  const open = await query.orderBy('id', 'desc').limit(1).executeTakeFirst()
+  if (!open)
+    return null
+  const seen = incidentRepeats(open.response_log)
+  if (now.getTime() - Date.parse(seen?.lastAt || String(open.created_at)) > REPEAT_QUIET_MS)
+    return null
+  // One entry that counts, so a sensor that keeps reporting cannot push what people did out of the log.
+  const others = safeJsonArray(open.response_log).filter(item => item.actor !== 'system:repeat')
+  const previous = Date.parse(String(open.updated_at ?? ''))
+  await trx.updateTable('security_incidents')
+    .set({
+      response_log: JSON.stringify([...others, { at: now.toISOString(), actor: 'system:repeat', action: 'repeated', count: (seen?.count ?? 0) + 1 }]),
+      updated_at: new Date(Math.max(now.getTime(), Number.isNaN(previous) ? 0 : previous + 1)).toISOString(),
+    } as never)
+    .where('id', '=', Number(open.id))
+    .execute()
+  return Number(open.id)
+}
 
 export async function ingestSecurityTriggers(
   farmId: number,
@@ -101,6 +153,9 @@ export async function ingestSecurityTriggers(
   const retentionHours = decision.suppressed ? 24 : Number(zoneRow?.retention_hours ?? 72)
   const retentionExpiresAt = computeSecurityRetentionExpiry(now, retentionHours)
 
+  // A claim for a killed animal turns on whether the fence was live at the time.
+  const fence: FenceReading | null = decision.threatKind === 'predator' ? await fenceReadingAt(farmId, input.fieldId ?? null, now) : null
+
   const boundedSignals = input.signals.slice(0, 32)
   const recordPayload = {
     farmId,
@@ -110,9 +165,21 @@ export async function ingestSecurityTriggers(
     zoneLabel: boundedSignals[0]!.zoneLabel.slice(0, 120),
     triggers: boundedSignals,
     deterrence: deterrence ? { cue: deterrence.selectedCue, standoffM: deterrence.minHorizontalStandoffM, observationOnly: deterrence.observationOnly } : null,
+    ...(fence ? { fence } : {}),
   }
 
   const writeChainedIncident = async (trx: TransactionDb) => {
+    if (!decision.suppressed) {
+      const repeated = await countAsRepeat(trx, farmId, {
+        threatKind: decision.threatKind,
+        subject: decision.subject,
+        zoneLabel: recordPayload.zoneLabel,
+        fieldId: input.fieldId ?? null,
+        escalationTier: decision.escalationTier,
+      }, now)
+      if (repeated !== null)
+        return { id: repeated, repeated: true }
+    }
     const latestIncident = await trx.selectFrom('security_incidents')
       .select(['evidence_sha256'])
       .where('farm_id', '=', farmId)
@@ -150,6 +217,7 @@ export async function ingestSecurityTriggers(
               note: deterrence.complianceNotes.join(' '),
             }]
           : []),
+        ...(fence ? [{ at: now.toISOString(), actor: 'system:fence', action: 'fence_reading', fence }] : []),
       ]),
       min_standoff_m: deterrence?.minHorizontalStandoffM ?? Number(zoneRow?.human_standoff_m ?? 30),
       privacy_masked: true,
@@ -168,7 +236,7 @@ export async function ingestSecurityTriggers(
     // Rolls the transaction back: an incident must never be written outside it.
     if (!inserted)
       throw new Error('security incident insert returned no row')
-    return inserted
+    return { id: Number(inserted.id), repeated: false }
   }
 
   // The prev_hash read and the insert share one transaction so concurrent
@@ -177,14 +245,17 @@ export async function ingestSecurityTriggers(
   // Announce and return the model row, the payload the model's own observer
   // sends for every other incident write, rather than the query builder's
   // row: listeners forward it to holding streams and signed webhooks.
-  const incident = await SecurityIncident.find(Number(inserted.id))
+  const incident = await SecurityIncident.find(inserted.id)
   if (!incident)
-    throw new Error(`security incident ${String(inserted.id)} was committed but cannot be read back`)
-  void Promise.resolve(dispatch('securityincident:created', incident)).catch(() => {})
+    throw new Error(`security incident ${inserted.id} was committed but cannot be read back`)
+  if (!inserted.repeated)
+    void Promise.resolve(dispatch('securityincident:created', incident)).catch(() => {})
 
   return {
     ok: true as const,
     incident,
+    /** The trigger was counted on an incident already open, and nothing new was announced. */
+    repeated: inserted.repeated,
     decision,
     deterrence,
   }

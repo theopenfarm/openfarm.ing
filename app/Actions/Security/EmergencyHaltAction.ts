@@ -47,19 +47,19 @@ export default new Action({
     if (!result.ok)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=halt', redirectFarmId), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
-    for (const farmId of farmIds) {
+    for (const { farmId, abortedMoves, cancelledFlights } of result.holdings) {
       auditHoldingAction(request, farmer, farmId, {
         action: 'fleet.emergency_halt',
         target: `farm:${farmId}`,
         outcome: 'warn',
-        metadata: { reason, abortedMoves: result.abortedMoves, cancelledFlights: result.cancelledFlights },
+        metadata: { reason, abortedMoves, cancelledFlights },
       })
       void fanOutSecurityEvent('emergency.halt', {
         farmId,
         userId: Number(farmer.id),
         reason,
-        abortedMoves: result.abortedMoves,
-        cancelledFlights: result.cancelledFlights,
+        abortedMoves,
+        cancelledFlights,
       })
     }
 

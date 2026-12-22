@@ -9,6 +9,7 @@ import { INCIDENT_DISMISS_REASONS } from './incident-response'
 import { incidentPurgeReceipt, isIncidentEligibleForPurge } from './privacy'
 
 const safely = queryFallback('security')
+const PURGE_PAGE = 200
 
 /**
  * GDPR retention job: automatically purges expired security incidents that are
@@ -16,17 +17,27 @@ const safely = queryFallback('security')
  */
 export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged: number, skippedLegalHold: number }> {
   const nowIso = now.toISOString()
-  const skippedRows = await safely(
-    () => SecurityIncident.whereNull('purged_at').where('legal_hold', true).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).limit(200).get() as unknown as Promise<any[]>,
-    [],
-  )
-  const rows = await safely(
-    () => SecurityIncident.whereNull('purged_at').where('legal_hold', false).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).limit(200).get() as unknown as Promise<any[]>,
-    [],
+  const skippedLegalHold = await safely(
+    async () => Number(await SecurityIncident.whereNull('purged_at').where('legal_hold', true).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).count()),
+    0,
   )
   let purged = 0
-  const skippedLegalHold = skippedRows.length
+  // Every expired incident, a page at a time: what is left over is kept past its date.
+  for (let after = 0; ;) {
+    const page = await safely(
+      () => SecurityIncident.where('id', '>', after).whereNull('purged_at').where('legal_hold', false).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).orderBy('id', 'asc').limit(PURGE_PAGE).get() as unknown as Promise<any[]>,
+      [],
+    )
+    purged += await purgePage(page, now)
+    if (page.length < PURGE_PAGE)
+      return { purged, skippedLegalHold }
+    after = Number(page.at(-1)!.id)
+  }
+}
 
+async function purgePage(rows: any[], now: Date): Promise<number> {
+  const nowIso = now.toISOString()
+  let purged = 0
   for (const row of rows) {
     if (Boolean(row.legal_hold) || !isIncidentEligibleForPurge(row, now))
       continue
@@ -63,5 +74,5 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
     }
   }
 
-  return { purged, skippedLegalHold }
+  return purged
 }

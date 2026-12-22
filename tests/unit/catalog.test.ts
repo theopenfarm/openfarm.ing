@@ -268,9 +268,8 @@ describe('translations', () => {
         'teamConsole.nameLabel',
         'integrationsConsole.scopesLabel',
         'integrationsConsole.labelField',
-        // Dutch spells "drone" as English does and keeps the loanwords
+        // Dutch keeps the loanwords
         // "canary" and "break-glass" lower case like English.
-        'securityConsole.mapDroneLabel',
         'securityConsole.canaryUnit',
         'securityConsole.breakGlassUnit',
         // German writes frost, wind and inversion as English does, Dutch wind.
@@ -296,7 +295,6 @@ describe('translations', () => {
         // drone's base station a "Dock".
         'enums.securitySubject.human',
         'enums.securitySubject.wolf',
-        'securityConsole.mapDock',
         'securityScenarioText.dock',
         'securityScenarioText.dock-ups',
         'agronomyCards.dockValue',

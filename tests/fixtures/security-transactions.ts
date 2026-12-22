@@ -4,6 +4,9 @@ import { database } from '@stacksjs/config'
 import { listen } from '@stacksjs/events'
 import { expireStaleMoves, startMove } from '../../app/Support/herding/moves'
 import { createDeliveryPass, emergencyHaltHolding, ENDED_PRESENCE_RETENTION_MS, ingestSecurityTriggers, purgeEndedPresences, purgeExpiredIncidents, revokeDeliveryPass, securityOverviewFor, setIncidentLegalHold, setSecurityMode } from '../../app/Support/security/incidents'
+import { auditAllSecurityChains } from '../../app/Commands/SecurityVerifyChain'
+import { storedFenceReading } from '../../app/Support/security/fence-reading'
+import { incidentRepeats } from '../../app/Support/security/incident-ingest'
 import { SECURITY_GENESIS_HASH } from '../../app/Support/security/privacy'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -61,6 +64,7 @@ const announced: Array<{ id: number, status: string, abort_reason: string }> = [
 listen('herdmove:updated' as never, ((move: any) => { announced.push({ id: Number(move.id), status: String(move.status), abort_reason: String(move.abort_reason) }) }) as never)
 const halt = await emergencyHaltHolding([1], 1, undefined, now)
 assert(halt.ok)
+assert.deepEqual(halt.holdings, [{ farmId: 1, abortedMoves: 1, cancelledFlights: 2 }], 'each holding is told what stopped on it')
 assert.deepEqual([halt.abortedMoves, halt.cancelledFlights, halt.pausedCapabilities], [1, 2, 1])
 assert.deepEqual(rows('SELECT status FROM herd_moves ORDER BY id').map(r => r.status), ['aborted', 'flying'])
 // Stopped as a stop from the console is: its own code, outcome unknown, stamped.
@@ -124,6 +128,8 @@ assert.equal(await status(await arrival('NEXT-1', new Date(passDay.getTime() + 3
 assert.deepEqual((await securityOverviewFor(1, new Date(passDay.getTime() + 5 * 3_600_000))).presences.map(p => p.label).sort(), ['Herd fob', 'Next week'], 'the console lists only passes in force now or later')
 assert((await revokeDeliveryPass([1], Number(fob.presence.id), new Date(passDay.getTime() + 6 * 3_600_000))).ok)
 assert.equal(await status(await arrival('FOB-7', new Date(passDay.getTime() + 7 * 3_600_000))), 'open', 'a revoked pass lets nobody in')
+assert((await revokeDeliveryPass([1], Number(fob.presence.id), new Date(passDay.getTime() + 9 * 3_600_000))).ok)
+assert.equal(rows('SELECT revoked_at FROM authorized_presences WHERE id = ?', Number(fob.presence.id))[0]!.revoked_at, new Date(passDay.getTime() + 6 * 3_600_000).toISOString(), 'revoked again, a pass keeps the date it ended')
 assert.equal(await purgeEndedPresences(new Date(passDay.getTime() + 4 * 3_600_000 + ENDED_PRESENCE_RETENTION_MS - 60_000)), 0, 'an ended pass is kept for the longest incident window')
 assert.equal(await purgeEndedPresences(new Date(passDay.getTime() + 6 * 3_600_000 + ENDED_PRESENCE_RETENTION_MS + 60_000)), 2, 'then the expired and the revoked pass are deleted')
 assert.deepEqual(rows('SELECT label FROM authorized_presences WHERE farm_id = 1').map(r => r.label), ['Next week'], 'and the pass not yet ended stays')
@@ -133,7 +139,7 @@ assert.deepEqual(rows('SELECT label FROM authorized_presences WHERE farm_id = 1'
 const backlogStart = new Date('2026-08-01T02:00:00Z')
 const lastBefore = Number(rows('SELECT MAX(id) AS id FROM security_incidents')[0]!.id)
 for (let i = 0; i < 130; i++)
-  assert((await ingestSecurityTriggers(1, signal('Backlog'), new Date(backlogStart.getTime() + i * 60_000))).ok)
+  assert((await ingestSecurityTriggers(1, signal(`Backlog ${i}`), new Date(backlogStart.getTime() + i * 60_000))).ok)
 seed.exec(`UPDATE security_incidents SET status = 'resolved' WHERE id > ${lastBefore}`)
 const counted = (where: string) => Number(rows(`SELECT COUNT(*) AS n FROM security_incidents WHERE farm_id = 1 AND ${where}`)[0]!.n)
 const overview = await securityOverviewFor(1, new Date(backlogStart.getTime() + 200 * 60_000))
@@ -146,6 +152,46 @@ assert.deepEqual(
   expected,
   'the totals count every incident on the holding',
 )
+
+// 9. The same alarm again is counted on the incident that is open, and announced once. Another
+// zone, a more serious reading, a closed incident or an hour gone by raises a new one.
+const repeatStart = new Date('2026-09-01T02:00:00Z')
+const after = (minutes: number) => new Date(repeatStart.getTime() + minutes * 60_000)
+const created: number[] = []
+listen('securityincident:created' as never, ((incident: any) => { created.push(Number(incident.id)) }) as never)
+const raise = async (zone: string, minutes: number) => {
+  const result = await ingestSecurityTriggers(1, signal(zone), after(minutes))
+  assert(result.ok)
+  return { id: Number(result.incident.id), repeated: result.repeated }
+}
+const original = await raise('Orchard', 0)
+assert.equal(original.repeated, false)
+for (const minutes of [1, 2, 14, 28])
+  assert.deepEqual(await raise('Orchard', minutes), { id: original.id, repeated: true }, `minute ${minutes} is the same alarm`)
+const repeatLog = JSON.parse(String(rows('SELECT response_log FROM security_incidents WHERE id = ?', original.id)[0]!.response_log)) as Array<Record<string, unknown>>
+assert.deepEqual(incidentRepeats(repeatLog), { count: 4, lastAt: after(28).toISOString() })
+assert.equal(repeatLog.filter(entry => entry.actor === 'system:repeat').length, 1, 'in one entry')
+const elsewhere = await raise('Cellar', 28)
+assert.equal(elsewhere.repeated, false, 'another zone is another incident')
+assert.equal((await raise('Orchard', 44)).repeated, false, 'quiet for over a quarter of an hour, it starts afresh')
+for (const minutes of [40, 52])
+  assert.equal((await raise('Cellar', minutes)).id, elsewhere.id)
+for (const minutes of [64, 76, 87])
+  assert.equal((await raise('Cellar', minutes)).id, elsewhere.id)
+assert.equal((await raise('Cellar', 89)).repeated, false, 'an alarm that never stops is raised again after an hour')
+seed.exec(`UPDATE security_incidents SET status = 'dismissed' WHERE zone_label = 'Cellar'`)
+assert.equal((await raise('Cellar', 90)).repeated, false, 'a dismissed one is not reopened')
+await new Promise(resolve => setTimeout(resolve, 0))
+assert.equal(created.length, 5, 'only new incidents are announced')
+
+// 10. A predator incident keeps the fence voltage of its hour, inside its chain hash.
+seed.exec(`INSERT INTO security_sensors(farm_id, name, kind, zone_label, status, last_reading, last_heartbeat_at) VALUES
+  (1, 'Old energiser', 'fence_energiser', 'Hill', 'offline', '9 kV', '${after(-300).toISOString()}'), (1, 'Hill energiser', 'fence_energiser', 'Hill', 'online', '6.2 kV', '${after(95).toISOString()}')`)
+const wolf = await ingestSecurityTriggers(1, { signals: [{ sensorName: 'Hill camera', kind: 'thermal_camera', zoneLabel: 'Hill', subject: 'wolf', confidence: 0.95 }] }, after(100))
+assert(wolf.ok)
+seed.exec(`UPDATE security_sensors SET last_reading = '0.4 kV' WHERE name = 'Hill energiser'`)
+assert.deepEqual(storedFenceReading(wolf.incident.response_log), { kv: 6.2, at: after(95).toISOString(), sensorName: 'Hill energiser' })
+assert.equal((await auditAllSecurityChains()).brokenLinks, 0, 'and every chain still holds')
 
 seed.close()
 console.log(JSON.stringify({ oracle: 'security-transactions', chain: true, legalHold: true, halt: true, expiry: true, totals: true }))

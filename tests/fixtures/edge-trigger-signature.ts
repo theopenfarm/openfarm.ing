@@ -32,8 +32,8 @@ const [a, b] = farms as [number, number]
 const holdingKey = (farmId: number) => createHmac('sha256', secret).update(`openfarm.ing:edge:farm:${farmId}`, 'utf8').digest('hex')
 
 let sequence = 0
-async function post(farmId: number, key: string): Promise<number> {
-  const body = JSON.stringify({ farm_id: farmId, signals: [{ sensor_name: `Gate camera ${++sequence}`, kind: 'thermal_camera', zone_label: 'North yard gate', subject: 'unknown_vehicle', confidence: 0.9 }] })
+async function post(farmId: number, key: string, message?: Record<string, unknown>): Promise<number> {
+  const body = JSON.stringify(message ? { farm_id: farmId, ...message } : { farm_id: farmId, signals: [{ sensor_name: `Gate camera ${++sequence}`, kind: 'thermal_camera', zone_label: 'North yard gate', subject: 'unknown_vehicle', confidence: 0.9 }] })
   const ts = String(Math.floor(Date.now() / 1000))
   const signature = createHmac('sha256', key).update(`${ts}.${body}`, 'utf8').digest('hex')
   const response = await serverResponse(new Request('http://localhost/api/security/triggers', {
@@ -53,5 +53,20 @@ assert.equal(await incidents(a) + await incidents(b), 0, 'refused triggers leave
 assert.equal(await post(a, holdingKey(a)), 201, 'the holding\'s own key is accepted')
 assert.equal(await incidents(a), 1, 'the trigger lands on its own holding')
 assert.equal(await incidents(b), 0)
+
+// A message that says nothing raises nothing, and neither does one that names no real field.
+const signals = [{ kind: 'gate_contact', zone_label: 'Lane', subject: 'human', confidence: 0.9 }]
+for (const [message, why] of [
+  [{}, 'empty'],
+  [{ signals: [{ kind: 'gate_contact' }] }, 'no zone and no confidence'],
+  [{ signals: [{ ...signals[0], confidence: 'high' }] }, 'a confidence that is no number'],
+  [{ signals, field_id: 'north' }, 'a malformed field'],
+] as Array<[Record<string, unknown>, string]>)
+  assert.equal(await post(a, holdingKey(a), message), 422, why)
+assert.equal(await incidents(a), 1)
+assert.equal(await post(a, holdingKey(a), { signals }), 201)
+assert.equal(await post(a, holdingKey(a), { signals: [{ ...signals[0], sensor_name: 'Second contact' }] }), 200, 'the same alarm again is counted, not raised')
+assert.equal(await post(a, holdingKey(a), { test: true }), 201, 'a test of the alarm chain is asked for')
+assert.equal(await incidents(a), 3)
 
 console.log(JSON.stringify({ oracle: 'edge-trigger-signature' }))
