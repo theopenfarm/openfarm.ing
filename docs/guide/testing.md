@@ -125,6 +125,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/detections-close-all.test.ts` | Closing every open detection reaches all of them, on the named holding only, and leaves a later find open |
 | `tests/unit/pricing-estimate.test.ts` | The payback estimate prints every assumption, takes running costs off first, assumes no benefit nobody entered, and says when waiting is better |
 | `tests/unit/playground-fields.test.ts` | Every herding scenario opens with a mission form whose own values the browser accepts |
+| `tests/unit/capability-page.test.ts` | A capability page says its headline and summary once, with figures in the page's language |
 | `tests/unit/account-details.test.ts` | Name, address, password and mail choices change only with what each takes; the new address is confirmed first, the old one is told, other sessions end, and the digest link stops only the digest |
 | `tests/unit/api-key-form.test.ts` | An API key gets exactly the ticked rights and lifetime, and the page warns before it stops working |
 | `tests/unit/kept-forms.test.ts` | A refused form keeps what was typed in every language, and signing in (password or Google) leads to the page that was asked for, never another site |
