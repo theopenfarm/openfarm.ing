@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { aircraftGrounded, analyzeAndRecordFlightBlackbox, DuplicateFlightError, listFlightBlackboxRecords, releaseGrounding } from '../../Support/fleet/flight-blackbox'
+import { analyzeAndRecordFlightBlackbox, DuplicateFlightError, groundedAircraft, listFlightBlackboxRecords, releaseGrounding } from '../../Support/fleet/flight-blackbox'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
@@ -39,7 +39,7 @@ export const FlightBlackboxListAction = new Action({
 
     const logs = listFlightBlackboxRecords(farmId)
     const offset = Math.max(0, Math.floor(Number(request.get('offset')) || 0))
-    const grounded = [...new Set(logs.filter(r => r.groundingRequired).map(r => r.assetSerial))].filter(serial => aircraftGrounded(farmId!, serial))
+    const grounded = groundedAircraft(farmId)
     return Response.json({ ok: true, data: logs.slice(offset, offset + 100), total: logs.length, grounded }, { headers: { ...PRIVATE_JSON, ...extraHeaders } })
   },
 })

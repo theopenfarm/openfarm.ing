@@ -148,6 +148,28 @@ export function aircraftGrounded(farmId: number, serial: string): boolean {
     && !opsKvGet(INSPECTIONS, `${farmId}:${record.logId}`, Date.now(), true))
 }
 
+/** Serials on this holding held after a flight and not yet released by an inspector. */
+export function groundedAircraft(farmId: number): string[] {
+  const held = listFlightBlackboxRecords(farmId).filter(record => record.groundingRequired).map(record => record.assetSerial)
+  return [...new Set(held)].filter(serial => aircraftGrounded(farmId, serial))
+}
+
+/**
+ * Why a launch must not go ahead, or null when it may. While any aircraft on
+ * the holding is grounded, the caller has to say which one is flying: a launch
+ * that does not name it could be the grounded one.
+ */
+export function launchHold(farmId: number, serial: string): { status: 409 | 422, message: string } | null {
+  const grounded = groundedAircraft(farmId)
+  if (grounded.length === 0)
+    return null
+  if (!serial)
+    return { status: 422, message: `Grounded after a flight: ${grounded.join(', ')}. Name the aircraft you are launching (aircraft_serial).` }
+  if (grounded.includes(serial))
+    return { status: 409, message: `Aircraft ${serial} is grounded until an inspector releases it. Use another aircraft.` }
+  return null
+}
+
 /**
  * Release an aircraft held after a flight, on a named inspector's written
  * account of what they checked. Evidence that is too short is refused, and

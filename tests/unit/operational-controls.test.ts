@@ -5,7 +5,7 @@ import { computeFieldGrossMargin } from '../../app/Support/agronomy/gross-margin
 import { evaluateGrainHedging } from '../../app/Support/agronomy/grain-hedging'
 import { calculateAgronomicRoi, computeSustainabilityLedger } from '../../app/Support/agronomy/sustainability'
 import { createContractorTicket, completeContractorTicket, contractorTicketsToCsv } from '../../app/Support/fleet/contractor-tickets'
-import { aircraftGrounded, analyzeAndRecordFlightBlackbox, releaseGrounding } from '../../app/Support/fleet/flight-blackbox'
+import { aircraftGrounded, analyzeAndRecordFlightBlackbox, launchHold, releaseGrounding } from '../../app/Support/fleet/flight-blackbox'
 import { recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance, listHoldingAiDecisions } from '../../app/Support/security/ai-act-ledger'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
 import { opsKvSet } from '../../app/Support/sqlite-kv'
@@ -101,6 +101,10 @@ test('traffic cannot erase pending reviews, expired history or aircraft holds', 
   for (let i = 0; i < 101; i++)
     analyzeAndRecordFlightBlackbox({ ...flight, flightId: String(i) })
   expect(aircraftGrounded(farmId, 'A')).toBe(true)
+  // The grounded aircraft may not launch, nor one nobody named; another may.
+  expect(launchHold(farmId, 'A')?.status).toBe(409)
+  expect(launchHold(farmId, '')?.status).toBe(422)
+  expect(launchHold(farmId, 'B')).toBeNull()
   const inspector = { id: 1, label: 'owner@farm.test' }
   const evidence = 'Props replaced, motors run up, logs read clean.'
   expect(releaseGrounding(farmId, 'B', hold.logId, inspector, evidence)).toEqual({ ok: false, reason: 'no_such_hold' })
@@ -112,6 +116,8 @@ test('traffic cannot erase pending reviews, expired history or aircraft holds', 
   expect(releaseGrounding(farmId, 'A', hold.logId, inspector, evidence)).toEqual({ ok: true })
   expect(releaseGrounding(farmId, 'A', hold.logId, inspector, evidence)).toEqual({ ok: false, reason: 'already_released' })
   expect(aircraftGrounded(farmId, 'A')).toBe(false)
+  expect(launchHold(farmId, 'A')).toBeNull()
+  expect(launchHold(farmId, '')).toBeNull()
   for (let i = 0; i < 15; i++)
     recordFieldSprayLockout({ farmId, fieldId: 1, productName: String(i), sprayedAt: new Date(Date.now() - 60 * 86400000).toISOString() })
   expect(listFieldSprayLockouts(farmId, 1)).toHaveLength(15)
