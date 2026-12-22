@@ -65,15 +65,7 @@ assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_
 assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-9', volunteer: 'Max' } })).status, 400, 'no such fawn')
 assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-2', volunteer: 'Max' }, origin: 'https://evil.example' })).status, 403, 'a cross-site confirmation is refused')
 
-// 4. Only the holding that shared the link can end it; then it reads nothing.
-assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: neighbour, body: { farm_id: 1 } })).status, 403, 'not the neighbour\'s holding')
-assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: neighbour, body: { farm_id: 2 } })).status, 404, 'nor through their own')
-assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 200, 'still open')
-assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: owner, body: { farm_id: 1 } })).status, 200)
-assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 403, 'an ended link reads nothing')
-assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-2', volunteer: 'Max' } })).status, 400, 'and confirms nothing')
-
-// 5. The field's own recent finds go on the link: unsure, open and confirmed ones,
+// The field's own recent finds go on the link: unsure, open and confirmed ones,
 // never one already dealt with.
 seed.exec(`
   INSERT INTO missions(id, farm_id, field_id, purpose, status) VALUES (1, 1, 1, 'wildlife', 'complete');
@@ -87,5 +79,13 @@ const own = await call('/api/wildlife/rescue-links', { cookie: owner, body: { fi
 assert.equal(own.status, 201, JSON.stringify(own.body))
 const ownPins = await call(`/api/wildlife/rescue/${own.body.data.token}`)
 assert.deepEqual(ownPins.body.data.pins.map((p: { label: string }) => p.label).sort(), ['Confirmed', 'Open', 'Unsure'])
+
+// 4. Only the holding that shared the link can end it; then it reads nothing.
+assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: neighbour, body: { farm_id: 1 } })).status, 403, 'not the neighbour\'s holding')
+assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: neighbour, body: { farm_id: 2 } })).status, 404, 'nor through their own')
+assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 200, 'still open')
+assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: owner, body: { farm_id: 1 } })).status, 200)
+assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 403, 'an ended link reads nothing')
+assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-2', volunteer: 'Max' } })).status, 400, 'and confirms nothing')
 
 console.log(JSON.stringify({ oracle: 'rescue-links', create: true, show: true, confirm: true, revoke: true }))

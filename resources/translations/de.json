@@ -1741,6 +1741,7 @@
     "okOpen": "Befund wieder geöffnet.",
     "okConfirmed": "Befund bestätigt. Er bleibt offen, bis Sie ihn behandeln.",
     "needsReview": "Das Modell war unsicher. Stimmt der Befund?",
+    "walkThere": "Hinlaufen",
     "confirm": "Ja, bestätigen",
     "okBulk": "Auswahl aktualisiert.",
     "errNotFound": "Befund wurde in Ihrem Betrieb nicht gefunden.",

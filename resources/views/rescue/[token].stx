@@ -1,6 +1,7 @@
 <script server>
 const nodePath = require('node:path')
 const kitz = await import(nodePath.join(process.cwd(), 'app/Support/wildlife/kitzrettung.ts'))
+const walking = await import(nodePath.join(process.cwd(), 'app/Support/walking-directions.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 
@@ -82,7 +83,7 @@ const ogCard = 'features/wildlife-rescue'
             </div>
             <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center w-full sm:w-auto">
               <a
-                href="https://www.google.com/maps/dir/?api=1&destination={{ pin.lat }},{{ pin.lon }}&travelmode=walking"
+                href="{{ walking.walkingDirectionsUrl([pin.lon, pin.lat]) }}"
                 aria-label="{t:rescuePage.walkToMap}: {{ pin.label }}"
                 target="_blank"
                 rel="noopener noreferrer"

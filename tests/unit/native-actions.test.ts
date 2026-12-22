@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import { join, resolve } from 'node:path'
 import { compileNativeBundle } from '@stacksjs/stx/native'
 import { mountNativeScreen, status, waitFor } from '@stacksjs/stx/native/testing'
+import { walkingDirectionsUrl } from '../../app/Support/walking-directions'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
 import { disarmsPerimeter, nativeErrorText, secondTap } from '../../resources/native/native-actions'
@@ -36,6 +37,11 @@ describe('native actions', () => {
     expect(nativeErrorText(new HttpRejectionError(403, ''), 'Not saved')).toContain('role')
     expect(nativeErrorText(new HttpRejectionError(503, ''), 'Not saved')).toContain('HTTP 503')
     expect(nativeErrorText(new HttpRejectionError(409, 'already flown'), 'Not saved')).toBe('Not saved: already flown')
+  })
+
+  it('links walking directions only to a real position, latitude first', () => {
+    expect(walkingDirectionsUrl([10.07, 52.61])).toContain('destination=52.61,10.07&travelmode=walking')
+    expect([walkingDirectionsUrl(null), walkingDirectionsUrl(undefined), walkingDirectionsUrl([0, 0]), walkingDirectionsUrl([Number.NaN, 52])]).toEqual(['', '', '', ''])
   })
 
   it('confirms only a second tap on the same thing, within the window', async () => {
@@ -122,7 +128,7 @@ describe('mobile screens', () => {
       return {
         ok: true,
         mode: 'live',
-        detections: [{ id: 9, kind: 'weed', label: 'Thistle', severity: 'high', status: 'open', needsReview: true, field: 'Hill', foundOn: '' }],
+        detections: [{ id: 9, kind: 'weed', label: 'Thistle', severity: 'high', status: 'open', needsReview: true, field: 'Hill', foundOn: '', coordinates: [10.07, 52.61] }],
         fields: [],
         flights: [{ id: 4, field: 'Hill', purpose: 'field-mapping', status: 'scheduled', hectares: 4 }],
       }
@@ -131,6 +137,7 @@ describe('mobile screens', () => {
     await shows(detections, 'Thistle')
     detections.press(detections.all().findLast(node => Object.keys(node.events).length > 0 && words(node).includes('Thistle'))!)
     await shows(detections, 'The model was unsure')
+    await shows(detections, 'Walk There')
     online = false
     tap(detections, 'Mark Treated')
     await waitFor(() => JSON.stringify(detections.stored).includes('/api/native/detections/9'), 'the decision to be kept')

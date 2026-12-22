@@ -156,10 +156,11 @@ assert(survey?.id)
 const finding = { mission_id: Number(survey.id), field_id: Number(parcel.id), kind: 'weed' as const, label: 'Creeping thistle', severity: 'medium' as const, area_m2: 38, x: 0.4, y: 0.2 }
 await db.insertInto('detections').values({ ...finding, confidence: 0.9, status: 'open' }).execute()
 assert(!(await render('dashboard/detections', 'en')).includes('{t:detections.needsReview}'), 'a sure finding has no review mark')
-await db.insertInto('detections').values({ ...finding, confidence: 0.4, status: 'review' }).execute()
+await db.insertInto('detections').values({ ...finding, confidence: 0.4, status: 'review', latitude: 52.61, longitude: 10.07 }).execute()
 const reviewPage = await render('dashboard/detections', 'en')
 assert.equal(reviewPage.split('{t:detections.needsReview}').length - 1, 1, 'only the unsure finding is marked for review')
 assert.match(reviewPage, /name="intent" value="confirm"/, 'and it can be confirmed')
+assert.equal(reviewPage.split('destination=52.61,10.07').length - 1, 1, 'the finding with a position has a way there; the other has none')
 
 // A night watch sees the security console and nothing their role leaves out:
 // no team list, no integrations, no herding, and no field of the holding.

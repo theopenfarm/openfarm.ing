@@ -2,6 +2,7 @@
 import type { DetectionSortMode, FarmDetection, FarmProfile } from '../openfarm-client'
 import { nativeErrorText, sendOrQueue, sendQueued } from '../native-actions'
 import { copyToClipboard } from '../desktop-sync'
+import { walkingDirectionsUrl } from '../../../app/Support/walking-directions'
 import {
   activeProfile,
   buildFieldDigestMarkdown,
@@ -307,6 +308,11 @@ onMount(() => {
                 </view>
                 @if(det.needsReview)
                   <text class="font-medium text-neutral-700 text-xs dark:text-neutral-300">The model was unsure. Look at this one before you treat it.</text>
+                @endif
+                @if(walkingDirectionsUrl(det.coordinates))
+                  <a class="items-center py-2 bg-stone-100 dark:bg-neutral-800 rounded-xl" :aria-label="'Walking directions to ' + det.label" @click="openExternalUrl(walkingDirectionsUrl(det.coordinates))">
+                    <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200">Walk There</text>
+                  </a>
                 @endif
                 <view class="flex-row gap-2">
                   <a class="flex-1 items-center py-2 bg-[#b34614] rounded-xl" :aria-label="(det.status === 'open' ? 'Mark treated: ' : 'Reopen: ') + det.label" @click="applyIntent(det, det.status === 'open' ? 'treated' : 'reopen')">

@@ -108,6 +108,8 @@ export interface FarmDetection {
   foundOn: string
   /** The model was unsure of this one and nobody has confirmed it yet. */
   needsReview?: boolean
+  /** `[longitude, latitude]`, or null when the finding has no position. */
+  coordinates?: [number, number] | null
   confidence?: number
   hectares?: number
 }
