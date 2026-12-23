@@ -104,6 +104,8 @@ import ArchiveExportAction from '../app/Actions/Herding/ArchiveExportAction'
 import AuditAction from '../app/Actions/Herding/AuditAction'
 import PlaygroundRobustnessAction from '../app/Actions/Herding/PlaygroundRobustnessAction'
 import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction, VeterinaryTreatmentVoidAction } from '../app/Actions/Herding/Wave9LivestockAction'
+import { DroneCheckInAction, DroneFlightResultsAction } from '../app/Actions/Drone/DroneDeviceActions'
+import { DroneConnectAction, DroneDisconnectAction, DronePapersAction, DroneStatusAction } from '../app/Actions/Drone/DroneSetupActions'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenceListAction } from '../app/Actions/Drone/SurveyEvidenceActions'
@@ -416,6 +418,11 @@ route.post('/email/subscribe/confirm', 'Actions/Newsletter/SubscriberConfirmActi
 route.post('/dashboard/capability', 'Actions/Dashboard/CapabilityUpdateAction').skipCsrf()
 route.post('/dashboard/flight', 'Actions/Dashboard/FlightScheduleAction').skipCsrf()
 route.post('/dashboard/flight-cancel', 'Actions/Dashboard/FlightCancelAction').skipCsrf()
+// Setting up a drone: one code from the farmer, the rest from the drone itself.
+route.post('/dashboard/drone/connect', DroneConnectAction).skipCsrf()
+route.get('/dashboard/drone/status', DroneStatusAction).rateLimit(60, 'minute')
+route.post('/dashboard/drone/{id}/papers', DronePapersAction).skipCsrf()
+route.post('/dashboard/drone/{id}/disconnect', DroneDisconnectAction).skipCsrf()
 route.post('/dashboard/detection', 'Actions/Dashboard/DetectionResolveAction').skipCsrf()
 route.post('/dashboard/detections', DetectionAddAction).skipCsrf()
 route.post('/dashboard/detections/bulk', DetectionBulkAction).skipCsrf()
@@ -465,6 +472,9 @@ route.post('/fleet/blackbox', FlightBlackboxIngestAction).skipCsrf()
 // The operator's own system reports flights here, with a key the holding issued.
 route.get('/operator/flights', OperatorFlightListAction).rateLimit(60, 'minute')
 route.post('/operator/flights/{id}/results', OperatorFlightResultsAction).skipCsrf()
+// A connected drone's own two requests, signed in with the key it made itself.
+route.post('/drones/check-in', DroneCheckInAction).skipCsrf()
+route.post('/drones/flights/{id}/results', DroneFlightResultsAction).skipCsrf()
 route.post('/agronomy/assess', FieldScienceAction).skipCsrf()
 route.post('/agronomy/weather-window', WeatherWindowAction).skipCsrf()
 route.post('/agronomy/mission-split', MissionSplitAction).skipCsrf()

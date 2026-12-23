@@ -95,6 +95,7 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'api_keys:prefix_idx': { kind: 'value' },
   'holding_canary_index': { kind: 'value' },
   'edge_enroll_boot': { kind: 'value' },
+  'drone_link:claim': { kind: 'value' },
   // No writer remains: device ids are per holding now. Old rows still go with their holding.
   'edge_enroll_owner': { kind: 'value' },
   'edge_enroll_key_owner': { kind: 'value' },
@@ -113,6 +114,7 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'auth:throttle': { kind: 'transient', reason: 'keyed by a hash of the address or account tried, gone after 15 minutes' },
   'auth:known_network': { kind: 'transient', reason: 'keyed by a hash of an address and a network together, gone 30 days after the last sign-in there' },
   'auth:2fa_inflight': { kind: 'transient', reason: 'keyed by a hashed sign-in challenge, gone after 15 seconds' },
+  'drone_link:waiting': { kind: 'transient', reason: 'a drone nobody has connected yet, keyed by a hash of its setup code, gone after 15 minutes' },
   'edge_hmac_replay': { kind: 'transient', reason: 'keyed by a hash of the signed request, gone after 10 minutes' },
   'wildlife:kitzrettung': { kind: 'transient', reason: 'no writer remains; rescue marks of signed links, gone an hour after the link expired' },
   'ops:idempotency': { kind: 'transient', reason: 'no writer remains; rows expire' },

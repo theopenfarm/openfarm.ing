@@ -205,6 +205,12 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/herding/{id}/welfare-report': { get: { summary: 'Export signed animal-welfare audit report for a herding move' } },
       '/api/account/onboarding': { post: { summary: 'Self-service 30-second holding creation for newly registered farmers' } },
       '/api/dashboard/capability': { post: { summary: 'Enable, pause, reschedule, or disable a capability' } },
+      '/api/dashboard/drone/connect': { post: { summary: 'Connect a drone by the setup code printed on it, or take the code back' } },
+      '/api/dashboard/drone/status': { get: { summary: 'State of the holding\'s connected drones, and whether one is still awaited' } },
+      '/api/dashboard/drone/{id}/papers': { post: { summary: 'Record the registration, insurance and flight permit of a connected drone' } },
+      '/api/dashboard/drone/{id}/disconnect': { post: { summary: 'Take a drone off the holding, keeping its flights and logbook' } },
+      '/api/drones/check-in': { post: { summary: 'A drone reports its state and gets its next flight, or why it waits' } },
+      '/api/drones/flights/{id}/results': { post: { summary: 'A drone closes its flight with the outcome, findings and logbook readings' } },
       '/api/dashboard/flight': { post: { summary: 'Schedule an ad-hoc flight' } },
       '/api/dashboard/flight-cancel': { post: { summary: 'Cancel a scheduled flight' } },
       '/api/dashboard/detection': { post: { summary: 'Resolve, dismiss, or reopen a single detection' } },
@@ -563,6 +569,10 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'GET /api/herding/export',
     'GET /api/herding/{id}/audit',
     'POST /api/dashboard/capability',
+    'POST /api/dashboard/drone/connect',
+    'GET /api/dashboard/drone/status',
+    'POST /api/dashboard/drone/{id}/papers',
+    'POST /api/dashboard/drone/{id}/disconnect',
     'POST /api/dashboard/flight',
     'POST /api/dashboard/flight-cancel',
     'POST /api/dashboard/detection',
@@ -660,6 +670,12 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/operator/flights/{id}/results',
   ])
 
+  // A drone, with the key it made itself: never a session or a holding's API key.
+  const droneOnlyOps = new Set<string>([
+    'POST /api/drones/check-in',
+    'POST /api/drones/flights/{id}/results',
+  ])
+
   const integerPathParams = new Set(['id', 'farmId', 'fieldId', 'incidentId', 'evidenceId', 'fileId'])
   const stringIdPaths = new Set([
     '/api/team/grants/{id}/revoke',
@@ -736,9 +752,12 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       const isHmacOrSession = hmacOrSessionOps.has(opKey)
       const isEdgeOnly = edgeOnlyOps.has(opKey)
       const isApiKeyOnly = apiKeyOnlyOps.has(opKey)
-      const isAuthenticated = isScopedApiKey || isCookieOnly || isSessionOnly || isHmacOrSession || isEdgeOnly || isApiKeyOnly
+      const isDroneOnly = droneOnlyOps.has(opKey)
+      const isAuthenticated = isDroneOnly || isScopedApiKey || isCookieOnly || isSessionOnly || isHmacOrSession || isEdgeOnly || isApiKeyOnly
 
-      const security = isHmacOrSession
+      const security = isDroneOnly
+        ? [{ droneKeyAuth: [] }]
+        : isHmacOrSession
         ? [{ hmacEdgeAuth: [] }, { bearerAuth: [] }, { cookieAuth: [] }]
         : isEdgeOnly
           ? [{ hmacEdgeAuth: [] }, { bearerAuth: [] }]
@@ -864,6 +883,11 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
           in: 'header',
           name: 'X-API-Key',
           description: 'Scoped machine API key (`of_live_...`) passed via X-API-Key header on scoped endpoints.',
+        },
+        droneKeyAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          description: 'A secret of 32 to 256 characters the drone generates itself and keeps. It works once the drone\'s setup code was entered on a holding.',
         },
         cookieAuth: {
           type: 'apiKey',

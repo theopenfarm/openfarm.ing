@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **317 documented HTTP operations across 300 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **323 documented HTTP operations across 306 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -175,6 +175,8 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | `POST /api/fleet/conflicts`, `POST /api/fleet/dock-energy` | Asset double-booking conflict detector and 48-hour off-grid solar/LiFePO4 dock autonomy forecaster |
 | `POST /api/agronomy/assess`, `/weather-window`, `/mission-split`, `/resistance-check`, `/nutrient-balance`, `/bbch-forecast`, `/buffer-check`, `/gross-margin`, `/gap-subsidy`, `/disease-risk`, `/water-balance` | Full field science and finance suite: frost, CWSI, compaction, carbon MRV, Delta-T & `BienSchV`, multi-sortie splitter, HRAC resistance, farm-gate nutrient balance, BBCH/GDD, drift buffers, `Deckungsbeitrag` gross margin, GAP `Öko-Regelungen` subsidies, disease risk, and FAO-56 water balance. `assess` takes any of the blocks `frost`, `irrigation`, `compaction`, `carbon`, `weather` and `hotspots` (at most 1000 detections); a block that is sent must be complete |
 | `GET /api/operator/flights`, `POST /api/operator/flights/{id}/results` | Lists the holding's open flights and closes one with its outcome, findings and treatment map. API key with the `flights:write` scope only ([how to report a flight](/guide/integrations#reporting-a-flight-s-results)) |
+| `POST /api/dashboard/drone/connect`, `GET /api/dashboard/drone/status`, `POST /api/dashboard/drone/{id}/papers`, `POST /api/dashboard/drone/{id}/disconnect` | The farmer's side of `/dashboard/drone`: enter a setup code, follow it, fill in papers the drone did not bring, take it off the holding. Farmer session with `fleet:write` and `flights:write`; the status needs `fleet:read` |
+| `POST /api/drones/check-in`, `POST /api/drones/flights/{id}/results` | The drone's side: report its state and get its next flight with the route, then close it. Signed in with the drone's own key ([how a drone connects](/guide/integrations#connecting-a-drone)) |
 | `GET/POST /api/fleet/blackbox` | Post-flight `EASA AMC1 UAS.SPEC.050` telemetry anomaly analyzer and SHA-256 logbook. An owner releases a held aircraft with `operation: "inspection"`, the `logId` and 12 to 1000 characters of `evidence` saying what was checked; the release is signed with their account and written to the holding's audit log |
 | `GET/POST /api/security/regional-advisory` | Regional watch and biosecurity advisories in ~5 km Geohash cells, 7 days; posted near the holding's own mapped fields, at most 3 per holding per cell. Reading needs `lat` and `lon`; there is no default place |
 | `GET/POST /api/compliance/spray-journal`, `GET /signed-bundle` | Statutory 3-year `PflSchG §11` Spray Journal and Ed25519-signed multi-artifact regulator & insurer audit bundle |
