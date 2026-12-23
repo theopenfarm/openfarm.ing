@@ -788,6 +788,18 @@ declare module '@stacksjs/database' {
       station: string
       battery_percent: number
       flight_hours: number
+      serial_number: string
+      battery_cycles: number
+      hours_since_inspection: number
+      latitude: number
+      longitude: number
+      last_seen_at: string
+      hold_reason: string
+      operator_registration_id: string
+      insurance_expires_at: string
+      flight_permit_ref: string
+      flight_permit_expires_at: string
+      device_key_hash: string
     }
     email_idempotency: {
       // columns

@@ -10,6 +10,7 @@ export default defineModel({
   // recreates it (tests/unit/declared-indexes.test.ts holds this).
   indexes: [
     { name: 'farm_status_index', columns: ['farm_id', 'status'] },
+    { name: 'device_key_hash_unique', columns: ['device_key_hash'], unique: true },
   ],
   primaryKey: 'id',
   autoIncrement: true,
@@ -120,6 +121,114 @@ export default defineModel({
       default: 0,
       validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.int({ min: 0, max: 900 }),
+    },
+
+    /*
+     * What a connected drone reports about itself on every check-in
+     * (`Support/drone/link.ts`). Nobody types these in, and a value the drone
+     * never sent stays empty, which the logbook shows as not recorded.
+     */
+    serial_number: {
+      required: false,
+      order: 8,
+      fillable: true,
+      validation: { rule: schema.string().max(64) },
+      factory: () => null,
+    },
+
+    battery_cycles: {
+      required: false,
+      order: 9,
+      fillable: true,
+      validation: { rule: schema.number().min(0) },
+      factory: () => null,
+    },
+
+    hours_since_inspection: {
+      required: false,
+      order: 10,
+      fillable: true,
+      validation: { rule: schema.float().min(0) },
+      factory: () => null,
+    },
+
+    /** Where it stands when docked, to work out how far each field is. */
+    latitude: {
+      required: false,
+      order: 11,
+      fillable: true,
+      validation: { rule: schema.float() },
+      factory: () => null,
+    },
+
+    longitude: {
+      required: false,
+      order: 12,
+      fillable: true,
+      validation: { rule: schema.float() },
+      factory: () => null,
+    },
+
+    last_seen_at: {
+      required: false,
+      order: 13,
+      fillable: true,
+      validation: { rule: schema.string().max(40) },
+      factory: () => null,
+    },
+
+    /** Why it is not flying right now (`Support/drone/dispatch.ts`); empty when nothing holds it. */
+    hold_reason: {
+      required: false,
+      order: 14,
+      fillable: true,
+      validation: { rule: schema.string().max(40) },
+      factory: () => null,
+    },
+
+    /*
+     * The papers a flight without a pilot beside it needs. A drone supplied
+     * with its papers brings them along; otherwise the holding enters them once.
+     */
+    operator_registration_id: {
+      required: false,
+      order: 15,
+      fillable: true,
+      validation: { rule: schema.string().max(60) },
+      factory: () => null,
+    },
+
+    insurance_expires_at: {
+      required: false,
+      order: 16,
+      fillable: true,
+      validation: { rule: schema.string().max(40) },
+      factory: () => null,
+    },
+
+    flight_permit_ref: {
+      required: false,
+      order: 17,
+      fillable: true,
+      validation: { rule: schema.string().max(120) },
+      factory: () => null,
+    },
+
+    flight_permit_expires_at: {
+      required: false,
+      order: 18,
+      fillable: true,
+      validation: { rule: schema.string().max(40) },
+      factory: () => null,
+    },
+
+    /** SHA-256 of the key the drone signs in with. Empty once it is disconnected. */
+    device_key_hash: {
+      required: false,
+      order: 19,
+      fillable: false,
+      hidden: true,
+      validation: { rule: schema.string().max(64) },
     },
   },
 })
