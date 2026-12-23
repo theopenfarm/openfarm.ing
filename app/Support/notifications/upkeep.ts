@@ -1,3 +1,4 @@
+import type { DroneHold } from '../drone/dispatch'
 import type { ExpiryWarning } from '../security/insurance'
 import { opsKvDeleteKeys, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 import { queueAlertEmail } from './alerts'
@@ -15,6 +16,9 @@ export type UpkeepItem
     | { code: 'device_key', device: string, days: number }
     | { code: 'audit_chain', entry: number | null }
     | { code: 'vet_dates', count: number }
+    | { code: 'drone_silent', drone: string, since: string }
+    | { code: 'drone_papers', drone: string, until: string }
+    | { code: 'drone_held', drone: string, hold: DroneHold }
 
 export interface UpkeepNotice {
   /**

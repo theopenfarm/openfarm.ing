@@ -51,6 +51,12 @@ export default function () {
     .withoutOverlapping(30)
 
   schedule
+    .job('WatchDrones')
+    .hourly()
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping(30)
+
+  schedule
     .job('MonitorSecurityHeartbeats')
     .everyFiveMinutes()
     .setTimeZone('Europe/Berlin')

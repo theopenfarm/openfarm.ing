@@ -8,6 +8,7 @@ export { copyText, readSecurityStreamFarmId, reloadPage, readPageFarmId, confirm
 export type { CopyOutcome, LiveEventLabels, RefusalLabels } from '../../../resources/functions/console-helpers'
 export { requestDronePlanningFields, requestDronePreview, planningFormData, DronePreviewError } from '../../../resources/functions/drone-preview'
 export type { DronePreviewFailure } from '../../../resources/functions/drone-preview'
+export { watchDroneSetup } from '../../../resources/functions/drone-setup'
 export { submitEnquiryForm } from '../../../resources/functions/enquiry-form'
 export type { EnquiryOutcome } from '../../../resources/functions/enquiry-form'
 export { mountHerdingPlayground, mountHerdingCompare } from '../../../resources/functions/herding-playground'

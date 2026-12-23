@@ -19,6 +19,7 @@ export { default as SendTeamInvitation } from '../../../app/Jobs/SendTeamInvitat
 export { default as SendWeeklyHoldingDigest } from '../../../app/Jobs/SendWeeklyHoldingDigest'
 export { default as SendWelcomeEmail } from '../../../app/Jobs/SendWelcomeEmail'
 export { default as WarnFrostNights } from '../../../app/Jobs/WarnFrostNights'
+export { default as WatchDrones } from '../../../app/Jobs/WatchDrones'
 export { default as PruneAnalyticsEventsJob } from '@stacksjs/defaults/app/Jobs/Analytics/PruneAnalyticsEventsJob.ts'
 export { default as RollupDailyAnalyticsJob } from '@stacksjs/defaults/app/Jobs/Analytics/RollupDailyAnalyticsJob.ts'
 export { default as DispatchAbandonedCartRecoveryJob } from '@stacksjs/defaults/app/Jobs/Commerce/DispatchAbandonedCartRecoveryJob.ts'

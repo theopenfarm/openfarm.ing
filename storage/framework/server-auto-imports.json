@@ -222,6 +222,7 @@
     "WaitlistProduct": true,
     "WaitlistRestaurant": true,
     "WarnFrostNights": true,
+    "WatchDrones": true,
     "Websocket": true,
     "cache": true,
     "collect": true,

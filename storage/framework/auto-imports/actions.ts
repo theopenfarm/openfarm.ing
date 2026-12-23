@@ -61,6 +61,8 @@ export const actions = {
   'Actions/Dashboard/FlightCancelAction': '../../../app/Actions/Dashboard/FlightCancelAction.ts',
   'Actions/Dashboard/FlightScheduleAction': '../../../app/Actions/Dashboard/FlightScheduleAction.ts',
   'Actions/Dashboard/HerdManageAction': '../../../app/Actions/Dashboard/HerdManageAction.ts',
+  'Actions/Drone/DroneDeviceActions': '../../../app/Actions/Drone/DroneDeviceActions.ts',
+  'Actions/Drone/DroneSetupActions': '../../../app/Actions/Drone/DroneSetupActions.ts',
   'Actions/Drone/PlanningFieldsAction': '../../../app/Actions/Drone/PlanningFieldsAction.ts',
   'Actions/Drone/PlanningPreviewAction': '../../../app/Actions/Drone/PlanningPreviewAction.ts',
   'Actions/Drone/SurveyEvidenceActions': '../../../app/Actions/Drone/SurveyEvidenceActions.ts',

@@ -1,7 +1,7 @@
 import type { UpkeepItem } from '../Support/notifications/upkeep'
 import type { SiteLocale } from '../Support/translations'
 import { escapeMarkup } from '../Support/markup'
-import { countText, fillPlaceholders, formatDateTime, formatFixed, formatTime, translationsFor } from '../Support/translations'
+import { countText, fillPlaceholders, formatDateTime, formatDay, formatFixed, formatTime, translationsFor } from '../Support/translations'
 
 /** What an alert email says. Each kind carries only the facts its text prints. */
 export type AlertFacts = { occurredAt: string } & (
@@ -55,6 +55,12 @@ function upkeepRow(item: UpkeepItem, locale: SiteLocale): [string, string] {
       return [copy.auditChain, item.entry === null ? copy.auditChainText : fill(copy.auditChainEntry, { entry: item.entry })]
     case 'vet_dates':
       return [copy.vetDates, countText(item.count, copy.vetDatesOne, copy.vetDatesOther)]
+    case 'drone_silent':
+      return [plain(item.drone), fill(copy.droneSilent, { time: formatDateTime(item.since, locale) })]
+    case 'drone_papers':
+      return [plain(item.drone), fill(copy.dronePapers, { day: formatDay(item.until, locale) })]
+    case 'drone_held':
+      return [plain(item.drone), translationsFor(locale).droneConsole.hold[item.hold]]
   }
 }
 

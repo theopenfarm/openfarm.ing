@@ -203,13 +203,14 @@ async function alertLocale(farmId: number, email: string): Promise<SiteLocale> {
   return siteLocale(consent?.locale)
 }
 
-function consoleUrl(farmId: number, kind: AlertFacts['kind'], locale: SiteLocale): string | null {
+function consoleUrl(farmId: number, facts: AlertFacts, locale: SiteLocale): string | null {
+  const { kind } = facts
   // The console does not show a coercion alarm, and opening it there would give it away.
   if (kind === 'duress')
     return null
   const configured = String(config.app.url || 'https://openfarm.ing')
   const site = configured.startsWith('http') ? configured : `https://${configured}`
-  const page = kind === 'move_aborted' || kind === 'move_overdue' ? '/herding' : kind === 'frost' ? '/weather' : kind === 'upkeep' ? '' : kind === 'animals_missing' ? '/fields' : '/security'
+  const page = kind === 'move_aborted' || kind === 'move_overdue' ? '/herding' : kind === 'frost' ? '/weather' : kind === 'upkeep' ? (facts.items.every(item => item.code.startsWith('drone_')) ? '/drone' : '') : kind === 'animals_missing' ? '/fields' : '/security'
   const url = new URL(`/dashboard${page}`, site)
   url.searchParams.set('farm', String(farmId))
   return localizedSiteUrl(url.href, locale)
@@ -223,7 +224,7 @@ async function sendAlertEmail(delivery: OutboxDelivery): Promise<{ accepted: boo
   if (!isEmailAddress(to))
     return { accepted: false, error: `The ${recipient} has no email address.` }
   const locale = await alertLocale(delivery.farmId, to)
-  const email = composeSecurityAlertEmail({ facts, farmName, recipient, locale, consoleUrl: consoleUrl(delivery.farmId, facts.kind, locale) })
+  const email = composeSecurityAlertEmail({ facts, farmName, recipient, locale, consoleUrl: consoleUrl(delivery.farmId, facts, locale) })
   // Throws when the provider refuses or cannot be reached, which puts the delivery back.
   await mail.sendOrFail({ tag: 'transactional', to, subject: email.subject, text: email.text, html: email.html })
   return { accepted: true }
