@@ -268,6 +268,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/farm-rule-sources.test.ts` | Milk, copper, carbon removal and water distance rules, each as the law it cites states it |
 | `tests/unit/native-actions.test.ts` | The phone and desktop screens: second taps, sample data, picking a holding and an aircraft, sign-in codes, offline changes, live incidents, error wording and shared lone-worker shifts |
 | `tests/unit/lone-worker-devices.test.ts` | A lone-worker shift started on one device is found and ended from another |
+| `tests/unit/drone-setup.test.ts` | One code connects a drone, which then flies, reports and is watched without anyone touching it; the route covers a field and leaves holes out |
 | `tests/unit/operator-flights.test.ts` | An operator lists a holding's open flights and closes one with findings and a map, whole or not at all |
 | `tests/unit/form-origin.test.ts` | A real browser can submit the forms on private pages: their `Referrer-Policy` passes the same-origin check |
 

@@ -117,6 +117,46 @@ Whoever flies for a holding reports each flight with an API key that has the `fl
 - A treatment map waits for the farmer's approval. Nothing is applied from here.
 - A flight can be closed once; a second report answers `409`. Send an `Idempotency-Key` header to retry safely.
 
+## Connecting a drone
+
+The farmer enters the setup code printed on the drone at `/dashboard/drone` and is done. A printed QR code can open `/dashboard/drone?code=K7M29QXD`, which fills the code in. Everything else is between the drone and these two requests, so its onboard software has to speak them.
+
+**The key.** On its first start the drone makes a random secret of 32 to 256 characters, keeps it, and sends it as `Authorization: Bearer <secret>` from then on. Only a hash is stored. Before anyone enters its code, the key opens nothing.
+
+**`POST /api/drones/check-in`**, repeated for as long as it is on:
+
+```json
+{
+  "setup_code": "K7M29QXD",
+  "serial": "SN-000123",
+  "model": "Scout 2",
+  "payload": "multispectral",
+  "state": "docked",
+  "battery_percent": 96,
+  "latitude": 48.137,
+  "longitude": 11.575,
+  "flight_hours": 12.4,
+  "hours_since_inspection": 4,
+  "battery_cycles": 30,
+  "papers": {
+    "operator_registration_id": "DEU...",
+    "insurance_until": "2027-03-31",
+    "flight_permit": "LBA-...",
+    "flight_permit_until": "2027-03-31"
+  }
+}
+```
+
+- `state` is `docked`, `charging`, `in_flight` or `maintenance`. In the air, send the `mission_id` as well.
+- `setup_code` is 8 letters and digits without I, L, O and U. The drone and the farmer may come first in either order.
+- What is left out keeps its last value. Papers it does not bring are asked of the farmer, once.
+- The answer has `status` (`waiting` or `connected`), `nextCheckInSeconds`, and once connected either a `flight` with the field's outline and the lines to fly, or a `hold` naming the one thing it waits for. `returnHome: true` means turn back now.
+- The same flight is handed out again until its result arrives, so a lost answer costs nothing.
+
+**`POST /api/drones/flights/{missionId}/results`** takes the body described above, plus `telemetry` for the logbook on every flight that took place: `max_cell_voltage_sag_v`, `max_motor_temp_delta_c`, `rms_vibration_ms2`, `rtk_fix_loss_percent` and `min_battery_reserve_percent`. A reading out of bounds grounds the drone until it is released under Fleet.
+
+**What is checked before a flight is handed over:** the holding's stop switch, the logbook, registration, insurance, permit, inspection, battery, distance (5 km), daylight and live weather. Anything unknown counts as no. **What is not:** airspace restrictions, temporary flight bans, other traffic and obstacles are not known here. The drone or its operator must check those before every take-off and report the flight as `failed` when it may not fly.
+
 ## Flight black-box logbook & Regional Rural-Watch advisories
 
 - **`GET/POST /api/fleet/blackbox`:** Ingests post-flight drone/rover telemetry summaries (accepting `edge:ingest` scoped API keys), flags voltage sag (`> 0.35 V/cell`), ESC thermal delta (`> 14 C`), RMS vibration (`> 35 m/s^2`), and RTK fix loss (`> 15%`), and seals SHA-256 `EASA AMC1 UAS.SPEC.050` logbook records in SQLite, one row per flight. Every entry is kept for the operator's three years (Reg. (EU) 2019/947 UAS.SPEC.050(1)(g) and EASA's AMC), and on a holding with an owner for up to ten; no number of later flights pushes one out.

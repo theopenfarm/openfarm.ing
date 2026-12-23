@@ -186,6 +186,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `RunWave9ComplianceWatchdog` | Daily `06:45` | Audits active PHI/REI & TAMG locks, edge key rotation age, water quotas, and CSP spikes; emails the owner once about each point they can act on |
 | `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries, and emails the owner once at each stage |
 | `WarnFrostNights` | Hourly, looks from `14:00` to `19:00` in March to May | Emails the owner of a holding with frost protection on or requested when the coming night may freeze, once per night |
+| `WatchDrones` | Hourly | Marks connected drones that have been silent for a day as offline, closes flights without a result after a day so they are booked again, and emails the owner once when a drone went quiet, waits for something only a person can do, or has papers running out within 14 days |
 | `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows, and deletes gate passes 30 days after they expired or were revoked (the longest incident window a zone can set) |
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
 | `MonitorLoneWorkerCheckIns` | Every 5 minutes | Raises the alarm for overdue lone-worker check-ins: owner email, webhooks, and the live stream |

@@ -117,13 +117,13 @@ sales call.
 |---|---|---|
 | Capability subscriptions with a cadence | The standing instruction | `FarmCapability` in this repo |
 | Scheduler | Turns cadence into planned flights | `app/Jobs/ScheduleCapabilityFlights.ts` |
-| Weather gating | Cancels and reschedules rather than failing | Extend the scheduler |
+| Weather gating | A connected drone waits for daylight and dry weather | `app/Support/drone/dispatch.ts` |
 | Route planning across customers | The travel problem, as an optimisation | To build |
 | Pilot app | Checklists, logs, the flight record | To build |
 | Report generation | One document per flight, generated not written | Extend the catalog layer |
 | Customer console | What the farm sees | `/dashboard` in this repo |
 
-The first, second and last already exist in this repository. See
+The first three and the last already exist in this repository. See
 [The farmer console](/guide/dashboard).
 
 ### Cost efficiency
