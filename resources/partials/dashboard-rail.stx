@@ -27,8 +27,12 @@ const railPath = typeof railActive === 'string' && railActive ? railActive : rai
     <i class="text-[1.15rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
     <span class="rail-label">{t:dashboard.overview}</span>
   </a>
-  <a href="/dashboard/capabilities{{ railFarmSuffix }}" class="rail-item @if (railPath === 'capabilities') is-active @endif" @if (railPath === 'capabilities') aria-current="page" @endif aria-label="{t:capabilities.title}" title="{t:capabilities.title}">
+  <a href="/dashboard/drone{{ railFarmSuffix }}" class="rail-item @if (railPath === 'drone') is-active @endif" @if (railPath === 'drone') aria-current="page" @endif aria-label="{t:droneConsole.heading}" title="{t:droneConsole.heading}">
     <i class="text-[1.15rem] i-hugeicons-drone" aria-hidden="true"></i>
+    <span class="rail-label">{t:droneConsole.heading}</span>
+  </a>
+  <a href="/dashboard/capabilities{{ railFarmSuffix }}" class="rail-item @if (railPath === 'capabilities') is-active @endif" @if (railPath === 'capabilities') aria-current="page" @endif aria-label="{t:capabilities.title}" title="{t:capabilities.title}">
+    <i class="text-[1.15rem] i-hugeicons-checkmark-square-02" aria-hidden="true"></i>
     <span class="rail-label">{t:capabilities.title}</span>
   </a>
   <a href="/dashboard/flights{{ railFarmSuffix }}" class="rail-item @if (railPath === 'flights') is-active @endif" @if (railPath === 'flights') aria-current="page" @endif aria-label="{t:dashboard.flightsTitle}" title="{t:dashboard.flightsTitle}">

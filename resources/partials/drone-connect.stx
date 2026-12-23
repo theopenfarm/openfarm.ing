@@ -1,0 +1,13 @@
+<p class="mt-3 max-w-[52ch] leading-relaxed">{t:droneConsole.connectBody}</p>
+<form method="POST" action="/api/dashboard/drone/connect" class="mt-5">
+  <input type="hidden" name="farm_id" value="{{ farm.id }}">
+  <label for="setup-code" class="font-semibold text-[0.9rem]">{t:droneConsole.codeLabel}</label>
+  <div class="flex flex-wrap gap-3 items-stretch mt-2">
+    <input id="setup-code" name="setup_code" value="{{ scannedCode }}" required minlength="8" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" aria-describedby="setup-code-hint" class="max-w-full w-[14rem] text-[1.4rem] tracking-[0.12em] uppercase flight-input telemetry">
+    <button type="submit" class="btn btn-primary">{t:droneConsole.connect}</button>
+  </div>
+  <p id="setup-code-hint" class="mt-2 text-[0.82rem] text-[var(--text-2)]">{t:droneConsole.codeHint}</p>
+  <div class="mt-3">
+    @include('form-refusal.stx')
+  </div>
+</form>

@@ -1,0 +1,230 @@
+<script server>
+const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
+const setup = await import(nodePath.join(process.cwd(), 'app/Support/drone/overview.ts'))
+const link = await import(nodePath.join(process.cwd(), 'app/Support/drone/link.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+
+const title = '{t:pageMeta.dashDroneTitle}'
+const description = '{t:pageMeta.dashDroneDesc}'
+const activeNav = 'account'
+const pagePath = '/dashboard/drone'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'drone'
+
+const farmer = await session.currentUser()
+const drUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(drUrl)) : null
+const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'fleet:read')
+const farm = roleBlocked ? null : accessibleFarm
+const canSetUp = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fleet:write') && board.hasHoldingScopePermission(farm, 'flights:write')
+
+const overview = farm ? await setup.droneOverview(farm.id) : { drones: [], waiting: null, fields: 0, fieldsWithoutOutline: 0, signature: '' }
+const purposeName = slug => copy.features?.[slug]?.name ?? copy.flights.retiredCapability
+const flightText = flight => `${purposeName(flight.purpose)}, ${flight.field}`
+// Where a person deals with it. Papers are entered right here instead.
+const FIXES = {
+  no_fields: { href: '/dashboard/fields', label: '{t:droneConsole.fixFields}' },
+  no_outline: { href: '/dashboard/fields', label: '{t:droneConsole.fixFields}' },
+  grounded: { href: '/dashboard/fleet', label: '{t:droneConsole.fixFleet}' },
+  stopped: { href: '/dashboard/security', label: '{t:droneConsole.fixSecurity}' },
+}
+const drones = overview.drones.map(drone => ({
+  ...drone,
+  stateKey: drone.state === 'held' && !drone.hold ? 'ready' : drone.state,
+  fix: drone.state === 'held' ? FIXES[drone.hold] ?? null : null,
+  asksPapers: drone.state === 'held' && (drone.hold === 'papers' || drone.hold === 'papers_expired'),
+  seenText: drone.lastSeenAt ? strings.formatDateTime(drone.lastSeenAt) : '-',
+  nextText: drone.next ? flightText(drone.next) : copy.droneConsole.noFlight,
+  lastText: drone.last ? `${flightText(drone.last)}, ${strings.countText(drone.last.findings, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther)}` : copy.droneConsole.noFlightYet,
+  surveyNames: drone.surveys.map(purposeName),
+}))
+const waitingText = overview.waiting ? strings.fillPlaceholders(copy.droneConsole.waitingCode, { code: link.printSetupCode(overview.waiting.code) }) : ''
+const outlinesText = overview.fieldsWithoutOutline > 0 && drones.length > 0 ? strings.countText(overview.fieldsWithoutOutline, copy.droneConsole.outlinesMissingOne, copy.droneConsole.outlinesMissingOther) : ''
+
+// A scanned sticker opens this page with its code filled in; connecting stays a tap of the farmer's.
+const scanned = link.readSetupCode(qs.queryParam(drUrl, 'code'))
+const scannedCode = scanned ? link.printSetupCode(scanned) : ''
+const today = localTime.isoToWallDay(new Date().toISOString())
+
+const OK = { connected: copy.droneConsole.okConnected, waiting: copy.droneConsole.okWaiting, papers: copy.droneConsole.okPapers, disconnected: copy.droneConsole.okDisconnected, cancelled: copy.droneConsole.okCancelled }
+const ERR = { code: copy.droneConsole.errCode, taken: copy.droneConsole.errTaken, papers: copy.droneConsole.errPapers, notfound: copy.droneConsole.errNotFound, in_flight: copy.droneConsole.errInFlight }
+const okKey = qs.queryParam(drUrl, 'ok')
+const errKey = qs.queryParam(drUrl, 'e')
+// "The drone connects as soon as it is on" is old news once it has.
+const okText = Object.hasOwn(OK, okKey) && (okKey !== 'waiting' || overview.waiting) ? OK[okKey] : ''
+const errText = Object.hasOwn(ERR, errKey) ? ERR[errKey] : ''
+</script>
+
+<script client>
+import { mountKeptForms } from '../../functions/keep-form'
+import { watchDroneSetup } from '../../functions/drone-setup'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  const letGoOfForms = mountKeptForms()
+  const stopWatching = watchDroneSetup()
+  letGo = () => {
+    letGoOfForms()
+    stopWatching()
+  }
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && farm)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body" data-drone-setup data-farm="{{ farm.id }}" data-signature="{{ overview.signature }}" data-waiting="{{ overview.waiting ? '1' : '' }}">
+        <header class="console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:droneConsole.heading}</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }}</p>
+          </div>
+        </header>
+
+        @if (okText)
+          <p role="status" class="console-banner console-banner-ok">{{ okText }}</p>
+        @endif
+        @if (errText)
+          <p data-form-notice role="alert" class="console-banner console-banner-error">{{ errText }}</p>
+        @endif
+
+        @if (overview.waiting)
+          <section class="console-panel" aria-live="polite">
+            <h2 class="text-[1.35rem]"><i class="mr-2 text-[var(--accent)] i-hugeicons-wifi-01" aria-hidden="true"></i>{t:droneConsole.waitingTitle}</h2>
+            <p class="mt-3 max-w-[52ch] leading-relaxed">{t:droneConsole.waitingBody}</p>
+            <p class="mt-4 text-[1.05rem] telemetry"><strong>{{ waitingText }}</strong></p>
+            <p class="mt-4 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">{t:droneConsole.waitingHelp}</p>
+            @if (canSetUp)
+              <form method="POST" action="/api/dashboard/drone/connect" class="mt-4">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <input type="hidden" name="intent" value="cancel">
+                <button type="submit" class="capability-button">{t:droneConsole.changeCode}</button>
+              </form>
+            @endif
+          </section>
+        @endif
+
+        @foreach (drones as drone)
+          <section class="console-panel" aria-labelledby="drone-{{ drone.id }}">
+            <div class="flex flex-wrap gap-3 items-center justify-between">
+              <h2 id="drone-{{ drone.id }}" class="text-[1.2rem]">{{ drone.callsign }} <span class="font-normal text-[0.85rem] text-[var(--text-3)]">{{ drone.model }}</span></h2>
+              @if (drone.needsPerson)
+                <span class="console-chip herd-chip-warn">{t:droneConsole.needsYou}</span>
+              @else
+                <span class="console-chip herd-chip-ok">{t:droneConsole.worksAlone}</span>
+              @endif
+            </div>
+            <p class="mt-3 max-w-[56ch] leading-relaxed text-[1.1rem]">@if (drone.stateKey === 'held'){t:droneConsole.hold.{{ drone.hold }}}@else{t:droneConsole.state.{{ drone.stateKey }}}@endif</p>
+            @if (drone.fix)
+              <p class="mt-3"><a href="{{ drone.fix.href }}?farm={{ farm.id }}" class="flight-submit">{{ drone.fix.label }}</a></p>
+            @endif
+
+            @if (drone.asksPapers && canSetUp)
+              <form method="POST" action="/api/dashboard/drone/{{ drone.id }}/papers" class="mt-4">
+                <h3 class="text-[1rem]">{t:droneConsole.papersTitle}</h3>
+                <p class="mb-3 mt-1 text-[0.85rem] text-[var(--text-2)]">{t:droneConsole.papersBody}</p>
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <div class="flight-form">
+                  <label class="flight-field"><span class="flight-label">{t:droneConsole.registration}</span><input class="flight-input" name="operator_registration_id" required minlength="5" maxlength="60" autocomplete="off"></label>
+                  <label class="flight-field"><span class="flight-label">{t:droneConsole.insuredUntil}</span><input class="flight-input" type="date" name="insurance_until" required min="{{ today }}"></label>
+                  <label class="flight-field"><span class="flight-label">{t:droneConsole.permit}</span><input class="flight-input" name="flight_permit" required minlength="3" maxlength="120" autocomplete="off"></label>
+                  <label class="flight-field"><span class="flight-label">{t:droneConsole.permitUntil}</span><input class="flight-input" type="date" name="flight_permit_until" required min="{{ today }}"></label>
+                  <button aria-describedby="drone-{{ drone.id }}" type="submit" class="flight-submit">{t:droneConsole.savePapers}</button>
+                </div>
+                @include('form-refusal.stx')
+              </form>
+            @endif
+
+            <dl class="grid gap-4 grid-cols-2 md:grid-cols-4 m-0 mt-5">
+              <div><dt class="flight-label">{t:droneConsole.battery}</dt><dd class="m-0 mt-1 telemetry">{{ drone.batteryPercent }} %</dd></div>
+              <div><dt class="flight-label">{t:droneConsole.lastSeen}</dt><dd class="m-0 mt-1 telemetry">{{ drone.seenText }}</dd></div>
+              <div><dt class="flight-label">@if (drone.stateKey === 'flying'){t:droneConsole.thisFlight}@else{t:droneConsole.nextFlight}@endif</dt><dd class="m-0 mt-1">{{ drone.nextText }}</dd></div>
+              <div><dt class="flight-label">{t:droneConsole.lastFlight}</dt><dd class="m-0 mt-1">{{ drone.lastText }}</dd></div>
+            </dl>
+
+            @if (drone.surveyNames.length)
+              <p class="mt-5 flight-label">{t:droneConsole.surveys}</p>
+              <ul class="flex flex-wrap gap-2 m-0 mt-2 p-0 list-none">
+                @foreach (drone.surveyNames as name)
+                  <li class="chip">{{ name }}</li>
+                @endforeach
+              </ul>
+            @endif
+
+            <details class="mt-5">
+              <summary aria-describedby="drone-{{ drone.id }}" class="text-[0.85rem] text-[var(--text-2)] cursor-pointer">{t:droneConsole.more}</summary>
+              <div class="flex flex-wrap gap-2 mt-3">
+                <a href="/dashboard/flights?farm={{ farm.id }}" class="capability-button">{t:droneConsole.allFlights}</a>
+                <a href="/dashboard/capabilities?farm={{ farm.id }}" class="capability-button">{t:droneConsole.change}</a>
+              </div>
+              @if (canSetUp)
+                <form method="POST" action="/api/dashboard/drone/{{ drone.id }}/disconnect" data-confirm="{t:droneConsole.disconnectConfirm}" class="mt-4">
+                  <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                  <p class="mb-2 text-[0.82rem] text-[var(--text-2)]">{t:droneConsole.disconnectBody}</p>
+                  <button aria-describedby="drone-{{ drone.id }}" type="submit" class="capability-button capability-button-off">{t:droneConsole.disconnect}</button>
+                </form>
+              @endif
+            </details>
+          </section>
+        @endforeach
+
+        @if (outlinesText)
+          <p class="console-banner">{{ outlinesText }} <a href="/dashboard/fields?farm={{ farm.id }}" class="text-[var(--accent)] underline">{t:droneConsole.fixFields}</a></p>
+        @endif
+
+        @if (!overview.waiting && canSetUp && drones.length === 0)
+          <section class="console-panel">
+            <h2 class="text-[1.35rem]">{t:droneConsole.connectTitle}</h2>
+            @include('drone-connect.stx')
+          </section>
+        @elseif (!overview.waiting && canSetUp)
+          <details class="console-panel" @if (scannedCode) open @endif>
+            <summary class="font-semibold text-[1rem] cursor-pointer">{t:droneConsole.another}</summary>
+            @include('drone-connect.stx')
+          </details>
+        @endif
+
+        @if (drones.length === 0)
+          @if (!canSetUp && !overview.waiting)
+            <section class="console-panel"><p class="console-empty">{t:droneConsole.readOnly}</p></section>
+          @endif
+          <section class="console-panel">
+            <h2 class="console-panel-title">{t:droneConsole.afterTitle}</h2>
+            <ul class="grid gap-3 m-0 mt-3 p-0 max-w-[60ch] leading-relaxed list-none text-[0.95rem]">
+              <li class="flex gap-3 items-start"><i class="flex-none mt-1 text-[var(--accent)] i-hugeicons-tick-02" aria-hidden="true"></i><span>{t:droneConsole.after1}</span></li>
+              <li class="flex gap-3 items-start"><i class="flex-none mt-1 text-[var(--accent)] i-hugeicons-tick-02" aria-hidden="true"></i><span>{t:droneConsole.after2}</span></li>
+              <li class="flex gap-3 items-start"><i class="flex-none mt-1 text-[var(--accent)] i-hugeicons-tick-02" aria-hidden="true"></i><span>{t:droneConsole.after3}</span></li>
+            </ul>
+            <p class="mt-4 text-[0.88rem] text-[var(--text-2)]">{t:droneConsole.noDroneYet} <a href="/contact" class="text-[var(--accent)] underline">{t:cta.book}</a></p>
+          </section>
+        @endif
+      </div>
+    </div>
+  </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
+@elseif (farmer)
+  @include('console-no-holding.stx')
+@else
+  @include('console-signed-out.stx')
+@endif
+
+@endsection

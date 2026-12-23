@@ -179,6 +179,10 @@ onDestroy(() => {
               </form>
             @endif
             @if (securityOverview && selectedFarm)
+              <a href="/dashboard/drone?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
+                <i class="i-hugeicons-drone" aria-hidden="true"></i>
+                {t:droneConsole.heading}
+              </a>
               <a href="/dashboard/security?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
                 <i class="i-hugeicons-shield-01" aria-hidden="true"></i>
                 {t:enums.securityMode.{{ securityOverview.mode }}} · {{ openIncidentsText }}
