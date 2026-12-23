@@ -91,6 +91,7 @@ const cannotRead = {
   'dashboard/detections': [watch],
   'dashboard/fields': [watch],
   'dashboard/flights': [watch, agronomist],
+  'dashboard/drone': [watch, agronomist],
   'dashboard/capabilities': [watch, agronomist],
   'dashboard/security': [agronomist, contractor],
 }
@@ -124,7 +125,7 @@ assert.deepEqual(posts(await renderPage('dashboard/fields', { token: contractor.
 const agronomistFields = await renderPage('dashboard/fields', { token: agronomist.token })
 assert(agronomistFields.includes('Top Ten') && !agronomistFields.includes('{t:fieldsConsole.herdsTitle}'), 'agronomist: fields, but no herds')
 assert.deepEqual(posts(agronomistFields), ['/api/wildlife/rescue-links'], 'agronomist: shares finds, edits no field')
-for (const page of ['dashboard/flights', 'dashboard/capabilities']) {
+for (const page of ['dashboard/flights', 'dashboard/capabilities', 'dashboard/drone']) {
   assert.deepEqual(posts(await renderPage(page, { token: contractor.token })), [], `contractor: /${page} reads only`)
   assert(posts(await renderPage(page, { token: manager.token })).length > 0, `co-manager: /${page} has its forms`)
 }

@@ -59,6 +59,7 @@ const PAGES = [
   'dashboard',
   'dashboard/capabilities',
   'dashboard/detections',
+  'dashboard/drone',
   'dashboard/fields',
   'dashboard/fleet',
   'dashboard/flights',
