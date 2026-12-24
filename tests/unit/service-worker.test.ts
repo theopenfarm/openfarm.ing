@@ -94,10 +94,11 @@ function loadWorker() {
       }
     },
     /** Dispatches a fetch; the response the worker chose, or null if it let the browser handle it. */
-    async fetch(path: string, init: RequestInit & { origin?: string } = {}): Promise<Response | null> {
+    async fetch(path: string, init: Omit<RequestInit, 'mode'> & { origin?: string, mode?: string } = {}): Promise<Response | null> {
       let responded = null as Promise<Response> | null
       listeners.get('fetch')!({
-        request: new Request(`${init.origin ?? ORIGIN}${path}`, init),
+        // Only a browser can make a request that opens a page.
+        request: Object.defineProperty(new Request(`${init.origin ?? ORIGIN}${path}`, { ...init, mode: undefined }), 'mode', { value: init.mode ?? 'cors' }),
         respondWith: (response: Promise<Response>) => {
           responded = response
         },
@@ -136,6 +137,35 @@ describe('service worker', () => {
     expect(await worker.fetch('/pricing', { headers: { Authorization: 'Bearer t' } })).toBeNull()
     expect(await worker.fetch('/pricing', { origin: 'https://elsewhere.example' })).toBeNull()
     expect(worker.requests).toEqual([])
+  })
+
+  it('says the visitor is offline on a private page too, and keeps nothing of it', async () => {
+    const worker = loadWorker()
+    const open = (path: string) => worker.fetch(path, { mode: 'navigate', headers: { Accept: 'text/html' } })
+    worker.online(page('herds of one farmer'))
+    expect(await (await open('/dashboard/herding'))!.text()).toBe('herds of one farmer')
+    worker.offline()
+    const offline = (await open('/de/dashboard/herding'))!
+    expect(offline.status).toBe(503)
+    expect(offline.headers.get('Cache-Control')).toBe('no-store')
+    const text = await offline.text()
+    expect(text).toContain('lang="de"')
+    expect(text).not.toContain('herds of one farmer')
+    expect(runtime(worker)).toEqual([])
+    // A download or an API address opened in a tab is the browser's to report.
+    expect(await open('/api/account/export')).toBeNull()
+  })
+
+  it('opens a private page all the same when only one connection was dropped', async () => {
+    const worker = loadWorker()
+    let asked = 0
+    worker.online(async () => {
+      if (asked++ === 0)
+        throw new TypeError('connection reset')
+      return basic(new Response('seasons'))
+    })
+    const opened = (await worker.fetch('/dashboard/seasons', { mode: 'navigate' }))!
+    expect([opened.status, await opened.text(), asked]).toEqual([200, 'seasons', 2])
   })
 
   it('keeps a public page for offline use and serves it when the network is gone', async () => {

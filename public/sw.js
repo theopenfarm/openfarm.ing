@@ -108,6 +108,24 @@ function renderOfflineHtml(locale) {
 </html>`
 }
 
+function offlinePage(pathname) {
+  return new Response(renderOfflineHtml(detectLocale(pathname)), {
+    status: 503,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
+}
+
+/** One dropped connection is not being offline, so a page is asked for twice before saying so. */
+async function fetchTwice(req) {
+  try {
+    return await fetch(req)
+  }
+  catch {
+    await new Promise(resolve => setTimeout(resolve, 400))
+    return fetch(req)
+  }
+}
+
 async function trimRuntimeCache(cache) {
   try {
     const keys = await cache.keys()
@@ -193,8 +211,13 @@ self.addEventListener('fetch', (event) => {
     return
 
   // Strictly bypass cache for APIs and any authenticated or tokenized farmer views.
-  if (isPrivatePath(url.pathname))
+  // Opening such a page with no connection still says so in the visitor's
+  // language; nothing of the page itself is ever kept.
+  if (isPrivatePath(url.pathname)) {
+    if (req.mode === 'navigate' && !url.pathname.toLowerCase().startsWith('/api/'))
+      event.respondWith(fetchTwice(req).catch(() => offlinePage(url.pathname)))
     return
+  }
 
   if (isStaticAsset(url.pathname)) {
     // Serve immutable precached assets first, then stale-while-revalidate in RUNTIME_CACHE.
@@ -243,13 +266,8 @@ self.addEventListener('fetch', (event) => {
         if (cached)
           return cached
         const wantsHtml = (req.headers.get('accept') || '').includes('text/html')
-        if (wantsHtml) {
-          const locale = detectLocale(url.pathname)
-          return new Response(renderOfflineHtml(locale), {
-            status: 503,
-            headers: { 'Content-Type': 'text/html; charset=utf-8' },
-          })
-        }
+        if (wantsHtml)
+          return offlinePage(url.pathname)
         return new Response('Offline - reconnect to load this page.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
