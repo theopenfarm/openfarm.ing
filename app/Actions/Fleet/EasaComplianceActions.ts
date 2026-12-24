@@ -2,7 +2,9 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateGermanAirspacePermits } from '../../Support/fleet/easa-airspace-permits'
+import { evaluateBatteryChargingFireSafety } from '../../Support/fleet/easa-battery-charging-fire'
 import { evaluateEasaCrossBorderCompliance } from '../../Support/fleet/easa-crossborder'
+import { evaluateGeoCagingAndGrb } from '../../Support/fleet/easa-geo-caging-grb'
 import { evaluateEasaLucAndOmCompliance } from '../../Support/fleet/easa-luc-om'
 import { evaluateCampMaintenance } from '../../Support/fleet/easa-maintenance-camp'
 import { EASA_OCCURRENCE_KINDS, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../Support/fleet/easa-occurrence'
@@ -416,4 +418,45 @@ export const WeatherIcingKpAction = defineAssessment({
     nightAuthAndGreenStrobeVerified: maybe.boolean(),
   },
   evaluate: evaluateWeatherIcingAndKp,
+})
+
+export const BatteryChargingSafetyAction = defineAssessment({
+  name: 'BatteryChargingSafetyAction',
+  description: 'Audit VdS 3103 & DGUV 205-041 lithium drone battery storage/charging fire safety, F90/Type 90 cabinets, sub-zero charge locks, and quarantine drums',
+  path: '/api/fleet/battery-charging-safety',
+  limit: 'fleet-battery-charging-safety',
+  fields: {
+    facilityName: need.string({ maxLength: 120 }),
+    totalStoredEnergyKwh: need.number({ min: 0, max: 100_000 }),
+    en14470Type90OrF90CompartmentUsed: need.boolean(),
+    separationToCombustiblesM: need.number({ min: 0, max: 1000 }),
+    chargingAmbientTempC: need.number({ min: -40, max: 70 }),
+    smokeAndThermalDetectorWired: need.boolean(),
+    liIonExtinguisherAndQuarantineDrumReady: need.boolean(),
+    unattendedOvernightChargingInBarn: need.boolean(),
+    damagedPacksQuarantinedOutdoors: need.boolean(),
+  },
+  evaluate: evaluateBatteryChargingFireSafety,
+})
+
+export const GeoCagingGrbAction = defineAssessment({
+  name: 'GeoCagingGrbAction',
+  description: 'Compute and validate EASA SORA 2.5 Contingency Volume, Ground Risk Buffer (1:1 / ballistic / parachute drift), and programmable geo-caging containment',
+  path: '/api/fleet/geo-caging-grb-check',
+  limit: 'fleet-geo-caging-grb',
+  fields: {
+    aircraftType: need.oneOf(['multirotor', 'fixed_wing'] as const),
+    cruiseSpeedMs: need.number({ min: 0.1, max: 120 }),
+    flightHeightAglM: need.number({ min: 1, max: 5000 }),
+    reactionTimeSeconds: need.number({ min: 0, max: 60 }),
+    gnssErrorMarginM: need.number({ min: 0, max: 500 }),
+    declaredContingencyWidthM: need.number({ min: 0, max: 10_000 }),
+    declaredGroundRiskBufferM: need.number({ min: 0, max: 10_000 }),
+    ftsParachuteEquipped: need.boolean(),
+    windSpeedMs: need.number({ min: 0, max: 60 }),
+    parachuteSinkRateMs: maybe.number({ min: 0.1, max: 50 }),
+    ftsTriggersInsideContingencyVolume: need.boolean(),
+    grbClearOfUninvolvedPersonsAndRoads: need.boolean(),
+  },
+  evaluate: evaluateGeoCagingAndGrb,
 })
