@@ -5,6 +5,11 @@
   // a shape it no longer takes fails here instead of passing while testing
   // nothing.
   "extends": "../tsconfig.json",
+  // The framework config roots itself at `${configDir}`, the folder of whichever
+  // config extends it: here `tests/`. Point it back at the project.
+  "compilerOptions": {
+    "rootDir": ".."
+  },
   "include": [
     "../storage/framework/types/**/*.d.ts",
     "../types/**/*.d.ts",

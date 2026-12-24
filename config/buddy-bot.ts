@@ -1,4 +1,4 @@
-import type { BuddyConfig } from '@buddysh/buddy'
+import type { BuddyBotConfig } from '@stacksjs/types'
 
 export default {
   repository: {
@@ -33,4 +33,4 @@ export default {
     ignorePaths: ['storage/framework/**'],
   },
   verbose: false,
-} satisfies BuddyConfig
+} satisfies BuddyBotConfig

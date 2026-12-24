@@ -11,7 +11,7 @@
   //   - delete a line to fall back to the framework default
   //   - delete the whole `compilerOptions` block to use the defaults wholesale
   //
-  // Anything not listed here (module resolution, path aliases, which files get
+  // Anything not listed here (module resolution, which files get
   // included) is owned by the framework and updates along with it. Framework
   // internals under `storage/framework/` have their own config, so this one
   // deliberately never reaches into them.
@@ -21,6 +21,22 @@
     "target": "esnext",
     "lib": ["esnext", "dom"],
     "jsx": "preserve",
+
+    /* Path aliases. The framework config writes these with `${configDir}`,
+       which tsc expands and Bun 1.4 does not, so an aliased import would
+       typecheck and then fail to load. Relative paths work in both. */
+    "paths": {
+      "Actions/*": ["./app/Actions/*"],
+      "Commands/*": ["./app/Commands/*"],
+      "Jobs/*": ["./app/Jobs/*"],
+      "Middleware/*": ["./app/Middleware/*"],
+      "Models/*": ["./app/Models/*"],
+      "Notifications/*": ["./app/Notifications/*"],
+      "@stacksjs/defaults/*": ["./storage/framework/defaults/*", "./node_modules/@stacksjs/defaults/*"],
+      "~/*": ["./*"],
+      "@/*": ["./resources/*"],
+      "/__deps/charts.js": ["./node_modules/@stacksjs/charts"]
+    },
 
     /* Type checking */
     "strict": true,
