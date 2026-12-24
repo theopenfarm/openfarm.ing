@@ -27,7 +27,9 @@
     "compare": "Compare",
     "security": "Security",
     "trees": "Adopt a tree",
-    "myTrees": "My trees"
+    "myTrees": "My trees",
+    "orchardTrees": "Orchard trees",
+    "workspace": "Workspace"
   },
   "cta": {
     "book": "Join early access",

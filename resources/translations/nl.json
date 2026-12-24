@@ -27,7 +27,9 @@
     "compare": "Vergelijken",
     "security": "Beveiliging",
     "trees": "Adopteer een boom",
-    "myTrees": "Mijn bomen"
+    "myTrees": "Mijn bomen",
+    "orchardTrees": "Boomgaardbomen",
+    "workspace": "Werkomgeving"
   },
   "cta": {
     "book": "Vroege toegang",

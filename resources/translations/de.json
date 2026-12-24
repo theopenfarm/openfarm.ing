@@ -27,7 +27,9 @@
     "compare": "Vergleich",
     "security": "Sicherheit",
     "trees": "Baum adoptieren",
-    "myTrees": "Meine Bäume"
+    "myTrees": "Meine Bäume",
+    "orchardTrees": "Obstbäume",
+    "workspace": "Arbeitsbereich"
   },
   "cta": {
     "book": "Frühzugang sichern",

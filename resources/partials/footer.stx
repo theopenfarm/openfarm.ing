@@ -11,7 +11,7 @@ const footUseCases = (await footCatalog.displayUseCases()).slice(0, 6)
 const footSession = await import(footPath.join(process.cwd(), 'app/Support/session.ts'))
 const footFarmer = await footSession.currentUser()
 // Somebody at work in the console needs the legal links, not the site's whole index.
-const footWorking = Boolean(footFarmer) && /^\/(?:dashboard|account)(?:\/|$)/.test(typeof pagePath === 'string' ? pagePath : '')
+const footWorking = Boolean(footFarmer) && /^\/(?:dashboard|account|my-trees)(?:\/|$)/.test(typeof pagePath === 'string' ? pagePath : '')
 const footYear = new Date().getFullYear()
 // Which form a signup came from, recorded on the subscriber row.
 const subscribeSource = 'footer'
