@@ -42,16 +42,17 @@ const herdingWaiting = canSeeHerding
   : 0
 const holdingFields = selectedFarm ? await board.fieldsFor(selectedFarm.id, board.scopedFieldIds(selectedFarm, 'fields:read')) : []
 // The holding from above. A holding whose fields lie far apart has several photos; the rest are on the fields page.
-const property = await import(nodePath.join(process.cwd(), 'app/Support/aerial/property.ts'))
-const demo = await import(nodePath.join(process.cwd(), 'app/Support/demo-holdings.ts'))
-const fromAbove = selectedFarm && canSeeFields
-  ? property.describedPhotos((await property.propertyFromAbove(selectedFarm.id, {
+const aerial = await import(nodePath.join(process.cwd(), 'app/Support/aerial/page.ts'))
+const land = selectedFarm && canSeeFields
+  ? await aerial.landFromAbove(selectedFarm.id, {
       fields: board.scopedFieldIds(selectedFarm, 'fields:read'),
       detections: board.scopedFieldIds(selectedFarm, 'detections:read'),
       herds: canSeeHerding,
-    })).slice(0, 1))
-  : []
-const isDemonstration = fromAbove.length > 0 && (await demo.demonstrationHoldings()).includes(selectedFarm.id)
+    }, { findingHref: id => `/dashboard/detections?farm=${selectedFarm.id}#detection-${id}-name` })
+  : { photos: [], demonstration: false }
+const fromAbove = land.photos.slice(0, 1)
+const isDemonstration = land.demonstration
+const pictures = selectedFarm ? await aerial.picturesOfFields(selectedFarm.id, board.scopedFieldIds(selectedFarm, 'fields:read')) : new Map()
 const canImportOutlines = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'fields:write')
 const actuarialPosture = isOwner && securityOverview
   ? actuarialMod.evaluateInsuranceActuarialPosture(actuarialMod.holdingActuarialInput(selectedFarm.id, securityOverview))
@@ -224,7 +225,9 @@ onDestroy(() => {
                 {{ detectionsCountText }}
               </span>
             @endif
+            @if (!selectedFarm || selectedFarm.accessVia !== 'staff')
             <a href="/contact" class="console-chip console-chip-link">{t:cta.book}</a>
+            @endif
           </div>
         </header>
 
@@ -384,7 +387,7 @@ onDestroy(() => {
                 <ul class="console-list">
                   @foreach (data.fields as field)
                     <li class="console-row">
-                      <span class="console-status" aria-hidden="true"></span>
+                      @include('field-picture.stx', { picture: pictures.get(field.id) })
                       <div class="min-w-0">
                         <p class="console-row-title">{{ field.name }}</p>
                         <p class="console-row-meta">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha@if (field.lastFlown) · {{ strings.formatDay(field.lastFlown) }}@endif</p>
@@ -414,10 +417,12 @@ onDestroy(() => {
                         <p class="console-row-title">{{ flight.field }}</p>
                         <p class="console-row-meta">@if (flight.dayText){{ flight.dayText }}@else{t:flights.dateNotSet}@endif</p>
                       </div>
-                      <p class="mt-1 console-row-meta">@if (flight.status !== 'scheduled'){{ strings.formatFigure(flight.hectares) }} ha · @if (canSeeDetections){{ flight.detectionsText }} · @endif@endif{t:enums.missionStatus.{{ flight.status }}}</p>
-                      @if (flight.replayHref)
-                        <p class="mt-2">@include('replay-link.stx', { href: flight.replayHref, name: flight.replayName })</p>
-                      @endif
+                      <div class="mt-1 row-split">
+                        <p class="console-row-meta">@if (flight.status !== 'scheduled'){{ strings.formatFigure(flight.hectares) }} ha · @if (canSeeDetections){{ flight.detectionsText }} · @endif@endif{t:enums.missionStatus.{{ flight.status }}}</p>
+                        @if (flight.replayHref)
+                          @include('replay-link.stx', { href: flight.replayHref, name: flight.replayName })
+                        @endif
+                      </div>
                     </li>
                   @endforeach
                 </ul>

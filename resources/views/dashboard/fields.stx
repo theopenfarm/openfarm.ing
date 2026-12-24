@@ -62,12 +62,13 @@ const fields = parcels.map(field => ({
   neighbours: activeFields.filter(other => other.id !== field.id && surveyedIds.has(other.id)),
 }))
 // The holding from above, every field outlined and named.
-const property = await import(nodePath.join(process.cwd(), 'app/Support/aerial/property.ts'))
-const demo = await import(nodePath.join(process.cwd(), 'app/Support/demo-holdings.ts'))
-const fromAbove = farm
-  ? property.describedPhotos(await property.propertyFromAbove(farm.id, { fields: readableFieldIds, detections: board.scopedFieldIds(farm, 'detections:read'), herds: canSeeHerds }))
-  : []
-const isDemonstration = Boolean(farm) && (await demo.demonstrationHoldings()).includes(farm.id)
+const aerial = await import(nodePath.join(process.cwd(), 'app/Support/aerial/page.ts'))
+const land = farm
+  ? await aerial.landFromAbove(farm.id, { fields: readableFieldIds, detections: board.scopedFieldIds(farm, 'detections:read'), herds: canSeeHerds }, { findingHref: id => `/dashboard/detections?farm=${farm.id}#detection-${id}-name` })
+  : { photos: [], demonstration: false }
+const fromAbove = land.photos
+const isDemonstration = land.demonstration
+const pictures = farm ? await aerial.picturesOfFields(farm.id, readableFieldIds) : new Map()
 // Paragraph 39 BNatSchG forbids cutting hedges back hard from 1 March to 30 September,
 // on every holding, so the month alone decides it.
 const month = Number(localTime.isoToWallDay(new Date().toISOString()).slice(5, 7))
@@ -343,11 +344,14 @@ onDestroy(() => {
               @foreach (fields as field)
                 <li class="py-3">
                   <div class="flex flex-wrap gap-3 items-center justify-between">
-                    <div>
-                      <p id="parcel-{{ field.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
-                      <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
+                    <div class="with-picture">
+                      @include('field-picture.stx', { picture: pictures.get(field.id) })
+                      <div>
+                        <p id="parcel-{{ field.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
+                        <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
+                      </div>
                     </div>
-                    <div class="flex flex-wrap gap-2">
+                    <div class="flex flex-wrap gap-2 justify-end ml-auto">
                       @if (field.replayHref)
                         @include('replay-link.stx', { href: field.replayHref, name: field.name })
                       @endif

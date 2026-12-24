@@ -62,6 +62,12 @@ const all = (farm ? await moves.movesFor(farm.id) : []).map(move => ({
 const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 // Animals can only be driven onto a block in use.
 const activeFields = fields.filter(field => field.status === 'active')
+// Staff read this page and may plan nothing on it.
+const canPlan = Boolean(farm) && farm.accessVia !== 'staff'
+const aerial = await import(nodePath.join(process.cwd(), 'app/Support/aerial/page.ts'))
+const land = farm
+  ? await aerial.landFromAbove(farm.id, { fields: board.scopedFieldIds(farm, 'fields:read'), detections: [], herds: true }, { herdLabels: true })
+  : { photos: [], demonstration: false }
 const canAuthorise = Boolean(farm) && board.hasHoldingScopePermission(farm, 'herding:authorise')
 const nowMs = Date.now()
 const activeGrazingLocks = farm
@@ -376,6 +382,23 @@ onDestroy(() => {
           </section>
         @endif
 
+        @if (land.photos.length)
+        <section class="mt-4 console-panel" aria-labelledby="from-above-title">
+          <div class="console-panel-head">
+            <h2 id="from-above-title" class="console-panel-title">{t:aerial.herdsTitle}</h2>
+          </div>
+          @if (land.demonstration)
+            <p class="mb-3 console-note">{t:aerial.demo}</p>
+          @endif
+          <div class="aerial-parts">
+            @foreach (land.photos as marked)
+              @include('property-photo.stx', { marked, farmId: farm.id })
+            @endforeach
+          </div>
+        </section>
+        @endif
+
+        @if (canPlan)
         <!-- Planning only proposes a drive. A person authorises it, and only
             then can somebody at the herd start it. -->
         <section class="mt-4 console-panel">
@@ -431,6 +454,7 @@ onDestroy(() => {
             </p>
           @endif
         </section>
+        @endif
 
         @if (mobs.length > 0 && (canTreat || activeVetWithdrawals.length > 0))
         <section class="mt-4 console-panel">
@@ -543,7 +567,7 @@ onDestroy(() => {
                       {t:herdingConsole.preflightRestClear}
                     @endif
                   </p>
-                  @if (mob.suggestedFieldId > 0 && !mob.birthing && mob.restMinutesLeft === 0)
+                  @if (canPlan && mob.suggestedFieldId > 0 && !mob.birthing && mob.restMinutesLeft === 0)
                     <form method="POST" action="/api/herding/plan" class="mt-2.5">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="herd_id" value="{{ mob.id }}">

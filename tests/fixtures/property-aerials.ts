@@ -7,9 +7,11 @@ import { mail } from '@stacksjs/email'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { boxOf, groundOf } from '../../app/Support/aerial/ground'
 import { photoUnder, refreshAerials } from '../../app/Support/aerial/photos'
-import { propertyFromAbove } from '../../app/Support/aerial/property'
+import { fieldPictures, propertyFromAbove } from '../../app/Support/aerial/property'
 import { PHOTO_HEIGHT, PHOTO_WIDTH } from '../../app/Support/aerial/sources'
 import { DEMO_GROUND } from '../../app/Support/content/demo-ground'
+import { flightsFor } from '../../app/Support/dashboard'
+import { tidyDemonstrationRecords } from '../../app/Support/demo-records'
 import { addLivestockHolding, addSampleRecordings, layOutDemonstrationFields } from '../../app/Support/demo-holdings'
 import { parseGates } from '../../app/Support/herding/moves/inputs'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
@@ -116,7 +118,8 @@ for (const page of ['dashboard', 'dashboard/fields'] as const) {
   assert.deepEqual(unbalancedTags(html), [], page)
   assert(html.includes(`${photo}?farm=${farm}`) && html.includes('Bayerische Vermessungsverwaltung') && html.includes('creativecommons.org/licenses/by/4.0'), page)
   assert(!html.includes('{t:aerial.demo}'), page)
-  assert.equal(html.includes(`/api/aerials/${distant.id}?`), page === 'dashboard/fields', 'the overview shows one photo, the fields page all')
+  assert.equal(html.match(/class="aerial-photo"/g)?.length, page === 'dashboard/fields' ? 2 : 1, 'the overview shows one photo, the fields page all')
+  assert(html.includes(`<image href="/api/aerials/${distant.id}?`), 'and each field in the list has its own picture')
 }
 const portfolio = await renderPage('dashboard/portfolio', { token: owner.token })
 assert(portfolio.includes(`${photo}?farm=${farm}`) && portfolio.includes('size=small'))
@@ -147,5 +150,49 @@ await addSampleRecordings()
 const demoPage = await renderPage('dashboard', { token: staff.token, query: `farm=${sample}` })
 for (const part of ['{t:aerial.demo}', 'aerial-edge', 'aerial-list'])
   assert(demoPage.includes(part), `the demonstration holding has ${part}`)
+
+// 7. The pages that work with the ground show it: findings lead to their rows, herds stand on their field.
+const pageOf = (view: string, token: string, id = farm) => renderPage(`dashboard/${view}`, { token, query: `farm=${id}` })
+const findingsPage = await pageOf('detections', owner.token)
+assert(findingsPage.includes(`href="#detection-${finding}-name"`) && findingsPage.includes(`id="detection-${finding}-name"`))
+assert(!(await pageOf('detections', eastOnly.token)).includes('aerial-finding-'), 'no finding of a field the viewer may not see')
+const livestock = Number((await db.unsafe<{ farm_id: number }>('SELECT farm_id FROM herds LIMIT 1'))[0]!.farm_id)
+const herdPage = await pageOf('herding', staff.token, livestock)
+assert(herdPage.includes('aerial-label') && !herdPage.includes('action="/api/herding/plan"'), 'staff see where the animals are and plan nothing')
+for (const view of ['planning', 'surveys'])
+  assert((await pageOf(view, staff.token)).includes('{t:staffView.closedBody}') && !(await pageOf(view, owner.token)).includes('{t:staffView.closedBody}'), `${view} tells staff why it is empty`)
+const pictures = fieldPictures(await propertyFromAbove(farm, { fields: null, detections: [], herds: false }))
+assert.deepEqual([...pictures.keys()].sort((a, b) => a - b), [west, east, far].sort((a, b) => a - b))
+for (const { viewBox } of pictures.values()) {
+  const [x, y, width, height] = viewBox.split(' ').map(Number) as [number, number, number, number]
+  assert(x >= 0 && y >= 0 && x + width <= PHOTO_WIDTH + 0.2 && y + height <= PHOTO_HEIGHT + 0.2, 'the cut stays inside the photo')
+}
+
+// 8. Flights are listed by the day they took place, page by page, however late their result came in.
+const flight = (day: string) => insert('missions', { farm_id: farm, field_id: west, purpose: 'field-mapping', status: 'complete', flown_at: `${day}T09:00:00.000Z`, duration_minutes: 10 })
+const [may, july, june, sameDay] = [await flight('2026-05-01'), await flight('2026-07-01'), await flight('2026-06-01'), await flight('2026-06-01')]
+const firstPage = await flightsFor(farm, 2, null, { status: 'flown' })
+assert.deepEqual(firstPage.map(row => row.id), [july, sameDay])
+assert.deepEqual((await flightsFor(farm, 2, null, { status: 'flown', beforeId: sameDay })).map(row => row.id), [june, may])
+
+// 9. Records of the arable demonstration holding are put in order once; a farm of somebody stays as it is.
+const plot = Number((await db.unsafe<{ id: number }>('SELECT id FROM fields WHERE farm_id = ? ORDER BY id LIMIT 1', [sample]))[0]!.id)
+await db.updateTable('fields').set({ crop: 'spring oats' } as never).where('farm_id', '=', sample).execute()
+const night = { field_id: plot, purpose: 'weed-mapping', status: 'complete', flown_at: '2026-06-21T00:33:18.207Z', duration_minutes: 20 }
+const [demoFlight, ownFlight] = [await insert('missions', { ...night, farm_id: sample }), await insert('missions', { ...night, farm_id: farm, field_id: west })]
+for (let i = 0; i < 6; i++)
+  await insert('detections', { farm_id: sample, field_id: plot, mission_id: demoFlight, kind: 'disease', label: 'Yellow rust', severity: 'high', status: 'open', x: 0.5, y: 0.5 })
+assert(await tidyDemonstrationRecords() > 0)
+assert.equal(await tidyDemonstrationRecords(), 0, 'nothing left to do')
+const flightRow = async (id: number) => (await db.unsafe<{ purpose: string, flown_at: string }>('SELECT purpose, flown_at FROM missions WHERE id = ?', [id]))[0]!
+assert.equal((await flightRow(demoFlight)).purpose, 'targeted-weed-control')
+assert.match((await flightRow(demoFlight)).flown_at, /^2026-06-21T(?:0[6-9]|1[01]):33/)
+assert.deepEqual({ ...await flightRow(ownFlight) }, { purpose: night.purpose, flown_at: night.flown_at })
+const findings = await db.unsafe<{ label: string, status: string }>('SELECT label, status FROM detections WHERE farm_id = ?', [sample])
+assert(findings.every(row => row.label === 'Crown rust') && new Set(findings.map(row => row.status)).size === 3)
+const count = async (table: string, id: number) => Number((await db.unsafe<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE farm_id = ?`, [id]))[0]!.n)
+assert.equal(await count('field_seasons', sample), Object.keys(places as object).length * 3)
+assert.deepEqual([await count('field_seasons', farm), await count('farm_capabilities', farm), await count('field_seasons', livestock)], [0, 0, 0])
+assert.deepEqual((await db.unsafe<{ status: string }>('SELECT DISTINCT status FROM farm_capabilities WHERE farm_id = ?', [sample])).map(row => row.status), ['paused'], 'nothing books a flight there')
 
 console.log(JSON.stringify({ oracle: 'property-aerials' }))

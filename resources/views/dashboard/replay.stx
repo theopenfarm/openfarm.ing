@@ -199,7 +199,7 @@ onDestroy(() => {
                     @foreach (marks as mark)
                       <li data-replay-found="{{ mark.t }}">
                         <button type="button" data-replay-jump="{{ mark.t }}" aria-label="{{ mark.label }}, {t:enums.detectionSeverity.{{ mark.severity }}}, {{ mark.clock }}">
-                          <span class="console-status severity-{{ mark.severity }}" aria-hidden="true"></span>
+                          <span class="severity-dot severity-{{ mark.severity }}" aria-hidden="true"></span>
                           <span>{{ mark.label }}</span>
                           <span class="console-row-meta">{t:enums.detectionSeverity.{{ mark.severity }}}</span>
                           <span class="console-row-meta telemetry">{{ mark.clock }}</span>

@@ -1,0 +1,8 @@
+@if (picture)
+  <svg class="field-picture" viewBox="{{ picture.viewBox }}" aria-hidden="true">
+    @if (picture.url)
+      <image href="{{ picture.url }}" width="{{ picture.width }}" height="{{ picture.height }}" preserveAspectRatio="none"></image>
+    @endif
+    <path d="{{ picture.path }}"></path>
+  </svg>
+@endif

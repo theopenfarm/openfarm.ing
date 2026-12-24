@@ -23,7 +23,11 @@
         <path d="{{ area }}" class="aerial-nofly"></path>
       @endforeach
       @foreach (marked.findings as finding)
-        <circle cx="{{ finding.x }}" cy="{{ finding.y }}" r="10" class="aerial-finding aerial-finding-{{ finding.severity }}"><title>{{ finding.label }}</title></circle>
+        @if (finding.href)
+          <a href="{{ finding.href }}" tabindex="-1"><circle cx="{{ finding.x }}" cy="{{ finding.y }}" r="12" class="aerial-finding aerial-finding-{{ finding.severity }}"><title>{{ finding.label }}</title></circle></a>
+        @else
+          <circle cx="{{ finding.x }}" cy="{{ finding.y }}" r="10" class="aerial-finding aerial-finding-{{ finding.severity }}"><title>{{ finding.label }}</title></circle>
+        @endif
       @endforeach
       @foreach (marked.gates as gate)
         <circle cx="{{ gate.x }}" cy="{{ gate.y }}" r="11" class="aerial-gate"></circle>
@@ -31,7 +35,7 @@
     </svg>
     <div class="aerial-labels" aria-hidden="true">
       @foreach (marked.fields as field)
-        <span class="aerial-label" style="left:{{ field.left }}%;top:{{ field.top }}%"><b class="aerial-number">{{ field.number }}</b><span class="aerial-name">{{ field.name }}<small>{{ field.size }}</small></span></span>
+        <a href="/dashboard/fields?farm={{ farmId }}#parcel-{{ field.id }}-name" tabindex="-1" class="aerial-label" style="left:{{ field.left }}%;top:{{ field.top }}%"><b class="aerial-number">{{ field.number }}</b><span class="aerial-name">{{ field.name }}<small>{{ field.size }}</small></span></a>
       @endforeach
       <span class="aerial-north"><i class="i-hugeicons-arrow-up-02"></i>N</span>
       <span class="aerial-scale" style="width:{{ marked.scale.width }}%">{{ marked.scale.text }}</span>
@@ -56,9 +60,9 @@
       @if (marked.exclusions.length)
         <li><span class="aerial-key aerial-key-nofly"></span>{t:aerial.legendNoFly}</li>
       @endif
-      @if (marked.findings.length)
-        <li><span class="aerial-key aerial-key-finding"></span>{t:aerial.legendFinding}</li>
-      @endif
+      @foreach (marked.severities as severity)
+        <li><span class="aerial-key aerial-key-{{ severity }}"></span>{t:aerial.legendFinding}: {t:enums.detectionSeverity.{{ severity }}}</li>
+      @endforeach
     </ul>
     @if (marked.positionText)
       <p class="console-note">{{ marked.positionText }}</p>

@@ -2,6 +2,8 @@ import type { GroundField } from '../../app/Support/aerial/ground'
 import { describe, expect, test } from 'bun:test'
 import { boxOf, groundField, groundParts, photoBox } from '../../app/Support/aerial/ground'
 import { AERIAL_SOURCES, PHOTO_HEIGHT, PHOTO_WIDTH, photoRequest, sourcesFor } from '../../app/Support/aerial/sources'
+import { DEMO_CAPABILITIES, DEMO_CROP_BEFORE, DEMO_CROPS, DEMO_PURPOSES } from '../../app/Support/content/demo-records'
+import { featureBySlug } from '../../app/Support/content/features'
 import { runPrivateDatabaseFixture } from '../support/private-database'
 
 test('every holding is shown from above with its fields outlined, to the people who may see them', async () => {
@@ -42,4 +44,11 @@ describe('the photo\'s ground', () => {
     expect(placed.ring).toBeNull()
     expect(groundParts([placed, { ...placed, id: 2 }])).toHaveLength(1)
   })
+})
+
+test('the demonstration records name capabilities and crops that exist', () => {
+  for (const slug of [...Object.values(DEMO_PURPOSES), ...DEMO_CAPABILITIES.map(([name]) => name)])
+    expect(featureBySlug(slug)?.slug).toBe(slug)
+  for (const [crop, before] of Object.entries(DEMO_CROP_BEFORE))
+    expect([DEMO_CROPS[crop], DEMO_CROPS[before]]).not.toContain(undefined)
 })

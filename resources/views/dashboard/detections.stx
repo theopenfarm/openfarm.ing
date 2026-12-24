@@ -67,6 +67,11 @@ const maySeeFlights = Boolean(farm) && board.scopedFieldIds(farm, 'flights:read'
 const replayable = maySeeFlights ? await replays.replayableFlights(farm.id, [...new Set([...openRows, ...resolvedRows].map(detection => detection.missionId).filter(Boolean))]) : new Set()
 const open = openRows.slice(0, OPEN_PAGE).map(withControls)
 const resolved = resolvedRows.slice(0, RESOLVED_PAGE).map(withControls)
+// The findings of this page on the photo of their fields, each leading to its row.
+const aerial = await import(nodePath.join(process.cwd(), 'app/Support/aerial/page.ts'))
+const land = open.length > 0
+  ? await aerial.landFromAbove(farm.id, { fields: detectionFieldIds, detections: detectionFieldIds, herds: false, findingIds: open.map(detection => detection.id) }, { findingHref: id => `#detection-${id}-name` })
+  : { photos: [], demonstration: false }
 const highSeverityOpen = totals.highOpen
 // Each list's links keep the other list where it is.
 const detPage = (openPage: number, before: number | undefined) => farm
@@ -249,6 +254,22 @@ onDestroy(() => {
           </details>
         @endif
 
+        @if (land.photos.length)
+        <section class="mt-4 console-panel" aria-labelledby="from-above-title">
+          <div class="console-panel-head">
+            <h2 id="from-above-title" class="console-panel-title">{t:aerial.findingsTitle}</h2>
+          </div>
+          @if (land.demonstration)
+            <p class="mb-3 console-note">{t:aerial.demo}</p>
+          @endif
+          <div class="aerial-parts">
+            @foreach (land.photos as marked)
+              @include('property-photo.stx', { marked, farmId: farm.id })
+            @endforeach
+          </div>
+        </section>
+        @endif
+
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <div>
@@ -295,13 +316,16 @@ onDestroy(() => {
               <ul class="console-list">
                 @foreach (open as detection)
                   <li class="console-row">
-                    <span class="console-status severity-{{ detection.severity }}" aria-hidden="true"></span>
-                    <div class="min-w-0">
-                      <p id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</p>
-                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}} · {t:enums.detectionSeverity.{{ detection.severity }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif</p>
+                    <div class="row-body">
+                      <div class="row-split">
+                      <div>
+                      <p class="flex flex-wrap gap-x-2 gap-y-1 items-center"><span id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</span> @include('severity-tag.stx', { severity: detection.severity })</p>
+                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif</p>
+                      </div>
                       @if (detection.replayHref)
-                        <p class="mt-2">@include('replay-link.stx', { href: detection.replayHref, name: detection.name })</p>
+                        @include('replay-link.stx', { href: detection.replayHref, name: detection.name })
                       @endif
+                      </div>
                       @if (detection.hasPhoto)
                         @include('finding-photo.stx', { detection: detection, farm: farm })
                       @endif
@@ -353,12 +377,16 @@ onDestroy(() => {
               <ul class="console-list">
                 @foreach (resolved as detection)
                   <li class="console-row">
-                    <div class="min-w-0">
+                    <div class="row-body">
+                      <div class="row-split">
+                      <div>
                       <p id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif</p>
+                      </div>
                       @if (detection.replayHref)
-                        <p class="mt-2">@include('replay-link.stx', { href: detection.replayHref, name: detection.name })</p>
+                        @include('replay-link.stx', { href: detection.replayHref, name: detection.name })
                       @endif
+                      </div>
                       @if (detection.hasPhoto)
                         @include('finding-photo.stx', { detection: detection, farm: farm })
                       @endif

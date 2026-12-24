@@ -1,0 +1,1 @@
+<span class="severity-tag" title="{t:detections.severityHint}: {t:enums.detectionSeverity.{{ severity }}}"><span class="severity-dot severity-{{ severity }}" aria-hidden="true"></span>{t:enums.detectionSeverity.{{ severity }}}</span>

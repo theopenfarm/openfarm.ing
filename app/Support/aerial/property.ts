@@ -60,7 +60,13 @@ export interface MarkedPhoto {
 }
 
 /** What the viewer may see: null for all fields, a list for some, an empty one for none. */
-export interface PropertyReach { fields: number[] | null, detections: number[] | null, herds: boolean }
+export interface PropertyReach {
+  fields: number[] | null
+  detections: number[] | null
+  herds: boolean
+  /** Only these findings, for a page that lists them. */
+  findingIds?: readonly number[]
+}
 
 /** From a place on the ground to the photo's pixels. The photo's edges are its box, so this is exact. */
 export function placer([west, south, east, north]: GroundBox): (at: LonLat) => [number, number] {
@@ -79,7 +85,7 @@ function scaleBar([west, south, east, north]: GroundBox): MarkedPhoto['scale'] {
   return { metres: length, width: Number((length / metres * 100).toFixed(2)) }
 }
 
-async function openFindings(farmId: number, fields: ReadonlyMap<number, GroundField>, readable: number[] | null): Promise<Array<{ fieldId: number, id: number, label: string, severity: string, at: LonLat }>> {
+async function openFindings(farmId: number, fields: ReadonlyMap<number, GroundField>, readable: number[] | null, only?: readonly number[]): Promise<Array<{ fieldId: number, id: number, label: string, severity: string, at: LonLat }>> {
   if (readable?.length === 0 || fields.size === 0)
     return []
   const ids = [...fields.keys()].filter(id => !readable || readable.includes(id))
@@ -87,15 +93,16 @@ async function openFindings(farmId: number, fields: ReadonlyMap<number, GroundFi
   for (let i = 0; i < ids.length; i += 400) {
     rows.push(...await db.selectFrom('detections').select(['id', 'field_id', 'label', 'severity', 'x', 'y', 'latitude', 'longitude'])
       .where('farm_id', '=', farmId).where('field_id', 'in', ids.slice(i, i + 400)).where('status', 'in', ['open', 'review', 'confirmed'])
-      .orderBy('id', 'desc').limit(MAX_FINDINGS).execute() as Row[])
+      .orderBy('id', 'desc').limit(only ? 2_000 : MAX_FINDINGS).execute() as Row[])
   }
-  return rows.flatMap((row) => {
+  const listed = only && new Set(only)
+  return rows.filter(row => !listed || listed.has(Number(row.id))).flatMap((row) => {
     const field = fields.get(Number(row.field_id))!
     const at: LonLat | null = row.latitude != null && row.longitude != null
       ? [Number(row.longitude), Number(row.latitude)]
       : field.ring && row.x != null && row.y != null ? fromFieldSpace([Number(row.x), Number(row.y)], field.space) : null
     return at ? [{ fieldId: field.id, id: Number(row.id), label: String(row.label ?? ''), severity: String(row.severity ?? ''), at }] : []
-  }).slice(0, MAX_FINDINGS)
+  }).slice(0, only ? undefined : MAX_FINDINGS)
 }
 
 /** Every marked-up photo of a holding, as far as the viewer may see its fields. */
@@ -112,7 +119,7 @@ export async function propertyFromAbove(farmId: number, reach: PropertyReach): P
   const [photos, without, findings, herds] = await Promise.all([
     photosOf(farmId),
     db.selectFrom('farm_aerials').select(['part']).where('farm_id', '=', farmId).where('outcome', '=', 'none').execute() as Promise<Row[]>,
-    openFindings(farmId, shown, fieldScope(reach.detections)),
+    openFindings(farmId, shown, fieldScope(reach.detections), reach.findingIds),
     reach.herds
       ? db.selectFrom('herds').select(['name', 'head_count', 'field_id']).where('farm_id', '=', farmId).orderBy('name', 'asc').execute() as Promise<Row[]>
       : [],
@@ -161,10 +168,42 @@ export async function propertyFromAbove(farmId: number, reach: PropertyReach): P
   })
 }
 
-/** The photos with everything the page says about them, in the reader's language. */
-export function describedPhotos(photos: readonly MarkedPhoto[]) {
+export interface FieldPicture { url: string, viewBox: string, width: number, height: number, path: string }
+
+/** A small picture of every outlined field: the same photo, cut to the field. */
+export function fieldPictures(photos: readonly MarkedPhoto[]): Map<number, FieldPicture> {
+  const pictures = new Map<number, FieldPicture>()
+  for (const marked of photos) {
+    for (const field of marked.fields.filter(item => item.path)) {
+      const places = [...field.path.matchAll(/[ML](\S+) ([^LZ]+)/g)].map(match => [Number(match[1]), Number(match[2])] as const)
+      const [xs, ys] = [places.map(place => place[0]), places.map(place => place[1])]
+      const [left, top, right, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+      // As wide as the photo is, with a margin, and never past its edge.
+      const width = Math.min(marked.width, Math.max((right - left), (bottom - top) * marked.width / marked.height) * 1.25)
+      const height = width * marked.height / marked.width
+      const x = Math.min(marked.width - width, Math.max(0, (left + right - width) / 2))
+      const y = Math.min(marked.height - height, Math.max(0, (top + bottom - height) / 2))
+      pictures.set(field.id, {
+        url: marked.photo?.url ?? '',
+        viewBox: [x, y, width, height].map(value => value.toFixed(1)).join(' '),
+        width: marked.width,
+        height: marked.height,
+        path: field.path,
+      })
+    }
+  }
+  return pictures
+}
+
+/**
+ * The photos with everything the page says about them, in the reader's
+ * language. `findingHref` is where a finding on the photo leads; `herdLabels`
+ * writes the animals on a field instead of its size.
+ */
+export function describedPhotos(photos: readonly MarkedPhoto[], options: { findingHref?: (id: number) => string, herdLabels?: boolean } = {}) {
   const copy = pageTranslations().aerial
   const size = (field: MarkedField) => `${formatFigure(field.hectares)} ha`
+  const animals = (field: MarkedField) => field.herds.map(herd => fillPlaceholders(copy.herd, { head: herd.head, name: herd.name }))
   return photos.map((marked) => {
     const unsurveyed = marked.fields.filter(field => !field.path).length
     return {
@@ -174,10 +213,12 @@ export function describedPhotos(photos: readonly MarkedPhoto[]) {
       creditText: marked.photo ? fillPlaceholders(copy.credit, { credit: marked.photo.credit }).replace(/\.$/, ',') : '',
       positionText: unsurveyed > 0 ? countText(unsurveyed, copy.positionOne, copy.positionOther) : '',
       scale: { ...marked.scale, text: fillPlaceholders(copy.metres, { metres: marked.scale.metres }) },
+      severities: ['high', 'medium', 'low'].filter(severity => marked.findings.some(finding => finding.severity === severity)),
+      findings: marked.findings.map(finding => ({ ...finding, href: options.findingHref?.(finding.id) ?? '' })),
       fields: marked.fields.map(field => ({
         ...field,
-        size: size(field),
-        about: [field.crop, size(field), ...field.herds.map(herd => fillPlaceholders(copy.herd, { head: herd.head, name: herd.name }))].filter(Boolean).join(' · '),
+        size: options.herdLabels && field.herds.length > 0 ? animals(field).join(', ') : size(field),
+        about: [field.crop, size(field), ...animals(field)].filter(Boolean).join(' · '),
       })),
     }
   })
