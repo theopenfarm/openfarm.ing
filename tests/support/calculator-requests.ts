@@ -2,7 +2,7 @@ import type { callAction } from './call-action'
 import FieldScienceAction from '../../app/Actions/Agronomy/FieldScienceAction'
 import * as spray from '../../app/Actions/Agronomy/SprayComplianceAction'
 import { BbchForecastAction, DamageClaimAction, OilseedRapeAutumnAction, SeedingPlanAction, SpectralPassAction, StripTrialAction } from '../../app/Actions/Agronomy/CropPlanningActions'
-import { BeeProtectionAction, BufferCheckAction, CopperFungicideCapAction, DiseaseRiskAction, MycotoxinGuardAction, ResistanceCheckAction, SeedPotatoVirusAction, SprayerWashpadAction, TankMixAction, ThermalInversionSprayAction, WeedThresholdAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { BeeProtectionAction, BufferCheckAction, CopperFungicideCapAction, DiseaseRiskAction, DriftWaterMatrixAction, DuevRedZoneCheckAction, IpmComplianceAction, MrlResidueCheckAction, MycotoxinGuardAction, PflSchGGateAction, PppAuthorisationAction, PppStorageCheckAction, ResistanceCheckAction, SeedPotatoVirusAction, SprayerWashpadAction, SubstanceBanCheckAction, TankMixAction, ThermalInversionSprayAction, WeedThresholdAction } from '../../app/Actions/Agronomy/CropProtectionActions'
 import { BiodiversityHedgerowAction, CrcfMrvAction, CsaFarmBoxAction, DecarbonizationScope3Action, FarmSuccessionDscrAction, FarmVendingAction, GapSubsidyAction, GrainHedgingAction, GrossMarginAction, LandValuationAction, ParametricInsuranceAction } from '../../app/Actions/Agronomy/FarmFinanceActions'
 import { DrainageNitrateAction, FertigationAction, ManureSeparatorAction, NutrientBalanceAction, SlurrySpreadingAction, SlurryStorageCapacityAction, TileDrainageAction } from '../../app/Actions/Agronomy/NutrientActions'
 import { CompostBiocharAction, CoverCropBiologyAction, CropRotationAction, CtfTramlineAction, GypsumLimeAction, SoilCompactionAction, SoilErosionAction, SoilLabAction, SoilSensorCalAction } from '../../app/Actions/Agronomy/SoilActions'
@@ -140,4 +140,42 @@ export const AGRONOMY_CALCULATORS: [Calculator, string, Record<string, unknown>]
   [CopperFungicideCapAction, 'copper-cap', { crop: 'vineyard', scheme: 'eu_organic', priorSixYearsAppliedKgCuHa: 18, currentYearAppliedKgCuHa: 2.1, plannedNextPassKgCuHa: 0.5, topsoilCopperMgPerKg: 28 }],
   [SiloCo2AerationAction, 'silo-co2', { headspaceCo2Ppm: 480, grainTempC: 18, grainMoisturePct: 14, ambientTempC: 11, ambientRelativeHumidityPct: 62 }],
   [SprayerWashpadAction, 'washpad', { annualRinsateLiters: 4500, substrateVolumeM3: 5.5, substrateMoisturePct: 30, hasRainRoofCover: true, stormDrainIsolated: true, inFieldTripleRinsePerformed: true }],
+  [DriftWaterMatrixAction, 'drift-water-matrix', {
+    nwConditionCode: 'NW607_1', installedJkiDriftClassPct: 90, labelBaseDistanceM: 20, actualWaterwayDistanceM: 25, permanentGreenStripAlongWater: true,
+    slopeTowardWaterPercent: 1, sowingTreatedSeed: false,
+  }],
+  [DuevRedZoneCheckAction, 'duev-red-zone-check', {
+    parcelName: 'North', inNitrateRedZoneSection13a: false, landUse: 'arable', fertiliserType: 'mineral_or_slurry', applicationDateIso: '2026-04-12T08:00:00Z',
+    calculatedNDemandKgHa: 170, plannedTotalNKgHa: 150, parcelOrganicNKgHa: 80, soilFloodedWaterloggedSnowOrFrozen: false, slopeTowardWaterPercent: 1,
+    waterwayDistanceM: 30, boundarySpreadingDeviceUsed: true,
+  }],
+  [IpmComplianceAction, 'ipm-check', {
+    parcelName: 'North', targetPestOrWeed: 'Septoria tritici', preventiveCulturalMeasuresDocumented: true, fieldMonitoringCompleted: true,
+    economicDamageThresholdExceeded: true, nonChemicalAlternativeEvaluated: true, doseMinimizedOrSpotTreated: true, plannedMoaGroup: 'FRAC 3',
+    priorSeasonMoaGroups: ['FRAC 7'], operatorPpeVerified: true, cabCat4FilterRequired: false, reentryNoticePostedForWorkers: true,
+  }],
+  [MrlResidueCheckAction, 'mrl-residue-check', {
+    lotCode: 'WW-04', cropName: 'Winter wheat', activeSubstance: 'tebuconazole', measuredResidueMgPerKg: 0.05, statutoryEuMrlMgPerKg: 0.3,
+    substanceAuthorisedForCrop: true, infantOrBabyFoodContract: false, oneStepBackForwardTraceabilityVerified: true,
+  }],
+  [PflSchGGateAction, 'pflschg-gate', {
+    operatorSachkundeId: 'SK-1', lastFortbildungDateIso: '2026-02-10T00:00:00Z', sprayerInspectionExpiresAtIso: '2028-06-30T00:00:00Z',
+    applicationPlatform: 'tractor_boom', bvlRegistrationNo: '024120-00', productName: 'Test product', productAuthorisationExpiresAtIso: '2029-12-31T00:00:00Z',
+    requiredJkiDriftClassPct: 50, installedJkiDriftClassPct: 90, requiredWaterwayBufferM: 10, actualWaterwayDistanceM: 25, slopeTowardWaterPercent: 1,
+    operatorPpeVerified: true, ipmThresholdVerified: true, nonChemicalAlternativesEvaluated: true, sealedOrNonAgriculturalSurface: false,
+    inPflSchAnwVProtectedArea: false, cropEppoCode: 'TRZAW', iacsParcelOrCoords: 'DENILI0412340001',
+  }],
+  [PppAuthorisationAction, 'ppp-authorisation-check', {
+    productName: 'Test product', bvlRegistrationNumber: '024120-00', isParallelImport: false, indicationMatchesCropAndPest: true, authorisationStatus: 'active',
+    organicCertifiedParcel: false, plannedApplicationDateIso: '2026-05-04T08:00:00Z',
+  }],
+  [PppStorageCheckAction, 'ppp-storage-check', {
+    lockedSachkundeOnlyAccess: true, originalLabelledContainersOnly: true, separatedFromFoodAndFeed: true, totalLiquidVolumeLiters: 400, largestContainerLiters: 20,
+    containmentBundCapacityLiters: 60, inWaterProtectionZone: false, floorDrainsSealedOrAbsent: true, storeTempC: 12, safetyDataSheetsAndInventoryCurrent: true,
+    emergencySpillAndEyewashKitReady: true, expiredPastUseUpProductsInActiveStock: 0, fillStationEn1717AirGapVerified: true, emptyContainersTripleRinsedPamira: true,
+  }],
+  [SubstanceBanCheckAction, 'substance-ban-check', {
+    activeSubstance: 'tebuconazole', inWaterOrSpringProtectionArea: false, inCoreNatureProtectedArea: false, ntConditionCode: 'NT101',
+    distanceToTerrestrialEdgeStructureM: 30, installedJkiDriftClassPct: 90,
+  }],
 ]
