@@ -193,7 +193,7 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       await waitFor(async () => (await text('[role="alert"]')).includes('different farm or field'), 10000, { label: 'mismatched declaration refusal' })
       await attach(fileA)
       await submit()
-      await waitFor(async () => (await text('#planning-result-title')) === 'Declared survey preview', 20000, { label: 'pinned Drone plan rendered in the console' })
+      await waitFor(async () => (await text('#planning-result-title')) === 'The planned flight', 20000, { label: 'pinned Drone plan rendered in the console' })
       assert.match(await text('[data-planning-area]'), /2\.56 m²/)
       assert.equal(await cdp.evaluate('document.querySelectorAll("[data-planning-lanes] tr").length'), 5)
       assert.equal(await text('[data-planning-digest]'), createHash('sha256').update(raw).digest('hex'))
