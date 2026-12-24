@@ -80,6 +80,7 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   // Links the person made on someone else's holding go too.
   'holding_calendar_links': byIdPrefix,
   'wildlife:kitzrettung_rescues': byIdPrefix,
+  'wildlife:kitzrettung_releases': byIdPrefix,
   'holding_consent_latest': byIdPrefix,
   'water_abstraction_permits': byIdPrefix,
   'water_meter_events': byIdPrefix,
@@ -108,6 +109,9 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'tamg_vet_withdrawals': { kind: 'retain', basis: STATUTORY_RETENTION.veterinaryTreatments.basis },
   'fleet:blackbox': { kind: 'retain', basis: STATUTORY_RETENTION.flightLogs.basis },
   'holding_ai_act_ledger': { kind: 'retain', basis: STATUTORY_RETENTION.automatedDecisions.basis },
+  'fleet:easa_occurrences': { kind: 'retain', basis: STATUTORY_RETENTION.aviationOccurrences.basis },
+  'security:gdpr_breaches': { kind: 'retain', basis: STATUTORY_RETENTION.gdprBreachRegister.basis },
+  'security:gdpr_dsar': { kind: 'retain', basis: STATUTORY_RETENTION.gdprConsentAndDsarProof.basis },
   'two_factor_enable_tries': { kind: 'transient', reason: 'no writer remains; rows expire after 15 minutes' },
   'two_factor_recovery_reveal': { kind: 'user' },
   'auth:2fa_attempts': { kind: 'transient', reason: 'keyed by a hashed sign-in challenge, gone after 10 minutes' },

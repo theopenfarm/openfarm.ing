@@ -6,6 +6,7 @@ import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
 import { PHI_REI_LOCKOUTS_NS } from '../Support/agronomy/phi-rei-lockout'
+import { NS_EASA_OCCURRENCES } from '../Support/fleet/easa-occurrence'
 import { FLEET_BLACKBOX_NS } from '../Support/fleet/flight-blackbox'
 import { VETERINARY_TREATMENTS_NS } from '../Support/herding/veterinary-withdrawal'
 import { pruneEndedApiKeys } from '../Support/integrations/scoped-keys'
@@ -14,6 +15,7 @@ import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher
 import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { HOLDING_SSE_RING_NS } from '../Support/realtime/stream-hub'
 import { AI_ACT_LEDGER_NS } from '../Support/security/ai-act-ledger'
+import { NS_GDPR_BREACHES, NS_GDPR_DSAR } from '../Support/security/gdpr-governance'
 import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction, requireOperationalStore } from '../Support/sqlite-kv'
 import { pruneEndedGrants } from '../Support/team/access'
 import { legalMinimumEndsMs, LIVE_HOLDING_CEILING_DAYS, STATUTORY_RETENTION } from '../Support/statutory-retention'
@@ -24,7 +26,7 @@ import { legalMinimumEndsMs, LIVE_HOLDING_CEILING_DAYS, STATUTORY_RETENTION } fr
 
 export interface RetentionItem {
   id: string
-  category: 'security_clip' | 'webhook_receipt' | 'telemetry_snapshot' | 'ai_decision' | 'spray_record' | 'flight_log' | 'veterinary_treatment'
+  category: 'security_clip' | 'webhook_receipt' | 'telemetry_snapshot' | 'ai_decision' | 'spray_record' | 'flight_log' | 'veterinary_treatment' | 'aviation_occurrence' | 'gdpr_breach' | 'gdpr_dsar'
   createdAt: string
   legalHold: boolean
   /** The holding has no owner: a statutory record goes when its legal minimum ends. */
@@ -48,6 +50,9 @@ const DEFAULT_RULES: Record<RetentionItem['category'], RetentionRule> = {
   spray_record: { minimum: STATUTORY_RETENTION.plantProtection, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
   flight_log: { minimum: STATUTORY_RETENTION.flightLogs, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
   veterinary_treatment: { minimum: STATUTORY_RETENTION.veterinaryTreatments, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
+  aviation_occurrence: { minimum: STATUTORY_RETENTION.aviationOccurrences, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
+  gdpr_breach: { minimum: STATUTORY_RETENTION.gdprBreachRegister, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
+  gdpr_dsar: { minimum: STATUTORY_RETENTION.gdprConsentAndDsarProof, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
 }
 
 export function evaluateRetentionSweep(items: RetentionItem[], nowMs = Date.now()): {
@@ -142,10 +147,31 @@ const KV_SWEEP_SPECS: KvArraySweepSpec[] = [
     isLegalHold: e => Boolean(e.legalHold) || [e.reiExpiresAt, e.phiExpiresAt, e.grazingExpiresAt]
       .some(expires => !Number.isFinite(Date.parse(String(expires))) || Date.parse(String(expires)) > Date.now()),
   },
+  {
+    namespace: NS_EASA_OCCURRENCES,
+    category: 'aviation_occurrence',
+    getId: (e, idx) => String(e.occurrenceId ?? idx),
+    getCreatedAt: e => String(e.occurredAt ?? e.recordedAt ?? ''),
+    isLegalHold: e => Boolean(e.legalHold) || Boolean(e.mandatory72hReport && !e.reportedToAuthorityAt),
+  },
+  {
+    namespace: NS_GDPR_BREACHES,
+    category: 'gdpr_breach',
+    getId: (e, idx) => String(e.breachId ?? idx),
+    getCreatedAt: e => String(e.becameAwareAt ?? e.recordedAt ?? ''),
+    isLegalHold: e => Boolean(e.legalHold) || Boolean(e.notifyAuthorityRequired && !e.authorityNotifiedAt),
+  },
+  {
+    namespace: NS_GDPR_DSAR,
+    category: 'gdpr_dsar',
+    getId: (e, idx) => String(e.requestId ?? idx),
+    getCreatedAt: e => String(e.receivedAt ?? ''),
+    isLegalHold: e => Boolean(e.legalHold) || e.status === 'open' || e.status === 'identity_pending' || Boolean(e.processingRestrictedArt18),
+  },
 ]
 
 /** Categories a law keeps (statutory-retention.ts), as opposed to working data. */
-const STATUTORY_CATEGORIES: ReadonlySet<RetentionItem['category']> = new Set(['ai_decision', 'spray_record', 'flight_log', 'veterinary_treatment'])
+const STATUTORY_CATEGORIES: ReadonlySet<RetentionItem['category']> = new Set(['ai_decision', 'spray_record', 'flight_log', 'veterinary_treatment', 'aviation_occurrence', 'gdpr_breach', 'gdpr_dsar'])
 
 type SweepBucket = ReturnType<typeof opsKvList<Array<Record<string, unknown>> | Record<string, unknown>>>[number]
 

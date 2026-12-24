@@ -1,5 +1,6 @@
 import { canonicalJson, sha256Hex } from './security/privacy'
 import { scrubSecretsFromString } from './security/secret-scrubber'
+import { STATUTORY_RETENTION } from './statutory-retention'
 
 /**
  * GDPR Art. 15 (Right of Access) & Art. 20 (Data Portability) self-service
@@ -55,6 +56,40 @@ export function buildFarmerGdprExport(
     regulation: 'GDPR Art. 15 / Art. 20' as const,
     subjectUserId: userId,
     exportedAt: now.toISOString(),
+    art15Disclosures: {
+      purposesOfProcessing: [
+        'Account authentication, multi-user holding access control, and security auditing (Art. 6(1)(b), Art. 6(1)(f))',
+        'Precision agronomy scouting, prescription generation, and statutory spray/fertiliser recordkeeping (Art. 6(1)(b), Art. 6(1)(c))',
+        'Livestock welfare monitoring, herding governance, and veterinary withdrawal compliance (Art. 6(1)(b), Art. 6(1)(c))',
+        'Farm perimeter security monitoring, privacy-masked incident logging, and legal-hold preservation (Art. 6(1)(f), BDSG §4)',
+      ],
+      categoriesOfPersonalData: Object.keys(sanitized).sort(),
+      recipientCategories: [
+        'Holding owner and authorised team delegates (role-scoped)',
+        'Competent agricultural, veterinary, aviation, or data-protection authorities when required by law',
+        'Configured EU/EEA hosting and transactional email subprocessors listed in the holding RoPA (Art. 30)',
+      ],
+      retentionCriteria: {
+        plantProtection: STATUTORY_RETENTION.plantProtection.basis,
+        fertiliser: STATUTORY_RETENTION.fertiliser.basis,
+        flightLogs: STATUTORY_RETENTION.flightLogs.basis,
+        veterinaryTreatments: STATUTORY_RETENTION.veterinaryTreatments.basis,
+        automatedDecisions: STATUTORY_RETENTION.automatedDecisions.basis,
+        perimeterSecurityClips: 'Automatically purged after configured retention window (default 72 hours, BDSG §4) unless frozen under Legal Hold (Art. 17(3)(e)).',
+      },
+      dataSubjectRights: [
+        'Right of access (Art. 15)',
+        'Right to rectification (Art. 16)',
+        'Right to erasure subject to statutory retention overrides (Art. 17)',
+        'Right to restriction of processing (Art. 18)',
+        'Right to data portability in machine-readable JSON (Art. 20)',
+        'Right to object to legitimate-interest processing (Art. 21)',
+        'Right to human review of automated decisions (Art. 22 / EU AI Act Art. 14)',
+        'Right to lodge a complaint with a competent EU supervisory authority (Art. 77)',
+      ],
+      automatedDecisionMaking: 'High-impact operational decisions (herd moves, spray prescriptions, AI advisories) require explicit human authorisation and support manual override (Art. 22(3) / EU AI Act Art. 14).',
+      internationalTransferSafeguards: 'Core platform storage and processing operate inside the EU/EEA; any external webhook or third-party integration requires holding-configured Art. 28 AVV and Chapter V safeguards.',
+    },
     categories: sanitized,
   }
   return {

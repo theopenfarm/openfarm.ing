@@ -105,6 +105,71 @@ export function computeZoneDigest(input: {
   }))
 }
 
+/** Recommended German DSK BDSG §4 ceiling for routine security video clips (72 hours). */
+export const BDSG_RECOMMENDED_RETENTION_HOURS = 72
+/** Maximum documented weekend/holiday security clip retention under DSK guidance (168 hours / 7 days). */
+export const BDSG_MAX_ROUTINE_RETENTION_HOURS = 168
+
+export interface BdsgVideoComplianceInput {
+  retentionHours: number
+  retentionJustification?: string
+  adjacentPublicRoadOrFootpath: boolean
+  adjacentNeighbourDwellings: boolean
+  privacyMasks: readonly PrivacyMaskPolygon[]
+  entranceSignageVerified: boolean
+  signageListsControllerAndDpo: boolean
+  signageListsPurposeAndRetention: boolean
+  dpiaCompleted: boolean
+}
+
+/**
+ * Evaluate German BDSG §4 & GDPR Art. 6(1)(f) / Art. 13 / Art. 25 video and
+ * aerial-perimeter monitoring posture.
+ */
+export function evaluateBdsgVideoCompliance(input: BdsgVideoComplianceInput): {
+  compliant: boolean
+  violations: string[]
+  warnings: string[]
+} {
+  const violations: string[] = []
+  const warnings: string[] = []
+
+  if (!Number.isFinite(input.retentionHours) || input.retentionHours <= 0) {
+    violations.push('GDPR Art. 5(1)(e): security clip retention window must be a positive finite hour count.')
+  }
+  else if (input.retentionHours > BDSG_MAX_ROUTINE_RETENTION_HOURS) {
+    violations.push(`BDSG §4 / DSK video guidance: routine clip retention (${input.retentionHours} h) exceeds the ${BDSG_MAX_ROUTINE_RETENTION_HOURS} h (7-day) ceiling; reduce to <= 72 h and use Legal Hold for incidents.`)
+  }
+  else if (input.retentionHours > BDSG_RECOMMENDED_RETENTION_HOURS && !String(input.retentionJustification ?? '').trim()) {
+    warnings.push(`BDSG §4 / DSK guidance: retention (${input.retentionHours} h) exceeds the 72 h benchmark; document an operational justification (e.g. weekend unmanned farm coverage).`)
+  }
+
+  const hasPublicMask = input.privacyMasks.some(m => (m.kind === 'public_road' || m.kind === 'footpath') && m.ring.length >= 3)
+  const hasNeighbourMask = input.privacyMasks.some(m => (m.kind === 'neighbour_house' || m.kind === 'neighbour_garden') && m.ring.length >= 3)
+  if (input.adjacentPublicRoadOrFootpath && !hasPublicMask) {
+    violations.push('BDSG §4 / GDPR Art. 25: public roads or footpaths adjacent to monitored zones must be masked out in hardware privacy_masks polygons.')
+  }
+  if (input.adjacentNeighbourDwellings && !hasNeighbourMask) {
+    violations.push('GDPR Art. 25 / BGB §823: neighbouring houses or gardens must be excluded via privacy_masks polygons.')
+  }
+
+  if (!input.entranceSignageVerified) {
+    violations.push('BDSG §4(2) / GDPR Art. 13: visible entrance signage announcing video/aerial monitoring must be verified at all farm access points.')
+  }
+  if (!input.signageListsControllerAndDpo || !input.signageListsPurposeAndRetention) {
+    violations.push('GDPR Art. 13(1)-(2) / DSK layered signage standard: entrance notice must state controller identity, DPO/privacy contact, purpose, Art. 6(1)(f) lawful basis, retention period, and data subject rights.')
+  }
+  if (!input.dpiaCompleted) {
+    violations.push('GDPR Art. 35(3)(c): systematic perimeter or aerial monitoring requires a completed Data Protection Impact Assessment (DPIA).')
+  }
+
+  return {
+    compliant: violations.length === 0,
+    violations,
+    warnings,
+  }
+}
+
 /** Compute GDPR retention expiry timestamp (default 72 hours, clamped 1..720h). */
 export function computeSecurityRetentionExpiry(createdAt: Date | string, retentionHours = 72): string {
   const base = createdAt instanceof Date ? createdAt : new Date(createdAt)

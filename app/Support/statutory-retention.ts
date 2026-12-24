@@ -60,6 +60,14 @@ export const STATUTORY_RETENTION = {
   veterinaryTreatments: { minDays: daysCovering(5), basis: 'veterinary treatment records (Reg. (EU) 2019/6 Art. 108(5), THAMNV sec. 1(1): five years)' },
   /** Logs of automated decisions: at least six months (184 days covers any six). */
   automatedDecisions: { minDays: 184, basis: 'automated decision log (EU AI Act Art. 12 and 26(6): six months)' },
+  /** Aviation occurrence reports: Reg. (EU) 376/2014 & Reg. (EU) 2019/947 UAS.SPEC.050 (three years). */
+  aviationOccurrences: { minDays: daysCovering(3), basis: 'mandatory aviation occurrence reports (Reg. (EU) 376/2014 & Reg. (EU) 2019/947 Art. 19(2): three years)' },
+  /** GDPR Art. 33(5) personal data breach register (accountability record, five years). */
+  gdprBreachRegister: { minDays: daysCovering(5), basis: 'GDPR Art. 33(5) personal data breach accountability register (five years)' },
+  /** GDPR Art. 7 & Art. 12 DSAR / consent proof (regular limitation BGB sec. 195: three years after year-end). */
+  gdprConsentAndDsarProof: { yearsAfterYear: 3, basis: 'GDPR Art. 7 / Art. 12 accountability & BGB sec. 195 limitation proof (three years after year-end)' },
+  /** Kitzrettung pre-mowing TierSchG due-diligence certificates (BGB sec. 195 / TierSchG sec. 17 proof: three years after year-end). */
+  kitzrettungDueDiligence: { yearsAfterYear: 3, basis: 'TierSchG sec. 1 / sec. 17 pre-mowing wildlife due-diligence record (three years after year-end)' },
 } as const satisfies Record<string, StatutoryRetention>
 
 /**
