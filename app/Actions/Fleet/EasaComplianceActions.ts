@@ -4,9 +4,11 @@ import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAsse
 import { evaluateGermanAirspacePermits } from '../../Support/fleet/easa-airspace-permits'
 import { evaluateEasaCrossBorderCompliance } from '../../Support/fleet/easa-crossborder'
 import { evaluateEasaLucAndOmCompliance } from '../../Support/fleet/easa-luc-om'
+import { evaluateCampMaintenance } from '../../Support/fleet/easa-maintenance-camp'
 import { EASA_OCCURRENCE_KINDS, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../Support/fleet/easa-occurrence'
 import { EASA_AIRSPACE_CLASSES, EASA_OPERATION_MODES, EASA_PILOT_CERTIFICATES, EASA_POPULATION_DENSITIES, EASA_UAS_CLASSES, evaluateEasaOperation } from '../../Support/fleet/easa-operations'
 import { EASA_PREDEFINED_SCENARIOS, evaluateEasaPdraSts } from '../../Support/fleet/easa-pdra-sts'
+import { evaluateWeatherIcingAndKp } from '../../Support/fleet/easa-weather-icing-notam'
 import { evaluatePilotCurrency } from '../../Support/fleet/pilot-currency'
 import { evaluateRedAndBatteryCompliance, RADIO_BANDS } from '../../Support/fleet/red-battery-compliance'
 import { evaluateSoraOsoReadiness, SORA_ROBUSTNESS_LEVELS, SORA_SAILS } from '../../Support/fleet/sora-oso'
@@ -366,4 +368,52 @@ export const EasaAirspacePermitsAction = defineAssessment({
     transportAuthorityExemptionVerified: maybe.boolean(),
   },
   evaluate: evaluateGermanAirspacePermits,
+})
+
+export const CampMaintenanceAction = defineAssessment({
+  name: 'CampMaintenanceAction',
+  description: 'Audit EASA AMC1 UAS.SPEC.050(1)(f) Life-Limited Parts (LLP), overdue AD/SB directives, dual-inspection sign-off, FCF, and corrosion intervals',
+  path: '/api/fleet/camp-maintenance-check',
+  limit: 'fleet-camp-maintenance',
+  fields: {
+    assetSerial: need.string({ maxLength: 64 }),
+    lifeLimitedParts: need.array(need.object({
+      partName: need.string({ maxLength: 80 }),
+      currentHours: need.number({ min: 0, max: 100_000 }),
+      maxHours: need.number({ min: 0.1, max: 100_000 }),
+      currentCycles: need.integer({ min: 0, max: 1_000_000 }),
+      maxCycles: need.integer({ min: 1, max: 1_000_000 }),
+      monthsInstalled: need.number({ min: 0, max: 600 }),
+      maxCalendarMonths: need.number({ min: 1, max: 600 }),
+    }), { maxItems: 64 }),
+    overdueMandatoryAdOrSbCount: need.integer({ min: 0, max: 500 }),
+    flightCriticalMaintenancePerformed: need.boolean(),
+    independentDualInspectionSignedOff: maybe.boolean(),
+    functionalCheckFlightCompletedInSafeArea: maybe.boolean(),
+    daysSinceCorrosionAndChemicalInspection: need.number({ min: 0, max: 3650 }),
+    handlesCorrosiveAgPayloads: need.boolean(),
+  },
+  evaluate: evaluateCampMaintenance,
+})
+
+export const WeatherIcingKpAction = defineAssessment({
+  name: 'WeatherIcingKpAction',
+  description: 'Evaluate EASA SORA OSO #23/#24 rotor-icing lockout, AFM wind limits, density-altitude thrust margin, geomagnetic Kp GNSS storm risk, and twilight transition',
+  path: '/api/fleet/weather-icing-check',
+  limit: 'fleet-weather-icing',
+  fields: {
+    ambientTempC: need.number({ min: -60, max: 60 }),
+    dewPointC: need.number({ min: -70, max: 50 }),
+    visiblePrecipitationOrFreezingFog: need.boolean(),
+    certifiedDeIcingEquipped: need.boolean(),
+    measuredGustMs: need.number({ min: 0, max: 100 }),
+    aircraftMaxDemonstratedWindMs: need.number({ min: 1, max: 60 }),
+    densityAltitudeM: need.number({ min: -500, max: 10_000 }),
+    hoverThrustMarginPct: need.number({ min: 0, max: 200 }),
+    geomagneticKpIndex: need.number({ min: 0, max: 9 }),
+    precisionRtkOrBvlosMission: need.boolean(),
+    extendsPastCivilTwilight: need.boolean(),
+    nightAuthAndGreenStrobeVerified: maybe.boolean(),
+  },
+  evaluate: evaluateWeatherIcingAndKp,
 })
