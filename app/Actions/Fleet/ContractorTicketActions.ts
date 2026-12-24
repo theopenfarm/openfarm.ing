@@ -1,40 +1,11 @@
 import type { ContractorWorkTicket } from '../../Support/fleet/contractor-tickets'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { defineAssessment, jsonBodyOf, maybe, need } from '../../Support/assessment'
-import { BATTERY_CARRIAGE, buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../Support/fleet/battery-lifecycle'
+import { jsonBodyOf } from '../../Support/assessment'
 import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, ImplausibleArea, listContractorTickets, resolveContractorTicketReview } from '../../Support/fleet/contractor-tickets'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
-
-export const BatteryLifecycleAction = defineAssessment({
-  name: 'BatteryLifecycleAction',
-  description: 'Evaluate LiPo battery State-of-Health (SoH) and generate an ADR road-transport manifest (UN3480 for packs alone, UN3481 with or in equipment)',
-  path: '/api/fleet/battery-adr',
-  limit: 'fleet-battery-adr',
-  fields: {
-    vehicleLabel: maybe.string({ maxLength: 80 }),
-    packs: need.array(need.object({
-      packSerial: need.string({ maxLength: 80 }),
-      nominalWh: need.number({ min: 0.1, max: 100_000 }),
-      nominalCapacityAh: need.number({ min: 0.1, max: 10_000 }),
-      measuredCapacityAh: need.number({ min: 0, max: 10_000 }),
-      cycleCount: need.integer({ min: 0, max: 100_000 }),
-      maxRatedCycles: need.integer({ min: 1, max: 100_000 }),
-      cellInternalResistanceMOhm: need.number({ min: 0, max: 100_000 }),
-      baselineResistanceMOhm: need.number({ min: 0.01, max: 100_000 }),
-      highTempStorageHours: need.number({ min: 0, max: 1_000_000 }),
-      swollenOrDamaged: need.boolean(),
-      // Left out, the pack travels alone: UN3480.
-      carriage: maybe.oneOf(BATTERY_CARRIAGE),
-    }), { minItems: 1, maxItems: 100 }),
-  },
-  evaluate: ({ vehicleLabel, packs }) => ({
-    assessments: packs.map(evaluateBatteryPackSoH),
-    manifest: buildAdrUn3481Manifest(vehicleLabel ?? '', packs),
-  }),
-})
 
 export const ContractorTicketListAction = new Action({
   name: 'ContractorTicketListAction',
@@ -219,5 +190,3 @@ export const ContractorTicketReviewAction = new Action({
     return Response.json({ ok: true, data: resolved }, { headers: scoped.headers })
   },
 })
-
-export default BatteryLifecycleAction

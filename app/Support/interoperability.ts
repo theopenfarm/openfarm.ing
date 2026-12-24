@@ -79,10 +79,7 @@ export function buildKitzrettungKml(fieldName: string, pins: readonly FawnPin[])
 }
 
 function formatIcsDate(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime()))
-    return '20261217T060000Z'
-  return `${d.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`
+  return `${iso.replace(/[-:]/g, '').slice(0, 15)}Z`
 }
 
 function escapeIcs(value: string): string {
@@ -266,7 +263,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/prescriptions/{fieldId}/isoxml': { get: { summary: 'Download safety-clamped, Ed25519-signed ISOXML (TASKDATA.XML) and GeoJSON, or the zones as a zipped shapefile' } },
       '/api/sustainability': { get: { summary: 'Holding input savings, CO2e, and Düngeverordnung ledger (JSON or CSV)' } },
       '/api/agronomy/assess': { post: { summary: 'Evaluate frost inversion, CWSI irrigation, soil compaction trafficability, and carbon MRV' } },
-      '/api/agronomy/weather-window': { post: { summary: 'Evaluate live/cached DWD weather, Delta-T spray drift, and BienSchV B1-B4 bee gate' } },
+      '/api/agronomy/weather-window': { post: { summary: 'Evaluate live/cached Open-Meteo weather, Delta-T spray drift, and BienSchV B1-B4 bee gate' } },
       '/api/agronomy/mission-split': { post: { summary: 'Split large field prescriptions into tank-mix & >=25% reserve sorties' } },
       '/api/agronomy/resistance-check': { post: { summary: 'Evaluate HRAC herbicide Mode-of-Action resistance rotation risk' } },
       '/api/agronomy/nutrient-balance': { post: { summary: 'Compute the farm-gate nitrogen and phosphate balance and check the 170 kg organic N ceiling' } },
@@ -351,7 +348,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/security/ai-act': { get: { summary: 'Inspect EU AI Act (Reg. 2024/1689) decision audit ledger and HITL compliance summary' }, post: { summary: 'Log an automated AI decision or record human-in-the-loop sign-off' } },
       '/api/security/consents': { post: { summary: 'Record or verify GDPR Art. 7 hash-chained consent state for farm privacy purposes' } },
       '/api/security/siem/export': { get: { summary: 'Export holding security audit feed as OCSF v1.1 NDJSON or ArcSight CEF' } },
-      '/api/security/slo-quota': { get: { summary: 'Inspect platform SLO error-budget burn rate and holding quota utilization' } },
+      '/api/security/slo-quota': { get: { summary: 'Inspect platform SLO error-budget burn rate' } },
       '/api/agronomy/decarbonization-scope3': { post: { summary: 'Compute GHG Protocol Scope 1/2/3 farm-gate carbon intensity and HVO100 savings' } },
       '/api/agronomy/cold-chain': { post: { summary: 'Evaluate EN 12830 reefer cold-chain excursions, MKT, and HACCP lot quarantine' } },
       '/api/agronomy/mycotoxin': { post: { summary: 'Audit grain DON/ZEA/OTA and ergot sclerotia against EU Reg. 2023/915' } },
@@ -440,6 +437,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/operator/flights/{id}/results': { post: { summary: 'Close an open flight with its outcome, findings and treatment map (flights:write API key)' } },
       '/api/fleet/blackbox': { get: { summary: 'List EASA AMC1 UAS.SPEC.050 flight black-box records' }, post: { summary: 'Ingest post-flight black-box telemetry and detect hardware anomalies' } },
       '/api/security/regional-advisory': { get: { summary: 'Query anonymized 5 km geohashed regional predator, theft, and blight advisories' }, post: { summary: 'Publish an anonymized 5 km geohashed Rural Watch advisory (zero PII)' } },
+      '/api/security/regional-advisory/{id}/action': { post: { summary: 'Report a regional advisory as wrong, or take back one of your own' } },
       '/api/portfolio/summary': { get: { summary: 'Cooperative multi-holding rollup across owned and delegated holdings' } },
       '/api/compliance/signed-bundle': { get: { summary: 'Export Ed25519-signed multi-artifact regulator & insurer audit bundle' } },
       '/api/security/uspace-check': { post: { summary: 'Check flight points against EUROCAE ED-269 European U-Space airspace zones' } },
@@ -630,6 +628,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/security/emergency-pass',
     'POST /api/security/emergency-pass/{passId}/revoke',
     'POST /api/security/regional-advisory',
+    'POST /api/security/regional-advisory/{id}/action',
     'GET /api/security/predator-dossier/{incidentId}',
     'GET /api/native/dashboard',
     'POST /api/native/detections/{id}',
@@ -690,6 +689,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
   const stringIdPaths = new Set([
     '/api/team/grants/{id}/revoke',
     '/api/integrations/webhooks/{id}/action',
+    '/api/security/regional-advisory/{id}/action',
     '/api/agronomy/phi-rei/{id}/void',
     '/api/herding/veterinary/{id}/void',
   ])

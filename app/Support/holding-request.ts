@@ -18,7 +18,7 @@ import { noteStaffView, onlyReads } from './staff-access'
 export type HoldingPermission = string | { any: readonly string[] } | { all: readonly string[] }
 
 /** A holding within reach. `fieldIds` is null for all of it, else the only fields the grant covers. */
-export interface HoldingReach { id: number, name: string, fieldIds: number[] | null }
+export interface HoldingReach { id: number, name: string, fieldIds: number[] | null, staff: boolean }
 
 export interface HoldingRefusal { ok: false, status: 403 | 422, message: string }
 
@@ -78,7 +78,7 @@ export async function holdingsForAction(
       continue
     const fieldIds = permittedFields(permission, scope => allowedFieldIdsForScope(holding, scope))
     if (fieldIds === null || fieldIds.length > 0) {
-      reach.push({ id: holding.id, name: holding.name, fieldIds })
+      reach.push({ id: holding.id, name: holding.name, fieldIds, staff: holding.accessVia === 'staff' })
       if (holding.accessVia === 'staff' && requested.id !== null)
         noteStaffView(holding.id, Number(actor.id))
     }
@@ -102,6 +102,17 @@ export async function holdingForAction(
   return whole ? { ok: true, farm: { id: whole.id, name: whole.name } } : outOfScope()
 }
 
+/** The holdings of `reach` a permission covers whole. */
+export function wholeHoldings(reach: readonly HoldingReach[]): number[] {
+  return reach.filter(holding => holding.fieldIds === null).map(holding => holding.id)
+}
+
+/** Staff opened a record by its number, naming no holding: its holding is told all the same. */
+export function noteRecordView(reach: readonly HoldingReach[], farmId: number, actor: ScopeActor): void {
+  if (reach.some(holding => holding.id === farmId && holding.staff))
+    noteStaffView(farmId, Number(actor.id))
+}
+
 /** The holding to act on where only its owner may: team, API keys, PINs, the holding itself. */
 export async function ownedHoldingForAction(
   request: HoldingRequest,
@@ -116,7 +127,7 @@ export async function ownedHoldingForAction(
 }
 
 /** Whether `reach` covers a record of `farmId` on `fieldId`. A record on no field needs the whole holding. */
-export function reachCovers(reach: readonly HoldingReach[], farmId: number, fieldId: number | null | undefined): boolean {
+export function reachCovers(reach: readonly Pick<HoldingReach, 'id' | 'fieldIds'>[], farmId: number, fieldId: number | null | undefined): boolean {
   const holding = reach.find(item => item.id === farmId)
   if (!holding)
     return false

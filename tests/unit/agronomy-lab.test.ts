@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { SpectralPassAction } from '../../app/Actions/Agronomy/CropPlanningActions'
+import { CopperFungicideCapAction, DiseaseRiskAction, ThermalInversionSprayAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { GapSubsidyAction, GrainHedgingAction, GrossMarginAction } from '../../app/Actions/Agronomy/FarmFinanceActions'
+import { SoilCompactionAction, SoilLabAction } from '../../app/Actions/Agronomy/SoilActions'
+import { SiloCo2AerationAction } from '../../app/Actions/Agronomy/StorageActions'
+import { FloodHydrologyAction, WaterBalanceAction } from '../../app/Actions/Agronomy/WaterActions'
+import { ThermalWelfareAction } from '../../app/Actions/Herding/LivestockWelfareActions'
 import { resolve } from 'node:path'
 import { renderTemplate } from '@stacksjs/stx/render'
 import FieldScienceAction from '../../app/Actions/Agronomy/FieldScienceAction'
 import * as spray from '../../app/Actions/Agronomy/SprayComplianceAction'
-import * as wave13 from '../../app/Actions/Agronomy/Wave13AgronomyAction'
-import { GrainHedgingAction } from '../../app/Actions/Agronomy/Wave14AgronomyAction'
-import * as wave19 from '../../app/Actions/Agronomy/Wave19AgronomyAction'
-import * as wave20 from '../../app/Actions/Agronomy/Wave20AgronomyAction'
-import * as wave7 from '../../app/Actions/Agronomy/Wave7AgronomyAction'
-import * as wave8 from '../../app/Actions/Agronomy/Wave8AgronomyAction'
-import { MicrogridAgriPvAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
-import { RoadTransportStvzoAction } from '../../app/Actions/Fleet/Wave20SafetySecurityAction'
+import { MicrogridAgriPvAction } from '../../app/Actions/Fleet/FarmEnergyActions'
+import { RoadTransportStvzoAction } from '../../app/Actions/Fleet/MachineryActions'
 import { sunsetHourLocal } from '../../app/Support/agronomy/sunset'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import type { AgronomyInputs } from '../../resources/functions/agronomy-lab'
@@ -224,20 +225,20 @@ const HANDLERS: Record<keyof ReturnType<typeof buildAgronomyRequests>, Parameter
   '/api/agronomy/weather-window': spray.WeatherWindowAction,
   '/api/agronomy/assess': FieldScienceAction,
   '/api/fleet/dock-energy': spray.DockEnergyAction,
-  '/api/agronomy/disease-risk': wave7.DiseaseRiskAction,
-  '/api/agronomy/gross-margin': wave7.GrossMarginAction,
-  '/api/agronomy/gap-subsidy': wave7.GapSubsidyAction,
-  '/api/agronomy/water-balance': wave7.WaterBalanceAction,
-  '/api/agronomy/soil-lab': wave8.SoilLabAction,
-  '/api/agronomy/spectral': wave8.SpectralPassAction,
-  '/api/herding/thermal-welfare': wave8.ThermalWelfareAction,
-  '/api/agronomy/soil-compaction': wave13.SoilCompactionAction,
-  '/api/agronomy/flood-hydrology': wave13.FloodHydrologyAction,
+  '/api/agronomy/disease-risk': DiseaseRiskAction,
+  '/api/agronomy/gross-margin': GrossMarginAction,
+  '/api/agronomy/gap-subsidy': GapSubsidyAction,
+  '/api/agronomy/water-balance': WaterBalanceAction,
+  '/api/agronomy/soil-lab': SoilLabAction,
+  '/api/agronomy/spectral': SpectralPassAction,
+  '/api/herding/thermal-welfare': ThermalWelfareAction,
+  '/api/agronomy/soil-compaction': SoilCompactionAction,
+  '/api/agronomy/flood-hydrology': FloodHydrologyAction,
   '/api/fleet/microgrid-agripv': MicrogridAgriPvAction,
   '/api/agronomy/grain-hedging': GrainHedgingAction,
-  '/api/agronomy/thermal-inversion': wave19.ThermalInversionSprayAction,
-  '/api/agronomy/copper-cap': wave20.CopperFungicideCapAction,
-  '/api/agronomy/silo-co2': wave20.SiloCo2AerationAction,
+  '/api/agronomy/thermal-inversion': ThermalInversionSprayAction,
+  '/api/agronomy/copper-cap': CopperFungicideCapAction,
+  '/api/agronomy/silo-co2': SiloCo2AerationAction,
   '/api/fleet/road-transport': RoadTransportStvzoAction,
 }
 

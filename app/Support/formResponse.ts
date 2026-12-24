@@ -258,3 +258,10 @@ export function seeOther(location: string, request?: unknown): Response {
     },
   })
 }
+
+/** The records of the sustainability page could not be read or written: a form goes back to that page, which says so. */
+export function recordsUnavailable(request: RequestInstance, scoped: { farmId: number, headers: Record<string, string> }, message: string): Response {
+  return wantsHtml(request)
+    ? seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&e=unavailable`, request)
+    : Response.json({ ok: false, message }, { status: 503, headers: scoped.headers })
+}

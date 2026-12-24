@@ -62,10 +62,10 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `buildAgronomyRequests`, `buildAgronomyShareQuery`, `buildCurlSnippet`, `buildStarterTemplate`, `buttonIconOnlySizeClasses` |
 | `auto-imports/functions.ts` | `buttonSizeClasses`, `buttonStateToggles`, `buttonVariantClasses`, `buttonVariantToggles`, `classifyApiDomain` |
 | `auto-imports/functions.ts` | `clearAllToasts`, `clearBuddyChat`, `clearDashboardClientCaches`, `clockText`, `cloneBuilderDocument`, `closeTerminalSession` |
-| `auto-imports/functions.ts` | `compareTableValues`, `compileClientStxPreview`, `confirmFormSubmission`, `copyAgronomyShareUrl`, `copyText` |
-| `auto-imports/functions.ts` | `copyToClipboard`, `createBuilderHistory`, `createClientBlock`, `createCommerceResource`, `createDashboardResource` |
-| `auto-imports/functions.ts` | `createDashboardShortcutHandler`, `createDashboardSidebarOrder`, `createDefaultClientBlockProps`, `createHoneypot` |
-| `auto-imports/functions.ts` | `createModelRecord`, `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `dashboardApi` |
+| `auto-imports/functions.ts` | `compareTableValues`, `compileClientStxPreview`, `confirmFormSubmission`, `confirmIdentityFirst`, `copyAgronomyShareUrl` |
+| `auto-imports/functions.ts` | `copyText`, `copyToClipboard`, `createBuilderHistory`, `createClientBlock`, `createCommerceResource` |
+| `auto-imports/functions.ts` | `createDashboardResource`, `createDashboardShortcutHandler`, `createDashboardSidebarOrder`, `createDefaultClientBlockProps` |
+| `auto-imports/functions.ts` | `createHoneypot`, `createModelRecord`, `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `dashboardApi` |
 | `auto-imports/functions.ts` | `dashboardDownload`, `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream`, `decideRelease`, `del` |
 | `auto-imports/functions.ts` | `deleteBlogPost`, `deleteInboxEmail`, `deleteModelRecord`, `deleteModelRecords`, `describeAuthError`, `describeLiveEvent` |
 | `auto-imports/functions.ts` | `describeRefusal`, `detectionSeverityTone`, `dismissToast`, `downloadAgronomyJson`, `downloadDashboardInboxAttachment` |
@@ -98,30 +98,31 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `modelRecordSections`, `modelRecordTitle`, `modelRelatedAddsHere`, `modelRelatedCreateHref`, `modelRelatedListHref` |
 | `auto-imports/functions.ts` | `modelRelatedRowActions`, `modelRelatedSaveChanges`, `modelRelationCell`, `modelWriteFailure`, `momentAt`, `mountApiExplorer` |
 | `auto-imports/functions.ts` | `mountFilePickers`, `mountFlightReplay`, `mountHerdingCompare`, `mountHerdingPlayground`, `mountKeptForms` |
-| `auto-imports/functions.ts` | `mountPhotoPickers`, `mountSecurityPlayground`, `normalizeAgronomyLocale`, `normalizeDeployment`, `normalizeDeploymentDetail` |
-| `auto-imports/functions.ts` | `normalizeDeploymentList`, `normalizeInboxPreview`, `openGlobalSearch`, `openProject`, `openTerminalSession`, `pageControls` |
-| `auto-imports/functions.ts` | `palettePresetFor`, `parseAgronomyShareQuery`, `parseDashboardDate`, `parseInboxSender`, `patch`, `pauseToast` |
-| `auto-imports/functions.ts` | `planRecoveryRestore`, `planningFormData`, `post`, `previewDeploymentRollback`, `projectLocation`, `protectRecoveryPoint` |
-| `auto-imports/functions.ts` | `publicApplicationUrl`, `pushBuilderHistory`, `pushToast`, `put`, `railEdges`, `railFor`, `readAgronomyClientContext` |
-| `auto-imports/functions.ts` | `readEveryPage`, `readPageFarmId`, `readSecurityStreamFarmId`, `reconcileMigrationLedger`, `recordAnalyticsEvent` |
-| `auto-imports/functions.ts` | `redoBuilderHistory`, `registerRemoteTerminal`, `reloadPage`, `reorderBuilderBlocks`, `requestDronePlanningFields` |
-| `auto-imports/functions.ts` | `requestDronePreview`, `requestRemoteCommand`, `requestSurveyEvidence`, `requestSurveyReceipts`, `requestedAuthReturn` |
-| `auto-imports/functions.ts` | `resizeTerminalSession`, `resolveApiBaseUrl`, `resolveAuthI18n`, `resumeToast`, `retryFailedJobs`, `retryJob` |
-| `auto-imports/functions.ts` | `retryNotificationDelivery`, `retryQueueFailures`, `routePreviewForViewPath`, `runAgronomyAssessment`, `runDeploymentRollback` |
-| `auto-imports/functions.ts` | `runModelAction`, `runModelActionOnEach`, `runRecoveryPolicy`, `runRecoveryRetention`, `runSchedulerTask`, `safeAuthRedirect` |
-| `auto-imports/functions.ts` | `safeAuthReturn`, `safeHttpUrl`, `samplePosition`, `saveBlogPost`, `saveMailPreference`, `saveModelRecordWithRelated` |
-| `auto-imports/functions.ts` | `saveModelRelated`, `scrollElementIntoView`, `securityModeLabel`, `securityModeTone`, `sendInboxEmail`, `sendTerminalInput` |
-| `auto-imports/functions.ts` | `setInboxEmailReadState`, `skeletonRange`, `skeletonSize`, `slugify`, `socialSignInHref`, `stepRail`, `submitEnquiryForm` |
-| `auto-imports/functions.ts` | `summarizeDeployments`, `surveyControlValue`, `surveyFieldScope`, `surveyFileUrl`, `surveyImportDate`, `surveySize` |
-| `auto-imports/functions.ts` | `syncAgronomyUrl`, `taxTypeLabel`, `testRecoveryDestination`, `triggerCsvBlobDownload`, `triggerJsonBlobDownload` |
-| `auto-imports/functions.ts` | `triggerTextBlobDownload`, `undoBuilderHistory`, `updateDeployScript`, `updateIncident`, `updateModelRecord` |
-| `auto-imports/functions.ts` | `updateSchedulerTask`, `uploadModelFile`, `useAnalytics`, `useApi`, `useAppControls`, `useAuth`, `useBillable` |
-| `auto-imports/functions.ts` | `useCategories`, `useCoupons`, `useCouriers`, `useCraft`, `useCraftSidebarSelection`, `useCustomers`, `useDashboard` |
-| `auto-imports/functions.ts` | `useDeliveryRoutes`, `useDigitalDeliveries`, `useDirectUpload`, `useErrors`, `useGiftCards`, `useInbox`, `useJobs` |
-| `auto-imports/functions.ts` | `useLicenseKeys`, `useManufacturers`, `useOrders`, `usePayments`, `useProducts`, `useQueue`, `useRealtimeStats` |
-| `auto-imports/functions.ts` | `useRecordsDashboard`, `useReleases`, `useReviews`, `useServerList`, `useShippingMethods`, `useShippingRates` |
-| `auto-imports/functions.ts` | `useShippingZones`, `useTaxRates`, `useToasts`, `useUnits`, `useVariants`, `useWaitlistProducts`, `useWaitlistRestaurants` |
-| `auto-imports/functions.ts` | `useWindowControls`, `userInviteHref`, `verifyRecoveryPoint`, `watchDroneSetup`, `withAuthReturn` |
+| `auto-imports/functions.ts` | `mountPhotoPickers`, `mountPositionButtons`, `mountSecurityPlayground`, `normalizeAgronomyLocale`, `normalizeDeployment` |
+| `auto-imports/functions.ts` | `normalizeDeploymentDetail`, `normalizeDeploymentList`, `normalizeInboxPreview`, `openGlobalSearch`, `openPageAt` |
+| `auto-imports/functions.ts` | `openProject`, `openTerminalSession`, `pageControls`, `palettePresetFor`, `parseAgronomyShareQuery`, `parseDashboardDate` |
+| `auto-imports/functions.ts` | `parseInboxSender`, `patch`, `pauseToast`, `planRecoveryRestore`, `planningFormData`, `post`, `previewDeploymentRollback` |
+| `auto-imports/functions.ts` | `projectLocation`, `protectRecoveryPoint`, `publicApplicationUrl`, `pushBuilderHistory`, `pushToast`, `put`, `railEdges` |
+| `auto-imports/functions.ts` | `railFor`, `readAgronomyClientContext`, `readEveryPage`, `readPageFarmId`, `readSecurityStreamFarmId` |
+| `auto-imports/functions.ts` | `reconcileMigrationLedger`, `recordAnalyticsEvent`, `redoBuilderHistory`, `registerRemoteTerminal`, `reloadPage` |
+| `auto-imports/functions.ts` | `reorderBuilderBlocks`, `requestDronePlanningFields`, `requestDronePreview`, `requestRemoteCommand`, `requestSurveyEvidence` |
+| `auto-imports/functions.ts` | `requestSurveyReceipts`, `requestedAuthReturn`, `resizeTerminalSession`, `resolveApiBaseUrl`, `resolveAuthI18n`, `resumeToast` |
+| `auto-imports/functions.ts` | `retryFailedJobs`, `retryJob`, `retryNotificationDelivery`, `retryQueueFailures`, `routePreviewForViewPath` |
+| `auto-imports/functions.ts` | `runAgronomyAssessment`, `runDeploymentRollback`, `runModelAction`, `runModelActionOnEach`, `runRecoveryPolicy` |
+| `auto-imports/functions.ts` | `runRecoveryRetention`, `runSchedulerTask`, `safeAuthRedirect`, `safeAuthReturn`, `safeHttpUrl`, `samplePosition` |
+| `auto-imports/functions.ts` | `saveBlogPost`, `saveMailPreference`, `saveModelRecordWithRelated`, `saveModelRelated`, `scrollElementIntoView` |
+| `auto-imports/functions.ts` | `securityModeLabel`, `securityModeTone`, `sendInboxEmail`, `sendTerminalInput`, `setInboxEmailReadState`, `skeletonRange` |
+| `auto-imports/functions.ts` | `skeletonSize`, `slugify`, `socialSignInHref`, `stepRail`, `submitEnquiryForm`, `summarizeDeployments`, `surveyControlValue` |
+| `auto-imports/functions.ts` | `surveyFieldScope`, `surveyFileUrl`, `surveyImportDate`, `surveySize`, `syncAgronomyUrl`, `taxTypeLabel` |
+| `auto-imports/functions.ts` | `testRecoveryDestination`, `triggerCsvBlobDownload`, `triggerJsonBlobDownload`, `triggerTextBlobDownload` |
+| `auto-imports/functions.ts` | `undoBuilderHistory`, `updateDeployScript`, `updateIncident`, `updateModelRecord`, `updateSchedulerTask`, `uploadModelFile` |
+| `auto-imports/functions.ts` | `useAnalytics`, `useApi`, `useAppControls`, `useAuth`, `useBillable`, `useCategories`, `useCoupons`, `useCouriers`, `useCraft` |
+| `auto-imports/functions.ts` | `useCraftSidebarSelection`, `useCustomers`, `useDashboard`, `useDeliveryRoutes`, `useDigitalDeliveries`, `useDirectUpload` |
+| `auto-imports/functions.ts` | `useErrors`, `useGiftCards`, `useInbox`, `useJobs`, `useLicenseKeys`, `useManufacturers`, `useOrders`, `usePayments` |
+| `auto-imports/functions.ts` | `useProducts`, `useQueue`, `useRealtimeStats`, `useRecordsDashboard`, `useReleases`, `useReviews`, `useServerList` |
+| `auto-imports/functions.ts` | `useShippingMethods`, `useShippingRates`, `useShippingZones`, `useTaxRates`, `useToasts`, `useUnits`, `useVariants` |
+| `auto-imports/functions.ts` | `useWaitlistProducts`, `useWaitlistRestaurants`, `useWindowControls`, `userInviteHref`, `verifyRecoveryPoint` |
+| `auto-imports/functions.ts` | `watchDroneSetup`, `withAuthReturn` |
 | `auto-imports/models.ts` + ORM proxies | `AccountPreference`, `Activity`, `AnalyticsEvent`, `ApiKey`, `Auction`, `AuctionItem`, `Author` |
 | `auto-imports/models.ts` + ORM proxies | `AuthorizedPresence`, `Automation`, `AutomationRun`, `Bid`, `Board`, `BoardColumn`, `Campaign`, `CampaignSend` |
 | `auto-imports/models.ts` + ORM proxies | `CampaignVariant`, `Card`, `CardAttachment`, `CardComment`, `Cart`, `CartItem`, `Categorizable`, `Category` |
@@ -151,8 +152,8 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/jobs.ts` | `ReleaseExpiredHoldsJob`, `ResumeSleepingWorkflowsJob`, `RollupDailyAnalyticsJob`, `RunRetentionSweep`, `RunSecurityReadinessDrill` |
 | `auto-imports/jobs.ts` | `RunWave9ComplianceWatchdog`, `ScanStagedUploadJob`, `ScanStorageFileJob`, `ScheduleCapabilityFlights`, `SendCampaignJob` |
 | `auto-imports/jobs.ts` | `SendEmailJob`, `SendNotificationJob`, `SendPasswordResetEmailJob`, `SendPasswordResetLink`, `SendSignUpEmail` |
-| `auto-imports/jobs.ts` | `SendTeamInvitation`, `SendWeeklyHoldingDigest`, `SendWelcomeEmail`, `SyncSearchIndexJob`, `TagStorageMediaJob` |
-| `auto-imports/jobs.ts` | `TranscodeStorageVideoJob`, `WarnFrostNights`, `WatchDrones` |
+| `auto-imports/jobs.ts` | `SendTeamInvitation`, `SendVisitBookingNotice`, `SendWeeklyHoldingDigest`, `SendWelcomeEmail`, `SyncSearchIndexJob` |
+| `auto-imports/jobs.ts` | `TagStorageMediaJob`, `TranscodeStorageVideoJob`, `WarnFrostNights`, `WatchDrones` |
 | `auto-imports/controllers.ts` | `ComingSoonController`, `QueryController` |
 
 Platform globals keep their built-in meaning. Import colliding app exports explicitly.

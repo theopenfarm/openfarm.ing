@@ -1,39 +1,16 @@
-import { db } from '@stacksjs/database'
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
-import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, bodyOrForm, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
-import { planRotationalGrazing } from '../../Support/herding/grazing-planner'
-import { checkVeterinaryDispatchClearance, LIVESTOCK_DISPATCH_ACTIVITIES, listVeterinaryTreatments, recordVeterinaryTreatment, voidVeterinaryTreatment, WITHDRAWAL_DAYS_MAX } from '../../Support/herding/veterinary-withdrawal'
+import { checkVeterinaryDispatchClearance, listVeterinaryTreatments, LIVESTOCK_DISPATCH_ACTIVITIES, recordVeterinaryTreatment, voidVeterinaryTreatment, WITHDRAWAL_DAYS_MAX } from '../../Support/herding/veterinary-withdrawal'
 import { defineLedgerVoid } from '../../Support/ledger-void-action'
 import { enteredTime } from '../../Support/local-time'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { requireScopedHolding } from '../../Support/session'
-
-export const GrazingPlanAction = defineAssessment({
-  name: 'GrazingPlanAction',
-  description: 'Calculate rotational pasture carrying capacity, grazing days, GVE/ha, and DueV 170 kg N compliance',
-  path: '/api/herding/grazing-plan',
-  limit: 'herding-grazing-plan',
-  fields: {
-    paddockName: maybe.string({ maxLength: 120 }),
-    paddockHectares: need.number({ min: 0.01, max: 100_000 }),
-    preGrazingCoverKgDmHa: need.number({ min: 0, max: 20_000 }),
-    targetResidualKgDmHa: need.number({ min: 0, max: 20_000 }),
-    dailyGrowthKgDmHa: need.number({ min: 0, max: 500 }),
-    headCount: need.integer({ min: 1, max: 100_000 }),
-    averageLiveweightKg: need.number({ min: 1, max: 2000 }),
-    intakePctLiveweight: need.number({ min: 0.5, max: 10 }),
-    startDateIso: maybe.timestamp(),
-    // Without these the nitrogen limit is checked as if the herd stayed on this paddock all year.
-    holdingGrasslandHectares: maybe.number({ min: 0.01, max: 1_000_000 }),
-    annualGrazingDaysOnPaddock: maybe.number({ min: 0, max: 365 }),
-  },
-  evaluate: input => planRotationalGrazing({ ...input, paddockName: input.paddockName ?? '' }),
-})
 
 export const VeterinaryClearanceAction = new Action({
   name: 'VeterinaryClearanceAction',
@@ -173,5 +150,3 @@ export const VeterinaryTreatmentVoidAction = defineLedgerVoid({
   auditAction: 'livestock.tamg_treatment_voided',
   void: voidVeterinaryTreatment,
 })
-
-export default GrazingPlanAction

@@ -6,89 +6,53 @@ import OnboardingHoldingAction from '../app/Actions/Account/OnboardingHoldingAct
 import { HoldingAuditListAction, RevokeOtherSessionsAction } from '../app/Actions/Account/SecurityConsoleAction'
 import FieldScienceAction from '../app/Actions/Agronomy/FieldScienceAction'
 import { DockEnergyAction, MissionSplitAction, PrescriptionEvidenceAction, SprayJournalAction, SprayJournalRecordAction, WeatherWindowAction } from '../app/Actions/Agronomy/SprayComplianceAction'
-import { BbchForecastAction, BufferCheckAction, NutrientBalanceAction, ResistanceCheckAction } from '../app/Actions/Agronomy/Wave6AgronomyAction'
-import { DiseaseRiskAction, GapSubsidyAction, GrossMarginAction, WaterBalanceAction } from '../app/Actions/Agronomy/Wave7AgronomyAction'
-import {
-  DamageClaimAction,
-  GroundedBriefingAction,
-  HarvestLotListAction,
-  HarvestLotRecordAction,
-  PhiReiClearanceCheckAction,
-  PhiReiLockoutCreateAction,
-  PhiReiLockoutVoidAction,
-  SoilLabAction,
-  SpectralPassAction,
-  ThermalWelfareAction,
-} from '../app/Actions/Agronomy/Wave8AgronomyAction'
-import {
-  EudrCarbonAction,
-  OrchardFrostAction,
-  SeedingPlanAction,
-  TankMixAction,
-  WaterPermitListAction,
-  WaterPermitRecordAction,
-} from '../app/Actions/Agronomy/Wave9AgronomyAction'
-import {
-  CropRotationAction,
-  DairyTankPickupAction,
-  GrainDryingAction,
-  SilageBiogasAction,
-  SlurrySpreadingAction,
-} from '../app/Actions/Agronomy/Wave10AgronomyAction'
-import {
-  ApiaryPollinatorAction,
-  DrainageNitrateAction,
-  GreenhouseVpdAction,
-  HofladenRecallAction,
-  OrganicAuditAction,
-  ParametricInsuranceAction,
-} from '../app/Actions/Agronomy/Wave11AgronomyAction'
-import {
-  FertigationAction,
-  ForestryWildfireAction,
-  SoilErosionAction,
-  StripTrialAction,
-  TypeScriptSdkAction,
-  ViticultureAction,
-} from '../app/Actions/Agronomy/Wave12AgronomyAction'
-import {
-  ColdStorageTuberAction,
-  CompostBiocharAction,
-  FloodHydrologyAction,
-  IrrigationSalinityAction,
-  SeedPassportAction,
-  SoilCompactionAction,
-} from '../app/Actions/Agronomy/Wave13AgronomyAction'
-import {
-  ColdChainReeferAction,
-  CoverCropBiologyAction,
-  DecarbonizationScope3Action,
-  GrainHedgingAction,
-  MycotoxinGuardAction,
-  WeedThresholdAction,
-} from '../app/Actions/Agronomy/Wave14AgronomyAction'
-import {
-  CsaFarmBoxAction,
-  HopsTrellisAction,
-  LandValuationAction,
-  RainwaterHarvestAction,
-  SugarBeetClampAction,
-} from '../app/Actions/Agronomy/Wave15AgronomyAction'
-import {
-  BiogasFermenterAction,
-  CrcfMrvAction,
-  CtfTramlineAction,
-  FarmVendingAction,
-  PlasticsRecyclingAction,
-  WoodchipBiomassAction,
-} from '../app/Actions/Agronomy/Wave16AgronomyAction'
-import {
-  BiodiversityHedgerowAction,
-  FarmSuccessionDscrAction,
-  GypsumLimeAction,
-  ManureSeparatorAction,
-  SoftFruitTunnelAction,
-} from '../app/Actions/Agronomy/Wave17AgronomyAction'
+import { BbchForecastAction } from '../app/Actions/Agronomy/CropPlanningActions'
+import { BufferCheckAction, ResistanceCheckAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { NutrientBalanceAction } from '../app/Actions/Agronomy/NutrientActions'
+import { DiseaseRiskAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { GapSubsidyAction, GrossMarginAction } from '../app/Actions/Agronomy/FarmFinanceActions'
+import { WaterBalanceAction } from '../app/Actions/Agronomy/WaterActions'
+import { DamageClaimAction, GroundedBriefingAction, SpectralPassAction } from '../app/Actions/Agronomy/CropPlanningActions'
+import { PhiReiClearanceCheckAction, PhiReiLockoutCreateAction, PhiReiLockoutVoidAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { SoilLabAction } from '../app/Actions/Agronomy/SoilActions'
+import { HarvestLotListAction, HarvestLotRecordAction } from '../app/Actions/Agronomy/TraceabilityActions'
+import { ThermalWelfareAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { SeedingPlanAction } from '../app/Actions/Agronomy/CropPlanningActions'
+import { TankMixAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { OrchardFrostAction } from '../app/Actions/Agronomy/SpecialtyCropActions'
+import { EudrCarbonAction } from '../app/Actions/Agronomy/TraceabilityActions'
+import { WaterPermitListAction, WaterPermitRecordAction } from '../app/Actions/Agronomy/WaterActions'
+import { SlurrySpreadingAction } from '../app/Actions/Agronomy/NutrientActions'
+import { CropRotationAction } from '../app/Actions/Agronomy/SoilActions'
+import { DairyTankPickupAction, GrainDryingAction, SilageBiogasAction } from '../app/Actions/Agronomy/StorageActions'
+import { ParametricInsuranceAction } from '../app/Actions/Agronomy/FarmFinanceActions'
+import { DrainageNitrateAction } from '../app/Actions/Agronomy/NutrientActions'
+import { ApiaryPollinatorAction, GreenhouseVpdAction } from '../app/Actions/Agronomy/SpecialtyCropActions'
+import { HofladenRecallAction, OrganicAuditAction } from '../app/Actions/Agronomy/TraceabilityActions'
+import { StripTrialAction } from '../app/Actions/Agronomy/CropPlanningActions'
+import { FertigationAction } from '../app/Actions/Agronomy/NutrientActions'
+import { SoilErosionAction } from '../app/Actions/Agronomy/SoilActions'
+import { ForestryWildfireAction, ViticultureAction } from '../app/Actions/Agronomy/SpecialtyCropActions'
+import { TypeScriptSdkAction } from '../app/Actions/Integrations/TypeScriptSdkAction'
+import { CompostBiocharAction, SoilCompactionAction } from '../app/Actions/Agronomy/SoilActions'
+import { ColdStorageTuberAction } from '../app/Actions/Agronomy/StorageActions'
+import { SeedPassportAction } from '../app/Actions/Agronomy/TraceabilityActions'
+import { FloodHydrologyAction, IrrigationSalinityAction } from '../app/Actions/Agronomy/WaterActions'
+import { MycotoxinGuardAction, WeedThresholdAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { DecarbonizationScope3Action, GrainHedgingAction } from '../app/Actions/Agronomy/FarmFinanceActions'
+import { CoverCropBiologyAction } from '../app/Actions/Agronomy/SoilActions'
+import { ColdChainReeferAction } from '../app/Actions/Agronomy/StorageActions'
+import { CsaFarmBoxAction, LandValuationAction } from '../app/Actions/Agronomy/FarmFinanceActions'
+import { HopsTrellisAction, SugarBeetClampAction } from '../app/Actions/Agronomy/SpecialtyCropActions'
+import { RainwaterHarvestAction } from '../app/Actions/Agronomy/WaterActions'
+import { CrcfMrvAction, FarmVendingAction } from '../app/Actions/Agronomy/FarmFinanceActions'
+import { CtfTramlineAction } from '../app/Actions/Agronomy/SoilActions'
+import { BiogasFermenterAction, WoodchipBiomassAction } from '../app/Actions/Agronomy/StorageActions'
+import { PlasticsRecyclingAction } from '../app/Actions/Agronomy/TraceabilityActions'
+import { BiodiversityHedgerowAction, FarmSuccessionDscrAction } from '../app/Actions/Agronomy/FarmFinanceActions'
+import { ManureSeparatorAction } from '../app/Actions/Agronomy/NutrientActions'
+import { GypsumLimeAction } from '../app/Actions/Agronomy/SoilActions'
+import { SoftFruitTunnelAction } from '../app/Actions/Agronomy/SpecialtyCropActions'
 import ConfirmAccessAction from '../app/Actions/Auth/ConfirmAccessAction'
 import RefreshSessionAction from '../app/Actions/Auth/RefreshSessionAction'
 import { TwoFactorDisableAction, TwoFactorEnableAction, TwoFactorRecoveryCodesAction } from '../app/Actions/Auth/TwoFactorSetupAction'
@@ -103,7 +67,8 @@ import { HerdCountAction, HerdCreateAction, HerdRegisterExportAction, HerdUpdate
 import ArchiveExportAction from '../app/Actions/Herding/ArchiveExportAction'
 import AuditAction from '../app/Actions/Herding/AuditAction'
 import PlaygroundRobustnessAction from '../app/Actions/Herding/PlaygroundRobustnessAction'
-import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction, VeterinaryTreatmentVoidAction } from '../app/Actions/Herding/Wave9LivestockAction'
+import { GrazingPlanAction } from '../app/Actions/Herding/LivestockFeedActions'
+import { VeterinaryClearanceAction, VeterinaryTreatmentRecordAction, VeterinaryTreatmentVoidAction } from '../app/Actions/Herding/VeterinaryActions'
 import { AerialMarkedAction, AerialPhotoAction } from '../app/Actions/Dashboard/AerialActions'
 import { FlightFrameAction, FlightFramesRemoveAction, FlightReplayAction, HerdMoveReplayAction } from '../app/Actions/Dashboard/FlightReplayActions'
 import { DroneCheckInAction, DroneFlightFrameAction, DroneFlightResultsAction, DroneFlightTrackAction } from '../app/Actions/Drone/DroneDeviceActions'
@@ -113,128 +78,75 @@ import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenceListAction } from '../app/Actions/Drone/SurveyEvidenceActions'
 import { FlightBlackboxIngestAction, FlightBlackboxListAction } from '../app/Actions/Fleet/FlightBlackboxAction'
 import { FleetConflictsAction, FleetSummaryAction } from '../app/Actions/Fleet/FleetSummaryAction'
-import {
-  BatteryLifecycleAction,
-  ContractorTicketCompleteAction,
-  ContractorTicketCreateAction,
-  ContractorTicketListAction,
-  ContractorTicketReviewAction,
-} from '../app/Actions/Fleet/Wave8FleetAction'
-import {
-  FarmGovernanceAction,
-  FirmwareAttestAction,
-  MachineryEfficiencyAction,
-  SwarmRouteAction,
-} from '../app/Actions/Fleet/Wave10FleetSecurityAction'
-import {
-  FeatureKillSwitchListAction,
-  FeatureKillSwitchUpdateAction,
-  FeedRationAction,
-  ObstacleClearanceAction,
-} from '../app/Actions/Fleet/Wave11LivestockSafetyAction'
-import {
-  AquaculturePondAction,
-  CanaryListAction,
-  CanaryMintAction,
-  LivestockTransportAction,
-  MtlsVerifyAction,
-  NoiseBudgetAction,
-} from '../app/Actions/Fleet/Wave12LivestockSecurityAction'
-import {
-  AiActDecisionListAction,
-  AiActDecisionRecordAction,
-  BreakGlassListAction,
-  BreakGlassManageAction,
-  ConsentLedgerAction,
-  EgressDlpCheckAction,
-  LoneWorkerAction,
-  MachineryRingAction,
-  MicrogridAgriPvAction,
-  PoultryWelfareAction,
-  SiemExportAction,
-  SloQuotaStatusAction,
-} from '../app/Actions/Fleet/Wave13SecurityOpsAction'
-import {
-  CommitRevealAction,
-  EdgeEntitlementAction,
-  ForageBalanceAction,
-  InsuranceActuarialAction,
-  MerkleAuditAnchorAction,
-  NetworkThreatCheckAction,
-  PumpHydraulicsAction,
-  SwineWelfareAction,
-} from '../app/Actions/Fleet/Wave14SecurityOpsAction'
-import {
-  AbacEvaluateAction,
-  EquineWelfareAction,
-  KeyTransparencyAppendAction,
-  KeyTransparencyListAction,
-  MilkingRobotAction,
-  ShamirEscrowAction,
-  TractorBallastAction,
-} from '../app/Actions/Fleet/Wave15SecurityOpsAction'
-import {
-  BloomRevocationAction,
-  DpopVerifyAction,
-  EasaRemoteIdAction,
-  FimSnapshotAction,
-  LoRaWanBudgetAction,
-  RtkGnssAction,
-  SmallRuminantAction,
-} from '../app/Actions/Fleet/Wave16ProtocolSecurityAction'
-import {
-  BatterySwapPlannerAction,
-  CalfColostrumAction,
-  CoopPrivacyBenchmarkAction,
-  FGasComplianceAction,
-  SbomExportAction,
-  SecretLeaseAction,
-  SlsaAttestAction,
-} from '../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
-import {
-  GrainBakingQualityAction,
-  PomeFruitStreifAction,
-  SeedPotatoVirusAction,
-  SoilSensorCalAction,
-} from '../app/Actions/Agronomy/Wave18AgronomyAction'
-import {
-  BarnFireLightningAction,
-  ChaosDrillAction,
-  FenceEnergizerAction,
-  IssueSignedTreeHeadAction,
-  MacaroonCapabilityAction,
-  NozzleCalibrationAction,
-  SeasonalCrewAction,
-  SignedTreeHeadAction,
-} from '../app/Actions/Fleet/Wave18SafetySecurityAction'
-import {
-  AsparagusRidgeAction,
-  BeeProtectionAction,
-  OilseedRapeAutumnAction,
-  SlurryStorageCapacityAction,
-  ThermalInversionSprayAction,
-  TileDrainageAction,
-} from '../app/Actions/Agronomy/Wave19AgronomyAction'
-import {
-  DetachedJwsManifestAction,
-  FpeAttestationAction,
-  FuelTankAwsvAction,
-  PolicySunsetStatusAction,
-  TransitionCowDcadAction,
-} from '../app/Actions/Fleet/Wave19SafetySecurityAction'
-import {
-  CopperFungicideCapAction,
-  SiloCo2AerationAction,
-  SprayerWashpadAction,
-} from '../app/Actions/Agronomy/Wave20AgronomyAction'
-import {
-  ClockCertGuardAction,
-  EnvelopeKmsAction,
-  LiverFlukeForecastAction,
-  RoadTransportStvzoAction,
-  SignedReceiptAction,
-  SilageFermentationAction,
-} from '../app/Actions/Fleet/Wave20SafetySecurityAction'
+import { ContractorTicketCompleteAction, ContractorTicketCreateAction, ContractorTicketListAction, ContractorTicketReviewAction } from '../app/Actions/Fleet/ContractorTicketActions'
+import { BatteryLifecycleAction } from '../app/Actions/Fleet/MachineryActions'
+import { FirmwareAttestAction } from '../app/Actions/Fleet/DeviceComplianceActions'
+import { FarmGovernanceAction } from '../app/Actions/Fleet/FarmPeopleActions'
+import { MachineryEfficiencyAction, SwarmRouteAction } from '../app/Actions/Fleet/MachineryActions'
+import { ObstacleClearanceAction } from '../app/Actions/Fleet/MachineryActions'
+import { FeedRationAction } from '../app/Actions/Herding/LivestockFeedActions'
+import { FeatureKillSwitchListAction, FeatureKillSwitchUpdateAction } from '../app/Actions/Security/AccessControlActions'
+import { NoiseBudgetAction } from '../app/Actions/Fleet/DeviceComplianceActions'
+import { AquaculturePondAction, LivestockTransportAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { CanaryListAction, CanaryMintAction } from '../app/Actions/Security/AccessControlActions'
+import { MtlsVerifyAction } from '../app/Actions/Security/EdgeDeviceActions'
+import { MicrogridAgriPvAction } from '../app/Actions/Fleet/FarmEnergyActions'
+import { LoneWorkerAction } from '../app/Actions/Fleet/FarmPeopleActions'
+import { MachineryRingAction } from '../app/Actions/Fleet/MachineryActions'
+import { PoultryWelfareAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { BreakGlassListAction, BreakGlassManageAction, EgressDlpCheckAction } from '../app/Actions/Security/AccessControlActions'
+import { SiemExportAction } from '../app/Actions/Security/AuditEvidenceActions'
+import { AiActDecisionListAction, AiActDecisionRecordAction, ConsentLedgerAction } from '../app/Actions/Security/GovernanceActions'
+import { SloQuotaStatusAction } from '../app/Actions/Security/PlatformTrustActions'
+import { PumpHydraulicsAction } from '../app/Actions/Fleet/FarmEnergyActions'
+import { ForageBalanceAction } from '../app/Actions/Herding/LivestockFeedActions'
+import { SwineWelfareAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { NetworkThreatCheckAction } from '../app/Actions/Security/AccessControlActions'
+import { CommitRevealAction, MerkleAuditAnchorAction } from '../app/Actions/Security/AuditEvidenceActions'
+import { EdgeEntitlementAction } from '../app/Actions/Security/EdgeDeviceActions'
+import { InsuranceActuarialAction } from '../app/Actions/Security/GovernanceActions'
+import { TractorBallastAction } from '../app/Actions/Fleet/MachineryActions'
+import { EquineWelfareAction, MilkingRobotAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { AbacEvaluateAction, ShamirEscrowAction } from '../app/Actions/Security/AccessControlActions'
+import { KeyTransparencyAppendAction, KeyTransparencyListAction } from '../app/Actions/Security/AuditEvidenceActions'
+import { EasaRemoteIdAction, LoRaWanBudgetAction } from '../app/Actions/Fleet/DeviceComplianceActions'
+import { RtkGnssAction } from '../app/Actions/Fleet/MachineryActions'
+import { SmallRuminantAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { BloomRevocationAction, DpopVerifyAction } from '../app/Actions/Security/EdgeDeviceActions'
+import { FimSnapshotAction } from '../app/Actions/Security/PlatformTrustActions'
+import { FGasComplianceAction } from '../app/Actions/Fleet/FarmEnergyActions'
+import { BatterySwapPlannerAction } from '../app/Actions/Fleet/MachineryActions'
+import { CalfColostrumAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { SecretLeaseAction } from '../app/Actions/Security/AccessControlActions'
+import { CoopPrivacyBenchmarkAction } from '../app/Actions/Security/GovernanceActions'
+import { SbomExportAction, SlsaAttestAction } from '../app/Actions/Security/PlatformTrustActions'
+import { SeedPotatoVirusAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { SoilSensorCalAction } from '../app/Actions/Agronomy/SoilActions'
+import { PomeFruitStreifAction } from '../app/Actions/Agronomy/SpecialtyCropActions'
+import { GrainBakingQualityAction } from '../app/Actions/Agronomy/StorageActions'
+import { SeasonalCrewAction } from '../app/Actions/Fleet/FarmPeopleActions'
+import { NozzleCalibrationAction } from '../app/Actions/Fleet/MachineryActions'
+import { FenceEnergizerAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { MacaroonCapabilityAction } from '../app/Actions/Security/AccessControlActions'
+import { IssueSignedTreeHeadAction, SignedTreeHeadAction } from '../app/Actions/Security/AuditEvidenceActions'
+import { BarnFireLightningAction } from '../app/Actions/Security/FarmHazardActions'
+import { ChaosDrillAction } from '../app/Actions/Security/PlatformTrustActions'
+import { OilseedRapeAutumnAction } from '../app/Actions/Agronomy/CropPlanningActions'
+import { BeeProtectionAction, ThermalInversionSprayAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { SlurryStorageCapacityAction, TileDrainageAction } from '../app/Actions/Agronomy/NutrientActions'
+import { AsparagusRidgeAction } from '../app/Actions/Agronomy/SpecialtyCropActions'
+import { FuelTankAwsvAction } from '../app/Actions/Fleet/FarmEnergyActions'
+import { TransitionCowDcadAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { DetachedJwsManifestAction, FpeAttestationAction } from '../app/Actions/Security/AuditEvidenceActions'
+import { PolicySunsetStatusAction } from '../app/Actions/Security/PlatformTrustActions'
+import { CopperFungicideCapAction, SprayerWashpadAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { SiloCo2AerationAction } from '../app/Actions/Agronomy/StorageActions'
+import { RoadTransportStvzoAction } from '../app/Actions/Fleet/MachineryActions'
+import { SilageFermentationAction } from '../app/Actions/Herding/LivestockFeedActions'
+import { LiverFlukeForecastAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { EnvelopeKmsAction } from '../app/Actions/Security/AccessControlActions'
+import { SignedReceiptAction } from '../app/Actions/Security/AuditEvidenceActions'
+import { ClockCertGuardAction } from '../app/Actions/Security/EdgeDeviceActions'
 import { HealthJobsAction, HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -250,7 +162,7 @@ import { KitzrettungConfirmAction, KitzrettungCreateLinkAction, KitzrettungRevok
 import PredatorDossierAction from '../app/Actions/Security/PredatorDossierAction'
 import PrescriptionIsoxmlAction from '../app/Actions/Security/PrescriptionIsoxmlAction'
 import PrescriptionVerifyAction from '../app/Actions/Security/PrescriptionVerifyAction'
-import { RegionalAdvisoryCreateAction, RegionalAdvisoryListAction } from '../app/Actions/Security/RegionalWatchAction'
+import { RegionalAdvisoryActionAction, RegionalAdvisoryCreateAction, RegionalAdvisoryListAction } from '../app/Actions/Security/RegionalWatchAction'
 import { SecurityDeliveryPassCreateAction, SecurityDeliveryPassRevokeAction } from '../app/Actions/Security/SecurityDeliveryPassAction'
 import SecurityDuressAction from '../app/Actions/Security/SecurityDuressAction'
 import SecurityEvidenceExportAction from '../app/Actions/Security/SecurityEvidenceExportAction'
@@ -266,25 +178,17 @@ import SecurityHeartbeatIngestAction from '../app/Actions/Security/SecurityHeart
 import { OperatorFlightListAction, OperatorFlightResultsAction } from '../app/Actions/Fleet/OperatorFlightAction'
 import SecurityTriggerIngestAction from '../app/Actions/Security/SecurityTriggerIngestAction'
 import SustainabilityOverviewAction from '../app/Actions/Security/SustainabilityOverviewAction'
-import {
-  EmergencyPassCreateAction,
-  EmergencyPassRevokeAction,
-  EmergencyPassShowAction,
-  HerdingWelfareReportAction,
-  PortfolioSummaryAction,
-  SignedAuditBundleAction,
-  UspaceCheckAction,
-} from '../app/Actions/Security/Wave6SecurityAction'
-import {
-  CspReportIngestAction,
-  CspReportSummaryAction,
-  EdgeBootstrapAction,
-  EdgeDevicesListAction,
-  EdgeEnrollAction,
-  EdgeRotateKeyAction,
-  StorageHazardEvaluateAction,
-} from '../app/Actions/Security/Wave8SecurityAction'
-import { BiosecurityEvaluateAction, EnergyOptimizeAction, EvidenceSanitizeAction } from '../app/Actions/Security/Wave9SecurityAction'
+import { PortfolioSummaryAction } from '../app/Actions/Dashboard/PortfolioSummaryAction'
+import { HerdingWelfareReportAction } from '../app/Actions/Herding/WelfareReportAction'
+import { SignedAuditBundleAction } from '../app/Actions/Security/AuditEvidenceActions'
+import { EmergencyPassCreateAction, EmergencyPassRevokeAction, EmergencyPassShowAction } from '../app/Actions/Security/EmergencyPassActions'
+import { UspaceCheckAction } from '../app/Actions/Security/UspaceCheckAction'
+import { CspReportIngestAction, CspReportSummaryAction } from '../app/Actions/Security/CspReportActions'
+import { EdgeBootstrapAction, EdgeDevicesListAction, EdgeEnrollAction, EdgeRotateKeyAction } from '../app/Actions/Security/EdgeDeviceActions'
+import { StorageHazardEvaluateAction } from '../app/Actions/Security/FarmHazardActions'
+import { EnergyOptimizeAction } from '../app/Actions/Fleet/FarmEnergyActions'
+import { EvidenceSanitizeAction } from '../app/Actions/Security/AuditEvidenceActions'
+import { BiosecurityEvaluateAction } from '../app/Actions/Security/FarmHazardActions'
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
 import { recordSloObservation } from '../app/Support/security/slo-quota'
@@ -509,6 +413,7 @@ route.post('/security/emergency-pass/{passId}/revoke', EmergencyPassRevokeAction
 route.get('/security/emergency-pass/{token}', EmergencyPassShowAction).rateLimit(120, 'minute')
 route.get('/security/regional-advisory', RegionalAdvisoryListAction).rateLimit(60, 'minute')
 route.post('/security/regional-advisory', RegionalAdvisoryCreateAction).skipCsrf()
+route.post('/security/regional-advisory/{id}/action', RegionalAdvisoryActionAction).skipCsrf()
 route.get('/security/predator-dossier/{incidentId}', PredatorDossierAction).rateLimit(30, 'minute')
 route.get('/openapi.json', OpenApiAction).rateLimit(120, 'minute')
 route.get('/calendar/holding.ics', CalendarFeedAction).rateLimit(60, 'minute')
@@ -566,7 +471,7 @@ route.get('/health/jobs', HealthJobsAction).rateLimit(120, 'minute')
 route.get('/health/metrics', HealthMetricsAction).rateLimit(120, 'minute')
 route.post('/emergency/halt', EmergencyHaltAction).skipCsrf()
 
-// Wave 8: PHI/REI lockouts, VDLUFA soil lab, spectral indices, Wildschaden claims,
+// PHI/REI lockouts, VDLUFA soil lab, spectral indices, Wildschaden claims,
 // EU 178/2002 lot traceability, livestock THI, silo/slurry gas safety, zero-trust
 // edge enrollment, battery ADR UN3481, Maschinenring tickets, CSP & audit console.
 route.post('/agronomy/soil-lab', SoilLabAction).skipCsrf()
@@ -594,7 +499,7 @@ route.get('/security/csp-report', CspReportSummaryAction).rateLimit(30, 'minute'
 route.get('/account/security-audit', HoldingAuditListAction).rateLimit(60, 'minute')
 route.post('/account/sessions/revoke-others', RevokeOtherSessionsAction).skipCsrf()
 
-// Wave 9: TAMG veterinary withdrawals, ASF/HPAI/BTV-3 biosecurity, rotational
+// TAMG veterinary withdrawals, ASF/HPAI/BTV-3 biosecurity, rotational
 // grazing GVE/ha, TKG seeding, tank-mix WALES/JKI, water abstraction permits,
 // Agri-PV/EPEX energy optimizer, EUDR carbon DDS, orchard chill/frost & EXIF guard.
 route.post('/agronomy/seeding-plan', SeedingPlanAction).skipCsrf()
@@ -611,7 +516,7 @@ route.post('/security/biosecurity', BiosecurityEvaluateAction).skipCsrf()
 route.post('/security/evidence/sanitize', EvidenceSanitizeAction).skipCsrf()
 route.post('/fleet/energy-optimize', EnergyOptimizeAction).skipCsrf()
 
-// Wave 10: DueV §6 slurry spreading gate, crop rotation GAEC 7, grain drying EMC,
+// DueV §6 slurry spreading gate, crop rotation GAEC 7, grain drying EMC,
 // silage/biogas optimizer, dairy bulk-tank pickup gate, ISOBUS machinery efficiency,
 // drone swarm route optimizer, edge firmware attestation, and BGB/ArbZG governance.
 route.post('/agronomy/slurry-gate', SlurrySpreadingAction).skipCsrf()
@@ -624,7 +529,7 @@ route.post('/fleet/swarm-route', SwarmRouteAction).skipCsrf()
 route.post('/security/firmware-attest', FirmwareAttestAction).skipCsrf()
 route.post('/security/governance', FarmGovernanceAction).skipCsrf()
 
-// Wave 11: Greenhouse VPD, apiary Varroa/pollinators, EU organic Bio-VO 2018/848,
+// Greenhouse VPD, apiary Varroa/pollinators, EU organic Bio-VO 2018/848,
 // Hofladen LMIV 14-allergen/recall, drainage nitrate, parametric weather insurance,
 // TMR feed ration & CH4, VDE 0105 obstacle clearance, and holding kill-switches.
 route.post('/agronomy/greenhouse-vpd', GreenhouseVpdAction).skipCsrf()
@@ -638,7 +543,7 @@ route.post('/fleet/obstacle-clearance', ObstacleClearanceAction).skipCsrf()
 route.get('/security/kill-switches', FeatureKillSwitchListAction).rateLimit(60, 'minute')
 route.post('/security/kill-switches', FeatureKillSwitchUpdateAction).skipCsrf()
 
-// Wave 12: ABAG soil erosion, forestry/wildfire WBI, viticulture Oechsle/Peronospora,
+// ABAG soil erosion, forestry/wildfire WBI, viticulture Oechsle/Peronospora,
 // strip-trial t-test, drip fertigation, livestock transport EU 1/2005, aquaculture pond,
 // TA Laerm drone noise budget, canary tripwires, mTLS pin verification, and TypeScript SDK.
 route.post('/agronomy/soil-erosion', SoilErosionAction).skipCsrf()
@@ -654,7 +559,7 @@ route.get('/security/canaries', CanaryListAction).rateLimit(60, 'minute')
 route.post('/security/canaries', CanaryMintAction).skipCsrf()
 route.post('/security/mtls-verify', MtlsVerifyAction).skipCsrf()
 
-// Wave 13: Soil compaction trafficability, BioAbfV compost/biochar, CA tuber cold storage,
+// Soil compaction trafficability, BioAbfV compost/biochar, CA tuber cold storage,
 // EU 2016/2031 seed passport, SCS-CN flood hydrology, FAO-29 irrigation salinity,
 // EU 2007/43 poultry welfare, DIN SPEC 91434 Agri-PV microgrid, Maschinenring settlement,
 // SVLFG lone-worker safety, JIT break-glass & egress DLP, EU AI Act ledger,
@@ -678,7 +583,7 @@ route.post('/security/consents', ConsentLedgerAction).skipCsrf()
 route.get('/security/siem/export', SiemExportAction).rateLimit(30, 'minute')
 route.get('/security/slo-quota', SloQuotaStatusAction).rateLimit(60, 'minute')
 
-// Wave 14: GHG Scope 1/2/3 & HVO100, EN 12830 cold-chain MKT, EU 2023/915 mycotoxins,
+// GHG Scope 1/2/3 & HVO100, EN 12830 cold-chain MKT, EU 2023/915 mycotoxins,
 // Cousens IPM weed threshold, GAEC 6 cover-crop biology, MATIF grain hedging,
 // EU 2008/120 swine welfare, winter forage reserve, pump hydraulics, Merkle proofs,
 // CIDR/XFF & impossible-travel guard, offline Ed25519 entitlements, commit-reveal, and insurance actuarial score.
@@ -697,7 +602,7 @@ route.post('/security/edge-entitlements', EdgeEntitlementAction).skipCsrf()
 route.post('/security/commit-reveal', CommitRevealAction).skipCsrf()
 route.post('/security/insurance-actuarial', InsuranceActuarialAction).skipCsrf()
 
-// Wave 15: Hops trellis wind-load, sugar-beet clamp frost, rainwater harvesting,
+// Hops trellis wind-load, sugar-beet clamp frost, rainwater harvesting,
 // SoLaWi CSA farm-box, Bodenpunkte land valuation, BMEL equine welfare, AMS milking robot,
 // tractor axle ballast, GF(256) Shamir escrow, Key Transparency log, and ABAC policy guard.
 route.post('/agronomy/hops-trellis', HopsTrellisAction).skipCsrf()
@@ -713,7 +618,7 @@ route.get('/security/key-transparency', KeyTransparencyListAction).rateLimit(60,
 route.post('/security/key-transparency', KeyTransparencyAppendAction).skipCsrf()
 route.post('/security/abac-evaluate', AbacEvaluateAction).skipCsrf()
 
-// Wave 16: CTF tramlines, biogas FOS/TAC fermenter, ISO 17225 wood-chip biomass,
+// CTF tramlines, biogas FOS/TAC fermenter, ISO 17225 wood-chip biomass,
 // Regiomat farm vending, ERDE plastics recycling, EU CRCF 2024/3012 MRV,
 // small-ruminant FAMACHA welfare, EASA Remote ID, LoRaWAN EU868 duty cycle,
 // RTK-GNSS precision guard, RFC 9449 DPoP, Island Bloom revocation, and FIM status.
@@ -731,7 +636,7 @@ route.post('/security/dpop-verify', DpopVerifyAction).skipCsrf()
 route.post('/security/bloom-revocation', BloomRevocationAction).skipCsrf()
 route.get('/security/fim-status', FimSnapshotAction).rateLimit(30, 'minute')
 
-// Wave 17: Gypsum/lime subsoil acidity, soft-fruit polytunnels, manure separator,
+// Gypsum/lime subsoil acidity, soft-fruit polytunnels, manure separator,
 // BNatSchG §39 biodiversity, Hofuebergabe DSCR stress test, calf colostrum Brix,
 // drone battery-swap staging, EU F-Gas 2024/573, CycloneDX 1.5 SBOM, SLSA v1.0,
 // k-anonymized cooperative benchmarks, and ephemeral secret leases.
@@ -748,7 +653,7 @@ route.post('/security/slsa-attest', SlsaAttestAction).skipCsrf()
 route.post('/security/coop-benchmarks', CoopPrivacyBenchmarkAction).skipCsrf()
 route.post('/security/secret-leases', SecretLeaseAction).skipCsrf()
 
-// Wave 18: TDR soil-moisture calibration, pome-fruit Streif/Mills scab, seed-potato PVY,
+// TDR soil-moisture calibration, pome-fruit Streif/Mills scab, seed-potato PVY,
 // milling wheat E/A/B/C quality, sprayer JKI nozzle CV%, Wolfschutz electric fence,
 // hay-barn spontaneous combustion & DIN EN 62305, seasonal crew MiLoG/ArbStV,
 // offline-attenuable Macaroons, Ed25519 Signed Tree Heads, and opt-in chaos readiness drills.
@@ -765,7 +670,7 @@ route.get('/security/signed-tree-head', SignedTreeHeadAction).rateLimit(60, 'min
 route.post('/security/signed-tree-head', IssueSignedTreeHeadAction).skipCsrf()
 route.post('/security/chaos-drill', ChaosDrillAction).skipCsrf()
 
-// Wave 19: Thermal-inversion spray drift, tile-drainage ochre guard, asparagus Johanni foil,
+// Thermal-inversion spray drift, tile-drainage ochre guard, asparagus Johanni foil,
 // winter oilseed rape autumn guard, BienenschutzV B1-B4 bee law, DueV §12 slurry storage,
 // transition-cow DCAD/BHB, AwSV diesel/AdBlue tank bunding, RFC 7797 detached JWS manifests,
 // format-preserving ID pseudonymization + edge attestation, and RFC 8594 policy sunset audit.
@@ -781,7 +686,7 @@ route.post('/security/detached-jws', DetachedJwsManifestAction).skipCsrf()
 route.post('/security/fpe-attestation', FpeAttestationAction).skipCsrf()
 route.get('/security/policy-sunsets', PolicySunsetStatusAction).rateLimit(60, 'minute')
 
-// Wave 20: EU copper 7-year cap, grain silo CO2 aeration, Phytobac sprayer wash-pad,
+// EU copper 7-year cap, grain silo CO2 aeration, Phytobac sprayer wash-pad,
 // silage/haylage fermentation, Ollerenshaw liver-fluke forecast, StVZO road transport,
 // AES-256-GCM Envelope KMS, Ed25519 signed receipts, and edge clock/X.509 cert guard.
 route.post('/agronomy/copper-cap', CopperFungicideCapAction).skipCsrf()

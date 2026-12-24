@@ -28,9 +28,12 @@ declare global {
   const copyText: typeof autoImports.copyText
   const readSecurityStreamFarmId: typeof autoImports.readSecurityStreamFarmId
   const reloadPage: typeof autoImports.reloadPage
+  const openPageAt: typeof autoImports.openPageAt
+  const confirmIdentityFirst: typeof autoImports.confirmIdentityFirst
   const readPageFarmId: typeof autoImports.readPageFarmId
   const confirmFormSubmission: typeof autoImports.confirmFormSubmission
   const mountFilePickers: typeof autoImports.mountFilePickers
+  const mountPositionButtons: typeof autoImports.mountPositionButtons
   const describeLiveEvent: typeof autoImports.describeLiveEvent
   const describeRefusal: typeof autoImports.describeRefusal
   const formatQuantity: typeof autoImports.formatQuantity

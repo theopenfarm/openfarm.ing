@@ -4,7 +4,7 @@ export { runAgronomyAssessment, copyAgronomyShareUrl, normalizeAgronomyLocale, h
 export type { AgronomyLocale, AgronomyInputs, AgronomyCard, AgronomyPreset, AgronomyCardText, AgronomyLabelText, AgronomyText } from '../../../resources/functions/agronomy-lab'
 export { classifyApiDomain, buildCurlSnippet, mountApiExplorer } from '../../../resources/functions/api-explorer'
 export type { ApiDomain } from '../../../resources/functions/api-explorer'
-export { copyText, readSecurityStreamFarmId, reloadPage, readPageFarmId, confirmFormSubmission, mountFilePickers, describeLiveEvent, describeRefusal, formatQuantity, formatDurationSeconds, formatInstant, mountPhotoPickers } from '../../../resources/functions/console-helpers'
+export { copyText, readSecurityStreamFarmId, reloadPage, openPageAt, confirmIdentityFirst, readPageFarmId, confirmFormSubmission, mountFilePickers, mountPositionButtons, describeLiveEvent, describeRefusal, formatQuantity, formatDurationSeconds, formatInstant, mountPhotoPickers } from '../../../resources/functions/console-helpers'
 export type { CopyOutcome, LiveEventLabels, RefusalLabels } from '../../../resources/functions/console-helpers'
 export { requestDronePlanningFields, requestDronePreview, planningFormData, DronePreviewError } from '../../../resources/functions/drone-preview'
 export type { DronePreviewFailure } from '../../../resources/functions/drone-preview'

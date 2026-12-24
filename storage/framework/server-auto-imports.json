@@ -189,6 +189,7 @@
     "SendPasswordResetLink": true,
     "SendSignUpEmail": true,
     "SendTeamInvitation": true,
+    "SendVisitBookingNotice": true,
     "SendWeeklyHoldingDigest": true,
     "SendWelcomeEmail": true,
     "SenderDomain": true,

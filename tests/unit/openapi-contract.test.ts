@@ -60,6 +60,31 @@ describe('API Contract, OpenAPI 3.1 Parity & Security Header Regression Checks',
     }
   })
 
+  it('has every path in the API guide', () => {
+    // The guide groups neighbours on one line: a full path, then `/enable`,
+    // `.../confirm` or `{bootstrap,enroll}` for the ones that share its start.
+    const plain = (path: string) => path.replace(/\{[^{},]+\}/g, '{}')
+    const documented = new Set<string>()
+    for (const line of readFileSync(join(ROOT, 'docs/guide/api.md'), 'utf8').split('\n')) {
+      const written = [...line.matchAll(/`([^`]+)`/g)].flatMap(([, code]) => code!.split(/[\s,]+(?![^{]*\})/))
+        .flatMap((part) => {
+          const choice = part.match(/^(.*)\{([^{}]*,[^{}]*)\}(.*)$/)
+          return choice ? choice[2]!.split(',').map(one => `${choice[1]}${one.trim()}${choice[3]}`) : [part]
+        })
+        .map(part => plain(part.replace(/\?.*$/, '').replace(/^\.\.\./, '')))
+      const full = written.filter(part => part.startsWith('/api/'))
+      for (const path of full) {
+        documented.add(path)
+        const pieces = path.split('/')
+        for (let end = 3; end <= pieces.length; end++) {
+          for (const tail of written.filter(part => part.startsWith('/') && !part.startsWith('/api/')))
+            documented.add(pieces.slice(0, end).join('/') + tail)
+        }
+      }
+    }
+    expect(Object.keys(buildOpenApi31Spec().paths as Record<string, unknown>).filter(path => !documented.has(plain(path)))).toEqual([])
+  })
+
   it('allows Idempotency-Key and Last-Event-ID headers in CORS config', () => {
     expect(corsConfig.allowedHeaders).toContain('Idempotency-Key')
     expect(corsConfig.allowedHeaders).toContain('X-Idempotency-Key')

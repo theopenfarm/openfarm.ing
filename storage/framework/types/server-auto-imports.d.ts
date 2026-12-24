@@ -252,6 +252,7 @@ declare global {
   const SendPasswordResetLink: typeof import('../../../app/Jobs/SendPasswordResetLink')['default']
   const SendSignUpEmail: typeof import('../../../app/Jobs/SendSignUpEmail')['default']
   const SendTeamInvitation: typeof import('../../../app/Jobs/SendTeamInvitation')['default']
+  const SendVisitBookingNotice: typeof import('../../../app/Jobs/SendVisitBookingNotice')['default']
   const SendWeeklyHoldingDigest: typeof import('../../../app/Jobs/SendWeeklyHoldingDigest')['default']
   const SendWelcomeEmail: typeof import('../../../app/Jobs/SendWelcomeEmail')['default']
   const WarnFrostNights: typeof import('../../../app/Jobs/WarnFrostNights')['default']
