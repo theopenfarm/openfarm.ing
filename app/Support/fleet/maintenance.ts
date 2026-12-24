@@ -1,11 +1,18 @@
 import { AssessmentRefusal } from '../assessment-refusal'
 import { toSafeCsv } from '../interoperability'
+import { verifyEasaOperatorIdChecksum } from './remote-id'
 
 /**
  * Airframe, Battery & OFR-1 Rover Lifecycle Maintenance Logbook, Mandatory
- * Aviation Liability Insurance Gate, Cross-Farm Equipment Conflict Detector,
- * and Cooperative / Contractor Multi-Farm Billing Summary (#7-#11).
+ * Aviation Liability Insurance Gate (LuftVG §37/§43 & Reg. (EC) 785/2004),
+ * Cross-Farm Equipment Conflict Detector, and Cooperative / Contractor
+ * Multi-Farm Billing Summary (#7-#11).
  */
+
+/** Statutory minimum third-party aviation liability cover in EUR (~750,000 SDR under LuftVG §37(1)(a) & Reg. (EC) 785/2004 for MTOM < 500 kg). */
+export const MIN_EU_AVIATION_LIABILITY_EUR = 900_000
+
+const EASA_FULL_OP_ID_RE = /^[A-Z]{3}[a-z0-9]{13}-[a-z0-9]{3}$/
 
 export interface FleetAssetRecord {
   serial: string
@@ -19,6 +26,10 @@ export interface FleetAssetRecord {
   batteryQuarantined?: boolean
   operatorRegistrationId?: string | null
   insuranceExpiresAt?: string | null
+  /** Optional policy liability cover in EUR; when provided for UAS, checked against LuftVG §37(1)(a) 750,000 SDR floor. */
+  liabilityCoverEur?: number | null
+  /** Optional remote pilot competency expiry (UAS.OPEN.070 5-year validity). */
+  pilotCompetencyExpiresAt?: string | null
   lastEstopTestAt?: string | null
 }
 
@@ -121,8 +132,18 @@ export function evaluateAssetAirworthiness(asset: FleetAssetRecord, now = new Da
     warnings.push(`Inspection due soon (${(asset.inspectionIntervalHours - asset.hoursSinceLastInspection).toFixed(1)} h remaining).`)
   }
 
-  if (asset.platform.startsWith('drone_') && !String(asset.operatorRegistrationId ?? '').trim())
-    blockingReasons.push('EASA Operator Registration ID is required for UAS dispatch.')
+  if (asset.platform.startsWith('drone_')) {
+    const rawOpId = String(asset.operatorRegistrationId ?? '').trim()
+    if (!rawOpId) {
+      blockingReasons.push('EASA Operator Registration ID is required for UAS dispatch.')
+    }
+    else {
+      const normalizedOpId = `${rawOpId.slice(0, 3).toUpperCase()}${rawOpId.slice(3).toLowerCase()}`
+      if (EASA_FULL_OP_ID_RE.test(normalizedOpId) && !verifyEasaOperatorIdChecksum(normalizedOpId)) {
+        blockingReasons.push('EASA Operator Registration ID failed Luhn mod 36 checksum verification (Reg. (EU) 2019/947 Art. 14).')
+      }
+    }
+  }
 
   if (asset.insuranceExpiresAt) {
     const expMs = new Date(asset.insuranceExpiresAt).getTime()
@@ -135,6 +156,21 @@ export function evaluateAssetAirworthiness(asset: FleetAssetRecord, now = new Da
   }
   else {
     blockingReasons.push('Mandatory third-party liability insurance expiry date is missing.')
+  }
+
+  if (asset.platform.startsWith('drone_') && asset.liabilityCoverEur !== undefined && asset.liabilityCoverEur !== null) {
+    if (!Number.isFinite(asset.liabilityCoverEur) || asset.liabilityCoverEur < MIN_EU_AVIATION_LIABILITY_EUR) {
+      blockingReasons.push(`Third-party UAS liability cover (${asset.liabilityCoverEur} EUR) is below the LuftVG §37(1)(a) / Reg. (EC) 785/2004 statutory floor (${MIN_EU_AVIATION_LIABILITY_EUR} EUR / 750,000 SDR).`)
+    }
+  }
+
+  if (asset.platform.startsWith('drone_') && asset.pilotCompetencyExpiresAt !== undefined && asset.pilotCompetencyExpiresAt !== null) {
+    const compMs = new Date(asset.pilotCompetencyExpiresAt).getTime()
+    const compDaysLeft = Math.floor((compMs - now.getTime()) / 86_400_000)
+    if (!Number.isFinite(compMs) || compMs <= now.getTime())
+      blockingReasons.push('Remote pilot competency certificate has expired (Reg. (EU) 2019/947 UAS.OPEN.070 5-year validity).')
+    else if (compDaysLeft <= 60)
+      warnings.push(`Remote pilot competency certificate expires in ${compDaysLeft} day(s).`)
   }
 
   if (asset.platform === 'ofr1_rover') {

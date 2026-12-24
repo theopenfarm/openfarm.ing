@@ -3,6 +3,7 @@ import type { SurveyRoute, SurveySpec } from './survey-route'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { sunElevationDeg } from '../agronomy/sunset'
 import { fetchFieldWeather } from '../agronomy/weather-provider'
+import { hasOpenGroundingOccurrence } from '../fleet/easa-occurrence'
 import { aircraftGrounded } from '../fleet/flight-blackbox'
 import { evaluateAssetAirworthiness, fleetAssetFromDrone } from '../fleet/maintenance'
 import { groundExclusions } from '../geospatial/field-exclusions'
@@ -97,7 +98,8 @@ async function aircraftHold(drone: DroneRow, now: Date): Promise<DroneHold | nul
     return 'stopped'
   if (drone.status === 'maintenance')
     return 'maintenance'
-  if (aircraftGrounded(drone.farm_id, drone.serial_number ?? drone.callsign))
+  const serial = drone.serial_number ?? drone.callsign
+  if (aircraftGrounded(drone.farm_id, serial) || hasOpenGroundingOccurrence(drone.farm_id, serial, now))
     return 'grounded'
   const permit = await permitState(drone, now)
   if (!drone.operator_registration_id || !drone.insurance_expires_at || permit === 'missing')

@@ -11,6 +11,12 @@ import { parseStrictFiniteNumber } from '../validation-guards'
  * airports, Naturschutzgebiete, hospitals, and temporary NOTAM restrictions.
  */
 
+export interface Ed269ZoneApplicability {
+  permanent: boolean
+  startDateTime: string | null
+  endDateTime: string | null
+}
+
 export interface Ed269ZoneFeature {
   identifier: string
   name: string
@@ -23,6 +29,8 @@ export interface Ed269ZoneFeature {
   /** Null when the zone gives none, or gives it above sea level. */
   upperLimitM: number | null
   reason?: string
+  zoneAuthority?: string | null
+  applicability?: Ed269ZoneApplicability
   polygon: LonLat[]
 }
 
@@ -35,11 +43,13 @@ export interface UspaceAirspaceVerdict {
    * such a zone starts at the ground.
    */
   maxAglMeters: number
+  evaluatedAtIso?: string
   intersectingZones: Array<{
     identifier: string
     name: string
     restriction: Ed269ZoneFeature['restriction']
     reason: string
+    zoneAuthority?: string | null
   }>
 }
 
@@ -82,6 +92,43 @@ function circleRing(center: unknown, radius: unknown): LonLat[] | null {
   })
 }
 
+function parseApplicability(raw: unknown, identifier: string): Ed269ZoneApplicability | undefined {
+  if (raw === undefined || raw === null)
+    return undefined
+  const entry = Array.isArray(raw) ? raw[0] : raw
+  if (!entry || typeof entry !== 'object')
+    throw new AssessmentRefusal(`Zone ${identifier} has an unreadable applicability block.`)
+  const rec = entry as Record<string, unknown>
+  const permanent = rec.permanent === true || String(rec.permanent ?? '').toUpperCase() === 'YES'
+  const startRaw = rec.startDateTime ?? rec.startDate
+  const endRaw = rec.endDateTime ?? rec.endDate
+  const parseIso = (v: unknown, label: string): string | null => {
+    if (v === undefined || v === null || v === '')
+      return null
+    const text = String(v).trim()
+    const ms = Date.parse(text)
+    if (!Number.isFinite(ms))
+      throw new AssessmentRefusal(`Zone ${identifier} has an unreadable applicability ${label} timestamp.`)
+    return new Date(ms).toISOString()
+  }
+  const startDateTime = parseIso(startRaw, 'startDateTime')
+  const endDateTime = parseIso(endRaw, 'endDateTime')
+  if (startDateTime && endDateTime && Date.parse(endDateTime) < Date.parse(startDateTime))
+    throw new AssessmentRefusal(`Zone ${identifier} applicability endDateTime precedes startDateTime.`)
+  return { permanent, startDateTime, endDateTime }
+}
+
+function zoneActiveAt(zone: Ed269ZoneFeature, atMs: number): boolean {
+  const app = zone.applicability
+  if (!app || app.permanent)
+    return true
+  if (app.startDateTime && atMs < Date.parse(app.startDateTime))
+    return false
+  if (app.endDateTime && atMs > Date.parse(app.endDateTime))
+    return false
+  return true
+}
+
 /**
  * The zones of an ED-269 document. A zone that cannot be read is refused and
  * not skipped: the flight could be inside it and would be told it is clear.
@@ -102,6 +149,13 @@ export function parseEd269Zones(rawJson: unknown): Ed269ZoneFeature[] {
   return list.flatMap((item, index): Ed269ZoneFeature[] => {
     const identifier = String(item?.identifier ?? item?.properties?.identifier ?? `ZONE-${index + 1}`)
     const restriction = String(item?.restriction ?? item?.properties?.restriction ?? 'CONDITIONAL').toUpperCase() as Ed269ZoneFeature['restriction']
+    const applicability = parseApplicability(item?.applicability ?? item?.properties?.applicability, identifier)
+    const rawAuthority = item?.zoneAuthority ?? item?.properties?.zoneAuthority
+    const zoneAuthority = Array.isArray(rawAuthority)
+      ? String(rawAuthority[0]?.name ?? '').trim() || null
+      : typeof rawAuthority === 'object' && rawAuthority !== null
+        ? String(rawAuthority.name ?? '').trim() || null
+        : typeof rawAuthority === 'string' && rawAuthority.trim() ? rawAuthority.trim() : null
     // ED-269 gives a zone a list of volumes; GeoJSON gives it one geometry.
     const volumes: any[] = Array.isArray(item?.geometry) ? item.geometry : [item?.geometry]
     if (volumes.length === 0)
@@ -124,6 +178,8 @@ export function parseEd269Zones(rawJson: unknown): Ed269ZoneFeature[] {
         lowerLimitM: aboveGround(given('lowerVerticalReference')) ? Math.max(0, lower ?? 0) : 0,
         upperLimitM: aboveGround(given('upperVerticalReference')) ? upper : null,
         reason: String(item?.reason ?? item?.properties?.reason ?? 'Airspace restriction'),
+        ...(zoneAuthority ? { zoneAuthority } : {}),
+        ...(applicability ? { applicability } : {}),
         polygon: polygon as LonLat[],
       }
     })
@@ -150,15 +206,21 @@ function touches(flight: readonly LonLat[], zone: readonly LonLat[]): boolean {
 export function evaluateUspaceZones(
   flightPoints: readonly LonLat[],
   zones: readonly Ed269ZoneFeature[],
+  atIso?: string,
 ): UspaceAirspaceVerdict {
   if (flightPoints.length === 0 || flightPoints.some(point => readablePoint(point) === null))
     throw new AssessmentRefusal('Every flight point needs a longitude and a latitude, in that order.')
   if (zones.length === 0)
     throw new AssessmentRefusal('No airspace zones were given, so nothing can be called clear.')
+  const atMs = atIso ? Date.parse(atIso) : Date.now()
+  if (!Number.isFinite(atMs))
+    throw new AssessmentRefusal('The airspace evaluation timestamp cannot be read.')
   const hits: UspaceAirspaceVerdict['intersectingZones'] = []
   let maxAglMeters = 120
 
   for (const zone of zones) {
+    if (!zoneActiveAt(zone, atMs))
+      continue
     if (!touches(flightPoints, zone.polygon))
       continue
     hits.push({
@@ -166,6 +228,7 @@ export function evaluateUspaceZones(
       name: zone.name,
       restriction: zone.restriction,
       reason: zone.reason || 'ED-269 restriction',
+      ...(zone.zoneAuthority ? { zoneAuthority: zone.zoneAuthority } : {}),
     })
     // A free zone allows flight up to its top; a restricted one only below its bottom.
     const free = zone.restriction === 'NO_RESTRICTION' ? zone.upperLimitM ?? 120 : zone.lowerLimitM
@@ -179,6 +242,7 @@ export function evaluateUspaceZones(
     flightPermittedWithoutExtraClearance: !hasProhibited && !hasAuthReq,
     status: hasProhibited ? 'PROHIBITED' : hasAuthReq ? 'REQ_AUTHORISATION' : 'CLEAR',
     maxAglMeters,
+    ...(atIso ? { evaluatedAtIso: new Date(atMs).toISOString() } : {}),
     intersectingZones: hits,
   }
 }

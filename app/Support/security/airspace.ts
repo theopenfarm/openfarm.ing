@@ -21,7 +21,22 @@ export interface AirspaceFeedSnapshot {
   nearestLightningKm?: number | null
   /** Measured anemometer gust delta over 60 seconds (m/s). */
   windShearGustDeltaMs?: number
+  /** True during civil twilight/night; triggers UAS.OPEN.060(2)(g) green flashing light check. */
+  isNightFlight?: boolean
+  /** Verified green flashing anti-collision light active (mandatory for EU night UAS operations). */
+  greenAntiCollisionStrobeActive?: boolean
+  /** Planned maximum altitude AGL (m); capped at 120 m in Open Category unless Specific authorisation permits higher. */
+  plannedAltitudeAglM?: number | null
+  /** Approved Specific-category altitude ceiling AGL (m), when operating above 120 m under SORA/LUC. */
+  specificAuthorisationMaxAglM?: number | null
+  /** Whether visual line of sight (VLOS) is required for this flight. */
+  vlosRequired?: boolean
+  /** Measured meteorological visibility (m) when VLOS applies. */
+  visibilityM?: number | null
 }
+
+/** Full EASA registration with its 3-character private suffix, which must never be broadcast in Direct Remote ID (AMC1 Art. 14(6)). */
+const EASA_PRIVATE_SUFFIX_RE = /^[A-Z]{3}[a-z0-9]{13}-[a-z0-9]{3}$/i
 
 export interface AirspaceGateVerdict {
   aerialPermitted: boolean
@@ -38,9 +53,9 @@ export function evaluateAirspaceGate(input: AirspaceFeedSnapshot): AirspaceGateV
   let fallbackToRover = false
 
   // 1. Live UAS Geographical Zones / NOTAM / TFR gate (#29)
-  if (input.notamFeedAgeMinutes > 60) {
+  if (!Number.isFinite(input.notamFeedAgeMinutes) || input.notamFeedAgeMinutes < 0 || input.notamFeedAgeMinutes > 60) {
     fallbackToRover = true
-    reasons.push(`UAS geo-zone / NOTAM feed is stale (${input.notamFeedAgeMinutes} min > 60 min); failing closed for aerial launch.`)
+    reasons.push(`UAS geo-zone / NOTAM feed is stale or unreadable (${input.notamFeedAgeMinutes} min > 60 min); failing closed for aerial launch.`)
   }
   if (input.activeTemporaryRestrictionOverlap) {
     fallbackToRover = true
@@ -59,12 +74,43 @@ export function evaluateAirspaceGate(input: AirspaceFeedSnapshot): AirspaceGateV
     )
   }
 
-  // 3. EASA Direct Remote ID integrity self-check (#31)
-  if (!input.remoteIdBroadcastVerified || !input.operatorRegistrationId) {
+  // 3. EASA Direct Remote ID integrity self-check (#31, Reg. (EU) 2019/947 Art. 14 & AMC1 Art. 14(6))
+  const opId = String(input.operatorRegistrationId ?? '').trim()
+  if (!input.remoteIdBroadcastVerified || !opId) {
     reasons.push('EASA Direct Remote ID broadcast or Operator Registration ID not verified at dock receiver.')
   }
+  else if (EASA_PRIVATE_SUFFIX_RE.test(opId)) {
+    reasons.push('EASA Operator Registration ID includes the 3-character private suffix (-xxx), which must never be broadcast over Direct Remote ID (AMC1 Art. 14(6)).')
+  }
 
-  // 4. Lightning radius & wind-shear auto-ground (#33)
+  // 4. Night-flight green flashing anti-collision light (Reg. (EU) 2019/947 UAS.OPEN.060(2)(g))
+  if (input.isNightFlight === true && input.greenAntiCollisionStrobeActive !== true) {
+    fallbackToRover = true
+    reasons.push('Night UAS operation requires a verified green flashing anti-collision light (Reg. (EU) 2019/947 UAS.OPEN.060(2)(g)).')
+  }
+
+  // 5. EASA 120 m AGL ceiling guard (Reg. (EU) 2019/947 UAS.OPEN.010(2))
+  if (input.plannedAltitudeAglM !== undefined && input.plannedAltitudeAglM !== null) {
+    const authCeiling = typeof input.specificAuthorisationMaxAglM === 'number' && Number.isFinite(input.specificAuthorisationMaxAglM) && input.specificAuthorisationMaxAglM > 0
+      ? input.specificAuthorisationMaxAglM
+      : 120
+    if (!Number.isFinite(input.plannedAltitudeAglM) || input.plannedAltitudeAglM < 0) {
+      reasons.push('Planned altitude AGL is non-finite or negative.')
+    }
+    else if (input.plannedAltitudeAglM > authCeiling) {
+      reasons.push(`Planned altitude (${input.plannedAltitudeAglM} m AGL) exceeds permitted ceiling (${authCeiling} m AGL under Reg. (EU) 2019/947).`)
+    }
+  }
+
+  // 6. VLOS meteorological visibility check when VLOS is mandatory
+  if (input.vlosRequired === true) {
+    if (typeof input.visibilityM !== 'number' || !Number.isFinite(input.visibilityM) || input.visibilityM < 1500) {
+      fallbackToRover = true
+      reasons.push(`VLOS requires at least 1500 m horizontal visibility (measured: ${input.visibilityM ?? 'unknown'} m); failing closed to ground rover.`)
+    }
+  }
+
+  // 7. Lightning radius & wind-shear auto-ground (#33)
   if ((input.nearestLightningKm ?? Number.POSITIVE_INFINITY) <= 15) {
     immediateDescendYield = true
     isolateDockAcSurgeRelay = true

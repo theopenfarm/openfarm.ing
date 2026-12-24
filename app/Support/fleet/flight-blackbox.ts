@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { opsKvDelete, opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
+import { openGroundingOccurrenceSerials } from './easa-occurrence'
 
 /**
  * Post-Flight Black-Box Telemetry Anomaly Analyzer & EASA AMC1 UAS.SPEC.050
@@ -150,11 +151,12 @@ export function aircraftGrounded(farmId: number, serial: string): boolean {
 /** Entries that hold their aircraft, among the thousands that do not. */
 const HOLDS = '"groundingRequired":true'
 
-/** Serials on this holding held after a flight and not yet released by an inspector. */
+/** Serials on this holding held after a flight or open Reg. (EU) 376/2014 occurrence and not yet released by an inspector. */
 export function groundedAircraft(farmId: number): string[] {
   const held = listFlightBlackboxRecords(farmId, HOLDS)
     .filter(record => record.groundingRequired && !opsKvGet(INSPECTIONS, `${farmId}:${record.logId}`, Date.now(), true))
-  return [...new Set(held.map(record => record.assetSerial))]
+  const occurrenceHeld = openGroundingOccurrenceSerials(farmId)
+  return [...new Set([...held.map(record => record.assetSerial), ...occurrenceHeld])]
 }
 
 /**
