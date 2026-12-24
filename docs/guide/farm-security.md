@@ -104,14 +104,15 @@ hard-locked in software:
 
 - **Zero physical contact:** No projectiles, chemical agents, or dive maneuvers.
 - **Closed-loop anti-habituation:** Rotates sensory cues (`modulated_spotlight_sweep`, `directional_bioacoustic`, `varied_bearing_presence`, `low_freq_rotor_pulse`) and approach bearings based on historical departure times so predators and wild boar do not habituate.
-- **Protected-species gate:** Strictly protected species (such as wolves under German `BNatSchG`) default to `standoff_observation_only` unless an explicit written regional permit is recorded in `SecurityPermit`.
+- **Protected-species gate:** Strictly protected species (`wolf` and `raptor` under German `BNatSchG §44` and EU Habitats Directive Annex IV) default to `standoff_observation_only` (0 dB, zero spotlight, zero pursuit) even when no custom rules list is supplied, unless an explicit written regional permit is recorded in `SecurityPermit`.
 - **Neighbour acoustic shaping (`Nachtruhe`):** Between 22:00 and 06:00, directional speaker headings avoid registered residential `quiet_zones` sectors and apply wind-aware dB reductions.
 
 ### 3. Privacy-by-design and GDPR (`Art. 6(1)(f)` & `BDSG §4`)
 
 - **Property-line privacy masks:** Public roads, footpaths, and neighbouring homes are stored as `privacy_masks` polygons on `PerimeterZone`, hashed into a signed `zoneDigestSha256`, and masked out before storage.
-- **Automatic retention purge:** `PurgeExpiredSecurityClips` runs hourly (`app/Scheduler.ts`), erasing raw trigger payloads and media references past `retention_expires_at` (default 72 hours) and writing a SHA-256 deletion receipt onto the audit chain.
+- **Automatic retention purge:** `PurgeExpiredSecurityClips` runs hourly (`app/Scheduler.ts`), erasing raw trigger payloads and media references past `retention_expires_at` (default 72 hours, maximum 168 h routine ceiling per DSK `BDSG §4` guidance) and writing a SHA-256 deletion receipt onto the audit chain.
 - **Legal Hold & tamper-evident export:** Operators can freeze any incident under **Legal Hold** with a police or insurer case reference, exempting it from automatic purge, and export a signed SHA-256 chain-of-custody manifest (`GET /api/security/incidents/{id}/evidence`).
+- **GDPR Operational Governance (`Art. 6-38`, `Art. 44-49`, `Art. 88` & `BDSG §§ 4, 26, 38`):** Holdings can export their SHA-256 sealed **Art. 30 Record of Processing Activities (RoPA)** (`GET /api/security/gdpr/ropa`), generate live multi-lingual **`BDSG §4(2)` layered entrance signage** (`GET /api/security/gdpr/signage`), evaluate mandatory **Art. 35/36 DPIAs** (`POST /api/security/gdpr/dpia`), run **Art. 6(1)(f) 3-step Legitimate Interest Assessments** (`POST /api/security/gdpr/lia`), check **German `BDSG §38` / Art. 37 DPO designation & conflict-of-interest rules** (`POST /api/security/gdpr/dpo-check`), audit **`BDSG §26` / `BetrVG §87` employee privacy** (`POST /api/security/gdpr/employee-privacy`), audit **Art. 28 AVVs & Chapter V international transfers** (`POST /api/security/gdpr/transfer-audit`), log and track **Art. 33/34 72-hour personal data breaches** (`GET/POST /api/security/gdpr/breaches`), and manage **Art. 15-22 DSAR 1-month SLAs and Art. 18 processing restrictions** (`GET/POST /api/security/gdpr/dsar`). See the [Regulatory compliance matrix](/guide/regulatory-compliance).
 
 ## Operational resilience and human-factor controls
 
@@ -161,6 +162,7 @@ Every scenario at `/playground/security/<slug>` runs the exact production module
 
 ## Related pages
 
+- [Regulatory compliance matrix](/guide/regulatory-compliance)
 - [Cyber-physical and hardware security](/guide/cyber-physical-security)
 - [Perimeter and intruder detection](/features/intruder-detection)
 - [Non-lethal protection](/features/non-lethal-protection)

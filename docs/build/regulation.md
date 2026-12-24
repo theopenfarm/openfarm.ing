@@ -87,32 +87,58 @@ Budget time, not just money. Preparing an authorisation is weeks of work and
 the review takes longer. Fly the visual line of sight version first, prove the
 product, and build the authorisation case with real operational data behind it.
 
-### Insurance
+### Insurance and mandatory occurrence reporting
 
-Third-party liability insurance is **mandatory** for UAS operations in Germany.
-Cover scales with mass and the nature of the operation. Arrange it before the
-first flight, including flights you are not charging for.
+Third-party liability insurance is **mandatory** for UAS operations in Germany
+(`LuftVG §§ 37, 43` and `Reg. (EC) 785/2004`, minimum 750,000 SDR / `900,000 EUR`
+for MTOM `< 500 kg`). Arrange it before the first flight, including flights you
+are not charging for.
+
+Under `Reg. (EU) 376/2014` Art. 4 and `Reg. (EU) 2019/947` Art. 19(2), serious
+UAS occurrences (injury, manned aircraft near-miss/AIRPROX, flyaway, C2/FTS
+loss, or battery thermal runaway) must be reported to the national aviation
+authority (LBA / ECCAIRS 2) within **72 hours**. Open Farming tracks these
+deadlines via `GET/POST /api/fleet/occurrences` and validates full operation
+compliance (category, pilot age & 5-year competency, Direct Remote ID,
+`LuftVO §21h` setbacks, and insurance floor) at
+`POST /api/fleet/easa-operation-check`.
 
 ## Plant protection: why the drone does not spray
 
 In Germany, the Pflanzenschutzgesetz prohibits aerial application of plant
 protection products by default. §18 sets out that prohibition and the narrow
-exemption route. The most prominent case where exemptions are granted is
+exemption route (steep-slope vineyards or forestry crowns, unexpired state
+authority derogation, and at least **48 hours** advance notification under
+`§18(3)`). The most prominent case where exemptions are granted is
 **steep vineyard terrain**, where ground machinery cannot work safely, which is
 precisely the terrain in [the vineyard use case](/use-cases/permanent#vineyards).
 
-Three consequences for the product:
+Four statutory duties apply to every professional plant-protection pass (enforced
+at `POST /api/agronomy/pflschg-gate`):
 
 1. **The default deliverable is a prescription map**, loaded into a machine
    that is already permitted to treat the field. That is how
    [targeted weed control](/features/targeted-weed-control) and
    [precision fertilisation](/features/precision-fertilisation) are built.
-2. **The equipment is regulated too.** Application devices are subject to
-   approval and periodic inspection requirements, and drift-reducing equipment
-   is listed by the responsible authority. A spray drone is not outside that
-   regime because it flies.
-3. **Do not buy a spray aircraft speculatively.** Buy it against a named
-   customer with a specific exemption and recognised equipment.
+2. **Operator competence and equipment inspection:** Applicators require a valid
+   `Sachkundenachweis` (`PflSchG §9`) plus a documented 4-hour continuing
+   education certificate (`Fortbildung`, `§9(4)`) every **3 years**. Application
+   equipment requires a valid periodic inspection sticker (`Gerätekontrolle`,
+   `PflSchG §16` / `PflSchGerätV`) every **6 half-years (3 years)** and
+   JKI-listed drift-reducing nozzles matching product `NT`/`NW` label conditions.
+3. **Authorisation, protected areas, and sealed surfaces:** Products must hold
+   an active BVL authorisation (or valid `PflSchG §12(5)` 18-month
+   `Aufbrauchfrist` where not revoked for health/environmental reasons).
+   Spraying sealed or non-agricultural surfaces (`PflSchG §12(2)`) and
+   designated nature/water protection areas (`PflSchAnwV §4`) is prohibited
+   without explicit written exemption.
+4. **Electronic spray records (`Reg. (EU) 2023/564`):** Since 1 January 2026
+   records must include EPPO crop codes, BVL registration numbers, FLIK/parcel
+   locations, BBCH stages, and start times for time-restricted passes; from
+   1 January 2027 electronic machine-readable recording is mandatory within
+   **30 days** of application. Do not buy a spray aircraft speculatively; buy
+   it against a named customer with a specific exemption and recognised
+   equipment.
 
 Fertiliser is a different regime from plant protection, and **seed is neither**.
 [Drone seeding](/features/drone-seeding) is not restricted by §18. Aviation
@@ -138,16 +164,25 @@ See [Prescriptions](/build/software/prescriptions#legal-constraints-to-encode).
 | Non-lethal predator and wildlife protection | Strictly non-lethal cues only (directional sound, light, varied approach) with a hard minimum standoff and zero physical contact. Protected species (such as wolves) are governed by federal and state nature protection law; obtain written local clearance before deploying automated or assisted deterrence |
 | Flying over habitat | Nature reserves are frequently UAS geographical zones, and separate nature protection rules can restrict flying during breeding seasons. Relevant to [restoration work](/use-cases/operators#reforestation-and-land-restoration) |
 
-## Radio spectrum and occupational safety
+## Radio spectrum, battery transport, and occupational safety
 
-- **Radio compliance (EU RED / BNetzA):** Command, telemetry, and video links
-  must use EU-compliant frequencies and transmit power limits (e.g. 2.4 GHz /
-  5.8 GHz / 868 MHz CE-marked modules). Never run US FCC power settings in the
-  EU.
-- **Occupational safety (`ArbSchG` / `DGUV`):** Commercial operators and farm
-  staff working around automated docks, LiPo charging stations, and hopper
-  aircraft must maintain documented risk assessments, battery fire-containment
-  procedures, and emergency stop protocols.
+- **Radio compliance (`EU RED 2014/53/EU` / `BNetzA`):** Command, telemetry, and
+  video links must use EU-compliant frequencies and transmit power limits
+  (2.4 GHz `<= 20 dBm`, 5.8 GHz / 868 MHz `<= 14 dBm`, 868 MHz `<= 1%` duty
+  cycle, CE-marked modules). Never run US FCC 915 MHz or high-power settings in
+  the EU. Verify radio links and lithium battery compliance (`ADR UN 3480/3481`,
+  `UN 38.3`, `P911` damaged-pack containment, and `Reg. (EU) 2023/1542` Art. 77
+  Digital Battery Passport > 2 kWh from 18 Feb 2027) via
+  `POST /api/fleet/red-battery-check`.
+- **Pilot currency & SORA OSO readiness:** Verify 90-day pilot type currency,
+  zero-tolerance alcohol (`LuftVO §4a`), and `ArbZG` rest at
+  `POST /api/fleet/pilot-currency`, and SORA 2.5 OSO #01-#24 robustness at
+  `POST /api/fleet/sora-oso-check`.
+- **Occupational safety (`ArbSchG` / `DGUV` / `TRGS 510`):** Commercial
+  operators and farm staff working around automated docks, LiPo charging
+  stations, chemical stores (`POST /api/agronomy/ppp-storage-check`), and
+  hopper aircraft must maintain documented risk assessments, battery
+  fire-containment procedures, and emergency stop protocols.
 
 Germany has run federal support programmes for fawn rescue drones. The terms
 change year to year, so check the current programme before you build a purchase
@@ -187,7 +222,11 @@ it is far cheaper to record than to reconstruct.
 
 Most of that already has a home in this repository's
 [flight record](/guide/architecture#the-domain-model). Extending it is
-cheaper than a spreadsheet somebody maintains by hand.
+cheaper than a spreadsheet somebody maintains by hand. For the complete
+statute-to-engine compliance matrix across EU aviation, plant protection,
+German `TierSchG`, and GDPR/BDSG (including Art. 30 RoPA, Art. 33 72-hour
+breach tracking, Art. 35 DPIA, and Art. 15-22 DSAR workflows), see the
+[Regulatory compliance matrix](/guide/regulatory-compliance).
 
 ## Ground robotics and machinery law
 

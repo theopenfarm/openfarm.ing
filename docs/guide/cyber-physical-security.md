@@ -64,7 +64,8 @@ Implemented in `app/Support/security/rover-safety.ts` and
 `app/Support/security/airspace.ts`:
 
 - **3D Air-Ground Deconfliction (`checkAirGroundDeconfliction`):** Maintains a dynamic `15 m` horizontal / `12 m` vertical exclusion cylinder around `OFR-1` during dual barn/yard responses so drones neither collide with the rover nor blind LiDAR optics with downwash dust.
-- **Airspace Pre-Flight & Cooperative DAA (`evaluateAirspaceGate`):** Fails closed when DIPUL/NOTAM geo-zone caches exceed 60 minutes, blocks active TFR overlaps, immediately yields airspace to ADS-B/FLARM manned traffic within `3 km` / `< 300 m AGL` (rescue helicopters, gliders), verifies EASA Direct Remote ID broadcast, and auto-grounds + isolates dock AC surge relays when lightning strikes within `15 km`.
+- **Airspace Pre-Flight & Cooperative DAA (`evaluateAirspaceGate`):** Fails closed when DIPUL/NOTAM geo-zone caches exceed 60 minutes, blocks active TFR overlaps, immediately yields airspace to ADS-B/FLARM manned traffic within `3 km` / `< 300 m AGL` (rescue helicopters, gliders), verifies EASA Direct Remote ID broadcast while blocking any leaked 3-character private operator suffix (`AMC1 Art. 14(6)`), enforces verified green flashing anti-collision lights for night operations (`UAS.OPEN.060(2)(g)`), enforces 120 m AGL ceilings and 1500 m VLOS visibility floors, and auto-grounds + isolates dock AC surge relays when lightning strikes within `15 km`.
+- **EUROCAE ED-269 Temporal Zones & Full EASA Operation, SORA OSO, Pilot Currency, RED/ADR & Occurrence Compliance:** `POST /api/security/uspace-check` parses ED-269 `applicability` (`startDateTime`/`endDateTime`) windows fail-closed; `POST /api/fleet/easa-operation-check` enforces `(EU) 2019/947` & `2019/945` Open/Specific/STS/SORA 2.5 categories, pilot competency & 5-year expiry, `LuftVO §21h` setbacks, and `LuftVG §37` 750,000 SDR liability cover; `POST /api/fleet/sora-oso-check` audits SORA OSO #01-#24 robustness & Step #9 FTS; `POST /api/fleet/pilot-currency` verifies 90-day recency, zero-tolerance alcohol (`LuftVO §4a`), and `ArbZG` rest; `POST /api/fleet/red-battery-check` audits EU RED `2014/53/EU` radio limits and ADR / `(EU) 2023/1542` lithium battery safety; `GET/POST /api/fleet/occurrences` tracks mandatory 72-hour `Reg. (EU) 376/2014` ECCAIRS 2 occurrence filings and automatically holds autonomous drone dispatch (`dispatch.ts`) until inspector evidence release.
 - **Passive Rogue-Drone Classification (`classifyPassiveDroneSighting`, a library function no receiver is connected to yet):** Strictly passive legal detection of unauthorized third-party scout/poacher drones via Remote ID, RF spectrum, and rotor acoustics (zero illegal RF jamming).
 
 ## 6. Unified Cyber-Physical Pre-Flight API
@@ -116,6 +117,7 @@ Backed by reusable primitives in `@stacksjs/security` and holding-scoped support
 
 ## Related pages
 
+- [Regulatory compliance matrix](/guide/regulatory-compliance)
 - [Farm and property security](/guide/farm-security)
 - [Docks](/build/docks)
 - [Positioning and RTK](/build/positioning)

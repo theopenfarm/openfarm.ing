@@ -36,7 +36,7 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/integrations` | Named "Alerts & connections". Who is told about an alert and when (quiet hours, deputy, control room), signed outbound webhooks with their delivery ledger, scoped `of_live_...` API keys and, folded away for developers, the live SSE stream, the OpenAPI file and the list of software parts (SBOM) |
 | `/dashboard/portfolio` | All farms side by side, each from above with its open findings by severity, `Hofübergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |
 | `/playground/agronomy` | Public agronomy lab: the visitor sets the weather, date, crop state, axle load and dock charge, and 18 calculators answer for an example farm. Each card lists the example figures it used and says so when its model did not answer |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 332 documented operations across 315 paths |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 370 documented operations across 350 paths |
 | `/account` | Email confirmation status and resend, change of name, email address (confirmed at the new one, the old one told) and password, the language of account mail and the weekly digest, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads and 1-tap Mark Rescued controls |
 

@@ -158,6 +158,7 @@ const config: BunPressOptions = {
         { text: 'Robotics BOM', link: '/robotics/costs-and-bom' },
         { text: 'Suppliers', link: '/build/suppliers' },
         { text: 'Regulation', link: '/build/regulation' },
+        { text: 'Compliance matrix', link: '/guide/regulatory-compliance' },
         { text: 'Farm security', link: '/guide/farm-security' },
         { text: 'Cyber-physical security', link: '/guide/cyber-physical-security' },
         { text: 'HTTP API', link: '/guide/api' },
@@ -207,6 +208,7 @@ const config: BunPressOptions = {
             { text: 'Commands', link: '/guide/commands' },
             { text: 'Deployment', link: '/guide/deployment' },
             { text: 'Agronomy & EU compliance', link: '/guide/agronomy-compliance' },
+            { text: 'Regulatory compliance matrix', link: '/guide/regulatory-compliance' },
             { text: 'Integrations & team access', link: '/guide/integrations' },
             { text: 'Operations & backups', link: '/guide/operations' },
             { text: 'Testing', link: '/guide/testing' },
@@ -266,6 +268,7 @@ const config: BunPressOptions = {
             { text: 'Costs', link: '/build/costs' },
             { text: 'Suppliers', link: '/build/suppliers' },
             { text: 'Regulation', link: '/build/regulation' },
+        { text: 'Compliance matrix', link: '/guide/regulatory-compliance' },
           ],
         },
         {

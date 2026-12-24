@@ -373,6 +373,19 @@ and sidebar link for every capability, a section for every use case on its
 segment's page, all sidebar and internal markdown links, zero orphan guides, and
 zero em-dashes.
 
+## compliance:audit
+
+```bash
+./buddy compliance:audit
+```
+
+Audits every live holding across all four strict EU and German regulatory pillars
+(EU Aviation `Reg. (EU) 2019/947` and `376/2014`, Plant Protection `PflSchG` and
+`Reg. (EU) 2023/564`, German `TierSchG` and `TAMG`, and `GDPR` / `BDSG §4`).
+Computes each holding's 0 to 100 four-pillar scorecard (`OpenFarming-Compliance-Scorecard-v1`),
+logs every blocking violation or warning, and exits non-zero when any holding is
+`non_compliant` so operators can run it in CI or scheduled ops checks.
+
 ## surveys:import
 
 ```bash

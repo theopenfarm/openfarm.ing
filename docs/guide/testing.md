@@ -248,6 +248,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/dpop-remoteid-biogas-crcf.test.ts` | DPoP, revocation, FIM, EASA Remote ID, LoRaWAN, RTK, biogas and CRCF |
 | `tests/unit/sbom-slsa-fgas-succession.test.ts` | CRA SBOM, SLSA provenance, k-anonymity, leases, F-gas, colostrum and succession |
 | `tests/unit/macaroon-sth-fence-streif-crew.test.ts` | Macaroons, signed tree heads, chaos drills, agronomy and safety |
+| `tests/unit/eu-regulatory-compliance.test.ts` | Strict EU aviation (2019/947, 2019/945, 2021/664, 376/2014, LuftVO §21h, LuftVG §37), plant protection (PflSchG, PflSchAnwV, PflSchGerätV, Reg. 1107/2009, SUD, Reg. 2023/564), TierSchG & Kitzrettung, and GDPR Art. 15-36 / BDSG §4 governance |
 | `tests/unit/jws-fpe-inversion-dcad-awsv.test.ts` | Detached JWS, FPE attestation, policy sunsets, transition cows and AwSV |
 | `tests/unit/kms-receipts-copper-silo-stvzo.test.ts` | Envelope encryption and signed receipts, clock and certificate guards, copper limits, silo CO2, liver fluke and StVZO |
 
