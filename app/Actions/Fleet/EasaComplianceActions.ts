@@ -1,10 +1,12 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { evaluateGermanAirspacePermits } from '../../Support/fleet/easa-airspace-permits'
 import { evaluateEasaCrossBorderCompliance } from '../../Support/fleet/easa-crossborder'
 import { evaluateEasaLucAndOmCompliance } from '../../Support/fleet/easa-luc-om'
 import { EASA_OCCURRENCE_KINDS, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../Support/fleet/easa-occurrence'
 import { EASA_AIRSPACE_CLASSES, EASA_OPERATION_MODES, EASA_PILOT_CERTIFICATES, EASA_POPULATION_DENSITIES, EASA_UAS_CLASSES, evaluateEasaOperation } from '../../Support/fleet/easa-operations'
+import { EASA_PREDEFINED_SCENARIOS, evaluateEasaPdraSts } from '../../Support/fleet/easa-pdra-sts'
 import { evaluatePilotCurrency } from '../../Support/fleet/pilot-currency'
 import { evaluateRedAndBatteryCompliance, RADIO_BANDS } from '../../Support/fleet/red-battery-compliance'
 import { evaluateSoraOsoReadiness, SORA_ROBUSTNESS_LEVELS, SORA_SAILS } from '../../Support/fleet/sora-oso'
@@ -313,4 +315,55 @@ export const EasaCrossBorderAction = defineAssessment({
     insuranceCertificateCarriedOnSite: need.boolean(),
   },
   evaluate: evaluateEasaCrossBorderCompliance,
+})
+
+export const EasaPdraStsAction = defineAssessment({
+  name: 'EasaPdraStsAction',
+  description: 'Verify EASA Reg. (EU) 2019/947 Appendix 1 STS-01/STS-02 & PDRA-S01/S02/G01/G02/G03 Specific-category scenario eligibility and mitigations',
+  path: '/api/fleet/pdra-sts-check',
+  limit: 'fleet-pdra-sts-check',
+  fields: {
+    scenario: need.oneOf(EASA_PREDEFINED_SCENARIOS),
+    mtomKg: need.number({ min: 0.01, max: 1000 }),
+    characteristicDimensionM: need.number({ min: 0.05, max: 50 }),
+    uasClassMark: need.oneOf(['C5', 'C6', 'none_specific_custom'] as const),
+    plannedAltitudeAglM: need.number({ min: 0, max: 5000 }),
+    operationMode: need.oneOf(['vlos', 'bvlos_with_observers', 'bvlos_without_observers'] as const),
+    maxDistanceFromPilotM: need.number({ min: 0, max: 100_000 }),
+    controlledGroundAreaVerified: need.boolean(),
+    sparselyPopulatedAreaVerified: need.boolean(),
+    reservedOrSegregatedAirspace: need.boolean(),
+    uncontrolledAirspaceBelow150m: need.boolean(),
+    independentFtsAndGeocagingVerified: need.boolean(),
+    stsTheoreticalAndPracticalCertVerified: need.boolean(),
+    declarationOrPdraAuthorisationRef: maybe.string({ maxLength: 120 }),
+  },
+  evaluate: evaluateEasaPdraSts,
+})
+
+export const EasaAirspacePermitsAction = defineAssessment({
+  name: 'EasaAirspacePermitsAction',
+  description: 'Evaluate German LuftVO §§ 21/21h(3), LuftVG §25 & BGB §905 CTR clearances, landowner takeoff/overflight consent, emergency-scene lockouts, and corridor setbacks',
+  path: '/api/fleet/airspace-permit-check',
+  limit: 'fleet-airspace-permit-check',
+  fields: {
+    takeoffLandownerConsentVerified: need.boolean(),
+    insideControlledAirspaceCtr: need.boolean(),
+    plannedAltitudeAglM: need.number({ min: 0, max: 5000 }),
+    distanceToAirportFenceM: maybe.number({ min: 0, max: 100_000 }),
+    dfsAtcClearanceRef: maybe.string({ maxLength: 120 }),
+    overResidentialProperty: need.boolean(),
+    residentialOwnerConsentVerified: maybe.boolean(),
+    mtomKg: need.number({ min: 0.01, max: 1000 }),
+    carriesOpticalOrAcousticSensor: need.boolean(),
+    isLocalDaytime06To22: need.boolean(),
+    activeEmergencyServiceSceneWithin100m: need.boolean(),
+    incidentCommanderClearance: maybe.boolean(),
+    within100mOfIndustrialSevesoOrPowerPlant: need.boolean(),
+    facilityOperatorConsentVerified: maybe.boolean(),
+    within100mOfFederalHighwayRailOrWaterway: need.boolean(),
+    lateralDistanceToTransportCorridorM: maybe.number({ min: 0, max: 10_000 }),
+    transportAuthorityExemptionVerified: maybe.boolean(),
+  },
+  evaluate: evaluateGermanAirspacePermits,
 })
