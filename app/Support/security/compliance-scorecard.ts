@@ -3,6 +3,8 @@ import { listFieldSprayLockouts } from '../agronomy/phi-rei-lockout'
 import { summarizeEasaOccurrences } from '../fleet/easa-occurrence'
 import { groundedAircraft } from '../fleet/flight-blackbox'
 import { listVeterinaryTreatments } from '../herding/veterinary-withdrawal'
+import { listKitzrettungLinks } from '../wildlife/kitzrettung'
+import { summarizeAiActGovernance } from './ai-act-ledger'
 import { summarizeGdprBreaches, summarizeGdprDsars } from './gdpr-governance'
 import { verifyHoldingAuditChain } from './holding-audit'
 import { BDSG_MAX_ROUTINE_RETENTION_HOURS, BDSG_RECOMMENDED_RETENTION_HOURS, canonicalJson, sha256Hex } from './privacy'
@@ -136,6 +138,26 @@ export function evaluateHoldingComplianceScorecard(input: {
   catch {
     tierBlocks.push('TAMG veterinary withdrawal ledger unavailable.')
   }
+  try {
+    const rescueLinks = listKitzrettungLinks(farmId, now)
+    let unrescuedFawns = 0
+    let unreleasedFawns = 0
+    for (const link of rescueLinks) {
+      for (const pin of link.pins) {
+        if (!pin.rescued)
+          unrescuedFawns++
+        else if (!pin.released)
+          unreleasedFawns++
+      }
+    }
+    if (unrescuedFawns > 0)
+      tierWarns.push(`TierSchG §1 / BNatSchG §39: ${unrescuedFawns} fawn detection(s) in active Kitzrettung link(s) still awaiting rescue confirmation before mowing.`)
+    if (unreleasedFawns > 0)
+      tierWarns.push(`TierSchG §1: ${unreleasedFawns} rescued fawn(s) in active Kitzrettung link(s) still awaiting post-mowing release confirmation.`)
+  }
+  catch {
+    tierWarns.push('Kitzrettung wildlife-rescue link ledger could not be inspected.')
+  }
 
   // 4. GDPR & BDSG Pillar
   const gdprBlocks: string[] = []
@@ -143,6 +165,7 @@ export function evaluateHoldingComplianceScorecard(input: {
   const breaches = summarizeGdprBreaches(farmId, now)
   const dsars = summarizeGdprDsars(farmId, now)
   const chain = verifyHoldingAuditChain(farmId)
+  const aiAct = summarizeAiActGovernance(farmId)
 
   if (breaches.overdue72hCount > 0)
     gdprBlocks.push(`GDPR Art. 33: ${breaches.overdue72hCount} personal data breach(es) overdue past 72-hour supervisory deadline.`)
@@ -162,8 +185,16 @@ export function evaluateHoldingComplianceScorecard(input: {
     gdprWarns.push(`BDSG §4: perimeter clip retention (${overview.zone.retentionHours} h) exceeds 72 h DSK benchmark.`)
   if (!overview.permit.gdprSignageVerifiedAt)
     gdprWarns.push('BDSG §4(2) / GDPR Art. 13: farm entrance monitoring signage verification not recorded.')
-  if (!overview.permit.dpiaCompletedAt)
+  if (!overview.permit.dpiaCompletedAt) {
     gdprWarns.push('GDPR Art. 35(3)(c): DPIA completion timestamp not yet recorded for perimeter/aerial monitoring.')
+  }
+  else {
+    const dpiaMs = Date.parse(overview.permit.dpiaCompletedAt)
+    if (Number.isFinite(dpiaMs) && (nowMs - dpiaMs) > 3 * 365 * 86_400_000)
+      gdprWarns.push('GDPR Art. 35(11): DPIA is more than 3 years old and due for periodic review.')
+  }
+  if (aiAct.pendingHumanReview > 0)
+    gdprWarns.push(`EU AI Act Art. 14: ${aiAct.pendingHumanReview} high-risk AI decision(s) awaiting human-in-the-loop sign-off.`)
   if (!chain.valid)
     gdprBlocks.push(`GDPR Art. 32: holding security audit hash chain integrity failed at sequence #${chain.brokenAtSeq ?? '?'}.`)
 

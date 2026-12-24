@@ -9,13 +9,15 @@ import { liveHoldings } from '../Support/holdings'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import type { UpkeepNotice } from '../Support/notifications/upkeep'
 import { tellOwnerOnce } from '../Support/notifications/upkeep'
+import { summarizeAiActGovernance } from '../Support/security/ai-act-ledger'
 import { listEdgeDevices } from '../Support/security/edge-enrollment'
 import { listGdprBreaches, listGdprDsars } from '../Support/security/gdpr-governance'
 import { listCspViolationSummary, verifyHoldingAuditChain } from '../Support/security/holding-audit'
+import { listKitzrettungLinks } from '../Support/wildlife/kitzrettung'
 
 export interface HoldingWatchdogFinding {
   farmId: number
-  category: 'phi_rei' | 'tamg_withdrawal' | 'edge_key_age' | 'water_permit' | 'audit_chain' | 'csp_spike' | 'easa_occurrence' | 'gdpr_breach' | 'gdpr_dsar'
+  category: 'phi_rei' | 'tamg_withdrawal' | 'edge_key_age' | 'water_permit' | 'audit_chain' | 'csp_spike' | 'easa_occurrence' | 'gdpr_breach' | 'gdpr_dsar' | 'ai_act_review' | 'kitzrettung'
   severity: 'info' | 'warning' | 'critical'
   message: string
   /** Set when the owner can do something about it, and so is told. */
@@ -227,6 +229,34 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         message: `Active GDPR Art. 18 processing restriction on ${dsar.requestId}; restrict processing beyond storage until resolved.`,
       })
     }
+  }
+
+  // 9. EU AI Act Art. 14 high-risk human-in-the-loop review queue
+  const aiSummary = summarizeAiActGovernance(farmId)
+  if (aiSummary.pendingHumanReview > 0) {
+    findings.push({
+      farmId,
+      category: 'ai_act_review',
+      severity: 'warning',
+      message: `EU AI Act Art. 14: ${aiSummary.pendingHumanReview} high-risk AI decision(s) awaiting human review.`,
+    })
+  }
+
+  // 10. TierSchG §1 Kitzrettung active links with rescued-but-unreleased fawns
+  let unreleasedFawns = 0
+  for (const link of listKitzrettungLinks(farmId, nowDate)) {
+    for (const pin of link.pins) {
+      if (pin.rescued && !pin.released)
+        unreleasedFawns++
+    }
+  }
+  if (unreleasedFawns > 0) {
+    findings.push({
+      farmId,
+      category: 'kitzrettung',
+      severity: 'warning',
+      message: `TierSchG §1: ${unreleasedFawns} rescued fawn(s) in active Kitzrettung link(s) still awaiting post-mowing release confirmation.`,
+    })
   }
 
   return findings
