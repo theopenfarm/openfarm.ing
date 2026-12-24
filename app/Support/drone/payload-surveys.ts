@@ -17,6 +17,8 @@ interface PayloadSurveys {
   /** What else it can fly once the farmer switches it on. */
   also: readonly string[]
   spec: SurveySpec
+  /** The hours by the sun the pictures have to be taken in, 12 being when it stands highest; any daylight when not given. */
+  solarHours?: readonly [from: number, until: number]
 }
 
 const NOTHING: PayloadSurveys = { start: {}, also: [], spec: { altitudeM: 0, lineSpacingM: 0, speedMs: 0 } }
@@ -36,6 +38,8 @@ const SURVEYS: Readonly<Record<DronePayload, PayloadSurveys>> = {
     start: { 'irrigation-analysis': 14 },
     also: [],
     spec: { altitudeM: 60, lineSpacingM: 14, speedMs: 7 },
+    // A thirsty plant is only warmer than a watered one in the heat of the day.
+    solarHours: [11.5, 16],
   },
   lidar: {
     start: { 'field-mapping': 90 },
@@ -62,4 +66,13 @@ export function flyableSurveys(payload: string): string[] {
 
 export function surveySpec(payload: string): SurveySpec {
   return surveysOf(payload).spec
+}
+
+/** Whether the sun over `longitude` is where this payload's pictures need it. */
+export function inSolarHours(payload: string, longitude: number, at: Date): boolean {
+  const hours = surveysOf(payload).solarHours
+  if (!hours)
+    return true
+  const solar = ((at.getUTCHours() + at.getUTCMinutes() / 60 + longitude / 15) % 24 + 24) % 24
+  return solar >= hours[0] && solar < hours[1]
 }

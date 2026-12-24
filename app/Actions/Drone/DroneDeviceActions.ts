@@ -3,7 +3,7 @@ import type { DroneRow } from '../../Support/drone/dispatch'
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
-import { mustReturn, nextOrder } from '../../Support/drone/dispatch'
+import { mustReturn, nextOrder, noteLinesFlown } from '../../Support/drone/dispatch'
 import { announceDrone, deviceKeyHash, parseDroneReport, printSetupCode, readSetupCode, reportedColumns, settleClaim } from '../../Support/drone/link'
 import { holdingId } from '../../Support/farmer-ownership'
 import { analyzeAndRecordFlightBlackbox, DuplicateFlightError } from '../../Support/fleet/flight-blackbox'
@@ -23,6 +23,20 @@ const refuse = (status: number, message: string) => answer({ message }, status)
 
 const CHECK_IN_SECONDS = { waiting: 60, idle: 300, flying: 15 }
 
+/** How many drones may share one address, such as a farm's own router. */
+const DRONES_PER_ADDRESS = 10
+
+/**
+ * Each drone has its own allowance, so a busy one does not silence the others
+ * behind the same router. The address has a ceiling of its own, because a key
+ * costs nothing to make up.
+ */
+async function limitDevice(name: string, perMinute: number, keyHash: string | null): Promise<void> {
+  await rateLimit(name, perMinute * DRONES_PER_ADDRESS).per('minute')
+  if (keyHash)
+    await rateLimit(`${name}-device`, perMinute, { identity: keyHash }).per('minute')
+}
+
 function linkedDrone(keyHash: string) {
   return db.selectFrom('drones').selectAll().where('device_key_hash', '=', keyHash).executeTakeFirst()
 }
@@ -40,8 +54,8 @@ export const DroneCheckInAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
-    await rateLimit('drone-check-in', 30).per('minute')
     const keyHash = deviceKeyHash((request as unknown as { headers?: Headers }).headers)
+    await limitDevice('drone-check-in', 30, keyHash)
     if (!keyHash)
       return refuse(401, 'Send the drone\'s own key as a bearer token of 32 to 256 characters.')
 
@@ -76,18 +90,24 @@ export const DroneCheckInAction = new Action({
       await settleClaim(Number(drone.farm_id), keyHash, code, report, now)
     }
 
-    await db.updateTable('drones').set(reportedColumns(report, now)).where('id', '=', Number(drone.id)).execute()
+    // The farmer may have disconnected it since it was looked up. Then nothing it says counts any more.
+    const heard = await db.updateTable('drones').set(reportedColumns(report, now)).where('id', '=', Number(drone.id)).where('device_key_hash', '=', keyHash).returning(['id']).executeTakeFirst()
+    if (!heard)
+      return refuse(409, 'The drone was disconnected.')
     const current = { ...drone, ...reportedColumns(report, now), id: Number(drone.id), farm_id: Number(drone.farm_id) } as unknown as DroneRow
     const connected = { status: 'connected', drone: { id: current.id, callsign: current.callsign } }
 
+    if (report.missionId !== undefined && report.linesFlown !== undefined)
+      await noteLinesFlown(current, report.missionId, report.linesFlown)
+
     if (report.state === 'in_flight') {
-      const returnHome = await mustReturn(current, report.missionId)
-      await db.updateTable('drones').set({ hold_reason: null }).where('id', '=', current.id).execute()
+      const returnHome = await mustReturn(current, report.missionId, now)
+      await db.updateTable('drones').set({ hold_reason: null }).where('id', '=', current.id).where('device_key_hash', '=', keyHash).execute()
       return answer({ ...connected, returnHome, flight: null, hold: null, nextCheckInSeconds: CHECK_IN_SECONDS.flying })
     }
 
     const order = await nextOrder(current, { now })
-    await db.updateTable('drones').set({ hold_reason: order.hold }).where('id', '=', current.id).execute()
+    await db.updateTable('drones').set({ hold_reason: order.hold }).where('id', '=', current.id).where('device_key_hash', '=', keyHash).execute()
     return answer({ ...connected, returnHome: false, ...order, nextCheckInSeconds: order.flight ? CHECK_IN_SECONDS.flying : CHECK_IN_SECONDS.idle })
   },
 })
@@ -128,8 +148,8 @@ export const DroneFlightResultsAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
-    await rateLimit('drone-flight-results', 30).per('minute')
     const keyHash = deviceKeyHash((request as unknown as { headers?: Headers }).headers)
+    await limitDevice('drone-flight-results', 30, keyHash)
     const drone = keyHash ? await linkedDrone(keyHash) : null
     if (!drone)
       return refuse(401, 'This drone is not connected to a holding.')
@@ -238,7 +258,7 @@ export const DroneFlightTrackAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
-    await rateLimit('drone-flight-track', 30).per('minute')
+    await limitDevice('drone-flight-track', 30, deviceKeyHash((request as unknown as { headers?: Headers }).headers))
     const sent = request as unknown as DeviceRequest
     const flight = await recordedFlight(sent)
     if (flight instanceof Response)
@@ -263,7 +283,7 @@ export const DroneFlightFrameAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
-    await rateLimit('drone-flight-frame', 240).per('minute')
+    await limitDevice('drone-flight-frame', 240, deviceKeyHash((request as unknown as { headers?: Headers }).headers))
     const sent = request as unknown as DeviceRequest
     const flight = await recordedFlight(sent)
     if (flight instanceof Response)

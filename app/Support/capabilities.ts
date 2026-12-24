@@ -1,5 +1,5 @@
 import { db } from '@stacksjs/database'
-import { fieldSchedule, NON_SCHEDULED_CAPABILITIES } from './flight-cadence'
+import { fieldSchedule, SURVEY_STATUS_SQL, NON_SCHEDULED_CAPABILITIES } from './flight-cadence'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import { features } from './content/features'
@@ -158,10 +158,10 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
     safely(() => FarmCapability.where('farm_id', farmId).get(), []),
     safely(() => Field.where('farm_id', farmId).get(), []),
     safely(() => db.unsafe(
-      `SELECT field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at, COUNT(*) AS total
+      `SELECT field_id, purpose, ${SURVEY_STATUS_SQL} AS status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at, COUNT(*) AS total
        FROM missions
        WHERE farm_id = ?
-       GROUP BY field_id, purpose, status`,
+       GROUP BY field_id, purpose, ${SURVEY_STATUS_SQL}`,
       [farmId],
     ), [] as Record<string, unknown>[]),
   ])

@@ -1,18 +1,39 @@
 import { describe, expect, it } from 'bun:test'
-import { BatteryLifecycleAction } from '../../app/Actions/Fleet/Wave8FleetAction'
-import { FarmGovernanceAction, MachineryEfficiencyAction, SwarmRouteAction } from '../../app/Actions/Fleet/Wave10FleetSecurityAction'
-import { AquaculturePondAction, LivestockTransportAction, NoiseBudgetAction } from '../../app/Actions/Fleet/Wave12LivestockSecurityAction'
-import { EgressDlpCheckAction, MachineryRingAction, MicrogridAgriPvAction, PoultryWelfareAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
-import { ForageBalanceAction, NetworkThreatCheckAction, PumpHydraulicsAction, SwineWelfareAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
-import { AbacEvaluateAction, EquineWelfareAction, MilkingRobotAction, TractorBallastAction } from '../../app/Actions/Fleet/Wave15SecurityOpsAction'
-import { EasaRemoteIdAction, LoRaWanBudgetAction, RtkGnssAction, SmallRuminantAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
-import { BatterySwapPlannerAction, CalfColostrumAction, FGasComplianceAction } from '../../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
-import { BarnFireLightningAction, FenceEnergizerAction, NozzleCalibrationAction, SeasonalCrewAction } from '../../app/Actions/Fleet/Wave18SafetySecurityAction'
-import { FuelTankAwsvAction, TransitionCowDcadAction } from '../../app/Actions/Fleet/Wave19SafetySecurityAction'
-import { LiverFlukeForecastAction, RoadTransportStvzoAction, SilageFermentationAction } from '../../app/Actions/Fleet/Wave20SafetySecurityAction'
-import { UspaceCheckAction } from '../../app/Actions/Security/Wave6SecurityAction'
-import { BiosecurityEvaluateAction, EnergyOptimizeAction } from '../../app/Actions/Security/Wave9SecurityAction'
-import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
+import { BatteryLifecycleAction } from '../../app/Actions/Fleet/MachineryActions'
+import { FarmGovernanceAction } from '../../app/Actions/Fleet/FarmPeopleActions'
+import { MachineryEfficiencyAction, SwarmRouteAction } from '../../app/Actions/Fleet/MachineryActions'
+import { NoiseBudgetAction } from '../../app/Actions/Fleet/DeviceComplianceActions'
+import { AquaculturePondAction, LivestockTransportAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { MicrogridAgriPvAction } from '../../app/Actions/Fleet/FarmEnergyActions'
+import { MachineryRingAction } from '../../app/Actions/Fleet/MachineryActions'
+import { PoultryWelfareAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { EgressDlpCheckAction } from '../../app/Actions/Security/AccessControlActions'
+import { PumpHydraulicsAction } from '../../app/Actions/Fleet/FarmEnergyActions'
+import { ForageBalanceAction } from '../../app/Actions/Herding/LivestockFeedActions'
+import { SwineWelfareAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { NetworkThreatCheckAction } from '../../app/Actions/Security/AccessControlActions'
+import { TractorBallastAction } from '../../app/Actions/Fleet/MachineryActions'
+import { EquineWelfareAction, MilkingRobotAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { AbacEvaluateAction } from '../../app/Actions/Security/AccessControlActions'
+import { EasaRemoteIdAction, LoRaWanBudgetAction } from '../../app/Actions/Fleet/DeviceComplianceActions'
+import { RtkGnssAction } from '../../app/Actions/Fleet/MachineryActions'
+import { SmallRuminantAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { FGasComplianceAction } from '../../app/Actions/Fleet/FarmEnergyActions'
+import { BatterySwapPlannerAction } from '../../app/Actions/Fleet/MachineryActions'
+import { CalfColostrumAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { SeasonalCrewAction } from '../../app/Actions/Fleet/FarmPeopleActions'
+import { NozzleCalibrationAction } from '../../app/Actions/Fleet/MachineryActions'
+import { FenceEnergizerAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { BarnFireLightningAction } from '../../app/Actions/Security/FarmHazardActions'
+import { FuelTankAwsvAction } from '../../app/Actions/Fleet/FarmEnergyActions'
+import { TransitionCowDcadAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { RoadTransportStvzoAction } from '../../app/Actions/Fleet/MachineryActions'
+import { SilageFermentationAction } from '../../app/Actions/Herding/LivestockFeedActions'
+import { LiverFlukeForecastAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { UspaceCheckAction } from '../../app/Actions/Security/UspaceCheckAction'
+import { EnergyOptimizeAction } from '../../app/Actions/Fleet/FarmEnergyActions'
+import { BiosecurityEvaluateAction } from '../../app/Actions/Security/FarmHazardActions'
+import { GrazingPlanAction } from '../../app/Actions/Herding/LivestockFeedActions'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
 import { evaluateBatterySwapPlan } from '../../app/Support/fleet/battery-swap-planner'
@@ -504,6 +525,25 @@ describe('what an engine does without a figure', () => {
     const volumes = parseEd269Zones([{ ...airport, restriction: 'NO_RESTRICTION', geometry: [far, near] }])
     expect(evaluateUspaceZones([[11.8, 48.35]], volumes)).toMatchObject({ status: 'CLEAR', maxAglMeters: 50 })
     expect(() => evaluateUspaceZones([], volumes)).toThrow()
+    // The airport is 11.7 to 11.9 east and 48.3 to 48.4 north. A leg that crosses it counts, though no point lies in it.
+    const over48 = parseEd269Zones([airport])
+    expect(evaluateUspaceZones([[11.6, 48.35], [12, 48.35]], over48)).toMatchObject({ status: 'PROHIBITED', maxAglMeters: 0 })
+    expect(evaluateUspaceZones([[11.6, 48.2], [12, 48.2]], over48).status).toBe('CLEAR')
+    // So does a zone lying whole inside the parcel that is flown.
+    expect(evaluateUspaceZones([[11, 48], [13, 48], [13, 49], [11, 49]], over48).status).toBe('PROHIBITED')
+    // Room is what is left under a restricted zone, in metres, and none when its floor is given above the sea.
+    const heights = (limits: Record<string, unknown>, restriction = 'REQ_AUTHORISATION') => evaluateUspaceZones([[11.8, 48.35]], parseEd269Zones([{ ...airport, restriction, geometry: [{ ...near, ...limits }] }])).maxAglMeters
+    expect(heights({ lowerLimit: 50, upperLimit: 300, uomDimensions: 'M', lowerVerticalReference: 'AGL' })).toBe(50)
+    expect(heights({ lowerLimit: 200, upperLimit: 1000, uomDimensions: 'FT', lowerVerticalReference: 'AGL' })).toBe(60)
+    expect(heights({ lowerLimit: 500, upperLimit: 900, uomDimensions: 'M', lowerVerticalReference: 'AMSL' })).toBe(0)
+    expect(heights({ upperLimit: 50 })).toBe(0)
+    expect(heights({ upperLimit: 100, uomDimensions: 'FT' }, 'NO_RESTRICTION')).toBe(30)
+    expect(() => heights({ upperLimit: 100, uomDimensions: 'FL' })).toThrow('height that cannot be read')
+    expect(evaluateUspaceZones([[11.8, 48.35]], parseEd269Zones({ features: [{ properties: { identifier: 'P', restriction: 'NO_RESTRICTION', upperLimit: 40 }, geometry: airport.geometry }] })).maxAglMeters).toBe(40)
+    // ED-269 also draws circles.
+    const circle = parseEd269Zones([{ ...airport, geometry: [{ horizontalProjection: { type: 'Circle', center: [10, 50], radius: 1000 } }] }])
+    expect(evaluateUspaceZones([[10, 50.0089]], circle).status).toBe('PROHIBITED')
+    expect(evaluateUspaceZones([[10, 50.0095]], circle).status).toBe('CLEAR')
     expect(() => evaluateUspaceZones([[48.35, 120]], volumes)).toThrow()
   })
 

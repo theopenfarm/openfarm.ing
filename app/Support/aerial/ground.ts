@@ -3,12 +3,12 @@ import type { GroundBox } from './sources'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { surveyOf } from '../geospatial/field-gates'
+import { METRES_PER_DEGREE } from '../geospatial/great-circle'
 import { parcelRepresentativePoint } from '../geospatial/parcel-import'
 import { PHOTO_HEIGHT, PHOTO_WIDTH } from './sources'
 
 /** Where a holding's fields lie, and which rectangles of ground show them all from above. */
 
-export const METRES_PER_DEGREE = 111_195
 /** Fields further apart than this are photographed separately, or none would be recognisable. */
 const MAX_PART_M = 3_000
 /** Room around the fields: enough to recognise the road and the woods next to them. */

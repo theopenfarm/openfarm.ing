@@ -2,6 +2,7 @@ import type { FlightTrackInput, MobPoint, TrackPoint } from './flight-recordings
 import type { SurveySpec } from './drone/survey-route'
 import type { LonLat } from './geospatial/parcel-import'
 import { planSurveyRoute } from './drone/survey-route'
+import { METRES_PER_DEGREE } from './geospatial/great-circle'
 import { fromFieldSpace } from './geospatial/parcel-import'
 
 /**
@@ -12,7 +13,6 @@ import { fromFieldSpace } from './geospatial/parcel-import'
  */
 
 const RAD = Math.PI / 180
-const METRES_PER_DEGREE = 111_195
 /** About as many points as one every three seconds on a half-hour flight. */
 const SAMPLE_POINTS = 480
 const CLIMB_SECONDS = 25

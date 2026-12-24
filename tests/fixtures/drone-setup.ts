@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
@@ -7,6 +8,8 @@ import { injectGlobalAutoImports } from '@stacksjs/server'
 import { planCapabilityFlights } from '../../app/Jobs/ScheduleCapabilityFlights'
 import { watchDrones } from '../../app/Jobs/WatchDrones'
 import { composeSecurityAlertEmail } from '../../app/Mail/SecurityAlertEmail'
+import { sunElevationDeg } from '../../app/Support/agronomy/sunset'
+import { mustReturn, nextOrder, openFlights } from '../../app/Support/drone/dispatch'
 import { waitingDeliveries } from '../../app/Support/notifications/outbox'
 import { read, submit, visitor } from '../support/console-visitor'
 import { daylitPlace } from '../support/daylight'
@@ -139,8 +142,16 @@ const second = keyOf('second')
 const bare = { ...machine('SN-2'), papers: undefined, setup_code: 'ABCD2345' }
 const early = await checkIn(second, bare)
 assert.equal(early.json.status, 'waiting', 'the other way round: the drone is on before its code is typed')
-assert.equal((await checkIn(keyOf('impostor'), bare)).status, 409, 'one drone to a code')
-assert.equal(ended(await submit('/api/dashboard/drone/connect', { farm_id: yard.id, setup_code: 'ABCD-2345' }, { token: owner.token })), `?farm=${yard.id}&ok=connected`)
+// Somebody who read the code off the box announces it too. Neither is guessed: the farmer compares serial numbers.
+await checkIn(keyOf('impostor'), { ...bare, serial: 'SN-FAKE' })
+const connect = (extra: Record<string, string> = {}) => submit('/api/dashboard/drone/connect', { farm_id: yard.id, setup_code: 'ABCD-2345', ...extra }, { token: owner.token })
+assert.equal(ended(await connect()), `?farm=${yard.id}&ok=choose`)
+const choices = await page(yard.id)
+assert(choices.includes('SN-2') && choices.includes('SN-FAKE'), 'both are shown by serial number')
+assert.equal((await db.selectFrom('drones').select(['id']).where('farm_id', '=', yard.id).execute()).length, 0, 'and none is connected')
+assert.equal(ended(await connect({ pick: createHash('sha256').update(second).digest('hex').slice(0, 12) })), `?farm=${yard.id}&ok=connected`)
+assert.notEqual((await checkIn(keyOf('impostor'), { ...bare, serial: 'SN-FAKE' })).json.status, 'connected')
+assert.match(await page(yard.id), /SN-2/, 'the connected drone says its serial number')
 assert.equal(await held(second, bare), 'papers')
 assert.match(await page(yard.id), /papersTitle/)
 const secondId = Number((await db.selectFrom('drones').select(['id']).where('farm_id', '=', yard.id).executeTakeFirst())!.id)
@@ -202,9 +213,85 @@ for (const locale of ['en', 'de', 'nl'] as const) {
   assert(text.includes('OF-') && !/\{\w+\}/.test(text), text)
 }
 
+// 10b. A drone that fell silent in the air can be let go after ten minutes, and its key ends with it.
+await db.updateTable('drones').set({ status: 'in_flight', last_seen_at: new Date(Date.now() - 9 * 60_000).toISOString() } as any).where('id', '=', secondId).execute()
+assert.equal(ended(await submit(`/api/dashboard/drone/${secondId}/disconnect`, { farm_id: yard.id }, { token: owner.token })), `?farm=${yard.id}&e=in_flight`)
+await db.updateTable('drones').set({ last_seen_at: new Date(Date.now() - 11 * 60_000).toISOString() } as any).where('id', '=', secondId).execute()
+assert.equal(ended(await submit(`/api/dashboard/drone/${secondId}/disconnect`, { farm_id: yard.id }, { token: owner.token })), `?farm=${yard.id}&ok=disconnected`)
+assert.notEqual((await checkIn(second, bare)).status, 200, 'its key opens nothing any more')
+
 // 11. Disconnected, its key is worthless and its history stays.
 assert.equal(ended(await submit(`/api/dashboard/drone/${droneId}/disconnect`, { farm_id: home.id }, { token: owner.token })), `?farm=${home.id}&ok=disconnected`)
 assert.equal((await checkIn(scout, machine('SN-1'))).status, 422)
 assert.equal((await db.selectFrom('missions').select(['id']).where('drone_id', '=', droneId).where('status', '=', 'complete').execute()).length, flown)
+
+// 12. A no-fly area drawn on the map goes to the drone and is flown around.
+const pond = await farmOf(owner.id)
+const survey = { ring: [at(100, 100), at(400, 100), at(400, 300), at(100, 300), at(100, 100)], holes: [], bbox: [...at(100, 100), ...at(400, 300)] }
+const drawPond = (exclusions: string) => db.updateTable('fields').set({ world_geometry: JSON.stringify(survey), exclusions } as any).where('id', '=', pond.fieldId).execute()
+const pondDrone = keyOf('pond')
+const spot = machine('SN-5', { setup_code: 'PNDK2345' })
+await drawPond('[{"label":"Pond"}]')
+await submit('/api/dashboard/drone/connect', { farm_id: pond.id, setup_code: 'PNDK2345' }, { token: owner.token })
+assert.equal(await held(pondDrone, spot), 'no_fly_unclear', 'an area nobody can place holds the drone')
+assert.match(await page(pond.id), /hold\.no_fly_unclear/)
+await drawPond(JSON.stringify([{ label: 'Pond', ring: [[0.4, 0.3], [0.6, 0.3], [0.6, 0.7], [0.4, 0.7]] }]))
+const around = (await checkIn(pondDrone, spot)).json.flight
+assert.equal(around.field.outline.holes.length, 1, 'the drone is told where it may not fly')
+assert.equal(around.route.flown, 0)
+
+// 13. After a landing to recharge it goes on where it was, whatever a late report says.
+const whole = around.route.lines
+const onIt = (state: string, linesFlown: number) => checkIn(pondDrone, { ...spot, state, mission_id: around.missionId, lines_flown: linesFlown })
+assert.equal((await onIt('in_flight', 3)).json.returnHome, false)
+const resumed = (await onIt('docked', 2)).json.flight
+assert.deepEqual([resumed.missionId, resumed.route.flown], [around.missionId, 3])
+assert.deepEqual(resumed.route.lines, whole.slice(3))
+assert(resumed.route.estimatedMinutes <= around.route.estimatedMinutes)
+assert.equal((await onIt('docked', 10_000)).json.flight.route.lines.length, 1, 'the last line stays until the result is in')
+assert.equal((await onIt('docked', -1)).status, 422)
+// A changed map is planned afresh.
+await drawPond(JSON.stringify([{ ring: [[0.4, 0.3], [0.6, 0.3], [0.6, 0.9], [0.4, 0.9]] }]))
+assert.equal((await checkIn(pondDrone, spot)).json.flight.route.flown, 0)
+await drawPond('{')
+assert.equal(await held(pondDrone, spot), 'no_fly_unclear', 'nor does a flight it already has go on over one')
+await drawPond('[]')
+
+// 14. A route longer than the light left waits for the morning, and one in the air comes home before dark.
+const pondId = Number((await db.selectFrom('drones').select(['id']).where('farm_id', '=', pond.id).executeTakeFirst())!.id)
+const pondRow = await db.selectFrom('drones').selectAll().where('id', '=', pondId).executeTakeFirst() as any
+let sundown = new Date()
+while (sunElevationDeg(sundown, place.latitude, place.longitude) >= 0)
+  sundown = new Date(sundown.getTime() + 60_000)
+const before = (minutes: number) => new Date(sundown.getTime() - minutes * 60_000)
+const weatherAt = (now: Date) => (async () => Response.json({
+  utc_offset_seconds: 0,
+  current: { time: new Date(now.getTime() - 60_000).toISOString().slice(0, 16), interval: 900, temperature_2m: 18, relative_humidity_2m: 55, wind_speed_10m: 2, wind_gusts_10m: 3, precipitation: 0, cloud_cover: 20, visibility: 20_000, dew_point_2m: 8 },
+  current_units: { time: 'iso8601', interval: 'seconds', temperature_2m: '°C', relative_humidity_2m: '%', wind_speed_10m: 'm/s', wind_gusts_10m: 'm/s', precipitation: 'mm', cloud_cover: '%', visibility: 'm', dew_point_2m: '°C' },
+})) as unknown as typeof fetch
+const orderAt = (now: Date) => nextOrder(pondRow, { now, fetchImpl: weatherAt(now) })
+assert((await orderAt(before(70))).flight, 'six hectares fit in the light left')
+const big = { ring: [at(100, 100), at(1100, 100), at(1100, 1100), at(100, 1100), at(100, 100)], holes: [] }
+await db.updateTable('fields').set({ world_geometry: JSON.stringify(big) } as any).where('id', '=', pond.fieldId).execute()
+assert.equal((await orderAt(before(70))).hold, 'night', 'a hundred hectares do not')
+assert(((await orderAt(before(240))).flight?.route.estimatedMinutes ?? 0) > 60)
+assert.equal(await mustReturn(pondRow, around.missionId, before(30)), false)
+assert.equal(await mustReturn(pondRow, around.missionId, before(5)), true)
+
+// One drone asking too often does not silence another behind the same router.
+let refusals = 0
+for (let i = 0; i < 40; i++)
+  refusals += Number((await checkIn(keyOf('noisy'), machine('SN-6', { setup_code: 'NSYK2345' }))).status === 429)
+assert(refusals >= 5, String(refusals))
+assert.equal((await checkIn(keyOf('quiet'), machine('SN-7', { setup_code: 'QXTK2345' }))).status, 200)
+
+// 15. The page names the flight the drone takes next: the day asked for, not the oldest booking.
+const queue = await farmOf(owner.id)
+const later2 = await db.insertInto('fields').values({ farm_id: queue.id, name: 'Asked for', slug: 'asked-for', crop: 'Wheat', hectares: 6, status: 'active', world_geometry: JSON.stringify(survey) } as any).returning(['id']).executeTakeFirst()
+const book = (fieldId: number, planned_from: string) => db.insertInto('missions').values({ uuid: crypto.randomUUID(), farm_id: queue.id, field_id: fieldId, purpose: 'plant-disease-detection', status: 'scheduled', planned_from } as any).execute()
+await book(queue.fieldId, inDays(3))
+await book(Number(later2!.id), inDays(-1))
+const order = await openFlights({ id: 0, farm_id: queue.id, payload: 'multispectral' }, new Date())
+assert.deepEqual(order.map(flight => [flight.row.field_name, flight.due]), [['Asked for', true], [`Acker ${holdings}`, false]])
 
 console.log(JSON.stringify({ oracle: 'drone-setup' }))

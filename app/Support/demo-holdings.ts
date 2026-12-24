@@ -18,6 +18,7 @@ import { pointInRing, vec } from './herding/geometry'
 import { sampleDrive, sampleGround, sampleSurvey } from './sample-flights'
 import { computeIncidentChainHash, SECURITY_GENESIS_HASH } from './security/privacy'
 import { inTransaction } from './transaction'
+import { METRES_PER_DEGREE } from './geospatial/great-circle'
 
 /**
  * Fills the demonstration holdings, so that every console page has something
@@ -48,7 +49,7 @@ function areaHectares(places: readonly LonLat[]): number {
     const [nextLon, nextLat] = places[(i + 1) % places.length]!
     return sum + (lon - places[0]![0]) * (nextLat - places[0]![1]) - (nextLon - places[0]![0]) * (lat - places[0]![1])
   }, 0)
-  return Number((Math.abs(twice) / 2 * squeeze * 111_195 ** 2 / 10_000).toFixed(2))
+  return Number((Math.abs(twice) / 2 * squeeze * METRES_PER_DEGREE ** 2 / 10_000).toFixed(2))
 }
 
 const paddockSlug = (key: PaddockKey) => `${DEMO_LIVESTOCK_FARM.slug}-${key}`

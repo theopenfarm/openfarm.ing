@@ -3,7 +3,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { planCapabilityFlights } from '../../Jobs/ScheduleCapabilityFlights'
-import { opsKvDelete, opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
+import { opsKvDelete, opsKvGet, opsKvList, opsKvSet, opsKvTransaction, opsKvUpdate } from '../sqlite-kv'
 import { inTransaction } from '../transaction'
 import { DRONE_PAYLOADS, startingSurveys } from './payload-surveys'
 
@@ -43,6 +43,8 @@ export interface DroneReport {
   batteryPercent: number
   /** The flight it is on or was last handed. */
   missionId?: number
+  /** Lines of that flight photographed so far, counted from its first. */
+  linesFlown?: number
   latitude?: number
   longitude?: number
   flightHours?: number
@@ -55,7 +57,15 @@ export interface DroneReport {
 }
 
 interface WaitingDrone { keyHash: string, report: DroneReport }
-interface DroneClaim { farmId: number, userId: number, code: string, claimedAt: string }
+/** The first drone to announce a code, and any others that announced the same one since. */
+interface WaitingCode extends WaitingDrone { rivals?: (WaitingDrone & { seenAtMs: number })[] }
+interface DroneClaim { farmId: number, userId: number, code: string, claimedAt: string, pick?: string }
+
+/** One of several drones that say they carry the code a farmer entered. */
+export interface DroneChoice { pick: string, serial: string, model: string }
+
+const MAX_RIVALS = 3
+const pickOf = (keyHash: string) => keyHash.slice(0, 12)
 
 const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
 
@@ -138,6 +148,7 @@ export function parseDroneReport(input: unknown): DroneReport {
     state: oneOf('state', DRONE_STATES, body.state),
     batteryPercent: Math.round(number('battery_percent', 0, 100)(body.battery_percent)),
     missionId: optional(body.mission_id, number('mission_id', 1, Number.MAX_SAFE_INTEGER, true)),
+    linesFlown: optional(body.lines_flown, number('lines_flown', 0, 100_000, true)),
     latitude,
     longitude,
     flightHours: optional(body.flight_hours, number('flight_hours', 0, 100_000)),
@@ -248,10 +259,23 @@ async function connect(farmId: number, codeHash: string, waiting: WaitingDrone, 
   return droneId
 }
 
-export type ClaimOutcome = { status: 'connected', droneId: number } | { status: 'waiting' } | { status: 'taken' }
+export type ClaimOutcome = { status: 'connected', droneId: number } | { status: 'waiting' } | { status: 'taken' } | { status: 'choose' }
 
-/** The farmer's side: this code belongs to our drone. */
-export async function claimDrone(farmId: number, userId: number, code: string, now = new Date()): Promise<ClaimOutcome> {
+/** Every drone heard from lately with this code, the first one first. */
+function dronesWaiting(codeHash: string, now: Date): WaitingDrone[] {
+  const first = opsKvGet<WaitingCode>(NS_WAITING, codeHash, now.getTime())
+  const since = now.getTime() - WAITING_TTL_SECONDS * 1000
+  return first ? [first, ...(first.rivals ?? []).filter(rival => rival.seenAtMs > since)] : []
+}
+
+/** The drone to connect: the only one there is, or the one the farmer picked. Two with one code are never guessed between. */
+function chosenDrone(codeHash: string, pick: string | undefined, now: Date): WaitingDrone | null {
+  const waiting = dronesWaiting(codeHash, now)
+  return (pick ? waiting.find(drone => pickOf(drone.keyHash) === pick) : waiting.length === 1 ? waiting[0] : null) ?? null
+}
+
+/** The farmer's side: this code belongs to our drone. `pick` says which one, when several carry it. */
+export async function claimDrone(farmId: number, userId: number, code: string, now = new Date(), pick?: string): Promise<ClaimOutcome> {
   const codeHash = sha256(code)
   const mine = opsKvTransaction(() => {
     const held = opsKvGet<DroneClaim>(NS_CLAIM, codeHash, now.getTime(), true)
@@ -259,20 +283,29 @@ export async function claimDrone(farmId: number, userId: number, code: string, n
       return false
     // One at a time: a corrected typing error replaces the code it corrects.
     forgetClaim(farmId, now)
-    opsKvSet<DroneClaim>(NS_CLAIM, codeHash, { farmId, userId, code, claimedAt: now.toISOString() }, CLAIM_TTL_SECONDS, now.getTime())
+    opsKvSet<DroneClaim>(NS_CLAIM, codeHash, { farmId, userId, code, claimedAt: now.toISOString(), ...(pick ? { pick } : {}) }, CLAIM_TTL_SECONDS, now.getTime())
     return true
   })
   if (!mine)
     return { status: 'taken' }
-  const waiting = opsKvGet<WaitingDrone>(NS_WAITING, codeHash, now.getTime())
-  const droneId = waiting ? await connect(farmId, codeHash, waiting, now) : null
+  const chosen = chosenDrone(codeHash, pick, now)
+  if (!chosen && dronesWaiting(codeHash, now).length > 1)
+    return { status: 'choose' }
+  const droneId = chosen ? await connect(farmId, codeHash, chosen, now) : null
   return droneId === null ? { status: 'waiting' } : { status: 'connected', droneId }
 }
 
-/** The code this holding entered and whose drone has not been heard from yet. */
-export function waitingClaim(farmId: number, now = new Date()): { code: string, claimedAt: string } | null {
+/** The code this holding entered that has no drone yet: none was heard from, or there are several to choose from. */
+export function waitingClaim(farmId: number, now = new Date()): { code: string, claimedAt: string, choices: DroneChoice[] } | null {
   const claim = opsKvList<DroneClaim>(NS_CLAIM, now.getTime()).find(row => row.value.farmId === farmId)?.value
-  return claim ? { code: claim.code, claimedAt: claim.claimedAt } : null
+  if (!claim)
+    return null
+  const waiting = dronesWaiting(sha256(claim.code), now)
+  return {
+    code: claim.code,
+    claimedAt: claim.claimedAt,
+    choices: waiting.length > 1 ? waiting.map(drone => ({ pick: pickOf(drone.keyHash), serial: drone.report.serial, model: drone.report.model })) : [],
+  }
 }
 
 export function forgetClaim(farmId: number, now = new Date()): void {
@@ -285,22 +318,31 @@ export function forgetClaim(farmId: number, now = new Date()): void {
 /**
  * The drone's side, while nobody has connected it: remember that it is here,
  * and connect it when a holding already entered its code. `code_in_use` when
- * another drone announces itself with the same code.
+ * another drone announces itself with the same code: the farmer is shown both
+ * and says which one is theirs.
  */
 export async function announceDrone(keyHash: string, code: string, report: DroneReport, now = new Date()): Promise<{ status: 'waiting' | 'code_in_use' } | { status: 'connected', droneId: number }> {
   const codeHash = sha256(code)
   const announced = opsKvTransaction(() => {
-    const other = opsKvGet<WaitingDrone>(NS_WAITING, codeHash, now.getTime(), true)
-    if (other && other.keyHash !== keyHash)
-      return false
-    opsKvSet<WaitingDrone>(NS_WAITING, codeHash, { keyHash, report }, WAITING_TTL_SECONDS, now.getTime())
-    return true
+    const first = opsKvGet<WaitingCode>(NS_WAITING, codeHash, now.getTime(), true)
+    const since = now.getTime() - WAITING_TTL_SECONDS * 1000
+    const rivals = (first?.rivals ?? []).filter(rival => rival.seenAtMs > since && rival.keyHash !== keyHash)
+    if (!first || first.keyHash === keyHash) {
+      opsKvSet<WaitingCode>(NS_WAITING, codeHash, { keyHash, report, rivals }, WAITING_TTL_SECONDS, now.getTime())
+      return true
+    }
+    if (rivals.length < MAX_RIVALS)
+      opsKvUpdate<WaitingCode, void>(NS_WAITING, codeHash, () => ({ value: { ...first, rivals: [...rivals, { keyHash, report, seenAtMs: now.getTime() }] }, preserveExpiry: true, result: undefined }), now.getTime())
+    return false
   })
-  if (!announced)
-    return { status: 'code_in_use' }
   const claim = opsKvGet<DroneClaim>(NS_CLAIM, codeHash, now.getTime())
-  const droneId = claim ? await connect(claim.farmId, codeHash, { keyHash, report }, now) : null
-  return droneId === null ? { status: 'waiting' } : { status: 'connected', droneId }
+  const chosen = claim ? chosenDrone(codeHash, claim.pick, now) : null
+  if (claim && chosen?.keyHash === keyHash) {
+    const droneId = await connect(claim.farmId, codeHash, { keyHash, report }, now)
+    if (droneId !== null)
+      return { status: 'connected', droneId }
+  }
+  return { status: announced ? 'waiting' : 'code_in_use' }
 }
 
 /** Finish a connection that was cut off halfway, or answer a code entered again for a drone that is already here. */
@@ -310,17 +352,21 @@ export async function settleClaim(farmId: number, keyHash: string, code: string,
     await connect(farmId, codeHash, { keyHash, report }, now)
 }
 
+const FLIGHT_SILENCE_MS = 10 * 60_000
+
 /**
  * Take a drone off the holding. Its logbook and flights stay; its key stops
  * working at once. Refused while it is in the air, so nobody loses contact
- * with a flying drone by clicking a button.
+ * with a flying drone by clicking a button. In the air it reports every few
+ * seconds, so one that has said nothing for ten minutes has no contact left
+ * to lose: lost, crashed or switched off, it may be taken off.
  */
 export async function disconnectDrone(farmId: number, droneId: number, now = new Date()): Promise<'disconnected' | 'in_flight' | 'notfound'> {
   return inTransaction(async (trx) => {
-    const drone = await trx.selectFrom('drones').select(['status']).where('id', '=', droneId).where('farm_id', '=', farmId).where('device_key_hash', 'is not', null).executeTakeFirst()
+    const drone = await trx.selectFrom('drones').select(['status', 'last_seen_at']).where('id', '=', droneId).where('farm_id', '=', farmId).where('device_key_hash', 'is not', null).executeTakeFirst()
     if (!drone)
       return 'notfound'
-    if (drone.status === 'in_flight')
+    if (drone.status === 'in_flight' && now.getTime() - Date.parse(String(drone.last_seen_at ?? '')) < FLIGHT_SILENCE_MS)
       return 'in_flight'
     // A flight it was handed and never began goes back to being due.
     await trx.updateTable('missions').set({ status: 'failed', cancellation_reason: 'drone_disconnected', updated_at: now.toISOString() })

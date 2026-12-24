@@ -10,6 +10,9 @@
 /** IUGG mean earth radius, metres. */
 export const EARTH_MEAN_RADIUS_M = 6_371_008.8
 
+/** Metres in one degree of latitude on that sphere, rounded. */
+export const METRES_PER_DEGREE = 111_195
+
 export function greatCircleMeters(latA: number, lonA: number, latB: number, lonB: number): number {
   const rad = Math.PI / 180
   const dLat = (latB - latA) * rad

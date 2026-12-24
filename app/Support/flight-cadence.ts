@@ -34,8 +34,23 @@ interface FlightHistory {
   total?: number | string
 }
 
+/**
+ * A completed flight that covered less than half of what was planned, as SQL
+ * for the `status` of a history row. It is a flight, and not the survey the
+ * field is due.
+ */
+export const SURVEY_STATUS_SQL = `CASE WHEN status = 'complete' AND hectares_covered > 0 AND hectares_covered < planned_hectares * 0.5 THEN 'partial' ELSE status END`
+
+/** The same for a row already read. */
+export function surveyStatus(row: { status?: unknown, hectares_covered?: unknown, planned_hectares?: unknown }): string {
+  const covered = Number(row.hectares_covered)
+  return row.status === 'complete' && covered > 0 && covered < Number(row.planned_hectares) * 0.5 ? 'partial' : String(row.status)
+}
+
 /** UTC calendar days. Weather retries remain due. An operator cancellation
- * defers one cycle without counting as a completed flight. */
+ * defers one cycle without counting as a completed flight. One that covered less than half the
+ * field leaves it due, a quarter of a cycle on: soon, without booking a field
+ * that can never be covered whole again every day. */
 export function fieldSchedule(slug: string, fieldId: number, cadenceDays: number, history: FlightHistory[], today = new Date()) {
   const own = history.filter(f => Number(f.field_id) === fieldId && f.purpose === slug)
   const complete = own.filter(f => f.status === 'complete')
@@ -45,6 +60,13 @@ export function fieldSchedule(slug: string, fieldId: number, cadenceDays: number
   const date = new Date(baseline || today)
   if (baseline)
     date.setUTCDate(date.getUTCDate() + cadenceDays)
+  const partial = latest(own.filter(f => f.status === 'partial').map(f => f.flown_at))
+  if (partial) {
+    const again = new Date(partial)
+    again.setUTCDate(again.getUTCDate() + Math.ceil(cadenceDays / 4))
+    if (again > date)
+      date.setTime(again.getTime())
+  }
   while (!isCapabilityInSeason(slug, date))
     date.setUTCDate(date.getUTCDate() + 1)
   const pending = own.some(f => ['scheduled', 'flying', 'processing'].includes(f.status))

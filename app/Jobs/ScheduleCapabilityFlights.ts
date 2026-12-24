@@ -11,7 +11,7 @@ import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher
 import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
 
-import { fieldSchedule, isCapabilityInSeason, NON_SCHEDULED_CAPABILITIES } from '../Support/flight-cadence'
+import { fieldSchedule, SURVEY_STATUS_SQL, isCapabilityInSeason, NON_SCHEDULED_CAPABILITIES } from '../Support/flight-cadence'
 
 export { isCapabilityInSeason }
 
@@ -58,10 +58,10 @@ export async function planCapabilityFlights(now: Date = new Date(), onlyFarmId?:
     const chunk = liveIdList.slice(i, i + 500)
     // Aggregate latest flown_at per (farm_id, field_id, purpose, status) in SQL instead of loading unbounded history.
     const rows: any[] = await db.unsafe(
-      `SELECT farm_id, field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at
+      `SELECT farm_id, field_id, purpose, ${SURVEY_STATUS_SQL} AS status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at
        FROM missions
        WHERE farm_id IN (${chunk.map(() => '?').join(', ')}) AND status IN ('scheduled', 'flying', 'processing', 'complete', 'cancelled')
-       GROUP BY farm_id, field_id, purpose, status`,
+       GROUP BY farm_id, field_id, purpose, ${SURVEY_STATUS_SQL}`,
       chunk,
     )
     for (const flight of rows) {

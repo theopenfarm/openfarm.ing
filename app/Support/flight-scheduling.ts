@@ -1,7 +1,7 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import Mission from '../Models/Mission'
 import { liveScopes, requiresVisit } from './capabilities'
-import { fieldSchedule } from './flight-cadence'
+import { fieldSchedule, surveyStatus } from './flight-cadence'
 
 /** Serialize field archival and flight creation on the same holding row. */
 export async function scheduleFlight(farmId: number, fieldId: number, purpose: string, summary: string, capabilityId?: number, now: Date = new Date(), planned?: PlannedDays) {
@@ -19,9 +19,9 @@ export async function scheduleFlight(farmId: number, fieldId: number, purpose: s
     const scope = scopes.find(r => r.field_id === fieldId) ?? scopes.find(r => r.field_id == null)
     if ((requiresVisit(purpose) || capabilityId != null) && scope?.status !== 'active')
       return null
-    const history = await db.selectFrom('missions').select(['field_id', 'purpose', 'status', 'flown_at', 'updated_at'])
+    const history = await db.selectFrom('missions').select(['field_id', 'purpose', 'flown_at', 'updated_at', 'status', 'hectares_covered', 'planned_hectares'])
       .where('farm_id', '=', farmId).where('field_id', '=', fieldId).where('purpose', '=', purpose).execute()
-    const schedule = fieldSchedule(purpose, fieldId, Number(scope?.cadence_days ?? 14), history as any[], now)
+    const schedule = fieldSchedule(purpose, fieldId, Number(scope?.cadence_days ?? 14), history.map(row => ({ ...row, status: surveyStatus(row) })) as any[], now)
     if (schedule.pending || (capabilityId != null && (scope.id !== capabilityId || !schedule.dueNow)))
       return null
     return Mission.create({

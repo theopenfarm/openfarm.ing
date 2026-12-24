@@ -38,7 +38,14 @@ const BASE36 = '0123456789abcdefghijklmnopqrstuvwxyz'
 const EU_OPERATOR_BROADCAST_RE = /^[A-Z]{3}[a-z0-9]{13}$/
 /** The full number as issued: country, 12 characters, check character, then the 3 private characters. */
 const EU_OPERATOR_FULL_RE = /^([A-Z]{3})([a-z0-9]{12})([a-z0-9])-([a-z0-9]{3})$/
-const CTA2063_SERIAL_RE = /^[0-9A-HJ-NP-Z]{10,20}$/
+/** Four characters of manufacturer code, one that says how long the rest is (1 to 9, A to F for 10 to 15), and the rest. */
+const CTA2063_SERIAL_RE = /^[0-9A-HJ-NP-Z]{4}([1-9A-F])([0-9A-HJ-NP-Z]{1,15})$/
+
+/** Whether a serial number is one ANSI/CTA-2063-A allows. */
+export function isCta2063Serial(serial: string): boolean {
+  const match = CTA2063_SERIAL_RE.exec(serial)
+  return match !== null && match[2]!.length === Number.parseInt(match[1]!, 16)
+}
 
 const VALID_EMERGENCY_STATUSES = new Set(['none', 'declared', 'c2_lost', 'geofence_breach'])
 
@@ -100,9 +107,9 @@ export function evaluateEasaRemoteId(input: EasaRemoteIdInput): EasaRemoteIdEval
   else {
     issues.push('Invalid EASA operator registration number (expected a 16-character public ID such as FIN87astrdge12k8, or the full number with its private characters, FIN87astrdge12k8-xyz).')
   }
-  const serialValid = CTA2063_SERIAL_RE.test(serial)
+  const serialValid = isCta2063Serial(serial)
   if (!serialValid) {
-    issues.push('UAS serial number fails ANSI/CTA-2063-A format check (10-20 alphanumeric excluding I/O).')
+    issues.push('UAS serial number fails ANSI/CTA-2063-A format check (4-character manufacturer code, 1 length character, then that many letters and digits, never I or O).')
   }
   if (!VALID_EMERGENCY_STATUSES.has(input.emergencyStatus)) {
     issues.push(`Unrecognized EASA Remote ID emergencyStatus "${String(input.emergencyStatus)}".`)

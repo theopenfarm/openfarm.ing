@@ -73,7 +73,7 @@ export default new Action({
   name: 'DronePlanningPreviewAction',
   description: 'Preview an explicit metric field declaration for a current farmer session',
   method: 'POST',
-  async handle(request) {
+  async handle(request: RequestInstance) {
     let release: (() => void) | null = null
     try {
       const session = await currentPlanningSession(request)

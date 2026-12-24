@@ -1,7 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { holdingForAction } from '../../Support/holding-request'
 import { analyzeAndRecordFlightBlackbox, DuplicateFlightError, groundedAircraft, listFlightBlackboxRecords, releaseGrounding } from '../../Support/fleet/flight-blackbox'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -30,8 +29,10 @@ export const FlightBlackboxListAction = new Action({
       const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
       if (!farmer?.id)
         return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
-      const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
-      farmId = farm?.id ?? null
+      const access = await holdingForAction(request, farmer, 'fleet:read')
+      if (!access.ok)
+        return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+      farmId = access.farm.id
     }
 
     if (!farmId)
@@ -67,8 +68,10 @@ export const FlightBlackboxIngestAction = new Action({
       const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
       if (!farmer?.id)
         return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
-      const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-      farmId = farm?.id ?? null
+      const access = await holdingForAction(request, farmer, 'fleet:write')
+      if (!access.ok)
+        return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+      farmId = access.farm.id
     }
 
     if (!farmId)

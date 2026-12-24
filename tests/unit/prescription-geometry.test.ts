@@ -22,11 +22,22 @@ test('only complete distinct in-field polygons and supported units can be signed
   if (result.ok) {
     expect(result.taskDataXml).toContain('PDV A="0001" B="12000"')
     // Each reference sits in the attribute ISO 11783-10 gives it.
-    expect(result.taskDataXml).toMatch(/<TSK A="TSK2" B="[^"]*" D="FRM1" E="PFD2" G="1" H="0">/)
+    expect(result.taskDataXml).toMatch(/<TSK A="TSK2" B="[^"]*" D="FRM1" E="PFD2" G="1" H="0" I="0" J="0">/)
     expect(result.taskDataXml).toMatch(/<PFD A="PFD2" C="F" D="\d+" F="FRM1" G="CTP1">/)
     // The field outline is a partfield boundary (1); each zone's outline a treatment zone (2).
     expect(result.taskDataXml).toMatch(/<PFD [^>]+>\s*<PLN A="1">/)
     expect(result.taskDataXml).toMatch(/<TZN A="1" B="z1">\s*<PLN A="2">/)
+  }
+  // A pond in the field is a hole in its outline, and the zone round it a polygon of its own.
+  const pond = box(12.0005, 0.0005, 48.0005, 0.0005)
+  const strips = [box(12, 0.0005), box(12.001, 0.001), box(12.0005, 0.0005, 48, 0.0005), box(12.0005, 0.0005, 48.001, 0.001)]
+  const holed = generateSignedIsoxmlBundle({ ...base, excludedRings: [pond], fieldHectares: areaHa - computeGeodesicHectares(pond),
+    zones: strips.map((ring, i) => ({ ...zone, zoneId: `s${i}`, polygon: ring, areaHa: computeGeodesicHectares(ring) })) })
+  expect(holed.ok).toBe(true)
+  if (holed.ok) {
+    const outline = /<PFD [\s\S]*?<\/PFD>/.exec(holed.taskDataXml)![0]
+    expect([...outline.matchAll(/<LSG A="(\d)">/g)].map(match => match[1])).toEqual(['1', '2'])
+    expect(outline.split('<LSG A="2">')[1]).toContain('C="48.0005000" D="12.0005000"')
   }
   const mass = generateSignedIsoxmlBundle({ ...base, productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.25, nitrogenRequirementKgHa: 180,
     seasonNitrogenAppliedKgHa: 30, zones: [{ ...zone, ratePerHa: 50, unit: 'kg_n_ha' }] })

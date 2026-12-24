@@ -129,7 +129,7 @@ export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now =
 
   return opsKvTransaction(() => {
     splitLegacyLog(input.farmId)
-    if (safeFlightId && listFlightBlackboxRecords(input.farmId).some(e => e.assetSerial === core.assetSerial && e.flightId === safeFlightId))
+    if (safeFlightId && listFlightBlackboxRecords(input.farmId, `"flightId":${JSON.stringify(safeFlightId)}`).some(e => e.assetSerial === core.assetSerial && e.flightId === safeFlightId))
       throw new DuplicateFlightError('Flight identity already recorded for this aircraft.')
     opsKvSet(NS_BLACKBOX, entryKey(input.farmId, logId), record, null)
     return record
@@ -144,14 +144,17 @@ const MIN_INSPECTION_EVIDENCE_CHARS = 12
 export type GroundingReleaseRefusal = 'no_such_hold' | 'no_inspector' | 'evidence_too_short' | 'evidence_too_long' | 'already_released'
 
 export function aircraftGrounded(farmId: number, serial: string): boolean {
-  return listFlightBlackboxRecords(farmId).some(record => record.assetSerial === serial && record.groundingRequired
-    && !opsKvGet(INSPECTIONS, `${farmId}:${record.logId}`, Date.now(), true))
+  return groundedAircraft(farmId).includes(serial)
 }
+
+/** Entries that hold their aircraft, among the thousands that do not. */
+const HOLDS = '"groundingRequired":true'
 
 /** Serials on this holding held after a flight and not yet released by an inspector. */
 export function groundedAircraft(farmId: number): string[] {
-  const held = listFlightBlackboxRecords(farmId).filter(record => record.groundingRequired).map(record => record.assetSerial)
-  return [...new Set(held)].filter(serial => aircraftGrounded(farmId, serial))
+  const held = listFlightBlackboxRecords(farmId, HOLDS)
+    .filter(record => record.groundingRequired && !opsKvGet(INSPECTIONS, `${farmId}:${record.logId}`, Date.now(), true))
+  return [...new Set(held.map(record => record.assetSerial))]
 }
 
 /**
@@ -191,7 +194,7 @@ export function releaseGrounding(
   if (cleanEvidence.length > MAX_INSPECTION_EVIDENCE_CHARS)
     return { ok: false, reason: 'evidence_too_long' }
   return opsKvTransaction(() => {
-    const record = listFlightBlackboxRecords(farmId).find(r => r.assetSerial === serial && r.logId === logId && r.groundingRequired)
+    const record = listFlightBlackboxRecords(farmId, HOLDS).find(r => r.assetSerial === serial && r.logId === logId && r.groundingRequired)
     if (!record)
       return { ok: false as const, reason: 'no_such_hold' as const }
     const key = `${farmId}:${logId}`
@@ -202,9 +205,9 @@ export function releaseGrounding(
   })
 }
 
-/** Every logged flight of a holding, newest first. */
-export function listFlightBlackboxRecords(farmId: number): FlightBlackboxRecord[] {
-  const entries = opsKvList<FlightBlackboxRecord>(NS_BLACKBOX, Date.now(), true, `${farmId}:`).map(row => row.value)
+/** Every logged flight of a holding, newest first. With `text`, only entries whose stored JSON has it, and all of a log not yet split. */
+export function listFlightBlackboxRecords(farmId: number, text?: string): FlightBlackboxRecord[] {
+  const entries = opsKvList<FlightBlackboxRecord>(NS_BLACKBOX, Date.now(), true, `${farmId}:`, { has: text }).map(row => row.value)
   const legacy = opsKvGet<FlightBlackboxRecord[]>(NS_BLACKBOX, String(farmId), Date.now(), true) ?? []
   return [...entries, ...(Array.isArray(legacy) ? legacy : [])]
     .sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt))

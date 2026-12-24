@@ -152,6 +152,11 @@ export async function recordFlightResults(farmId: number, missionId: number, res
     if (results.treatmentMap && results.treatmentMap.treatedHectares > fieldHectares)
       return { ok: false, status: 422, message: `treatment_map.treated_hectares is larger than the field (${fieldHectares} ha).` }
 
+    // A survey turns over the headland, so it covers a little more than the field and never a multiple of it.
+    const mostHectares = Math.round((fieldHectares * 1.25 + 0.5) * 100) / 100
+    if (results.hectaresCovered > mostHectares)
+      return { ok: false, status: 422, message: `hectares_covered is far more than the field (${fieldHectares} ha). Send hectares, not square metres or acres.` }
+
     const nowIso = new Date().toISOString()
     await trx.updateTable('missions').set({
       status: results.outcome,

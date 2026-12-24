@@ -11,7 +11,7 @@ export default new Action({
   name: 'DronePlanningFieldsAction',
   description: 'List current fields available to the signed-in planning operator',
   method: 'GET',
-  async handle(request) {
+  async handle(request: RequestInstance) {
     try {
       const session = await currentPlanningSession(request)
       if (!session)

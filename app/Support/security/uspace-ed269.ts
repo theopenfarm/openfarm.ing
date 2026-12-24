@@ -1,5 +1,6 @@
-import type { LonLat } from '../geospatial/buffer-zones'
+import type { LonLat } from '../geospatial/primitives'
 import { AssessmentRefusal } from '../assessment-refusal'
+import { pointInRing, segmentsCross, segmentsOf } from '../geospatial/primitives'
 import { parseStrictFiniteNumber } from '../validation-guards'
 
 /**
@@ -14,7 +15,13 @@ export interface Ed269ZoneFeature {
   identifier: string
   name: string
   restriction: 'PROHIBITED' | 'REQ_AUTHORISATION' | 'CONDITIONAL' | 'NO_RESTRICTION'
-  upperLimitM?: number
+  /**
+   * Heights above ground, in metres. The lower one is 0 when it is given above
+   * sea level: without the terrain nobody can say how much room is under it.
+   */
+  lowerLimitM: number
+  /** Null when the zone gives none, or gives it above sea level. */
+  upperLimitM: number | null
   reason?: string
   polygon: LonLat[]
 }
@@ -22,6 +29,11 @@ export interface Ed269ZoneFeature {
 export interface UspaceAirspaceVerdict {
   flightPermittedWithoutExtraClearance: boolean
   status: 'CLEAR' | 'REQ_AUTHORISATION' | 'PROHIBITED'
+  /**
+   * How high the flight may go without anybody's clearance: under the open
+   * category's 120 m, and under the lowest restricted zone it touches. 0 when
+   * such a zone starts at the ground.
+   */
   maxAglMeters: number
   intersectingZones: Array<{
     identifier: string
@@ -29,21 +41,6 @@ export interface UspaceAirspaceVerdict {
     restriction: Ed269ZoneFeature['restriction']
     reason: string
   }>
-}
-
-function pointInRing(pt: LonLat, ring: readonly LonLat[]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i]![0]
-    const yi = ring[i]![1]
-    const xj = ring[j]![0]
-    const yj = ring[j]![1]
-    const intersects = ((yi > pt[1]) !== (yj > pt[1]))
-      && (pt[0] < ((xj - xi) * (pt[1] - yi)) / ((yj - yi) || 1e-12) + xi)
-    if (intersects)
-      inside = !inside
-  }
-  return inside
 }
 
 const RESTRICTIONS = ['PROHIBITED', 'REQ_AUTHORISATION', 'CONDITIONAL', 'NO_RESTRICTION'] as const
@@ -56,6 +53,33 @@ function readablePoint(point: unknown): LonLat | null {
   const lon = parseStrictFiniteNumber(point[0], { min: -180, max: 180 })
   const lat = parseStrictFiniteNumber(point[1], { min: -90, max: 90 })
   return lon === null || lat === null ? null : [lon, lat]
+}
+
+const FEET = 0.3048
+
+/** A zone's height in metres, or null when it gives none. An unknown unit is refused: feet read as metres are wrong threefold. */
+function heightM(raw: unknown, unit: unknown, identifier: string): number | null {
+  if (raw === undefined || raw === null || raw === '')
+    return null
+  const value = parseStrictFiniteNumber(raw)
+  const uom = String(unit ?? 'M').trim().toUpperCase()
+  if (value === null || !['M', 'MTR', 'FT'].includes(uom))
+    throw new AssessmentRefusal(`Zone ${identifier} gives a height that cannot be read. Heights are numbers in M or FT.`)
+  return uom === 'FT' ? value * FEET : value
+}
+
+/** A circle as 72 corners just outside it, so nothing inside the circle is outside the ring. */
+function circleRing(center: unknown, radius: unknown): LonLat[] | null {
+  const middle = readablePoint(center)
+  const metres = parseStrictFiniteNumber(radius, { min: 0.1, max: 200_000 })
+  if (!middle || metres === null || Math.abs(middle[1]) > 85)
+    return null
+  const reach = metres / Math.cos(Math.PI / 72)
+  return Array.from({ length: 72 }, (_, i): LonLat => {
+    const angle = i * Math.PI / 36
+    const north = reach * Math.cos(angle) / 110_500
+    return [middle[0] + reach * Math.sin(angle) / (111_000 * Math.cos((Math.abs(middle[1]) + Math.abs(north)) * Math.PI / 180)), middle[1] + north]
+  })
 }
 
 /**
@@ -83,16 +107,22 @@ export function parseEd269Zones(rawJson: unknown): Ed269ZoneFeature[] {
     if (volumes.length === 0)
       throw new AssessmentRefusal(`Zone ${identifier} has no outline, so the flight cannot be checked against it.`)
     return volumes.map((volume) => {
-      const ring = volume?.horizontalProjection?.coordinates?.[0] ?? volume?.coordinates?.[0] ?? item?.polygon
+      const shape = volume?.horizontalProjection
+      const ring = (shape?.type === 'Circle' ? circleRing(shape.center, shape.radius) : null) ?? shape?.coordinates?.[0] ?? volume?.coordinates?.[0] ?? item?.polygon
       const polygon = Array.isArray(ring) && ring.length >= 3 && ring.length <= MAX_ZONE_POINTS ? ring.map(readablePoint) : []
       if (polygon.length === 0 || polygon.includes(null))
         throw new AssessmentRefusal(`Zone ${identifier} has no readable polygon of 3 to ${MAX_ZONE_POINTS} points, so the flight cannot be checked against it.`)
-      const upperLimit = parseStrictFiniteNumber(volume?.upperLimit ?? item?.upperLimit ?? item?.upperLimitM)
+      const given = (key: string) => volume?.[key] ?? item?.[key] ?? item?.properties?.[key]
+      const unit = given('uomDimensions')
+      const aboveGround = (reference: unknown) => ['', 'AGL', 'SFC'].includes(String(reference ?? '').trim().toUpperCase())
+      const lower = heightM(given('lowerLimit'), unit, identifier)
+      const upper = heightM(given('upperLimit'), unit, identifier) ?? heightM(item?.upperLimitM ?? item?.properties?.upperLimitM, 'M', identifier)
       return {
         identifier,
         name: String(item?.name ?? item?.properties?.name ?? 'Unnamed U-Space Zone'),
         restriction: RESTRICTIONS.includes(restriction) ? restriction : 'CONDITIONAL',
-        upperLimitM: upperLimit ?? 120,
+        lowerLimitM: aboveGround(given('lowerVerticalReference')) ? Math.max(0, lower ?? 0) : 0,
+        upperLimitM: aboveGround(given('upperVerticalReference')) ? upper : null,
         reason: String(item?.reason ?? item?.properties?.reason ?? 'Airspace restriction'),
         polygon: polygon as LonLat[],
       }
@@ -100,6 +130,23 @@ export function parseEd269Zones(rawJson: unknown): Ed269ZoneFeature[] {
   })
 }
 
+/** Whether the flight touches a zone: a leg crossing its edge, a point inside it, or the whole zone inside the flown area. */
+function touches(flight: readonly LonLat[], zone: readonly LonLat[]): boolean {
+  if (flight.some(point => pointInRing(point, zone)))
+    return true
+  // Three points or more also stand for the parcel they enclose, so a zone in the middle of it counts.
+  const legs = segmentsOf(flight, true)
+  const edges = segmentsOf(zone, true)
+  return legs.some(([a, b]) => edges.some(([c, d]) => segmentsCross(a, b, c, d)))
+    || (flight.length >= 3 && pointInRing(zone[0]!, flight))
+}
+
+/**
+ * Check a flight, given as the points it visits or the corners of the parcel
+ * it covers, against airspace zones. Heights are not matched against the
+ * flight's own: a zone it touches is reported whatever its limits, and
+ * `maxAglMeters` says how much room is left under it.
+ */
 export function evaluateUspaceZones(
   flightPoints: readonly LonLat[],
   zones: readonly Ed269ZoneFeature[],
@@ -112,8 +159,7 @@ export function evaluateUspaceZones(
   let maxAglMeters = 120
 
   for (const zone of zones) {
-    const intersects = flightPoints.some(pt => pointInRing(pt, zone.polygon))
-    if (!intersects)
+    if (!touches(flightPoints, zone.polygon))
       continue
     hits.push({
       identifier: zone.identifier,
@@ -121,10 +167,9 @@ export function evaluateUspaceZones(
       restriction: zone.restriction,
       reason: zone.reason || 'ED-269 restriction',
     })
-    if (zone.restriction === 'PROHIBITED')
-      maxAglMeters = 0
-    else if (zone.upperLimitM !== undefined && zone.upperLimitM < maxAglMeters)
-      maxAglMeters = zone.upperLimitM
+    // A free zone allows flight up to its top; a restricted one only below its bottom.
+    const free = zone.restriction === 'NO_RESTRICTION' ? zone.upperLimitM ?? 120 : zone.lowerLimitM
+    maxAglMeters = Math.min(maxAglMeters, Math.max(0, Math.floor(free)))
   }
 
   const hasProhibited = hits.some(h => h.restriction === 'PROHIBITED')

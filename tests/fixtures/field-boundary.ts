@@ -51,11 +51,14 @@ const north = Number((store.query(`SELECT id FROM fields WHERE name LIKE 'North%
 const before = field(north)
 const gate: LonLat = [10.002, 52.6005]
 const barn: LonLat[] = [[10.0021, 52.601], [10.0024, 52.601], [10.0022, 52.6013]]
+// The road runs out of the smaller outline below, and the shed lies wholly outside it.
+const road: LonLat[] = [[10.0025, 52.6005], [10.0036, 52.6005], [10.0036, 52.6008], [10.0025, 52.6008]]
+const shed: LonLat[] = [[10.0036, 52.6025], [10.0038, 52.6025], [10.0038, 52.6028]]
 const farGate: LonLat = [10.0039, 52.6029]
 const place = (point: LonLat) => toFieldSpace(point, before.world.bbox)
 const drawn = await post(`/api/dashboard/fields/${north}`, {
   gates: [gate, farGate].map((point, i) => ({ to_field_id: 1, x: place(point)[0], y: place(point)[1], label: i ? 'Far' : 'Lane' })),
-  exclusions: [...before.exclusions, { ring: barn.map(place), label: 'Barn' }],
+  exclusions: [...before.exclusions, { ring: barn.map(place), label: 'Barn' }, { ring: road.map(place), label: 'Road' }, { ring: shed.map(place), label: 'Shed' }],
 })
 assert.equal(drawn.status, 200, JSON.stringify(drawn.body))
 
@@ -86,7 +89,12 @@ assert(Math.abs(after.hectares - before.hectares) < 0.5 && after.hectares > 8)
 const ground = (point: LonLat) => fromFieldSpace(point, after.world.bbox)
 assert.deepEqual(after.gates.map((g: any) => g.label), ['Lane'], 'a gate outside the new outline is gone')
 near(ground([after.gates[0].x, after.gates[0].y]), gate)
-assert.deepEqual(after.exclusions.map((e: any) => e.label), ['Barn'], 'the old pond went with the old outline')
+assert.deepEqual(after.exclusions.map((e: any) => e.label), ['Barn', 'Road'], 'the old pond went with the old outline')
+const keptRoad = after.exclusions[1].ring as LonLat[]
+assert(keptRoad.every(point => point.every(value => value >= 0 && value <= 1)))
+assert(Math.max(...keptRoad.map(point => ground(point)[0])) >= 10.003, 'the road is still kept clear up to the edge of the field')
+near(ground(keptRoad[0]!), road[0]!)
+assert.equal(replaced.body.dropped, 2, 'the gate and the shed outside the new outline are said to be gone')
 after.exclusions[0].ring.forEach((point: LonLat, i: number) => near(ground(point), barn[i]!))
 
 // A field never surveyed takes a boundary too.
@@ -105,7 +113,7 @@ assert.deepEqual(store.query('SELECT head_count, pressure_profile, has_breeding_
 const south = Number((await post('/api/dashboard/fields/import-geo', { name: 'South', crop: 'Grass', geometry: box(9.999, 52.596, 10.003, 52.599) })).body.data[0].id)
 const lamb = Number((await post('/api/dashboard/herds', { name: 'Lambs', species: 'sheep', head_count: 12 })).body.data.id)
 store.exec(`UPDATE herds SET status = 'housed' WHERE id = 1; INSERT INTO farm_capabilities(farm_id, feature_slug, status) VALUES (1, 'automated-herding', 'active')`)
-const planned = (body = {}) => post('/api/herding/plan', { herd_id: lamb, to_field_id: south, temperature_c: 14, humidity_percent: 60, wind_speed_ms: 3, ...body }, true)
+const planned = (body = {}) => post('/api/herding/plan', { herd_id: lamb, to_field_id: south, temperature_c: 14, humidity_percent: 60, wind_speed_ms: 3, wind_gust_ms: 5, ...body }, true)
 assert.equal((await planned()).location, '/dashboard/herding?e=no_field&farm=1')
 
 for (const wrong of [{ species: 'geese' }, { head_count: 0.4 }, { head_count: 100_001 }, { status: 'moving' }, { pressure_profile: 'wild' }])

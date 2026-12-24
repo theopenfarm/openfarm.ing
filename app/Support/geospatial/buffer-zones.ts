@@ -8,9 +8,11 @@
  * nothing to compare: that is not assessed, never compliant.
  */
 
+import type { LonLat } from './primitives'
 import { greatCircleMeters } from './great-circle'
+import { pointInRing, segmentsCross, segmentsOf } from './primitives'
 
-export type LonLat = [number, number]
+export type { LonLat }
 
 /** A feature's shape: a stream or ditch is a line, a pond or reserve an area. */
 export type SensitiveFeatureGeometry =
@@ -63,21 +65,6 @@ function isValidLonLat(pt: LonLat): boolean {
     && pt[1] >= -90 && pt[1] <= 90
 }
 
-function pointInRing(pt: LonLat, ring: readonly LonLat[]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i]![0]
-    const yi = ring[i]![1]
-    const xj = ring[j]![0]
-    const yj = ring[j]![1]
-    const intersects = ((yi > pt[1]) !== (yj > pt[1]))
-      && (pt[0] < ((xj - xi) * (pt[1] - yi)) / ((yj - yi) || 1e-12) + xi)
-    if (intersects)
-      inside = !inside
-  }
-  return inside
-}
-
 /**
  * Shortest distance in meters from point `p` to line segment `a`-`b` using a
  * local equirectangular tangent projection centered on `p` (sub-meter accuracy
@@ -98,36 +85,6 @@ function pointToSegmentMeters(p: LonLat, a: LonLat, b: LonLat): number {
   const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq))
   const proj: LonLat = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
   return haversineMeters(p, proj)
-}
-
-function orientation(a: LonLat, b: LonLat, c: LonLat): number {
-  return Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
-}
-
-function onSegment(a: LonLat, b: LonLat, p: LonLat): boolean {
-  return Math.min(a[0], b[0]) <= p[0] && p[0] <= Math.max(a[0], b[0]) && Math.min(a[1], b[1]) <= p[1] && p[1] <= Math.max(a[1], b[1])
-}
-
-function segmentsCross(a: LonLat, b: LonLat, c: LonLat, d: LonLat): boolean {
-  const o1 = orientation(a, b, c)
-  const o2 = orientation(a, b, d)
-  const o3 = orientation(c, d, a)
-  const o4 = orientation(c, d, b)
-  if (o1 !== o2 && o3 !== o4)
-    return true
-  return (o1 === 0 && onSegment(a, b, c)) || (o2 === 0 && onSegment(a, b, d)) || (o3 === 0 && onSegment(c, d, a)) || (o4 === 0 && onSegment(c, d, b))
-}
-
-/** The segments of a path; a closed ring also joins its last point to its first. */
-function segmentsOf(points: readonly LonLat[], closed: boolean): Array<[LonLat, LonLat]> {
-  if (points.length === 1)
-    return [[points[0]!, points[0]!]]
-  const segments: Array<[LonLat, LonLat]> = []
-  for (let i = 0; i + 1 < points.length; i++)
-    segments.push([points[i]!, points[i + 1]!])
-  if (closed && points.length >= 3)
-    segments.push([points[points.length - 1]!, points[0]!])
-  return segments
 }
 
 /** The shape to measure: its points, and whether they enclose an area. */

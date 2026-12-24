@@ -55,6 +55,16 @@ export async function watchDrones(now = new Date()): Promise<{ drones: number, c
       found.push({ keys: [`held:${id}:${hold}`], item: { code: 'drone_held', drone: name, hold } })
   }
 
+  // A flight handed to a drone that was then taken off the holding has nobody left to report it.
+  const unlinked = await db.selectFrom('missions').innerJoin('drones', 'drones.id', '=', 'missions.drone_id').select(['missions.id as id'])
+    .where('missions.status', '=', 'flying').where('missions.purpose', '!=', 'automated-herding').where('missions.updated_at', '<', dayAgo)
+    .where('drones.device_key_hash', 'is', null).execute() as { id: number }[]
+  if (unlinked.length > 0) {
+    await db.updateTable('missions').set({ status: 'failed', cancellation_reason: 'drone_disconnected', updated_at: now.toISOString() })
+      .where('id', 'in', unlinked.map(row => Number(row.id))).where('status', '=', 'flying').execute()
+    closed += unlinked.length
+  }
+
   const owned = new Set((await liveHoldings()).filter(holding => holding.userId !== null).map(holding => holding.id))
   let emails = 0
   let failed = 0

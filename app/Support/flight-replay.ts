@@ -7,7 +7,7 @@ import { photoUnder } from './aerial/photos'
 import { AERIAL_SOURCES } from './aerial/sources'
 import { fieldScope } from './dashboard'
 import { surveySpec } from './drone/payload-surveys'
-import { farthestCornerM, planSurveyRoute } from './drone/survey-route'
+import { farthestCornerM, placesOn, planSurveyRoute } from './drone/survey-route'
 import { sampleGround } from './sample-flights'
 import { surveyOf } from './geospatial/field-gates'
 import { fromFieldSpace } from './geospatial/parcel-import'
@@ -128,8 +128,7 @@ function plannedTrack(ring: LonLat[], holes: LonLat[][], drone: Row | undefined,
   const route = planSurveyRoute({ ring, holes }, start, spec.lineSpacingM > 0 ? spec : surveySpec(DEFAULT_SURVEY))
   if (!route)
     return null
-  const places: LonLat[] = [start, ...route.lines.flat(), start]
-  return paced(places, (minutes > 0 ? minutes : route.estimatedMinutes) * 60).map(([t, [lon, lat]]) => [t, lat, lon, route.altitudeM, null, null])
+  return paced(placesOn(route, start), (minutes > 0 ? minutes : route.estimatedMinutes) * 60).map(([t, [lon, lat]]) => [t, lat, lon, route.altitudeM, null, null])
 }
 
 /** `/api/flights/12/frames/3?farm=4` */
