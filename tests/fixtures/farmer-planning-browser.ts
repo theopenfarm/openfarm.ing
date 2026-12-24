@@ -37,6 +37,9 @@ async function tap(cdp: Cdp, selector: string) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 
+/** In every field a tenant owns. Before the page's script has run, a list holds its unfilled template instead. */
+const FIELD_NAME = 'Private field'
+
 async function verifySurveyReview(cdp: Cdp, base: URL, first: BrowserTenant, second: BrowserTenant, sample: BrowserSurveyFixture) {
   const page = new URL('/dashboard/surveys', base).href
   const selector = 'select[name="survey_field"]'
@@ -50,7 +53,7 @@ async function verifySurveyReview(cdp: Cdp, base: URL, first: BrowserTenant, sec
     const cookie = await cdp.send('Network.setCookie', { name: authCookieName(), value: tenant.token, url: base.href, httpOnly: true, sameSite: 'Lax' })
     assert.equal(cookie.success, true)
     await open()
-    await waitFor(() => text(selector), 10000, { label: 'saved survey field choices' })
+    await waitFor(async () => (await text(selector)).includes(FIELD_NAME), 10000, { label: 'saved survey field choices' })
   }
   const choose = (value: string) => cdp.evaluate(`(() => {
     const select = document.querySelector(${JSON.stringify(selector)})
@@ -156,11 +159,7 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
         const cookie = await cdp.send('Network.setCookie', { name: authCookieName(), value: tenant.token, url: base.href, httpOnly: true, sameSite: 'Lax' })
         assert.equal(cookie.success, true)
         await openPlanner()
-        // Until the page's script has run, the list still holds its unfilled template.
-        await waitFor(async () => {
-          const choices = await text(selector)
-          return choices !== '' && !choices.includes('{{')
-        }, 10000, { label: 'owned field choices' })
+        await waitFor(async () => (await text(selector)).includes(FIELD_NAME), 10000, { label: 'owned field choices' })
       }
       const selectField = async (tenant: BrowserTenant) => {
         const value = `${tenant.farmId}:${tenant.fieldId}`
