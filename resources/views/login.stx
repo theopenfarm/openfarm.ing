@@ -29,6 +29,12 @@ const rawReason = loginParams.get('e') ?? ''
 const reason = validReasons.has(rawReason) ? rawReason : ''
 const passwordWasReset = loginParams.get('reset') === '1'
 const notice = loginParams.get('ok') ?? ''
+
+// Signed in with a password somebody else chose: they choose their own before anything else.
+if (!farmer && await session.personChoosingPassword()) {
+  setResponseStatus(303)
+  setResponseHeader('Location', formResponse.pageLocation(formResponse.passwordChangePage(next)))
+}
 </script>
 
 <script client>

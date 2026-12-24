@@ -11,8 +11,9 @@ const ORIGIN = 'http://localhost'
  * `query` is the address's query string. Translation markers (`{t:key}`) stay
  * as written, so a test can name the string it expects. A dynamic page
  * gets its route's values as `params`, next to the address (`path`).
+ * `onHeader` hears each header the page sets.
  */
-export async function renderPage(page: string, options: { locale?: PageLocale, token?: string | null, query?: string, path?: string, params?: Record<string, string>, cookies?: Record<string, string> } = {}): Promise<string> {
+export async function renderPage(page: string, options: { locale?: PageLocale, token?: string | null, query?: string, path?: string, params?: Record<string, string>, cookies?: Record<string, string>, onHeader?: (name: string, value: string) => void } = {}): Promise<string> {
   const locale = options.locale ?? 'en'
   const prefix = locale === 'en' ? '' : `/${locale}`
   const path = options.path ?? page
@@ -23,7 +24,11 @@ export async function renderPage(page: string, options: { locale?: PageLocale, t
   }
   scope.__stxServeContext = { locale }
   return await renderTemplate(resolve(`resources/views/${page}.stx`), {
-    context: { params: options.params ?? {}, query: Object.fromEntries(new URLSearchParams(options.query)) },
+    context: {
+      params: options.params ?? {},
+      query: Object.fromEntries(new URLSearchParams(options.query)),
+      ...(options.onHeader ? { setResponseHeader: options.onHeader } : {}),
+    },
     options: { partialsDir: resolve('resources/partials'), layoutsDir: resolve('resources/views/layouts') },
     processClientScripts: false,
     templateOnly: true,

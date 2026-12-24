@@ -9,11 +9,11 @@ import { resolveTrustedClientIp, userFromNativeRequest } from './session'
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
 /** The signed-in person behind an account form, or the answer that refuses the request. */
-export async function accountHolder(request: RequestInstance, form: string, perHour: number): Promise<SignedInFarmer | Response> {
+export async function accountHolder(request: RequestInstance, form: string, perHour: number, who: typeof userFromNativeRequest = userFromNativeRequest): Promise<SignedInFarmer | Response> {
   if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
     return sameOriginRejection()
   await rateLimit(form, perHour).per('hour')
-  const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+  const farmer = await who(request as unknown as { headers: Headers })
   if (farmer?.id)
     return farmer
   return wantsHtml(request) ? seeOther('/login?next=%2Faccount', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })

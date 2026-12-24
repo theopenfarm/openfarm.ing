@@ -171,6 +171,14 @@ Every query in `dashboard.ts` and `capabilities.ts` is wrapped in `safely()`,
 which returns a fallback rather than throwing. One unmigrated table must not
 take the whole page down.
 
+## Choosing your own password
+
+Somebody who gets an account from a colleague signs in with the password they
+were given and lands on `/password/change`. Every other page of the account
+leads back there, and the API and the app count them as signed out, until they
+have chosen a password of their own. After that they go on to the page they
+asked for, and the given password no longer works.
+
 ## What Open Farming staff see
 
 An account with the `admin` role and a verified address reads every holding on

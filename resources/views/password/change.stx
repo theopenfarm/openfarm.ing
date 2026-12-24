@@ -1,0 +1,99 @@
+<script server>
+const nodePath = require('node:path')
+const formResponse = await import(nodePath.join(process.cwd(), 'app/Support/formResponse.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+
+const title = '{t:pageMeta.passwordChangeTitle}'
+const description = '{t:pageMeta.passwordChangeDesc}'
+const activeNav = 'account'
+const pagePath = '/password/change'
+const ogCard = 'account'
+const pageNoIndex = true
+
+const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
+const here = (() => {
+  try {
+    return new URL(requestUrl || '/password/change', 'https://openfarm.ing')
+  }
+  catch {
+    return new URL('https://openfarm.ing/password/change')
+  }
+})()
+const next = formResponse.signInTarget(here.searchParams.get('next'))
+
+// Only for somebody who has to: everyone else changes a password on their account page.
+const person = await session.personChoosingPassword()
+if (!person) {
+  setResponseStatus(303)
+  setResponseHeader('Location', formResponse.pageLocation(await session.currentUser() ? (next || '/account') : formResponse.signInPage(next)))
+}
+
+const errors = {
+  password_current: '{t:account.errCurrentPassword}',
+  password_mismatch: '{t:account.errPasswordMismatch}',
+  password_length: '{t:account.errPasswordLength}',
+  password_breached: '{t:account.errPasswordBreached}',
+  password_reused: '{t:account.errPasswordReused}',
+}
+const code = here.searchParams.get('e') ?? ''
+const error = Object.hasOwn(errors, code) ? errors[code] : ''
+const newInvalid = ['password_length', 'password_breached', 'password_reused'].includes(code)
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+<section class="mx-auto pb-16 pt-7 px-5 sm:pb-24 sm:pt-14 md:pt-20 max-w-[1240px]">
+  <div class="grid gap-8 lg:gap-x-20 lg:grid-cols-[1fr_0.9fr]">
+    <div>
+      <h1 class="max-w-[15ch] leading-[1.07] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:auth.changeTitle}</h1>
+      <p class="mt-4 sm:mt-5 max-w-[46ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{t:auth.changeLede}</p>
+    </div>
+
+    <div class="p-5 sm:p-7 md:p-9 h-fit bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      @if (person)
+        @if (error)
+          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ error }}</p>
+        @endif
+        <form method="post" action="/api/account/password">
+          @if (next)
+            <input type="hidden" name="next" value="{{ next }}">
+          @endif
+          <div class="grid gap-5">
+            <div class="grid gap-2">
+              <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
+              <input id="email" type="email" value="{{ person.email }}" readonly autocomplete="username"
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text-2)] sm:text-[0.95rem] bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
+            </div>
+            <div class="grid gap-2">
+              <label for="current_password" class="font-semibold text-[0.88rem]">{t:auth.givenPassword}</label>
+              <input id="current_password" name="current_password" type="password" required maxlength="128" autocomplete="current-password"
+                @if (code === 'password_current') aria-invalid="true" aria-describedby="auth-error" @endif
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
+            </div>
+            <div class="grid gap-2">
+              <label for="password" class="font-semibold text-[0.88rem]">{t:auth.newPassword}</label>
+              <input id="password" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"
+                @if (newInvalid) aria-invalid="true" aria-describedby="auth-error password-help" @else aria-describedby="password-help" @endif
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
+              <p id="password-help" class="m-0 text-[0.8rem] text-[var(--text-3)]">{t:auth.passwordHelp}</p>
+            </div>
+            <div class="grid gap-2">
+              <label for="password_confirmation" class="font-semibold text-[0.88rem]">{t:auth.confirmPassword}</label>
+              <input id="password_confirmation" name="password_confirmation" type="password" required minlength="8" maxlength="128" autocomplete="new-password"
+                @if (code === 'password_mismatch') aria-invalid="true" aria-describedby="auth-error" @endif
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
+            </div>
+            <button type="submit" class="w-full btn btn-primary">{t:auth.changeSubmit}</button>
+          </div>
+        </form>
+        <form method="post" action="/api/auth/sign-out" class="mt-6">
+          <button type="submit" class="font-semibold text-[0.88rem] text-[var(--accent)]">{t:auth.signOut}</button>
+        </form>
+      @endif
+    </div>
+  </div>
+</section>
+
+@endsection

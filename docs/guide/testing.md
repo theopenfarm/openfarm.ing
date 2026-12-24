@@ -74,6 +74,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | File | Covers |
 |---|---|
 | `tests/unit/email-verification.test.ts` | The mailed single-use email confirmation link, resend spacing, and session and same-origin checks |
+| `tests/unit/first-password.test.ts` | An account with a password somebody else chose reaches nothing but the page that replaces it |
 | `tests/unit/password-reset.test.ts` | Resetting a forgotten password through the site |
 | `tests/unit/password-reset-pages.test.ts` | The forgot-password and reset pages |
 | `tests/unit/two-factor.test.ts` | Two-factor sign-in: re-authentication, a stable QR code, the sign-in challenge, recovery codes (sign-in, replacing them, turning 2FA off, deleting the account), the answer during a lockout, and a retry without a new code when the step after an accepted one failed |

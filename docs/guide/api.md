@@ -417,6 +417,11 @@ once, and the old access token stops working with it. After 30 days, a sign-out,
 password change or "sign out other sessions", the exchange answers `401` and the
 person has to sign in again. For a machine, use a scoped API key instead.
 
+An account whose password somebody else chose (`buddy user:add
+--must-change-password`) signs in with `"password_change_required": true` in
+the answer. Every other request counts it as signed out until `POST
+/api/account/password` has set a password of its own.
+
 ## CSRF protection
 
 API endpoints with client bundles, such as `POST /api/agriculture/planning-preview`,

@@ -1,6 +1,7 @@
 import { Auth, authCookieForBrowserSession, resolveBrowserSessionPolicy } from '@stacksjs/auth'
+import { passwordChangePending } from '@stacksjs/auth/password-change'
 import { createCsrfCookie } from '@stacksjs/router'
-import { wantsHtml } from './formResponse'
+import { passwordChangePage, wantsHtml } from './formResponse'
 import { isSameOriginRequest } from './sameOrigin'
 
 /**
@@ -17,6 +18,8 @@ export interface IssuedSession {
   /** Seconds the token is good for. */
   expiresIn: number
   browser: boolean
+  /** Somebody else chose the password: nothing but choosing a new one works yet. */
+  passwordChangeRequired: boolean
 }
 
 type SessionRequest = RequestInstance & { headers?: Headers, url?: string }
@@ -43,7 +46,13 @@ export async function issueSession(userId: number, request: RequestInstance): Pr
     refreshToken: issued.refreshToken ? String(issued.refreshToken) : null,
     expiresIn: Number(issued.expiresIn),
     browser,
+    passwordChangeRequired: await passwordChangePending(userId),
   }
+}
+
+/** Where a session starts: the page it was headed for, after the person has a password of their own. */
+export function sessionStart(session: IssuedSession, next: string): string {
+  return session.passwordChangeRequired ? passwordChangePage(next) : next || '/dashboard'
 }
 
 /** The cookies that sign a browser in, with a fresh CSRF token. None for other clients. */
@@ -54,10 +63,11 @@ export function sessionCookies(session: IssuedSession, request: RequestInstance)
 }
 
 /** What a JSON client is told about its session. */
-export function sessionBody(session: IssuedSession): { token: string, expires_in: number, refresh_token?: string } {
+export function sessionBody(session: IssuedSession): { token: string, expires_in: number, refresh_token?: string, password_change_required?: true } {
   return {
     token: session.token,
     expires_in: session.expiresIn,
     ...(session.refreshToken ? { refresh_token: session.refreshToken } : {}),
+    ...(session.passwordChangeRequired ? { password_change_required: true } : {}),
   }
 }

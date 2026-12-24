@@ -11,7 +11,7 @@ import { rateLimit } from '@stacksjs/router'
 import { rememberAccountLocale, requestLocale } from '../../Support/account-preferences'
 import { lockedForSeconds } from '../../Support/auth-throttle'
 import { localizedLocation, seeOther, signInPage, signInTarget, wantsHtml } from '../../Support/formResponse'
-import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-session'
+import { issueSession, sessionBody, sessionCookies, sessionStart } from '../../Support/issue-session'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { noteCredentialCheck } from '../../Support/step-up'
 
@@ -144,7 +144,7 @@ export default new Action({
       headers.append('Set-Cookie', cookie)
 
     if (wantsHtml(request)) {
-      headers.set('Location', localizedLocation(next || '/dashboard', request))
+      headers.set('Location', localizedLocation(sessionStart(session, next), request))
       return new Response(null, { status: 303, headers })
     }
 

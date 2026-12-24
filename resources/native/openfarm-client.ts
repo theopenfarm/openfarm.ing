@@ -878,7 +878,7 @@ export interface SecondFactorChallenge {
 
 export type SignInResult = { profile: FarmProfile, message: string } | { challenge: SecondFactorChallenge }
 
-interface SessionReply { token?: string, refresh_token?: string, message?: string, requires_two_factor?: boolean, challenge_token?: string }
+interface SessionReply { token?: string, refresh_token?: string, message?: string, requires_two_factor?: boolean, challenge_token?: string, password_change_required?: boolean }
 
 async function postSignIn(url: string, path: string, body: Record<string, string>): Promise<{ res: Response, reply: SessionReply }> {
   const res = await fetchWithTimeout(`${url}${path}`, {
@@ -892,6 +892,8 @@ async function postSignIn(url: string, path: string, body: Record<string, string
 }
 
 function keepSession(url: string, email: string, reply: SessionReply, name?: string): { profile: FarmProfile, message: string } {
+  if (reply.password_change_required)
+    throw new Error(`Your password was chosen for you. Sign in at ${url} to choose your own, then sign in here with it.`)
   const profile = saveFarmProfile({
     url,
     token: reply.token!,

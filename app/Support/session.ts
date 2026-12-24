@@ -1,5 +1,6 @@
 import type { ApiKeyScope } from './integrations/scoped-keys'
 import { Auth, authCookieName, findToken } from '@stacksjs/auth'
+import { passwordChangePending } from '@stacksjs/auth/password-change'
 import { log } from '@stacksjs/logging'
 import { verifyFarmApiKey } from './integrations/scoped-keys'
 import { closeHoldingStreamsForUser } from './realtime/stream-hub'
@@ -157,10 +158,15 @@ function readCookie(header: string, name: string): string | null {
   return found
 }
 
-async function resolve(token: string): Promise<SignedInFarmer | null> {
+/**
+ * The person behind a token. An account that still has a password somebody
+ * else chose counts as signed out everywhere until it has its own: only
+ * `personChoosingPassword()` lets it through, for the page that sets one.
+ */
+async function resolve(token: string, choosingPassword = false): Promise<SignedInFarmer | null> {
   try {
     const user = await Auth.getUserFromToken(token)
-    if (!user?.id)
+    if (!user?.id || (!choosingPassword && await passwordChangePending(Number(user.id))))
       return null
 
     return {
@@ -180,6 +186,19 @@ async function resolve(token: string): Promise<SignedInFarmer | null> {
 export function currentSessionToken(): string | null {
   const context = (globalThis as { requestContext?: { cookie?: (name: string) => string | null } }).requestContext
   return context?.cookie?.(authCookieName()) || null
+}
+
+/** The signed-in person who has to choose their own password before anything else, on the page being rendered. */
+export async function personChoosingPassword(): Promise<SignedInFarmer | null> {
+  const token = currentSessionToken()
+  const person = token ? await resolve(token, true) : null
+  return person && await passwordChangePending(person.id) ? person : null
+}
+
+/** Whoever sends the form that changes a password, also when they have to. */
+export async function passwordHolder(request: { headers?: Headers }): Promise<SignedInFarmer | null> {
+  const token = requestSessionToken(request)
+  return token ? resolve(token, true) : null
 }
 
 export async function currentUser(): Promise<SignedInFarmer | null> {

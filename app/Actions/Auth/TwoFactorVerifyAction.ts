@@ -13,7 +13,7 @@ import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 import type { IssuedSession } from '../../Support/issue-session'
-import { issueSession, sessionBody, sessionCookies } from '../../Support/issue-session'
+import { issueSession, sessionBody, sessionCookies, sessionStart } from '../../Support/issue-session'
 import { checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { opsKvDelete, opsKvSetIfAbsent, opsKvUpdate } from '../../Support/sqlite-kv'
@@ -263,7 +263,7 @@ export default new Action({
       headers.append('Set-Cookie', clearTwoFactorCookie())
 
     if (wantsHtml(request)) {
-      headers.set('Location', localizedLocation(nextPath(request), request))
+      headers.set('Location', localizedLocation(sessionStart(session, nextPath(request)), request))
       return new Response(null, { status: 303, headers })
     }
 

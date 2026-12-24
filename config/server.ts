@@ -136,6 +136,15 @@ export default {
       'Referrer-Policy': 'same-origin',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
+    '/password/change': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/de/password/change': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/nl/password/change': {
+      'Cache-Control': 'private, no-store',
+    },
     '/two-factor': {
       'Cache-Control': 'private, no-store',
     },

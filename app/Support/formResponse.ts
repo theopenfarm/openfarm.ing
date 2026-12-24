@@ -1,4 +1,5 @@
 import site from '../../site.config'
+import { pageLocale } from './translations'
 
 const NON_DEFAULT_LOCALES = (site.i18n?.locales ?? ['en']).filter(
   locale => locale !== (site.i18n?.defaultLocale ?? 'en'),
@@ -178,6 +179,17 @@ export function signInPageFor(url: string): string {
   for (const once of ['e', 'ok', 'reveal'])
     here.searchParams.delete(once)
   return signInPage(signInTarget(`${here.pathname}${here.search}`))
+}
+
+/** The page where somebody replaces a password chosen for them, keeping where they were headed. */
+export function passwordChangePage(next: string): string {
+  return next && next !== '/dashboard' ? `/password/change?next=${encodeURIComponent(next)}` : '/password/change'
+}
+
+/** Where a page being rendered sends its visitor instead: `location` in the page's own language. */
+export function pageLocation(location: string): string {
+  const locale = pageLocale()
+  return withLocalePrefix(location, locale === 'en' ? '' : `/${locale}`)
 }
 
 export function localizedLocation(location: string, request?: unknown): string {

@@ -16,7 +16,7 @@ import { rateLimit } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
 import { rememberAccountLocale } from '../../Support/account-preferences'
 import { seeOther, signInPage, withLocalePrefix } from '../../Support/formResponse'
-import { issueSession, sessionCookies } from '../../Support/issue-session'
+import { issueSession, sessionCookies, sessionStart } from '../../Support/issue-session'
 import {
   clearLocaleCookie,
   clearNonceCookie,
@@ -258,7 +258,7 @@ export default new Action({
       return failed('failed')
 
     const headers = new Headers({
-      'Location': localized(next || '/dashboard'),
+      'Location': localized(sessionStart(session, next)),
       'Cache-Control': 'private, no-store',
       'Vary': 'Cookie',
     })
