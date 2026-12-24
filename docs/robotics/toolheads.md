@@ -120,14 +120,14 @@ field action**.
       certification (`Sachkundenachweis`) are satisfied.
 - **Workflow with Open Farming**:
   1. Aerial drone flies a 25 ha field in 30 minutes and generates a
-     `TreatmentMap` isolating weeds to ~4.34 ha (62 patches).
+     `TreatmentMap` isolating weeds to ~4.71 ha (62 patches).
   2. `OFR-1W` with `TH-WEED` loads the signed `TreatmentMap` GeoJSON, transits
      at 1.5 m/s between clean zones, drops to 0.3 to 0.5 m/s inside treatment
      polygons, and weeds plant by plant.
   3. Every treated weed coordinate and tool actuation event is written back as
      an auditable as-applied record.
 - **Throughput**: 0.25 to 0.60 ha/hour inside active weed zones (which covers
-  the 4.34 ha affected portion of a 25 ha demonstration field in roughly one
+  the 4.71 ha affected portion of a 25 ha demonstration field in roughly one
   working day on two battery swaps).
 - **Power draw**: 250 to 450 W continuous while weeding.
 - **Indicative BOM**: €4,200 to €7,800.

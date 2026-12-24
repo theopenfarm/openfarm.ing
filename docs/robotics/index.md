@@ -26,7 +26,7 @@ structural ceilings that aircraft hit on working farms:
 
 The platform loop stays identical to the rest of Open Farming: **detect, map,
 treat only the affected ground, and keep an auditable record of what happened.**
-On the demonstration field, where aerial scouting isolates weeds to 4.34 of 24.6
+On the demonstration field, where aerial scouting isolates weeds to 4.71 of 24.6
 hectares, a ground rover does not drive across 24.6 hectares. It drives straight
 to the 62 mapped treatment zones and leaves the clean ground untouched.
 

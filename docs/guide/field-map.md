@@ -13,7 +13,7 @@ Change the data and the picture changes.
 That is the whole argument the page is making, so drawing it any other way
 would undercut it.
 
-![The field report page: the demonstration field's map beside its figures, 17.6% treated share, 62 treatment zones, 98 detections, 80.4% mean confidence](/screenshots/field-report-map.webp)
+![The field report page: the demonstration field's map beside its figures, 19.1% treated share, 62 treatment zones, 98 detections, 80.4% mean confidence](/screenshots/field-report-map.webp)
 
 The map at full size on `/field-report`, with the figures beside it derived
 from the same records.
@@ -161,4 +161,4 @@ guessing it.
 
 `renderTreatedBar` is deliberately not a progress bar with a filled track. It
 is a proportion of one field, so it is drawn as one bar split in two, with the
-split at the measured ratio: 17.6% on the demonstration field.
+split at the measured ratio: 19.1% on the demonstration field.

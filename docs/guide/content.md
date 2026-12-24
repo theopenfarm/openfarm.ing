@@ -136,7 +136,7 @@ never silently changes a figure quoted in the copy.
 | Species | Blackgrass 38, Chickweed 25, Cleavers 23, Charlock 12 |
 | Severity | 50 low, 36 medium, 12 high |
 | Treatment zones | 62 |
-| Treated area | 4.34 ha, 17.6% of the field |
+| Treated area | 4.71 ha, 19.1% of the field |
 | Prescribed rates | 110, 140 and 180 l/ha by zone weight |
 
 ### How the prescription is derived

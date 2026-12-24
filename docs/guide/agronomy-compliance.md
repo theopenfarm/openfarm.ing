@@ -142,7 +142,7 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 
 The agronomy calculators on this page answer only from the figures they are sent. A deciding input that is missing or cannot be read returns `422` with `missingFields` and `invalidFields`, never an answer built on a sample value. The [OpenAPI document](/api-docs) lists what each one requires. Names of parcels, lots and silos are optional.
 
-## Wave 13: Soil Compaction, Compost/Biochar, Cold Storage, Seed Passport, Flood Hydrology & Salinity
+## Soil Compaction, Compost/Biochar, Cold Storage, Seed Passport, Flood Hydrology & Salinity
 
 - **Soil Compaction & Axle-Load Trafficability (`POST /api/agronomy/soil-compaction`):** Models Terranimo-style topsoil contact pressure and 35 cm subsoil stress vs. soil precompression strength (`kPa`), recommending max CTIS tire pressure (`bar`) and blocking heavy machinery on saturated clay/loam.
 - **BioAbfV Compost Hygienization & EBC Biochar Carbon (`POST /api/agronomy/compost-biochar`):** Verifies C:N balance, German BioAbfV thermophilic hygienization (`>= 55 C` for 14 d, `>= 60 C` for 6 d or `>= 65 C` for 3 d), and EBC/Puro.earth durable CO2e removal (`H/Corg < 0.7`).
@@ -151,7 +151,7 @@ The agronomy calculators on this page answer only from the figures they are sent
 - **Flash-Flood SCS-CN Runoff & Paddock Evacuation (`POST /api/agronomy/flood-hydrology`):** Computes USDA SCS Curve-Number runoff (`mm` and `m^3`), levee breach ETA, polder pump readiness, and lowland `HerdMove` evacuation advisories.
 - **FAO-29 Irrigation Salinity & Emitter Fouling (`POST /api/agronomy/irrigation-salinity`):** Computes Sodium Adsorption Ratio (`SAR`), soil infiltration hazard against `ECw`, required Leaching Fraction (`LF`), and drip-emitter iron/carbonate clogging risk.
 
-## Wave 14: Scope 3 Decarbonization, Cold-Chain MKT, Mycotoxins, IPM Weeds, Cover Crops & Hedging
+## Scope 3 Decarbonization, Cold-Chain MKT, Mycotoxins, IPM Weeds, Cover Crops & Hedging
 
 - **GHG Protocol Scope 1/2/3 & HVO100 Fleet Decarbonization (`POST /api/agronomy/decarbonization-scope3`):** Computes farm-gate carbon intensity (`kg CO2e/t` grain or `kg CO2e/kg FPCM` milk), IPCC Tier 1 synthetic N2O, HVO100 diesel replacement savings, and dairy/brewery sustainability bonuses.
 - **EN 12830 Reefer Cold-Chain Excursion & Arrhenius MKT (`POST /api/agronomy/cold-chain`):** Evaluates raw milk (`<= 6 C`), meat by its class in Reg. 853/2004 (carcasses `<= 7 C`, poultry and meat preparations `<= 4 C`, offal `<= 3 C`, minced meat `<= 2 C`), frozen produce (`<= -18 C`), and berry/asparagus cold-chain logs for Mean Kinetic Temperature (`MKT`), degree-minute excursions, and HACCP lot quarantine.
@@ -160,7 +160,7 @@ The agronomy calculators on this page answer only from the figures they are sent
 - **Cover-Crop Biological N-Fixation & EU GAEC 6 (`POST /api/agronomy/cover-crop`):** Estimates legume N-fixation, winter nitrate catch uptake, EU GAEC 6 soil-cover duration (`15 Nov - 15 Jan`), frost-kill probability, and earthworm soil-biology health.
 - **MATIF/Euronext Forward-Contract & Basis Risk (`POST /api/agronomy/grain-hedging`):** Evaluates regional basis vs. break-even cost, blocks pre-harvest over-hedging above 65% to avoid drought washout penalties, and sizes margin-call liquidity buffers.
 
-## Wave 15: Hops Trellis, Sugar-Beet Clamps, Rainwater, CSA Farm-Boxes & Land Valuation
+## Hops Trellis, Sugar-Beet Clamps, Rainwater, CSA Farm-Boxes & Land Valuation
 
 - **Hops Trellis Wind-Load & Downy Mildew (`POST /api/agronomy/hops-trellis`):** Computes wet-canopy storm wind-load safety factor for hop gardens (`Hopfengarten`), `Pseudoperonospora humuli` risk, and vertical air-blast sprayer drift buffers.
 - **Sugar-Beet Clamp (`Ruebenmiete`) Frost & Tare Logistics (`POST /api/agronomy/sugar-beet`):** Models sucrose respiration loss, TopTex fleece frost deployment (`<= -2 C`), Cercospora thresholds, and clean-beet factory truckloads.
@@ -168,7 +168,7 @@ The agronomy calculators on this page answer only from the figures they are sent
 - **Direct-Marketing CSA (`SoLaWi`) Farm-Box Logistics (`POST /api/agronomy/csa-farmbox`):** Balances subscriber share allocations against weekly harvest kg, cold-pack thermal autonomy, and per-box unit margin.
 - **Agricultural Land Valuation (`Bodenpunkte`) & `Pachtobergrenze` (`POST /api/agronomy/land-valuation`):** Combines German soil-quality index (`Ackerzahl`), regional `Bodenrichtwert`, and contribution margin to compute fair land value and sustainable lease ceilings.
 
-## Wave 16: CTF Tramlines, Biogas Fermenter, Wood-Chip Biomass, Regiomat Vending, Plastics & EU CRCF
+## CTF Tramlines, Biogas Fermenter, Wood-Chip Biomass, Regiomat Vending, Plastics & EU CRCF
 
 - **Controlled-Traffic Farming (CTF) Alignment (`POST /api/agronomy/ctf-tramline`):** Verifies working-width multiples across combine, drill, and sprayer to preserve up to 85% permanently uncompacted soil.
 - **Biogas Digester (`Fermenter`) FOS/TAC & Desulfurization (`POST /api/agronomy/biogas-fermenter`):** Tracks FOS/TAC acidosis crash ratios (`>= 0.60`), mesophilic/thermophilic stability, cleaned H2S (`<= 200 ppm`), and gasholder flare triggers.
@@ -176,7 +176,7 @@ The agronomy calculators on this page answer only from the figures they are sent
 - **Unstaffed Farm-Shop Vending (`POST /api/agronomy/farm-vending`):** Triggers EU food-safety automatic door-lock above `7 C`, verifies German `JuSchG` alcohol age-gates, and flags restock/cash variance.
 - **ERDE Plastics Recycling & EU CRCF MRV (`POST /api/agronomy/plastics-recycling`, `POST /api/agronomy/crcf-mrv`):** Guards against `EN 17033` / LDPE microplastic shedding and audits EU CRCF (Reg. 2024/3012) QU.A.L.ITY criteria with permanence buffer pools. Biochar needs `centuriesOfStorageDemonstrated`.
 
-## Wave 17: Gypsum/Lime, Soft-Fruit Tunnels, Manure Separation, Biodiversity & Farm Succession
+## Gypsum/Lime, Soft-Fruit Tunnels, Manure Separation, Biodiversity & Farm Succession
 
 - **Subsoil Gypsum & Lime Prescription (`POST /api/agronomy/gypsum-lime`):** Detects subsoil aluminum toxicity (`pH < 5.0`) and sodicity dispersion (`ESP > 6%`), prescribing `CaSO4`, dolomite, or `CaO` (`kg/ha`).
 - **Soft-Fruit Polytunnel Microclimate (`POST /api/agronomy/soft-fruit-tunnel`):** Flags pollen-sterility heat spikes (`> 28 C`), overnight `Botrytis` humidity risk, and picker-crew staffing.
@@ -184,7 +184,7 @@ The agronomy calculators on this page answer only from the figures they are sent
 - **Farmland Biodiversity & `BNatSchG §39` (`POST /api/agronomy/biodiversity`):** Enforces the 1 March - 30 September ban on coppicing and removing hedges, the year-round removal ban for holdings with CAP payments (`GAPKondV §19`, assumed unless `capPaymentRecipient` is `false`), CAP `OZ 1a` ecological share, and pollinator corridor connectivity.
 - **Farm Succession (`Hofübergabe`) DSCR Stress Test (`POST /api/agronomy/succession-dscr`):** Evaluates baseline and `-20%` EBITDA / `+200 bps` rate-shock DSCR, `Altenteil` annuity affordability, and bankable capex headroom.
 
-## Wave 18 Soil Probes, Orchard Streif Index, Seed Potato, Grain Grading & Nozzle Calibration
+## Soil Probes, Orchard Streif Index, Seed Potato, Grain Grading & Nozzle Calibration
 
 - **TDR / Capacitance Soil-Moisture Calibration (`POST /api/agronomy/soil-sensor-cal`):** Applies the Topp dielectric equation with texture and bulk-EC salinity offsets, flags frozen, air-gapped, or stuck probes, and computes Plant-Available Water (`PAW %`).
 - **Pome-Fruit Streif Ripeness, Bitter-Pit & Mills Scab (`POST /api/agronomy/pome-fruit`):** Computes the European Streif Index (`0.08-0.14` long-term CA cold-storage harvest window), `(K+Mg)/Ca` bitter-pit (`Stippe`) risk, and `Venturia inaequalis` (Mills Table) apple scab warnings.
@@ -192,7 +192,7 @@ The agronomy calculators on this page answer only from the figures they are sent
 - **Milling Wheat Baking-Grade Classifier (`POST /api/agronomy/grain-quality`):** Classifies German `E`/`A`/`B`/`C`/`Feed` wheat lots by protein, Hagberg Falling Number (`< 220 s` sprout damage), Zeleny sedimentation, and hectoliter weight, computing drying deductions and net `EUR/t` lot value.
 - **Boom Sprayer Nozzle Calibration (`POST /api/fleet/nozzle-calibration`):** Compares measured flow (`L/min`) against ISO nominal rate at operating pressure (`bar`), enforces the German JKI `+/-10%` wear tolerance, and calculates swath Coefficient of Variation (`CV% <= 10%`).
 
-## Wave 19 Thermal Inversions, Tile Drainage, Asparagus, Winterraps, BienenschutzV & DueV §12 Storage
+## Thermal Inversions, Tile Drainage, Asparagus, Winterraps, BienenschutzV & DueV §12 Storage
 
 - **Radiation Thermal-Inversion & Delta-T Spray Lockout (`POST /api/agronomy/thermal-inversion`):** Evaluates vertical temperature gradient (`T_10m - T_2m`) to block spraying during surface inversions and holds Delta-T, temperature, humidity and wind to the [shared spray limits](#one-set-of-spray-limits).
 - **Subsurface Tile-Drainage Maintenance (`POST /api/agronomy/tile-drainage`):** Scores ferrous iron (`Fe2+`) ochre-clogging risk, flags blocked lateral drains from outlet flow lag, recommends low-pressure jet-flushing, and plans controlled-drainage weir settings.
@@ -201,7 +201,7 @@ The agronomy calculators on this page answer only from the figures they are sent
 - **German `Bienenschutzverordnung` (`B1`-`B4`) Pollinator Lockout (`POST /api/agronomy/bee-protection`):** Enforces `B1` flowering bans, `B2` evening-only bee-flight windows (until 23:00), and tank-mix escalation to `B1` or `B2` (pyrethroid + azole fungicide, two insecticides). During daily bee flight a `B1` or `B2` product within 60 m of a hive needs `beekeeperConsent`; `hiveDistanceM` is required. Whether the crop flowers, weeds flower or aphid honeydew is present must all be stated.
 - **`DueV §12` Slurry & Digestate Storage Capacity (`POST /api/agronomy/slurry-storage`):** Calculates monthly slurry, wash-water, and open-lagoon rainwater accumulation against German `6-month` / `9-month` statutory reserves and `>= 20 cm` freeboard safety margins. The tank wall height is required, because it decides how much volume the freeboard takes.
 
-## Wave 20 EU Copper Caps, Grain Silo CO2 Aeration & Phytobac Wash-Pads
+## EU Copper Caps, Grain Silo CO2 Aeration & Phytobac Wash-Pads
 
 - **EU Copper Fungicide 7-Year Rolling Cap (`POST /api/agronomy/copper-cap`):** Tracks metallic copper (`kg Cu/ha`) across vineyards, orchards, hops, and potatoes against EU Reg. 2018/1981 (`28 kg/ha over 7 years` / `4 kg/ha/yr`, `3 kg/ha/yr` Bioland/Demeter) and topsoil `Cu` precaution levels (`>= 40 mg/kg`). In Germany, and when `country` is left out, the yearly limit is 3 kg/ha (hops 4).
 - **Grain Silo Headspace `CO2` Early Spoilage & Aeration Controller (`POST /api/agronomy/silo-co2`):** Detects mold and insect respiration (`>= 600 ppm` watch, `>= 1500 ppm` outbreak) ahead of temperature cables and gates cooling aeration fans by ambient dew point to prevent condensation re-wetting.

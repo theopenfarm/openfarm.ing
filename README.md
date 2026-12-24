@@ -6,7 +6,7 @@ A drone flies a fixed route over a field, models locate what is actually wrong
 (weeds by species, disease by divergence from the field's own history, dry
 ground by canopy temperature), and the findings become a prescription the
 machine you already own can load. On the demonstration field that means the
-boom opens over **4.34 of 24.6 hectares** instead of all of it.
+boom opens over **4.71 of 24.6 hectares** instead of all of it.
 
 This repository is the marketing site and the public API behind it, built on
 [Stacks](https://github.com/stacksjs/stacks).
@@ -156,8 +156,8 @@ ssh root@<server-host> 'sh /etc/rpx/renew-certs-openfarming.sh'
 
 ## Conventions
 
-- Lint with `bunx --bun pickier .`, never eslint. `--fix` handles class ordering.
-- Typecheck the application and the test suite with `bun run typecheck`.
+- `bun run check` runs everything CI checks apart from the tests and builds. The pre-push hook, which `bun install` sets up, runs it too.
+- Lint with `./buddy lint`, never eslint. `--fix` handles class ordering.
 - This project runs on the **published** `@stacksjs/*` packages rather than a
   vendored `storage/framework/core`. `buddy unpublish:core --all` is what moved
   it there; `buddy publish:core <pkg>` brings one package back when you need to

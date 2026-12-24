@@ -16,7 +16,8 @@ relevant `SKILL.md` before doing non-trivial work in that area rather than guess
 
 ### Linting
 - Use **pickier** for linting, never eslint directly.
-- Lint: `bunx --bun pickier .` . Auto-fix: `bunx --bun pickier . --fix` .
+- Lint: `buddy lint`. Auto-fix: `buddy lint --fix`. It runs pickier with this app's template rules;
+  a bare `pickier .` skips some of them, such as `stx/no-duplicate-id`, and CI does not.
 - For unused-variable warnings, prefer `// eslint-disable-next-line` over prefixing with `_`.
 
 ### Frontend
@@ -352,8 +353,10 @@ sentences. This is the single most common AI design tell and it is a pre-flight 
 
 ## Before finishing
 
-- Lint: `bunx --bun pickier .` (fix with `--fix`). Run relevant tests with `buddy test`.
-- Type check with `bun run typecheck`, which CI runs: `typecheck:app` covers `app/`, `config/`,
+- Run `bun run check`: types, lint, translations, docs, migrations, integrity, dependency rules
+  and generated files, about 15 seconds. CI and the pre-push hook run the same list
+  (`scripts/check.ts`). Then run the relevant tests with `buddy test`.
+- To type check alone, `bun run typecheck`: `typecheck:app` covers `app/`, `config/`,
   `resources/` and `routes/`, and `typecheck:tests` covers `tests/` and the repo scripts against
   them. Both run on TypeScript 7 (`tsc`, the native Go compiler) and finish in a couple of seconds.
 - For UI work, run the pre-flight check in `stacks-design-taste` (Section 14). If a box cannot be

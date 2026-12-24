@@ -55,8 +55,8 @@ Implemented in `app/Support/agronomy/prescriptions.ts` and exposed at
   - Class C heavy-lift hopper mass cap (`<= 40 kg`).
 - **Signed `ISOXML` (`TASKDATA.XML`) Prescriptions (`signIsoxmlPrescription` / `verifyIsoxmlPrescription`):** Detached Ed25519 signature + SHA-256 digest prevents dosage tampering between cloud export, USB transfer, and tractor terminal import.
 - **Hardware Read-Only CAN/ISOBUS Diode (`validateCanTelemetryDiode`):** Passive machinery and RTK theft telemetry gateways must have CAN TX hardware-disabled and galvanically/opto-isolated (`allowClass3Write: false`) so cloud compromise can never inject steering, PTO, or boom frames onto a tractor bus.
-- **Signed Edge AI Model Bundles (`verifyEdgeModelBundle`):** Ed25519 + SHA-256 verification of ONNX, TensorRT, and Hailo weights and class labels prevents weight poisoning that could hide intruders or misclassify livestock.
-- **Camera Blinding, Spray-Paint & Thermal-Foil Evasion Watchdog (`assessVisionCalibrationHealth`):** Flags frame Shannon entropy collapse (`< 0.18`), sensor saturation (`> 85%` IR/visible laser blinding), moving sub-ambient thermal silhouettes (Mylar foil evasion), and radiometric calibration drift (`> 3.5 C`).
+- **Signed Edge AI Model Bundles (`verifyEdgeModelBundle`, a library function no endpoint calls yet):** Ed25519 + SHA-256 verification of ONNX, TensorRT, and Hailo weights and class labels prevents weight poisoning that could hide intruders or misclassify livestock.
+- **Camera Blinding, Spray-Paint & Thermal-Foil Evasion Check (`assessVisionCalibrationHealth`, a library function no camera feed is connected to yet):** Flags frame Shannon entropy collapse (`< 0.18`), sensor saturation (`> 85%` IR/visible laser blinding), moving sub-ambient thermal silhouettes (Mylar foil evasion), and radiometric calibration drift (`> 3.5 C`).
 
 ## 5. `OFR-1` ground rover and Airspace DAA
 
@@ -65,7 +65,7 @@ Implemented in `app/Support/security/rover-safety.ts` and
 
 - **3D Air-Ground Deconfliction (`checkAirGroundDeconfliction`):** Maintains a dynamic `15 m` horizontal / `12 m` vertical exclusion cylinder around `OFR-1` during dual barn/yard responses so drones neither collide with the rover nor blind LiDAR optics with downwash dust.
 - **Airspace Pre-Flight & Cooperative DAA (`evaluateAirspaceGate`):** Fails closed when DIPUL/NOTAM geo-zone caches exceed 60 minutes, blocks active TFR overlaps, immediately yields airspace to ADS-B/FLARM manned traffic within `3 km` / `< 300 m AGL` (rescue helicopters, gliders), verifies EASA Direct Remote ID broadcast, and auto-grounds + isolates dock AC surge relays when lightning strikes within `15 km`.
-- **Passive Counter-Rogue-Drone Logging (`classifyPassiveDroneSighting`):** Strictly passive legal detection of unauthorized third-party scout/poacher drones via Remote ID, RF spectrum, and rotor acoustics (zero illegal RF jamming).
+- **Passive Rogue-Drone Classification (`classifyPassiveDroneSighting`, a library function no receiver is connected to yet):** Strictly passive legal detection of unauthorized third-party scout/poacher drones via Remote ID, RF spectrum, and rotor acoustics (zero illegal RF jamming).
 
 ## 6. Unified Cyber-Physical Pre-Flight API
 
@@ -74,6 +74,14 @@ seven gates together (GNSS/RTK, NTRIP anchor, dual-plane geofence, RF/C2/FTS,
 dock BMS/tamper/TPM/radar/icing, airspace/NOTAM/ADS-B/lightning, and `OFR-1`
 deconfliction) and returns either `200 OK` (`launchPermitted: true`) or
 `422 Unprocessable Entity` with explicit `blockingReasons` and `fallbackToRover`.
+
+A reading that is not reported never counts as clear. Each one the gates decide
+on has to be in the request with the right type, or the launch is blocked and
+`blockingReasons` names it (`"dock.batteryTempC"`). Send `null` for
+`airspace.nearestMannedTrafficDistanceKm` and `airspace.nearestLightningKm` when
+the receiver works and sees none; a close aircraft without an altitude counts as
+a low one. `airspace.operatorRegistrationId` is the drone's own operator number,
+and a flight permit does not stand in for it.
 
 ## 7. Application and platform security hardening
 
@@ -99,7 +107,7 @@ Backed by reusable primitives in `@stacksjs/security` and holding-scoped support
 
 - **EU Cyber Resilience Act (CRA) & SLSA v1.0:** CycloneDX v1.5 Software Bill of Materials export (`GET /api/security/sbom`, `./buddy ops:sbom`), Ed25519 in-toto / SLSA v1.0 build provenance attestations (`POST /api/security/slsa-attest`), and `package.json` supply-chain policy checks (`./buddy security:deps-audit`).
 - **EU AI Act (Reg. 2024/1689) & GDPR Art. 7:** Human-in-the-loop (HITL) sign-off ledger with confidence/staleness manual fallback (`GET/POST /api/security/ai-act`), hash-chained GDPR consent ledger (`POST /api/security/consents`), clearance-gated egress DLP redaction (`POST /api/security/egress-dlp`), `k >= 5` + Laplace differential-privacy cooperative benchmarks (`POST /api/security/coop-benchmarks`), and format-preserving `Betriebsnummer`/ear-tag pseudonymization (`POST /api/security/fpe-attestation`).
-- **Observability, policy lifecycles & chaos drills:** OCSF v1.1 NDJSON and ArcSight CEF SIEM export (`GET /api/security/siem/export`), rolling SLO error-budget & holding tenant quotas (`GET /api/security/slo-quota`), owner-approved break-glass access (`GET/POST /api/security/break-glass`), RFC 8594 regulatory policy sunset auditing (`GET /api/security/policy-sunsets`, `./buddy security:sunset-audit`), and opt-in deterministic chaos failover drills (`POST /api/security/chaos-drill`).
+- **Observability, policy lifecycles & chaos drills:** OCSF v1.1 NDJSON and ArcSight CEF SIEM export (`GET /api/security/siem/export`), rolling SLO error-budget (`GET /api/security/slo-quota`), owner-approved break-glass access (`GET/POST /api/security/break-glass`), RFC 8594 regulatory policy sunset auditing (`GET /api/security/policy-sunsets`, `./buddy security:sunset-audit`), and opt-in deterministic chaos failover drills (`POST /api/security/chaos-drill`).
 
 ## 10. Physical farm-safety & infrastructure guards
 

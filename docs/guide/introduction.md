@@ -15,11 +15,11 @@ and the findings become a prescription the machine you already own can load.
 The claim the product makes is narrow and testable: **most of a field does not
 need most of what gets applied to it**. On the demonstration field, a 24.6
 hectare block of winter wheat, 98 weed detections cluster into 62 treatment
-zones, and the prescription switches the boom on over 4.34 hectares. The other
-20.26 hectares are clean ground that would otherwise have been sprayed because
+zones, and the prescription switches the boom on over 4.71 hectares. The other
+19.89 hectares are clean ground that would otherwise have been sprayed because
 nobody knew which parts carried weeds.
 
-![The Open Farming home page: the headline "Most of your field is fine. Stop treating it like it isn't." beside the demonstration field's treatment map showing 4.34 ha treated and 20.26 ha left alone](/screenshots/home.webp)
+![The Open Farming home page: the headline "Most of your field is fine. Stop treating it like it isn't." beside the demonstration field's treatment map showing 4.71 ha treated and 19.89 ha left alone](/screenshots/home.webp)
 
 The map on that page is the argument. It is drawn from the stored flight
 record rather than illustrated, so the orange is the prescription and the dots

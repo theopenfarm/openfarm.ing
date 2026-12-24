@@ -214,7 +214,7 @@ holding its SHA-256 and per-table row counts into `DB_BACKUP_DIR`, keeps the
 newest `DB_BACKUP_RETAIN`, and can copy offsite with `--destination`.
 `db:restore-test` restores the newest dump into a scratch database and fails
 if the checksum or any table's row count differs from the manifest. The
-scheduler runs `db:backup` at 02:30 and `db:restore-test` at 05:00 (server
+scheduler runs `db:backup` at 04:15 and `db:restore-test` at 05:00 (Berlin
 time) every night
 (`backups` in `config/database.ts`) and alerts when either fails. In
 production the dumps go to `/var/lib/openfarming/backups/nightly`, the newest
@@ -285,7 +285,7 @@ property (`t.home!.bentoTitle`).
 ```
 
 Reports platform rolling SLO availability, error-budget remaining percentage, burn rate,
-active JIT break-glass elevation grants, tenant quota throttles, and per-holding OCSF
+active JIT break-glass elevation grants, and per-holding OCSF
 SIEM feed SHA-256 digests.
 
 ## ops:resilience

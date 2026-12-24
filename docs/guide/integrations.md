@@ -46,8 +46,9 @@ Register HTTPS webhooks via `POST /api/integrations/webhooks` for all events (`*
 - **HMAC-SHA256 dual-secret rotation:** Signs every payload with `X-OpenFarming-Timestamp` and `X-OpenFarming-Signature: v1=<hex>[,v1_prev=<hex>]` so receivers can rotate secrets with zero downtime.
 - **Retries:** A delivery that is not accepted is repeated up to nine more times over about nine hours. Every attempt of one delivery carries the same `X-OpenFarming-Delivery` id, so a receiver can drop a repeat.
 - **Automatic pause and resume:** An endpoint is paused after 5 different deliveries in a row fail. **Resume** switches it on again, and so does a live test the endpoint accepts. The ledger keeps the reason for the pause and the result of each attempt.
+- **Who set it up:** A webhook is paused when the person who set it up may no longer manage the holding's webhooks: at once when their access is revoked, within a day when it runs out. Whoever may manage webhooks can check the address and resume it, and answers for it from then on.
 - **Secrets at rest:** Signing secrets are encrypted with the application key. Secrets saved before that are encrypted on the next run of `DeliverAlerts`.
-- **Control room:** The control-room webhook under Farm security uses the same signature with a secret of its own, which the owner can show on this page.
+- **Control room:** The control-room webhook under Farm security uses the same signature with a secret of its own, which the owner can show on this page after confirming their password or code.
 
 ## Alert routing (`/dashboard/integrations`)
 
@@ -55,7 +56,7 @@ Register HTTPS webhooks via `POST /api/integrations/webhooks` for all events (`*
 
 ## Scoped machine API keys (`of_live_...`)
 
-Mint least-privilege machine tokens from `/dashboard/integrations` or `POST /api/account/api-keys` scoped to `edge:ingest`, `fmis:read`, `prescriptions:read`, `security:read`, `calendar:read`, `fleet:read`, or `flights:write`. Only the display prefix and SHA-256 hash are stored; rotation preserves a 60-minute overlap grace window for unattended edge docks.
+Mint least-privilege machine tokens from `/dashboard/integrations` or `POST /api/account/api-keys` scoped to `edge:ingest`, `fmis:read`, `prescriptions:read`, `security:read`, `calendar:read`, `fleet:read`, or `flights:write`. Only the display prefix and SHA-256 hash are stored; rotation preserves a 60-minute overlap grace window for unattended edge docks. Creating or rotating a key needs a password or code given in this session within the last 5 minutes (`403` with `step_up_required` otherwise, see [Farm security](/guide/farm-security)). A key that ended is listed for another year.
 
 ## Multi-user farm team delegation (`/dashboard/team`)
 
@@ -113,6 +114,7 @@ Whoever flies for a holding reports each flight with an API key that has the `fl
 
 - `outcome` is `complete`, `weather_cancelled` or `failed`. Only a completed flight can have findings or a map; send `"findings": []` when it found nothing.
 - `x` and `y` are positions on the field from 0 to 1. `latitude`, `longitude`, `resolution_cm` and `summary` are optional.
+- `hectares_covered` is in hectares and may be less than the field for a flight that was cut short. Far more than the field's own area is refused, since that is usually square metres or acres.
 - A finding with a confidence below 0.6 is saved as `review` until a person confirms or dismisses it.
 - A treatment map waits for the farmer's approval. Nothing is applied from here.
 - A flight can be closed once; a second report answers `409`. Send an `Idempotency-Key` header to retry safely.
@@ -149,9 +151,14 @@ The farmer enters the setup code printed on the drone at `/dashboard/drone` and 
 
 - `state` is `docked`, `charging`, `in_flight` or `maintenance`. In the air, send the `mission_id` as well.
 - `setup_code` is 8 letters and digits without I, L, O and U. The drone and the farmer may come first in either order.
+- The code is printed on the drone, so somebody else may have read it. When a second drone announces the same code, neither is connected: the page lists both by model and serial number, and the farmer picks theirs. Every connected drone shows its serial number, too.
 - What is left out keeps its last value. Papers it does not bring are asked of the farmer, once.
-- The answer has `status` (`waiting` or `connected`), `nextCheckInSeconds`, and once connected either a `flight` with the field's outline and the lines to fly, or a `hold` naming the one thing it waits for. `returnHome: true` means turn back now.
+- The answer has `status` (`waiting` or `connected`), `nextCheckInSeconds`, and once connected either a `flight` with the field's outline and the lines to fly, or a `hold` naming the one thing it waits for. A thermal camera waits with `midday` while the sun has warmed the ground, and a multispectral one while the sun is too low. `returnHome: true` means turn back now.
 - The same flight is handed out again until its result arrives, so a lost answer costs nothing.
+- `field.outline.holes` are the places it may not fly over: holes in the field and the no-fly areas drawn on the map. The lines leave them out. Where the straight way from one line to the next would cross one, `route.detours` has the points to pass first, as `{ "beforeLine": 4, "via": [[lon, lat]] }`; `beforeLine` one past the last line is the way home.
+- A field can take more than one battery. Send `lines_flown` with the `mission_id`, counted from the flight's first line, and after recharging the drone is handed only the rest. `route.flown` says how many lines came before the ones in `route.lines`, so the next count starts there. Without `lines_flown` it is handed the whole route again.
+- Taking a drone off the holding ends its key at once; its next check-in is refused. In the air it has to land first, unless it has been silent for ten minutes.
+- A flight is handed out only when its route fits in the daylight left, and `returnHome` turns true ten minutes before sunset.
 
 **`POST /api/drones/flights/{missionId}/results`** takes the body described above, plus `telemetry` for the logbook on every flight that took place: `max_cell_voltage_sag_v`, `max_motor_temp_delta_c`, `rms_vibration_ms2`, `rtk_fix_loss_percent` and `min_battery_reserve_percent`. A reading out of bounds grounds the drone until it is released under Fleet.
 
@@ -184,7 +191,7 @@ A point is seconds since `started_at`, latitude, longitude, height above ground 
 ## Flight black-box logbook & Regional Rural-Watch advisories
 
 - **`GET/POST /api/fleet/blackbox`:** Ingests post-flight drone/rover telemetry summaries (accepting `edge:ingest` scoped API keys), flags voltage sag (`> 0.35 V/cell`), ESC thermal delta (`> 14 C`), RMS vibration (`> 35 m/s^2`), and RTK fix loss (`> 15%`), and seals SHA-256 `EASA AMC1 UAS.SPEC.050` logbook records in SQLite, one row per flight. Every entry is kept for the operator's three years (Reg. (EU) 2019/947 UAS.SPEC.050(1)(g) and EASA's AMC), and on a holding with an owner for up to ten; no number of later flights pushes one out.
-- **`GET/POST /api/security/regional-advisory`:** Neighbourhood advisories kept for 7 days in precision-5 Geohash cells (~4.9 km, read as 9-cell neighbourhoods). Posting needs `security:write` on a holding, and an advisory is placed within 10 km of one of that holding's mapped fields, never at an arbitrary point. Emails, phone numbers and number plates are removed; the rest of the text is shared as written. Each holding keeps at most 3 live advisories per cell, so one holding cannot push out its neighbours' warnings.
+- **`GET/POST /api/security/regional-advisory`:** Neighbourhood advisories kept for 7 days in precision-5 Geohash cells (~4.9 km, read as 9-cell neighbourhoods). Posting needs `security:write` on a holding, and an advisory is placed within 10 km of one of that holding's mapped fields, never at an arbitrary point. Emails, phone numbers and number plates are removed; the rest of the text is shared as written. Each holding keeps at most 3 live advisories per cell, so one holding cannot push out its neighbours' warnings. Posting needs a confirmed email address and a holding at least three days old, and the page says that nobody checked the warning. `POST /api/security/regional-advisory/{id}/action` with `op=remove` takes back one's own, and `op=report` reports a neighbour's as wrong: the reporter no longer sees it, and after three holdings nobody does.
 
 ## Zero-Trust Edge Hardware, Battery ADR Transport & Maschinenring Tickets
 
@@ -199,7 +206,7 @@ A point is seconds since `started_at`, latitude, longitude, height above ground 
 ## Auto-Generated TypeScript SDK, SIEM, DPoP, Macaroons & Supply-Chain Integrity
 
 - **Zero-Dependency TypeScript Client SDK (`GET /api/sdk/typescript`):** Generated live from `buildOpenApi31Spec()` with `ETag` caching so external FMIS, ERP, and tractor-terminal integrators always get a strictly typed client covering every registered endpoint.
-- **SIEM & Observability Feeds (`GET /api/security/siem/export`, `GET /api/security/slo-quota`):** Streams holding audit trails as OCSF v1.1 NDJSON or ArcSight CEF and exposes rolling SLO availability and holding quota utilization.
+- **SIEM & Observability Feeds (`GET /api/security/siem/export`, `GET /api/security/slo-quota`):** Streams holding audit trails as OCSF v1.1 NDJSON or ArcSight CEF and exposes rolling SLO availability.
 - **Sender-Constrained Tokens & Offline Delegation (`POST /api/security/dpop-verify`, `POST /api/security/macaroon`, `POST /api/security/secret-leases`):** Supports RFC 9449 Ed25519 DPoP proof-of-possession, offline-attenuable contractor Macaroons (`parcel=...`, `action=...`, `expires_before=...`), and prefix-revocable ephemeral secret leases.
 - **Detached JWS, Envelope KMS & Signed Receipts (`POST /api/security/detached-jws`, `POST /api/security/envelope-kms`, `POST /api/security/signed-receipt`):** Signs large ISOXML and chunked orthomosaic manifests via RFC 7797 detached Ed25519 JWS, wraps evidence blobs with AES-256-GCM KEK/DEK envelope encryption, and issues chained non-repudiation action receipts.
 - **EU CRA SBOM, SLSA Provenance, K-Anonymity & RFC 8594 Sunsets (`GET /api/security/sbom`, `POST /api/security/slsa-attest`, `POST /api/security/coop-benchmarks`, `GET /api/security/policy-sunsets`):** Publishes CycloneDX v1.5 SBOMs, verifies Ed25519 SLSA v1.0 provenance, protects cooperative benchmarks with `k >= 5` + Laplace differential privacy, and emits RFC 8594 `Sunset`/`Deprecation` schedules.

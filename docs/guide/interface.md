@@ -25,7 +25,7 @@ The argument and the evidence, side by side. The map on the right is not an
 illustration: it is [`renderFieldMap`](/guide/field-map) drawing the stored
 flight record, so the orange cells are the 62 rows of the prescription and the
 dots are the 98 detections. The footer reads
-**Treated: 4.34 ha, Left alone: 20.26 ha**, and the chip in the corner says
+**Treated: 4.71 ha, Left alone: 19.89 ha**, and the chip in the corner says
 **Demonstration field**, because every surface that shows these numbers has to say where they came from.
 
 ### The loop, in three steps
@@ -121,7 +121,7 @@ email, holding, segment (unchosen until the farmer picks one), hectares
 ![The herding playground: "Watch the herding controller work", a four-stop briefing tour, and the scenario library grouped into core pasture moves and weather, terrain and fleet](/screenshots/playground-herding.webp)
 
 `/playground/herding` and `/playground/herding/<scenario>` run the deterministic
-herding controller (`app/Support/herding/pilot.ts`) across 27 modelled
+herding controller (`app/Support/herding/pilot.ts` and the `pilot-*.ts` files beside it) across 27 modelled
 scenarios, including ones that cannot finish within welfare limits and abort
 cleanly.
 
@@ -134,7 +134,7 @@ The worked example, published in full at `/field-report`.
 It leads with the chip, not the headline. The holding, the field, the date and
 the resolution come straight off the `Farm`, `Field` and `Mission` rows.
 
-![The demonstration field's map beside its figures: 17.6% treated share, 62 zones, 98 detections, 80.4% mean confidence](/screenshots/field-report-map.webp)
+![The demonstration field's map beside its figures: 19.1% treated share, 62 zones, 98 detections, 80.4% mean confidence](/screenshots/field-report-map.webp)
 
 The same SVG the home page draws, at full size, with the numbers derived from
 the records beside it. The paragraph underneath is the honest caveat: the

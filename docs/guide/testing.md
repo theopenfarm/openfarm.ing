@@ -85,6 +85,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/auth-throttle.test.ts` | Lockouts count per address and network with a ceiling over all networks, spare the network the owner signs in from, and outlive a restart |
 | `tests/unit/social-callback.test.ts` | The Google callback checks state, PKCE, audience and verification, and never takes over an unverified account |
 | `tests/unit/account-endpoints.test.ts` | Farm profile, API keys, the erasure preview, other sessions and the disarm keypad over HTTP |
+| `tests/unit/former-members.test.ts` | What a person set up stops with their access; ended grants and keys go after a year |
 | `tests/unit/account-erasure.test.ts` | Deleting an account and what is kept, unlinked, for the law |
 | `tests/unit/secret-reveal.test.ts` | One-time reveal of a secret minted without JavaScript |
 | `tests/unit/scoped-keys.test.ts` | Scoped API key ids |
@@ -149,7 +150,15 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/field-seasons.test.ts` | Crop seasons: what counts as entered, and no margin while a cost is missing |
 | `tests/unit/farm-security.test.ts` | Farm and property security modes |
 | `tests/unit/alert-delivery.test.ts` | An alert that needs a person: owner, deputy and control room once each, outages, quiet hours, the silent coercion alarm, and a real sender for every webhook event |
+| `tests/unit/safety-endpoints.test.ts` | The launch gate, treatment map approval and verification, the signed inspection bundle and the file digests, asked over HTTP by their owner, a stranger and nobody |
 | `tests/unit/security-records.test.ts` | Permit saves, alert routing, webhook test and resume, response logs under a legal hold, and what a purge leaves behind |
+| `tests/unit/console-menu.test.ts` | The console menu names every page once and leaves out the ones a role cannot open |
+| `tests/unit/console-odds.test.ts` | A device can be revoked, a season changed, and every scrolling table reached from the keyboard |
+| `tests/unit/detections-list.test.ts` | Findings can be filtered and dealt with in place, and a failed read is never shown as "nothing found" |
+| `tests/unit/position-button.test.ts` | "Use my position" fills the coordinates only when pressed, and says why when it cannot |
+| `tests/unit/missed-jobs.test.ts` | A daily job missed during a restart is queued once when the server is back |
+| `tests/unit/nightly-upkeep.test.ts` | The night's upkeep shrinks the write-ahead log and moves stored files out of text |
+| `tests/unit/repo-checks.test.ts` | CI and the pre-push hook run one list of checks, the split suite leaves no part out, the deploy names missing settings, and the watch on production opens and closes its issue |
 | `tests/unit/webhook-delivery.test.ts` | Webhook retries, leases, pause and resume, sealed secrets and the delivery ledger |
 | `tests/unit/security-fanout.test.ts` | Incident fan-out: every event streamed, only serious ones delivered to the webhook |
 | `tests/unit/security-chain.test.ts` | `security:verify-chain` passes intact incident chains and fails on every kind of tampering |
@@ -164,7 +173,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/emergency-halt-access.test.ts` | Only holdings granting `emergency:halt` can be halted, and a requested holding narrows the halt |
 | `tests/unit/rescue-links.test.ts` | Fawn rescue links: shared by the holding, read and confirmed by token, ended by the holding or by a team member with a grant for that field |
 | `tests/unit/cyber-physical-security.test.ts` | GNSS, RTK and NTRIP integrity, C2 and dock pre-flight checks, signed prescriptions, and the Island Mode snapshot |
-| `tests/unit/launch-preflight.test.ts` | A launch check blocks on every section left out, the rover position and correction source included |
+| `tests/unit/launch-preflight.test.ts` | A launch check blocks on every section and every single reading left out, the rover position and correction source included |
 
 ### Herding
 
@@ -212,8 +221,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 
 | File | Covers |
 |---|---|
-| `tests/unit/wave3-platform.test.ts` | ISO 11783-10 TASKDATA and GeoJSON prescriptions, the sustainability ledger, weather windows, fawn rescue links and insurer risk certificates |
-| `tests/unit/wave4-fleet-agronomy-fmis.test.ts` | Fleet maintenance, conflict detection and contractor billing |
+| `tests/unit/platform.test.ts` | ISO 11783-10 TASKDATA and GeoJSON prescriptions, the sustainability ledger, weather windows, fawn rescue links and insurer risk certificates |
+| `tests/unit/fleet-agronomy-fmis.test.ts` | Fleet maintenance, conflict detection and contractor billing |
 | `tests/unit/property-aerials.test.ts` | Aerial photos are fetched for the ground a holding's fields lie on, marked up at the right place, and shown only to people with access to a field on them; the demonstration holdings lie on real farmland |
 | `tests/unit/flight-replay.test.ts` | A drone's track and pictures are kept once, shown only to people with access to the field, and labelled as recorded, planned or sample; the demonstration holdings fill once |
 | `tests/unit/hand-findings.test.ts` | A finding added by hand is stored with its cleaned photo or refused with a reason, and only people with access to the field see the photo |
@@ -222,25 +231,25 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/owner-notices.test.ts` | The owner is emailed once per stage about permits, batteries, water and the audit trail, and once per night about frost on the fields it covers |
 | `tests/unit/holding-calendar.test.ts` | Holding calendar: herd moves in the reader's language, and private links that follow their maker's access |
 | `tests/unit/shapefile.test.ts` | Prescription shapefile: the zipped files, closed clockwise zones and a rate per zone |
-| `tests/unit/wave5-platform-compliance.test.ts` | Spray microclimate, BienSchV pollinator gate, spray journal and weather |
-| `tests/unit/wave6-persistence-and-agronomy.test.ts` | Crash-safe SQLite persistence and restart survival |
-| `tests/unit/wave7-finance-disease-telemetry.test.ts` | Gross margin and CAP subsidies, disease risk and the FAO-56 water balance |
+| `tests/unit/platform-compliance.test.ts` | Spray microclimate, BienSchV pollinator gate, spray journal and weather |
+| `tests/unit/persistence-and-agronomy.test.ts` | Crash-safe SQLite persistence and restart survival |
+| `tests/unit/finance-disease-telemetry.test.ts` | Gross margin and CAP subsidies, disease risk and the FAO-56 water balance |
 | `tests/unit/storage-hazard.test.ts` | A dead, missing or impossible gas reading locks people out of a pit or silo |
 | `tests/unit/fleet-assessments.test.ts` | Every fleet, herding and security calculator refuses an empty request, and what its engine does without a figure |
 | `tests/unit/security-record-input.test.ts` | Consent, AI decision, lone-worker and signing records are written only from what was sent |
-| `tests/unit/wave8-safety-soil-traceability.test.ts` | Replay safety, PHI and REI, livestock THI and storage hazards |
-| `tests/unit/wave9-vet-biosecurity-energy.test.ts` | Veterinary withdrawal periods, epidemic biosecurity and rotational grazing |
-| `tests/unit/wave10-slurry-dairy-routing.test.ts` | API key quotas, DüV slurry rules, dairy tank, rotation, drying and silage |
-| `tests/unit/wave11-cea-organic-safety.test.ts` | Greenhouse, apiary, organic rules, farm-shop recall, drainage, TMR and obstacles |
-| `tests/unit/wave12-forestry-viticulture-sdk.test.ts` | Erosion, transport, noise, forestry, viticulture, aquaculture, fertigation and strip trials |
-| `tests/unit/wave13-resilience-governance-agronomy.test.ts` | Resilience, governance and agronomy |
-| `tests/unit/wave14-merkle-swine-coldchain-hedging.test.ts` | Merkle proofs, network threat guard, swine, cold chain, hydraulics and hedging |
-| `tests/unit/wave15-shamir-abac-robotics-specialty.test.ts` | Shamir escrow, key transparency, ABAC, bulkheads, robotics and specialty crops |
-| `tests/unit/wave16-dpop-remoteid-biogas-crcf.test.ts` | DPoP, revocation, FIM, EASA Remote ID, LoRaWAN, RTK, biogas and CRCF |
-| `tests/unit/wave17-sbom-slsa-fgas-succession.test.ts` | CRA SBOM, SLSA provenance, k-anonymity, leases, F-gas, colostrum and succession |
-| `tests/unit/wave18-macaroon-sth-fence-streif-crew.test.ts` | Macaroons, signed tree heads, chaos drills, agronomy and safety |
-| `tests/unit/wave19-jws-fpe-inversion-dcad-awsv.test.ts` | Detached JWS, FPE attestation, policy sunsets, transition cows and AwSV |
-| `tests/unit/wave20-kms-receipts-copper-silo-stvzo.test.ts` | Envelope encryption and signed receipts, clock and certificate guards, copper limits, silo CO2, liver fluke and StVZO |
+| `tests/unit/safety-soil-traceability.test.ts` | Replay safety, PHI and REI, livestock THI and storage hazards |
+| `tests/unit/vet-biosecurity-energy.test.ts` | Veterinary withdrawal periods, epidemic biosecurity and rotational grazing |
+| `tests/unit/slurry-dairy-routing.test.ts` | API key quotas, DüV slurry rules, dairy tank, rotation, drying and silage |
+| `tests/unit/cea-organic-safety.test.ts` | Greenhouse, apiary, organic rules, farm-shop recall, drainage, TMR and obstacles |
+| `tests/unit/forestry-viticulture-sdk.test.ts` | Erosion, transport, noise, forestry, viticulture, aquaculture, fertigation and strip trials |
+| `tests/unit/resilience-governance-agronomy.test.ts` | Resilience, governance and agronomy |
+| `tests/unit/merkle-swine-coldchain-hedging.test.ts` | Merkle proofs, network threat guard, swine, cold chain, hydraulics and hedging |
+| `tests/unit/shamir-abac-robotics-specialty.test.ts` | Shamir escrow, key transparency, ABAC, bulkheads, robotics and specialty crops |
+| `tests/unit/dpop-remoteid-biogas-crcf.test.ts` | DPoP, revocation, FIM, EASA Remote ID, LoRaWAN, RTK, biogas and CRCF |
+| `tests/unit/sbom-slsa-fgas-succession.test.ts` | CRA SBOM, SLSA provenance, k-anonymity, leases, F-gas, colostrum and succession |
+| `tests/unit/macaroon-sth-fence-streif-crew.test.ts` | Macaroons, signed tree heads, chaos drills, agronomy and safety |
+| `tests/unit/jws-fpe-inversion-dcad-awsv.test.ts` | Detached JWS, FPE attestation, policy sunsets, transition cows and AwSV |
+| `tests/unit/kms-receipts-copper-silo-stvzo.test.ts` | Envelope encryption and signed receipts, clock and certificate guards, copper limits, silo CO2, liver fluke and StVZO |
 
 ### Audit regressions
 
@@ -273,6 +282,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/native-actions.test.ts` | The phone and desktop screens: second taps, sample data, picking a holding and an aircraft, sign-in codes, offline changes, live incidents, error wording and shared lone-worker shifts |
 | `tests/unit/lone-worker-devices.test.ts` | A lone-worker shift started on one device is found and ended from another |
 | `tests/unit/drone-setup.test.ts` | One code connects a drone, which then flies, reports and is watched without anyone touching it; the route covers a field and leaves holes out |
+| `tests/unit/store-transactions.test.ts` | The operational store shares the database's file as in production: its writes join the caller's transaction, roll back with it and never wait for its lock |
 | `tests/unit/operator-flights.test.ts` | An operator lists a holding's open flights and closes one with findings and a map, whole or not at all |
 | `tests/unit/form-origin.test.ts` | A real browser can submit the forms on private pages: their `Referrer-Policy` passes the same-origin check |
 
@@ -299,7 +309,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | File | Covers |
 |---|---|
 | `tests/dependency-commits.test.ts` | Dependency commit and lockfile hygiene |
-| `tests/e2e/native-macos.e2e.test.ts` | Drives the built macOS app end to end. It runs only on macOS with `OPENFARM_E2E=1`, which `bun run test:e2e` sets, so `./buddy test` and CI skip it |
+| `tests/e2e/native-macos.e2e.test.ts` | Drives the built macOS app end to end. It runs only on macOS with `OPENFARM_E2E=1`, which `bun run test:e2e` sets, so `./buddy test` and CI skip it. The `Native app end to end` workflow runs it weekly and when the native app changes |
 | `tests/fixtures/` | The programs the database tests run, each against its own migrated SQLite file through `tests/support/private-database.ts`, plus the live qualification harnesses (`farmer-access`, `farmer-planning-preview`, `farmer-survey-evidence`, `farmer-planning-browser`) |
 | `tests/support/` | Shared helpers: `private-database.ts` (a fresh migrated database per fixture, copied from a cached schema) and `processes.ts` (every child process in its own group, killed whatever happens) |
 
@@ -314,7 +324,7 @@ each other by slug. A test that walks both directions catches a rename before
 
 **Determinism.** The demonstration field is generated from a fixed seed with no
 `Date` and no `Math.random`. A test that asserts 98 detections, 62 zones and
-4.34 treated hectares is what stops an innocent-looking change to the generator
+4.71 treated hectares is what stops an innocent-looking change to the generator
 from quietly rewriting a figure that appears in the marketing copy.
 
 **Renderer invariants.** The field map has a small number of properties that
@@ -346,19 +356,28 @@ describe('features', () => {
 })
 ```
 
+## In CI
+
+CI splits the suite into four parts that run side by side. Bun balances them by
+the durations in `tests/timings.json`; a file that is not listed still runs. To
+measure them again after large changes:
+
+```bash
+bun test --isolate --timeout 30000 --timings tests/timings.json --update-timings ./tests
+```
+
 ## Before you push
 
 ```bash
-bunx --bun pickier .
+bun run check
 ```
 
-```bash
-bun run typecheck
-```
-
-`typecheck` runs `typecheck:app` (the application) and then `typecheck:tests`
-(the suite in `tests/` and the scripts in `scripts/` and `.github/scripts/`,
-checked against the application), which is what CI runs.
+`check` runs the list in `scripts/check.ts`: types, lint, translations, docs,
+migrations, integrity, dependency rules and the generated public files. CI and
+the pre-push hook run the same list. Name one to run it alone, such as
+`bun run check lint`. The types check is `typecheck:app` (the application) and
+`typecheck:tests` (the suite in `tests/` and the scripts in `scripts/` and
+`.github/scripts/`, checked against the application).
 
 ```bash
 ./buddy test

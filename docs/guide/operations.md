@@ -118,6 +118,9 @@ understood.
 
 ## Offsite backups
 
+The newest 14 pre-deploy snapshots stay on the server, none for longer than 30
+days except the last one.
+
 Until `DB_BACKUP_DESTINATION` is set, the nightly dumps and the pre-deploy
 snapshots all sit on the same disk as the database. Losing that disk or that
 server loses the database and every backup of it. Every deploy says so, on the
@@ -150,7 +153,7 @@ To copy each nightly dump to an S3 bucket:
    printf 's3://<bucket>/openfarming' | ./buddy env:set DB_BACKUP_DESTINATION --stdin --file .env.production
    ```
 
-5. Commit `.env.production` and deploy. After the next `02:30` run, prove the
+5. Commit `.env.production` and deploy. After the next `04:15` run, prove the
    copy restores, from a checkout with the production key:
 
    ```bash
@@ -173,11 +176,11 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 
 | Job | Schedule (`Europe/Berlin`) | Purpose |
 |---|---|---|
-| `AuditIntegrityAndEnergy` | Daily `01:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy, and mails the alert recipients when the disk has no room for the night's backup |
-| `db:backup` (framework) | Daily `02:30`, server time | Dumps the database to `/var/lib/openfarming/backups/nightly` (newest 14 kept) and, when `DB_BACKUP_DESTINATION` is set, copies it offsite encrypted with `DB_BACKUP_KEY` |
-| `db:restore-test` (framework command) | Daily `05:00`, server time, in production | Restores the newest dump into a scratch database and fails if its checksum or any row count differs from the manifest |
+| `AuditIntegrityAndEnergy` | Daily `01:30` | Verifies incident hash chains, truncates the SQLite write-ahead log and warns when it stays above 64 MiB, checks off-grid solar dock autonomy, and mails the alert recipients when the disk has no room for the night's backup |
+| `db:backup` (framework command) | Daily `04:15`, in production | After the night's purges, dumps the database to `/var/lib/openfarming/backups/nightly` (newest 14 kept) and, when `DB_BACKUP_DESTINATION` is set, copies it offsite encrypted with `DB_BACKUP_KEY` |
+| `db:restore-test` (framework command) | Daily `05:00`, in production | Restores the newest dump into a scratch database and fails if its checksum or any row count differs from the manifest |
 | `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
-| `RunRetentionSweep` | Daily `03:30` | Legal-hold-aware GDPR retention sweep across holding security and operational records; deletes recorded errors and failed jobs after 90 days |
+| `RunRetentionSweep` | Daily `03:30` | Legal-hold-aware GDPR retention sweep across holding security and operational records; deletes recorded errors and failed jobs after 90 days, and camera pictures after their time or, once all of them together pass 6 GiB, those of the oldest flights |
 | `PurgeDetachedHoldings` | Daily `03:40` | Deletes the kept records of holdings detached by account erasure on the day each one's legal period ends, and the holding with its last record; a legal hold stays until released |
 | `PurgeUnconfirmedSignups` | Daily `03:45` | Deletes waitlist signups whose confirmation link expired unconfirmed (after 7 days) |
 | `ScheduleCapabilityFlights` | Daily `05:30` | Plans due seasonal capability flights for live holdings |
@@ -194,6 +197,10 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `DeliverAlerts` | Every minute | Sends the alert emails and webhooks that are due, retries the ones not accepted, and passes unanswered alerts on to the deputy and the control room |
 | `MonitorHerdDrives` | Every 5 minutes | Raises `herd_move.overdue` for a drone drive still flying 10 minutes past its longest allowed time, and never changes the move: a person has to find the mob and report it |
 
+The daily planning, clean-up and notice jobs run on the queue, whose worker tries
+them again after a failure. When the scheduler starts in production it queues each
+daily or weekly job whose last planned start passed while it was down.
+
 A job whose process died leaves a lock behind that holds back the next run.
 Each lock expires by itself: after 10 minutes for `RefreshAerials` and the five-minute jobs, 30
 minutes for the hourly ones and an hour for the rest.
@@ -204,10 +211,16 @@ minutes for the hourly ones and an hour for the rest.
 - **`GET /api/health/ready`:** Dependency readiness probe verifying SQLite operational store availability, WAL headroom (`< 128 MiB`), and external weather circuit-breaker state (HTTP `200` when `ok`/`degraded`, HTTP `503` when a critical dependency fails). The deploy probes this and rolls a release back on `503`, so a stopped scheduler or queue worker shows only as `degraded`: a new server has run no job yet.
 - **`GET /api/health/jobs`:** Background work probe for an outside monitor. HTTP `503` when the scheduler has reported no five-minute job for 15 minutes, no queue worker has reported for a minute, or a job has missed two runs. HTTP `200` with `status: "degraded"` when a job's last run failed or it has not run for the first time yet; `jobs` names each one.
 
-Point an uptime monitor outside this server at `https://openfarm.ing/api/health/jobs` and
-have it alert after two failed checks in a row, since a deploy restarts the
-scheduler and the worker. Without one, nobody is told when they stop: the
-alerts that would say so are sent by those same two processes.
+The `Watch production` workflow asks from outside every quarter of an hour: the
+home page, `/ready`, `/jobs` and the docs. After three failures within two
+minutes it opens a GitHub issue, which mails whoever watches the repository, and
+it closes the issue when the check passes again. It has to be outside: when the
+scheduler or the queue worker stops, the alerts that would say so are sent by
+those same two processes. GitHub can start a scheduled run late, so for alarms
+within a minute point a monitor of your own at the same addresses.
+
+`Package advisories` does the same every morning for known vulnerabilities in
+production packages.
 
 ## OpenMetrics / Prometheus telemetry (`GET /api/health/metrics`)
 
@@ -233,7 +246,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 - **Erasure preview (`POST /api/account/gdpr-erasure`):** Runs the same plan as deletion without changing anything: active Legal Hold locks (GDPR Art. 17(3)(e)), 3-year `PflSchG §11` plant protection records and 7-year `DüV §10` fertiliser records (GDPR Art. 17(3)(b)), returned as a category-by-category plan and SHA-256 receipt.
 - **Account deletion (`POST /api/account/delete`, the Delete account section of `/account`):** Same origin, the framework's double-submit CSRF token, an explicit confirmation and re-authentication (the password, or an authenticator or recovery code when two-factor sign-in is on). Then, in `app/Support/account-erasure/`:
   - the operational KV records of every holding the account owns outright are deleted in one transaction (`HOLDING_KV_POLICY` classifies every namespace, and a test fails on an unclassified one); statutory logs stay with the person's address replaced. Grants other farmers gave the person's address are revoked and no longer name them, so the address cannot pick them up again after a new sign-up; the owner still sees that the grant ended. Every row this step touches is kept as it was and put back if the database step below fails, so a failed deletion leaves the account whole;
-  - in one database transaction, `disableUser` revokes every session, token, remember cookie, reset link and two-factor challenge, the holdings' rows are deleted, holdings with kept records are detached (no owner, name or region, soft-deleted) and keep only those records and the flights, maps and fields they name (a detached holding's other security incidents are purged in place, not deleted, so the hash chain of the incidents it keeps still verifies; their receipt is marked `gdpr.erasure_purged`), visit requests made with the verified address go, and the framework's `eraseSubject` anonymizes the user row and writes the `gdpr_requests` ledger row. A detached holding keeps its records only for their legal period (`app/Support/statutory-retention.ts`): `PurgeDetachedHoldings` deletes each on the day that ends, and the holding with the last one.
+  - in one database transaction, `disableUser` revokes every session, token, remember cookie, reset link and two-factor challenge, the holdings' rows are deleted, holdings with kept records are detached (no owner, name or region, soft-deleted) and keep only those records and the flights, maps and fields they name (a detached holding's other security incidents are purged in place, not deleted, so the hash chain of the incidents it keeps still verifies; their receipt is marked `gdpr.erasure_purged`), visit requests made with the verified address go, and so do queued and failed jobs and recorded errors that name it, and the framework's `eraseSubject` anonymizes the user row and writes the `gdpr_requests` ledger row. A detached holding keeps its records only for their legal period (`app/Support/statutory-retention.ts`): `PurgeDetachedHoldings` deletes each on the day that ends, and the holding with the last one.
   Holdings the person reaches through another farmer's grant are never touched. The answer is a receipt of what went and what was kept, why and until when.
 
 ## Persistent Replay Safety, Storage Gas Hazards, CSP Telemetry & Audit Trail
@@ -252,15 +265,15 @@ Sanitized metrics exported without PII or tenant identifiers:
 - **Honey-Token Canary Tripwires (`GET/POST /api/security/canaries`) & Dock mTLS Pinning (`POST /api/security/mtls-verify`):** Presenting a planted `of_canary_...` token immediately logs a critical holding intrusion audit event while returning generic HTTP 401; mTLS pins verify dock SHA-256 certificates with 21-day renewal warnings.
 - **Drone `TA Lärm` Noise Budget (`POST /api/fleet/noise-budget`) & Auto-Generated TypeScript SDK (`GET /api/sdk/typescript`):** Enforces the daytime and night `dB(A)` limits of each area type, adds the 6 dB surcharge for resting hours (the longer Sunday hours unless `sundayOrHoliday` is false; none in village areas), names the distance at which the flight complies, and serves a zero-dependency typed SDK directly from `buildOpenApi31Spec()`.
 
-## Wave 13: Poultry Welfare, Agri-PV Microgrid, Maschinenring, Lone-Worker Safety, AI Act & SIEM Operations
+## Poultry Welfare, Agri-PV Microgrid, Maschinenring, Lone-Worker Safety, AI Act & SIEM Operations
 
 - **Hardened Outbound Webhooks (`app/Support/integrations/webhooks.ts`):** Enforces SSRF IP/CIDR/IPv6-mapped/CGNAT blocking with DNS-rebinding verification and adds RFC 9421 / RFC 9530 `Content-Digest`, `Signature-Input`, and `Signature` headers alongside `X-OpenFarming-Signature`.
 - **Break-glass access and egress DLP (`GET/POST /api/security/break-glass`, `POST /api/security/egress-dlp`):** Only the owner of a holding can release a legal hold. A co-manager can ask for `legal_hold_release`; once the owner approves, it opens to that person for up to 30 minutes, and releasing still asks them to confirm their password or code. A request nobody answers lapses after a day. The DLP check classifies fields (`public` through `critical_infra`) and redacts what the destination is not cleared for.
 - **EU AI Act Decision Ledger, GDPR Consent Ledger & OCSF/CEF SIEM Export (`GET/POST /api/security/ai-act`, `POST /api/security/consents`, `GET /api/security/siem/export`):** Audits model versions, confidence floors, human-in-the-loop reviews, hash-chained GDPR Art. 7 consents, and streams OCSF v1.1 NDJSON or ArcSight CEF to external SIEMs.
-- **Rolling SLO Error Budget, Tenant Quotas & Legal-Hold Retention Sweep (`GET /api/security/slo-quota`, `GET /api/health/metrics`, `RunRetentionSweep`):** Exposes SLO burn-rate, canary triggers, active break-glass grants, and quota throttling in OpenMetrics and runs a daily legal-hold-aware GDPR retention sweep at `03:30 Europe/Berlin`. Records a law keeps (spray and fertiliser records, drone flight logs, veterinary treatment records, the automated-decision log) have their period and basis in one table, `app/Support/statutory-retention.ts`: the sweep keeps each for its legal minimum and, on a holding with an owner, as the farmer's history for up to ten years.
+- **Rolling SLO Error Budget & Legal-Hold Retention Sweep (`GET /api/security/slo-quota`, `GET /api/health/metrics`, `RunRetentionSweep`):** Exposes SLO burn-rate, canary triggers, and active break-glass grants in OpenMetrics and runs a daily legal-hold-aware GDPR retention sweep at `03:30 Europe/Berlin`. Records a law keeps (spray and fertiliser records, drone flight logs, veterinary treatment records, the automated-decision log) have their period and basis in one table, `app/Support/statutory-retention.ts`: the sweep keeps each for its legal minimum and, on a holding with an owner, as the farmer's history for up to ten years.
 - **Poultry Welfare, Agri-PV Microgrid, Maschinenring Settlement & Lone-Worker Safety:** Covers EU Dir. 2007/43 poultry density & HPAI `Aufstallungspflicht`, DIN SPEC 91434 Agri-PV & EEG §51 negative-price arbitrage, KTBL / `§24 UStG` cooperative machinery billing, and SVLFG/ArbZG lone-worker dead-man check-ins.
 
-## Wave 14: Merkle Audit Proofs, Anti-Spoofing CIDR Guard, Offline Edge Entitlements, Swine, Forage & Hydraulics
+## Merkle Audit Proofs, Anti-Spoofing CIDR Guard, Offline Edge Entitlements, Swine, Forage & Hydraulics
 
 - **Anti-Spoofing Trusted-Proxy CIDR Guard & Login Anomaly Detection (`POST /api/security/network-threat`, `app/Support/security/holding-audit.ts`):** Replaces index-0 `X-Forwarded-For` parsing with rightmost-untrusted-hop CIDR extraction and scores distributed password spraying and impossible-travel velocity spikes.
 - **SHA-256 Merkle Selective-Disclosure Audit Proofs (`GET /api/security/merkle-anchor`):** Produces compact `O(log N)` Merkle inclusion proofs over holding audit trails so regulators and insurers can verify individual events against an anchored root.
@@ -268,38 +281,38 @@ Sanitized metrics exported without PII or tenant identifiers:
 - **Cyber-Physical Insurance Resilience Score & RFC 9116 `security.txt` Gate (`POST /api/security/insurance-actuarial`, `buddy ops:resilience`):** Computes an insurer-ready 0-100 score (`AAA` to `C`), estimated annual premium discount, Merkle root anchor, and enforces RFC 9116 `security.txt` freshness in CI.
 - **Swine Welfare (EU 2008/120 & SchwHaltHygV), Winter Forage Balance & Irrigation Pump Hydraulics:** Guards pig pen density/gases/ASF hygiene locks and names the husbandry form (`outdoorAccess`, `runAreaM2`, `organicCertified`), forecasts winter dry-matter forage days-of-cover, and detects Hazen-Williams mainline pipe bursts or dry-run cavitation.
 
-## Wave 15: Shamir Key Escrow, Key Transparency, ABAC, Bulkhead Shedding, Robotics & Live UI Upgrades
+## Shamir Key Escrow, Key Transparency, ABAC, Robotics & Live UI Upgrades
 
-- **Live Security Console & Agronomy Playground Upgrades (`dashboard/security.stx`, `playground/agronomy.stx`):** Surfaces Actuarial Insurance Resilience Grade, Merkle Audit Root, Key Transparency epochs, AI Act HITL reviews, SLO budget, canaries, break-glass grants, 1-click OCSF/CEF/SDK downloads, and live Wave 13-14 deterministic playground cards.
+- **Live Security Console & Agronomy Playground Upgrades (`dashboard/security.stx`, `playground/agronomy.stx`):** Surfaces Actuarial Insurance Resilience Grade, Merkle Audit Root, Key Transparency epochs, AI Act HITL reviews, SLO budget, canaries, break-glass grants, 1-click OCSF/CEF/SDK downloads, and live deterministic playground cards.
 - **GF(256) Shamir Master-Key Escrow & Key Transparency Log (`POST /api/security/shamir-escrow`, `GET/POST /api/security/key-transparency`):** Splits offline recovery keys into `k`-of-`n` multi-party shares and audits edge Ed25519 key history against silent equivocation.
-- **Explicit-Deny ABAC Policy Engine, Open-Redirect Guard & Bulkhead Shedding (`POST /api/security/abac-evaluate`, `GET /api/health/metrics`, `buddy ops:readiness`):** Enforces geofenced/daytime contractor rules, protects legal-hold records, sheds saturated upstream requests with HTTP 503, and consolidates pre-deploy readiness checks.
+- **Explicit-Deny ABAC Policy Engine, Open-Redirect Guard & Readiness (`POST /api/security/abac-evaluate`, `buddy ops:readiness`):** Enforces geofenced/daytime contractor rules, protects legal-hold records, and consolidates pre-deploy readiness checks.
 - **BMEL Equine Welfare, AMS Milking Robot & Tractor Axle Ballast (`POST /api/herding/equine-welfare`, `POST /api/herding/milking-robot`, `POST /api/fleet/tractor-ballast`):** Guards horse stall sizing and fructan laminitis risk, detects early clinical mastitis via quarter conductivity, and optimizes 4WD axle weight splits.
 
-## Wave 16: RFC 9449 DPoP, Bloom Revocation, FIM, EASA Remote ID, LoRaWAN, RTK-GNSS & Live Dashboard Upgrades
+## RFC 9449 DPoP, Bloom Revocation, FIM, EASA Remote ID, LoRaWAN, RTK-GNSS & Live Dashboard Upgrades
 
 - **Live Fleet & Sustainability Dashboard Upgrades (`dashboard/fleet.stx`, `dashboard/sustainability.stx`):** Surfaces DIN SPEC 91434 Agri-PV dispatch, `TA Lärm` noise budget, RTK-GNSS accuracy, tractor axle ballast, GHG Scope 3 carbon intensity, EBC biochar, rainwater autonomy, and EU CRCF net issuable carbon units.
 - **RFC 9449 DPoP, Island-Mode Bloom Revocation & FIM (`POST /api/security/dpop-verify`, `POST /api/security/bloom-revocation`, `GET /api/security/fim-status`, `buddy security:fim-audit`):** Enforces sender-constrained Ed25519 DPoP tokens with SQLite `jti` anti-replay, packs revoked credentials into compact base64 Bloom filters for offline docks, and hashes critical config/middleware files.
 - **EU Hardware Protocols (`POST /api/fleet/remote-id`, `POST /api/fleet/lorawan-budget`, `POST /api/fleet/rtk-gnss`):** Validates EASA Direct Remote ID (`prEN 4709-002`) frames, ETSI EN 300 220 1% LoRaWAN EU868 duty cycles, and RTK-GNSS/SAPOS precision lockouts.
 - **Small-Ruminant Welfare (`POST /api/herding/small-ruminant`):** Guards sheep/goat lambing hypothermia, FAMACHA targeted deworming (`1-5`), footrot risk, and pre-summer shearing deadlines.
 
-## Wave 17: EU CRA SBOM, SLSA Provenance, K-Anonymity, F-Gas, Calf Colostrum & Final Dashboard Upgrades
+## EU CRA SBOM, SLSA Provenance, K-Anonymity, F-Gas, Calf Colostrum & Final Dashboard Upgrades
 
 - **Live Integrations, Fields & Portfolio Dashboard Upgrades (`integrations.stx`, `fields.stx`, `portfolio.stx`):** Completes the modern console rollout across all farmer dashboards with RFC 9421/DPoP/SBOM/SDK cards, CTF/compaction/BNatSchG §39 field intelligence, and `k >= 5` differentially-private cooperative portfolio benchmarks.
 - **EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 Provenance & Secret Leases (`GET /api/security/sbom`, `POST /api/security/slsa-attest`, `POST /api/security/secret-leases`, `buddy ops:sbom`):** Exports CycloneDX 1.5 JSON SBOMs, signs Ed25519 in-toto/SLSA attestations, and issues prefix-revocable ephemeral leases.
 - **K-Anonymized Cooperative Benchmarks (`POST /api/security/coop-benchmarks`):** Suppresses regional benchmark cells under `k = 5` holdings and applies calibrated Laplace differential-privacy noise.
 - **Calf Colostrum Immunity, Drone Battery-Swap Staging & EU F-Gas 2024/573 (`POST /api/herding/calf-colostrum`, `POST /api/fleet/battery-swap`, `POST /api/fleet/fgas-compliance`):** Guards colostrum Brix/IgG transfer and TierSchNutztV group housing and floor space by `liveWeightKg`, sizes LiPo pools with 15 min thermal cool-down, and audits stationary refrigerant leak-checks and high-GWP refill bans.
 
-## Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Electric Fences, Barn Fire & Crew Compliance
+## Macaroons, Signed Tree Heads, Chaos Drills, Electric Fences, Barn Fire & Crew Compliance
 
 - **Offline-Attenuable Contractor Macaroons (`POST /api/security/macaroon`):** Mints holding-scoped HMAC-chained capability tokens that contractors or advisors can narrow offline (`parcel=...`, `action=...`, `expires_before=...`) without contacting the server; tampering or stripping caveats invalidates the MAC.
-- **Ed25519 Signed Tree Heads & Telemetry Sequence Guard (`GET /api/security/signed-tree-head`):** Signs append-only Ed25519 checkpoints over each holding's audit Merkle root (detecting rollback or split-view equivocation) and enforces bounded per-device monotonic telemetry sequences against replay.
+- **Ed25519 Signed Tree Heads (`GET /api/security/signed-tree-head`):** Signs append-only Ed25519 checkpoints over each holding's audit Merkle root (detecting rollback or split-view equivocation). A signed sensor request cannot be replayed for another reason: its signature covers the time it was sent, and it is accepted once.
 - **Opt-In Cyber-Physical Chaos Readiness Drills (`POST /api/security/chaos-drill`):** Runs deterministic failover simulations (`gnss_spoof_spike`, `c2_latency_800ms`, `weather_api_503`, `ups_brownout`) only when `optInConfirmed=true` is explicitly set. Each scenario is judged on what the holding falls back on (`hasSecondaryImu`, `hasHeartbeatDeadMan`, `hasLocalFailSafeCache`, `upsRuntimeMinutes`); without it the result is `not_assessed`, never `passed`.
 - **Electric Fence `Wolfschutz` Audit (`POST /api/security/fence-energizer`):** Verifies perimeter loop voltage (`>= 4000 V` German `Wolfschutz Grundschutz`), earthing rod voltage loss (`<= 300 V`), vegetation leakage (`mA`), and energizer Joules.
 - **Hay-Barn Spontaneous-Combustion & `DIN EN 62305` Guard (`POST /api/security/barn-fire`):** Flags hay/straw stack core probes at `55-69 C` (2-hour monitoring) and `>= 70 C` (immediate Feuerwehr 112 alert without moving bales), plus rooftop PV Type 1+2 SPD and lightning-rod inspection intervals.
 - **Seasonal Harvest-Crew `MiLoG` & `ArbStV` Audit (`POST /api/security/seasonal-crew`):** Audits effective piece-rate hourly pay against statutory `MiLoG` floors, `SvEV` housing deduction caps, and `ArbStV` bunkroom area (`>= 6.0 m^2/worker`) and sanitary ratios.
 - **Live Overview & Account Posture UI:** `/dashboard` surfaces live Executive Cyber-Physical & Compliance Posture (Actuarial Resilience Grade, EU AI Act HITL queue, rolling SLO budget, Merkle Audit Root), and `/account` exposes Cryptography, Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, and GDPR Art. 7/15/17 controls.
 
-## Wave 19 Detached JWS, Format-Preserving Pseudonymization, Attestation, Policy Sunsets, DCAD & AwSV
+## Detached JWS, Format-Preserving Pseudonymization, Attestation, Policy Sunsets, DCAD & AwSV
 
 - **RFC 7797 Detached JWS & SHA-256 Chunked Manifests (`POST /api/security/detached-jws`):** Signs large ISOXML archives and multi-chunk orthomosaic manifests using Ed25519 detached JWS (`header..signature`) without base64-inflating binary payloads.
 - **Format-Preserving Farm ID Pseudonymization & Hardware Attestation (`POST /api/security/fpe-attestation`):** Deterministically pseudonymizes `Betriebsnummer` and animal ear-tag identifiers for zero-PII cooperative analytics and enforces minimum semver, PCR allowlist, secure-boot, and JTAG-lock attestation policies on edge docks.
@@ -308,7 +321,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 - **German `AwSV` Diesel & AdBlue Tank Bunding (`POST /api/fleet/fuel-tank-awsv`):** Audits `WGK 2` double-wall leak indicators, `>= 100%` bund capacity, water protection zones (`waterProtectionZone`: no tank in zones I and II, limits in III), `Sachverstaendiger` inspection intervals by `installation` (above ground or underground), and AdBlue `-11 C` frost protection.
 - **Live Herding, Flights & Team Console Upgrades:** `/dashboard/herding`, `/dashboard/flights`, and `/dashboard/team` now surface live grazing PHI/TAMG/`Wolfschutz` readiness, EASA Remote ID / RTK / inversion pre-flight posture, and JIT Break-Glass / Macaroon / `MiLoG` crew compliance.
 
-## Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Liver Fluke & StVZO Road Safety
+## Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Liver Fluke & StVZO Road Safety
 
 - **AES-256-GCM Envelope KMS & Ed25519 Signed Receipts (`POST /api/security/envelope-kms`, `POST /api/security/signed-receipt`):** Wraps sensitive holding evidence under per-record 256-bit DEKs sealed by versioned KEKs (`kek-v1`) and issues chained Ed25519 non-repudiation action receipts.
 - **Edge RTC Clock-Skew & X.509 mTLS Certificate Validator (`POST /api/security/clock-cert-guard`):** Enforces edge device RTC clock bounds (`<= 5 s`) and validates dock/NTRIP X.509 PEM chains for `>= 30 days` expiry headroom and SAN/CN hostname match.

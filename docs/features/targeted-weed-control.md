@@ -58,8 +58,8 @@ what treats it. See [Regulation](/build/regulation).
 - Detections by species
 - Zone count and mean zone size
 
-On the demonstration field: 98 detections, 62 zones, 4.34 of 24.6 hectares,
-which is 17.6%.
+On the demonstration field: 98 detections, 62 zones, 4.71 of 24.6 hectares,
+which is 19.1%.
 
 ## Where it matters most
 

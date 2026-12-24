@@ -83,19 +83,18 @@ the seeder enforces.
 ## Checks before you push
 
 ```bash
-bunx --bun pickier .
-```
-
-```bash
-bun run typecheck
+bun run check
 ```
 
 ```bash
 ./buddy test
 ```
 
-Lint with `pickier`, never eslint. `--fix` handles class ordering. The CI
-workflow gates the deploy on all three, so a red build means no deploy.
+`check` covers types, lint, translations, docs, migrations and generated files.
+`bun install` sets up git hooks that lint what you commit, check the commit
+message and run `check` before a push; `SKIP_BUN_GIT_HOOKS=1` skips them once.
+Lint alone is `./buddy lint`, never eslint; `--fix` handles class ordering. The
+CI workflow gates the deploy on both, so a red build means no deploy.
 
 ## Conventions worth knowing on day one
 

@@ -49,7 +49,7 @@ work on the bench.
    SITL using the configs in [Configs and bring-up](/robotics/configs-and-bringup).
    Feed the deterministic 62-patch `TreatmentMap` from Open Farming's
    `/api/field-report` into `ofr_coverage_planner` and verify the simulated
-   rover visits only the 4.34 ha of weed zones while honouring the parcel
+   rover visits only the 4.71 ha of weed zones while honouring the parcel
    geofence.
 3. **Live bench safety board**: Mount the Pilz PNOZ s4 relay, wireless 868 MHz
    safety receiver, pre-charge circuit, dual `K1A`/`K1B` contactors, one
