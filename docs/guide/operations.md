@@ -128,8 +128,10 @@ CI run and in the server's readiness output, but does not stop.
 
 To copy each nightly dump to an S3 bucket:
 
-1. Create a private bucket in another location than the server, and an access
-   key that may only read, write and list that bucket.
+1. Create a private bucket in another location than the server, with versioning
+   on and replaced versions expiring after 30 days. Make an access key that may
+   only list that bucket and read, write and delete objects in it, without
+   `s3:DeleteObjectVersion`: a stolen key can then not erase a backup for good.
 2. Put the credentials in `.env.production`. Each command reads the value from
    standard input and stores it encrypted:
 
