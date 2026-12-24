@@ -206,7 +206,9 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 
 The daily planning, clean-up and notice jobs run on the queue, whose worker tries
 them again after a failure. When the scheduler starts in production it queues each
-daily or weekly job whose last planned start passed while it was down.
+daily or weekly job whose last planned start passed while it was down, and the
+weekly digest when its last run failed and the queue has given up on it. An owner
+whose digest already went out that week does not get it twice.
 
 A job whose process died leaves a lock behind that holds back the next run.
 Each lock expires by itself: after 10 minutes for `RefreshAerials` and the five-minute jobs, 30

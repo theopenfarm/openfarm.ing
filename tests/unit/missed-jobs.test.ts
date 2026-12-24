@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import digestJob from '../../app/Jobs/SendWeeklyHoldingDigest'
 import { recordScheduledJobHeartbeat, SCHEDULED_JOB_CADENCE_MS } from '../../app/Support/notifications/dispatcher'
-import { missedJobs, PLANNED_TIMES } from '../../app/Support/notifications/missed-jobs'
+import { missedJobs, PLANNED_TIMES, RETRIES_OVER_MS } from '../../app/Support/notifications/missed-jobs'
 import { configureOperationalStorePath } from '../../app/Support/sqlite-kv'
 
 describe('jobs missed while the scheduler was down', () => {
@@ -27,6 +28,24 @@ describe('jobs missed while the scheduler was down', () => {
     expect(missedJobs(new Date('2026-01-18T22:00:00Z'))).toEqual([])
     expect(missedJobs(new Date('2026-01-19T05:29:00Z'))).toEqual([])
     expect(missedJobs(new Date('2026-01-19T05:31:00Z'))).toEqual(['SendWeeklyHoldingDigest'])
+  })
+
+  it('finds a weekly digest that failed and that no retry will run again', () => {
+    // Monday 21 December 2026.
+    const failedAt = (iso: string) => recordScheduledJobHeartbeat('SendWeeklyHoldingDigest', 'failed', undefined, new Date(iso))
+    failedAt('2026-12-21T05:30:03Z')
+    // The queue waits up to a day between two tries, and is still at it.
+    expect(missedJobs(new Date('2026-12-22T05:31:00Z'))).toEqual([])
+    expect(missedJobs(new Date('2026-12-24T08:00:00Z'))).toEqual(['SendWeeklyHoldingDigest'])
+    // Every try reports, so a run queued for it is not queued a second time.
+    failedAt('2026-12-24T08:00:30Z')
+    expect(missedJobs(new Date('2026-12-24T12:00:00Z'))).toEqual([])
+    ranAt('SendWeeklyHoldingDigest', '2026-12-24T12:05:00Z')
+    expect(missedJobs(new Date('2026-12-26T12:00:00Z'))).toEqual([])
+  })
+
+  it('waits longer than any job does between two tries', () => {
+    expect(RETRIES_OVER_MS).toBeGreaterThan(Math.max(...[digestJob.backoff ?? 0].flat()) * 1000)
   })
 
   it('leaves a job that has never run to its own time', () => {
