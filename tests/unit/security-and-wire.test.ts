@@ -14,6 +14,7 @@ function signedInUser(id: number, email: string): AuthenticatedUser {
     id,
     email,
     name: 'Gate Test User',
+    salutationName: 'Gate',
     password: '',
     avatar: '',
     uuid: `gate-test-${id}`,

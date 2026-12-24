@@ -157,14 +157,14 @@ and the thing it documents are the same colour.
 
 The palette, light and dark variants, local font declarations and screenshot
 styles live together in the application's `markdown.css`. This is ordinary
-application styling. The pinned BunPress 0.2.25 also supports `themeConfig`
+application styling. The pinned BunPress 0.2.43 also supports `themeConfig`
 colors, fonts, CSS variables and raw CSS in static builds. Both top-level
 `themeConfig` and `markdown.themeConfig` reach the shared layout renderer;
 when a key appears in both, the top-level value wins.
 
 ### Search under `/docs`
 
-The native docs build uses BunPress 0.2.25, which includes the
+The native docs build uses BunPress 0.2.43, which includes the
 [source fix](https://github.com/stacksjs/bunpress/commit/096004cc6e7b4800bfd1e90993866c9011ca706d)
 for deployment paths in search results. Selecting a page or section stays under
 `/docs`, preserving section anchors, locale fallback and explicit root deployments.
