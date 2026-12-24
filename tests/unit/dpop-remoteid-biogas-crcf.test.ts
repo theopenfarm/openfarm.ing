@@ -17,7 +17,7 @@ import { generateTypeScriptSdkSource } from '../../app/Support/sdk-generator'
 import { buildIslandBloomRevocationSnapshot, checkIslandBloomRevoked, verifyHoldingDpopProof } from '../../app/Support/security/dpop-bloom'
 import { computeAssetSri, sanitizeTelemetryString, snapshotCriticalConfigFim } from '../../app/Support/security/log-fim-guard'
 
-describe('Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, CRCF & Dashboards', () => {
+describe('DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, CRCF & Dashboards', () => {
   it('verifies RFC 9449 Ed25519 DPoP proofs with jti replay protection, Bloom revocation filters, log firewall & FIM', () => {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
     const pubJwk = publicKey.export({ format: 'jwk' }) as { kty: string, crv: string, x: string }

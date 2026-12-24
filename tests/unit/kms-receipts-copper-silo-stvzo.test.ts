@@ -17,7 +17,7 @@ import {
   verifyHoldingSignedReceipt,
 } from '../../app/Support/security/envelope-receipts'
 
-describe('Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Copper, Silo CO2, Liver Fluke, StVZO & UI', () => {
+describe('Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Copper, Silo CO2, Liver Fluke, StVZO & UI', () => {
   it('seals/opens AES-256-GCM holding envelopes and issues/verifies chained Ed25519 receipts', () => {
     const farmId = 92001
     const env = sealHoldingEvidenceEnvelope({

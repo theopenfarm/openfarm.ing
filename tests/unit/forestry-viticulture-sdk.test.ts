@@ -1,22 +1,15 @@
 import { Buffer } from 'node:buffer'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
-import {
-  FertigationAction,
-  ForestryWildfireAction,
-  SoilErosionAction,
-  StripTrialAction,
-  TypeScriptSdkAction,
-  ViticultureAction,
-} from '../../app/Actions/Agronomy/Wave12AgronomyAction'
-import {
-  AquaculturePondAction,
-  CanaryListAction,
-  CanaryMintAction,
-  LivestockTransportAction,
-  MtlsVerifyAction,
-  NoiseBudgetAction,
-} from '../../app/Actions/Fleet/Wave12LivestockSecurityAction'
+import { StripTrialAction } from '../../app/Actions/Agronomy/CropPlanningActions'
+import { FertigationAction } from '../../app/Actions/Agronomy/NutrientActions'
+import { SoilErosionAction } from '../../app/Actions/Agronomy/SoilActions'
+import { ForestryWildfireAction, ViticultureAction } from '../../app/Actions/Agronomy/SpecialtyCropActions'
+import { TypeScriptSdkAction } from '../../app/Actions/Integrations/TypeScriptSdkAction'
+import { NoiseBudgetAction } from '../../app/Actions/Fleet/DeviceComplianceActions'
+import { AquaculturePondAction, LivestockTransportAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { CanaryListAction, CanaryMintAction } from '../../app/Actions/Security/AccessControlActions'
+import { MtlsVerifyAction } from '../../app/Actions/Security/EdgeDeviceActions'
 import { evaluateFertigationMix } from '../../app/Support/agronomy/fertigation'
 import { evaluateForestryAndWildfire } from '../../app/Support/agronomy/forestry-wildfire'
 import { evaluateSoilErosion } from '../../app/Support/agronomy/soil-erosion'
@@ -47,7 +40,7 @@ function makeMockRequest(opts: {
   }
 }
 
-describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture, Fertigation & Strip Trials', () => {
+describe('Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture, Fertigation & Strip Trials', () => {
   it('enforces ABAG/GAEC 5 erosion blocks, EU 1/2005 livestock transport bans, and TA Lärm quiet-hour noise limits', () => {
     const erosion = evaluateSoilErosion({
       fieldName: 'Steep Slope',
@@ -163,7 +156,7 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     expect(trial.netRoiEurHa).toBeGreaterThan(50)
   })
 
-  it('trips canary tokens in resolveApiKeyAccess, verifies mTLS pins, generates TypeScript SDK, and serves Wave 12 E2E handlers', async () => {
+  it('trips canary tokens in resolveApiKeyAccess, verifies mTLS pins, generates TypeScript SDK, and serves E2E handlers', async () => {
     const minted = mintHoldingCanaryToken(1201, 'SQLite backup decoy')
     const res = resolveApiKeyAccess(
       { headers: new Headers({ 'Authorization': `Bearer ${minted.plaintext}`, 'x-forwarded-for': '198.51.100.77' }) },
@@ -205,11 +198,11 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     const etag = sdkRes.headers.get('etag') ?? ''
     expect((await TypeScriptSdkAction.handle(makeMockRequest({ headers: { 'if-none-match': etag } }))).status).toBe(304)
 
-    const key = createFarmApiKey({ farmId: 1209, userId: 1, label: 'Wave 12 Key', scopes: ['security:read', 'security:write'] })
+    const key = createFarmApiKey({ farmId: 1209, userId: 1, label: 'Key', scopes: ['security:read', 'security:write'] })
     const headers = { Authorization: `Bearer ${key.plaintext}` }
     const mtlsKp = generateKeyPairSync('ed25519')
     const mtlsPub = mtlsKp.publicKey.export({ type: 'spki', format: 'pem' }).toString()
-    const boot = issueEdgeBootstrapToken({ farmId: 1209, deviceClass: 'dock_v2', label: 'Wave 12 Dock' })
+    const boot = issueEdgeBootstrapToken({ farmId: 1209, deviceClass: 'dock_v2', label: 'Dock' })
     const deviceId = `dock-w12-${Date.now()}`
     const sig = sign(null, Buffer.from(`openfarming-edge-enroll:v1:${boot.token}:${deviceId}`, 'utf8'), mtlsKp.privateKey).toString('base64url')
     const enrolled = enrollEdgeDevice({ bootstrapToken: boot.token, deviceId, publicKeyPem: mtlsPub, challengeSignatureBase64Url: sig })

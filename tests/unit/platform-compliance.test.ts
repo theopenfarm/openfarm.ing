@@ -43,7 +43,7 @@ function makeMockRequest(options: {
   } as unknown as RequestInstance
 }
 
-describe('Wave 5: Spray microclimate, BienSchV pollinator gate, Spritzbuch & Weather', () => {
+describe('Spray microclimate, BienSchV pollinator gate, Spritzbuch & Weather', () => {
   it('evaluates Delta-T inversion, optimal, and high-evaporation bands accurately', () => {
     const inversion = evaluateDeltaTSprayWindow(10, 96)
     expect(inversion.band).toBe('inversion_drift_risk')
@@ -126,7 +126,7 @@ describe('Wave 5: Spray microclimate, BienSchV pollinator gate, Spritzbuch & Wea
   })
 })
 
-describe('Wave 5: Multi-sortie mission splitter, Solar dock energy & Geospatial import', () => {
+describe('Multi-sortie mission splitter, Solar dock energy & Geospatial import', () => {
   it('never violates >=25% battery reserve or tank ceiling across 50 randomized mission plans', () => {
     for (let i = 0; i < 50; i++) {
       const treatedHa = 1 + (i * 1.37) % 40
@@ -224,7 +224,7 @@ describe('Wave 5: Multi-sortie mission splitter, Solar dock energy & Geospatial 
   })
 })
 
-describe('Wave 5: SSE, Webhooks, Scoped API Keys, Team Delegation, Predator Dossier & GDPR Art. 17', () => {
+describe('SSE, Webhooks, Scoped API Keys, Team Delegation, Predator Dossier & GDPR Art. 17', () => {
   it('streams SSE events with Last-Event-ID replay and tears down cleanly on abort', () => {
     const ev1 = publishHoldingEvent(901, 'incident.created', { id: 1 })
     publishHoldingEvent(901, 'emergency.halt', { reason: 'test' })
@@ -352,7 +352,7 @@ describe('Wave 5: SSE, Webhooks, Scoped API Keys, Team Delegation, Predator Doss
   })
 })
 
-describe('Wave 5: E2E Action handler checks', () => {
+describe('E2E Action handler checks', () => {
   it('serves WeatherWindowAction, MissionSplitAction, DockEnergyAction, and enriched OpenMetrics', async () => {
     const refused = async (action: { handle: (request: never) => unknown }, jsonBody: Record<string, unknown>) => {
       const res = await action.handle(makeMockRequest({ jsonBody }) as never) as Response

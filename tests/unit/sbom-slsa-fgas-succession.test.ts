@@ -14,7 +14,7 @@ import { protectCooperativeBenchmarks } from '../../app/Support/security/coop-pr
 import { attestArtifactSlsa, buildProjectCycloneDxSbom, verifyArtifactSlsa } from '../../app/Support/security/cra-sbom-slsa'
 import { issueHoldingSecretLease, revokeHoldingLeasesByPrefix } from '../../app/Support/security/secret-leases'
 
-describe('Wave 17 CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Colostrum, Succession & Dashboards', () => {
+describe('CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Colostrum, Succession & Dashboards', () => {
   it('builds CycloneDX 1.5 SBOM, verifies SLSA v1.0 provenance, protects k-anonymity, and manages leases', () => {
     const sbom = buildProjectCycloneDxSbom()
     expect(sbom.bomFormat).toBe('CycloneDX')

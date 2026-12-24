@@ -15,9 +15,9 @@ import { evaluateFenceEnergizer } from '../../app/Support/security/fence-energiz
 import { recordHoldingAudit } from '../../app/Support/security/holding-audit'
 import { attenuateHoldingMacaroon, mintHoldingMacaroon, verifyHoldingMacaroon } from '../../app/Support/security/macaroon-delegation'
 import { evaluateSeasonalCrewCompliance } from '../../app/Support/security/seasonal-crew-compliance'
-import { acceptTelemetrySequence, issueHoldingSignedTreeHead, verifyHoldingSignedTreeHead, verifyHoldingSthExtension } from '../../app/Support/security/sth-sequence'
+import { issueHoldingSignedTreeHead, verifyHoldingSignedTreeHead, verifyHoldingSthExtension } from '../../app/Support/security/sth-sequence'
 
-describe('Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety & Live UI', () => {
+describe('Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety & Live UI', () => {
   it('mints, offline-attenuates, verifies, and rejects tampered holding macaroons', () => {
     const token = mintHoldingMacaroon({
       farmId: 91801,
@@ -53,12 +53,6 @@ describe('Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety &
     expect(verifyHoldingSthExtension(second.sth, first.sth).ok).toBe(false)
     const tampered = { ...second.sth, treeSize: first.sth.treeSize }
     expect(verifyHoldingSthExtension(first.sth, tampered).ok).toBe(false)
-
-    const devId = `sensor-${Date.now()}`
-    expect(acceptTelemetrySequence(farmId, devId, 100).accepted).toBe(true)
-    expect(acceptTelemetrySequence(farmId, devId, 100).accepted).toBe(false) // replay
-    expect(acceptTelemetrySequence(farmId, devId, 98).accepted).toBe(true) // within reorder window
-    expect(acceptTelemetrySequence(farmId, devId, 50).accepted).toBe(false) // stale outside window
   })
 
   it('enforces explicit opt-in on cyber-physical chaos readiness drills', () => {

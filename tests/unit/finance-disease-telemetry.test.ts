@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import {
-  DiseaseRiskAction,
-  GapSubsidyAction,
-  GrossMarginAction,
-  WaterBalanceAction,
-} from '../../app/Actions/Agronomy/Wave7AgronomyAction'
+import { DiseaseRiskAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { GapSubsidyAction, GrossMarginAction } from '../../app/Actions/Agronomy/FarmFinanceActions'
+import { WaterBalanceAction } from '../../app/Actions/Agronomy/WaterActions'
 import { FlightBlackboxIngestAction, FlightBlackboxListAction } from '../../app/Actions/Fleet/FlightBlackboxAction'
 import { HealthLiveAction, HealthReadyAction } from '../../app/Actions/Health/HealthProbesAction'
 import { WeatherWindowAction } from '../../app/Actions/Agronomy/SprayComplianceAction'
@@ -43,7 +40,7 @@ function makeMockRequest(options: {
   } as unknown as RequestInstance
 }
 
-describe('Wave 7: Farm Finance (Deckungsbeitrag & GAP Subsidies), Disease Risk & FAO-56 Water Balance', () => {
+describe('Farm Finance (Deckungsbeitrag & GAP Subsidies), Disease Risk & FAO-56 Water Balance', () => {
   it('computes positive Deckungsbeitrag gross-margin lift and realistic dock break-even hectares', () => {
     const gm = computeFieldGrossMargin({
       crop: 'Winter wheat',
@@ -131,7 +128,7 @@ describe('Wave 7: Farm Finance (Deckungsbeitrag & GAP Subsidies), Disease Risk &
   })
 })
 
-describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Audit Fixes', () => {
+describe('Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Audit Fixes', () => {
   it('grounds airframes on cell sag / ESC thermal delta / RMS vibration and persists SHA-256 EASA logbook', () => {
     const bad = analyzeAndRecordFlightBlackbox({
       farmId: 601,
@@ -242,7 +239,7 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
     expect(safeId).not.toContain('\n')
   })
 
-  it('serves Wave 7 E2E handlers (finance, disease, water, blackbox via scoped key, regional watch, health probes)', async () => {
+  it('serves E2E handlers (finance, disease, water, blackbox via scoped key, regional watch, health probes)', async () => {
     expect((await GrossMarginAction.handle(makeMockRequest({ jsonBody: { hectares: 100 } }))).status).toBe(422)
     expect((await GapSubsidyAction.handle(makeMockRequest({ jsonBody: { arableHectares: 100, diverseCropRotationEligible: true } }))).status).toBe(422)
     expect((await DiseaseRiskAction.handle(makeMockRequest({ jsonBody: { crop: 'winter_wheat', bbchStage: 65 } }))).status).toBe(422)

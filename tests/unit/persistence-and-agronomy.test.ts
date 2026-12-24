@@ -5,15 +5,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
-import {
-  BbchForecastAction,
-  BufferCheckAction,
-  NutrientBalanceAction,
-  ResistanceCheckAction,
-} from '../../app/Actions/Agronomy/Wave6AgronomyAction'
+import { BbchForecastAction } from '../../app/Actions/Agronomy/CropPlanningActions'
+import { BufferCheckAction, ResistanceCheckAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { NutrientBalanceAction } from '../../app/Actions/Agronomy/NutrientActions'
 import { FleetSummaryAction } from '../../app/Actions/Fleet/FleetSummaryAction'
 import HealthMetricsAction from '../../app/Actions/Security/HealthMetricsAction'
-import { EmergencyPassShowAction, UspaceCheckAction } from '../../app/Actions/Security/Wave6SecurityAction'
+import { EmergencyPassShowAction } from '../../app/Actions/Security/EmergencyPassActions'
+import { UspaceCheckAction } from '../../app/Actions/Security/UspaceCheckAction'
 import { verifyLatestPreDeployBackup } from '../../app/Commands/DbVerifyBackup'
 import { forecastBbchStage } from '../../app/Support/agronomy/bbch-gdd'
 import { computeNutrientBalance } from '../../app/Support/agronomy/nutrient-balance'
@@ -57,9 +55,9 @@ function makeMockRequest(options: {
   } as unknown as RequestInstance
 }
 
-describe('Wave 6: SQLite Crash-Safe Persistence & Restart Survival', () => {
+describe('SQLite Crash-Safe Persistence & Restart Survival', () => {
   it('persists webhooks, API keys, team grants, Kitzrettung confirmations, and heartbeats across SQLite close/reopen', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'of-wave6-db-'))
+    const dir = mkdtempSync(join(tmpdir(), 'of-kv-db-'))
     const dbPath = join(dir, 'ops.sqlite')
     try {
       configureOperationalStorePath(dbPath)
@@ -145,7 +143,7 @@ describe('Wave 6: SQLite Crash-Safe Persistence & Restart Survival', () => {
   })
 })
 
-describe('Wave 6: Agronomy Resistance, Stoffstrombilanz, BBCH/GDD & Waterway Buffers', () => {
+describe('Agronomy Resistance, Stoffstrombilanz, BBCH/GDD & Waterway Buffers', () => {
   it('flags consecutive HRAC Group 1/2 use on blackgrass and suggests MoA rotation', () => {
     const high = evaluateHerbicideResistanceRisk({
       parcelName: 'Schlag Ost',
@@ -236,7 +234,7 @@ describe('Wave 6: Agronomy Resistance, Stoffstrombilanz, BBCH/GDD & Waterway Buf
   })
 })
 
-describe('Wave 6: EU U-Space ED-269, Feuerwehr Pass, Signed Bundle, Scrubber & Backup Verify', () => {
+describe('EU U-Space ED-269, Feuerwehr Pass, Signed Bundle, Scrubber & Backup Verify', () => {
   it('parses EUROCAE ED-269 airspace JSON and blocks PROHIBITED intersections', () => {
     const zones = parseEd269Zones({
       features: [{
@@ -327,7 +325,7 @@ describe('Wave 6: EU U-Space ED-269, Feuerwehr Pass, Signed Bundle, Scrubber & B
     }
   })
 
-  it('serves Wave 6 E2E handlers cleanly', async () => {
+  it('serves E2E handlers cleanly', async () => {
     expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass' } }))).status).toBe(422)
     expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass', seasonYear: 2026 } }))).status).toBe(422)
     expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass', seasonYear: 2026, history: [{ seasonYear: 2025, hracGroup: 15 }] } }))).status).toBe(200)

@@ -4,32 +4,16 @@ import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  DamageClaimAction,
-  GroundedBriefingAction,
-  HarvestLotListAction,
-  HarvestLotRecordAction,
-  PhiReiClearanceCheckAction,
-  PhiReiLockoutCreateAction,
-  SoilLabAction,
-  SpectralPassAction,
-  ThermalWelfareAction,
-} from '../../app/Actions/Agronomy/Wave8AgronomyAction'
-import {
-  BatteryLifecycleAction,
-  ContractorTicketCompleteAction,
-  ContractorTicketCreateAction,
-  ContractorTicketListAction,
-} from '../../app/Actions/Fleet/Wave8FleetAction'
-import {
-  CspReportIngestAction,
-  CspReportSummaryAction,
-  EdgeBootstrapAction,
-  EdgeDevicesListAction,
-  EdgeEnrollAction,
-  EdgeRotateKeyAction,
-  StorageHazardEvaluateAction,
-} from '../../app/Actions/Security/Wave8SecurityAction'
+import { DamageClaimAction, GroundedBriefingAction, SpectralPassAction } from '../../app/Actions/Agronomy/CropPlanningActions'
+import { PhiReiClearanceCheckAction, PhiReiLockoutCreateAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { SoilLabAction } from '../../app/Actions/Agronomy/SoilActions'
+import { HarvestLotListAction, HarvestLotRecordAction } from '../../app/Actions/Agronomy/TraceabilityActions'
+import { ThermalWelfareAction } from '../../app/Actions/Herding/LivestockWelfareActions'
+import { ContractorTicketCompleteAction, ContractorTicketCreateAction, ContractorTicketListAction } from '../../app/Actions/Fleet/ContractorTicketActions'
+import { BatteryLifecycleAction } from '../../app/Actions/Fleet/MachineryActions'
+import { CspReportIngestAction, CspReportSummaryAction } from '../../app/Actions/Security/CspReportActions'
+import { EdgeBootstrapAction, EdgeDevicesListAction, EdgeEnrollAction, EdgeRotateKeyAction } from '../../app/Actions/Security/EdgeDeviceActions'
+import { StorageHazardEvaluateAction } from '../../app/Actions/Security/FarmHazardActions'
 import { buildAgriculturalDamageClaim } from '../../app/Support/agronomy/damage-claim'
 import { buildGroundedFarmBriefing } from '../../app/Support/agronomy/farm-copilot'
 import { listHarvestLots, recordHarvestLotEvent, verifyHarvestLot } from '../../app/Support/agronomy/lot-traceability'
@@ -74,7 +58,7 @@ function makeMockRequest(opts: {
   }
 }
 
-describe('Wave 8: Persistent Replay Safety, PHI/REI, Livestock THI & Storage Hazards', () => {
+describe('Persistent Replay Safety, PHI/REI, Livestock THI & Storage Hazards', () => {
   it('persists the SSE Last-Event-ID ring buffer across SQLite reopen', () => {
     const dir = mkdtempSync(join(tmpdir(), 'openfarm-w8-'))
     const dbFile = join(dir, 'ops.sqlite')
@@ -205,7 +189,7 @@ describe('Wave 8: Persistent Replay Safety, PHI/REI, Livestock THI & Storage Haz
   })
 })
 
-describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrollment, ADR & Copilot', () => {
+describe('VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrollment, ADR & Copilot', () => {
   it('computes VDLUFA soil classes, spectral priority queue, Wildschaden BJagdG §34 claims, and cited copilot briefing', () => {
     const soil = evaluateSoilLabReport({
       fieldName: 'East Clay',
@@ -443,7 +427,7 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     expect(listCspViolationSummary().filter(b => b.blockedUri === 'unknown').length).toBe(unknownBefore)
   })
 
-  it('serves all Wave 8 E2E API action handlers cleanly with scoped API key enforcement', async () => {
+  it('serves all E2E API action handlers cleanly with scoped API key enforcement', async () => {
     expect((await SoilLabAction.handle(makeMockRequest({ jsonBody: { ph: 6.0, soilTexture: 'loam' } }))).status).toBe(422)
     expect((await SpectralPassAction.handle(makeMockRequest({ jsonBody: { red: 0.08, nir: 0.45 } }))).status).toBe(422)
     expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: { areaHectares: 2.5, severityPct: 70 } }))).status).toBe(422)
@@ -463,7 +447,7 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     const readOnlyKey = createFarmApiKey({
       farmId: 809,
       userId: 1,
-      label: 'Wave 8 Read-Only Key',
+      label: 'Read-Only Key',
       scopes: ['fmis:read', 'fleet:read', 'security:read'],
     })
     const readOnlyHeaders = { Authorization: `Bearer ${readOnlyKey.plaintext}` }
@@ -477,7 +461,7 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     const key = createFarmApiKey({
       farmId: 809,
       userId: 1,
-      label: 'Wave 8 E2E Key',
+      label: 'E2E Key',
       scopes: ['fmis:read', 'fmis:write', 'fleet:read', 'fleet:write', 'security:read', 'security:write', 'edge:ingest'],
     })
     const authHeaders = { Authorization: `Bearer ${key.plaintext}` }

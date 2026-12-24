@@ -53,7 +53,7 @@ function makeMockRequest(options: {
   } as unknown as RequestInstance
 }
 
-describe('Wave 4: Fleet maintenance, conflict detection, and contractor billing', () => {
+describe('Fleet maintenance, conflict detection, and contractor billing', () => {
   const now = new Date('2026-06-15T08:00:00Z')
 
   it('approves an airworthy Class A drone with valid registration, cycles, inspection, and insurance', () => {
@@ -161,7 +161,7 @@ describe('Wave 4: Fleet maintenance, conflict detection, and contractor billing'
   })
 })
 
-describe('Wave 4: Precision agronomy field science engines', () => {
+describe('Precision agronomy field science engines', () => {
   it('flags radiation frost mixing launch when a warm inversion layer sits above cold blossoms', () => {
     const verdict = assessFrostInversionRisk({
       airTempAt1_5mC: 0.1,
@@ -252,7 +252,7 @@ describe('Wave 4: Precision agronomy field science engines', () => {
   })
 })
 
-describe('Wave 4: Interoperability (CSV, GPX, KML, ICS, OpenAPI 3.1) and GDPR Art. 15/20 export', () => {
+describe('Interoperability (CSV, GPX, KML, ICS, OpenAPI 3.1) and GDPR Art. 15/20 export', () => {
   it('neutralizes all spreadsheet formula prefixes and formats GPX, KML, ICS, and OpenAPI 3.1 cleanly', () => {
     expect(sanitizeCsvCell('=1+1')).toBe("'=1+1")
     expect(sanitizeCsvCell('+SUM(A1:A2)')).toBe("'+SUM(A1:A2)")
@@ -317,7 +317,7 @@ describe('Wave 4: Interoperability (CSV, GPX, KML, ICS, OpenAPI 3.1) and GDPR Ar
   })
 })
 
-describe('Wave 4: E2E Action handler verification', () => {
+describe('E2E Action handler verification', () => {
   it('serves /api/openapi.json with ETag and 304 Not Modified on matching If-None-Match', async () => {
     const res1 = await OpenApiAction.handle(makeMockRequest())
     expect(res1.status).toBe(200)

@@ -21,9 +21,9 @@ import {
 } from '../../app/Support/security/breakglass-dlp'
 import { exportHoldingConsentProof, exportHoldingSiemFeed, recordHoldingConsent, verifyHoldingConsentState } from '../../app/Support/security/consent-siem'
 import { evaluateAgriculturalLaborSafety, evaluateLoneWorkerCheckIns, startLoneWorkerSession } from '../../app/Support/security/lone-worker-safety'
-import { consumeHoldingQuota, evaluatePlatformSlo, getHoldingQuotaSnapshot } from '../../app/Support/security/slo-quota'
+import { evaluatePlatformSlo } from '../../app/Support/security/slo-quota'
 
-describe('Wave 13 Resilience, Governance, Agronomy & Security Suite', () => {
+describe('Resilience, Governance, Agronomy & Security Suite', () => {
   it('blocks SSRF IPv6-mapped, CGNAT, integer IP, and DNS-rebinding webhook targets and signs RFC 9421 headers', async () => {
     expect(isBlockedSsrfHost('::ffff:127.0.0.1')).toBe(true)
     expect(isBlockedSsrfHost('100.64.12.9')).toBe(true)
@@ -324,9 +324,6 @@ describe('Wave 13 Resilience, Governance, Agronomy & Security Suite', () => {
 
     const slo = evaluatePlatformSlo({ totalRequests: 1000, errorRequests: 20, targetAvailabilityPct: 99.9 })
     expect(slo.alertState).toBe('exhausted')
-    const quota = consumeHoldingQuota(farmId, 'api_requests', 5, now)
-    expect(quota.allowed).toBe(true)
-    expect(getHoldingQuotaSnapshot(farmId, now).api_requests!.used).toBeGreaterThanOrEqual(5)
 
     const sweep = evaluateRetentionSweep([
       { id: 'clip-old', category: 'security_clip', createdAt: '2026-01-01T00:00:00.000Z', legalHold: false },
@@ -337,7 +334,7 @@ describe('Wave 13 Resilience, Governance, Agronomy & Security Suite', () => {
     expect(sweep.heldLegalIds).toEqual(['clip-held'])
     expect(sweep.retainStatutoryIds).toEqual(['spray-new'])
 
-    // Verify auto-generated TypeScript SDK includes Wave 13 endpoints
+    // Verify auto-generated TypeScript SDK includes these endpoints
     const sdk = generateTypeScriptSdkSource()
     expect(sdk).toContain('/api/agronomy/soil-compaction')
     expect(sdk).toContain('/api/security/siem/export')

@@ -4,19 +4,12 @@ import { createHash, generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  CropRotationAction,
-  DairyTankPickupAction,
-  GrainDryingAction,
-  SilageBiogasAction,
-  SlurrySpreadingAction,
-} from '../../app/Actions/Agronomy/Wave10AgronomyAction'
-import {
-  FarmGovernanceAction,
-  FirmwareAttestAction,
-  MachineryEfficiencyAction,
-  SwarmRouteAction,
-} from '../../app/Actions/Fleet/Wave10FleetSecurityAction'
+import { SlurrySpreadingAction } from '../../app/Actions/Agronomy/NutrientActions'
+import { CropRotationAction } from '../../app/Actions/Agronomy/SoilActions'
+import { DairyTankPickupAction, GrainDryingAction, SilageBiogasAction } from '../../app/Actions/Agronomy/StorageActions'
+import { FirmwareAttestAction } from '../../app/Actions/Fleet/DeviceComplianceActions'
+import { FarmGovernanceAction } from '../../app/Actions/Fleet/FarmPeopleActions'
+import { MachineryEfficiencyAction, SwarmRouteAction } from '../../app/Actions/Fleet/MachineryActions'
 import { inspectSqliteDbStats } from '../../app/Commands/DbStats'
 import { evaluateCropRotation } from '../../app/Support/agronomy/crop-rotation'
 import { calculateGrainDrying } from '../../app/Support/agronomy/grain-drying'
@@ -47,7 +40,7 @@ function makeMockRequest(opts: {
   }
 }
 
-describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotation, Drying & Silage', () => {
+describe('Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotation, Drying & Silage', () => {
   it('persists scoped API key sliding-window rate quotas across SQLite close/reopen and reports db:stats', () => {
     const dir = mkdtempSync(join(tmpdir(), 'openfarm-w10-'))
     const dbFile = join(dir, 'ops.sqlite')
@@ -213,7 +206,7 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
   })
 })
 
-describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Governance & E2E Handlers', () => {
+describe('ISOBUS Machinery, Swarm Routing, Firmware Attestation, Governance & E2E Handlers', () => {
   it('detects wheel-slip/combine loss, optimizes drone route, enforces firmware CVE blocklist, and checks BGB/ArbZG governance', () => {
     const combine = evaluateMachineryEfficiency({
       machineName: 'CLAAS Lexion 8700',
@@ -282,7 +275,7 @@ describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Govern
     expect(gov.arbzgViolations.length).toBeGreaterThanOrEqual(3)
   })
 
-  it('serves all Wave 10 E2E API action handlers cleanly', async () => {
+  it('serves all E2E API action handlers cleanly', async () => {
     // Half a request is refused: agronomy-calculator-inputs.test.ts sends the complete ones.
     expect((await SlurrySpreadingAction.handle(makeMockRequest({ jsonBody: { dateIso: '2026-04-15T08:00:00Z', landCover: 'bare_arable', applicationMethod: 'direct_injection' } }))).status).toBe(422)
     expect((await CropRotationAction.handle(makeMockRequest({ jsonBody: { proposedNextCrop: 'winter_barley' } }))).status).toBe(422)

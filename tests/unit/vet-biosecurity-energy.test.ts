@@ -1,24 +1,16 @@
 import { db } from '@stacksjs/database'
 import { describe, expect, it } from 'bun:test'
 import { Buffer } from 'node:buffer'
-import {
-  EudrCarbonAction,
-  OrchardFrostAction,
-  SeedingPlanAction,
-  TankMixAction,
-  WaterPermitListAction,
-  WaterPermitRecordAction,
-} from '../../app/Actions/Agronomy/Wave9AgronomyAction'
-import {
-  GrazingPlanAction,
-  VeterinaryClearanceAction,
-  VeterinaryTreatmentRecordAction,
-} from '../../app/Actions/Herding/Wave9LivestockAction'
-import {
-  BiosecurityEvaluateAction,
-  EnergyOptimizeAction,
-  EvidenceSanitizeAction,
-} from '../../app/Actions/Security/Wave9SecurityAction'
+import { SeedingPlanAction } from '../../app/Actions/Agronomy/CropPlanningActions'
+import { TankMixAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { OrchardFrostAction } from '../../app/Actions/Agronomy/SpecialtyCropActions'
+import { EudrCarbonAction } from '../../app/Actions/Agronomy/TraceabilityActions'
+import { WaterPermitListAction, WaterPermitRecordAction } from '../../app/Actions/Agronomy/WaterActions'
+import { GrazingPlanAction } from '../../app/Actions/Herding/LivestockFeedActions'
+import { VeterinaryClearanceAction, VeterinaryTreatmentRecordAction } from '../../app/Actions/Herding/VeterinaryActions'
+import { EnergyOptimizeAction } from '../../app/Actions/Fleet/FarmEnergyActions'
+import { EvidenceSanitizeAction } from '../../app/Actions/Security/AuditEvidenceActions'
+import { BiosecurityEvaluateAction } from '../../app/Actions/Security/FarmHazardActions'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
 import { buildEudrAndCarbonDds } from '../../app/Support/agronomy/eudr-carbon'
 import { evaluateOrchardFrostPlan } from '../../app/Support/agronomy/orchard-frost'
@@ -47,7 +39,7 @@ function makeMockRequest(opts: {
   }
 }
 
-describe('Wave 9: TAMG Veterinary Withdrawals, Epidemic Biosecurity & Rotational Grazing', () => {
+describe('TAMG Veterinary Withdrawals, Epidemic Biosecurity & Rotational Grazing', () => {
   it('enforces TAMG milk & meat withdrawal locks and computes 6-month antibiotic therapy frequency', () => {
     recordVeterinaryTreatment({
       farmId: 901,
@@ -118,7 +110,7 @@ describe('Wave 9: TAMG Veterinary Withdrawals, Epidemic Biosecurity & Rotational
   })
 })
 
-describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard Frost & EXIF Guard', () => {
+describe('Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard Frost & EXIF Guard', () => {
   it('computes TKG seeding rates, tank-mix WALES/JKI compatibility, water permits, energy savings, EUDR DDS, and orchard frost', () => {
     const seeding = computeVariableSeedingPlan({
       crop: 'Winter Wheat',
@@ -226,7 +218,7 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect(findings.some(f => f.category === 'water_permit')).toBe(true)
   })
 
-  it('strips JPEG EXIF GPS segments, blocks polyglot uploads, and serves all Wave 9 E2E action handlers', async () => {
+  it('strips JPEG EXIF GPS segments, blocks polyglot uploads, and serves all E2E action handlers', async () => {
     const app1 = Buffer.from('Exif\0\0HOME_GPS_48.62_12.18', 'latin1')
     const len = app1.length + 2
     const jpegWithExif = Buffer.concat([
@@ -240,7 +232,7 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect(cleaned.exifSegmentsStripped).toBe(1)
     expect(Buffer.from(cleaned.sanitizedBase64 ?? '', 'base64').toString('latin1')).not.toContain('HOME_GPS')
 
-    const key = createFarmApiKey({ farmId: 909, userId: 1, label: 'Wave 9 Key', scopes: ['fmis:read', 'fmis:write', 'security:write'] })
+    const key = createFarmApiKey({ farmId: 909, userId: 1, label: 'Key', scopes: ['fmis:read', 'fmis:write', 'security:write'] })
     const authHeaders = { Authorization: `Bearer ${key.plaintext}` }
 
     const polyglot = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.from('<svg onload=alert(1)>', 'utf8')])

@@ -16,7 +16,7 @@ import { generateTypeScriptSdkSource } from '../../app/Support/sdk-generator'
 import { buildSignedChunkedArtifactManifest, signHoldingDetachedJws, verifyHoldingDetachedJws } from '../../app/Support/security/detached-jws-manifest'
 import { evaluateEdgeDeviceAttestation, pseudonymizeFarmIdentifier, verifyFarmIdentifierPseudonym } from '../../app/Support/security/fpe-attestation'
 
-describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Transition Cows, AwSV & UI', () => {
+describe('Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Transition Cows, AwSV & UI', () => {
   it('signs and verifies RFC 7797 detached JWS and chunked orthomosaic manifests', () => {
     const farmId = 91901
     const payload = Buffer.from('OPENFARMING_ISOXML_ARCHIVE_V19')

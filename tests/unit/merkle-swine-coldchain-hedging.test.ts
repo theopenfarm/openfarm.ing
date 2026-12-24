@@ -16,7 +16,7 @@ import { evaluateInsuranceActuarialPosture } from '../../app/Support/security/in
 import { buildHoldingAuditMerkleAnchor, createInclusionProof, verifyInclusionProof } from '../../app/Support/security/merkle-audit'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly, ipMatchesCidr, resolveRightmostUntrustedIp } from '../../app/Support/security/network-threat-guard'
 
-describe('Wave 14 Merkle Proofs, Network Threat Guard, Swine, Cold-Chain, Hydraulics & Hedging', () => {
+describe('Merkle Proofs, Network Threat Guard, Swine, Cold-Chain, Hydraulics & Hedging', () => {
   it('defends against X-Forwarded-For spoofing, matches CIDRs, and detects spray/impossible travel', () => {
     expect(ipMatchesCidr('198.51.100.42', '198.51.100.0/24')).toBe(true)
     expect(ipMatchesCidr('::ffff:10.0.1.9', '10.0.0.0/8')).toBe(true)

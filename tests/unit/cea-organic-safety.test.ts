@@ -1,18 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import {
-  ApiaryPollinatorAction,
-  DrainageNitrateAction,
-  GreenhouseVpdAction,
-  HofladenRecallAction,
-  OrganicAuditAction,
-  ParametricInsuranceAction,
-} from '../../app/Actions/Agronomy/Wave11AgronomyAction'
-import {
-  FeatureKillSwitchListAction,
-  FeatureKillSwitchUpdateAction,
-  FeedRationAction,
-  ObstacleClearanceAction,
-} from '../../app/Actions/Fleet/Wave11LivestockSafetyAction'
+import { ParametricInsuranceAction } from '../../app/Actions/Agronomy/FarmFinanceActions'
+import { DrainageNitrateAction } from '../../app/Actions/Agronomy/NutrientActions'
+import { ApiaryPollinatorAction, GreenhouseVpdAction } from '../../app/Actions/Agronomy/SpecialtyCropActions'
+import { HofladenRecallAction, OrganicAuditAction } from '../../app/Actions/Agronomy/TraceabilityActions'
+import { ObstacleClearanceAction } from '../../app/Actions/Fleet/MachineryActions'
+import { FeedRationAction } from '../../app/Actions/Herding/LivestockFeedActions'
+import { FeatureKillSwitchListAction, FeatureKillSwitchUpdateAction } from '../../app/Actions/Security/AccessControlActions'
 import { auditProjectTranslations } from '../../app/Commands/I18nAudit'
 import { evaluateApiaryAndPollinators } from '../../app/Support/agronomy/apiary-pollinator'
 import { evaluateDrainageNitrate } from '../../app/Support/agronomy/drainage-nitrate'
@@ -46,7 +39,7 @@ function makeMockRequest(opts: {
   }
 }
 
-describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drainage, TMR & Obstacles', () => {
+describe('CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drainage, TMR & Obstacles', () => {
   it('evaluates greenhouse VPD/Botrytis, apiary Varroa/Imker alerts, and EU Organic Bio-VO 2018/848 audits', () => {
     const gh = evaluateGreenhouseClimate({
       houseName: 'Tomato House 1',
@@ -194,7 +187,7 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     expect(i18n.clean).toBe(true)
   })
 
-  it('enforces holding kill-switches, production posture guard, and serves all Wave 11 E2E action handlers', async () => {
+  it('enforces holding kill-switches, production posture guard, and serves all E2E action handlers', async () => {
     setHoldingFeaturePolicy('autonomous_herding', { holdingId: 1101, enabled: false })
     expect(isHoldingFeatureEnabled('autonomous_herding', 1101).enabled).toBe(false)
     expect(isHoldingFeatureEnabled('autonomous_herding', 1102).enabled).toBe(true)
@@ -231,7 +224,7 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     expect((await ObstacleClearanceAction.handle(makeMockRequest({ jsonBody: { lineVoltageKv: 20 } }))).status).toBe(422)
     expect((await ObstacleClearanceAction.handle(makeMockRequest({ jsonBody: { assetKind: 'sprayer_boom', boomOrSpanWidthM: 24, headlandWidthM: 14, lineVoltageKv: 20, lineHeightM: 12, operatingHeightM: 4, horizontalDistanceToLineM: 10 } }))).status).toBe(200)
 
-    const key = createFarmApiKey({ farmId: 1109, userId: 1, label: 'Wave 11 Key', scopes: ['security:read', 'security:write'] })
+    const key = createFarmApiKey({ farmId: 1109, userId: 1, label: 'Key', scopes: ['security:read', 'security:write'] })
     const headers = { Authorization: `Bearer ${key.plaintext}` }
     // Global kill-switch must require admin RBAC role (rejected with 403 for non-admin / API key).
     expect((await FeatureKillSwitchUpdateAction.handle(makeMockRequest({ headers, jsonBody: { featureKey: 'night_deterrence', globalKillSwitch: true } }))).status).toBe(403)

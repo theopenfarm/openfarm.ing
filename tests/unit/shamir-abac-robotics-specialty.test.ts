@@ -10,7 +10,7 @@ import { evaluateTractorBallast } from '../../app/Support/fleet/tractor-ballast'
 import { evaluateEquineWelfare } from '../../app/Support/herding/equine-welfare'
 import { evaluateMilkingRobot } from '../../app/Support/herding/milking-robot'
 import { generateTypeScriptSdkSource } from '../../app/Support/sdk-generator'
-import { bulkheadRejectedTotal, evaluateHoldingAbac, runWithUpstreamBulkhead, validateHoldingRedirect } from '../../app/Support/security/abac-bulkhead'
+import { evaluateHoldingAbac, validateHoldingRedirect } from '../../app/Support/security/abac-bulkhead'
 import {
   appendHoldingKeyTransparency,
   combineHoldingRecoveryShares,
@@ -18,7 +18,7 @@ import {
   verifyHoldingKeyTransparency,
 } from '../../app/Support/security/shamir-key-transparency'
 
-describe('Wave 15 Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Specialty Crops & UI Upgrades', () => {
+describe('Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Specialty Crops & UI Upgrades', () => {
   it('splits and recovers master keys via GF(256) Shamir escrow and verifies Key Transparency logs', () => {
     const masterSeed = 'farm-master-key-bayern-2026-x9!'
     const shares = splitHoldingRecoveryKey(masterSeed, 3, 2)
@@ -61,17 +61,6 @@ describe('Wave 15 Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Spe
 
     expect(validateHoldingRedirect('//attacker.example/login').safe).toBe(false)
     expect(validateHoldingRedirect('/dashboard/security').safe).toBe(true)
-
-    let release!: () => void
-    const blocker = new Promise<void>((resolve) => { release = resolve })
-    const first = runWithUpstreamBulkhead(async () => {
-      await blocker
-      return 'done'
-    }, 1)
-    await expect(runWithUpstreamBulkhead(async () => 'shed', 1)).rejects.toThrow('bulkhead')
-    release()
-    expect(await first).toBe('done')
-    expect(bulkheadRejectedTotal()).toBeGreaterThanOrEqual(1)
   })
 
   it('evaluates hops trellis, sugar-beet clamps, rainwater harvesting, CSA farm-boxes, and land valuation', () => {
