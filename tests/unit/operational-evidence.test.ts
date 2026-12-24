@@ -97,12 +97,17 @@ test('bee gate uses one local evening window and honors mix escalation', () => {
 })
 
 test('loads reconcile under small tanks, return time, high reserve and truncation', () => {
-  const base = { fieldName: 'F', treatedHectares: 0.1, applicationRateLPerHa: 100, tankCapacityL: 2, batteryEnduranceMinutes: 10, coverageRateHaPerMin: 1, minBatteryReservePercent: 65, returnMinutes: 2 }
+  const base = { fieldName: 'F', treatedHectares: 0.1, applicationRateLPerHa: 100, tankCapacityL: 2, batteryEnduranceMinutes: 10, coverageRateHaPerMin: 1, minBatteryReservePercent: 65, returnMinutes: 1, outboundMinutes: 1 }
   const plan = planMultiSortieMission(base)
   expect(plan.sortieCount).toBe(5)
   expect(plan.sorties.every(s => s.estimatedLandingReservePercent >= 65 && s.tankLoadL <= 2)).toBe(true)
   expect(plan.sorties.reduce((sum, s) => sum + s.tankLoadL, 0)).toBeCloseTo(10)
   expect(() => planMultiSortieMission({ ...base, returnMinutes: 4 })).toThrow()
+  // Getting there takes battery too: as long as getting back, unless it is said.
+  const far = planMultiSortieMission({ ...base, outboundMinutes: undefined, returnMinutes: 1.5 })
+  expect(far).toMatchObject({ outboundMinutes: 1.5, returnMinutes: 1.5 })
+  expect(far.sorties[0]!.flightMinutes).toBeCloseTo(3.02)
+  expect(() => planMultiSortieMission({ ...base, outboundMinutes: 0 })).toThrow(RangeError)
   // Five tank loads of exactly 1/3 ha: floating-point noise must not add a sixth of 2e-16 ha.
   const exact = planMultiSortieMission({ fieldName: 'F', treatedHectares: 5 / 3, applicationRateLPerHa: 3, tankCapacityL: 1, batteryEnduranceMinutes: 30, coverageRateHaPerMin: 1, returnMinutes: 2 })
   expect(exact.sortieCount).toBe(5)

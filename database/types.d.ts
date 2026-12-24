@@ -693,6 +693,7 @@ declare module '@stacksjs/database' {
       detection_id: number
       sha256: string
       byte_length: number
+      content: Uint8Array
       content_base64: string
     }
     detections: {
@@ -1017,6 +1018,7 @@ declare module '@stacksjs/database' {
       heading_deg: number
       sha256: string
       byte_length: number
+      content: Uint8Array
       content_base64: string
     }
     flight_tracks: {
@@ -1419,6 +1421,7 @@ declare module '@stacksjs/database' {
       orthomosaic_url: string
       orthomosaic_bounds: string
       orthomosaic_resolution_cm: number
+      route_progress: string
       cancellation_reason: string
     }
     newsletter_consents: {
@@ -2294,6 +2297,7 @@ declare module '@stacksjs/database' {
       relative_path: string
       sha256: string
       byte_length: number
+      content: Uint8Array
       content_base64: string
     }
     taggable_models: {

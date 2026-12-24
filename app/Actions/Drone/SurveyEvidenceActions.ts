@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { basename } from 'node:path'
 import { Action } from '@stacksjs/actions'
 import { Auth } from '@stacksjs/auth'
@@ -8,6 +7,7 @@ import { planningFieldRevision } from '../../Support/drone/planning-fields'
 import { currentPlanningSession, planningResponseHeaders } from '../../Support/drone/planning-session'
 import { surveyEvidenceDigest } from '../../Support/drone/survey-evidence'
 import { holdingId } from '../../Support/farmer-ownership'
+import { storedBytes } from '../../Support/stored-files'
 
 type Session = NonNullable<Awaited<ReturnType<typeof currentPlanningSession>>>
 
@@ -37,10 +37,6 @@ function downloadFilename(relativePath: string): string {
   if (relativePath === 'dataset/manifest.json')
     return 'dataset-manifest.json'
   return basename(relativePath)
-}
-
-function isCanonicalBase64(value: string): boolean {
-  return value.length % 4 === 0 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
 }
 
 /** RFC 9110 §13.1.2 ETag matching (comma lists and optional W/ weak prefix). */
@@ -80,7 +76,7 @@ export const SurveyEvidenceListAction = new Action({
   name: 'SurveyEvidenceListAction',
   description: 'List verified synthetic survey receipts for the signed-in grower and current field revision',
   method: 'GET',
-  async handle(request) {
+  async handle(request: RequestInstance) {
     try {
       const session = await currentPlanningSession(request)
       if (!session)
@@ -92,7 +88,7 @@ export const SurveyEvidenceListAction = new Action({
       if (!revision)
         return failure(404)
 
-      const beforeId = holdingId(request.get?.('beforeId') ?? new URL(request.url).searchParams.get('beforeId'))
+      const beforeId = holdingId(request.get?.('beforeId') ?? request.get('beforeId'))
       let query = db.selectFrom('survey_evidence')
         .select(['id', 'status', 'verification_json', 'attempt_sha256', 'source_sha256', 'verifier_sha256', 'created_at'])
         .where('principal_id', '=', session.principal)
@@ -140,7 +136,7 @@ export const SurveyEvidenceDetailAction = new Action({
   name: 'SurveyEvidenceDetailAction',
   description: 'Read a private survey receipt and its original file identities',
   method: 'GET',
-  async handle(request) {
+  async handle(request: RequestInstance) {
     try {
       const session = await currentPlanningSession(request)
       if (!session)
@@ -170,7 +166,7 @@ export const SurveyEvidenceDownloadAction = new Action({
   name: 'SurveyEvidenceDownloadAction',
   description: 'Download an original verified survey file after checking its stored byte identity',
   method: 'GET',
-  async handle(request) {
+  async handle(request: RequestInstance) {
     try {
       const session = await currentPlanningSession(request)
       if (!session)
@@ -207,26 +203,22 @@ export const SurveyEvidenceDownloadAction = new Action({
       }
 
       const file = await db.selectFrom('survey_evidence_files')
-        .select(['content_base64', 'byte_length', 'sha256'])
+        .select(['content', 'content_base64', 'byte_length', 'sha256'])
         .where('evidence_id', '=', id)
         .where('id', '=', fileId)
         .executeTakeFirst()
       if (!file)
         return failure(404)
 
-      const encoded = String(file.content_base64)
-      if (!isCanonicalBase64(encoded))
-        return failure(503)
-      const bytes = Buffer.from(encoded, 'base64')
-      if (bytes.length !== file.byte_length || surveyEvidenceDigest(bytes) !== file.sha256)
+      const bytes = storedBytes(file)
+      if (!bytes || bytes.length !== file.byte_length || surveyEvidenceDigest(bytes) !== file.sha256)
         return failure(503)
 
       const authStatus = await reauthorizeStatus(session, farmId, fieldId, revision)
       if (authStatus !== 200)
         return failure(authStatus)
 
-      const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-      return new Response(view, {
+      return new Response(bytes, {
         headers: {
           ...planningResponseHeaders,
           'Content-Type': 'application/octet-stream',

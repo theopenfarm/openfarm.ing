@@ -4,6 +4,7 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { detectEvidenceMagic, stripJpegExif } from './security/evidence-sanitizer'
 import { inTransaction } from './transaction'
 import { isUtcInstant } from './validation-guards'
+import { storedFile } from './stored-files'
 
 /**
  * What a drone recorded of a flight: where it was, and what its camera saw.
@@ -180,7 +181,7 @@ export async function saveFlightFrame(farmId: number, missionId: number, frame: 
       heading_deg: frame.headingDeg,
       sha256,
       byte_length: frame.jpeg.length,
-      content_base64: Buffer.from(frame.jpeg).toString('base64'),
+      ...storedFile(frame.jpeg),
       created_at: now.toISOString(),
       updated_at: now.toISOString(),
     }).execute()
@@ -198,9 +199,24 @@ export async function saveFlightFrame(farmId: number, missionId: number, frame: 
   }, sqliteWriteOptions())
 }
 
-/** Delete camera pictures past their time. The track stays with the flight it belongs to. */
-export async function purgeFlightFrames(nowMs = Date.now()): Promise<number> {
+/** What all holdings' camera pictures may take together, so a busy season cannot fill the disk the database is on. */
+const MAX_FRAME_BYTES_TOTAL = 6 * 1024 * 1024 * 1024
+
+/**
+ * Delete camera pictures past their time, and those of the oldest flights
+ * anywhere once all of them together are too much. The track stays with the
+ * flight it belongs to.
+ */
+export async function purgeFlightFrames(nowMs = Date.now(), maxTotalBytes = MAX_FRAME_BYTES_TOTAL): Promise<number> {
   const before = new Date(nowMs - FRAME_RETENTION_DAYS * 86_400_000).toISOString()
   const gone = await db.deleteFrom('flight_frames').where('created_at', '<', before).returning(['id']).execute()
-  return gone.length
+  let removed = gone.length
+  const flights = await db.unsafe<{ mission_id: unknown, bytes: unknown }>('SELECT mission_id, SUM(byte_length) AS bytes FROM flight_frames GROUP BY mission_id ORDER BY MAX(id) DESC')
+  let kept = 0
+  for (const flight of flights) {
+    kept += Number(flight.bytes)
+    if (kept > maxTotalBytes)
+      removed += (await db.deleteFrom('flight_frames').where('mission_id', '=', Number(flight.mission_id)).returning(['id']).execute()).length
+  }
+  return removed
 }

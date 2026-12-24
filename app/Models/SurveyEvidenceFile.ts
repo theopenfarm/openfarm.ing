@@ -16,6 +16,11 @@ export default defineModel({
     relative_path: { required: true, validation: { rule: schema.string().max(240) } },
     sha256: { required: true, validation: { rule: schema.string().max(64) } },
     byte_length: { required: true, validation: { rule: schema.number() } },
+    /**
+     * The bytes (app/Support/stored-files.ts). The generator declares it TEXT, which keeps bytes in SQLite as they are.
+     * Rows from before this column hold them in `content_base64`, until the nightly sweep moves them over.
+     */
+    content: { required: false, type: 'binary', hidden: true },
     content_base64: { required: true, type: 'text', hidden: true, validation: { rule: schema.string() } },
   },
 })

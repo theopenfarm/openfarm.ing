@@ -229,6 +229,20 @@ export default defineModel({
       factory: () => null,
     },
 
+    /**
+     * The route the drone was handed and how much of it is photographed, as
+     * `{ basis, lines, flown }`, so it goes on after recharging instead of
+     * starting over. `basis` names the outline, no-fly areas and camera the
+     * lines were planned for; when one changes they are planned again.
+     */
+    route_progress: {
+      required: false,
+      hidden: true,
+      fillable: false,
+      order: 14,
+      validation: { rule: schema.string().max(200000) },
+    },
+
     /** Why a flight did not happen, when status says it did not. */
     cancellation_reason: {
       required: false,

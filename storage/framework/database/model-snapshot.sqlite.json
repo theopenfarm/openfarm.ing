@@ -2272,6 +2272,14 @@
             "isNullable": true,
             "hasDefault": false,
             "maxLength": 10
+          },
+          {
+            "name": "route_progress",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -2546,6 +2554,14 @@
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "content",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
             "hasDefault": false
           }
         ],
@@ -4761,6 +4777,14 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "content",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -5009,6 +5033,14 @@
           {
             "name": "updated_at",
             "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "content",
+            "type": "string",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -5275,7 +5307,7 @@
       }
     ]
   },
-  "hash": "9bc302371f9d46b14dde2611b97a69ff7f534f3e90420daebc62114163b30775",
+  "hash": "3d91deed8113ddbe805d4c80fc63d33fb77f742b32076c5852bdd330fb8a7ceb",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-24T03:30:30.616Z"
+  "updatedAt": "2026-12-24T04:06:01.298Z"
 }

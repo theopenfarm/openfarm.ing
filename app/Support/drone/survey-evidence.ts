@@ -14,6 +14,7 @@ import { inTransaction } from '../transaction'
 import { planningFieldRevision } from './planning-fields'
 import { parseStoredTimestamp } from '../stored-time'
 import { acquireVerifiedExecutable, resolvePlanningWorker } from './planning-worker'
+import { storedFile } from '../stored-files'
 
 const maxFiles = 1031
 const fileLimit = 16 * 1024 * 1024
@@ -261,7 +262,7 @@ export async function importSurveyEvidence(principal: number, directory: string,
             relative_path: file.path,
             sha256: file.sha256,
             byte_length: file.byteLength,
-            content_base64: stagedBytes.toString('base64'),
+            ...storedFile(stagedBytes),
           }).execute()
         }, sqliteWriteOptions())
       }

@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { detectEvidenceMagic, MAX_EVIDENCE_BYTES, stripJpegExif } from './security/evidence-sanitizer'
+import { storedFile } from './stored-files'
 
 /**
  * A finding a person adds by hand, and the photo that shows it.
@@ -73,7 +74,7 @@ export async function addHandFinding(farmId: number, finding: HandFinding, photo
         detection_id: id,
         sha256: createHash('sha256').update(photo).digest('hex'),
         byte_length: photo.length,
-        content_base64: Buffer.from(photo).toString('base64'),
+        ...storedFile(photo),
         created_at: at,
         updated_at: at,
       }).execute()
