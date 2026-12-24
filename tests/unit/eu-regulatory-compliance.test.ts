@@ -4,20 +4,24 @@ import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9Compli
 import { buildFarmerGdprExport } from '../../app/Support/account-gdpr'
 import { evaluateDriftWaterAndSeedDust } from '../../app/Support/agronomy/drift-water-matrix'
 import { evaluateDuevRedZoneCompliance } from '../../app/Support/agronomy/duev-red-zone-compliance'
+import { evaluateGaecCapConditionality } from '../../app/Support/agronomy/gaec-cap-conditionality'
 import { evaluateIpmCompliance } from '../../app/Support/agronomy/ipm-compliance'
 import { evaluateMrlResidueCompliance } from '../../app/Support/agronomy/mrl-residue-compliance'
 import { evaluatePflSchGGate } from '../../app/Support/agronomy/pflschg-gate'
 import { evaluateSubstanceBanAndNtMatrix } from '../../app/Support/agronomy/pflschanwv-substance'
 import { evaluatePppAuthorisation } from '../../app/Support/agronomy/ppp-authorisation'
+import { evaluatePppDisposalCompliance } from '../../app/Support/agronomy/ppp-disposal-and-empties'
 import { evaluatePppStorageCompliance } from '../../app/Support/agronomy/ppp-storage'
 import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescriptions'
 import { buildSprayJournal, electronicRecordingLagDays, missingRecordContent } from '../../app/Support/agronomy/spray-compliance'
 import { evaluateGermanAirspacePermits } from '../../app/Support/fleet/easa-airspace-permits'
 import { evaluateEasaCrossBorderCompliance } from '../../app/Support/fleet/easa-crossborder'
 import { evaluateEasaLucAndOmCompliance } from '../../app/Support/fleet/easa-luc-om'
+import { evaluateCampMaintenance } from '../../app/Support/fleet/easa-maintenance-camp'
 import { hasOpenGroundingOccurrence, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../app/Support/fleet/easa-occurrence'
 import { evaluateEasaOperation } from '../../app/Support/fleet/easa-operations'
 import { evaluateEasaPdraSts } from '../../app/Support/fleet/easa-pdra-sts'
+import { evaluateWeatherIcingAndKp } from '../../app/Support/fleet/easa-weather-icing-notam'
 import { groundedAircraft } from '../../app/Support/fleet/flight-blackbox'
 import { evaluateAssetAirworthiness, MIN_EU_AVIATION_LIABILITY_EUR } from '../../app/Support/fleet/maintenance'
 import { evaluatePilotCurrency } from '../../app/Support/fleet/pilot-currency'
@@ -30,6 +34,7 @@ import { evaluateEmergencySlaughterCompliance } from '../../app/Support/herding/
 import { evaluateBiosecurityAndAntimicrobial } from '../../app/Support/herding/herd-biosecurity-and-antimicrobial'
 import { evaluateMutilationAndTraceability } from '../../app/Support/herding/livestock-mutilation-and-traceability'
 import { evaluateLivestockTransportFitness } from '../../app/Support/herding/livestock-transport-fitness'
+import { evaluatePastureOutdoorWelfare } from '../../app/Support/herding/pasture-and-outdoor-welfare'
 import { evaluateSowFarrowingWelfare } from '../../app/Support/herding/sow-farrowing-welfare'
 import { evaluateTierHaltKennzGAndBarnClimate } from '../../app/Support/herding/tierhaltkennzg-and-barn-climate'
 import { evaluateTierSchGCompliance } from '../../app/Support/herding/tierschg-compliance'
@@ -38,6 +43,7 @@ import { evaluateHoldingComplianceScorecard } from '../../app/Support/security/c
 import { planNonLethalResponse } from '../../app/Support/security/deterrence'
 import { evaluateGdprAiActInterface } from '../../app/Support/security/gdpr-ai-act-interface'
 import { evaluateGdprConsentAndArt22 } from '../../app/Support/security/gdpr-consent-art22'
+import { evaluateEuDataActCompliance } from '../../app/Support/security/gdpr-eu-data-act'
 import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia } from '../../app/Support/security/gdpr-extended'
 import {
   auditGdprProcessorTransfer,
@@ -54,12 +60,14 @@ import {
   updateGdprDsar,
 } from '../../app/Support/security/gdpr-governance'
 import { evaluateGdprMinimization } from '../../app/Support/security/gdpr-minimization'
+import { evaluateNis2AndGdprIncident } from '../../app/Support/security/gdpr-nis2-incident'
 import { evaluateTdddgAndPrivacyNotice } from '../../app/Support/security/gdpr-tdddg-cookies'
 import { evaluateGdprTomsAndArt26 } from '../../app/Support/security/gdpr-toms-art26'
 import { evaluateBdsgVideoCompliance } from '../../app/Support/security/privacy'
 import { evaluateUspaceZones, parseEd269Zones } from '../../app/Support/security/uspace-ed269'
 import { evaluateBirdDeterrenceCompliance } from '../../app/Support/wildlife/bird-deterrence-compliance'
 import { confirmFawnReleased, confirmFawnRescued, createKitzrettungLink, evaluateKitzrettungCompliance } from '../../app/Support/wildlife/kitzrettung'
+import { evaluateWildlifeMowingCorridor } from '../../app/Support/wildlife/wildlife-corridor-and-mowing'
 
 function validFullEasaOperatorId(country = 'DEU', base12 = '87awd3op2k1v', secret = 'xyz'): string {
   const check = computeEasaLuhnMod36CheckChar(`${base12}${secret}`)
@@ -1576,5 +1584,147 @@ describe('Round 5 Statutory Controls (STS/PDRA, LuftVO CTR, MRL/RASFF, DueV Red 
     expect(aiBad.violations.some(v => v.includes('Art. 5(1)(f)'))).toBe(true)
     expect(aiBad.violations.some(v => v.includes('Art. 14'))).toBe(true)
     expect(aiBad.violations.some(v => v.includes('Art. 50'))).toBe(true)
+  })
+})
+
+describe('Round 6 Statutory Controls (CAMP/LLP, Icing/Kp, PPP Disposal, GAEC/GLOEZ, Pasture, Wildlife Mowing, EU Data Act, NIS2)', () => {
+  test('EASA CAMP Life-Limited Parts, AD/SB holds, dual-inspection sign-off & rotor-icing / geomagnetic Kp storm gates', () => {
+    const campBad = evaluateCampMaintenance({
+      assetSerial: 'OF-AG-42',
+      lifeLimitedParts: [{ partName: 'Propeller Set A', currentHours: 220, maxHours: 200, currentCycles: 400, maxCycles: 500, monthsInstalled: 10, maxCalendarMonths: 24 }],
+      overdueMandatoryAdOrSbCount: 1,
+      flightCriticalMaintenancePerformed: true,
+      independentDualInspectionSignedOff: false,
+      functionalCheckFlightCompletedInSafeArea: false,
+      daysSinceCorrosionAndChemicalInspection: 25,
+      handlesCorrosiveAgPayloads: true,
+    })
+    expect(campBad.releasedToService).toBe(false)
+    expect(campBad.expiredParts).toContain('Propeller Set A')
+    expect(campBad.violations.some(v => v.includes('AD/SB'))).toBe(true)
+    expect(campBad.violations.some(v => v.includes('dual-inspection'))).toBe(true)
+
+    const wxBad = evaluateWeatherIcingAndKp({
+      ambientTempC: 1.5,
+      dewPointC: 0.5,
+      visiblePrecipitationOrFreezingFog: true,
+      certifiedDeIcingEquipped: false,
+      measuredGustMs: 14,
+      aircraftMaxDemonstratedWindMs: 10,
+      densityAltitudeM: 1800,
+      hoverThrustMarginPct: 14,
+      geomagneticKpIndex: 7,
+      precisionRtkOrBvlosMission: true,
+      extendsPastCivilTwilight: true,
+      nightAuthAndGreenStrobeVerified: false,
+    })
+    expect(wxBad.goForLaunch).toBe(false)
+    expect(wxBad.icingRisk).toBe('severe_lockout')
+    expect(wxBad.violations.some(v => v.includes('rotor-icing'))).toBe(true)
+    expect(wxBad.violations.some(v => v.includes('Kp=7'))).toBe(true)
+    expect(wxBad.violations.some(v => v.includes('SERA.5005'))).toBe(true)
+  })
+
+  test('KrWG AVV 02 01 08* PPP disposal / PAMIRA / WHG rinsate & EU CAP 2023-2027 GLOEZ 1-8 conditionality gates', () => {
+    const dispBad = evaluatePppDisposalCompliance({
+      bannedOrExpiredUnitsCount: 3,
+      quarantinedSeparatelyFromActiveStock: false,
+      certifiedHazardousWasteTransferReceiptOnFile: false,
+      emptyContainersTripleOrPressureRinsed: false,
+      emptyContainersDrainedDriedCapsRemoved: false,
+      disposedViaPamiraOrLicensedCollector: false,
+      burnedOrMunicipalWasteUsed: true,
+      rinsateHandling: 'yard_drain_or_ditch_discharge',
+    })
+    expect(dispBad.compliant).toBe(false)
+    expect(dispBad.violations.some(v => v.includes('AVV 02 01 08*'))).toBe(true)
+    expect(dispBad.violations.some(v => v.includes('WHG §§ 32, 48'))).toBe(true)
+
+    const gaecBad = evaluateGaecCapConditionality({
+      parcelName: 'Moorwiese 4',
+      permanentGrasslandPloughedWithoutPermit: true,
+      peatlandOrWetlandDrainedOrDeepPloughed: true,
+      waterwayBufferStripM: 1.5,
+      erosionClass: 'KWasser2',
+      winterPloughingPerformedDecToFeb: true,
+      arableWinterSoilCoverPct: 60,
+      consecutiveYearsSameMainCrop: 3,
+      landscapeElementRemovedOrHedgeCutInBreedingBan: true,
+    })
+    expect(gaecBad.compliant).toBe(false)
+    expect(gaecBad.breachedStandards).toEqual(['GAEC_1', 'GAEC_2', 'GAEC_4', 'GAEC_5', 'GAEC_6', 'GAEC_7', 'GAEC_8'])
+  })
+
+  test('TierSchG §2 outdoor pasture keeping (equine barbed-wire ban) & BNatSchG wildlife-safe mowing corridor gates', () => {
+    const pastureBad = evaluatePastureOutdoorWelfare({
+      species: 'equine',
+      ambientTempC: -4,
+      heavyRainOrWindChillActive: true,
+      weatherShelterAndDryLyingAreaForAll: false,
+      shadeAvailableInHeat: false,
+      frostFreePotableWaterVerified: false,
+      dailyPhysicalInspectionLogged: false,
+      toxicPlantSweepCompleted: false,
+      barbedWireUsedOnPerimeter: true,
+      mudDepthAtFeedOrWaterCm: 25,
+    })
+    expect(pastureBad.compliant).toBe(false)
+    expect(pastureBad.violations.some(v => v.includes('barbed-wire'))).toBe(true)
+    expect(pastureBad.violations.some(v => v.includes('frost-free'))).toBe(true)
+
+    const mowBad = evaluateWildlifeMowingCorridor({
+      parcelName: 'Feuchtwiese Nord',
+      mowingPattern: 'outside_in_spiral',
+      cuttingHeightCm: 5,
+      conditionerOrMulcherActive: true,
+      isHighBiodiversityOrWetMeadow: true,
+      isNightMowing: true,
+      unmownRefugeStripPct: 0,
+      inWildBoarOrAsfHuntingZone: true,
+      huntingTenantNotifiedBeforeHarvest: false,
+    })
+    expect(mowBad.compliant).toBe(false)
+    expect(mowBad.violations.some(v => v.includes('outside-in'))).toBe(true)
+    expect(mowBad.violations.some(v => v.includes('night mowing'))).toBe(true)
+    expect(mowBad.violations.some(v => v.includes('10 cm'))).toBe(true)
+  })
+
+  test('EU Data Act (2023/2854) machinery portability & EU NIS2 / BSIG 24h-72h-30d + GDPR Art. 33 incident gates', () => {
+    const dataActBad = evaluateEuDataActCompliance({
+      deviceOrServiceName: 'Connected Combine Telemetry',
+      machineReadableAccessByDesign: false,
+      freeUserAccessProvided: false,
+      containsPersonalData: true,
+      gdprArt6BasisVerifiedForMixedData: false,
+      thirdPartyPortabilityEnabled: false,
+      cloudSwitchingNoticeDays: 90,
+      cloudSwitchingTransitionDays: 60,
+      switchingExitFeeCharged: true,
+      evaluatedAtIso: '2027-02-01T00:00:00Z',
+    })
+    expect(dataActBad.compliant).toBe(false)
+    expect(dataActBad.violations.some(v => v.includes('Art. 3(1)'))).toBe(true)
+    expect(dataActBad.violations.some(v => v.includes('Art. 4(12)'))).toBe(true)
+    expect(dataActBad.violations.some(v => v.includes('Art. 29(1)'))).toBe(true)
+
+    const nis2Bad = evaluateNis2AndGdprIncident({
+      entityName: 'Regional Dairy Co-op GmbH',
+      employeeCount: 85,
+      annualTurnoverEur: 24_000_000,
+      isFoodProductionOrSupplyChainEntity: true,
+      significantIncidentActive: true,
+      hoursSinceIncidentAwareness: 80,
+      bsi24hEarlyWarningSubmitted: false,
+      bsi72hIncidentAssessmentSubmitted: false,
+      personalDataAlsoCompromised: true,
+      gdprArt33SupervisoryNoticeSubmitted: false,
+      mfaAndImmutableBackupsVerified: false,
+      supplyChainVendorRiskAssessed: false,
+    })
+    expect(nis2Bad.nis2InScope).toBe(true)
+    expect(nis2Bad.compliant).toBe(false)
+    expect(nis2Bad.violations.some(v => v.includes('24-hour'))).toBe(true)
+    expect(nis2Bad.violations.some(v => v.includes('72-hour formal'))).toBe(true)
+    expect(nis2Bad.violations.some(v => v.includes('GDPR Art. 33(1)'))).toBe(true)
   })
 })
