@@ -3830,7 +3830,8 @@
       "drone_connected": "Drohne verbunden",
       "drone_code_entered": "Einrichtungscode für Drohne eingegeben",
       "drone_papers": "Papiere der Drohne eingetragen",
-      "drone_disconnected": "Drohne getrennt"
+      "drone_disconnected": "Drohne getrennt",
+      "staff_view": "Vom Team von Open Farming angesehen"
     },
     "advisoryCategory": {
       "predator_sighting": "Raubtiersichtung",
@@ -3844,11 +3845,13 @@
       "co_manager": "Mitbetriebsleitung",
       "agronomist": "Agronomische Beratung",
       "contractor": "Lohnunternehmer",
-      "night_watch": "Nachtwache"
+      "night_watch": "Nachtwache",
+      "staff": "Team von Open Farming"
     },
     "accessVia": {
       "owner": "Inhaber",
-      "delegated": "Delegiert"
+      "delegated": "Delegiert",
+      "staff": "Team"
     },
     "certificateTier": {
       "platinum_protected": "Platin geschützt",
@@ -4138,6 +4141,7 @@
     "accountsDeletion": "Dort können Sie Ihr Konto auch löschen. Ein Betrieb, der Ihnen gehört, wird mitgelöscht, es sei denn, er enthält noch Aufzeichnungen, die ein Betrieb gesetzlich aufbewahren muss, etwa zu Pflanzenschutz und Düngung. Dann bleiben der Betrieb und diese Aufzeichnungen erhalten, sind aber nicht mehr mit Ihnen verknüpft.",
     "holdingsHeading": "Daten über Ihre Betriebe",
     "holdingsBody": "Was Sie über einen Betrieb erfassen, etwa Felder, Herden, Flüge und Vorfälle, verarbeiten wir, um Ihnen den Dienst zu erbringen (Art. 6 Abs. 1 lit. b DSGVO). Personen, denen Sie Zugriff auf einen Betrieb geben, sehen dessen Daten ebenfalls. Wenn Sie das Wetter eines Schlags öffnen oder einen Herdentrieb planen, fragen wir beim Vorhersagedienst Open-Meteo (open-meteo.com) das Wetter an dessen Position ab, auf etwa einen Kilometer gerundet. Ihren Namen und Ihr Konto erfährt er nicht.",
+    "holdingsStaff": "Mitglieder unseres Teams können einen Betrieb öffnen und nur lesen, wenn Sie um Hilfe bitten oder wir prüfen, ob ein Flug oder ein Herdentrieb gut verlaufen ist. Das Aktivitätsprotokoll auf Ihrer Kontoseite zeigt, wann das geschah.",
     "providersHeading": "Dienste, die für uns arbeiten",
     "providersBody": "Diese Dienste verarbeiten personenbezogene Daten in unserem Auftrag und nach unseren Weisungen:",
     "providerComms": "CommsHQ (commshq.org) verwaltet die Adressen von Personen, die Neuigkeiten abonniert oder einen Besuch angefragt haben, und versendet unsere E-Mails.",
@@ -4879,5 +4883,13 @@
       "weather_unknown": "Sie wartet auf Wetterdaten. Ohne sie startet sie nicht."
     },
     "thisFlight": "Dieser Flug"
+  },
+  "staffView": {
+    "title": "Team-Ansicht.",
+    "readOnly": "Sie können auf diesem Betrieb alles lesen und nichts ändern. Der Betrieb sieht im Aktivitätsprotokoll, dass das Team hineingeschaut hat.",
+    "own": "Dieser Betrieb gehört Ihnen oder Sie arbeiten dort, deshalb können Sie hier Änderungen vornehmen.",
+    "choose": "Betrieb zum Ansehen",
+    "show": "Anzeigen",
+    "all": "Alle Betriebe"
   }
 }

@@ -3830,7 +3830,8 @@
       "drone_connected": "Drone verbonden",
       "drone_code_entered": "Koppelcode voor drone ingevuld",
       "drone_papers": "Papieren van de drone ingevuld",
-      "drone_disconnected": "Drone losgekoppeld"
+      "drone_disconnected": "Drone losgekoppeld",
+      "staff_view": "Bekeken door het team van Open Farming"
     },
     "advisoryCategory": {
       "predator_sighting": "Roofdierwaarneming",
@@ -3844,11 +3845,13 @@
       "co_manager": "Mede-bedrijfsleider",
       "agronomist": "Agronoom",
       "contractor": "Loonwerker",
-      "night_watch": "Nachtwacht"
+      "night_watch": "Nachtwacht",
+      "staff": "Team van Open Farming"
     },
     "accessVia": {
       "owner": "Eigenaar",
-      "delegated": "Gedelegeerd"
+      "delegated": "Gedelegeerd",
+      "staff": "Team"
     },
     "certificateTier": {
       "platinum_protected": "Platina beschermd",
@@ -4138,6 +4141,7 @@
     "accountsDeletion": "Daar kunt u uw account ook verwijderen. Een bedrijf dat van u is, wordt meeverwijderd, tenzij het nog administratie bevat die een bedrijf wettelijk moet bewaren, zoals over gewasbescherming en bemesting. Dan blijven het bedrijf en die administratie bestaan, maar zijn ze niet meer aan u gekoppeld.",
     "holdingsHeading": "Gegevens over uw bedrijven",
     "holdingsBody": "Wat u over een bedrijf vastlegt, zoals percelen, kuddes, vluchten en incidenten, verwerken wij om u de dienst te leveren (art. 6 lid 1 sub b AVG). Mensen aan wie u toegang tot een bedrijf geeft, zien de gegevens ervan ook. Als u het weer van een perceel opent of het verplaatsen van een kudde plant, vragen wij bij de weerdienst Open-Meteo (open-meteo.com) het weer op die positie op, afgerond op ongeveer een kilometer. Uw naam en account krijgt deze dienst niet.",
+    "holdingsStaff": "Leden van ons team kunnen een bedrijf openen, alleen om te lezen, wanneer u om hulp vraagt of wanneer wij nagaan of een vlucht of een veedrift goed is verlopen. Het activiteitenlogboek op uw accountpagina laat zien wanneer dat was.",
     "providersHeading": "Diensten die voor ons werken",
     "providersBody": "Deze diensten verwerken persoonsgegevens in onze opdracht en volgens onze instructies:",
     "providerComms": "CommsHQ (commshq.org) beheert de adressen van mensen die zich voor updates hebben aangemeld of een bezoek hebben aangevraagd, en verstuurt onze e-mails.",
@@ -4879,5 +4883,13 @@
       "weather_unknown": "Hij wacht op weergegevens. Zonder die gegevens vertrekt hij niet."
     },
     "thisFlight": "Deze vlucht"
+  },
+  "staffView": {
+    "title": "Teamweergave.",
+    "readOnly": "U kunt op dit bedrijf alles lezen en niets wijzigen. De boer ziet in het activiteitenlogboek dat het team heeft gekeken.",
+    "own": "Dit bedrijf is van u of u werkt er, dus u kunt hier wijzigingen maken.",
+    "choose": "Bedrijf om te bekijken",
+    "show": "Tonen",
+    "all": "Alle bedrijven"
   }
 }

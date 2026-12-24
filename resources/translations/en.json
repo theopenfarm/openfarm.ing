@@ -3830,7 +3830,8 @@
       "drone_connected": "Drone connected",
       "drone_code_entered": "Drone setup code entered",
       "drone_papers": "Drone papers recorded",
-      "drone_disconnected": "Drone disconnected"
+      "drone_disconnected": "Drone disconnected",
+      "staff_view": "Viewed by Open Farming staff"
     },
     "advisoryCategory": {
       "predator_sighting": "Predator sighting",
@@ -3844,11 +3845,13 @@
       "co_manager": "Co-manager",
       "agronomist": "Agronomist",
       "contractor": "Contractor",
-      "night_watch": "Night watch"
+      "night_watch": "Night watch",
+      "staff": "Open Farming staff"
     },
     "accessVia": {
       "owner": "Owner",
-      "delegated": "Delegated"
+      "delegated": "Delegated",
+      "staff": "Staff"
     },
     "certificateTier": {
       "platinum_protected": "Platinum protected",
@@ -4138,6 +4141,7 @@
     "accountsDeletion": "You can also delete your account there. A holding you own is deleted with it, unless it still holds records the law requires a farm to keep, such as plant protection and fertiliser records. Then the holding and those records stay, but are no longer linked to you.",
     "holdingsHeading": "Data about your holdings",
     "holdingsBody": "What you record about a holding, such as its fields, herds, flights and incidents, we process to provide the service to you (Art. 6 (1) (b) GDPR). People you give access to a holding see its data too. If you open the weather of a field or plan a herd drive, we ask the forecast service Open-Meteo (open-meteo.com) for the weather at its position, rounded to about a kilometre. It learns neither your name nor your account.",
+    "holdingsStaff": "Members of our team can open a holding, to read only, when you ask for help or we check that a flight or a herd drive went well. The activity log on your account page shows when they did.",
     "providersHeading": "Services that work for us",
     "providersBody": "These services process personal data on our behalf and under our instructions:",
     "providerComms": "CommsHQ (commshq.org) keeps the addresses of people who subscribed to updates or asked for a visit, and sends our emails.",
@@ -4879,5 +4883,13 @@
       "weather_unknown": "It waits for a weather report. Without one it does not take off."
     },
     "thisFlight": "This flight"
+  },
+  "staffView": {
+    "title": "Staff view.",
+    "readOnly": "You can read everything on this holding and change nothing. The farmer sees in the activity log that staff looked.",
+    "own": "This holding is yours or you work on it, so you can make changes here.",
+    "choose": "Holding to look at",
+    "show": "Show",
+    "all": "All holdings"
   }
 }

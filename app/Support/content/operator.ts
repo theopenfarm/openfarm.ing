@@ -51,7 +51,7 @@ export interface Operator {
  * every change to what /privacy says, never computed, because the page has to
  * state when its text was last true.
  */
-export const PRIVACY_NOTICE_DATE = '2026-12-22'
+export const PRIVACY_NOTICE_DATE = '2026-12-23'
 
 export const OPERATOR: Operator = {
   name: 'Stacks.js, Inc.',

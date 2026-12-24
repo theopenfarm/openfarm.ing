@@ -19,6 +19,7 @@ import { EMERGENCY_RESPONDER_KINDS } from '../../app/Support/security/emergency-
 import { INCIDENT_DISMISS_REASONS } from '../../app/Support/security/incidents'
 import { SOLO_TASK_TYPES } from '../../app/Support/security/lone-worker-safety'
 import { SECURITY_MODES } from '../../app/Support/security/modes'
+import { STAFF_ROLE } from '../../app/Support/staff-access'
 import { auditActionText } from '../../app/Support/translations'
 
 // Every raw database or computed enum value a page shows goes through
@@ -80,7 +81,7 @@ const DOMAINS: Record<string, () => string[]> = {
   edgeDeviceClass: () => [...EDGE_DEVICE_CLASSES],
   auditOutcome: () => sourceUnion('app/Support/security/holding-audit.ts', 'outcome: '),
   advisoryCategory: () => sourceUnion('app/Support/security/regional-watch.ts', 'type RegionalAdvisoryCategory = '),
-  teamRole: () => sourceUnion('app/Support/team/access.ts', 'type FarmTeamRole = '),
+  teamRole: () => [...sourceUnion('app/Support/team/access.ts', 'type FarmTeamRole = '), STAFF_ROLE],
   accessVia: () => sourceUnion('app/Support/dashboard.ts', 'accessVia: '),
   certificateTier: () => sourceUnion('app/Support/security/insurance.ts', 'tier: '),
   lotSaleStatus: () => sourceUnion('app/Support/agronomy/lot-traceability.ts', 'saleStatus: '),

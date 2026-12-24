@@ -76,6 +76,7 @@ const error = qs.queryParam(pageUrl, 'e')
 
 @if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    @include('staff-view.stx')
     <div class="console-shell">
       @include('dashboard-rail.stx')
 

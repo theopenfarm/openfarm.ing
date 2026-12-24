@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import process from 'node:process'
+import { assignRole } from '@stacksjs/auth/rbac'
 import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
@@ -85,6 +86,21 @@ const working = markup(await renderPage('dashboard', { token: contractor.token }
 assert(working.includes('Far Field') && working.includes('value="check_in"') && working.includes('value="close"') && !working.includes('name="ropsAndPtoChecked"'))
 assert(!markup(await renderPage('dashboard', { token: agronomist.token })).includes('Far Field'), 'a colleague\'s whereabouts are not shown')
 assert(closeLoneWorkerSession(farm.id, solo.session.id, contractor.email).ok)
+
+// Staff open any holding, are told so, can switch to another, and are offered no change on it.
+await db.unsafe('INSERT OR IGNORE INTO roles(name, guard_name) VALUES (\'admin\', \'web\')')
+const staff = await visitor('staff@example.test')
+await assignRole({ id: staff.id }, 'admin')
+await holding(await visitor('second-owner@example.test'), 'Valley Farm', [{ name: 'Long Acre', hectares: 4 }])
+for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/drone', 'dashboard/capabilities', 'dashboard/security', 'dashboard/sustainability', 'dashboard/seasons', 'dashboard/weather', 'dashboard/portfolio']) {
+  const html = await renderPage(page, { token: staff.token, query: `farm=${farm.id}` })
+  assert.deepEqual(unbalancedTags(html), [], `staff: ${page} tags`)
+  assert(html.includes('{t:staffView.readOnly}') && html.includes('Hillside') && html.includes('Valley Farm'), `staff: ${page} names the holding and the others`)
+  assert(!html.includes(NO_ACCESS), `staff: ${page} is readable`)
+  // Registering a holding of their own is not a change to anybody's.
+  assert.deepEqual(posts(html).filter(path => path !== '/api/account/onboarding'), [], `staff: ${page} offers no change`)
+}
+assert(!(await renderPage('dashboard', { token: owner.token })).includes('{t:staffView.title}'), 'the owner sees no staff bar')
 
 // Nobody who was not allowed to look is told there is nothing to see.
 const cannotRead = {

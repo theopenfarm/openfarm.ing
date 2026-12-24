@@ -34,6 +34,8 @@ const canSeeDetections = Boolean(selectedFarm) && board.scopedFieldIds(selectedF
 const canSeeSecurity = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'security:read')
 const canSeeHerding = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'herding:read')
 const isOwner = selectedFarm?.accessVia === 'owner'
+// Staff choose the holding in the bar above every console page instead.
+const staffLooks = holdings.some(holding => holding.accessVia === 'staff')
 const securityOverview = canSeeSecurity ? await sec.securityOverviewFor(selectedFarm.id) : null
 const herdingWaiting = canSeeHerding
   ? (await herding.movesFor([selectedFarm.id])).filter(m => m.status === 'planned' || m.status === 'authorised').length
@@ -124,6 +126,7 @@ const reportsOwnTickets = Boolean(selectedFarm) && !board.hasHoldingScopePermiss
 const ownTickets = reportsOwnTickets
   ? contractorMod.listContractorTickets(selectedFarm.id).filter(tk => tk.status === 'dispatched' && contractorMod.isTicketFor(tk, farmer.email))
   : []
+const canStartShift = Boolean(selectedFarm) && ownShifts.length === 0 && board.allowedFieldIdsForScope(selectedFarm, 'lone_worker:self')?.length !== 0
 const soloTaskTypes = [...loneWork.SOLO_TASK_TYPES]
 const recentFlights = (data?.flights ?? []).map(flight => ({
   ...flight,
@@ -157,6 +160,7 @@ onDestroy(() => {
       a header row, then a grid of cards. Wide and light, with one card
       carrying the accent so the eye lands on the number that matters. -->
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    @include('staff-view.stx')
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -168,7 +172,7 @@ onDestroy(() => {
           </div>
 
           <div class="flex flex-wrap gap-2 items-center">
-            @if (holdings.length > 1)
+            @if (holdings.length > 1 && !staffLooks)
               <form method="GET" action="/{t:og.localePrefix}dashboard" class="flex gap-1.5 items-center">
                 <select name="farm" aria-label="{t:dashboard.selectHoldingAria}" class="text-[0.8rem] flight-input">
                   @foreach (holdings as h)
@@ -384,7 +388,7 @@ onDestroy(() => {
           </div>
           @endif
 
-          @if (selectedFarm && ownShifts.length === 0)
+          @if (canStartShift)
             <details class="mt-4 console-panel">
               <summary class="font-semibold cursor-pointer">{t:securityConsole.loneTitle}</summary>
               <p class="mt-2 max-w-[68ch] text-[0.85rem] text-[var(--text-2)]">{t:dashboard.soloIntro}</p>

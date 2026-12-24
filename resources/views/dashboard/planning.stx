@@ -118,6 +118,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
 
 @section('content')
 <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+  @include('staff-view.stx')
   <div class="console-shell">
     @include('dashboard-rail.stx', { railActive: 'planning' })
     <div class="min-w-0 console-body">

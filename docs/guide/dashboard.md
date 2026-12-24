@@ -169,3 +169,15 @@ To get a console with data in it locally, see
 Every query in `dashboard.ts` and `capabilities.ts` is wrapped in `safely()`,
 which returns a fallback rather than throwing. One unmigrated table must not
 take the whole page down.
+
+## What Open Farming staff see
+
+An account with the `admin` role and a verified address reads every holding on
+every console page. A bar above the page says so and switches between holdings;
+`/dashboard/portfolio` lists them all. Staff change nothing on a holding they do
+not own or work on: they hold read permissions only, and any request that is not
+a `GET` skips those holdings. The holding's activity log gets one `staff_view`
+entry per person and day.
+
+The rules are in `app/Support/staff-access.ts`. Team pages, API keys and
+calendar links stay with the people of the holding.

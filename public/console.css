@@ -501,6 +501,22 @@ button.console-chip {
   background: color-mix(in srgb, var(--crop) 10%, var(--panel));
 }
 
+.console-staff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+  padding: 0.6rem 0.9rem;
+  color: var(--text-2);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.console-staff strong { color: var(--text); }
+
 .console-banner-error {
   background: var(--accent-wash);
   border-color: var(--accent);
