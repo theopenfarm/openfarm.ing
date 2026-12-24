@@ -6,6 +6,7 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
 const ownership = await import(nodePath.join(process.cwd(), 'app/Support/farmer-ownership.ts'))
+const insights = await import(nodePath.join(process.cwd(), 'app/Support/insights.ts'))
 const player = await import(nodePath.join(process.cwd(), 'resources/functions/flight-replay.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
@@ -42,19 +43,25 @@ const basisText = !replay
     : replay.basis === 'sample'
       ? copy.replay.basisSample
       : replay.kind === 'drive' ? copy.replay.basisPlannedDrive : copy.replay.basisPlanned
-const marks = (replay?.marks ?? []).map(mark => ({ ...mark, clock: player.clockText(mark.t) }))
-const pictures = (replay?.data.frames ?? []).map(frame => ({ ...frame, text: strings.fillPlaceholders(copy.replay.pictureAt, { time: player.clockText(frame.t) }) }))
+const along = (seconds) => Number((Math.min(1, seconds / Math.max(1, replay?.data.durationSeconds ?? 1)) * 100).toFixed(2))
+// The same number stands on the map, on the timeline's tooltip and in the list.
+const marks = (replay?.marks ?? []).map((mark, i) => ({ ...mark, number: i + 1, clock: player.clockText(mark.t), along: along(mark.t) }))
+// More numbers than this would lie on top of each other on the map.
+const numbered = marks.length <= 30
+const severities = ['high', 'medium', 'low'].filter(severity => marks.some(mark => mark.severity === severity))
+const tally = insights.severityTally(severities.map(severity => ({ severity, count: marks.filter(mark => mark.severity === severity).length })))
+const pictures = (replay?.data.frames ?? []).map(frame => ({ ...frame, clock: player.clockText(frame.t), text: strings.fillPlaceholders(copy.replay.pictureAt, { time: player.clockText(frame.t) }) }))
 // From a finding or an alarm, the replay opens at that moment.
 const finding = ownership.holdingId(qs.queryParam(rpUrl, 'finding'))
 const asked = ownership.holdingId(qs.queryParam(rpUrl, 'at'))
 const startAt = marks.find(mark => mark.id === finding)?.t ?? (asked !== null && replay ? Math.min(asked, replay.data.durationSeconds) : '')
 const dataJson = replay ? JSON.stringify(replay.data) : ''
 const hasDrone = Boolean(replay?.data.points.length)
-const droneScale = replay ? Math.max(1, replay.data.width / 700) : 1
 const canRemove = pictures.length > 0 && replay?.kind === 'flight' && board.hasHoldingScopePermission(farm, 'flights:write')
 const removed = qs.queryParam(rpUrl, 'ok') === 'removed'
 const backHref = farm ? (moveId === null ? `/dashboard/flights?farm=${farm.id}` : `/dashboard/herding?farm=${farm.id}`) : ''
 const groundCredit = replay?.ground ? strings.fillPlaceholders(copy.aerial.credit, { credit: replay.ground.credit }).replace(/\.$/, ',') : ''
+const severityText = tally.parts.map(part => `${copy.enums.detectionSeverity[part.severity]}: ${part.count}`).join(', ')
 const durationText = replay ? player.clockText(replay.data.durationSeconds) : ''
 </script>
 
@@ -128,7 +135,13 @@ onDestroy(() => {
                     <circle cx="{{ picture.x }}" cy="{{ picture.y }}" r="4" class="replay-shot"></circle>
                   @endforeach
                   @foreach (marks as mark)
-                    <circle cx="{{ mark.x }}" cy="{{ mark.y }}" r="9" class="replay-mark replay-mark-{{ mark.severity }}"><title>{{ mark.label }}</title></circle>
+                    <g data-replay-jump="{{ mark.t }}" data-replay-found="{{ mark.t }}" transform="translate({{ mark.x }} {{ mark.y }})" class="replay-mark replay-mark-{{ mark.severity }} @if (numbered) replay-mark-numbered @endif">
+                      <title>{{ mark.number }}. {{ mark.label }}, {{ mark.clock }}</title>
+                      <circle r="9"></circle>
+                      @if (numbered)
+                        <text text-anchor="middle" dominant-baseline="central">{{ mark.number }}</text>
+                      @endif
+                    </g>
                   @endforeach
                   @if (replay.data.mob.length)
                     <circle data-replay-mob cx="{{ replay.data.mob[0][1] }}" cy="{{ replay.data.mob[0][2] }}" r="22" class="replay-mob"></circle>
@@ -140,6 +153,29 @@ onDestroy(() => {
                     </g>
                   @endif
                 </svg>
+                <div data-replay-controls hidden class="replay-controls">
+                  <button type="button" data-replay-play aria-pressed="false" aria-label="{t:replay.play}" data-play-label="{t:replay.play}" data-pause-label="{t:replay.pause}" data-playing="false" class="replay-play">
+                    <i class="i-hugeicons-play replay-icon-play" aria-hidden="true"></i>
+                    <i class="i-hugeicons-pause replay-icon-pause" aria-hidden="true"></i>
+                  </button>
+                  <div class="replay-timeline">
+                    <input type="range" data-replay-time min="0" max="{{ Math.ceil(replay.data.durationSeconds) }}" step="1" value="0" aria-label="{t:replay.moment}" class="replay-slider">
+                    @if (marks.length)
+                      <div class="replay-ticks" aria-hidden="true">
+                        @foreach (marks as mark)
+                          <span data-replay-jump="{{ mark.t }}" title="{{ mark.number }}. {{ mark.label }}, {{ mark.clock }}" class="replay-tick replay-tick-{{ mark.severity }}" style="left:{{ mark.along }}%"></span>
+                        @endforeach
+                      </div>
+                    @endif
+                  </div>
+                  <button type="button" data-replay-speed aria-label="{t:replay.speed}" title="{t:replay.speed}" class="console-chip replay-speed">8×</button>
+                </div>
+                @if (marks.length)
+                  <div data-replay-steps hidden class="replay-steps">
+                    <button type="button" data-replay-step="-1" class="console-chip console-chip-link"><i class="i-hugeicons-previous" aria-hidden="true"></i>{t:replay.previousFinding}</button>
+                    <button type="button" data-replay-step="1" class="console-chip console-chip-link">{t:replay.nextFinding}<i class="i-hugeicons-next" aria-hidden="true"></i></button>
+                  </div>
+                @endif
                 <ul class="replay-legend">
                   @if (hasDrone)
                     <li><span class="replay-key replay-key-drone"></span>{t:replay.legendDrone}</li>
@@ -148,9 +184,9 @@ onDestroy(() => {
                   @if (replay.data.mob.length)
                     <li><span class="replay-key replay-key-mob"></span>{t:replay.legendMob}</li>
                   @endif
-                  @if (marks.length)
-                    <li><span class="replay-key replay-key-mark"></span>{t:replay.legendFinding}</li>
-                  @endif
+                  @foreach (severities as severity)
+                    <li><span class="replay-key replay-key-mark replay-key-{{ severity }}"></span>{t:replay.legendFinding}: {t:enums.detectionSeverity.{{ severity }}}</li>
+                  @endforeach
                 </ul>
                 @if (replay.ground)
                   <p class="aerial-credit">{{ groundCredit }} <a href="{{ replay.ground.licenceUrl }}" target="_blank" rel="noopener license">{{ replay.ground.licence }}</a>.</p>
@@ -179,43 +215,40 @@ onDestroy(() => {
                     <div><dt>{t:replay.battery}</dt><dd class="telemetry" data-replay-battery>-</dd></div>
                   @endif
                 </dl>
-                <div data-replay-controls hidden class="replay-controls">
-                  <button type="button" data-replay-play aria-pressed="false" aria-label="{t:replay.play}" data-play-label="{t:replay.play}" data-pause-label="{t:replay.pause}" data-playing="false" class="replay-play">
-                    <i class="i-hugeicons-play replay-icon-play" aria-hidden="true"></i>
-                    <i class="i-hugeicons-pause replay-icon-pause" aria-hidden="true"></i>
-                  </button>
-                  <input type="range" data-replay-time min="0" max="{{ Math.ceil(replay.data.durationSeconds) }}" step="1" value="0" aria-label="{t:replay.moment}" class="replay-slider">
-                  <button type="button" data-replay-speed aria-label="{t:replay.speed}" class="console-chip replay-speed">8×</button>
-                </div>
               </section>
+
+              @if (replay.kind === 'flight')
+                <section class="console-panel replay-found-panel">
+                  <div class="console-panel-head">
+                    <h2 class="console-panel-title">{t:replay.findings}</h2>
+                    <span class="console-panel-meta">{{ marks.length }}</span>
+                  </div>
+                  @if (marks.length)
+                    @if (marks.length > 5)
+                      @include('severity-bar.stx', { tally, label: severityText })
+                      @include('severity-legend.stx', { tally })
+                    @endif
+                    <p class="replay-hint">{t:replay.findingsHint}@if (numbered) {t:replay.findingsHintMap}@endif</p>
+                    <ul class="replay-findings">
+                      @foreach (marks as mark)
+                        <li data-replay-found="{{ mark.t }}">
+                          <button type="button" data-replay-jump="{{ mark.t }}" aria-label="{{ mark.label }}, {t:enums.detectionSeverity.{{ mark.severity }}}, {{ mark.clock }}">
+                            <span class="replay-number replay-number-{{ mark.severity }}" aria-hidden="true">{{ mark.number }}</span>
+                            <span class="replay-finding-name">{{ mark.label }}</span>
+                            <span class="console-row-meta">{t:enums.detectionSeverity.{{ mark.severity }}}</span>
+                            <span class="replay-time"><i class="i-hugeicons-play" aria-hidden="true"></i>{{ mark.clock }}</span>
+                          </button>
+                        </li>
+                      @endforeach
+                    </ul>
+                  @else
+                    <p class="console-empty">{t:replay.findingsNone}</p>
+                  @endif
+                </section>
+              @endif
             </div>
 
             <noscript><p class="console-note">{t:replay.noscript}</p></noscript>
-
-            @if (replay.kind === 'flight')
-              <section class="console-panel">
-                <div class="console-panel-head">
-                  <h2 class="console-panel-title">{t:replay.findings}</h2>
-                  <span class="console-panel-meta">{{ marks.length }}</span>
-                </div>
-                @if (marks.length)
-                  <ul class="replay-findings">
-                    @foreach (marks as mark)
-                      <li data-replay-found="{{ mark.t }}">
-                        <button type="button" data-replay-jump="{{ mark.t }}" aria-label="{{ mark.label }}, {t:enums.detectionSeverity.{{ mark.severity }}}, {{ mark.clock }}">
-                          <span class="severity-dot severity-{{ mark.severity }}" aria-hidden="true"></span>
-                          <span>{{ mark.label }}</span>
-                          <span class="console-row-meta">{t:enums.detectionSeverity.{{ mark.severity }}}</span>
-                          <span class="console-row-meta telemetry">{{ mark.clock }}</span>
-                        </button>
-                      </li>
-                    @endforeach
-                  </ul>
-                @else
-                  <p class="console-empty">{t:replay.findingsNone}</p>
-                @endif
-              </section>
-            @endif
 
             @if (pictures.length)
               <section class="console-panel">
@@ -225,7 +258,7 @@ onDestroy(() => {
                 </div>
                 <ul class="replay-pictures">
                   @foreach (pictures as picture)
-                    <li><button type="button" data-replay-jump="{{ picture.t }}" aria-label="{{ picture.text }}"><img src="{{ picture.url }}" alt="" loading="lazy"></button></li>
+                    <li><button type="button" data-replay-jump="{{ picture.t }}" data-replay-shown="{{ picture.t }}" aria-label="{{ picture.text }}"><img src="{{ picture.url }}" alt="" loading="lazy"><span aria-hidden="true">{{ picture.clock }}</span></button></li>
                   @endforeach
                 </ul>
                 @if (canRemove)

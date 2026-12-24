@@ -1,6 +1,6 @@
 import type { ReplayPoint } from '../../resources/functions/flight-replay'
 import { describe, expect, test } from 'bun:test'
-import { clockText, frameAt, momentAt, samplePosition } from '../../resources/functions/flight-replay'
+import { clockText, frameAt, lastReached, momentAt, samplePosition, stepFrom } from '../../resources/functions/flight-replay'
 import { runPrivateDatabaseFixture } from '../support/private-database'
 
 test('a drone\'s recording is kept, played to the right people and labelled for what it is', async () => {
@@ -21,6 +21,13 @@ describe('the player', () => {
   test('shows the last picture taken, and none before the first', () => {
     const frames = [{ t: 5, x: 0, y: 0, url: 'a' }, { t: 12, x: 0, y: 0, url: 'b' }]
     expect([0, 5, 11, 12, 60].map(t => frameAt(frames, t)?.url ?? null)).toEqual([null, 'a', 'a', 'b', 'b'])
+  })
+
+  test('goes from one finding to the next, and knows which one was reached last', () => {
+    const moments = [10, 10, 25, 60]
+    expect([0, 10, 24, 25, 99].map(t => lastReached(moments, t))).toEqual([null, 10, 10, 25, 60])
+    expect([0, 10, 25, 60].map(t => stepFrom(moments, t, 1))).toEqual([10, 25, 60, null])
+    expect([10, 25, 60, 99].map(t => stepFrom(moments, t, -1))).toEqual([null, 10, 25, 60])
   })
 
   test('writes times as a clock and keeps the sample picture in its frame', () => {

@@ -235,9 +235,8 @@ const legalHoldCount = overview ? Number(overview.metrics.legalHolds) : 0
 const evidenceVaultText = overview
   ? `${strings.countText(legalHoldCount, copy.securityConsole.legalHoldsOne, copy.securityConsole.legalHoldsOther)} · ${strings.fillPlaceholders(copy.securityConsole.purgedCount, { count: overview.metrics.purgedCount })}`
   : ''
-const regionalTitle = watchLocated
-  ? strings.fillPlaceholders(copy.securityConsole.regionalTitle, { geohash: regionalFeed.centerGeohash5 })
-  : copy.securityConsole.regionalTitlePlain
+const standoffLine = overview ? strings.fillPlaceholders(copy.securityConsole.standoffLine, { away: strings.formatFigure(overview.zone.humanStandoffM), above: strings.formatFigure(overview.zone.humanStandoffAglM) }) : ''
+const privacyLine = overview ? strings.fillPlaceholders(copy.securityConsole.privacyLine, { masks: privacyMasksText, hours: strings.formatFigure(overview.zone.retentionHours) }) : ''
 const killSwitchIntro = farm ? strings.fillPlaceholders(copy.securityConsole.killSwitchIntro, { farm: String(farm.name ?? '') }) : ''
 const insuranceLine = insuranceReport
   ? strings.fillPlaceholders(copy.securityConsole.insuranceLine, { grade: insuranceReport.grade, score: insuranceReport.resilienceScore })
@@ -515,28 +514,26 @@ onMount(() => {
           <p data-form-notice role="alert" class="console-banner console-banner-error">{{ secErr }}</p>
         @endif
 
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
+        <div class="grid gap-3 grid-cols-2 lg:grid-cols-4 mt-4">
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardActiveMode}</p>
             <p class="m-0 mt-1 font-semibold text-[1.15rem]">{t:enums.securityMode.{{ overview.mode }}}</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.standoffLabel} {{ strings.formatFigure(overview.zone.humanStandoffM) }} m / {{ strings.formatFigure(overview.zone.humanStandoffAglM) }} m AGL</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ standoffLine }}</p>
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardSensorHealth}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.15rem] telemetry">{{ overview.metrics.sensorsOnline }} / {{ overview.metrics.sensorsTotal }}</p>
+            <p class="m-0 mt-1 font-semibold text-[1.15rem] telemetry">@if (overview.metrics.sensorsTotal){{ overview.metrics.sensorsOnline }} / {{ overview.metrics.sensorsTotal }}@else{t:securityConsole.cardSensorNone}@endif</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.cardSensorHealthNote}</p>
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardNightGdpr}</p>
             <p class="m-0 mt-1 font-semibold text-[1.15rem]">@if (overview.metrics.complianceReady) {t:securityConsole.complianceVerified} @else {t:securityConsole.complianceActionNeeded} @endif</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ privacyMasksText }} · {{ strings.formatFigure(overview.zone.retentionHours) }} h TTL</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ privacyLine }}</p>
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardEvidenceVault}</p>
             <p class="m-0 mt-1 font-semibold text-[1.15rem] telemetry">{{ evidenceVaultText }}</p>
-            @if (overview.zone.zoneDigestSha256)
-              <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.digestLabel} {{ overview.zone.zoneDigestSha256.slice(0, 12) }}...</p>
-            @endif
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.cardEvidenceNote}</p>
           </div>
         </div>
 
@@ -635,7 +632,7 @@ onMount(() => {
             </details>
           @endif
           @else
-            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">{t:enums.securityMode.{{ overview.mode }}} - {t:securityConsole.modeSummaries.{{ overview.mode }}}</p>
+            <p class="mt-2 max-w-[68ch] text-[0.9rem] text-[var(--text-2)]"><strong>{t:enums.securityMode.{{ overview.mode }}}.</strong> {t:securityConsole.modeSummaries.{{ overview.mode }}}</p>
           @endif
         </section>
 
@@ -768,9 +765,7 @@ onMount(() => {
               </table>
             </div>
           @else
-            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">
-              {t:securityConsole.sensorsEmpty}
-            </p>
+            <p class="console-empty">{t:securityConsole.sensorsEmpty}</p>
           @endif
         </section>
 
@@ -778,7 +773,7 @@ onMount(() => {
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:securityConsole.readinessTitle}</h2>
           </div>
-          <div class="flex flex-wrap gap-3 items-center justify-between p-4">
+          <div class="flex flex-wrap gap-3 items-center justify-between mt-2">
             <p class="m-0 max-w-[68ch] text-[0.86rem] text-[var(--text-2)]">
               {t:securityConsole.readinessBody}
             </p>
@@ -869,6 +864,8 @@ onMount(() => {
                 </tbody>
               </table>
             </div>
+          @else
+            <p class="console-empty">{t:securityConsole.passesEmpty}</p>
           @endif
         </section>
 
@@ -1074,7 +1071,7 @@ onMount(() => {
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">{{ regionalTitle }}</h2>
+            <h2 class="console-panel-title">{t:securityConsole.regionalTitlePlain}</h2>
             <span class="console-panel-meta">{{ regionalFeed.advisories.length }}</span>
           </div>
           <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
@@ -1222,8 +1219,8 @@ onMount(() => {
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (holdingAuditEntries as aEntry)
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
-                    <span class="min-w-0 break-words"><strong>{{ strings.auditActionText(aEntry.action) }}</strong> · {{ aEntry.target }}</span>
-                    <span class="font-mono text-[var(--text-3)]">{{ strings.formatDateTime(aEntry.timestamp) }} · {t:enums.auditOutcome.{{ aEntry.outcome }}}@if (aEntry.ipMasked && aEntry.ipMasked !== 'unknown') · {{ aEntry.ipMasked }}@endif</span>
+                    <span class="min-w-0 break-words"><strong>{{ strings.auditActionText(aEntry.action) }}</strong>@if (aEntry.target !== `holding:${farm.id}`) · {{ aEntry.target }}@endif</span>
+                    <span class="text-[var(--text-3)]">{{ strings.formatDateTime(aEntry.timestamp) }} · {t:enums.auditOutcome.{{ aEntry.outcome }}}@if (aEntry.ipMasked && aEntry.ipMasked !== 'unknown') · {{ aEntry.ipMasked }}@endif</span>
                   </li>
                 @endforeach
               </ul>
@@ -1245,7 +1242,7 @@ onMount(() => {
               <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                 <p class="text-[var(--text-3)]">{t:securityConsole.insuranceResilience}</p>
                 <p class="mt-1 font-semibold telemetry">{{ insuranceLine }}</p>
-                <p class="mt-1 font-mono text-[0.74rem] text-[var(--text-3)]">Merkle {{ insuranceReport.merkleAuditRoot.slice(0, 14) }}...</p>
+                <span class="mt-2 score-bar" aria-hidden="true"><span style="width:{{ insuranceReport.resilienceScore }}%"></span></span>
               </div>
             @endif
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
@@ -1264,6 +1261,8 @@ onMount(() => {
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.killSwitchesMonitored}: {{ holdingKillSwitches.length }}</p>
             </div>
           </div>
+          <details class="mt-3 text-[0.85rem]">
+          <summary class="cursor-pointer">{t:securityConsole.exportsTitle}</summary>
           <div class="flex flex-wrap gap-2 mt-3">
             <a href="/api/security/siem/export?format=ocsf&amp;farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.exportOcsf}</a>
             <a href="/api/security/siem/export?format=cef&amp;farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.exportCef}</a>
@@ -1271,6 +1270,7 @@ onMount(() => {
             <a href="/api/security/sbom?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.exportSbom}</a>
             <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">{t:securityConsole.downloadSdk}</a>
           </div>
+          </details>
           @if (canWriteSecurity)
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
             <button

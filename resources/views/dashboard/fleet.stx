@@ -455,7 +455,7 @@ onDestroy(() => {
           <p class="mt-2 text-[0.78rem] text-[var(--text-3)]">{t:fleetConsole.energyExampleNote}</p>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">DIN SPEC 91434 Agri-PV</p>
+              <p class="text-[var(--text-3)]">{t:fleetConsole.solarTitle}</p>
               <p class="mt-1 font-semibold telemetry">{t:enums.agriPvDispatch.{{ agriPvSnap.dispatchAction }}} · {{ agriPvSelf }}</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:fleetConsole.netGrid}: {{ strings.formatFigure(agriPvSnap.netGridKw) }} kW</p>
             </div>

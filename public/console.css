@@ -151,6 +151,7 @@ button.console-chip {
 
 .console-panels-empty { grid-template-columns: 1fr 1.15fr; }
 .console-panels-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.console-panels.console-panels-one { grid-template-columns: minmax(0, 1fr); }
 
 .console-table-wrap {
   margin-top: 0.9rem;
@@ -323,7 +324,7 @@ button.console-chip {
   border-radius: 6px;
 }
 
-.console-empty { margin-top: 0.8rem; max-width: 42ch; font-size: 0.9rem; line-height: 1.5; color: var(--text-2); }
+.console-empty { margin-top: 0.8rem; max-width: 68ch; font-size: 0.9rem; line-height: 1.5; color: var(--text-2); }
 
 .console-card-icon {
   display: inline-block;
@@ -610,6 +611,9 @@ button.console-chip {
 .replay-basis-planned,
 .replay-basis-sample { color: var(--text); background: var(--accent-wash); border-color: var(--accent); }
 .replay-stage { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0.85rem; align-items: start; }
+/* What the camera saw and what was found stand beside the map they belong to. */
+.replay-stage:has(.replay-found-panel) { grid-template-rows: auto 1fr; }
+.replay-map-panel { grid-row: span 2; }
 .replay-map { display: block; width: 100%; max-height: 68vh; background: var(--bg-2); border-radius: 12px; }
 .replay-map polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .replay-field { fill: color-mix(in srgb, var(--crop) 14%, transparent); stroke: var(--crop); stroke-width: 2.5; }
@@ -618,8 +622,15 @@ button.console-chip {
 .replay-route { stroke: var(--text-3); stroke-width: 1.6; opacity: 0.45; }
 .replay-flown { stroke: var(--accent); stroke-width: 3.5; }
 .replay-shot { fill: var(--text-3); opacity: 0.6; }
-.replay-mark { fill: var(--panel); stroke: var(--text-2); stroke-width: 3.5; }
-.replay-mark-high { stroke: var(--accent); }
+.replay-mark { cursor: pointer; }
+.replay-mark circle { fill: var(--panel); stroke: var(--text-2); stroke-width: 3.5; }
+.replay-mark-numbered circle { r: 15px; }
+.replay-mark text { font-size: 17px; font-weight: 700; fill: var(--text); }
+.replay-mark-high circle { stroke: #d92d20; }
+.replay-mark-medium circle { stroke: #ffb020; }
+.replay-mark.is-reached circle { fill: var(--text); }
+.replay-mark.is-reached text { fill: var(--panel); }
+.replay-mark.is-now circle { stroke-width: 7; }
 .replay-mob { fill: color-mix(in srgb, var(--crop) 55%, transparent); stroke: var(--crop); stroke-width: 3; }
 .replay-drone polygon { fill: var(--text); }
 .replay-drone-halo { fill: var(--panel); stroke: var(--text); stroke-width: 3; }
@@ -629,7 +640,9 @@ button.console-chip {
 .replay-key-drone { background: var(--text); }
 .replay-key-route { height: 0.2rem; width: 1.1rem; border-radius: 2px; background: var(--accent); }
 .replay-key-mob { background: var(--crop); }
-.replay-key-mark { border: 2px solid var(--accent); }
+.replay-key-mark { border: 2px solid var(--text-2); }
+.replay-key-high { border-color: #d92d20; }
+.replay-key-medium { border-color: #ffb020; }
 
 .replay-view { position: relative; display: grid; place-items: center; margin-top: 0.7rem; aspect-ratio: 4 / 3; overflow: hidden; background: var(--bg-2); border-radius: 12px; }
 .replay-view img { width: 100%; height: 100%; object-fit: contain; }
@@ -650,20 +663,47 @@ button.console-chip {
 .replay-play:hover { background: var(--accent-2); }
 .replay-play[data-playing="true"] .replay-icon-play,
 .replay-play[data-playing="false"] .replay-icon-pause { display: none; }
-.replay-slider { flex: 1 1 auto; min-width: 0; height: 2.75rem; accent-color: var(--accent); }
+.replay-timeline { position: relative; flex: 1 1 auto; min-width: 0; }
+.replay-slider { display: block; width: 100%; height: 2.75rem; margin: 0; accent-color: var(--accent); }
+/* The slider's thumb stops half its width short of either end, and so do the ticks. */
+.replay-ticks { position: absolute; right: 8px; bottom: 0; left: 8px; height: 0.7rem; }
+.replay-tick { position: absolute; bottom: 0; width: 0.7rem; height: 100%; margin-left: -0.35rem; cursor: pointer; }
+.replay-tick::before { position: absolute; inset: 0 auto 0 50%; width: 3px; margin-left: -1.5px; content: ""; background: var(--line-strong); border-radius: 2px; }
+.replay-tick-high::before { background: #d92d20; }
+.replay-tick-medium::before { background: #ffb020; }
+.replay-steps { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; margin-top: 0.7rem; }
+.replay-steps[hidden] { display: none; }
+.replay-steps button { min-height: 2.75rem; }
+.replay-steps button:disabled { cursor: default; opacity: 0.45; }
 .replay-speed { min-width: 3.4rem; min-height: 2.75rem; justify-content: center; }
 
-.replay-findings { max-height: 22rem; margin: 0.6rem 0 0; padding: 0; overflow-y: auto; list-style: none; }
-.replay-findings button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0.7rem; align-items: center; width: 100%; min-height: 2.75rem; padding: 0.4rem 0.3rem; font: inherit; font-size: 0.88rem; color: var(--text-3); text-align: left; cursor: pointer; background: none; border: 0; border-bottom: 1px solid var(--line-soft); }
-.replay-findings .is-reached button { color: var(--text); }
+.replay-hint { margin: 0.35rem 0 0; font-size: 0.82rem; color: var(--text-3); }
+.replay-findings { max-height: 22rem; margin: 0.5rem -0.5rem 0; padding: 0; overflow-y: auto; list-style: none; }
+.replay-findings li + li { border-top: 1px solid var(--line-soft); }
+.replay-findings button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0.75rem; align-items: center; width: 100%; min-height: 3rem; padding: 0.4rem 0.5rem; font: inherit; font-size: 0.9rem; color: var(--text); text-align: left; cursor: pointer; background: none; border: 0; border-radius: 8px; }
 .replay-findings button:hover { background: var(--bg-2); }
+.replay-findings .is-now button { background: var(--accent-wash); }
+.replay-finding-name { font-weight: 600; }
+.replay-number { display: grid; place-items: center; min-width: 1.6rem; height: 1.6rem; padding: 0 0.3rem; font-size: 0.76rem; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--panel); border: 2px solid var(--text-2); border-radius: 999px; }
+.replay-number-high { border-color: #d92d20; }
+.replay-number-medium { border-color: #ffb020; }
+.is-reached .replay-number { color: var(--panel); background: var(--text); }
+.replay-time { display: inline-flex; gap: 0.35rem; align-items: center; min-width: 3.6rem; justify-content: flex-end; font-size: 0.82rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
 .replay-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.6rem; margin: 0.7rem 0 0; padding: 0; list-style: none; }
 .replay-pictures button { display: block; width: 100%; padding: 0; cursor: pointer; background: none; border: 0; }
 .replay-pictures img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
+.replay-pictures span { display: block; margin-top: 0.25rem; font-size: 0.78rem; font-variant-numeric: tabular-nums; color: var(--text-3); }
+.replay-pictures .is-now img { outline: 3px solid var(--accent); outline-offset: 2px; }
+.replay-pictures .is-now span { font-weight: 700; color: var(--text); }
 
 @media (max-width: 900px) {
   .replay-stage { grid-template-columns: minmax(0, 1fr); }
   .replay-map { max-height: 52vh; }
+  .replay-map-panel { grid-row: auto; }
+}
+@media (max-width: 560px) {
+  .replay-mark-numbered circle { r: 25px; }
+  .replay-mark text { font-size: 29px; }
 }
 
 /* The holding from above. White, yellow and black are the photo's own ink and
@@ -732,6 +772,9 @@ button.console-chip {
 /* A replay over the photo needs the photo's ink too. */
 .replay-map-photo .replay-field { fill: none; stroke: #fff; stroke-width: 3; }
 .replay-map-photo .replay-route { stroke: #fff; opacity: 0.6; }
+/* The accent is too dark to follow on a photo of a field. */
+.replay-map-photo .replay-flown { stroke: #ff8a3d; }
+.replay-map-photo ~ .replay-legend .replay-key-route { background: #ff8a3d; }
 .replay-map-photo .replay-shot { fill: #fff; }
 .replay-map-photo .replay-corridor { stroke: rgb(255 210 31 / 0.4); }
 .replay-map-photo .replay-mob { fill: rgb(255 210 31 / 0.65); stroke: #10150f; }
@@ -873,3 +916,12 @@ button.console-chip {
 @media (forced-colors: active) {
   .sev-part, .spray-open, .month-bar, .meter > span, .rotation-crop, .crop-key { forced-color-adjust: none; }
 }
+
+/* A score out of 100, always beside the figure itself. */
+.score-bar { display: block; height: 0.4rem; margin-top: 0.5rem; overflow: hidden; background: var(--bg-2); border-radius: 999px; }
+.score-bar > span { display: block; height: 100%; background: var(--crop); border-radius: 999px; }
+.herd-facts { display: grid; gap: 0.35rem; margin: 0.6rem 0 0; font-size: 0.8rem; }
+.herd-facts > div { display: flex; gap: 1rem; justify-content: space-between; }
+.herd-facts dt { color: var(--text-2); }
+.herd-facts dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.console-panel-head + .sev-bar { margin-top: 0.75rem; }

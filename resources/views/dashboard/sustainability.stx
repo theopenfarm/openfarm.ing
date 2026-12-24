@@ -130,12 +130,12 @@ const canRecord = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fmis:w
 const unsprayedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.unsprayedShare, { percent: ledger.unsprayedSharePercent }) : ''
 const scoutedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.scoutedMinimum, { hectares: ledger.scoutedHectares }) : ''
 const co2eAvoidedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.co2eAvoided, { kg: ledger.co2eAvoidedKg }) : ''
-const treatmentLine = summary && report
-  ? strings.fillPlaceholders(copy.sustainabilityConsole.treatmentLine, {
-      prescribed: summary.totals.prescribedHectares,
-      from: strings.formatDay(String(report.activity?.from ?? '').slice(0, 10)),
-      applied: summary.totals.treatedHectares,
-      unique: summary.totals.uniqueCoveredHectares ?? copy.sustainabilityConsole.unknownLower,
+const uniqueHectares = summary ? summary.totals.uniqueCoveredHectares : null
+const treatedArea = uniqueHectares == null ? copy.sustainabilityConsole.unknownLower : `${strings.formatFigure(uniqueHectares)} ha`
+const treatedNote = summary
+  ? strings.fillPlaceholders(copy.sustainabilityConsole.treatedNote, {
+      applied: strings.formatFigure(summary.totals.treatedHectares),
+      prescribed: strings.formatFigure(summary.totals.prescribedHectares),
     })
   : ''
 const controlsHeading = cert ? strings.fillPlaceholders(copy.sustainabilityConsole.controlsHeading, { id: cert.certificateId }) : ''
@@ -217,7 +217,7 @@ onDestroy(() => {
           <p data-form-notice role="alert" class="console-banner console-banner-error">{{ susErr }}</p>
         @endif
 
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
+        <div class="grid gap-3 grid-cols-2 lg:grid-cols-3 mt-4">
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.herbicideSavings}</p>
             <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ strings.formatFigure(ledger.herbicideSavedLitres) }} L</p>
@@ -228,6 +228,13 @@ onDestroy(() => {
             <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ strings.formatEuros(ledger.inputCostSavedEur) }}</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ co2eAvoidedLine }}</p>
           </div>
+          @if (summary.totals.treatmentPeriod)
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.treatedTitle}</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ treatedArea }}</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ treatedNote }}</p>
+          </div>
+          @endif
           @if (report.nutrient.mineralNitrogenKg != null)
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.mineralNitrogen}</p>
@@ -247,9 +254,6 @@ onDestroy(() => {
           <p class="mt-3 console-note">{t:sustainabilityConsole.notYet} @if (report.nutrient.mineralNitrogenKg == null){t:sustainabilityConsole.notYetNitrogen}@endif @if (!cert){t:sustainabilityConsole.notYetInsurer}@endif</p>
         @endif
 
-        @if (summary.totals.treatmentPeriod)
-          <p class="mt-4 text-sm">{{ treatmentLine }}</p>
-        @endif
         @if (cert)
         <section class="mt-4 console-panel">
           <div class="console-panel-head">

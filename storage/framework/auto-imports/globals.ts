@@ -49,6 +49,8 @@ declare global {
   const indexAt: typeof autoImports.indexAt
   const momentAt: typeof autoImports.momentAt
   const frameAt: typeof autoImports.frameAt
+  const lastReached: typeof autoImports.lastReached
+  const stepFrom: typeof autoImports.stepFrom
   const clockText: typeof autoImports.clockText
   const samplePosition: typeof autoImports.samplePosition
   const mountFlightReplay: typeof autoImports.mountFlightReplay

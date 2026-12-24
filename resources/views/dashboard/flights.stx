@@ -266,7 +266,7 @@ onDestroy(() => {
         </section>
         @endif
 
-        <div class="mt-4 console-panels @if (upcoming.length) console-panels-two @endif">
+        <div class="mt-4 console-panels @if (upcoming.length) console-panels-two @else console-panels-one @endif">
           <section class="console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:flights.upcoming}</h2>

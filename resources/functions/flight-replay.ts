@@ -82,6 +82,16 @@ export function frameAt(frames: readonly ReplayFrame[], t: number): ReplayFrame 
   return shown
 }
 
+/** Of these moments in order, the one the flight reached last by second `t`; null before the first. */
+export function lastReached(moments: readonly number[], t: number): number | null {
+  return moments.findLast(moment => moment <= t) ?? null
+}
+
+/** The next finding after second `t`, or the one before it. Those of the same second count as one stop. */
+export function stepFrom(moments: readonly number[], t: number, direction: -1 | 1): number | null {
+  return (direction === 1 ? moments.find(moment => moment > t + 0.5) : moments.findLast(moment => moment < t - 0.5)) ?? null
+}
+
 /** `75` as `1:15`, and over an hour as `1:02:05`. */
 export function clockText(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds))
@@ -116,6 +126,10 @@ export function mountFlightReplay(): () => void {
   const picture = find<HTMLImageElement>('picture')
   const sample = find<HTMLElement>('sample')
   const waiting = find<HTMLElement>('waiting')
+  const moments = data.findings.map(finding => finding.t).sort((a, b) => a - b)
+  const steps = [...host.querySelectorAll<HTMLButtonElement>('[data-replay-step]')]
+  const found = [...host.querySelectorAll<HTMLElement | SVGElement>('[data-replay-found]')]
+  const shown = [...host.querySelectorAll<HTMLElement>('[data-replay-shown]')]
   if (!slider || !play || data.points.length + data.mob.length === 0)
     return () => {}
 
@@ -158,8 +172,16 @@ export function mountFlightReplay(): () => void {
     put('clock', clockText(at))
     put('altitude', now?.altitudeM == null ? '-' : `${Math.round(now.altitudeM)} m`)
     put('battery', now?.batteryPercent == null ? '-' : `${Math.round(now.batteryPercent)} %`)
-    for (const item of host.querySelectorAll<HTMLElement>('[data-replay-found]'))
-      item.classList.toggle('is-reached', Number(item.dataset.replayFound) <= at)
+    const current = lastReached(moments, at)
+    for (const item of found) {
+      const moment = Number(item.dataset.replayFound)
+      item.classList.toggle('is-reached', moment <= at)
+      item.classList.toggle('is-now', moment === current)
+    }
+    for (const item of shown)
+      item.classList.toggle('is-now', frame !== null && Number(item.dataset.replayShown) === frame.t)
+    for (const step of steps)
+      step.disabled = stepFrom(moments, at, Number(step.dataset.replayStep) < 0 ? -1 : 1) === null
   }
 
   const stop = () => {
@@ -200,7 +222,15 @@ export function mountFlightReplay(): () => void {
     put('speed', `${rate}×`)
   }
   const onJump = (event: Event) => {
-    const target = (event.target as Element | null)?.closest<HTMLElement>('[data-replay-jump]')
+    const step = (event.target as Element | null)?.closest<HTMLElement>('[data-replay-step]')
+    if (step) {
+      const moment = stepFrom(moments, at, Number(step.dataset.replayStep) < 0 ? -1 : 1)
+      stop()
+      if (moment !== null)
+        go(moment)
+      return
+    }
+    const target = (event.target as Element | null)?.closest<HTMLElement | SVGElement>('[data-replay-jump]')
     if (!target)
       return
     event.preventDefault()
@@ -214,6 +244,9 @@ export function mountFlightReplay(): () => void {
   speed?.addEventListener('click', onSpeed)
   host.addEventListener('click', onJump)
   host.querySelector<HTMLElement>('[data-replay-controls]')!.hidden = false
+  const stepRow = find<HTMLElement>('steps')
+  if (stepRow)
+    stepRow.hidden = false
   put('speed', `${rate}×`)
   go(Number(host.dataset.replayStart) || 0)
   // Somebody who asked for the replay wants it to run, unless they came for one moment of it or want less motion.
