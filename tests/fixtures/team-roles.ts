@@ -2,11 +2,13 @@ import type { FarmTeamRole } from '../../app/Support/team/access'
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { Auth, authCookieName } from '@stacksjs/auth'
+import { assignRole } from '@stacksjs/auth/rbac'
 import { database } from '@stacksjs/config'
 import { mail, onMailSent } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import SendTeamInvitation from '../../app/Jobs/SendTeamInvitation'
+import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -17,7 +19,8 @@ await injectGlobalAutoImports()
 
 // The owner has two holdings. Everyone else is invited to the first only; the
 // field manager co-manages one of its two fields; the neighbour has their own.
-const people = ['owner', 'co_manager', 'agronomist', 'contractor', 'night_watch', 'field_manager', 'neighbour'] as const
+// Staff hold the administrator role and nothing on any holding.
+const people = ['owner', 'co_manager', 'agronomist', 'contractor', 'night_watch', 'field_manager', 'neighbour', 'staff'] as const
 type Person = typeof people[number]
 const seed = new Database(privateDatabase, { readwrite: true })
 people.forEach((name, i) => seed.run('INSERT INTO users(id, name, email, password, email_verified_at) VALUES (?, ?, ?, \'x\', \'2026-01-01 00:00:00\')', [i + 1, name, `${name}@farm.test`]))
@@ -35,6 +38,9 @@ for (const [id, farm, field] of [[1, 1, 1], [2, 1, 2], [3, 2, 3]] as const) {
 for (const role of ['co_manager', 'agronomist', 'contractor', 'night_watch'] as FarmTeamRole[])
   assert(grantFarmTeamAccess({ farmId: 1, email: `${role}@farm.test`, displayName: role, role, invitedByUserId: 1 }).ok)
 assert(grantFarmTeamAccess({ farmId: 1, email: 'field_manager@farm.test', displayName: 'Field manager', role: 'co_manager', fieldIds: [1], invitedByUserId: 1 }).ok)
+
+seed.run('INSERT OR IGNORE INTO roles(name, guard_name) VALUES (\'admin\', \'web\')')
+await assignRole({ id: people.indexOf('staff') + 1 }, 'admin')
 
 const cookies = new Map<Person, string>()
 for (const [i, name] of people.entries())
@@ -59,13 +65,13 @@ async function matrix(label: string, path: string, body: Record<string, unknown>
 }
 
 // What each role may read and do on the holding they were invited to.
-await matrix('security overview', '/api/security?farm=1', undefined, ['owner', 'co_manager', 'night_watch'])
+await matrix('security overview', '/api/security?farm=1', undefined, ['owner', 'co_manager', 'night_watch', 'staff'])
 await matrix('security mode', '/api/security/mode', { farm_id: 1, mode: 'night_armed' }, ['owner', 'co_manager'])
 await matrix('delivery pass', '/api/security/passes', { farm_id: 1, label: 'Feed lorry', identifier: 'RO-AB 1' }, ['owner', 'co_manager'], 201)
 await matrix('calendar', '/api/calendar/holding.ics?farm=1', undefined, ['owner', 'co_manager'])
-await matrix('sustainability', '/api/sustainability?farm=1', undefined, ['owner', 'co_manager', 'agronomist'])
-await matrix('compliance archive', '/api/compliance/export?farm=1', undefined, ['owner', 'co_manager'])
-await matrix('register export', '/api/herding/register-export?farm=1', undefined, ['owner', 'co_manager'])
+await matrix('sustainability', '/api/sustainability?farm=1', undefined, ['owner', 'co_manager', 'agronomist', 'staff'])
+await matrix('compliance archive', '/api/compliance/export?farm=1', undefined, ['owner', 'co_manager', 'staff'])
+await matrix('register export', '/api/herding/register-export?farm=1', undefined, ['owner', 'co_manager', 'staff'])
 await matrix('new field', '/api/dashboard/fields', { farm_id: 1, name: 'New parcel', crop: 'Rye', hectares: 3 }, ['owner', 'co_manager'], 201)
 await matrix('new herd', '/api/dashboard/herds', { farm_id: 1, name: 'Heifers', head_count: 12 }, ['owner', 'co_manager'], 201)
 await matrix('team list', '/api/team?farm=1', undefined, ['owner'])
@@ -77,9 +83,26 @@ await matrix('audit trail', '/api/account/security-audit?farm=1', undefined, ['o
 // Live events reach whoever may read security, and nobody else.
 for (const who of people) {
   const stream = await send(who, '/api/stream/holding?farm=1')
-  assert.equal(stream.status, ['owner', 'co_manager', 'night_watch'].includes(who) ? 200 : 403, `stream: ${who}`)
+  assert.equal(stream.status, ['owner', 'co_manager', 'night_watch', 'staff'].includes(who) ? 200 : 403, `stream: ${who}`)
   await stream.body?.cancel()
 }
+
+// Staff read every holding, leave no write behind, and the owner can tell.
+for (const farm of [1, 2, 3]) {
+  const seen = await (await send('staff', `/api/native/dashboard?farm_id=${farm}`)).json() as Record<string, any>
+  assert.equal(seen.farm?.name, ['Home farm', 'Hill farm', 'Next door'][farm - 1], `staff see holding ${farm}`)
+  assert.equal(await status('staff', `/api/herding?farm=${farm}`), 200, `staff see the herding of holding ${farm}`)
+}
+assert.equal(await status('staff', '/api/native/detections/1', { intent: 'treated' }), 403)
+assert.equal(await status('staff', '/api/native/flights/1/cancel', {}), 403)
+assert.equal(await status('staff', '/api/native/flights', { purpose: 'field-mapping', field_id: 1 }), 403)
+assert.equal(await status('staff', '/api/security/readiness-drill', { farm_id: 1 }), 403, 'a role that reads may run the drill, staff may not')
+assert.equal(await status('staff', '/api/security/lone-worker', { farm_id: 1, operation: 'list' }), 403)
+const visits = listHoldingAudit(1).filter(entry => entry.action === 'staff_view')
+assert.deepEqual(visits.map(entry => entry.actor), ['staff:8'], 'one note a day, however many pages')
+seed.run('UPDATE users SET email_verified_at = NULL WHERE id = 8')
+assert.equal(await status('staff', '/api/security?farm=1'), 403, 'an address nobody proved gives no staff view')
+seed.run('UPDATE users SET email_verified_at = \'2026-01-01 00:00:00\' WHERE id = 8')
 
 // A grant for one field reaches that field's records and no other's.
 const detectionStatus = (id: number) => (seed.query('SELECT status FROM detections WHERE id = ?').get(id) as { status: string }).status

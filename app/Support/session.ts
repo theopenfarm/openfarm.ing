@@ -412,7 +412,7 @@ export async function resolveHoldingApiActor(
 }
 
 export type ScopedHolding =
-  | { ok: true, actor: HoldingApiActor, farmId: number, farmName?: string, accessVia: 'owner' | 'delegated' | 'api_key', role: string, permits: (scope: string) => boolean, headers: Record<string, string> }
+  | { ok: true, actor: HoldingApiActor, farmId: number, farmName?: string, accessVia: 'owner' | 'delegated' | 'staff' | 'api_key', role: string, permits: (scope: string) => boolean, headers: Record<string, string> }
   | { ok: false, response: Response }
 
 /**
@@ -421,7 +421,7 @@ export type ScopedHolding =
  * Preserves HTTP 429 quota headers and 403 scope/no-holding errors.
  */
 export async function requireScopedHolding(
-  request: { headers?: Headers | null, get?: (key: string) => unknown, url?: string, jsonBody?: Record<string, unknown> } | null | undefined,
+  request: { headers?: Headers | null, method?: string, get?: (key: string) => unknown, url?: string, jsonBody?: Record<string, unknown> } | null | undefined,
   requiredScope: ApiKeyScope,
   /** `memberScope`: what a signed-in person needs instead, on any field of the holding. API keys still need `requiredScope`. */
   options?: { problemJson?: boolean, memberScope?: string },
@@ -450,6 +450,7 @@ export async function requireScopedHolding(
   const headers = { ...privateHeaders, ...actor.quotaHeaders }
   const { accessibleFarmsFor, allowedFieldIdsForScope, hasHoldingScopePermission } = await import('./dashboard')
   const { requestedHolding } = await import('./holding-request')
+  const { noteStaffView, onlyReads } = await import('./staff-access')
   const requested = requestedHolding(request ?? {})
   if (!requested.ok)
     return refuse(422, 'invalid_farm_id', 'Invalid holding', requested.message, headers)
@@ -462,11 +463,13 @@ export async function requireScopedHolding(
   }
 
   const farm = (await accessibleFarmsFor(actor.userId, actor.email, Boolean(actor.emailVerified)))
-    .find(holding => (requested.id === null || holding.id === requested.id) && (options?.memberScope
+    .find(holding => (requested.id === null || holding.id === requested.id) && (holding.accessVia !== 'staff' || onlyReads(request)) && (options?.memberScope
       ? allowedFieldIdsForScope(holding, options.memberScope)?.length !== 0
       : hasHoldingScopePermission(holding, requiredScope)))
   if (!farm)
     return refuse(403, 'no_holding', 'Holding required', 'No holding is associated with this account.', headers)
+  if (farm.accessVia === 'staff')
+    noteStaffView(farm.id, actor.userId)
 
   return { ok: true, actor, farmId: farm.id, farmName: farm.name, accessVia: farm.accessVia, role: farm.role, permits: scope => hasHoldingScopePermission(farm, scope), headers }
 }

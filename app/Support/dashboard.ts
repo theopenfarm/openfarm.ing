@@ -8,6 +8,7 @@ import Field from '../Models/Field'
 import Mission from '../Models/Mission'
 import { FARM_ROLE_PERMISSIONS, hasFarmPermission, listDelegatedGrantsForEmail } from './team/access'
 import { isoDay, queryFallback } from './query-fallback'
+import { isStaff, noteStaffView, STAFF_PERMISSIONS, STAFF_ROLE } from './staff-access'
 
 const safely = queryFallback('dashboard')
 
@@ -210,7 +211,7 @@ export interface AccessibleHolding {
   region: string
   hectares: number
   segment: string
-  accessVia: 'owner' | 'delegated'
+  accessVia: 'owner' | 'delegated' | 'staff'
   role: string
   allowedFieldIds: number[] | null
   grants: DelegatedGrantScope[]
@@ -218,6 +219,7 @@ export interface AccessibleHolding {
 
 function roleGrantsScope(role: string, requiredScope: string): boolean {
   if (role === 'owner') return true
+  if (role === STAFF_ROLE) return STAFF_PERMISSIONS.includes(requiredScope)
   if (!Object.hasOwn(FARM_ROLE_PERMISSIONS, role)) return false
   const perms = FARM_ROLE_PERMISSIONS[role as keyof typeof FARM_ROLE_PERMISSIONS]
   return perms.includes('*') || perms.includes(requiredScope)
@@ -297,7 +299,8 @@ export function hasHoldingScopePermission(
 
 /**
  * Merges holdings directly owned by `userId` with active, non-expired
- * delegated farm team grants matching a verified `email`.
+ * delegated farm team grants matching a verified `email`. Staff also get every
+ * other holding, to read only.
  */
 export async function accessibleFarmsFor(
   userId: number,
@@ -319,13 +322,12 @@ export async function accessibleFarmsFor(
 
   const grants = listDelegatedGrantsForEmail(email)
   const delegatedIds = [...new Set(grants.map(g => g.farmId).filter(id => !seen.has(id)))]
-  if (delegatedIds.length === 0)
-    return out
-
-  const delegatedRows = await safely(
-    () => Farm.whereIn('id', delegatedIds).orderBy('id', 'asc').get(),
-    [] as any[],
-  )
+  const delegatedRows = delegatedIds.length === 0
+    ? []
+    : await safely(
+        () => Farm.whereIn('id', delegatedIds).orderBy('id', 'asc').get(),
+        [] as any[],
+      )
   const roleRank: Record<string, number> = { owner: 5, co_manager: 4, agronomist: 3, night_watch: 2, contractor: 1 }
   const grantsByFarm = new Map<number, DelegatedGrantScope[]>()
   for (const grant of grants) {
@@ -361,6 +363,27 @@ export async function accessibleFarmsFor(
       allowedFieldIds,
       grants: farmGrants,
     })
+    seen.add(fid)
+  }
+
+  if (await isStaff(userId)) {
+    const rows = await safely(() => Farm.orderBy('id', 'asc').get(), [] as any[])
+    for (const row of rows) {
+      const id = Number(row.id)
+      if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id))
+        continue
+      out.push({
+        id,
+        name: String(row.name ?? ''),
+        region: String(row.region ?? ''),
+        hectares: Number(row.hectares ?? 0),
+        segment: String(row.segment ?? ''),
+        accessVia: 'staff',
+        role: STAFF_ROLE,
+        allowedFieldIds: null,
+        grants: [{ role: STAFF_ROLE, fieldIds: null }],
+      })
+    }
   }
   return out
 }
@@ -376,12 +399,13 @@ export async function accessibleFarmFor(
   const list = await accessibleFarmsFor(userId, email, emailVerified)
   if (list.length === 0)
     return null
-  if (requestedFarmId !== undefined && requestedFarmId !== null) {
-    if (!Number.isSafeInteger(requestedFarmId) || requestedFarmId <= 0)
-      return null
-    return list.find(f => f.id === requestedFarmId) ?? null
-  }
-  return list[0] ?? null
+  // An id that is no holding's, such as 0, finds none rather than the first.
+  const chosen = requestedFarmId === undefined || requestedFarmId === null
+    ? list[0] ?? null
+    : list.find(f => f.id === requestedFarmId) ?? null
+  if (chosen?.accessVia === 'staff')
+    noteStaffView(chosen.id, userId)
+  return chosen
 }
 
 export interface ScopeActor { id: unknown, email?: string | null, emailVerified?: boolean | null }
@@ -736,7 +760,7 @@ export async function dashboardFor(
   if (!userId)
     return empty
 
-  let farm: AccessibleHolding | { id: number | string, name?: unknown, region?: unknown, hectares?: unknown, segment?: unknown, accessVia?: 'owner' | 'delegated', role?: string, allowedFieldIds?: number[] | null, grants?: DelegatedGrantScope[] } | null = null
+  let farm: AccessibleHolding | { id: number | string, name?: unknown, region?: unknown, hectares?: unknown, segment?: unknown, accessVia?: AccessibleHolding['accessVia'], role?: string, allowedFieldIds?: number[] | null, grants?: DelegatedGrantScope[] } | null = null
   if (access?.email && access.emailVerified) {
     const accessible = await accessibleFarmFor(userId, access.email, true, requestedFarmId)
     if (accessible)

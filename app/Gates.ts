@@ -1,15 +1,6 @@
 import type { GateUser } from '@stacksjs/auth'
 import { defineGates } from '@stacksjs/auth'
-import { hasAnyRole } from '@stacksjs/auth/rbac'
-
-const ADMIN_ROLES = ['admin', 'superadmin', 'super-admin', 'owner']
-
-async function holdsAdminRole(user: GateUser | null): Promise<boolean> {
-  const id = Number(user?.id)
-  if (!Number.isInteger(id) || id <= 0)
-    return false
-  return await hasAnyRole({ id }, ADMIN_ROLES)
-}
+import { isStaff } from './Support/staff-access'
 
 /**
  * Authorization Gates Configuration.
@@ -18,8 +9,8 @@ async function holdsAdminRole(user: GateUser | null): Promise<boolean> {
  * (anyone can self-register an unverified email).
  */
 export const gates = {
-  'access-admin': async (user: GateUser | null) => holdsAdminRole(user),
-  'edit-settings': async (user: GateUser | null) => holdsAdminRole(user),
+  'access-admin': async (user: GateUser | null) => isStaff(user?.id),
+  'edit-settings': async (user: GateUser | null) => isStaff(user?.id),
   'view-dashboard': (user: GateUser | null) => user !== null,
 }
 

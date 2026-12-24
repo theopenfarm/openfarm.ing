@@ -4,6 +4,7 @@ import { holdingId } from './farmer-ownership'
 import { seeOther, wantsHtml } from './formResponse'
 import { recordHoldingAudit } from './security/holding-audit'
 import { resolveTrustedClientIp } from './session'
+import { noteStaffView, onlyReads } from './staff-access'
 
 /**
  * Which holding a signed-in request may act on.
@@ -21,7 +22,7 @@ export interface HoldingReach { id: number, name: string, fieldIds: number[] | n
 
 export interface HoldingRefusal { ok: false, status: 403 | 422, message: string }
 
-interface HoldingRequest { url?: string, get?: (key: string) => unknown, jsonBody?: Record<string, unknown> }
+interface HoldingRequest { method?: string, url?: string, get?: (key: string) => unknown, jsonBody?: Record<string, unknown> }
 
 const SELECTORS = ['farm_id', 'farm', 'farmId'] as const
 
@@ -72,9 +73,15 @@ export async function holdingsForAction(
   for (const holding of await accessibleFarmsFor(Number(actor.id), actor.email, Boolean(actor.emailVerified))) {
     if (requested.id !== null && holding.id !== requested.id)
       continue
+    // Staff look, and change nothing, even where a role that reads may.
+    if (holding.accessVia === 'staff' && !onlyReads(request))
+      continue
     const fieldIds = permittedFields(permission, scope => allowedFieldIdsForScope(holding, scope))
-    if (fieldIds === null || fieldIds.length > 0)
+    if (fieldIds === null || fieldIds.length > 0) {
       reach.push({ id: holding.id, name: holding.name, fieldIds })
+      if (holding.accessVia === 'staff' && requested.id !== null)
+        noteStaffView(holding.id, Number(actor.id))
+    }
   }
   return reach.length > 0 ? { ok: true, requestedFarmId: requested.id, reach } : outOfScope()
 }
