@@ -59,6 +59,7 @@ export const actions = {
   'Actions/Dashboard/FieldManageAction': '../../../app/Actions/Dashboard/FieldManageAction.ts',
   'Actions/Dashboard/FieldSeasonAction': '../../../app/Actions/Dashboard/FieldSeasonAction.ts',
   'Actions/Dashboard/FlightCancelAction': '../../../app/Actions/Dashboard/FlightCancelAction.ts',
+  'Actions/Dashboard/FlightReplayActions': '../../../app/Actions/Dashboard/FlightReplayActions.ts',
   'Actions/Dashboard/FlightScheduleAction': '../../../app/Actions/Dashboard/FlightScheduleAction.ts',
   'Actions/Dashboard/HerdManageAction': '../../../app/Actions/Dashboard/HerdManageAction.ts',
   'Actions/Drone/DroneDeviceActions': '../../../app/Actions/Drone/DroneDeviceActions.ts',

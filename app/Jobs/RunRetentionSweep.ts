@@ -1,3 +1,4 @@
+import { purgeFlightFrames } from '../Support/flight-recordings'
 import type { StatutoryRetention } from '../Support/statutory-retention'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
@@ -267,11 +268,12 @@ export default new Job({
     try {
       await db.deleteFrom('operation_receipts').where('expires_at', '<=', new Date(nowMs).toISOString()).execute()
       const diagnostics = await purgeDiagnostics(nowMs)
+      const pictures = await purgeFlightFrames(nowMs)
       const expiredKvRows = opsKvPurgeExpired(nowMs)
       const { scanned, purged, held } = sweepKvSpecs(nowMs)
-      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held} diagnostics=${diagnostics}`)
-      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held, ${diagnostics} old errors and failed jobs`)
-      return { scanned, purged, expiredKvRows, held, diagnostics }
+      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held} diagnostics=${diagnostics} pictures=${pictures}`)
+      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held, ${diagnostics} old errors and failed jobs, ${pictures} old camera pictures`)
+      return { scanned, purged, expiredKvRows, held, diagnostics, pictures }
     }
     catch (err) {
       recordScheduledJobFailure('RunRetentionSweep', 'retention:sweep', err)

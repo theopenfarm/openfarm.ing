@@ -104,6 +104,8 @@ declare global {
   const Feature: typeof import('../../../app/Models/Feature')['default']
   const Field: typeof import('../../../app/Models/Field')['default']
   const FieldSeason: typeof import('../../../app/Models/FieldSeason')['default']
+  const FlightFrame: typeof import('../../../app/Models/FlightFrame')['default']
+  const FlightTrack: typeof import('../../../app/Models/FlightTrack')['default']
   const GdprRequest: typeof import('../../../app/Models/GdprRequest')['default']
   const Herd: typeof import('../../../app/Models/Herd')['default']
   const HerdCount: typeof import('../../../app/Models/HerdCount')['default']

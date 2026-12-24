@@ -7,12 +7,13 @@ import { mustReturn, nextOrder } from '../../Support/drone/dispatch'
 import { announceDrone, deviceKeyHash, parseDroneReport, printSetupCode, readSetupCode, reportedColumns, settleClaim } from '../../Support/drone/link'
 import { holdingId } from '../../Support/farmer-ownership'
 import { analyzeAndRecordFlightBlackbox, DuplicateFlightError } from '../../Support/fleet/flight-blackbox'
+import { flightToRecord, parseFlightFrame, parseFlightTrack, saveFlightFrame, saveFlightTrack } from '../../Support/flight-recordings'
 import { parseFlightResults, recordFlightResults } from '../../Support/flight-results'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 
 /**
- * The drone's own two requests. It signs in with the key it made itself, and
+ * The drone's own requests. It signs in with the key it made itself, and
  * only ever reaches the holding it was connected to.
  */
 
@@ -196,5 +197,83 @@ export const DroneFlightResultsAction = new Action({
         return answer({ data: { missionId, ...recorded, ok: undefined, grounded } })
       },
     })
+  },
+})
+
+type DeviceRequest = RequestInstance & { headers?: Headers, jsonBody?: Record<string, unknown> }
+
+/** The drone sending this and the flight it recorded, or the answer that refuses it. */
+async function recordedFlight(request: DeviceRequest): Promise<{ farmId: number, missionId: number } | Response> {
+  const keyHash = deviceKeyHash(request.headers)
+  const drone = keyHash ? await linkedDrone(keyHash) : null
+  if (!drone)
+    return refuse(401, 'This drone is not connected to a holding.')
+  const missionId = holdingId(request.getParam('id'))
+  const flight = missionId ? await flightToRecord(Number(drone.farm_id), Number(drone.id), missionId) : null
+  return flight ? { farmId: Number(drone.farm_id), missionId: flight.id } : refuse(404, 'This drone was not given that flight, or it has not left yet.')
+}
+
+/** Run `read`, turning what it finds wrong with the request into a 422. */
+function readOr422<T>(read: () => T): T | Response {
+  try {
+    return read()
+  }
+  catch (error) {
+    if (!(error instanceof RangeError))
+      throw error
+    return refuse(422, error.message)
+  }
+}
+
+/**
+ * `POST /api/drones/flights/{id}/track`
+ *
+ * Where the drone was, second by second, so the flight can be replayed. Sent
+ * once after landing. Sending it again is harmless: a longer track replaces a
+ * shorter one.
+ */
+export const DroneFlightTrackAction = new Action({
+  name: 'DroneFlightTrackAction',
+  description: 'A drone sends the track of its flight for the replay',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('drone-flight-track', 30).per('minute')
+    const sent = request as unknown as DeviceRequest
+    const flight = await recordedFlight(sent)
+    if (flight instanceof Response)
+      return flight
+    const track = readOr422(() => parseFlightTrack(sent.jsonBody))
+    if (track instanceof Response)
+      return track
+    return answer({ data: { missionId: flight.missionId, ...await saveFlightTrack(flight.farmId, flight.missionId, track) } })
+  },
+})
+
+/**
+ * `POST /api/drones/flights/{id}/frames`
+ *
+ * One picture from the drone's camera with the second and place it was taken.
+ * The drone sends them one at a time, so a weak connection loses one picture
+ * and not all of them; one that arrived before is answered as `repeated`.
+ */
+export const DroneFlightFrameAction = new Action({
+  name: 'DroneFlightFrameAction',
+  description: 'A drone sends one picture its camera took during a flight',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('drone-flight-frame', 240).per('minute')
+    const sent = request as unknown as DeviceRequest
+    const flight = await recordedFlight(sent)
+    if (flight instanceof Response)
+      return flight
+    const frame = readOr422(() => parseFlightFrame(sent.jsonBody))
+    if (frame instanceof Response)
+      return frame
+    const saved = await saveFlightFrame(flight.farmId, flight.missionId, frame)
+    return saved === 'conflict'
+      ? refuse(409, 'Another picture of this flight already has this sequence number.')
+      : answer({ data: { missionId: flight.missionId, sequence: frame.sequence, status: saved } }, saved === 'stored' ? 201 : 200)
   },
 })

@@ -11,6 +11,8 @@ export type { DronePreviewFailure } from '../../../resources/functions/drone-pre
 export { watchDroneSetup } from '../../../resources/functions/drone-setup'
 export { submitEnquiryForm } from '../../../resources/functions/enquiry-form'
 export type { EnquiryOutcome } from '../../../resources/functions/enquiry-form'
+export { indexAt, momentAt, frameAt, clockText, samplePosition, mountFlightReplay } from '../../../resources/functions/flight-replay'
+export type { ReplayBasis, ReplayPoint, ReplayFrame, ReplayFinding, ReplayData, ReplayMoment } from '../../../resources/functions/flight-replay'
 export { mountHerdingPlayground, mountHerdingCompare } from '../../../resources/functions/herding-playground'
 export { mountKeptForms } from '../../../resources/functions/keep-form'
 export { detectionSeverityTone, farmStatusTone, securityModeLabel, securityModeTone, airworthinessTone, formatConfidencePct } from '../../../resources/functions/openfarm-tones'

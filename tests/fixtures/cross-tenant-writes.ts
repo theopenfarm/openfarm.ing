@@ -51,6 +51,8 @@ async function holding(owner: number, tag: string): Promise<Holding> {
   const detection = await insert('detections', { farm_id: farm, mission_id: flown, field_id: field, kind: 'weed', label: 'Thistle', severity: 'high', status: 'open' })
   const bulkDetection = await insert('detections', { farm_id: farm, mission_id: flown, field_id: field, kind: 'weed', label: 'Dock', severity: 'low', status: 'open' })
   await insert('detection_photos', { farm_id: farm, detection_id: detection, sha256: 'a'.repeat(64), byte_length: 3, content_base64: 'AAAA' })
+  await insert('flight_tracks', { farm_id: farm, mission_id: flown, started_at: '2026-06-01T06:00:00.000Z', duration_seconds: 10, points: '[[0,50,10,0,null,null],[10,50,10.001,0,null,null]]' })
+  await insert('flight_frames', { farm_id: farm, mission_id: flown, sequence: 1, offset_seconds: 5, latitude: 50, longitude: 10, sha256: 'b'.repeat(64), byte_length: 3, content_base64: 'AAAA' })
   const capability = await insert('farm_capabilities', { farm_id: farm, feature_slug: 'field-mapping', status: 'active' })
   const drone = await insert('drones', { farm_id: farm, callsign: `OF-${tag}`, model: 'Scout', payload: 'rgb', status: 'docked', device_key_hash: tag.repeat(64) })
   const move = (herd: number, status: string) => insert('herd_moves', { farm_id: farm, herd_id: herd, from_field_id: field, to_field_id: spareField, reason: 'rotation', status })
@@ -63,7 +65,7 @@ const b = await holding(farmers[1]!.id, 'b')
 /** Every row on a holding, in every table a write could touch. */
 async function snapshot(h: Holding): Promise<string> {
   const tables: Record<string, unknown[]> = {}
-  for (const table of ['farms', 'fields', 'field_seasons', 'herds', 'herd_counts', 'detection_photos', 'missions', 'farm_capabilities', 'drones', 'herd_moves'])
+  for (const table of ['farms', 'fields', 'field_seasons', 'herds', 'herd_counts', 'detection_photos', 'flight_tracks', 'flight_frames', 'missions', 'farm_capabilities', 'drones', 'herd_moves'])
     tables[table] = await db.selectFrom(table).selectAll().where(table === 'farms' ? 'id' : 'farm_id', '=', h.farm).orderBy('id').execute()
   tables.detections = await db.selectFrom('detections').selectAll().where('field_id', 'in', [h.field, h.spareField]).orderBy('id').execute()
   return JSON.stringify(tables)

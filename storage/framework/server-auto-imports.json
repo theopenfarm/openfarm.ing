@@ -74,6 +74,8 @@
     "FeedbackToken": true,
     "Field": true,
     "FieldSeason": true,
+    "FlightFrame": true,
+    "FlightTrack": true,
     "Form": true,
     "FormField": true,
     "FormRequest": true,

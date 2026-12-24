@@ -24,5 +24,6 @@ const { db } = await import('@stacksjs/database')
 for (const migration of [...RECEIPT_MIGRATIONS, ...DIAGNOSTIC_MIGRATIONS]) {
   const sql = (await Bun.file(new URL(`../database/migrations/${migration}`, import.meta.url)).text()).replace(/--[^\n]*/g, '')
   for (const statement of sql.split(';').filter(sql => sql.trim()))
-    await db.unsafe(statement.replace('CREATE TABLE', 'CREATE TEMP TABLE')).execute()
+    // A temporary table cannot point at one outside the temporary schema.
+    await db.unsafe(statement.replace('CREATE TABLE', 'CREATE TEMP TABLE').replaceAll(/ REFERENCES "\w+"\("\w+"\)/g, '')).execute()
 }

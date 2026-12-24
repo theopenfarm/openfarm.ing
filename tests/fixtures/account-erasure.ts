@@ -78,6 +78,8 @@ async function holding(owner: number, tag: string) {
   await insert('missions', { farm_id: farm, field_id: spareField, purpose: 'field-mapping', status: 'scheduled' })
   const detection = await insert('detections', { farm_id: farm, mission_id: flown, field_id: field, kind: 'weed', label: 'Thistle', severity: 'high', status: 'open' })
   await insert('detection_photos', { farm_id: farm, detection_id: detection, sha256: 'a'.repeat(64), byte_length: 3, content_base64: 'AAAA' })
+  await insert('flight_tracks', { farm_id: farm, mission_id: flown, started_at: '2026-06-01T06:00:00.000Z', duration_seconds: 10, points: '[[0,50,10,0,null,null],[10,50,10.001,0,null,null]]' })
+  await insert('flight_frames', { farm_id: farm, mission_id: flown, sequence: 1, offset_seconds: 5, latitude: 50, longitude: 10, sha256: 'b'.repeat(64), byte_length: 3, content_base64: 'AAAA' })
   await insert('herd_counts', { farm_id: farm, herd_id: herd, counted_at: '2026-06-01T06:00:00.000Z', head: 40, expected: 40, source: 'count' })
   await insert('herd_moves', { farm_id: farm, herd_id: herd, from_field_id: field, to_field_id: spareField, reason: 'rotation', status: 'planned' })
   await insert('farm_capabilities', { farm_id: farm, feature_slug: 'field-mapping', status: 'active' })
@@ -177,7 +179,7 @@ const exportText = await exported.clone().text()
 const archive = (await exported.json() as { categories: Record<string, any> }).categories
 assert.deepEqual(archive.holdings.map((h: any) => h.holding.id), [aClean.farm, aKept.farm], 'both of A\'s holdings, and not B\'s')
 const keptExport = archive.holdings[1]
-for (const table of ['field_seasons', 'confirmed_applications', 'treatment_maps', 'security_incidents', 'farm_capabilities', 'survey_evidence', 'authorized_presences', 'herd_moves', 'detections', 'detection_photos', 'herd_counts']) {
+for (const table of ['field_seasons', 'confirmed_applications', 'treatment_maps', 'security_incidents', 'farm_capabilities', 'survey_evidence', 'authorized_presences', 'herd_moves', 'detections', 'detection_photos', 'flight_tracks', 'flight_frames', 'herd_counts']) {
   const rows = table === 'treatment_maps' || table === 'detections'
     ? (await db.selectFrom(table).select(['id']).where('field_id', 'in', [aKept.field, aKept.spareField]).execute()).length
     : (await db.selectFrom(table).select(['id']).where('farm_id', '=', aKept.farm).execute()).length
@@ -199,7 +201,7 @@ assert.deepEqual(archive.accessGrantedToYou.map((g: any) => g.farmId), [bHolding
 async function snapshot(farmId: number): Promise<string> {
   const tables: Record<string, unknown[]> = {}
   tables.farms = await db.selectFrom('farms').selectAll().where('id', '=', farmId).execute()
-  for (const table of ['fields', 'field_seasons', 'drones', 'herds', 'herd_counts', 'detection_photos', 'missions', 'herd_moves', 'farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors', 'security_incidents', 'survey_evidence', 'confirmed_applications'])
+  for (const table of ['fields', 'field_seasons', 'drones', 'herds', 'herd_counts', 'detection_photos', 'flight_tracks', 'flight_frames', 'missions', 'herd_moves', 'farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors', 'security_incidents', 'survey_evidence', 'confirmed_applications'])
     tables[table] = await db.selectFrom(table).selectAll().where('farm_id', '=', farmId).orderBy('id').execute()
   const missions = (tables.missions as Array<{ id: number }>).map(m => m.id)
   tables.detections = missions.length ? await db.selectFrom('detections').selectAll().where('mission_id', 'in', missions).orderBy('id').execute() : []
@@ -399,7 +401,7 @@ assert.equal(keptMission.drone_id, null, 'its drone is gone and unlinked')
 const fields = await db.selectFrom('fields').selectAll().where('farm_id', '=', aKept.farm).execute() as Array<Record<string, unknown>>
 assert.deepEqual(fields.map(f => Number(f.id)), [aKept.field], 'only the field the kept records name stays')
 assert(fields[0]!.deleted_at, 'and it is hidden')
-for (const table of ['drones', 'herds', 'herd_counts', 'detection_photos', 'herd_moves', 'farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors', 'survey_evidence'])
+for (const table of ['drones', 'herds', 'herd_counts', 'detection_photos', 'flight_tracks', 'flight_frames', 'herd_moves', 'farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors', 'survey_evidence'])
   assert.equal((await db.selectFrom(table).selectAll().where('farm_id', '=', aKept.farm).execute()).length, 0, `the kept holding: ${table} is empty`)
 const ai = opsKvRows('holding_ai_act_ledger').find(row => row.key === String(aKept.farm))
 assert(ai, 'the automated-decision log of the kept holding is kept')

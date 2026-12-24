@@ -43,6 +43,12 @@ declare global {
   const DronePreviewError: typeof autoImports.DronePreviewError
   const watchDroneSetup: typeof autoImports.watchDroneSetup
   const submitEnquiryForm: typeof autoImports.submitEnquiryForm
+  const indexAt: typeof autoImports.indexAt
+  const momentAt: typeof autoImports.momentAt
+  const frameAt: typeof autoImports.frameAt
+  const clockText: typeof autoImports.clockText
+  const samplePosition: typeof autoImports.samplePosition
+  const mountFlightReplay: typeof autoImports.mountFlightReplay
   const mountHerdingPlayground: typeof autoImports.mountHerdingPlayground
   const mountHerdingCompare: typeof autoImports.mountHerdingCompare
   const mountKeptForms: typeof autoImports.mountKeptForms
