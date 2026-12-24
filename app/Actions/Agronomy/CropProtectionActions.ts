@@ -7,7 +7,9 @@ import { BEE_HAZARD_CLASSES, evaluateBeeProtectionB1B4, PYRETHROID_MIX_NOTES } f
 import { evaluateCopperFungicideCap } from '../../Support/agronomy/copper-fungicide-cap'
 import { DISEASE_MODEL_CROPS, evaluateCropDiseaseRisk } from '../../Support/agronomy/disease-models'
 import { BVL_NW_CODES, evaluateDriftWaterAndSeedDust } from '../../Support/agronomy/drift-water-matrix'
+import { evaluateDuevRedZoneCompliance } from '../../Support/agronomy/duev-red-zone-compliance'
 import { evaluateIpmCompliance } from '../../Support/agronomy/ipm-compliance'
+import { evaluateMrlResidueCompliance } from '../../Support/agronomy/mrl-residue-compliance'
 import { evaluateMycotoxinGuard } from '../../Support/agronomy/mycotoxin-guard'
 import { checkFieldEntryClearance, FIELD_ENTRY_ACTIVITIES, listFieldSprayLockouts, LOCKOUT_LIMITS, recordFieldSprayLockout, voidFieldSprayLockout } from '../../Support/agronomy/phi-rei-lockout'
 import { AERIAL_TERRAINS, APPLICATION_PLATFORMS, evaluatePflSchGGate, JKI_DRIFT_CLASSES } from '../../Support/agronomy/pflschg-gate'
@@ -554,4 +556,50 @@ export const PppAuthorisationAction = defineAssessment({
     plannedApplicationDateIso: need.timestamp(),
   },
   evaluate: evaluatePppAuthorisation,
+})
+
+export const MrlResidueCheckAction = defineAssessment({
+  name: 'MrlResidueCheckAction',
+  description: 'Evaluate EU Reg. (EC) 396/2005 Maximum Residue Levels, baby-food 0.01 mg/kg cap, ARfD/RASFF Art. 19 withdrawal triggers, and Art. 18 lot traceability',
+  path: '/api/agronomy/mrl-residue-check',
+  limit: 'agronomy-mrl-residue-check',
+  fields: {
+    lotCode: need.string({ maxLength: 80 }),
+    cropName: need.string({ maxLength: 80 }),
+    activeSubstance: need.string({ maxLength: 80 }),
+    measuredResidueMgPerKg: need.number({ min: 0, max: 100_000 }),
+    statutoryEuMrlMgPerKg: need.number({ min: 0, max: 100_000 }),
+    substanceAuthorisedForCrop: need.boolean(),
+    infantOrBabyFoodContract: need.boolean(),
+    arfdUtilizationPct: maybe.number({ min: 0, max: 10_000 }),
+    oneStepBackForwardTraceabilityVerified: need.boolean(),
+    accreditedLabReportRef: maybe.string({ maxLength: 120 }),
+  },
+  evaluate: evaluateMrlResidueCompliance,
+})
+
+export const DuevRedZoneCheckAction = defineAssessment({
+  name: 'DuevRedZoneCheckAction',
+  description: 'Audit German DüV §§ 4, 5, 6, 13a Nitrate Red-Zone -20% N reduction, parcel 170 kg organic N cap, winter Sperrfristen, soil state, and waterway slope buffers',
+  path: '/api/agronomy/duev-red-zone-check',
+  limit: 'agronomy-duev-red-zone-check',
+  fields: {
+    parcelName: need.string({ maxLength: 120 }),
+    inNitrateRedZoneSection13a: need.boolean(),
+    landUse: need.oneOf(['arable', 'grassland'] as const),
+    fertiliserType: need.oneOf(['mineral_or_slurry', 'solid_manure_or_compost'] as const),
+    applicationDateIso: need.timestamp(),
+    calculatedNDemandKgHa: need.number({ min: 0, max: 1000 }),
+    plannedTotalNKgHa: need.number({ min: 0, max: 1000 }),
+    parcelOrganicNKgHa: need.number({ min: 0, max: 1000 }),
+    soilFloodedWaterloggedSnowOrFrozen: need.boolean(),
+    slopeTowardWaterPercent: need.number({ min: 0, max: 100 }),
+    waterwayDistanceM: need.number({ min: 0, max: 100_000 }),
+    boundarySpreadingDeviceUsed: need.boolean(),
+    manureLabAnalysisOnFile: maybe.boolean(),
+    annualSoilNminSampleOnFile: maybe.boolean(),
+    catchCropGrownBeforeSpringCrop: maybe.boolean(),
+    isSpringCropFollowing: maybe.boolean(),
+  },
+  evaluate: evaluateDuevRedZoneCompliance,
 })
