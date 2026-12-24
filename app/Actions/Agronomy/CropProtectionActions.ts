@@ -19,10 +19,12 @@ import { evaluatePppAuthorisation } from '../../Support/agronomy/ppp-authorisati
 import { evaluatePppDisposalCompliance } from '../../Support/agronomy/ppp-disposal-and-empties'
 import { evaluatePppStorageCompliance } from '../../Support/agronomy/ppp-storage'
 import { evaluateHerbicideResistanceRisk, HRAC_GROUPS } from '../../Support/agronomy/resistance-guard'
+import { evaluateSeedAndBiocontrolCompliance } from '../../Support/agronomy/seed-and-biocontrol-compliance'
 import { evaluateSeedPotatoVirus } from '../../Support/agronomy/seed-potato-virus'
 import { evaluateSprayerWashpadPhytobac } from '../../Support/agronomy/sprayer-washpad-phytobac'
 import { CHEMICAL_FAMILIES, DRIFT_REDUCTION_CLASSES, evaluateTankMixPlan, FORMULATIONS, RATE_UNITS } from '../../Support/agronomy/tank-mix'
 import { evaluateThermalInversionSpray } from '../../Support/agronomy/thermal-inversion-spray'
+import { evaluateWsgProtectionZone, WSG_ZONES } from '../../Support/agronomy/water-protection-wsg-check'
 import { evaluateWeedThreshold } from '../../Support/agronomy/weed-threshold'
 import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { recordsUnavailable, seeOther, wantsHtml } from '../../Support/formResponse'
@@ -642,4 +644,43 @@ export const GaecCapAction = defineAssessment({
     landscapeElementRemovedOrHedgeCutInBreedingBan: need.boolean(),
   },
   evaluate: evaluateGaecCapConditionality,
+})
+
+export const SeedBiocontrolAction = defineAssessment({
+  name: 'SeedBiocontrolAction',
+  description: 'Verify EU Reg. (EU) 2016/2031 Plant Passports & quarantine-pest duties, German SaatG/SortG §10a Nachbau, and BNatSchG §40 biological control release rules',
+  path: '/api/agronomy/seed-biocontrol-check',
+  limit: 'agronomy-seed-biocontrol',
+  fields: {
+    lotOrBatchName: need.string({ maxLength: 120 }),
+    isRegulatedPlantMaterial: need.boolean(),
+    euPlantPassportVerifiedAndArchived3Yr: maybe.boolean(),
+    quarantinePestSuspected: need.boolean(),
+    pflanzenschutzdienstNotifiedAndQuarantined: maybe.boolean(),
+    isFarmSavedSeedNachbau: need.boolean(),
+    isProtectedHybridVariety: maybe.boolean(),
+    nachbauDeclarationFiled: maybe.boolean(),
+    releasesBiologicalControlAgent: need.boolean(),
+    agentIsIndigenousOrAuthorisedInGermany: maybe.boolean(),
+    bnatschgSection40PermitRef: maybe.string({ maxLength: 120 }),
+  },
+  evaluate: evaluateSeedAndBiocontrolCompliance,
+})
+
+export const WsgProtectionAction = defineAssessment({
+  name: 'WsgProtectionAction',
+  description: 'Audit German WHG §§ 51/52 & SchALVO Drinking-Water Protection Zones (WSG I, II, III) bans on slurry, W-Auflagen PPP, clamps, and autumn nitrate',
+  path: '/api/agronomy/wsg-protection-check',
+  limit: 'agronomy-wsg-protection',
+  fields: {
+    parcelName: need.string({ maxLength: 120 }),
+    wsgZone: need.oneOf(WSG_ZONES),
+    agriculturalActivityPlanned: need.boolean(),
+    slurryManureOrGrazingPlanned: need.boolean(),
+    pppHasGroundwaterOrWZoneRestriction: need.boolean(),
+    fieldEdgeManureOrSilageClampPlanned: need.boolean(),
+    autumnResidualNitrateKgHa: maybe.number({ min: 0, max: 1000 }),
+    writtenWaterAuthorityExemptionRef: maybe.string({ maxLength: 120 }),
+  },
+  evaluate: evaluateWsgProtectionZone,
 })
