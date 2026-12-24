@@ -9,7 +9,10 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
 import { auditHoldingAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { db } from '@stacksjs/database/runtime'
+import { pauseWebhooksOfFormerMembers } from '../../Support/integrations/webhook-creators'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
+import { revokeEdgeBootstrapTokens } from '../../Support/security/edge-enrollment'
+import { requireRecentConfirmation } from '../../Support/step-up'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 import { announcesGrant, FARM_ROLE_PERMISSIONS, grantFarmTeamAccess, listTeamGrants, revokeFarmTeamAccess } from '../../Support/team/access'
@@ -72,6 +75,10 @@ export const TeamGrantAction = new Action({
     if (!access.ok)
       return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
     const { farm } = access
+
+    const confirm = requireRecentConfirmation(request, Number(farmer.id), `/dashboard/team?farm=${farm.id}`, PRIVATE_JSON)
+    if (confirm)
+      return confirm
 
     const refuse = (error: string) => wantsHtml(request)
       ? seeOther(`/dashboard/team?farm=${farm.id}&e=grant`, request)
@@ -146,6 +153,7 @@ export const TeamRevokeAction = new Action({
     // `all` ends every grant this person holds here, not just this one.
     const everything = ['1', 'true', 'on'].includes(String(request.get('all') ?? '').toLowerCase())
     const ok = revokeFarmTeamAccess(farm.id, grantId, { everything })
+    let paused = 0
     if (ok) {
       if (targetGrant?.email) {
         try {
@@ -154,25 +162,28 @@ export const TeamRevokeAction = new Action({
             .where('email', '=', targetGrant.email.toLowerCase())
             .select(['id'])
             .executeTakeFirst() as { id?: number | string } | undefined
-          if (targetUser?.id)
+          if (targetUser?.id) {
             closeHoldingStreamsForUser(Number(targetUser.id), { farmId: farm.id })
+            revokeEdgeBootstrapTokens(farm.id, Number(targetUser.id))
+          }
+          paused = await pauseWebhooksOfFormerMembers(farm.id)
         }
         catch (error) {
-          log.error(`[team] live streams of a removed member on farm ${farm.id} could not be closed: ${error instanceof Error ? error.message : String(error)}`)
+          log.error(`[team] what a removed member had open on farm ${farm.id} could not all be ended: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
       auditHoldingAction(request, farmer, farm.id, {
         action: 'team.access_revoked',
         target: grantId,
         outcome: 'allow',
-        metadata: { email: targetGrant?.email, role: targetGrant?.role, everything },
+        metadata: { email: targetGrant?.email, role: targetGrant?.role, everything, webhooksPaused: paused },
       })
     }
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/team?farm=${farm.id}&${ok ? 'ok=revoked' : 'e=notfound'}`, request)
+      return seeOther(`/dashboard/team?farm=${farm.id}&${ok ? paused > 0 ? 'ok=revoked_webhooks' : 'ok=revoked' : 'e=notfound'}`, request)
 
-    return Response.json({ ok }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
+    return Response.json({ ok, webhooksPaused: paused }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
   },
 })
 

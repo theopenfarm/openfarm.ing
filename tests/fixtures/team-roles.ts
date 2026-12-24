@@ -9,6 +9,7 @@ import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import SendTeamInvitation from '../../app/Jobs/SendTeamInvitation'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
+import { noteCredentialCheck } from '../../app/Support/step-up'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -43,8 +44,12 @@ seed.run('INSERT OR IGNORE INTO roles(name, guard_name) VALUES (\'admin\', \'web
 await assignRole({ id: people.indexOf('staff') + 1 }, 'admin')
 
 const cookies = new Map<Person, string>()
-for (const [i, name] of people.entries())
-  cookies.set(name, `${authCookieName()}=${String((await Auth.loginUsingId(i + 1))!.token)}`)
+for (const [i, name] of people.entries()) {
+  const token = String((await Auth.loginUsingId(i + 1))!.token)
+  cookies.set(name, `${authCookieName()}=${token}`)
+  // New keys and grants ask who is at the keyboard. Everybody here just said.
+  noteCredentialCheck(token, i + 1)
+}
 
 async function send(who: Person, path: string, body?: Record<string, unknown>, accept = 'application/json'): Promise<Response> {
   const headers: Record<string, string> = { 'Accept': accept, 'Origin': 'http://localhost', 'Cookie': cookies.get(who)! }
@@ -78,7 +83,32 @@ await matrix('team list', '/api/team?farm=1', undefined, ['owner'])
 await matrix('team grant', '/api/team/grants', { farm_id: 1, email: 'new@farm.test', role: 'contractor' }, ['owner'], 201)
 await matrix('API key', '/api/account/api-keys', { farm_id: 1, label: 'FMIS', scopes: 'fmis:read' }, ['owner'], 201)
 await matrix('holding profile', '/api/account/farm', { farm_id: 1, region: 'Bavaria' }, ['owner'])
+await matrix('spray journal', '/api/compliance/spray-journal?farm=1', undefined, ['owner', 'co_manager', 'agronomist', 'contractor', 'staff'])
+await matrix('flight recorder', '/api/fleet/blackbox?farm=1', undefined, ['owner', 'co_manager', 'contractor', 'staff'])
+await matrix('herding log', '/api/herding?farm=1', undefined, ['owner', 'co_manager', 'staff'])
+await matrix('herding archive', '/api/herding/export?farm=1', undefined, ['owner', 'co_manager', 'staff'])
 await matrix('audit trail', '/api/account/security-audit?farm=1', undefined, ['owner'])
+
+// A warning to the neighbours: from a confirmed address and a holding that is
+// not brand new. A neighbour can report it, only the publisher takes it back.
+seed.exec(`UPDATE farms SET created_at = '${new Date().toISOString()}'; UPDATE fields SET latitude = 52.1, longitude = 5.2 WHERE farm_id = 1;`)
+seed.exec(`INSERT INTO fields(id, uuid, farm_id, name, slug, crop, hectares, status, latitude, longitude) VALUES (9, 'f9', 3, 'Edge', 'edge', 'grass', 8, 'active', 52.11, 5.21);`)
+const warning = { farm_id: 1, category: 'predator_sighting', severity: 'warning', summary: 'Wolf at the wood.' }
+await matrix('warning from a new holding', '/api/security/regional-advisory', warning, [])
+seed.exec('UPDATE farms SET created_at = \'2026-01-01 00:00:00\'')
+await matrix('regional warning', '/api/security/regional-advisory', warning, ['owner', 'co_manager'], 201)
+const nearby = async () => ((await (await send('neighbour', '/api/security/regional-advisory?lat=52.1&lon=5.2')).json()) as { data?: { advisories: { advisoryId: string }[] } }).data!.advisories
+const [spotted] = await nearby()
+assert(spotted, 'the neighbour sees it')
+const act = (who: Person, op: string, farm_id: number, id = spotted.advisoryId) => status(who, `/api/security/regional-advisory/${id}/action`, { farm_id, op })
+assert.equal(await act('agronomist', 'remove', 1), 403)
+assert.equal(await act('neighbour', 'remove', 3), 404, 'not theirs to take back')
+assert.equal(await act('owner', 'report', 1), 404, 'nobody reports their own')
+assert.equal(await act('neighbour', 'explode', 3), 422)
+assert.equal(await act('neighbour', 'report', 3), 200)
+assert.equal(await act('owner', 'remove', 1), 200)
+assert(!(await nearby()).some(item => item.advisoryId === spotted.advisoryId))
+seed.exec('DELETE FROM fields WHERE id = 9')
 
 // Live events reach whoever may read security, and nobody else.
 for (const who of people) {
@@ -93,6 +123,7 @@ for (const farm of [1, 2, 3]) {
   assert.equal(seen.farm?.name, ['Home farm', 'Hill farm', 'Next door'][farm - 1], `staff see holding ${farm}`)
   assert.equal(await status('staff', `/api/herding?farm=${farm}`), 200, `staff see the herding of holding ${farm}`)
 }
+assert.equal(await status('staff', '/api/herding'), 403, 'staff name the holding they look at')
 assert.equal(await status('staff', '/api/native/detections/1', { intent: 'treated' }), 403)
 assert.equal(await status('staff', '/api/native/flights/1/cancel', {}), 403)
 assert.equal(await status('staff', '/api/native/flights', { purpose: 'field-mapping', field_id: 1 }), 403)
@@ -161,7 +192,7 @@ for (const farm_id of ['2x', '0', -1, 1.5, '1e0', true, [2], { id: 2 }]) {
 assert.equal(await status('owner', '/api/security/mode?farm=2', { farm_id: 1, mode: 'harvest_rush' }), 422, 'the address and the body disagree')
 assert.equal(await status('owner', '/api/security/mode', { farm_id: 3, mode: 'harvest_rush' }), 403, 'a neighbour\'s holding')
 assert.deepEqual(modes(), before, 'no mode changed')
-for (const path of ['/api/security?farm=2x', '/api/calendar/holding.ics?farm=2x', '/api/sustainability?farm=2x', '/api/compliance/export?farm=2x', '/api/native/dashboard?farm=2x', '/api/dashboard/detections/export?farm=2x', '/api/stream/holding?farm=2x', '/api/security/island-snapshot?farm=2x'])
+for (const path of ['/api/security?farm=2x', '/api/calendar/holding.ics?farm=2x', '/api/sustainability?farm=2x', '/api/compliance/export?farm=2x', '/api/native/dashboard?farm=2x', '/api/dashboard/detections/export?farm=2x', '/api/stream/holding?farm=2x', '/api/security/island-snapshot?farm=2x', '/api/herding?farm=2x', '/api/herding/export?farm=2x', '/api/compliance/spray-journal?farm=2x', '/api/fleet/blackbox?farm=2x'])
   assert.equal(await status('owner', path), 422, path)
 assert.equal(await status('owner', '/api/security/lone-worker?farm=2x', { operation: 'start' }), 422, 'the shared API-key resolver refuses it too')
 assert.equal(await status('night_watch', '/api/security'), 200, 'with none named, the holding the role covers is used')

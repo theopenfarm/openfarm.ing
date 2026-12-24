@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
+import { opsKvDelete, opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 
 /**
  * SQLite-persisted Multi-User Farm Team Delegation & Scoped Access Grants.
@@ -140,8 +140,8 @@ export function listDelegatedGrantsForEmail(email: string, now = new Date()): Fa
       out.push(grant)
     }
   }
-  if (discoveredFarmIds.size > 0)
-    opsKvSet(NS_TEAM_EMAIL_INDEX, clean, [...discoveredFarmIds])
+  // Also when there is none, or everybody without a grant pays for this scan on every request.
+  opsKvSet(NS_TEAM_EMAIL_INDEX, clean, [...discoveredFarmIds])
   return out
 }
 
@@ -247,6 +247,36 @@ export function revokeFarmTeamAccess(farmId: number, grantId: string, options: {
     saveGrants(farmId, list)
     return true
   })
+}
+
+/** How long an ended grant stays on the team page and in the export. */
+export const ENDED_GRANT_DAYS = 365
+
+/** Drop the grants that ended over a year ago, with the names and addresses in them. Run daily. */
+export function pruneEndedGrants(nowMs = Date.now()): number {
+  const before = nowMs - ENDED_GRANT_DAYS * 86_400_000
+  const old = (grant: FarmTeamMemberGrant) => Date.parse(grant.revokedAt ?? grant.expiresAt ?? '') < before
+  let pruned = 0
+  for (const row of opsKvList<FarmTeamMemberGrant[]>(NS_TEAM, nowMs)) {
+    if (!Array.isArray(row.value) || !row.value.some(old))
+      continue
+    pruned += opsKvTransaction(() => {
+      const list = loadGrants(Number(row.key))
+      const kept = list.filter(grant => !old(grant))
+      saveGrants(Number(row.key), kept)
+      for (const email of new Set(list.map(grant => grant.email))) {
+        if (kept.some(grant => grant.email === email))
+          continue
+        const farms = (opsKvGet<number[]>(NS_TEAM_EMAIL_INDEX, email) ?? []).filter(id => id !== Number(row.key))
+        if (farms.length > 0)
+          opsKvSet(NS_TEAM_EMAIL_INDEX, email, farms)
+        else
+          opsKvDelete(NS_TEAM_EMAIL_INDEX, email)
+      }
+      return list.length - kept.length
+    })
+  }
+  return pruned
 }
 
 const INVITATION_INTERVAL_MS = 86_400_000

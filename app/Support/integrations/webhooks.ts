@@ -1,11 +1,11 @@
-import { Buffer } from 'node:buffer'
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { fetchPublicUrl } from '@stacksjs/security'
 import { attemptDelivery, enqueueDelivery } from '../notifications/outbox'
 import type { AttemptResult, OutboxDelivery } from '../notifications/outbox'
 import { recordHoldingAudit } from '../security/holding-audit'
 import { requireAppKeyMaterial } from '../security/key-material'
+import { isSealed, openSecret, sealSecret } from '../security/sealed-secret'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
 import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 
@@ -56,6 +56,8 @@ export interface HoldingWebhookSubscription {
   active: boolean
   consecutiveFailures: number
   pausedReason: string | null
+  /** Who chose the address, or who last resumed it. Webhooks from before this was kept name nobody. */
+  createdByUserId?: number | null
   createdAt: string
   lastDeliveredAt: string | null
 }
@@ -78,47 +80,9 @@ const NS_SUBS = 'webhooks:subs'
 const NS_RECEIPTS = 'webhooks:receipts'
 export const WEBHOOK_RECEIPTS_NS = NS_RECEIPTS
 
-const SECRET_ENC_PREFIX = 'enc:v1:'
-
-function deriveWebhookEncKey(): Buffer {
-  return requireAppKeyMaterial('openfarm.ing:webhooks:aes-256-gcm-v1')
-}
-
-function encryptWebhookSecret(plaintext: string): string {
-  if (!plaintext || plaintext.startsWith(SECRET_ENC_PREFIX))
-    return plaintext
-  const key = deriveWebhookEncKey()
-  try {
-    const iv = randomBytes(12)
-    const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
-    const ct = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-    const tag = cipher.getAuthTag()
-    return `${SECRET_ENC_PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`
-  }
-  finally {
-    key.fill(0)
-  }
-}
-
-function decryptWebhookSecret(stored: string): string {
-  if (!stored || !stored.startsWith(SECRET_ENC_PREFIX))
-    return stored
-  const key = deriveWebhookEncKey()
-  try {
-    const parts = stored.slice(SECRET_ENC_PREFIX.length).split(':')
-    if (parts.length !== 3)
-      throw new Error('Malformed encrypted webhook secret envelope')
-    const [ivHex, tagHex, ctHex] = parts as [string, string, string]
-    if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]{32}$/i.test(tagHex) || !/^[0-9a-f]*$/i.test(ctHex))
-      throw new Error('Invalid IV or auth tag in encrypted webhook secret')
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'), { authTagLength: 16 })
-    decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
-    return Buffer.concat([decipher.update(Buffer.from(ctHex, 'hex')), decipher.final()]).toString('utf8')
-  }
-  finally {
-    key.fill(0)
-  }
-}
+const SEAL_PURPOSE = 'openfarm.ing:webhooks:aes-256-gcm-v1'
+const encryptWebhookSecret = (plaintext: string) => sealSecret(plaintext, SEAL_PURPOSE)
+const decryptWebhookSecret = (stored: string) => openSecret(stored, SEAL_PURPOSE)
 
 function parseIpv4Uint32(ip: string): number | null {
   const parts = ip.split('.')
@@ -294,7 +258,7 @@ function updateSubs<R>(farmId: number, change: (subs: HoldingWebhookSubscription
   })
 }
 
-const isReadable = (secret: string | null | undefined): boolean => Boolean(secret) && !secret!.startsWith(SECRET_ENC_PREFIX)
+const isReadable = (secret: string | null | undefined): boolean => Boolean(secret) && !isSealed(secret!)
 
 /** Seal the signing secrets stored before they were encrypted. Answers how many holdings had one; none after the first run. */
 export function encryptStoredWebhookSecrets(): number {
@@ -324,6 +288,22 @@ export function validateOutboundWebhookUrl(rawUrl: string): { safe: boolean, rea
   }
 }
 
+const DNS_TIMEOUT_MS = 5000
+
+/** A name server that does not answer must not hold up the person or the delivery waiting for it. */
+async function withinDnsTimeout<T>(lookup: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('DNS lookup timed out.')), DNS_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([lookup, late])
+  }
+  finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function validateOutboundWebhookDns(
   rawUrl: string,
   resolveHost?: (host: string) => Promise<string[]>,
@@ -337,7 +317,7 @@ export async function validateOutboundWebhookDns(
   try {
     const ips = resolveHost
       ? await resolveHost(host)
-      : (await dnsLookup(host, { all: true })).map(r => r.address)
+      : (await withinDnsTimeout(dnsLookup(host, { all: true }))).map(r => r.address)
     if (ips.length === 0)
       return { safe: false, reason: 'Webhook hostname resolved to no IP addresses.' }
     for (const ip of ips) {
@@ -371,6 +351,7 @@ export function listWebhooksForFarm(farmId: number): Array<Omit<HoldingWebhookSu
     active: sub.active,
     consecutiveFailures: sub.consecutiveFailures,
     pausedReason: sub.pausedReason,
+    createdByUserId: sub.createdByUserId ?? null,
     createdAt: sub.createdAt,
     lastDeliveredAt: sub.lastDeliveredAt,
     secretPreview: secretPreview(sub.secret),
@@ -398,6 +379,7 @@ export function registerHoldingWebhook(input: {
   url: string
   events: readonly string[]
   actor?: string
+  userId?: number
 }): { ok: true, subscription: HoldingWebhookSubscription, secret: string } | { ok: false, error: string } {
   const check = validateOutboundWebhookUrl(input.url)
   if (!check.safe)
@@ -420,6 +402,7 @@ export function registerHoldingWebhook(input: {
     active: true,
     consecutiveFailures: 0,
     pausedReason: null,
+    createdByUserId: input.userId ?? null,
     createdAt: new Date().toISOString(),
     lastDeliveredAt: null,
   }
@@ -471,17 +454,38 @@ export function deleteHoldingWebhook(farmId: number, subscriptionId: string, act
 }
 
 /** Send events to a paused webhook again. False when the holding has no such webhook. */
-export function resumeHoldingWebhook(farmId: number, subscriptionId: string, actor = `holding:${farmId}`): boolean {
+export function resumeHoldingWebhook(farmId: number, subscriptionId: string, actor = `holding:${farmId}`, userId?: number): boolean {
   const resumed = updateSubs(farmId, (subs) => {
     const sub = subs.find(item => item.id === subscriptionId)
     if (!sub)
       return false
     markHealthy(sub)
+    // Whoever resumes it answers for the address from here on.
+    if (userId)
+      sub.createdByUserId = userId
     return true
   })
   if (resumed)
     recordHoldingAudit(farmId, { actor, action: 'webhook.resumed', target: subscriptionId, outcome: 'allow' })
   return resumed
+}
+
+/** The `pausedReason` of a webhook whose creator may no longer manage webhooks on the holding. */
+export const PAUSED_CREATOR_LEFT = 'creator_left'
+
+/** Pause every active webhook this person set up. Answers how many. */
+export function pauseWebhooksOf(farmId: number, userId: number): number {
+  const paused = updateSubs(farmId, (subs) => {
+    const theirs = subs.filter(sub => sub.active && sub.createdByUserId === userId)
+    for (const sub of theirs) {
+      sub.active = false
+      sub.pausedReason = PAUSED_CREATOR_LEFT
+    }
+    return theirs.map(sub => sub.id)
+  })
+  for (const id of paused)
+    recordHoldingAudit(farmId, { actor: 'system', action: 'webhook.paused', target: id, outcome: 'warn', metadata: { reason: PAUSED_CREATOR_LEFT } })
+  return paused.length
 }
 
 function markHealthy(sub: HoldingWebhookSubscription): void {
@@ -687,7 +691,7 @@ export async function attemptWebhookDelivery(
     }
     status = posted.status
     return { accepted: posted.ok, error: posted.error }
-  }, now)
+  }, options.now)
   if (!attempt)
     return null
 

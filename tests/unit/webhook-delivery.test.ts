@@ -1,6 +1,6 @@
 import type { HoldingWebhookSubscription } from '../../app/Support/integrations/webhooks'
 import { createHmac } from 'node:crypto'
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setSystemTime } from 'bun:test'
 import {
   buildSignedHoldingWebhook,
   controlRoomSigningSecret,
@@ -160,6 +160,27 @@ describe('webhook deliveries', () => {
     void attemptDelivery(farmId, 'y', () => new Promise(() => {}), T0)
     expect(await attemptDelivery(farmId, 'y', slow, after(60))).toBeNull()
     expect((await attemptDelivery(farmId, 'y', slow, after(121)))?.result.accepted).toBe(true)
+  })
+
+  it('reads the clock for each delivery, so one late in a long run is not sent twice', async () => {
+    const farmId = 9_914
+    enqueueDelivery({ farmId, id: 'late', channel: 'email', target: 'owner', event: 'emergency.halt', payload: {} }, { now: T0 })
+    const started = Date.now()
+    try {
+      // The run began a while ago; the delivery takes a minute and a half and is refused.
+      setSystemTime(new Date(started + 180_000))
+      await attemptDelivery(farmId, 'late', async () => {
+        setSystemTime(new Date(started + 270_000))
+        return { accepted: false }
+      })
+      const [waiting] = waitingDeliveries(farmId).filter(item => item.id === 'late')
+      expect(waiting!.nextAttemptAtMs).toBeGreaterThanOrEqual(started + 270_000 + 30_000)
+      void attemptDelivery(farmId, 'late', () => new Promise(() => {}), new Date(started + 400_000))
+      expect(await attemptDelivery(farmId, 'late', async () => ({ accepted: true }), new Date(started + 500_000))).toBeNull()
+    }
+    finally {
+      setSystemTime()
+    }
   })
 })
 

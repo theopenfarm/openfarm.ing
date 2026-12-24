@@ -6,6 +6,7 @@ import { injectGlobalAutoImports } from '@stacksjs/server'
 import { serverResponse } from '@stacksjs/router'
 import { authCookieName } from '@stacksjs/auth'
 import { API_KEY_SCOPES, createFarmApiKey, listFarmApiKeys, revokeFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { noteCredentialCheck } from '../../app/Support/step-up'
 import { fillPlaceholders, formatDay, translationsFor } from '../../app/Support/translations'
 import { holding, submit, visitor } from '../support/console-visitor'
 import { renderPage } from '../support/render-page'
@@ -19,6 +20,7 @@ await injectGlobalAutoImports()
 const DAY = 86_400_000
 const owner = await visitor('owner@example.test')
 const farm = await holding(owner, 'Hillside', [{ name: 'Top Ten', hectares: 12.5 }])
+noteCredentialCheck(owner.token, owner.id)
 const page = () => renderPage('dashboard/integrations', { token: owner.token })
 
 // Every scope is offered by name, none is ticked for the farmer.

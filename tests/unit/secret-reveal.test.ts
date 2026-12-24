@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { stashSecretForReveal, takeSecretReveal } from '../../app/Support/integrations/secret-reveal'
-import { configureOperationalStorePath } from '../../app/Support/sqlite-kv'
+import { configureOperationalStorePath, opsKvRows, opsKvSet } from '../../app/Support/sqlite-kv'
 
 describe('one-time reveal of a secret minted without JavaScript', () => {
   beforeEach(() => {
@@ -17,6 +17,15 @@ describe('one-time reveal of a secret minted without JavaScript', () => {
     expect(takeSecretReveal(42, 7, token)).toBeNull()
     expect(takeSecretReveal(41, 7, 'not-a-token')).toBeNull()
     expect(takeSecretReveal(41, 7, token)).toEqual({ kind: 'webhook_rotated', secret: 'whsec_new_secret' })
+    expect(takeSecretReveal(41, 7, token)).toBeNull()
+  })
+
+  it('keeps the secret sealed while it waits, and answers nothing when it was changed', () => {
+    const token = stashSecretForReveal(41, 7, 'key_created', 'of_live_plaintext')
+    const [row] = opsKvRows('holding_secret_reveal')
+    expect(row!.valueJson).not.toContain('of_live_plaintext')
+    const changed = JSON.parse(row!.valueJson) as { secret: string }
+    opsKvSet('holding_secret_reveal', row!.key, { ...changed, secret: `${changed.secret.slice(0, -2)}${changed.secret.endsWith('00') ? '11' : '00'}` }, 300)
     expect(takeSecretReveal(41, 7, token)).toBeNull()
   })
 

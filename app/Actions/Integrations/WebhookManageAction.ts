@@ -1,10 +1,8 @@
 import { createHash } from 'node:crypto'
-import { Auth } from '@stacksjs/auth'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor, farmWithScope } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
-import { holdingForAction } from '../../Support/holding-request'
+import { farmFor } from '../../Support/dashboard'
+import { holdingForAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import {
   controlRoomSigningSecret,
@@ -24,7 +22,8 @@ import { alertChannelsFor } from '../../Support/notifications/alerts'
 import { createHoldingSseResponse } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { allSessionTokensFromRequest, userFromNativeRequest } from '../../Support/session'
+import { allSessionTokensFromRequest, currentSessionTokenId, userFromNativeRequest } from '../../Support/session'
+import { requireRecentConfirmation } from '../../Support/step-up'
 import { siteLocale } from '../../Support/translations'
 
 /** Who the audit log names for a change made here. */
@@ -52,25 +51,10 @@ export const HoldingStreamAction = new Action({
 
     const headers = (request as unknown as { headers?: Headers }).headers
     const lastEventId = headers?.get?.('last-event-id') ?? String(request.get('lastEventId') ?? '')
-    let tokenId: number | undefined
-    const rawTokens = allSessionTokensFromRequest(request as unknown as { headers?: Headers })
-    const primaryToken = rawTokens[0]
+    const primaryToken = allSessionTokensFromRequest(request as unknown as { headers?: Headers })[0]
     const sessionHash = primaryToken ? createHash('sha256').update(primaryToken, 'utf8').digest('hex').slice(0, 24) : undefined
-    if (primaryToken && primaryToken.includes('|')) {
-      const parsedId = Number.parseInt(primaryToken.slice(0, primaryToken.indexOf('|')), 10)
-      if (Number.isSafeInteger(parsedId) && parsedId > 0)
-        tokenId = parsedId
-    }
-    if (tokenId === undefined) {
-      try {
-        const active = await Auth.currentAccessToken()
-        if (active?.id && Number.isSafeInteger(Number(active.id)))
-          tokenId = Number(active.id)
-      }
-      catch {
-        // No token in the framework's scope: the stream is then closed by account, not by token.
-      }
-    }
+    // The token that signed this request in, so ending that session ends its stream.
+    const tokenId = await currentSessionTokenId(Number(farmer.id), request as unknown as { headers?: Headers })
     return createHoldingSseResponse(farm.id, {
       lastEventId: lastEventId || null,
       signal: (request as unknown as { signal?: AbortSignal }).signal,
@@ -92,9 +76,10 @@ export const WebhookIndexAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmWithScope(farmer, holdingId(request.get('farm_id') ?? request.get('farm')), 'webhooks:manage')
-    if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'webhooks:manage')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const { farm } = access
 
     // The deputy's contact details stay with the owner, as on the page.
     const isOwner = Boolean(await farmFor(Number(farmer.id), farm.id))
@@ -122,9 +107,10 @@ export const WebhookCreateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmWithScope(farmer, holdingId(request.get('farm_id')), 'webhooks:manage')
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'webhooks:manage')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard/integrations?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const rawEvents = request.get('events')
     const events = Array.isArray(rawEvents)
@@ -145,6 +131,7 @@ export const WebhookCreateAction = new Action({
       url: targetUrl,
       events,
       actor: auditActor(farmer),
+      userId: Number(farmer.id),
     })
 
     if (!result.ok)
@@ -171,9 +158,10 @@ export const WebhookTestAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmWithScope(farmer, holdingId(request.get('farm_id')), 'webhooks:manage')
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'webhooks:manage')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard/integrations?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     const op = String(request.get('op') ?? 'ping').trim().toLowerCase()
     const subId = String(request.getParam('id') ?? request.get('webhook_id') ?? '').trim()
@@ -198,7 +186,7 @@ export const WebhookTestAction = new Action({
     }
 
     if (op === 'resume') {
-      const ok = resumeHoldingWebhook(farm.id, subId, auditActor(farmer))
+      const ok = resumeHoldingWebhook(farm.id, subId, auditActor(farmer), Number(farmer.id))
       if (wantsHtml(request))
         return seeOther(`/dashboard/integrations?farm=${farm.id}&${ok ? 'ok=webhook_resumed' : 'e=webhook'}`, request)
       return Response.json({ ok }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
@@ -230,11 +218,15 @@ export const AlertRoutingUpdateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-    if (!farm?.id)
-      return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await ownedHoldingForAction(request, farmer)
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard/integrations?e=noholding', PRIVATE_JSON)
+    const { farm } = access
 
     if (String(request.get('op') ?? '') === 'control_room_secret') {
+      const confirm = requireRecentConfirmation(request, Number(farmer.id), `/dashboard/integrations?farm=${farm.id}`, PRIVATE_JSON)
+      if (confirm)
+        return confirm
       const secret = controlRoomSigningSecret(farm.id)
       recordHoldingAudit(farm.id, { actor: auditActor(farmer), action: 'control_room.secret_revealed', target: `farm:${farm.id}`, outcome: 'allow' })
       return wantsHtml(request)

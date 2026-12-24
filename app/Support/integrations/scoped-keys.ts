@@ -203,6 +203,31 @@ export function revokeFarmApiKey(farmId: number, keyId: string): boolean {
   })
 }
 
+/** How long an ended key stays listed, so a farmer can still see what it was. */
+export const ENDED_KEY_DAYS = 365
+
+/** Drop the keys that ended over a year ago. Run daily. */
+export function pruneEndedApiKeys(nowMs = Date.now()): number {
+  const before = nowMs - ENDED_KEY_DAYS * 86_400_000
+  const old = (key: FarmApiKeyRecord) => Date.parse(key.revokedAt ?? key.expiresAt ?? '') < before
+  let pruned = 0
+  for (const row of opsKvList<FarmApiKeyRecord[]>(NS_KEYS, nowMs)) {
+    if (!Array.isArray(row.value) || !row.value.some(old))
+      continue
+    pruned += opsKvTransaction(() => {
+      const list = loadFarmKeys(Number(row.key))
+      for (const key of list.filter(old)) {
+        opsKvDelete(NS_KEY_INDEX, key.prefix)
+        if (key.previousPrefix)
+          opsKvDelete(NS_KEY_INDEX, key.previousPrefix)
+      }
+      saveFarmKeys(Number(row.key), list.filter(key => !old(key)))
+      return list.filter(old).length
+    })
+  }
+  return pruned
+}
+
 export function verifyFarmApiKey(
   plaintext: string,
   requiredScope: ApiKeyScope,
