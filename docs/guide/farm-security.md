@@ -123,7 +123,7 @@ hard-locked in software:
 
 ## Who is told
 
-An alert that needs a person is emailed to the owner of the holding, in the language chosen under Integrations or, without one, the language they signed up in. That covers critical and high incidents, power cuts, sensors that went offline, an emergency halt, an overdue lone worker, and a herd move that was aborted or never reported back.
+An alert that needs a person is emailed to the owner of the holding, in the language chosen under Alerts & connections or, without one, the language they signed up in. That covers critical and high incidents, power cuts, sensors that went offline, an emergency halt, an overdue lone worker, and a herd move that was aborted or never reported back.
 
 | Step | When | Channel |
 |---|---|---|
