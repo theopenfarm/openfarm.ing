@@ -41,6 +41,7 @@ const railNames = {
   fleet: '{t:dashboard.fleet}',
   fields: '{t:dashboard.fields}',
   seasons: '{t:dashboard.seasons}',
+  trees: '{t:dashboard.trees}',
   team: '{t:dashboard.team}',
   integrations: '{t:dashboard.integrations}',
   portfolio: '{t:dashboard.portfolio}',

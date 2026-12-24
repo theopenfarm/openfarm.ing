@@ -36,6 +36,7 @@ export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'ho
     sections: [
       { id: 'fields', href: '/dashboard/fields', icon: 'i-hugeicons-location-01', needs: 'fields:read', perField: true },
       { id: 'seasons', href: '/dashboard/seasons', icon: 'i-hugeicons-plant-04', needs: 'fields:read', perField: true },
+      { id: 'trees', href: '/dashboard/trees', icon: 'i-hugeicons-tree-01', needs: 'fields:read' },
       { id: 'sustainability', href: '/dashboard/sustainability', icon: 'i-hugeicons-leaf-01', needs: 'sustainability:read' },
       { id: 'planning', href: '/dashboard/planning', icon: 'i-hugeicons-maps-square-01', ownerOnly: true },
       { id: 'surveys', href: '/dashboard/surveys', icon: 'i-hugeicons-folder-open', ownerOnly: true },

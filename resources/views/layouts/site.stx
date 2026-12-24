@@ -36,10 +36,10 @@ if (!layoutFarmer && /^\/(?:dashboard|account|two-factor)(?:\/|$)/.test(layoutPa
   setResponseStatus(303)
   setResponseHeader('Location', layoutForms.pageLocation(layoutForms.passwordChangePage(layoutForms.signInTarget(layoutHere.pathname + layoutHere.search))))
 }
-const layoutNeedsConsoleCss = /^\/(?:dashboard|account|two-factor|rescue|emergency|playground|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
+const layoutNeedsConsoleCss = /^\/(?:dashboard|account|two-factor|rescue|emergency|playground|pricing|api-docs|trees|my-trees)(?:\/|$)/.test(layoutPagePath)
 const layoutNeedsPlaygroundCss = layoutPagePath === '/' || /^\/(?:playground|features\/automated-herding|dashboard\/herding|dashboard\/security|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
-const layoutIsPrivateOrManaged = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue|emergency|playground)(?:\/|$)/.test(layoutPagePath)
-const layoutIsSensitivePrivate = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue|emergency|reset-password)(?:\/|$)/.test(layoutPagePath)
+const layoutIsPrivateOrManaged = /^\/(?:dashboard|account|my-trees|login|register|two-factor|booked|subscribed|rescue|emergency|playground)(?:\/|$)/.test(layoutPagePath)
+const layoutIsSensitivePrivate = /^\/(?:dashboard|account|my-trees|login|register|two-factor|booked|subscribed|rescue|emergency|reset-password)(?:\/|$)/.test(layoutPagePath)
 if (typeof setResponseHeader === 'function') {
   // Always prevent CDN/SW caching whenever a signed-in session or sensitive/tokenized route is served,
   // and emit Referrer-Policy: same-origin on tokenized/private routes so secrets never leak to another site
@@ -133,6 +133,8 @@ const localizedSegmentNames: Record<string, string> = {
   'security': '{t:nav.security}',
   'dashboard': '{t:nav.dashboard}',
   'account': '{t:nav.account}',
+  'trees': '{t:nav.trees}',
+  'my-trees': '{t:nav.myTrees}',
   'privacy': '{t:footer.privacy}',
   'impressum': '{t:legal.impressumTitle}',
   'terms': '{t:footer.terms}',

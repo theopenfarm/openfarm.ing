@@ -7,6 +7,7 @@
 - [Field Report](https://openfarm.ing/field-report): Live demonstration field record and flight log
 - [How It Works](https://openfarm.ing/how-it-works): Docked aerial + OFR-1 ground rover architecture
 - [Pricing](https://openfarm.ing/pricing): Per-hectare seasonal service and dock pricing
+- [Adopt a Tree](https://openfarm.ing/trees): Subscribe to rent an orange, olive, lemon, or orchard tree directly from a farm and receive seasonal harvest shipments
 - [Features](https://openfarm.ing/features): 21 platform capabilities
 - [Use Cases](https://openfarm.ing/use-cases): 16 guides to a season with the platform, by crop, livestock or kind of business
 

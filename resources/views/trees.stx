@@ -1,0 +1,188 @@
+<script server>
+const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const treeCatalog = await import(nodePath.join(process.cwd(), 'app/Support/trees/catalog.ts'))
+const treeBilling = await import(nodePath.join(process.cwd(), 'app/Support/trees/billing.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+
+const title = '{t:pageMeta.treesTitle}'
+const description = '{t:pageMeta.treesDesc}'
+const activeNav = 'trees'
+const pagePath = '/trees'
+const ogCard = 'home'
+
+const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const selectedSpecies = qs.queryParam(pageUrl, 'species')
+const farmer = await session.currentUser()
+const rawTrees = await treeCatalog.listPublicTreeOfferings(selectedSpecies ? { species: selectedSpecies } : {})
+const billingStatus = treeBilling.treeBillingStatus()
+
+const speciesFilters = treeCatalog.TREE_SPECIES.map(sp => ({
+  id: sp,
+  icon: treeCatalog.SPECIES_ICONS[sp],
+  href: `/trees?species=${sp}`,
+  active: selectedSpecies === sp,
+}))
+
+const trees = rawTrees.map(tree => ({
+  ...tree,
+  icon: treeCatalog.SPECIES_ICONS[tree.species],
+  priceText: treeBilling.formatTreeAmount(tree.annualPriceCents, tree.currency),
+  intervalLabel: tree.billingInterval === 'month' ? copy.trees.perMonth : copy.trees.perYear,
+  spotsText: strings.fillPlaceholders(copy.trees.spotsLeft, { remaining: tree.remainingSpots, capacity: tree.capacity }),
+  shipmentsText: strings.fillPlaceholders(copy.trees.shipmentsSummary, { count: tree.shipmentsPerYear, months: tree.harvestMonths }),
+  latestDate: tree.latestUpdate ? strings.formatDay(tree.latestUpdate.recordedAt) : '',
+}))
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+<section class="mx-auto pb-8 pt-8 px-5 sm:pt-12 max-w-[1240px]">
+  <div class="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
+    <div>
+      <span class="chip">
+        <i class="text-[0.85rem] text-[var(--accent)] i-hugeicons-tree-01" aria-hidden="true"></i>
+        {t:trees.eyebrow}
+      </span>
+      <h1 class="mt-3.5 leading-[1.06] text-[2rem] sm:text-[2.6rem] lg:text-[3rem]">{t:trees.title}</h1>
+      <p class="mt-3.5 max-w-[58ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.08rem]">
+        {t:trees.lede}
+      </p>
+    </div>
+
+    <div class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <p class="mega-col-title">{t:trees.howItWorksTitle}</p>
+      <ul class="mt-2.5 p-0 space-y-2 list-none text-[0.88rem] text-[var(--text-2)]">
+        <li class="flex gap-2 items-start">
+          <i class="mt-0.5 shrink-0 text-[var(--accent)] i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+          <span>{t:trees.stepPick}</span>
+        </li>
+        <li class="flex gap-2 items-start">
+          <i class="mt-0.5 shrink-0 text-[var(--accent)] i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+          <span>{t:trees.stepFollow}</span>
+        </li>
+        <li class="flex gap-2 items-start">
+          <i class="mt-0.5 shrink-0 text-[var(--accent)] i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+          <span>{t:trees.stepShip}</span>
+        </li>
+      </ul>
+      <div class="flex flex-wrap gap-2.5 mt-4">
+        @if (farmer)
+          <a href="/my-trees" class="btn btn-primary">{t:nav.myTrees}</a>
+          <a href="/dashboard/trees" class="btn btn-ghost">{t:trees.listYourTree}</a>
+        @else
+          <a href="/register" class="btn btn-primary">{t:trees.listYourTree}</a>
+          <a href="/login?next=/trees" class="btn btn-ghost">{t:auth.signIn}</a>
+        @endif
+      </div>
+    </div>
+  </div>
+
+  <nav aria-label="{t:trees.filterSpecies}" class="flex flex-wrap gap-2 mt-8">
+    <a href="/trees" class="console-chip @if (!selectedSpecies) console-chip-link @endif" @if (!selectedSpecies) aria-current="page" @endif>
+      {t:trees.allSpecies}
+    </a>
+    @foreach (speciesFilters as item)
+      <a href="{{ item.href }}" class="console-chip @if (item.active) console-chip-link @endif" @if (item.active) aria-current="page" @endif>
+        <i class="text-[0.95rem] {{ item.icon }}" aria-hidden="true"></i>
+        <span>{t:trees.species.{{ item.id }}}</span>
+      </a>
+    @endforeach
+  </nav>
+</section>
+
+<section class="mx-auto pb-16 px-5 max-w-[1240px]">
+  @if (trees.length)
+    <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      @foreach (trees as tree)
+        <article class="flex flex-col justify-between p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+          <div>
+            <div class="flex flex-wrap gap-2 items-center justify-between">
+              <span class="chip">
+                <i class="text-[0.9rem] text-[var(--accent)] {{ tree.icon }}" aria-hidden="true"></i>
+                {t:trees.species.{{ tree.species }}}
+              </span>
+              <span class="text-[0.76rem] text-[var(--text-3)] telemetry">
+                @if (tree.remainingSpots > 0)
+                  {{ tree.spotsText }}
+                @else
+                  {t:trees.fullyAdopted}
+                @endif
+              </span>
+            </div>
+
+            <h2 class="mt-3.5 text-[1.28rem]">
+              <a href="/trees/{{ tree.slug }}" class="no-underline hover:text-[var(--accent)]">{{ tree.name }}</a>
+            </h2>
+
+            <p class="mt-1 text-[0.84rem] text-[var(--text-3)]">
+              {{ tree.farmName }}@if (tree.region) , {{ tree.region }}@endif
+              @if (tree.variety) - {{ tree.variety }}@endif
+            </p>
+
+            @if (tree.story)
+              <p class="mt-3 leading-relaxed text-[0.9rem] text-[var(--text-2)]">{{ tree.story }}</p>
+            @endif
+
+            <dl class="grid gap-3 grid-cols-2 m-0 mt-4 pt-4 border-[var(--line-soft)] border-t">
+              <div>
+                <dt class="text-[0.72rem] text-[var(--text-3)] tracking-[0.06em] uppercase">{t:trees.subscriptionLabel}</dt>
+                <dd class="m-0 mt-0.5 font-bold text-[1.08rem] text-[var(--text)] telemetry">
+                  {{ tree.priceText }} <span class="font-normal text-[0.78rem] text-[var(--text-3)]">{{ tree.intervalLabel }}</span>
+                </dd>
+              </div>
+              <div>
+                <dt class="text-[0.72rem] text-[var(--text-3)] tracking-[0.06em] uppercase">{t:trees.harvestScheduleLabel}</dt>
+                <dd class="m-0 mt-0.5 font-semibold text-[0.85rem] text-[var(--text)]">{{ tree.shipmentsText }}</dd>
+              </div>
+            </dl>
+
+            <p class="mt-3 text-[0.84rem] text-[var(--text-2)]">
+              <strong class="text-[var(--text)]">{t:trees.inTheBox}:</strong> {{ tree.boxContents }}
+            </p>
+
+            @if (tree.latestUpdate)
+              <div class="mt-4 p-3 bg-[var(--bg-2)] border border-[var(--line-soft)] rounded-[6px]">
+                <p class="text-[0.72rem] text-[var(--text-3)] telemetry">
+                  {t:trees.stage.{{ tree.latestUpdate.stage }}} - {{ tree.latestDate }}
+                </p>
+                <p class="mt-0.5 font-semibold text-[0.84rem] text-[var(--text)]">{{ tree.latestUpdate.title }}</p>
+              </div>
+            @endif
+          </div>
+
+          <div class="flex gap-2.5 items-center mt-5 pt-4 border-[var(--line-soft)] border-t">
+            <a href="/trees/{{ tree.slug }}" class="flex-1 btn btn-primary">
+              @if (tree.remainingSpots > 0)
+                {t:trees.viewAndAdopt}
+              @else
+                {t:trees.followProfile}
+              @endif
+            </a>
+          </div>
+        </article>
+      @endforeach
+    </div>
+  @else
+    <div class="p-8 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <h2 class="text-[1.25rem]">{t:trees.emptyTitle}</h2>
+      <p class="mt-2 max-w-[56ch] text-[0.95rem] text-[var(--text-2)]">{t:trees.emptyBody}</p>
+      <div class="flex flex-wrap gap-3 mt-5">
+        @if (selectedSpecies)
+          <a href="/trees" class="btn btn-ghost">{t:trees.allSpecies}</a>
+        @endif
+        <a href="/dashboard/trees" class="btn btn-primary">{t:trees.listYourTree}</a>
+      </div>
+    </div>
+  @endif
+
+  @if (!billingStatus.stripeConfigured)
+    <p class="mt-8 text-[0.82rem] text-[var(--text-3)]">{t:trees.localBillingNotice}</p>
+  @endif
+</section>
+
+@endsection

@@ -68,7 +68,7 @@ export function webManifestDocuments(): Record<string, string> {
 export function publicDiscoveryPaths(): string[] {
   const { locales, defaultLocale } = site.i18n ?? { locales: ['en'], defaultLocale: 'en' }
   const pages = [
-    '/', '/features', '/use-cases', '/how-it-works', '/pricing', '/contact', '/field-report', '/playground/herding', '/playground/herding/compare', '/playground/security', '/playground/agronomy', '/api-docs', '/impressum', '/privacy',
+    '/', '/features', '/use-cases', '/how-it-works', '/pricing', '/contact', '/field-report', '/trees', '/playground/herding', '/playground/herding/compare', '/playground/security', '/playground/agronomy', '/api-docs', '/impressum', '/privacy',
     ...features.map(feature => `/features/${feature.slug}`),
     ...useCases.map(useCase => `/use-cases/${useCase.slug}`),
     ...scenarios.map(scenario => `/playground/herding/${scenario.slug}`),
@@ -112,7 +112,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     }
   })
 
-  const privatePrefixes = ['/dashboard', '/account', '/login', '/register', '/forgot-password', '/reset-password', '/password/change', '/booked', '/subscribed', '/subscribe/confirm', '/unsubscribe', '/rescue', '/emergency']
+  const privatePrefixes = ['/dashboard', '/account', '/my-trees', '/login', '/register', '/forgot-password', '/reset-password', '/password/change', '/booked', '/subscribed', '/subscribe/confirm', '/unsubscribe', '/rescue', '/emergency']
   const disallow = [
     '/api/',
     ...privatePrefixes,
@@ -140,6 +140,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     `- [Field Report](${origin}/field-report): Live demonstration field record and flight log`,
     `- [How It Works](${origin}/how-it-works): Docked aerial + OFR-1 ground rover architecture`,
     `- [Pricing](${origin}/pricing): Per-hectare seasonal service and dock pricing`,
+    `- [Adopt a Tree](${origin}/trees): Subscribe to rent an orange, olive, lemon, or orchard tree directly from a farm and receive seasonal harvest shipments`,
     `- [Features](${origin}/features): ${features.length} platform capabilities`,
     `- [Use Cases](${origin}/use-cases): ${useCases.length} guides to a season with the platform, by crop, livestock or kind of business`,
     '',
