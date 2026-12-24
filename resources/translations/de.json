@@ -1192,7 +1192,7 @@
     "viewPlan": "Karte",
     "viewImagery": "Luftbild",
     "confidenceDist": "Verteilung der Modellsicherheit",
-    "confidenceDistBody": "Jeder Fund behält seinen Wert. Funde unter 75% ({count} bei diesem Flug) gehen an eine menschliche Prüfung, bevor sie eine Karte erreichen.",
+    "confidenceDistBody": "Jeder Fund behält seinen Wert. Funde unter {threshold}% ({count} bei diesem Flug) sind zur Prüfung markiert, bis ein Mensch sie bestätigt oder verwirft.",
     "mapViewLabel": "Kartenansicht",
     "confidenceChartTitle": "Verteilung der Modellkonfidenz",
     "lede": "Dies ist das vollständige Protokoll eines einzelnen Fluges: was geflogen wurde, was erkannt wurde und was die Applikationskarte an die Maschine übergibt. Der Schlag ist modelliert, und dieselben Daten liefert die öffentliche API.",

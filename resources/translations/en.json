@@ -1192,7 +1192,7 @@
     "viewPlan": "Plan",
     "viewImagery": "Imagery",
     "confidenceDist": "Model confidence distribution",
-    "confidenceDistBody": "Every detection keeps its score. Findings below 75% ({count} on this flight) route to human review before reaching a prescription.",
+    "confidenceDistBody": "Every detection keeps its score. Findings below {threshold}% ({count} on this flight) are marked for review until a person confirms or dismisses them.",
     "mapViewLabel": "Map view",
     "confidenceChartTitle": "Model confidence distribution",
     "lede": "This is the full record for a single flight: what was flown, what was found, and what the prescription asked the machine to do. The field is modelled, and the same records are served by the public API.",

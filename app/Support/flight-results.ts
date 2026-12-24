@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { sqliteWriteOptions } from '@stacksjs/database'
+import { REVIEW_BELOW_CONFIDENCE } from './review-threshold'
 import { inTransaction } from './transaction'
 import { isUtcInstant } from './validation-guards'
-
-/** A finding the model is less sure of than this waits for a person before it counts as found. */
-export const REVIEW_BELOW_CONFIDENCE = 0.6
 
 const OUTCOMES = ['complete', 'weather_cancelled', 'failed'] as const
 const KINDS = ['weed', 'disease', 'pest', 'nutrient', 'moisture', 'compaction', 'wildlife', 'gap', 'livestock', 'fence', 'intruder', 'perimeter'] as const

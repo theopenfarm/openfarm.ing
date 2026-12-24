@@ -4,6 +4,7 @@ const strings = await import(nodePath.join(process.cwd(), 'app/Support/translati
 const copy = strings.pageTranslations()
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
+const threshold = await import(nodePath.join(process.cwd(), 'app/Support/review-threshold.ts'))
 
 const title = '{t:pageMeta.fieldReportTitle}'
 const activeNav = 'field-report'
@@ -26,7 +27,7 @@ const description = report
   : copy.pageMeta.fieldReportDescEmpty
 const confidenceChart = report ? fieldmap.renderConfidenceHistogram(report) : ''
 const severityBar = report ? fieldmap.renderSeverityBar(report) : ''
-const lowConfidenceCount = report ? report.detections.filter(d => d.confidence < 0.75).length : 0
+const lowConfidenceCount = report ? report.detections.filter(d => d.confidence < threshold.REVIEW_BELOW_CONFIDENCE).length : 0
 
 const severityOrder = ['high', 'medium', 'low']
 const bySeverity = report
@@ -46,7 +47,7 @@ const topSpecies = report ? report.speciesBreakdown : []
 const maxSpeciesCount = topSpecies.length > 0 ? topSpecies[0].count : 1
 const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / maxSpeciesCount) * 100) }))
 const boomExplainText = strings.fillPlaceholders(copy.fieldReport.boomExplain, { area: totalWeedArea })
-const confidenceDistText = strings.fillPlaceholders(copy.fieldReport.confidenceDistBody, { count: lowConfidenceCount })
+const confidenceDistText = strings.fillPlaceholders(copy.fieldReport.confidenceDistBody, { count: lowConfidenceCount, threshold: Math.round(threshold.REVIEW_BELOW_CONFIDENCE * 100) })
 const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: report ? report.detections.length : 0 })
 </script>
 

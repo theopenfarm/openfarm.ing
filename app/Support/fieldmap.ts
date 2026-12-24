@@ -2,6 +2,7 @@ import type { FieldImagery, FieldReport } from './catalog'
 import type { SiteLocale } from './translations'
 import { formatNumber } from './translations'
 import { escapeMarkup } from './markup'
+import { REVIEW_BELOW_CONFIDENCE } from './review-threshold'
 
 /**
  * Renders the demonstration field as SVG, server side, from the flight record.
@@ -208,16 +209,19 @@ export function renderTreatedBar(report: FieldReport, locale: SiteLocale = 'en')
 
 /**
  * Model confidence distribution computed directly from the flight's detections.
- * Uses a diagonal hatch overlay on the <75% review bar so red-green color-blind
+ * Uses a diagonal hatch overlay on the review bar so red-green color-blind
  * readers can distinguish review vs accepted bars without relying on hue alone.
  */
 export function renderConfidenceHistogram(report: FieldReport, title?: string): string {
+  const gate = Math.round(REVIEW_BELOW_CONFIDENCE * 100)
+  const step = (100 - gate) / 4
   const buckets = [
-    { label: '<75%', min: 0, max: 0.75, review: true },
-    { label: '75-82%', min: 0.75, max: 0.82, review: false },
-    { label: '82-88%', min: 0.82, max: 0.88, review: false },
-    { label: '88-94%', min: 0.88, max: 0.94, review: false },
-    { label: '94-100%', min: 0.94, max: 1.01, review: false },
+    { label: `<${gate}%`, min: 0, max: REVIEW_BELOW_CONFIDENCE, review: true },
+    ...[0, 1, 2, 3].map((index) => {
+      const from = gate + index * step
+      // The last bar is closed at the top, so a score of exactly 1 is counted.
+      return { label: `${from}-${from + step}%`, min: from / 100, max: index === 3 ? 1.01 : (from + step) / 100, review: false }
+    }),
   ]
 
   const validDetections = report.detections.filter(d => Number.isFinite(d.confidence) && d.confidence >= 0 && d.confidence <= 1)
@@ -259,7 +263,7 @@ export function renderConfidenceHistogram(report: FieldReport, title?: string): 
   const thresholdX = left + barWidth + gap / 2
   parts.push(
     `<line class="td-flight" x1="${thresholdX}" y1="16" x2="${thresholdX}" y2="${baseY + 4}"/>`,
-    `<text class="td-label-muted" x="${thresholdX + 4}" y="15">75% GATE</text>`,
+    `<text class="td-label-muted" x="${thresholdX + 4}" y="15">${gate}% GATE</text>`,
     '</svg>',
   )
 

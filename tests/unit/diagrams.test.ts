@@ -132,7 +132,9 @@ describe('marketing technical schematics', () => {
     const hist = renderConfidenceHistogram(report)
     expect(hist).toContain('td-bar-review')
     expect(hist).toContain('td-bar-pass')
-    expect(hist).toContain('&lt;75%')
+    expect(hist).toContain('&lt;60%')
+    expect(hist).toContain('60% GATE')
+    expect(hist).toContain('90-100%')
 
     const bar = renderSeverityBar(report)
     expect(bar).toContain('fill="var(--accent)"')

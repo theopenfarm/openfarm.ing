@@ -1192,7 +1192,7 @@
     "viewPlan": "Kaart",
     "viewImagery": "Luchtbeeld",
     "confidenceDist": "Verdeling van modelzekerheid",
-    "confidenceDistBody": "Elke vondst behoudt zijn score. Vondsten onder 75% ({count} bij deze vlucht) gaan naar een menselijke beoordelaar voordat ze op een kaart komen.",
+    "confidenceDistBody": "Elke vondst behoudt zijn score. Vondsten onder {threshold}% ({count} bij deze vlucht) zijn gemarkeerd voor controle totdat een mens ze bevestigt of afwijst.",
     "mapViewLabel": "Kaartweergave",
     "confidenceChartTitle": "Verdeling van modelzekerheid",
     "lede": "Dit is het volledige verslag van één vlucht: wat er is gevlogen, wat er is gevonden en wat de taakkaart aan de machine doorgeeft. Het perceel is gemodelleerd en dezelfde gegevens komen uit de publieke API.",
