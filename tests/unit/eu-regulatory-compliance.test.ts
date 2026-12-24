@@ -1,0 +1,1367 @@
+import type { SecurityOverview } from '../../app/Support/security/security-overview'
+import { describe, expect, test } from 'bun:test'
+import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
+import { buildFarmerGdprExport } from '../../app/Support/account-gdpr'
+import { evaluateDriftWaterAndSeedDust } from '../../app/Support/agronomy/drift-water-matrix'
+import { evaluateIpmCompliance } from '../../app/Support/agronomy/ipm-compliance'
+import { evaluatePflSchGGate } from '../../app/Support/agronomy/pflschg-gate'
+import { evaluateSubstanceBanAndNtMatrix } from '../../app/Support/agronomy/pflschanwv-substance'
+import { evaluatePppAuthorisation } from '../../app/Support/agronomy/ppp-authorisation'
+import { evaluatePppStorageCompliance } from '../../app/Support/agronomy/ppp-storage'
+import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescriptions'
+import { buildSprayJournal, electronicRecordingLagDays, missingRecordContent } from '../../app/Support/agronomy/spray-compliance'
+import { evaluateEasaCrossBorderCompliance } from '../../app/Support/fleet/easa-crossborder'
+import { evaluateEasaLucAndOmCompliance } from '../../app/Support/fleet/easa-luc-om'
+import { hasOpenGroundingOccurrence, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../app/Support/fleet/easa-occurrence'
+import { evaluateEasaOperation } from '../../app/Support/fleet/easa-operations'
+import { groundedAircraft } from '../../app/Support/fleet/flight-blackbox'
+import { evaluateAssetAirworthiness, MIN_EU_AVIATION_LIABILITY_EUR } from '../../app/Support/fleet/maintenance'
+import { evaluatePilotCurrency } from '../../app/Support/fleet/pilot-currency'
+import { evaluateRedAndBatteryCompliance } from '../../app/Support/fleet/red-battery-compliance'
+import { computeEasaLuhnMod36CheckChar } from '../../app/Support/fleet/remote-id'
+import { evaluateSoraOsoReadiness } from '../../app/Support/fleet/sora-oso'
+import { evaluateUspaceConformance } from '../../app/Support/fleet/uspace-conformance'
+import { evaluateCattleWelfare } from '../../app/Support/herding/cattle-welfare'
+import { evaluateEmergencySlaughterCompliance } from '../../app/Support/herding/emergency-slaughter'
+import { evaluateMutilationAndTraceability } from '../../app/Support/herding/livestock-mutilation-and-traceability'
+import { evaluateLivestockTransportFitness } from '../../app/Support/herding/livestock-transport-fitness'
+import { evaluateSowFarrowingWelfare } from '../../app/Support/herding/sow-farrowing-welfare'
+import { evaluateTierSchGCompliance } from '../../app/Support/herding/tierschg-compliance'
+import { evaluateAirspaceGate } from '../../app/Support/security/airspace'
+import { evaluateHoldingComplianceScorecard } from '../../app/Support/security/compliance-scorecard'
+import { planNonLethalResponse } from '../../app/Support/security/deterrence'
+import { evaluateGdprConsentAndArt22 } from '../../app/Support/security/gdpr-consent-art22'
+import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia } from '../../app/Support/security/gdpr-extended'
+import {
+  auditGdprProcessorTransfer,
+  buildHoldingGdprRopa,
+  evaluateGdprDpia,
+  isSubjectProcessingRestricted,
+  listGdprBreaches,
+  listGdprDsars,
+  markGdprBreachNotified,
+  recordGdprBreach,
+  recordGdprDsar,
+  summarizeGdprBreaches,
+  summarizeGdprDsars,
+  updateGdprDsar,
+} from '../../app/Support/security/gdpr-governance'
+import { evaluateGdprMinimization } from '../../app/Support/security/gdpr-minimization'
+import { evaluateGdprTomsAndArt26 } from '../../app/Support/security/gdpr-toms-art26'
+import { evaluateBdsgVideoCompliance } from '../../app/Support/security/privacy'
+import { evaluateUspaceZones, parseEd269Zones } from '../../app/Support/security/uspace-ed269'
+import { evaluateBirdDeterrenceCompliance } from '../../app/Support/wildlife/bird-deterrence-compliance'
+import { confirmFawnReleased, confirmFawnRescued, createKitzrettungLink, evaluateKitzrettungCompliance } from '../../app/Support/wildlife/kitzrettung'
+
+function validFullEasaOperatorId(country = 'DEU', base12 = '87awd3op2k1v', secret = 'xyz'): string {
+  const check = computeEasaLuhnMod36CheckChar(`${base12}${secret}`)
+  return `${country}${base12}${check}-${secret}`
+}
+
+describe('Strict EU Aviation Compliance (Reg. (EU) 2019/947, 2019/945, 2021/664, 376/2014, LuftVO §21h, LuftVG §37)', () => {
+  const baseEasaOp = {
+    mtomKg: 8.5,
+    uasClassMark: 'C3' as const,
+    operationMode: 'vlos' as const,
+    plannedAltitudeAglM: 60,
+    populationDensity: 'sparsely_populated' as const,
+    airspaceClass: 'uncontrolled_rural_below_120m' as const,
+    overUninvolvedPeople: false,
+    overAssembliesOfPeople: false,
+    horizontalDistanceToUninvolvedM: 200,
+    distanceToResidentialAreaM: 300,
+    dropsMaterialOrSprays: false,
+    isNightFlight: false,
+    greenAntiCollisionStrobeActive: true,
+    directRemoteIdActive: true,
+    geoAwarenessUpdated: true,
+    operatorRegistrationId: 'DEU87awd3op2k1vq',
+    pilotAgeYears: 32,
+    pilotCertificate: 'A1_A3' as const,
+    pilotCertificateExpiresAtIso: '2029-05-01T00:00:00Z',
+    insuranceExpiresAtIso: '2028-01-01T00:00:00Z',
+    liabilityCoverEur: 1_500_000,
+    evaluatedAtIso: '2026-12-23T12:00:00Z',
+  }
+
+  test('clears compliant Open A3 agricultural scouting flight', () => {
+    const verdict = evaluateEasaOperation(baseEasaOp)
+    expect(verdict.compliant).toBe(true)
+    expect(verdict.category).toBe('open_A3')
+    expect(verdict.remoteIdMandatory).toBe(true)
+    expect(verdict.verdictSha256).toHaveLength(64)
+  })
+
+  test('blocks assemblies of people, expired competency, under-age pilot, missing night strobe, low liability cover, and LuftVO §21h breaches', () => {
+    const verdict = evaluateEasaOperation({
+      ...baseEasaOp,
+      overAssembliesOfPeople: true,
+      isNightFlight: true,
+      greenAntiCollisionStrobeActive: false,
+      directRemoteIdActive: false,
+      pilotAgeYears: 14,
+      pilotCertificateExpiresAtIso: '2025-01-01T00:00:00Z',
+      liabilityCoverEur: 500_000,
+      distanceToHospitalOrEmergencyM: 40,
+      insideNatureReserve: true,
+      natureReserveExemptionGranted: false,
+      overResidentialProperty: true,
+      residentialPropertyOwnerConsent: false,
+    })
+    expect(verdict.compliant).toBe(false)
+    expect(verdict.violations.some(v => v.includes('assemblies of people'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('green flashing light'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('Direct Remote ID'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('16 years'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('750,000 SDR'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('LuftVO §21h(3) Nr. 2'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('LuftVO §21h(3) Nr. 6'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('LuftVO §21h(3) Nr. 7'))).toBe(true)
+  })
+
+  test('classifies automated dock / BVLOS into Specific category with SORA 2.5 SAIL and requires valid authorisation & U-Space ID', () => {
+    const blocked = evaluateEasaOperation({
+      ...baseEasaOp,
+      operationMode: 'automated_dock',
+      airspaceClass: 'uspace_airspace',
+      pilotCertificate: 'A1_A3',
+    })
+    expect(blocked.compliant).toBe(false)
+    expect(blocked.category).toBe('specific')
+    expect(blocked.soraEstimate?.independentFtsRequired).toBe(true)
+    expect(blocked.violations.some(v => v.includes('USSP UAS Flight Authorisation'))).toBe(true)
+
+    const cleared = evaluateEasaOperation({
+      ...baseEasaOp,
+      operationMode: 'automated_dock',
+      airspaceClass: 'uspace_airspace',
+      pilotCertificate: 'SPECIFIC_SORA',
+      specificAuthorisationRef: 'LBA-DE-SORA-2026-441',
+      specificAuthorisationExpiresAtIso: '2028-06-01T00:00:00Z',
+      uspaceFlightAuthorisationId: 'USSP-AUTH-99182',
+    })
+    expect(cleared.compliant).toBe(true)
+    expect(cleared.category).toBe('specific')
+  })
+
+  test('airspace preflight blocks leaked EASA private suffix, missing night green strobe, >120m AGL, and poor VLOS visibility', () => {
+    const leaked = evaluateAirspaceGate({
+      notamFeedAgeMinutes: 5,
+      activeTemporaryRestrictionOverlap: false,
+      remoteIdBroadcastVerified: true,
+      operatorRegistrationId: validFullEasaOperatorId(),
+      isNightFlight: true,
+      greenAntiCollisionStrobeActive: false,
+      plannedAltitudeAglM: 150,
+      vlosRequired: true,
+      visibilityM: 800,
+    })
+    expect(leaked.aerialPermitted).toBe(false)
+    expect(leaked.reasons.some(r => r.includes('private suffix'))).toBe(true)
+    expect(leaked.reasons.some(r => r.includes('green flashing anti-collision light'))).toBe(true)
+    expect(leaked.reasons.some(r => r.includes('120 m AGL'))).toBe(true)
+    expect(leaked.reasons.some(r => r.includes('1500 m horizontal visibility'))).toBe(true)
+  })
+
+  test('ED-269 parser enforces temporal applicability windows and refuses unreadable timestamps', () => {
+    const zoneJson = [{
+      identifier: 'ED-TFR-2026-1',
+      name: 'Temporary Airshow TFR',
+      restriction: 'PROHIBITED',
+      applicability: { permanent: false, startDateTime: '2026-06-01T08:00:00Z', endDateTime: '2026-06-01T18:00:00Z' },
+      zoneAuthority: [{ name: 'DFS Deutsche Flugsicherung' }],
+      geometry: [{
+        lowerLimit: 0,
+        upperLimit: 300,
+        uomDimensions: 'M',
+        lowerVerticalReference: 'AGL',
+        horizontalProjection: { type: 'Polygon', coordinates: [[[10.0, 50.0], [10.2, 50.0], [10.2, 50.2], [10.0, 50.2], [10.0, 50.0]]] },
+      }],
+    }]
+    const zones = parseEd269Zones(zoneJson)
+    expect(evaluateUspaceZones([[10.1, 50.1]], zones, '2026-06-01T12:00:00Z').status).toBe('PROHIBITED')
+    expect(evaluateUspaceZones([[10.1, 50.1]], zones, '2026-06-02T12:00:00Z').status).toBe('CLEAR')
+    expect(() => parseEd269Zones([{ ...zoneJson[0], applicability: { startDateTime: 'not-a-date' } }])).toThrow()
+  })
+
+  test('maintenance airworthiness enforces LuftVG §37 minimum cover and pilot competency expiry', () => {
+    const verdict = evaluateAssetAirworthiness({
+      serial: 'OF-EU-1',
+      name: 'Scout',
+      platform: 'drone_class_b',
+      flightOrDriveHours: 10,
+      hoursSinceLastInspection: 5,
+      inspectionIntervalHours: 25,
+      batteryCycles: 20,
+      maxBatteryCycles: 250,
+      operatorRegistrationId: 'DEU87awd3op2k1vq',
+      insuranceExpiresAt: '2028-01-01T00:00:00Z',
+      liabilityCoverEur: MIN_EU_AVIATION_LIABILITY_EUR - 1,
+      pilotCompetencyExpiresAt: '2025-01-01T00:00:00Z',
+    }, new Date('2026-12-23T00:00:00Z'))
+    expect(verdict.dispatchPermitted).toBe(false)
+    expect(verdict.blockingReasons.some(r => r.includes('750,000 SDR'))).toBe(true)
+    expect(verdict.blockingReasons.some(r => r.includes('UAS.OPEN.070'))).toBe(true)
+  })
+
+  test('tracks Reg. (EU) 376/2014 72-hour mandatory aviation occurrences and overdue status', () => {
+    const farmId = 980_001
+    const occurred = new Date('2026-12-10T08:00:00Z')
+    const rec = recordEasaOccurrence({
+      farmId,
+      assetSerial: 'SN-EU-42',
+      kind: 'c2_or_fts_failure',
+      occurredAtIso: occurred.toISOString(),
+      summary: 'Lost primary WireGuard link and executed LoRaWAN FTS landing inside parcel.',
+      recordedBy: 'pilot@example.de',
+      now: new Date('2026-12-10T09:00:00Z'),
+    })
+    expect(rec.mandatory72hReport).toBe(true)
+    expect(rec.groundingRequired).toBe(true)
+    expect(rec.reportingDeadlineAt).toBe('2026-12-13T08:00:00.000Z')
+
+    const overdueSummary = summarizeEasaOccurrences(farmId, new Date('2026-12-14T10:00:00Z'))
+    expect(overdueSummary.overdue72hCount).toBeGreaterThanOrEqual(1)
+
+    const reported = markEasaOccurrenceReported({
+      farmId,
+      occurrenceId: rec.occurrenceId,
+      eccairsReference: 'ECCAIRS2-DE-2026-9910',
+      correctiveAction: 'Replaced LTE antenna pigtail and verified failover.',
+      actor: 'pilot@example.de',
+      now: new Date('2026-12-11T10:00:00Z'),
+    })
+    expect(reported?.eccairsReference).toBe('ECCAIRS2-DE-2026-9910')
+    expect(listEasaOccurrences(farmId, new Date('2026-12-14T10:00:00Z')).find(i => i.occurrenceId === rec.occurrenceId)?.overdue72h).toBe(false)
+  })
+})
+
+describe('Strict Plant-Protection Compliance (PflSchG, PflSchAnwV, PflSchGerätV, Reg. 1107/2009, SUD, Reg. (EU) 2023/564)', () => {
+  const baseSprayGate = {
+    operatorSachkundeId: 'DE-SKN-BY-882910',
+    lastFortbildungDateIso: '2025-02-15T00:00:00Z',
+    sprayerInspectionExpiresAtIso: '2028-06-30T00:00:00Z',
+    applicationPlatform: 'tractor_boom' as const,
+    bvlRegistrationNo: '006543-00',
+    productName: 'Fungicid Beispiel',
+    productAuthorisationExpiresAtIso: '2029-12-31T00:00:00Z',
+    requiredJkiDriftClassPct: 75 as const,
+    installedJkiDriftClassPct: 90 as const,
+    requiredWaterwayBufferM: 10,
+    actualWaterwayDistanceM: 15,
+    slopeTowardWaterPercent: 1.5,
+    operatorPpeVerified: true,
+    ipmThresholdVerified: true,
+    nonChemicalAlternativesEvaluated: true,
+    sealedOrNonAgriculturalSurface: false,
+    inPflSchAnwVProtectedArea: false,
+    cropEppoCode: 'TRZAW',
+    iacsParcelOrCoords: 'DEBYLI1234567890',
+    bbchStage: 37,
+    evaluatedAtIso: '2026-12-23T08:00:00Z',
+  }
+
+  test('clears fully compliant PflSchG pass and seals with SHA-256', () => {
+    const verdict = evaluatePflSchGGate(baseSprayGate)
+    expect(verdict.permitted).toBe(true)
+    expect(verdict.status).toBe('cleared')
+    expect(verdict.electronicRecordReady2026).toBe(true)
+    expect(verdict.verdictSha256).toHaveLength(64)
+  })
+
+  test('blocks expired 3-year Fortbildung, expired Gerätekontrolle, revoked product, under-spec JKI nozzle, NW701 slope runoff, sealed surface, and <48h aerial notice', () => {
+    const verdict = evaluatePflSchGGate({
+      ...baseSprayGate,
+      lastFortbildungDateIso: '2022-01-01T00:00:00Z',
+      sprayerInspectionExpiresAtIso: '2026-01-01T00:00:00Z',
+      revokedImmediateBan: true,
+      installedJkiDriftClassPct: 50,
+      slopeTowardWaterPercent: 4.5,
+      vegetatedRunoffStripM: 5,
+      parcelTileDrained: true,
+      productCarriesNw800DrainageBan: true,
+      operatorPpeVerified: false,
+      ipmThresholdVerified: false,
+      sealedOrNonAgriculturalSurface: true,
+      inPflSchAnwVProtectedArea: true,
+      applicationPlatform: 'aerial_drone',
+      aerialExemptionRef: 'RP-ST-18-2026',
+      aerialExemptionExpiresAtIso: '2027-06-01T00:00:00Z',
+      aerialTerrain: 'other',
+      aerialAdvanceNoticeHours: 24,
+    })
+    expect(verdict.permitted).toBe(false)
+    expect(verdict.violations.some(v => v.includes('PflSchG §9(4)'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('Gerätekontrolle'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('immediate ban'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('JKI drift-reduction'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('NW701/NW706'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('NW800'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('PflSchG §12(2)'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('PflSchAnwV §4'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('48 hours'))).toBe(true)
+  })
+
+  test('prescriptions clamp enforces PflSchG §12(2) sealed surfaces, PflSchAnwV §4 protected areas, and §18 aerial conditions', () => {
+    const verdict = validateAgronomicSafetyClamps({
+      farmId: 1,
+      fieldId: 2,
+      productKind: 'plant_protection',
+      productName: 'Test PPP',
+      deliveryMode: 'aerial_drone',
+      aerialSprayExemptionRef: 'EX-18-1',
+      aerialSprayExemptionExpiresAt: '2025-01-01T00:00:00Z',
+      aerialTerrainCategory: 'other',
+      aerialAdvanceNoticeHours: 12,
+      sealedOrNonAgriculturalSurface: true,
+      inPflSchAnwVProtectedArea: true,
+      zones: [{ zoneId: 'z1', ratePerHa: 1.5, unit: 'l_ha', waterwayDistanceM: 15 }],
+    })
+    expect(verdict.allowed).toBe(false)
+    expect(verdict.violations.some(v => v.includes('sec. 12(2)'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('PflSchAnwV sec. 4'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('48 hours'))).toBe(true)
+  })
+
+  test('Reg. (EU) 2023/564 flags missing B2 start time and >30-day electronic recording lag', () => {
+    const entry = {
+      entryId: 'spr-1',
+      appliedAt: '2026-05-10',
+      recordedAt: '2026-06-25T10:00:00Z',
+      fieldName: 'Nord',
+      crop: 'Winter wheat',
+      treatedHectares: 12,
+      productName: 'B2 Produkt',
+      bvlRegistrationNo: '006543-00',
+      rateLPerHa: 1.0,
+      beeClass: 'B2' as const,
+      operatorName: 'M. Bauer',
+      operatorCertificateId: 'SKN-1',
+      typeOfUse: 'surface_treatment' as const,
+      eppoCode: 'TRZAW',
+      location: { kind: 'iacs_parcel' as const, value: 'DEBYLI123' },
+      retainUntil: '2029-12-31',
+    }
+    expect(missingRecordContent(entry)).toContain('application_start_time')
+    expect(electronicRecordingLagDays(entry)).toBeGreaterThan(30)
+    const journal = buildSprayJournal('Hof Nord', [entry])
+    expect(journal.lateElectronicEntries).toHaveLength(1)
+  })
+})
+
+describe('Strict TierSchG, BNatSchG §44 & Kitzrettung Compliance', () => {
+  test('wolf defaults to strict BNatSchG §44 observation-only standoff even when protectedRules is omitted', () => {
+    const plan = planNonLethalResponse({ species: 'wolf', localHour: 23 })
+    expect(plan.allowed).toBe(false)
+    expect(plan.observationOnly).toBe(true)
+    expect(plan.selectedCue).toBe('standoff_observation_only')
+    expect(plan.maxSpeakerSplDb).toBe(0)
+    expect(plan.spotlightAllowed).toBe(false)
+  })
+
+  test('TierSchG audit blocks electric prods, anaesthesia-free procedures, expired §11 permit, missing barn alarms, and >8-week individual calf pens', () => {
+    const verdict = evaluateTierSchGCompliance({
+      species: 'calves',
+      keeperSachkundeVerified: false,
+      dailyPhysicalInspectionDone: false,
+      sickPenAndVetProtocolReady: true,
+      waterAndFeedVerified: true,
+      mechanicallyVentilatedBarn: true,
+      ventilationAlarmTestedWithin30Days: false,
+      emergencyBackupPowerReady: false,
+      electricProdsOrShockDevicesUsed: true,
+      automatedHerdingActive: true,
+      humanAuthorisationAndAbortReady: false,
+      commercialThirdPartyService: true,
+      section11PermitRef: 'VET-11-OLD',
+      section11PermitExpiresAtIso: '2025-01-01T00:00:00Z',
+      painfulProcedurePlanned: true,
+      anaesthesiaAndAnalgesiaProvided: false,
+      permanentTetheringUsed: true,
+      calfAgeWeeks: 10,
+      calfIndividualPenUsed: true,
+      calfLiveweightKg: 140,
+      calfPenFloorAreaM2PerHead: 1.1,
+      calfVisualAndTactileContact: false,
+      calfRoughageAndIronFromDay8: false,
+      evaluatedAtIso: '2026-12-23T10:00:00Z',
+    })
+    expect(verdict.compliant).toBe(false)
+    expect(verdict.violations.some(v => v.includes('TierSchG §3 Nr. 11'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('TierSchG §5'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('TierSchG §11'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('TierSchNutztV §3(4)'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('TierSchNutztV §6(1)'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('TierSchNutztV §10(1)'))).toBe(true)
+  })
+
+  test('Kitzrettung due-diligence audit enforces 4h staleness, 95% coverage, Jagdpächter notice, and basket release tracking', () => {
+    const stale = evaluateKitzrettungCompliance({
+      fieldName: 'Wiese Ost',
+      searchCompletedAtIso: '2026-05-20T05:30:00Z',
+      mowStartsAtIso: '2026-05-20T11:00:00Z',
+      hoursAfterLocalSunrise: 1.5,
+      ambientTempC: 11,
+      parcelCoveragePct: 88,
+      hotspotsDetected: 3,
+      hotspotsPhysicallyCleared: 2,
+      huntingTenantNotified: false,
+      mowingPatternInsideOut: false,
+      scentFreeHandlingConfirmed: false,
+      boxedFawnsCount: 2,
+      releasedFawnsCount: 1,
+      maxBasketDurationHours: 5.5,
+    })
+    expect(stale.mowingCleared).toBe(false)
+    expect(stale.reSearchRequired).toBe(true)
+    expect(stale.violations.some(v => v.includes('fresh thermal search'))).toBe(true)
+    expect(stale.violations.some(v => v.includes('Jagdpächter'))).toBe(true)
+    expect(stale.violations.some(v => v.includes('released after mowing'))).toBe(true)
+
+    const link = createKitzrettungLink('https://openfarm.ing', {
+      farmId: 980_002,
+      fieldId: 7,
+      fieldName: 'Wiese Ost',
+      pins: [{ id: 'f1', label: 'Kitz 1', lat: 48.5, lon: 11.5 }],
+    })
+    const rescued = confirmFawnRescued(link.token, 'f1', 'Helfer A')
+    expect(rescued.ok).toBe(true)
+    const released = confirmFawnReleased(link.token, 'f1', 'Helfer A')
+    expect(released.ok).toBe(true)
+    if (released.ok)
+      expect(released.session.pins[0]?.released).toBe(true)
+  })
+})
+
+describe('Strict GDPR (Reg. (EU) 2016/679) & BDSG §4 Operational Governance', () => {
+  test('Art. 15/20 farmer export includes mandatory Art. 15(1)(a)-(h) disclosures', () => {
+    const exp = buildFarmerGdprExport(42, { profile: { email: 'farmer@example.de', password: 'secret' } })
+    expect(exp.art15Disclosures.purposesOfProcessing.length).toBeGreaterThanOrEqual(4)
+    expect(exp.art15Disclosures.dataSubjectRights.some(r => r.includes('Art. 18'))).toBe(true)
+    expect(exp.art15Disclosures.retentionCriteria.plantProtection).toContain('PflSchG')
+    expect((exp.categories.profile as Record<string, unknown>).password).toBeUndefined()
+  })
+
+  test('BDSG §4 video compliance checks retention cap, public-road masks, signage, and DPIA', () => {
+    const bad = evaluateBdsgVideoCompliance({
+      retentionHours: 240,
+      adjacentPublicRoadOrFootpath: true,
+      adjacentNeighbourDwellings: true,
+      privacyMasks: [],
+      entranceSignageVerified: false,
+      signageListsControllerAndDpo: false,
+      signageListsPurposeAndRetention: false,
+      dpiaCompleted: false,
+    })
+    expect(bad.compliant).toBe(false)
+    expect(bad.violations.some(v => v.includes('168 h'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('public roads'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('Art. 35(3)(c)'))).toBe(true)
+  })
+
+  test('Art. 33/34 breach register triages risk, enforces 72h deadline and late reason', () => {
+    const farmId = 980_003
+    const breach = recordGdprBreach({
+      farmId,
+      title: 'Unmasked perimeter clip exported to wrong email',
+      discoveredAtIso: '2026-12-01T10:00:00Z',
+      affectedDataCategories: ['aerial_or_cctv_imagery'],
+      impacts: ['confidentiality'],
+      estimatedAffectedSubjects: 4,
+      dataEncryptedWithUncompromisedKey: false,
+      containmentActions: 'Revoked link, requested deletion receipt, audited access logs.',
+      recordedBy: 'owner@example.de',
+      now: new Date('2026-12-01T11:00:00Z'),
+    })
+    expect(breach.triageOutcome).toBe('high_risk_notify_authority_and_subjects')
+    expect(breach.authorityDeadlineAt).toBe('2026-12-04T10:00:00.000Z')
+    expect(summarizeGdprBreaches(farmId, new Date('2026-12-05T12:00:00Z')).overdue72hCount).toBeGreaterThanOrEqual(1)
+
+    // Late notification without reason must be refused under Art. 33(1)
+    expect(() => markGdprBreachNotified({
+      farmId,
+      breachId: breach.breachId,
+      authorityReference: 'LDA-BY-2026-77',
+      actor: 'owner@example.de',
+      now: new Date('2026-12-05T12:00:00Z'),
+    })).toThrow(/lateNotificationReason/)
+
+    const notified = markGdprBreachNotified({
+      farmId,
+      breachId: breach.breachId,
+      authorityReference: 'LDA-BY-2026-77',
+      lateNotificationReason: 'Forensic log correlation delayed over public holiday.',
+      subjectsNotified: true,
+      actor: 'owner@example.de',
+      now: new Date('2026-12-05T12:00:00Z'),
+    })
+    expect(notified?.authorityReference).toBe('LDA-BY-2026-77')
+    expect(listGdprBreaches(farmId, new Date('2026-12-05T12:00:00Z')).find(b => b.breachId === breach.breachId)?.overdue72h).toBe(false)
+  })
+
+  test('Art. 35/36 DPIA evaluator flags mandatory triggers and prior supervisory consultation on high residual risk', () => {
+    const highRisk = evaluateGdprDpia({
+      activityName: 'Night thermal perimeter drone',
+      systematicMonitoringOfPublicOrPerimeter: true,
+      aerialOpticalOrThermalCapture: true,
+      automatedAiClassificationUsed: true,
+      vulnerableSubjectsPossible: true,
+      geofencePropertyClippingEnabled: false,
+      hardwarePrivacyMasksVerified: false,
+      exifMetadataStrippingEnabled: false,
+      autoPurgeRetentionHours: 500,
+      bdsgSection4SignagePosted: false,
+      encryptionAtRestAndTransitVerified: true,
+      dpoConsulted: false,
+      humanOversightForAlertsVerified: false,
+    })
+    expect(highRisk.dpiaLegallyMandatory).toBe(true)
+    expect(highRisk.residualRiskLevel).toBe('high')
+    expect(highRisk.priorConsultationArt36Required).toBe(true)
+  })
+
+  test('Art. 30 RoPA builder & Art. 28 / Ch. V international transfer auditor', () => {
+    const ropa = buildHoldingGdprRopa({
+      farmId: 7,
+      farmName: 'Gut Sonnenhof',
+      controllerName: 'Gut Sonnenhof GmbH',
+      dpoContactEmail: 'privacy@openfarm.ing',
+      securityRetentionHours: 72,
+      dpiaCompletedAt: '2026-10-01T00:00:00Z',
+    })
+    expect(ropa.activityCount).toBeGreaterThanOrEqual(5)
+    expect(ropa.ropaSha256).toHaveLength(64)
+
+    const badTransfer = auditGdprProcessorTransfer({
+      processorName: 'US Cloud Analytics',
+      processingCountryIso2: 'US',
+      avvDpaSignedArt28: false,
+      tomsVerifiedArt32: false,
+      subprocessorListDisclosed: false,
+      transferMechanism: 'eu_sccs_with_tia_art46',
+      transferImpactAssessmentCompleted: false,
+    })
+    expect(badTransfer.compliant).toBe(false)
+    expect(badTransfer.violations.some(v => v.includes('Schrems II'))).toBe(true)
+  })
+
+  test('Art. 12(3) / Art. 15-22 DSAR 1-month SLA & Art. 18 processing restriction tracker', () => {
+    const farmId = 980_004
+    const dsar = recordGdprDsar({
+      farmId,
+      subjectIdentifier: 'contractor@example.de',
+      rightType: 'restriction_art18',
+      receivedAtIso: '2026-11-01T09:00:00Z',
+      identityVerified: true,
+      recordedBy: 'owner@example.de',
+      now: new Date('2026-11-01T10:00:00Z'),
+    })
+    expect(dsar.processingRestrictedArt18).toBe(true)
+    expect(isSubjectProcessingRestricted(farmId, 'contractor@example.de')).toBe(true)
+    expect(summarizeGdprDsars(farmId, new Date('2026-12-05T10:00:00Z')).overdueCount).toBeGreaterThanOrEqual(1)
+
+    const resolved = updateGdprDsar({
+      farmId,
+      requestId: dsar.requestId,
+      status: 'partially_fulfilled_statutory_override',
+      processingRestrictedArt18: false,
+      statutoryOverrideBasis: 'PflSchG §11 3-year spray journal retention',
+      actor: 'owner@example.de',
+      now: new Date('2026-11-15T10:00:00Z'),
+    })
+    expect(resolved?.status).toBe('partially_fulfilled_statutory_override')
+    expect(listGdprDsars(farmId, new Date('2026-12-05T10:00:00Z')).find(d => d.requestId === dsar.requestId)?.overdue).toBe(false)
+  })
+})
+
+describe('Extended Aviation, Plant-Protection, TierSchG & GDPR Governance Controls', () => {
+  test('occurrence grounding holds autonomous dispatch until inspector releases with evidence', () => {
+    const farmId = 980_010
+    const rec = recordEasaOccurrence({
+      farmId,
+      assetSerial: 'SN-GROUND-1',
+      kind: 'battery_thermal_runaway',
+      occurredAtIso: '2026-12-20T09:00:00Z',
+      summary: 'Cell #4 thermal runaway during dock charge; pack quarantined.',
+      recordedBy: 'pilot@example.de',
+      now: new Date('2026-12-20T09:15:00Z'),
+    })
+    expect(hasOpenGroundingOccurrence(farmId, 'SN-GROUND-1')).toBe(true)
+    expect(() => releaseOccurrenceGrounding({ farmId, occurrenceId: rec.occurrenceId, inspector: 'chief@example.de', evidence: 'ok' })).toThrow()
+    const released = releaseOccurrenceGrounding({
+      farmId,
+      occurrenceId: rec.occurrenceId,
+      inspector: 'chief@example.de',
+      evidence: 'Replaced BMS, charger contactor, and ran 3 thermal-monitored bench cycles.',
+    })
+    expect(released?.groundingReleasedBy).toBe('chief@example.de')
+    expect(hasOpenGroundingOccurrence(farmId, 'SN-GROUND-1')).toBe(false)
+  })
+
+  test('SORA 2.5 OSO matrix catches SAIL IV robustness and enhanced-containment FTS gaps', () => {
+    const verdict = evaluateSoraOsoReadiness({
+      sail: 'IV',
+      oso01OperatorCompetence: 'medium',
+      oso02UasDesignAndManufacturing: 'low',
+      oso03MaintenanceProgram: 'medium',
+      oso05SystemSafetyReliability: 'medium',
+      oso06C3LinkPerformance: 'medium',
+      oso08OperationsManual: 'high',
+      oso09RemoteCrewTraining: 'medium',
+      oso10SafeRecoveryContainment: 'medium',
+      oso16MultiCrewCoordination: 'medium',
+      oso18FlightEnvelopeProtection: 'medium',
+      oso23EnvironmentalConditions: 'medium',
+      oso24AdverseWeatherQualification: 'medium',
+      erpRobustness: 'medium',
+      adjacentPopulatedOrControlledAirspace: true,
+      independentFtsVerified: false,
+      operationsManualVersion: 'OM-2.4',
+    })
+    expect(verdict.readyForAuthorisation).toBe(false)
+    expect(verdict.enhancedContainmentRequired).toBe(true)
+    expect(verdict.gaps.some(g => g.objective.includes('OSO #01'))).toBe(true)
+    expect(verdict.gaps.some(g => g.objective.includes('Independent FTS'))).toBe(true)
+  })
+
+  test('pilot currency enforces zero-tolerance alcohol (LuftVO §4a), ArbZG duty/rest, and 90-day recency', () => {
+    const blocked = evaluatePilotCurrency({
+      pilotId: 'P-101',
+      operationCategory: 'specific_sora',
+      certificateExpiresAtIso: '2029-01-01T00:00:00Z',
+      flightsLast90DaysOnType: 1,
+      hoursLast90DaysOnType: 0.4,
+      lastEmergencyDrillDateIso: '2024-01-01T00:00:00Z',
+      bloodAlcoholPromille: 0.2,
+      psychoactiveOrMedicalImpairment: false,
+      dutyHoursLast24h: 11,
+      restHoursSinceLastDuty: 8,
+      evaluatedAtIso: '2026-12-23T10:00:00Z',
+    })
+    expect(blocked.clearedToFly).toBe(false)
+    expect(blocked.refresherFlightRequired).toBe(true)
+    expect(blocked.violations.some(v => v.includes('LuftVO §4a'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('ArbZG §3'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('ArbZG §5'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('90-day currency'))).toBe(true)
+  })
+
+  test('EU RED & ADR battery gate blocks US 915 MHz, excess 5.8 GHz power, damaged pack road transport, and post-2027 missing passport', () => {
+    const verdict = evaluateRedAndBatteryCompliance({
+      radioLinks: [
+        { label: 'RC', band: 'us_915_fcc', eirpDbm: 20, ceMarkedAndRedDocOnFile: false },
+        { label: 'VTX', band: 'eu_5800_srd', eirpDbm: 28, ceMarkedAndRedDocOnFile: true },
+      ],
+      batteryEnergyWh: 2400,
+      un383TestSummaryOnFile: false,
+      packSwollenOrDamaged: true,
+      adrP911ContainmentUsed: false,
+      storageStateOfChargePct: 90,
+      roadTransportPlanned: true,
+      adrClass9DocsAndPackagingReady: false,
+      evaluatedAtIso: '2027-03-01T00:00:00Z',
+    })
+    expect(verdict.compliant).toBe(false)
+    expect(verdict.violations.some(v => v.includes('915 MHz'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('EN 300 440'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('UN 38.3'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('P911'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('Digital Battery Passport'))).toBe(true)
+  })
+
+  test('PPP chemical store gate enforces TRGS 510, WSG 100% bunding, EN 1717 air gap, and expired stock quarantine', () => {
+    const bad = evaluatePppStorageCompliance({
+      storeName: 'PSM Lager Nord',
+      lockedSachkundeOnlyAccess: false,
+      originalLabelledContainersOnly: false,
+      separatedFromFoodAndFeed: true,
+      totalLiquidVolumeLiters: 500,
+      largestContainerLiters: 20,
+      containmentBundCapacityLiters: 100,
+      inWaterProtectionZone: true,
+      floorDrainsSealedOrAbsent: false,
+      storeTempC: 2,
+      safetyDataSheetsAndInventoryCurrent: false,
+      emergencySpillAndEyewashKitReady: false,
+      expiredPastUseUpProductsInActiveStock: 2,
+      fillStationEn1717AirGapVerified: false,
+      emptyContainersTripleRinsedPamira: false,
+    })
+    expect(bad.compliant).toBe(false)
+    expect(bad.requiredBundLiters).toBe(500)
+    expect(bad.violations.some(v => v.includes('WSG 100%'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('Entsorgungspflicht'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('EN 1717'))).toBe(true)
+  })
+
+  test('PflSchAnwV active-substance ban, glyphosate §3b & BVL NT109 terrestrial drift matrix', () => {
+    expect(evaluateSubstanceBanAndNtMatrix({
+      activeSubstance: 'Chlorpyrifos',
+      inWaterOrSpringProtectionArea: false,
+      inCoreNatureProtectedArea: false,
+      ntConditionCode: 'none',
+      distanceToTerrestrialEdgeStructureM: 30,
+      installedJkiDriftClassPct: 75,
+    }).permitted).toBe(false)
+
+    const gly = evaluateSubstanceBanAndNtMatrix({
+      activeSubstance: 'Glyphosate',
+      glyphosatePurpose: 'pre_harvest_desiccation',
+      inWaterOrSpringProtectionArea: true,
+      inCoreNatureProtectedArea: false,
+      ntConditionCode: 'NT109',
+      distanceToTerrestrialEdgeStructureM: 3,
+      installedJkiDriftClassPct: 75,
+    })
+    expect(gly.permitted).toBe(false)
+    expect(gly.violations.some(v => v.includes('Sikkation'))).toBe(true)
+    expect(gly.violations.some(v => v.includes('5 m zero-spray'))).toBe(true)
+    expect(gly.violations.some(v => v.includes('90% class'))).toBe(true)
+  })
+
+  test('TierSchG cattle housing, emergency slaughter / downer ban & BNatSchG §44 bird deterrence gates', () => {
+    const cattle = evaluateCattleWelfare({
+      cowCount: 100,
+      usableCubicleCount: 85,
+      calvingBoxCount: 1,
+      calvingBoxMinAreaM2: 8,
+      drinkingTroughCount: 3,
+      electroTrainerKuhtrainerInstalled: true,
+      onPasture: true,
+      ambientTempC: 30,
+      pastureShadeOrShelterAvailable: false,
+      monthsSinceLastHoofTrimming: 8,
+      lameCowsPercent: 14,
+    })
+    expect(cattle.compliant).toBe(false)
+    expect(cattle.violations.some(v => v.includes('Kuhtrainer'))).toBe(true)
+    expect(cattle.violations.some(v => v.includes('cubicle-to-cow'))).toBe(true)
+
+    const downer = evaluateEmergencySlaughterCompliance({
+      species: 'cattle',
+      procedure: 'live_transport_attempt',
+      animalNonAmbulatoryOrSeverelyInjured: true,
+      operatorSlaughterSachkundeOrVetVerified: false,
+      effectiveStunningVerified: false,
+      backupStunnerImmediatelyAvailable: false,
+      unconsciousnessVerifiedBeforeBleeding: false,
+    })
+    expect(downer.compliant).toBe(false)
+    expect(downer.violations[0]).toContain('non-ambulatory')
+
+    const bird = evaluateBirdDeterrenceCompliance({
+      speciesGroup: 'raptor_or_owl',
+      method: 'pyrotechnic_gas_cannon',
+      monthNumber: 5,
+      localHour24: 23,
+      insideSpaOrWetland: true,
+      activeNestingSitePresent: true,
+      distanceToDwellingM: 200,
+      standoffDistanceM: 15,
+    })
+    expect(bird.permitted).toBe(false)
+    expect(bird.breedingSeasonWindowActive).toBe(true)
+    expect(bird.violations.some(v => v.includes('BNatSchG §44'))).toBe(true)
+  })
+
+  test('GDPR Art. 6(1)(f) LIA, BDSG §38 DPO conflict check, BDSG §26 employee privacy & BDSG §4 signage', () => {
+    const lia = evaluateGdprLia({
+      processingActivity: 'Yard thermal camera',
+      legitimateInterestStated: 'Prevent diesel and RTK dome theft at night.',
+      lessIntrusiveAlternativeEvaluated: true,
+      dataMinimisationApplied: true,
+      withinReasonableExpectations: true,
+      affectsVulnerableOrPublicPassersBy: true,
+      hardwareMasksAndShortRetentionApplied: false,
+      transparencySignagePostedArt13: false,
+      rightToObjectMechanismArt21Ready: false,
+    })
+    expect(lia.legitimateInterestJustified).toBe(false)
+
+    const dpo = evaluateGdprDpoDuty({
+      staffAutomatedPersonalDataCount: 5,
+      dpiaRequiredActivityActive: true,
+      largeScaleSystematicMonitoringOrArt9: false,
+      dpoDesignated: true,
+      dpoIsOwnerManagingDirectorOrItHead: true,
+      dpoContactPublishedArt37_7: false,
+      dpoNotifiedToSupervisoryAuthority: false,
+    })
+    expect(dpo.dpoLegallyMandatory).toBe(true)
+    expect(dpo.compliant).toBe(false)
+    expect(dpo.violations.some(v => v.includes('Art. 38(6)'))).toBe(true)
+
+    const emp = evaluateEmployeePrivacyCompliance({
+      covertEmployeeMonitoringUsed: true,
+      continuousLocationPerformanceProfiling: true,
+      preShiftPrivacyNoticeProvided: false,
+      mandatoryBiometricClockWithoutAlternative: true,
+      worksCouncilPresent: true,
+      worksCouncilAgreementBetrVG87Signed: false,
+      workerLocationLogRetentionDays: 180,
+    })
+    expect(emp.compliant).toBe(false)
+    expect(emp.violations.some(v => v.includes('BDSG §26'))).toBe(true)
+    expect(emp.violations.some(v => v.includes('BetrVG §87'))).toBe(true)
+
+    const sign = buildBdsgSection4Signage({
+      farmId: 12,
+      controllerName: 'Hof Muster',
+      dpoContactEmail: 'privacy@openfarm.ing',
+      retentionHours: 72,
+      zoneDigestSha256: 'a'.repeat(64),
+      privacyMaskCount: 2,
+      dpiaCompletedAt: '2026-12-01T00:00:00Z',
+      privacyPolicyUrl: 'https://openfarm.ing/de/privacy',
+      locale: 'de',
+    })
+    expect(sign.headline).toContain('DSGVO')
+    expect(sign.signageSha256).toHaveLength(64)
+  })
+})
+
+describe('Operational Enforcement, U-Space Conformance, BVL NW Matrix, Sow Welfare, GDPR Minimization & Live Scorecard', () => {
+  test('groundedAircraft unifies Reg. (EU) 376/2014 open occurrence holds with blackbox holds until inspector release', () => {
+    const farmId = 980_020
+    const rec = recordEasaOccurrence({
+      farmId,
+      assetSerial: 'SN-UNIFIED-HOLD-1',
+      kind: 'flyaway_or_loss_of_containment',
+      occurredAtIso: '2026-12-21T08:00:00Z',
+      summary: 'Temporary GNSS multipath caused 20 m geofence overshoot; landed safely via manual override.',
+      recordedBy: 'pilot@example.de',
+      now: new Date('2026-12-21T08:10:00Z'),
+    })
+    expect(groundedAircraft(farmId)).toContain('SN-UNIFIED-HOLD-1')
+
+    releaseOccurrenceGrounding({
+      farmId,
+      occurrenceId: rec.occurrenceId,
+      inspector: 'chief@example.de',
+      evidence: 'Replaced GNSS patch antenna, re-calibrated compass, passed two tethered hover tests.',
+    })
+    expect(groundedAircraft(farmId)).not.toContain('SN-UNIFIED-HOLD-1')
+  })
+
+  test('daily compliance watchdog escalates overdue EASA occurrences, GDPR breaches, Art. 34 notices, and overdue DSARs', () => {
+    const farmId = 980_021
+    recordEasaOccurrence({
+      farmId,
+      assetSerial: 'SN-WATCHDOG-1',
+      kind: 'manned_aircraft_collision_or_airprox',
+      occurredAtIso: '2026-12-10T10:00:00Z',
+      summary: 'HEMS helicopter entered adjacent valley; drone descended immediately.',
+      recordedBy: 'pilot@example.de',
+      now: new Date('2026-12-10T10:15:00Z'),
+    })
+    recordGdprBreach({
+      farmId,
+      title: 'Lost unencrypted USB containing yard footage',
+      discoveredAtIso: '2026-12-10T10:00:00Z',
+      affectedDataCategories: ['aerial_or_cctv_imagery'],
+      impacts: ['confidentiality'],
+      estimatedAffectedSubjects: 12,
+      dataEncryptedWithUncompromisedKey: false,
+      containmentActions: 'Rotated credentials and started physical search.',
+      recordedBy: 'owner@example.de',
+      now: new Date('2026-12-10T10:30:00Z'),
+    })
+    recordGdprDsar({
+      farmId,
+      subjectIdentifier: 'neighbor@example.de',
+      rightType: 'restriction_art18',
+      receivedAtIso: '2026-10-01T09:00:00Z',
+      identityVerified: true,
+      recordedBy: 'owner@example.de',
+      now: new Date('2026-10-01T09:15:00Z'),
+    })
+
+    const findings = evaluateHoldingComplianceWatchdog(farmId, Date.parse('2026-12-20T12:00:00Z'))
+    expect(findings.some(f => f.category === 'easa_occurrence' && f.severity === 'critical')).toBe(true)
+    expect(findings.some(f => f.category === 'easa_occurrence' && f.severity === 'warning')).toBe(true)
+    expect(findings.some(f => f.category === 'gdpr_breach' && f.severity === 'critical')).toBe(true)
+    expect(findings.some(f => f.category === 'gdpr_dsar' && f.severity === 'critical')).toBe(true)
+    expect(findings.some(f => f.category === 'gdpr_dsar' && f.message.includes('Art. 18'))).toBe(true)
+  })
+
+  test('U-Space Reg. (EU) 2021/664 conformance gate triggers immediate DAR evacuation and detects 4D/NetRID/traffic breaches', () => {
+    const dar = evaluateUspaceConformance({
+      uspaceFlightAuthorisationId: 'USSP-DE-2026-881',
+      horizontalDeviationM: 42,
+      verticalDeviationM: 14,
+      authorisedWindowStartIso: '2026-12-23T09:00:00Z',
+      authorisedWindowEndIso: '2026-12-23T10:00:00Z',
+      telemetryAtIso: '2026-12-23T10:05:00Z',
+      networkIdHeartbeatAgeSeconds: 20,
+      trafficServiceAgeSeconds: 45,
+      dynamicAirspaceReconfigurationActive: true,
+      estimatedEvacuationSeconds: 75,
+    })
+    expect(dar.conformanceState).toBe('dar_immediate_evacuate')
+    expect(dar.flightMayContinue).toBe(false)
+    expect(dar.immediateEvacuationRequired).toBe(true)
+    expect(dar.violations.some(v => v.includes('Art. 4'))).toBe(true)
+    expect(dar.violations.some(v => v.includes('Art. 8'))).toBe(true)
+    expect(dar.violations.some(v => v.includes('Art. 10'))).toBe(true)
+    expect(dar.violations.some(v => v.includes('Art. 11'))).toBe(true)
+
+    const ok = evaluateUspaceConformance({
+      uspaceFlightAuthorisationId: 'USSP-DE-2026-882',
+      horizontalDeviationM: 4,
+      verticalDeviationM: 2,
+      authorisedWindowStartIso: '2026-12-23T09:00:00Z',
+      authorisedWindowEndIso: '2026-12-23T10:00:00Z',
+      telemetryAtIso: '2026-12-23T09:25:00Z',
+      networkIdHeartbeatAgeSeconds: 2,
+      trafficServiceAgeSeconds: 6,
+      dynamicAirspaceReconfigurationActive: false,
+    })
+    expect(ok.conformanceState).toBe('conforming')
+    expect(ok.flightMayContinue).toBe(true)
+    expect(ok.verdictSha256).toHaveLength(64)
+  })
+
+  test('BVL NW605-642 waterway drift matrix, PflSchAnwV §4a bank floor, NW701 runoff & NH677-NH681 Heubach seed dust gate', () => {
+    const blocked = evaluateDriftWaterAndSeedDust({
+      nwConditionCode: 'NW607_1',
+      installedJkiDriftClassPct: 50,
+      labelBaseDistanceM: 20,
+      labelDistanceAt75PctM: 15,
+      labelDistanceAt90PctM: 10,
+      actualWaterwayDistanceM: 8,
+      permanentGreenStripAlongWater: false,
+      slopeTowardWaterPercent: 3.5,
+      vegetatedRunoffStripM: 10,
+      sowingTreatedSeed: true,
+      pneumaticPlanterDeflectorInstalled: false,
+      seedHeubachDustGPer100kSeeds: 1.1,
+      windSpeedAtSowingMs: 6.2,
+    })
+    expect(blocked.permitted).toBe(false)
+    expect(blocked.statutoryBankFloorM).toBe(10)
+    expect(blocked.violations.some(v => v.includes('NW607_1'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('NW701'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('NH677-NH681'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Heubach'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('NH681'))).toBe(true)
+
+    const ok = evaluateDriftWaterAndSeedDust({
+      nwConditionCode: 'NW605_1',
+      installedJkiDriftClassPct: 90,
+      labelBaseDistanceM: 20,
+      labelDistanceAt90PctM: 5,
+      actualWaterwayDistanceM: 6,
+      permanentGreenStripAlongWater: true,
+      slopeTowardWaterPercent: 1.2,
+      sowingTreatedSeed: true,
+      pneumaticPlanterDeflectorInstalled: true,
+      seedHeubachDustGPer100kSeeds: 0.4,
+      windSpeedAtSowingMs: 3.1,
+    })
+    expect(ok.permitted).toBe(true)
+    expect(ok.effectiveMinWaterwayDistanceM).toBe(5)
+    expect(ok.verdictSha256).toHaveLength(64)
+  })
+
+  test('TierSchNutztV §30 & Dir. 2008/120/EC sow farrowing, mating group, weaning age & non-routine tail-docking gate', () => {
+    const bad = evaluateSowFarrowingWelfare({
+      farrowingPenAreaM2: 5.2,
+      farrowingCrateConfinementDays: 14,
+      matingCenterGroupAreaM2PerSow: 3.5,
+      matingCenterIndividualCrateUsed: true,
+      pigletWeaningAgeDays: 24,
+      tailDockingPerformed: true,
+      tailDockingNecessityDeclarationCurrent: false,
+      tailBitingRiskFactorsRemediated: false,
+      nestBuildingMaterialProvided: false,
+    })
+    expect(bad.compliant).toBe(false)
+    expect(bad.violations.some(v => v.includes('6.5 m^2'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('5-day'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('Kastenstände'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('28-day'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('tail-docking'))).toBe(true)
+
+    const good = evaluateSowFarrowingWelfare({
+      farrowingPenAreaM2: 7.2,
+      farrowingCrateConfinementDays: 4,
+      matingCenterGroupAreaM2PerSow: 5.5,
+      matingCenterIndividualCrateUsed: false,
+      pigletWeaningAgeDays: 28,
+      tailDockingPerformed: false,
+      nestBuildingMaterialProvided: true,
+    })
+    expect(good.compliant).toBe(true)
+    expect(good.certificateSha256).toHaveLength(64)
+  })
+
+  test('GDPR Art. 5 minimization, Art. 9 exclusion, optical bystander blurring & WP216 k-anonymity auditor', () => {
+    const bad = evaluateGdprMinimization({
+      datasetName: 'Crop Weed Training Dump',
+      purpose: 'cooperative_benchmark',
+      fieldNames: ['parcel_ndvi', 'driver_email', 'license_plate', 'yield_t_ha'],
+      containsOpticalImagery: true,
+      bystanderFaceAndPlateBlurringApplied: false,
+      exifMetadataStripped: false,
+      containsSpecialCategoryArt9: true,
+      pseudonymizationKeySeparated: false,
+      kAnonymityMinGroupSize: 2,
+      retentionDays: 0,
+    })
+    expect(bad.compliant).toBe(false)
+    expect(bad.anonymizationClass).toBe('identifiable_personal_data')
+    expect(bad.flaggedPiiFields).toEqual(['driver_email', 'license_plate'])
+    expect(bad.violations.some(v => v.includes('Art. 9(1)'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('k-anonymity'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('indefinite retention'))).toBe(true)
+
+    const anon = evaluateGdprMinimization({
+      datasetName: 'Regional NDVI Yield Benchmark',
+      purpose: 'cooperative_benchmark',
+      fieldNames: ['soil_zone_code', 'ndvi_mean', 'yield_t_ha'],
+      containsOpticalImagery: true,
+      bystanderFaceAndPlateBlurringApplied: true,
+      exifMetadataStripped: true,
+      containsSpecialCategoryArt9: false,
+      pseudonymizationKeySeparated: true,
+      kAnonymityMinGroupSize: 12,
+      retentionDays: 365,
+    })
+    expect(anon.compliant).toBe(true)
+    expect(anon.anonymizationClass).toBe('anonymized_wp216')
+    expect(anon.auditSha256).toHaveLength(64)
+  })
+
+  test('live four-pillar holding compliance scorecard computes 0-100 scores, flags blocking items, and seals SHA-256 digest', () => {
+    const baseOverview: SecurityOverview = {
+      mode: 'night_armed',
+      modes: [],
+      zone: {
+        id: 1,
+        name: 'Hof Nord',
+        humanStandoffM: 50,
+        humanStandoffAglM: 35,
+        retentionHours: 72,
+        privacyMaskCount: 2,
+        quietZoneCount: 1,
+        zoneDigestSha256: 'a'.repeat(64),
+        ruralWatchOptIn: false,
+      },
+      sensors: [],
+      incidents: [],
+      presences: [],
+      permit: {
+        id: 1,
+        soraPermitRef: 'DE-LBA-SORA-2026-01',
+        soraExpiresAt: '2028-01-01T00:00:00Z',
+        soraValid: true,
+        nightStrobeVerified: true,
+        gdprSignageVerifiedAt: '2026-10-01T00:00:00Z',
+        dpiaCompletedAt: '2026-10-01T00:00:00Z',
+        controlRoomProvider: '',
+        controlRoomConfigured: false,
+        autoEscalateSeconds: 300,
+        protectedSpeciesCount: 2,
+      },
+      metrics: {
+        sensorsOnline: 2,
+        sensorsTotal: 2,
+        openIncidents: 0,
+        legalHolds: 0,
+        purgedCount: 0,
+        complianceReady: true,
+      },
+    }
+
+    const cleanCard = evaluateHoldingComplianceScorecard({
+      farmId: 980_022,
+      farmName: 'Clean Holding',
+      overview: baseOverview,
+      now: new Date('2026-12-23T12:00:00Z'),
+    })
+    expect(cleanCard.overallStatus).toBe('compliant')
+    expect(cleanCard.overallScore).toBe(100)
+    expect(cleanCard.blockingCount).toBe(0)
+    expect(cleanCard.scorecardSha256).toHaveLength(64)
+
+    const failingOverview: SecurityOverview = {
+      ...baseOverview,
+      zone: { ...baseOverview.zone, retentionHours: 240 },
+      permit: { ...baseOverview.permit, soraValid: false },
+    }
+    const failingCard = evaluateHoldingComplianceScorecard({
+      farmId: 980_021,
+      farmName: 'Overdue Holding',
+      overview: failingOverview,
+      now: new Date('2026-12-20T12:00:00Z'),
+    })
+    expect(failingCard.overallStatus).toBe('non_compliant')
+    expect(failingCard.pillars.euAviation.status).toBe('non_compliant')
+    expect(failingCard.pillars.gdprBdsg.status).toBe('non_compliant')
+    expect(failingCard.blockingCount).toBeGreaterThanOrEqual(4)
+    expect(failingCard.overallScore).toBeLessThan(80)
+  })
+})
+
+describe('Round 4 Deep Statutory Controls (LUC/OM, Cross-Border, IPM, PPP Authorisation, Mutilation/HIT, Transport Fitness, GDPR Art. 7/22/26/32)', () => {
+  test('EASA Part C LUC SMS, Operations Manual annual review, ERP drill, EU DoC, and 3-year logbook gate', () => {
+    const bad = evaluateEasaLucAndOmCompliance({
+      operatorName: 'Agrarflug Nord GmbH',
+      holdsOrAppliesForLuc: true,
+      accountableManagerNamed: false,
+      safetyManagerNamedAndIndependent: false,
+      operationsManualVersion: 'OM-1.0',
+      operationsManualLastReviewedIso: '2024-01-01T00:00:00Z',
+      erpCoversAllFiveEmergencyScenarios: false,
+      lastErpDrillDateIso: '2024-02-01T00:00:00Z',
+      siteSurveyCompletedForParcel: false,
+      uninvolvedPersonBriefingDocumented: false,
+      euDeclarationOfConformityOnFile: false,
+      unapprovedAirframeModificationsPresent: true,
+      externalPilotOmAcknowledgementSigned: false,
+      technicalLogbookRetentionYears: 1,
+      evaluatedAtIso: '2026-12-23T00:00:00Z',
+    })
+    expect(bad.compliant).toBe(false)
+    expect(bad.violations.some(v => v.includes('UAS.LUC.030'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('Operations Manual'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('Emergency Response Plan'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('UAS.LUC.070'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('3-year EASA minimum'))).toBe(true)
+
+    const good = evaluateEasaLucAndOmCompliance({
+      operatorName: 'Agrarflug Nord GmbH',
+      holdsOrAppliesForLuc: true,
+      accountableManagerNamed: true,
+      safetyManagerNamedAndIndependent: true,
+      operationsManualVersion: 'OM-3.2',
+      operationsManualLastReviewedIso: '2026-09-01T00:00:00Z',
+      erpCoversAllFiveEmergencyScenarios: true,
+      lastErpDrillDateIso: '2026-10-15T00:00:00Z',
+      siteSurveyCompletedForParcel: true,
+      uninvolvedPersonBriefingDocumented: true,
+      euDeclarationOfConformityOnFile: true,
+      unapprovedAirframeModificationsPresent: false,
+      externalPilotOmAcknowledgementSigned: true,
+      technicalLogbookRetentionYears: 3,
+      evaluatedAtIso: '2026-12-23T00:00:00Z',
+    })
+    expect(good.compliant).toBe(true)
+    expect(good.auditSha256).toHaveLength(64)
+  })
+
+  test('EU cross-border Specific Art. 13, third-country Art. 41 & Reg. (EC) 785/2004 liability insurance gate', () => {
+    const blocked = evaluateEasaCrossBorderCompliance({
+      operatorRegistrationCountryIso2: 'GB',
+      hostOperationCountryIso2: 'DE',
+      operationCategory: 'specific_sora',
+      hostNaaArt13ConfirmationReceived: false,
+      localMitigationsUpdatedForHost: false,
+      registeredInFirstEuMemberState: false,
+      insuranceCoverEur: 500_000,
+      insuranceTerritoriallyValidInHost: false,
+      commercialAerialWorkCovered: false,
+      insuranceCertificateCarriedOnSite: false,
+    })
+    expect(blocked.permitted).toBe(false)
+    expect(blocked.isCrossBorder).toBe(true)
+    expect(blocked.isThirdCountryOperator).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Art. 41'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Art. 13(2)'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('900,000 EUR'))).toBe(true)
+
+    const cleared = evaluateEasaCrossBorderCompliance({
+      operatorRegistrationCountryIso2: 'NL',
+      hostOperationCountryIso2: 'DE',
+      operationCategory: 'specific_sora',
+      hostNaaArt13ConfirmationReceived: true,
+      localMitigationsUpdatedForHost: true,
+      insuranceCoverEur: 1_500_000,
+      insuranceTerritoriallyValidInHost: true,
+      commercialAerialWorkCovered: true,
+      insuranceCertificateCarriedOnSite: true,
+    })
+    expect(cleared.permitted).toBe(true)
+    expect(cleared.verdictSha256).toHaveLength(64)
+  })
+
+  test('PflSchG §3 / Dir. 2009/128/EC Annex III 8-principle IPM, FRAC/IRAC/HRAC MoA rotation & EN 15695 Cat. 4 gate', () => {
+    const bad = evaluateIpmCompliance({
+      parcelName: 'Schlag Ost',
+      targetPestOrWeed: 'Alopecurus myosuroides',
+      preventiveCulturalMeasuresDocumented: false,
+      fieldMonitoringCompleted: false,
+      economicDamageThresholdExceeded: false,
+      nonChemicalAlternativeEvaluated: false,
+      doseMinimizedOrSpotTreated: false,
+      plannedMoaGroup: 'HRAC-2',
+      priorSeasonMoaGroups: ['HRAC-1', 'HRAC-2'],
+      operatorPpeVerified: false,
+      cabCat4FilterRequired: true,
+      cabCat4FilterVerified: false,
+      reentryNoticePostedForWorkers: false,
+    })
+    expect(bad.compliant).toBe(false)
+    expect(bad.resistanceRotationRisk).toBe('high_consecutive_moa')
+    expect(bad.violations.some(v => v.includes('Schadschwelle'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('HRAC-2'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('EN 15695'))).toBe(true)
+
+    const ok = evaluateIpmCompliance({
+      parcelName: 'Schlag Ost',
+      targetPestOrWeed: 'Alopecurus myosuroides',
+      preventiveCulturalMeasuresDocumented: true,
+      fieldMonitoringCompleted: true,
+      economicDamageThresholdExceeded: true,
+      nonChemicalAlternativeEvaluated: true,
+      doseMinimizedOrSpotTreated: true,
+      plannedMoaGroup: 'HRAC-15',
+      priorSeasonMoaGroups: ['HRAC-2'],
+      operatorPpeVerified: true,
+      cabCat4FilterRequired: true,
+      cabCat4FilterVerified: true,
+      reentryNoticePostedForWorkers: true,
+    })
+    expect(ok.compliant).toBe(true)
+    expect(ok.resistanceRotationRisk).toBe('low')
+  })
+
+  test('PflSchG §12 Indikationszulassung, Art. 46 Aufbrauchfrist, Art. 53, GP-number & EU 2018/848 organic gate', () => {
+    const bad = evaluatePppAuthorisation({
+      productName: 'Sample Fungicide',
+      bvlRegistrationNumber: '008123-00',
+      isParallelImport: true,
+      parallelImportGpNumber: 'INVALID',
+      indicationMatchesCropAndPest: false,
+      authorisationStatus: 'revoked_immediate_hazard',
+      organicCertifiedParcel: true,
+      listedInEuOrganicAnnexI: false,
+      plannedApplicationDateIso: '2026-12-23T08:00:00Z',
+    })
+    expect(bad.permitted).toBe(false)
+    expect(bad.violations.some(v => v.includes('GP-number'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('0-day use-up'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('Indikationszulassung'))).toBe(true)
+    expect(bad.violations.some(v => v.includes('2018/848'))).toBe(true)
+
+    const ok = evaluatePppAuthorisation({
+      productName: 'Organic Copper',
+      bvlRegistrationNumber: '024100-00',
+      isParallelImport: false,
+      indicationMatchesCropAndPest: true,
+      authorisationStatus: 'active',
+      organicCertifiedParcel: true,
+      listedInEuOrganicAnnexI: true,
+      plannedApplicationDateIso: '2026-12-23T08:00:00Z',
+    })
+    expect(ok.permitted).toBe(true)
+    expect(ok.verdictSha256).toHaveLength(64)
+  })
+
+  test('TierSchG §§ 4c/5/6 mutilation & anaesthesia gate, TierSchNutztV §11 calf rules & ViehVerkV 7-day HIT traceability', () => {
+    const chickBan = evaluateMutilationAndTraceability({
+      species: 'poultry',
+      procedure: 'male_chick_culling',
+      anaesthesiaAndAnalgesiaVerified: false,
+      licensedVetOrCertifiedOperator: true,
+      livestockRegisterBestandsregisterCurrent: true,
+    })
+    expect(chickBan.compliant).toBe(false)
+    expect(chickBan.violations.some(v => v.includes('TierSchG §4c'))).toBe(true)
+
+    const calfBad = evaluateMutilationAndTraceability({
+      species: 'cattle',
+      procedure: 'calf_disbudding_or_dehorning',
+      anaesthesiaAndAnalgesiaVerified: false,
+      licensedVetOrCertifiedOperator: false,
+      calfFreeWaterFromDay1: false,
+      calfRoughageFromDay8: false,
+      calfHemoglobinMmolPerL: 4.8,
+      earTagsAppliedWithin7Days: false,
+      hitDatabaseReportedWithin7Days: false,
+      livestockRegisterBestandsregisterCurrent: false,
+    })
+    expect(calfBad.compliant).toBe(false)
+    expect(calfBad.violations.some(v => v.includes('day 1'))).toBe(true)
+    expect(calfBad.violations.some(v => v.includes('6.0 mmol/L'))).toBe(true)
+    expect(calfBad.violations.some(v => v.includes('HIT-Datenbank'))).toBe(true)
+  })
+
+  test('Reg. (EC) 1/2005 & German TierSchTrV §10a 28-day calf age, §12 8-hour slaughter cap & thermal transport limits', () => {
+    const blocked = evaluateLivestockTransportFitness({
+      species: 'calf',
+      plannedJourneyHours: 10,
+      plannedDistanceKm: 120,
+      isSlaughterTransport: true,
+      isCrossBorderEuJourney: false,
+      youngestAnimalAgeDays: 18,
+      anyAnimalUnfitLateGestationOrInjured: true,
+      ambientTempC: 34,
+      vehicleActiveClimateControlVerified: false,
+      transporterAuthorisationValid: false,
+      driverCompetencyCertificateValid: false,
+    })
+    expect(blocked.clearedToLoad).toBe(false)
+    expect(blocked.violations.some(v => v.includes('TierSchTrV §10a'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('TierSchTrV §12'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('30 C'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Befähigungsnachweis'))).toBe(true)
+
+    const ok = evaluateLivestockTransportFitness({
+      species: 'calf',
+      plannedJourneyHours: 3,
+      plannedDistanceKm: 80,
+      isSlaughterTransport: false,
+      isCrossBorderEuJourney: false,
+      youngestAnimalAgeDays: 35,
+      anyAnimalUnfitLateGestationOrInjured: false,
+      ambientTempC: 18,
+      vehicleActiveClimateControlVerified: true,
+      transporterAuthorisationValid: true,
+      driverCompetencyCertificateValid: true,
+    })
+    expect(ok.clearedToLoad).toBe(true)
+    expect(ok.verdictSha256).toHaveLength(64)
+  })
+
+  test('GDPR Art. 7/8 consent validity, Art. 22 automated decisions, Art. 32 TOMs & Art. 26 joint controllership auditors', () => {
+    const consentBad = evaluateGdprConsentAndArt22({
+      workflowName: 'Seasonal Worker Scoring & Newsletter',
+      reliesOnConsent: true,
+      consentGranularAndUnbundled: false,
+      preTickedBoxesAbsent: false,
+      withdrawalAsEasyAsOptIn: false,
+      proofOfConsentVersionLogged: false,
+      dataSubjectMinAgeYears: 14,
+      automatedDecisionSignificantEffect: true,
+      meaningfulHumanReviewBeforeEffect: false,
+      art22ExceptionGround: 'none',
+      rightToContestAndHumanInterventionReady: false,
+      meaningfulLogicInformationDisclosedArt13: false,
+    })
+    expect(consentBad.compliant).toBe(false)
+    expect(consentBad.violations.some(v => v.includes('Planet49'))).toBe(true)
+    expect(consentBad.violations.some(v => v.includes('Art. 8(1)'))).toBe(true)
+    expect(consentBad.violations.some(v => v.includes('Art. 22(1)'))).toBe(true)
+
+    const tomsBad = evaluateGdprTomsAndArt26({
+      systemOrArrangementName: 'Maschinenring Shared Portal',
+      encryptionAtRestVerified: false,
+      tls13InTransitVerified: true,
+      mfaOrPasskeyOnPrivilegedAccounts: false,
+      rbacLeastPrivilegeScoped: true,
+      daysSinceLastBackupRestoreTest: 180,
+      criticalPatchSlaDays: 30,
+      daysSinceLastSecurityOrResilienceAudit: 400,
+      isJointControllership: true,
+      art26ArrangementSigned: false,
+      art26EssenceMadeAvailableToSubjects: false,
+      singleDsarContactPointDesignated: false,
+    })
+    expect(tomsBad.compliant).toBe(false)
+    expect(tomsBad.violations.some(v => v.includes('Art. 32(1)(a)'))).toBe(true)
+    expect(tomsBad.violations.some(v => v.includes('90-day'))).toBe(true)
+    expect(tomsBad.violations.some(v => v.includes('Art. 26(1)'))).toBe(true)
+    expect(tomsBad.violations.some(v => v.includes('Art. 26(2)'))).toBe(true)
+  })
+})
