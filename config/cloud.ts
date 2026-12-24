@@ -321,9 +321,11 @@ export const tsCloud: TsCloudConfig = {
         // A snapshot holds every account and farm record, so nobody else on the
         // box may read one. New ones are created that way below.
         'find /var/lib/openfarming/backups -maxdepth 1 -type f -name "pre-deploy-*" -exec chmod 600 {} +',
+        // The newest 14 stay, and none for longer than 30 days: a deleted
+        // account must not live on in old copies.
         // A snapshot that fills the disk would stop the live site from writing.
         `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} cloud/check-backup-space.ts; fi`,
-        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; (umask 077 && sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'") && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
+        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; (umask 077 && sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'") && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done && find /var/lib/openfarming/backups -maxdepth 1 -type f -name "pre-deploy-*" -mtime +30 ! -name "$(basename "$BACKUP")*" -exec rm -f {} +; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
         // Prove the snapshot restores (checksum, integrity, foreign keys)
         // before anything is changed that it would have to undo.
         `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js db:verify-snapshot; fi`,

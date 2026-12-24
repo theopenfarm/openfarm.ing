@@ -1,0 +1,40 @@
+name: Package advisories
+
+# An advisory can be published any day, against code nobody touched. CI only
+# looks when somebody pushes, so this looks every morning and keeps one issue.
+
+on:
+  schedule:
+    - cron: '20 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
+
+      - name: Check production packages for known vulnerabilities
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='A production package has a known vulnerability'
+          open="$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title | jq -r --arg title "$title" '[.[] | select(.title == $title)][0].number // empty')"
+          if bun audit --production --audit-level=high > audit.txt 2>&1; then
+            [ -z "$open" ] || gh issue close "$open" --comment "No high or critical advisory is left ($RUN)."
+            exit 0
+          fi
+          cat audit.txt
+          [ -n "$open" ] || gh issue create --title "$title" --body "bun audit reports a high or critical advisory, or could not run. The packages and advisories are in the log: $RUN"
+          exit 1

@@ -1,0 +1,76 @@
+name: Watch production
+
+# The server reports its own failures by mail, which it cannot do when it is
+# down. This looks from outside, and keeps one open issue per problem: opened
+# when a check fails three times over two minutes, closed when it passes again.
+# Whoever watches the repository gets the mail.
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: watch-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - path: /
+            title: 'openfarm.ing does not answer'
+          - path: /api/health/ready
+            title: 'openfarm.ing is not ready'
+          - path: /api/health/jobs
+            title: 'Background work on openfarm.ing has stopped'
+          - path: /docs/
+            title: 'The documentation site does not answer'
+
+    steps:
+      - name: Ask, and ask again before believing a failure
+        id: probe
+        env:
+          URL: https://openfarm.ing${{ matrix.path }}
+        run: |
+          ok=false
+          for attempt in 1 2 3; do
+            code="$(curl -sS -o answer -w '%{http_code}' --max-time 20 "$URL")" || code="no answer"
+            echo "attempt $attempt: $URL -> $code"
+            if [ "$code" = 200 ]; then ok=true; break; fi
+            [ "$attempt" = 3 ] || sleep 60
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ matrix.title }}
+          URL: https://openfarm.ing${{ matrix.path }}
+          OK: ${{ steps.probe.outputs.ok }}
+          CODE: ${{ steps.probe.outputs.code }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Only issues this workflow opened: anybody can open one with the same title.
+          open="$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title | jq -r --arg title "$TITLE" '[.[] | select(.title == $title)][0].number // empty')"
+          if [ "$OK" = true ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "$URL answers again ($RUN)."
+            fi
+            exit 0
+          fi
+          if [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body "$URL answered $CODE three times in two minutes ($RUN). What to look at: docs/guide/operations.md. This issue closes itself when the check passes."
+          fi
+          # The issue is the alarm. A failed run every quarter of an hour would bury it.
+          echo "::warning title=$TITLE::$URL answered $CODE"

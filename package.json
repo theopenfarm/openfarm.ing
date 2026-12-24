@@ -58,6 +58,8 @@
     "release:validate": "bun scripts/release.ts --validate-only",
     "changelog": "./buddy changelog",
     "generate": "./buddy generate",
+    "check": "bun scripts/check.ts",
+    "prepare": "[ -n \"$CI\" ] || [ ! -e .git ] || git-hooks || true",
     "typecheck": "bun run typecheck:app && bun run typecheck:tests",
     "typecheck:app": "bun x --bun tsc --noEmit -p tsconfig.json --pretty false",
     "typecheck:tests": "bun x --bun tsc --noEmit -p tests/tsconfig.json --pretty false",
@@ -93,10 +95,12 @@
   "git-hooks": {
     "pre-commit": {
       "staged-lint": {
-        "*.{js,ts,json,yaml,yml,md}": "bun x --bun pickier lint --fix"
+        "*.{js,ts,json,yaml,yml,md}": "bun buddy lint --fix",
+        "*.stx": "bun buddy lint"
       }
     },
-    "commit-msg": "bun x gitlint --edit \"$1\""
+    "commit-msg": "bun x gitlint --edit \"$1\"",
+    "pre-push": "bun run check"
   },
   "devDependencies": {
     "@iconify-json/hugeicons": "^1.2.33",

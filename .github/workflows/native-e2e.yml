@@ -1,0 +1,75 @@
+name: Native app end to end
+
+# Builds the macOS app with its test driver, starts it and clicks through it.
+# It needs a Mac and a window server, so it is not part of CI: it runs when the
+# native app changes on main and once a week, and it holds up no release.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'resources/native/**'
+      - 'app/Desktop/**'
+      - 'scripts/build-desktop-home.ts'
+      - 'scripts/home-app-bundle.ts'
+      - 'tests/e2e/**'
+      - '.github/workflows/native-e2e.yml'
+  schedule:
+    - cron: '40 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: native-e2e
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Bun and dependencies
+        uses: ./.github/actions/setup
+        with:
+          packages: 'git-scm.org@2.53.0'
+
+      # The same engine library the release builds and caches (release.yml).
+      - name: Cache slim zig-js static library
+        id: slim_zigjs_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/craft/toolchain/zig-js-slim-aarch64-macos.13.0
+          key: openfarm-zig-js-slim-8bb5132e-macos13-arm64
+
+      - name: Checkout slim zig-js (v0.2.5)
+        run: |
+          set -euo pipefail
+          ZIG_JS_COMMIT=8bb5132e2531378c02bc440b08415b9389cc156c
+          git init --quiet "$RUNNER_TEMP/zig-js-slim"
+          git -C "$RUNNER_TEMP/zig-js-slim" fetch --quiet --depth 1 https://github.com/zig-utils/zig-js.git "$ZIG_JS_COMMIT"
+          git -C "$RUNNER_TEMP/zig-js-slim" checkout --quiet --detach "$ZIG_JS_COMMIT"
+
+      - name: Build slim zig-js static library
+        if: steps.slim_zigjs_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          zig_bin=$(bun -e "const m = await import('./node_modules/craft-native/dist/macos/src/index.js'); console.log(await m.resolveZig())")
+          cd "$RUNNER_TEMP/zig-js-slim"
+          "$zig_bin" build home-tool-bootstrap -j2 \
+            -Dtarget=aarch64-macos.13.0 \
+            -Doptimize=ReleaseSmall \
+            -Dslim=true \
+            --prefix "$HOME/.cache/craft/toolchain/zig-js-slim-aarch64-macos.13.0"
+
+      - name: Build the app and click through it
+        env:
+          CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
+          CRAFT_ZIG_JS_SOURCE: ${{ runner.temp }}/zig-js-slim
+        run: bun run test:e2e

@@ -41,19 +41,11 @@ jobs:
           DEPENDENCY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bun .github/scripts/check-dependency-commits.ts
 
-      - name: Lint
-        run: bun buddy lint
-
-      - name: Audit EN/DE/NL translations
-        run: bun buddy i18n:audit
-
-      # A rollback restores the code and not the database, so the previous
-      # release has to run against every new migration (see the script).
-      - name: Check migrations against the previous release
-        run: bun .github/scripts/check-migrations.ts
-
-      - name: Verify critical security config File-Integrity Monitor (FIM)
-        run: bun buddy security:fim-audit
+      # Types, lint, translations, docs, migrations, integrity, dependency rules
+      # and generated files: the list in scripts/check.ts, which the pre-push
+      # hook runs too.
+      - name: Check
+        run: bun run check
 
       - name: Flag integrity-watched files this pull request changes
         if: github.event_name == 'pull_request'
@@ -61,11 +53,6 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bun .github/scripts/fim-review.ts "$BASE_SHA" "$HEAD_SHA"
-
-      - name: Audit dependency specifiers and regulatory sunset rules
-        run: |
-          bun buddy security:deps-audit
-          bun buddy security:sunset-audit
 
       # An advisory can be published any day, against code nobody touched. It
       # stops the pull request that could fix it, and on main it is a warning,
@@ -78,18 +65,6 @@ jobs:
               exit 1
             fi
             echo '::warning title=Vulnerable packages::A production dependency has a high or critical advisory, or the check could not run. See the log.'
-          fi
-
-      # The deploy regenerates these, so the live site is always current; the
-      # committed copies must match too, or they drift unseen (a new route
-      # left llms.txt one operation short).
-      - name: Generate and verify public discovery files
-        run: |
-          bun buddy site:discovery
-          test -s public/robots.txt && test -s public/sitemap.xml && test -s public/sitemap-pages.xml
-          if ! git diff --exit-code --stat -- public; then
-            echo "::error::The public discovery files are stale. Run bun buddy site:discovery and commit the result."
-            exit 1
           fi
 
   docs:
@@ -114,22 +89,6 @@ jobs:
           test -s dist/docs/.bunpress/index.html
           test -s dist/docs/.bunpress/guide/api/index.html
           test -s dist/docs/.bunpress/features/automated-herding/index.html
-
-  typecheck:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - name: Set up Bun and dependencies
-        uses: ./.github/actions/setup
-
-      # The application, then the test suite and repo scripts against it, so a
-      # test calling a function with a shape it no longer takes fails here.
-      - name: Typecheck
-        run: bun run typecheck
 
   # Cold-boots the two production bundles exactly as the deploy builds them and
   # smoke-tests the result, so a change that stops the site from starting fails
@@ -159,9 +118,16 @@ jobs:
       - name: Rehearse the migrations
         run: bun tests/fixtures/migration-rehearsal.ts --all-features
 
+  # Four parts side by side, each with about a quarter of the time by the
+  # durations in tests/timings.json. A file missing there still runs.
   test:
+    name: test (${{ matrix.part }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
 
     steps:
       - name: Checkout Code
@@ -170,8 +136,9 @@ jobs:
       - name: Set up Bun and dependencies
         uses: ./.github/actions/setup
 
+      # The options `buddy test` runs with, plus the part.
       - name: Test Suite
-        run: bun run test
+        run: bun test --isolate --timeout 30000 --timings tests/timings.json --shard ${{ matrix.part }}/4 ./tests
 
   # Qualifies the native drone planning worker the deploy ships.
   planning-worker:
@@ -290,7 +257,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
-    needs: [lint, docs, typecheck, test, planning-worker, boot, deployment-target]
+    needs: [lint, docs, test, planning-worker, boot, deployment-target]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -401,13 +368,10 @@ jobs:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Losing the server's disk would lose every backup kept on it. The owner
-      # has to choose the bucket, so this says so without stopping the deploy.
-      - name: Warn when backups stay on the server
-        run: |
-          if ! grep -Eq "^DB_BACKUP_DESTINATION=[\"']?[^\"']" .env.production; then
-            echo '::warning title=No offsite backup::DB_BACKUP_DESTINATION is not set, so every database backup is on the same disk as the database. See "Offsite backups" in docs/guide/operations.md.'
-          fi
+      # Only the owner can set these, so this says what is missing without
+      # stopping the deploy: offsite backups and the optional keys.
+      - name: Warn about missing production settings
+        run: bun .github/scripts/posture-warnings.ts
 
       - name: Deploy ${{ env.DEPLOY_ENVIRONMENT }}
         id: deploy

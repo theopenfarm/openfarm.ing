@@ -130,6 +130,8 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
       DB_BACKUP_KEY: 'test-backup-key',
       OPS_ALERT_EMAIL: 'ops@farm.test',
       SECURITY_EDGE_WEBHOOK_SECRET: 's'.repeat(48),
+      METRICS_SCRAPE_TOKEN: 'm'.repeat(64),
+      HOLDING_MTLS_CA_CERT_PEM: 'set, and read only by the endpoint that needs it',
     }
     const gate = (env: Record<string, string>) => Bun.spawnSync(['bun', 'cloud/check-production-posture.ts'], { env, stdout: 'pipe', stderr: 'pipe', timeout: 30_000 })
 
