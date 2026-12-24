@@ -838,7 +838,17 @@ button.console-chip {
   .spray-scale > span { display: none; }
   .spray-scale .spray-clock { grid-row: 1; }
   .sev-row { grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr) 1.8rem; }
-  .row-findings { flex-basis: 4.5rem; }
+  .console-row:has(.row-findings) { flex-wrap: wrap; }
+  .row-findings { display: flex; flex: 1 1 100%; gap: 0.7rem; align-items: center; }
+  .row-findings > span:first-child { flex: 0 0 auto; }
+  .console-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .console-card { padding: 0.85rem 0.9rem 0.95rem; border-radius: 14px; }
+  .console-metric { font-size: 1.5rem; }
+  .console-metric-text { font-size: 1.1rem; }
+  .console-table .aerial-thumb { width: 4.5rem; }
+  /* The field stays in sight while the years scroll past it. */
+  .rotation th:first-child { position: sticky; left: 0; z-index: 1; max-width: 6rem; background: var(--panel); box-shadow: 0 0 0 0.4rem var(--panel); white-space: normal; }
+  .rotation td { min-width: 8rem; }
 }
 @media (forced-colors: active) {
   .sev-part, .spray-open, .month-bar, .meter > span, .rotation-crop, .crop-key { forced-color-adjust: none; }
