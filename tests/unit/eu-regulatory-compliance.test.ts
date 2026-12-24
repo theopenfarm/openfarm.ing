@@ -13,9 +13,13 @@ import { evaluatePppAuthorisation } from '../../app/Support/agronomy/ppp-authori
 import { evaluatePppDisposalCompliance } from '../../app/Support/agronomy/ppp-disposal-and-empties'
 import { evaluatePppStorageCompliance } from '../../app/Support/agronomy/ppp-storage'
 import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescriptions'
+import { evaluateSeedAndBiocontrolCompliance } from '../../app/Support/agronomy/seed-and-biocontrol-compliance'
 import { buildSprayJournal, electronicRecordingLagDays, missingRecordContent } from '../../app/Support/agronomy/spray-compliance'
+import { evaluateWsgProtectionZone } from '../../app/Support/agronomy/water-protection-wsg-check'
 import { evaluateGermanAirspacePermits } from '../../app/Support/fleet/easa-airspace-permits'
+import { evaluateBatteryChargingFireSafety } from '../../app/Support/fleet/easa-battery-charging-fire'
 import { evaluateEasaCrossBorderCompliance } from '../../app/Support/fleet/easa-crossborder'
+import { evaluateGeoCagingAndGrb } from '../../app/Support/fleet/easa-geo-caging-grb'
 import { evaluateEasaLucAndOmCompliance } from '../../app/Support/fleet/easa-luc-om'
 import { evaluateCampMaintenance } from '../../app/Support/fleet/easa-maintenance-camp'
 import { hasOpenGroundingOccurrence, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../app/Support/fleet/easa-occurrence'
@@ -29,12 +33,14 @@ import { evaluateRedAndBatteryCompliance } from '../../app/Support/fleet/red-bat
 import { computeEasaLuhnMod36CheckChar } from '../../app/Support/fleet/remote-id'
 import { evaluateSoraOsoReadiness } from '../../app/Support/fleet/sora-oso'
 import { evaluateUspaceConformance } from '../../app/Support/fleet/uspace-conformance'
+import { evaluateBeekeepingCompliance } from '../../app/Support/herding/beekeeping-and-pollinator-law'
 import { evaluateCattleWelfare } from '../../app/Support/herding/cattle-welfare'
 import { evaluateEmergencySlaughterCompliance } from '../../app/Support/herding/emergency-slaughter'
 import { evaluateBiosecurityAndAntimicrobial } from '../../app/Support/herding/herd-biosecurity-and-antimicrobial'
 import { evaluateMutilationAndTraceability } from '../../app/Support/herding/livestock-mutilation-and-traceability'
 import { evaluateLivestockTransportFitness } from '../../app/Support/herding/livestock-transport-fitness'
 import { evaluatePastureOutdoorWelfare } from '../../app/Support/herding/pasture-and-outdoor-welfare'
+import { evaluateSmallRuminantWelfareAudit } from '../../app/Support/herding/sheep-goat-shearing-and-predator'
 import { evaluateSowFarrowingWelfare } from '../../app/Support/herding/sow-farrowing-welfare'
 import { evaluateTierHaltKennzGAndBarnClimate } from '../../app/Support/herding/tierhaltkennzg-and-barn-climate'
 import { evaluateTierSchGCompliance } from '../../app/Support/herding/tierschg-compliance'
@@ -61,6 +67,8 @@ import {
 } from '../../app/Support/security/gdpr-governance'
 import { evaluateGdprMinimization } from '../../app/Support/security/gdpr-minimization'
 import { evaluateNis2AndGdprIncident } from '../../app/Support/security/gdpr-nis2-incident'
+import { evaluateRetentionAndLegalHold } from '../../app/Support/security/gdpr-retention-legal-hold'
+import { evaluateGdprSubprocessorChain } from '../../app/Support/security/gdpr-subprocessor-chain'
 import { evaluateTdddgAndPrivacyNotice } from '../../app/Support/security/gdpr-tdddg-cookies'
 import { evaluateGdprTomsAndArt26 } from '../../app/Support/security/gdpr-toms-art26'
 import { evaluateBdsgVideoCompliance } from '../../app/Support/security/privacy'
@@ -1726,5 +1734,146 @@ describe('Round 6 Statutory Controls (CAMP/LLP, Icing/Kp, PPP Disposal, GAEC/GLO
     expect(nis2Bad.violations.some(v => v.includes('24-hour'))).toBe(true)
     expect(nis2Bad.violations.some(v => v.includes('72-hour formal'))).toBe(true)
     expect(nis2Bad.violations.some(v => v.includes('GDPR Art. 33(1)'))).toBe(true)
+  })
+})
+
+describe('Round 7 Statutory Controls (VdS 3103 LiPo, SORA GRB, Plant Passport, WSG, BienSeuchV, Small Ruminant, Subprocessor Chain, Retention Conflict)', () => {
+  test('VdS 3103 / DGUV 205-041 battery fire safety & EASA SORA 2.5 Contingency / Ground Risk Buffer geometry gates', () => {
+    const batBad = evaluateBatteryChargingFireSafety({
+      facilityName: 'Holzscheune Nord',
+      totalStoredEnergyKwh: 120,
+      en14470Type90OrF90CompartmentUsed: false,
+      separationToCombustiblesM: 1,
+      chargingAmbientTempC: -3,
+      smokeAndThermalDetectorWired: false,
+      liIonExtinguisherAndQuarantineDrumReady: false,
+      unattendedOvernightChargingInBarn: true,
+      damagedPacksQuarantinedOutdoors: false,
+    })
+    expect(batBad.compliant).toBe(false)
+    expect(batBad.vdsEnergyTier).toBe('high_100kwh_plus')
+    expect(batBad.violations.some(v => v.includes('F90'))).toBe(true)
+    expect(batBad.violations.some(v => v.includes('lithium plating'))).toBe(true)
+
+    const grbBad = evaluateGeoCagingAndGrb({
+      aircraftType: 'multirotor',
+      cruiseSpeedMs: 12,
+      flightHeightAglM: 60,
+      reactionTimeSeconds: 3,
+      gnssErrorMarginM: 5,
+      declaredContingencyWidthM: 20,
+      declaredGroundRiskBufferM: 30,
+      ftsParachuteEquipped: true,
+      windSpeedMs: 8,
+      parachuteSinkRateMs: 4,
+      ftsTriggersInsideContingencyVolume: false,
+      grbClearOfUninvolvedPersonsAndRoads: false,
+    })
+    expect(grbBad.compliant).toBe(false)
+    expect(grbBad.minContingencyWidthM).toBeGreaterThan(50)
+    expect(grbBad.minGroundRiskBufferM).toBe(120)
+    expect(grbBad.violations.some(v => v.includes('Contingency Volume'))).toBe(true)
+    expect(grbBad.violations.some(v => v.includes('Ground Risk Buffer'))).toBe(true)
+  })
+
+  test('EU 2016/2031 Plant Passport / SaatG / BNatSchG §40 biocontrol & German WHG WSG Zones I-III drinking-water gates', () => {
+    const seedBad = evaluateSeedAndBiocontrolCompliance({
+      lotOrBatchName: 'Potato Seed Lot 7',
+      isRegulatedPlantMaterial: true,
+      euPlantPassportVerifiedAndArchived3Yr: false,
+      quarantinePestSuspected: true,
+      pflanzenschutzdienstNotifiedAndQuarantined: false,
+      isFarmSavedSeedNachbau: true,
+      isProtectedHybridVariety: true,
+      nachbauDeclarationFiled: false,
+      releasesBiologicalControlAgent: true,
+      agentIsIndigenousOrAuthorisedInGermany: false,
+    })
+    expect(seedBad.compliant).toBe(false)
+    expect(seedBad.violations.some(v => v.includes('Plant Passport'))).toBe(true)
+    expect(seedBad.violations.some(v => v.includes('quarantine pest'))).toBe(true)
+    expect(seedBad.violations.some(v => v.includes('BNatSchG §40'))).toBe(true)
+
+    const wsgBad = evaluateWsgProtectionZone({
+      parcelName: 'Brunnenfeld 2',
+      wsgZone: 'zone_II_inner',
+      agriculturalActivityPlanned: true,
+      slurryManureOrGrazingPlanned: true,
+      pppHasGroundwaterOrWZoneRestriction: true,
+      fieldEdgeManureOrSilageClampPlanned: true,
+      autumnResidualNitrateKgHa: 62,
+    })
+    expect(wsgBad.permitted).toBe(false)
+    expect(wsgBad.violations.some(v => v.includes('Zone II'))).toBe(true)
+    expect(wsgBad.warnings.some(v => v.includes('45 kg/ha'))).toBe(true)
+  })
+
+  test('BienSeuchV apiary / AFB / Varroa law & TierSchG / TierSchHuV / ViehVerkV §34 sheep/goat wolf-fence audit', () => {
+    const beeBad = evaluateBeekeepingCompliance({
+      apiaryName: 'Bienenstand Heide',
+      registeredWithVeterinaeramtAndTsk: false,
+      migratoryRelocationPlanned: true,
+      afbHealthCertificateMonthsOld: 14,
+      insideActiveAfbRestrictedZone: true,
+      annualVarroaTreatmentCompleted: false,
+      onlyAuthorisedVarroaTreatmentsUsed: false,
+      notifiableBeeDiseaseSuspected: true,
+      veterinaeramtNotifiedImmediately: false,
+    })
+    expect(beeBad.compliant).toBe(false)
+    expect(beeBad.violations.some(v => v.includes('BienSeuchV §1a'))).toBe(true)
+    expect(beeBad.violations.some(v => v.includes('Sperrbezirk'))).toBe(true)
+    expect(beeBad.violations.some(v => v.includes('Gesundheitszeugnis'))).toBe(true)
+
+    const sheepBad = evaluateSmallRuminantWelfareAudit({
+      flockName: 'Heidschnucken Herde 1',
+      isWooledSheepBreed: true,
+      monthsSinceLastShearing: 16,
+      footrotLamenessPercent: 11,
+      hoofTreatmentPlanActive: false,
+      inWolfTerritory: true,
+      electricFenceHeightCm: 75,
+      electricFenceVoltageV: 2500,
+      perimeterClosedWithNoGroundGapOver20cm: false,
+      guardianDogsDeployed: true,
+      guardianDogShelterWaterAndWarningSignsVerified: false,
+      allAnimalsOver9MonthsDoubleTagged: false,
+      annualHitJan1StichtagsmeldungFiled: false,
+    })
+    expect(sheepBad.compliant).toBe(false)
+    expect(sheepBad.wolfCompensationEligible).toBe(false)
+    expect(sheepBad.violations.some(v => v.includes('shorn'))).toBe(true)
+    expect(sheepBad.violations.some(v => v.includes('Wolfsabweisender Grundschutz'))).toBe(true)
+    expect(sheepBad.violations.some(v => v.includes('Stichtagsmeldung'))).toBe(true)
+  })
+
+  test('GDPR Art. 28 subprocessor chain & Art. 5/17 vs AO §147 / BDSG §4 retention & Legal-Hold proportionality auditors', () => {
+    const subBad = evaluateGdprSubprocessorChain({
+      primaryProcessorName: 'AgriTelemetry Cloud GmbH',
+      writtenAuthorisationType: 'general_with_objection_right',
+      changeNoticeWindowDays: 5,
+      primaryProcessorRetainsFullLiabilityArt28_4: false,
+      endOfContractDeletionOrReturnCommittedArt28_3g: false,
+      subprocessors: [
+        { name: 'US SMS Relay', tier: 2, countryIso2: 'US', flowDownAvvSignedArt28_4: false, chapterVSafeguardValidIfNonEea: false },
+      ],
+    })
+    expect(subBad.compliant).toBe(false)
+    expect(subBad.violations.some(v => v.includes('Art. 28(2)'))).toBe(true)
+    expect(subBad.violations.some(v => v.includes('Art. 28(4)'))).toBe(true)
+    expect(subBad.violations.some(v => v.includes('Art. 44'))).toBe(true)
+
+    const retBad = evaluateRetentionAndLegalHold({
+      recordClass: 'perimeter_cctv_clip',
+      configuredRetentionDays: 30,
+      legalHoldActive: true,
+      underlyingProceedingClosed: true,
+      erasureRequestReceived: true,
+      restrictedToArchiveOnlyDuringOverride: false,
+    })
+    expect(retBad.compliant).toBe(false)
+    expect(retBad.recommendedAction).toBe('purge_now')
+    expect(retBad.violations.some(v => v.includes('case reference'))).toBe(true)
+    expect(retBad.violations.some(v => v.includes('closed'))).toBe(true)
   })
 })
