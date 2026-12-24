@@ -14,10 +14,10 @@
 - [Herding Playground](https://openfarm.ing/playground/herding): 27 deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof
 - [Herding Scenario Comparator](https://openfarm.ing/playground/herding/compare): Synchronized side-by-side SMIL playback and welfare delta table
 - [Security Playground](https://openfarm.ing/playground/security): 12 multi-sensor perimeter fusion, GDPR privacy-mask, and GewO sec. 34a standoff scenarios
-- [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (90 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
+- [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (92 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 378 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 386 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -65,7 +65,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (378)
+## HTTP API Operations (386)
 - `GET /api/csrf`: Set the CSRF cookie before an unsafe request (204, no body)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
@@ -429,18 +429,26 @@
 - `POST /api/fleet/crossborder-check`: Verify EU cross-border Specific-category Art. 13/12(4) host NAA confirmations, Art. 41 third-country registration, and Reg. (EC) 785/2004 liability insurance
 - `POST /api/fleet/pdra-sts-check`: Verify EASA Reg. (EU) 2019/947 Appendix 1 STS-01/STS-02 & PDRA-S01/S02/G01/G02/G03 Specific-category scenario eligibility and mitigations
 - `POST /api/fleet/airspace-permit-check`: Evaluate German LuftVO §§ 21/21h(3), LuftVG §25 & BGB §905 CTR clearances, landowner takeoff/overflight consent, emergency-scene lockouts, and corridor setbacks
+- `POST /api/fleet/camp-maintenance-check`: Audit EASA AMC1 UAS.SPEC.050(1)(f) Life-Limited Parts (LLP), overdue AD/SB directives, dual-inspection sign-off, FCF, and corrosion intervals
+- `POST /api/fleet/weather-icing-check`: Evaluate EASA SORA OSO #23/#24 rotor-icing lockout, AFM wind limits, density-altitude thrust margin, geomagnetic Kp GNSS storm risk, and twilight transition
 - `POST /api/agronomy/drift-water-matrix`: Evaluate BVL NW605-642 surface-water buffer & JKI nozzle matrix, NW701/NW706 slope runoff, and NH677-NH681 treated-seed Heubach dust limits
 - `POST /api/agronomy/ipm-check`: Audit Integrated Pest Management (PflSchG §3 / Dir. 2009/128/EC Annex III 8 principles), FRAC/IRAC/HRAC MoA rotation, PPE, EN 15695 Cat. 4 cab, and worker re-entry notice
 - `POST /api/agronomy/ppp-authorisation-check`: Verify PflSchG §12 Indikationszulassung, Reg. (EC) 1107/2009 Art. 46 Aufbrauchfrist & Art. 53 emergency derogation, PflSchG §46 GP-number, and EU 2018/848 organic compatibility
 - `POST /api/agronomy/mrl-residue-check`: Evaluate EU Reg. (EC) 396/2005 Maximum Residue Levels, baby-food 0.01 mg/kg cap, ARfD/RASFF Art. 19 withdrawal triggers, and Art. 18 lot traceability
 - `POST /api/agronomy/duev-red-zone-check`: Audit German DüV §§ 4, 5, 6, 13a Nitrate Red-Zone -20% N reduction, parcel 170 kg organic N cap, winter Sperrfristen, soil state, and waterway slope buffers
+- `POST /api/agronomy/ppp-disposal-check`: Audit PflSchG §12(5) / KrWG AVV 02 01 08* hazardous PPP disposal, PAMIRA triple-rinse empties, and WHG §§ 32/48 rinsate dilution rules
+- `POST /api/agronomy/gaec-cap-check`: Audit EU CAP 2023-2027 Conditionality (Reg. (EU) 2021/2115 & German GAPKondV GLÖZ 1, 2, 4, 5, 6, 7, 8) cross-compliance duties
 - `POST /api/herding/sow-welfare`: Audit sow farrowing pens, 5-day crate limit, 5.0 m^2 mating groups, weaning age, and non-routine tail-docking under TierSchNutztV §30 & Dir. 2008/120/EC
 - `POST /api/herding/mutilation-traceability-check`: Audit TierSchG §§ 4c/5/6 anaesthesia & non-therapeutic mutilation bans, TierSchNutztV §11 calf water/roughage/iron, and ViehVerkV / EU 2016/429 7-day HIT-Datenbank traceability
 - `POST /api/herding/transport-fitness-check`: Evaluate Reg. (EC) 1/2005 fitness to travel, German TierSchTrV §10a 28-day calf age & §12 8-hour slaughter cap, thermal limits, and driver competency
 - `POST /api/herding/tierhaltkennzg-check`: Audit German TierHaltKennzG Levels 1-5 animal husbandry labelling, authority Kennnummer, and TierSchNutztV barn NH3/CO2/H2S/daylight/noise limits
 - `POST /api/herding/biosecurity-antimicrobial-check`: Audit German TAMG §58 antimicrobial therapy frequency Kennzahl 1/2, Reg. (EU) 2022/1255 reserve-antibiotic & prophylaxis bans, TÄHAV §12c antibiogram, and SchwHaltHygV biosecurity
+- `POST /api/herding/pasture-welfare-check`: Audit TierSchG §2 & BMEL year-round outdoor pasture keeping (Witterungsschutz, dry lying area, frost-free water, toxic plants, equine fencing, mud depth)
+- `POST /api/wildlife/mowing-corridor-check`: Evaluate BNatSchG §§ 39/44, BJagdG & TierSchG §§ 1/17 wildlife-safe mowing pattern, cutting height, night-mowing ban, refuge strips, and ASF/boar harvest notice
 - `POST /api/security/gdpr/minimization-audit`: Audit dataset fields, optical imagery redaction, Art. 9 exclusion, WP216 k-anonymity/pseudonymization, and Art. 5(1)(e) retention limits
 - `POST /api/security/gdpr/consent-art22-audit`: Audit GDPR Art. 7/8 consent validity (granular, unbundled, withdrawal parity, age >= 16) and Art. 22 automated decision-making human-in-the-loop safeguards
 - `POST /api/security/gdpr/toms-art26-audit`: Audit GDPR Art. 32 Technical & Organisational Measures (encryption, MFA, RBAC, 90-day restore drill, patch SLA) and Art. 26 joint-controllership arrangements
 - `POST /api/security/gdpr/tdddg-cookie-audit`: Audit German TDDDG §25 / ePrivacy cookie & terminal-storage consent plus GDPR Art. 13/14 privacy notice completeness
 - `POST /api/security/gdpr/ai-act-interface-audit`: Audit EU AI Act (Reg. (EU) 2024/1689) Art. 5 prohibited practices, Annex I safety-component high-risk duties, Art. 12/14/26(7) safeguards, and Art. 50 transparency
+- `POST /api/security/gdpr/eu-data-act-audit`: Audit EU Data Act (Reg. (EU) 2023/2854) connected farm machinery telemetry access by design, third-party portability, GDPR Art. 4(12) primacy, and cloud switching
+- `POST /api/security/gdpr/nis2-incident-audit`: Audit EU NIS2 (Dir. (EU) 2022/2555) & German BSIG 24 h / 72 h / 30 d food-supply cyber incident reporting and parallel GDPR Art. 33 personal-data breach duties
