@@ -85,7 +85,7 @@
     "@stacksjs/stx": "0.2.1078",
     "bun-plugin-stx": "0.2.1078",
     "craft-native": "0.0.594",
-    "stacks": "0.76.2",
+    "stacks": "0.76.5",
     "ts-pantry": "0.11.126",
     "ts-images": "0.2.41"
   },
