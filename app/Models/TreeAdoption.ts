@@ -1,5 +1,6 @@
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation'
+import { ownedUserIds } from '../Support/farmer-ownership'
 
 /**
  * A subscriber's recurring adoption of an orchard tree. Links the adopter
@@ -19,7 +20,7 @@ export default defineModel({
   ],
   primaryKey: 'id',
   autoIncrement: true,
-  ownership: { field: 'user_id' },
+  ownership: { field: 'user_id', resolve: ownedUserIds },
 
   traits: {
     useUuid: true,

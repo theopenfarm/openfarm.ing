@@ -13,6 +13,14 @@ function hasVerifiedEmail(user: object): boolean {
   return Boolean(u.emailVerified === true || (typeof u.email_verified_at === 'string' && u.email_verified_at.trim().length > 0))
 }
 
+/** Resolves the authenticated caller's own user ID for user-scoped models (e.g. TreeAdoption). */
+export async function ownedUserIds(user: unknown): Promise<number[]> {
+  if (!user || typeof user !== 'object' || !('id' in user))
+    return []
+  const userId = holdingId(user.id)
+  return userId === null ? [] : [userId]
+}
+
 export async function ownedFarmIds(user: unknown): Promise<number[]> {
   if (!user || typeof user !== 'object' || !('id' in user))
     return []

@@ -5,6 +5,7 @@ import { log } from '@stacksjs/logging'
 import {
   checkoutOutcome,
   describeStripeAvailability,
+  invoiceOutcome,
   isStripeConfigured,
   manageCheckout,
   manageSubscription,
@@ -665,27 +666,6 @@ function adoptionIdFromMetadata(metadata?: Record<string, string | undefined> | 
   return null
 }
 
-function extractCheckoutShipping(session: unknown): { name: string, address: string } | null {
-  const s = session as {
-    collected_information?: { shipping_details?: { name?: string | null, address?: Record<string, string | null | undefined> | null } | null } | null
-    shipping_details?: { name?: string | null, address?: Record<string, string | null | undefined> | null } | null
-    customer_details?: { name?: string | null, address?: Record<string, string | null | undefined> | null } | null
-  } | null
-  const block = s?.collected_information?.shipping_details ?? s?.shipping_details ?? s?.customer_details
-  const addr = block?.address
-  if (!addr)
-    return null
-  const parts = [addr.line1, addr.line2, [addr.postal_code, addr.city].filter(Boolean).join(' '), addr.state, addr.country]
-    .map(part => String(part ?? '').trim())
-    .filter(Boolean)
-  if (parts.length === 0)
-    return null
-  return {
-    name: String(block?.name ?? '').trim().slice(0, 120),
-    address: parts.join(', ').slice(0, 500),
-  }
-}
-
 /**
  * Reconciles a verified Stripe webhook event against `tree_adoptions`,
  * Stacks' `subscriptions` table, `payment_transactions`, and `tree_shipments`.
@@ -753,9 +733,9 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
 
       const interval = offering?.billing_interval === 'month' ? 'month' : 'year'
       const periodEndIso = addBillingPeriod(new Date(), interval).toISOString()
-      const collectedShipping = extractCheckoutShipping(outcome.session)
-      const shippingName = String(adoption.shipping_name ?? '').trim() || collectedShipping?.name || null
-      const shippingAddress = String(adoption.shipping_address ?? '').trim() || collectedShipping?.address || null
+      const collectedShipping = outcome.shipping
+      const shippingName = String(adoption.shipping_name ?? '').trim() || collectedShipping?.name?.slice(0, 120) || null
+      const shippingAddress = String(adoption.shipping_address ?? '').trim() || collectedShipping?.formatted.slice(0, 500) || null
 
       await db
         .updateTable('tree_adoptions')
@@ -816,17 +796,15 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
     return { handled: true, adoptionId }
   }
 
-  if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {
-    const invoice = event.data.object as Stripe.Invoice & { subscription?: string | { id?: string } | null }
-    const subRef = invoice.subscription ?? invoice.parent?.subscription_details?.subscription
-    const subId = typeof subRef === 'string' ? subRef : subRef?.id ?? null
-    if (!subId)
+  const invOutcome = invoiceOutcome(event)
+  if (invOutcome) {
+    if (!invOutcome.subscriptionId)
       return { handled: false }
 
     const adoption = await db
       .selectFrom('tree_adoptions')
       .selectAll()
-      .where('provider_subscription_id', '=', subId)
+      .where('provider_subscription_id', '=', invOutcome.subscriptionId)
       .executeTakeFirst() as Record<string, unknown> | undefined
     if (!adoption)
       return { handled: false }
@@ -834,7 +812,7 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
     const adoptionId = Number(adoption.id)
     const now = new Date().toISOString()
 
-    if (event.type === 'invoice.payment_failed') {
+    if (invOutcome.status === 'payment_failed') {
       await db
         .updateTable('tree_adoptions')
         .set({ status: 'past_due', updated_at: now })
@@ -853,10 +831,8 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
       .where('id', '=', Number(adoption.tree_offering_id))
       .executeTakeFirst() as Record<string, unknown> | undefined
 
-    const periodEndSec = invoice.lines?.data?.[0]?.period?.end
-    const periodEndIso = typeof periodEndSec === 'number'
-      ? new Date(periodEndSec * 1000).toISOString()
-      : addBillingPeriod(new Date(), offering?.billing_interval === 'month' ? 'month' : 'year').toISOString()
+    const periodEndIso = invOutcome.periodEnd
+      ?? addBillingPeriod(new Date(), offering?.billing_interval === 'month' ? 'month' : 'year').toISOString()
 
     await db
       .updateTable('tree_adoptions')
@@ -870,15 +846,15 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
 
     await tryRecordPaymentTransaction({
       name: String(offering?.name ?? `Tree adoption #${adoptionId}`),
-      description: invoice.billing_reason === 'subscription_cycle' ? 'Stripe subscription renewal' : 'Stripe invoice payment',
-      amount: Number(invoice.amount_paid ?? adoption.unit_price_cents ?? 0),
+      description: invOutcome.billingReason === 'subscription_cycle' ? 'Stripe subscription renewal' : 'Stripe invoice payment',
+      amount: Number(invOutcome.amountPaid ?? adoption.unit_price_cents ?? 0),
       type: 'subscription',
-      provider_id: invoice.id,
+      provider_id: invOutcome.invoiceId,
       user_id: Number(adoption.user_id),
     })
 
-    if (offering && invoice.billing_reason === 'subscription_cycle') {
-      const renewalDate = typeof invoice.period_start === 'number' ? new Date(invoice.period_start * 1000) : new Date()
+    if (offering && invOutcome.billingReason === 'subscription_cycle') {
+      const renewalDate = invOutcome.periodStart ? new Date(invOutcome.periodStart) : new Date()
       await scheduleRenewalShipmentsForAdoption(adoptionId, {
         id: Number(offering.id),
         farm_id: Number(offering.farm_id),
