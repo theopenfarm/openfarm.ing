@@ -8,7 +8,7 @@
  * TierSchG §3.
  */
 
-import type { DogManeuver, PilotPhase } from './pilot'
+import type { DogManeuver, PilotPhase } from './pilot-types'
 import type { SimState } from './sim'
 
 export interface FlightLogEntry {

@@ -26,7 +26,7 @@
  */
 
 import type { SimState, World } from './sim'
-import type { Envelope } from './envelope'
+
 import type { Ring } from './geometry'
 import type { HerdingLocale } from './i18n'
 import { clamp, ringCentroid } from './geometry'
@@ -567,11 +567,6 @@ export function renderTrace(series: TraceSeries[], options: { title: string, tic
   parts.push('</svg>')
 
   return parts.join('')
-}
-
-/** The envelope limits, for the strip chart's reference lines. */
-export function traceLimits(envelope: Envelope): { speed: number, altitude: number } {
-  return { speed: envelope.maxMobSpeedMs, altitude: envelope.maxAltitudeM }
 }
 
 export interface InstrumentTraceLane {

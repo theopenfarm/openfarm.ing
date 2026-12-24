@@ -33,11 +33,13 @@ import {
   envelopeContextForHerd,
   findSurveyedGate,
   metresPerUnitFor,
-  parseExclusions,
+  exclusionsReadable, parseExclusions,
   parseGates,
   parseWeatherFromRequest,
 } from '../../app/Support/herding/moves'
-import { chooseBestFlankArc, dogStyleFor, minObservationAltitudeM } from '../../app/Support/herding/pilot'
+import { chooseBestFlankArc } from '../../app/Support/herding/pilot-flank'
+import { dogStyleFor } from '../../app/Support/herding/pilot-memory'
+import { minObservationAltitudeM } from '../../app/Support/herding/pilot-standoff'
 import { corridorClearanceM, corridorMetrics, planChainedCorridor, planCorridor, shortestGatePath } from '../../app/Support/herding/planner'
 import { playgroundRun } from '../../app/Support/herding/playground'
 import { FlightRecorder } from '../../app/Support/herding/recorder'
@@ -546,6 +548,22 @@ describe('species, vulnerability flags and preflight welfare gates', () => {
     expect(assessPreflightWelfare(standard, { weather: { ...mild, localHour: Number.NaN } }).ok).toBe(false)
     expect(assessPreflightWelfare(standard, { weather: { ...mild, localHour: 24 } }).ok).toBe(false)
     expect(assessPreflightWelfare(standard, { weather: { ...mild, localHour: 23 } }).warnings.join(' ')).toContain('Nachtruhe')
+  })
+
+  it('does not take an impossible reading for the weather, and says when gusts are unknown', () => {
+    const standard = envelopeFor('standard')
+    const mild = { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3, windGustMs: 5 }
+    expect(assessPreflightWelfare(standard, { weather: mild })).toMatchObject({ ok: true, warnings: [] })
+    for (const wrong of [{ humidityPercent: -5 }, { humidityPercent: 550 }, { windSpeedMs: -3 }, { windGustMs: -1 }, { temperatureC: 160 }, { temperatureC: -60 }])
+      expect(assessPreflightWelfare(standard, { weather: { ...mild, ...wrong } }).blockReasons.join(' ')).toContain('outside what is possible')
+    const noGust = assessPreflightWelfare(standard, { weather: { ...mild, windGustMs: undefined } })
+    expect(noGust.ok).toBe(true)
+    expect(noGust.warnings.join(' ')).toContain('Gusts are unknown')
+  })
+
+  it('refuses hazards it cannot read', () => {
+    expect([null, '', '[]', JSON.stringify([SQUARE]), JSON.stringify([{ label: 'Road', ring: SQUARE }])].map(exclusionsReadable)).toEqual([true, true, true, true, true])
+    expect(['{', '{}', '[null]', '[[[0,0],[1,1]]]', '[[[0,0],[1,"x"],[1,1]]]', '[{"label":"Road"}]'].map(exclusionsReadable)).toEqual([false, false, false, false, false, false])
   })
 
   it('judges a drive by the holding\'s own clock, not the hour a client sends', async () => {

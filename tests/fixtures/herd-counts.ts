@@ -25,7 +25,12 @@ const herdOf = async (id: number) => {
   return { head: Number(row?.head_count), expected: Number(row?.expected_head), name: String(row?.name) }
 }
 const missingMails = () => CaptureEmailDriver.all().filter(message => String(message.subject).startsWith('Animals missing'))
-const countAs = (token: string, id: number, values: Record<string, string | number>) => submit(`/api/dashboard/herds/${id}/count`, { farm_id: farm.id, ...values }, { token, json: true })
+const countAs = async (token: string, id: number, values: Record<string, string | number>) => {
+  const answer = await submit(`/api/dashboard/herds/${id}/count`, { farm_id: farm.id, ...values }, { token, json: true })
+  // The answer does not wait for the mail; it leaves right after.
+  await Bun.sleep(150)
+  return answer
+}
 
 assert.equal((await submit('/api/dashboard/herds', { farm_id: farm.id, field_id: farm.fields[0]!, name: 'Ewes', species: 'sheep', head_count: 40 }, { token: owner.token })).status, 303)
 const id = Number((await db.selectFrom('herds').select(['id']).where('farm_id', '=', farm.id).executeTakeFirst())!.id)

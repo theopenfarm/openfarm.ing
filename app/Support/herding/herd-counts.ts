@@ -89,7 +89,7 @@ export async function countHerd(
       expected: done.expected,
       missing,
       countedByOwner: count.byOwner,
-    }, { now, fetchImpl: options.fetchImpl })
+    }, { now: options.now, fetchImpl: options.fetchImpl, later: true })
   }
   return { ok: true, head: count.head, expected: count.settled ? count.head : done.expected, missing }
 }

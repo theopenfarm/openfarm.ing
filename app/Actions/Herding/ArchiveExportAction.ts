@@ -1,7 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsWithScope, farmWithScope } from '../../Support/dashboard'
-import { holdingId } from '../../Support/farmer-ownership'
+import { holdingForAction } from '../../Support/holding-request'
 import { everyMoveFor } from '../../Support/herding/moves'
 import { sanitizeCsvCell } from '../../Support/interoperability'
 import { userFromNativeRequest } from '../../Support/session'
@@ -30,13 +29,10 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_HEADERS })
 
-    const ownedIds = await farmIdsWithScope(farmer, 'herding:read')
-    const requestedFarmId = holdingId(request.get('farm') ?? request.get('farm_id'))
-    if (requestedFarmId !== null && !ownedIds.includes(requestedFarmId))
-      return Response.json({ success: false, message: 'Specified holding is not in scope.' }, { status: 403, headers: PRIVATE_HEADERS })
-    const farm = await farmWithScope(farmer, requestedFarmId, 'herding:read')
-    if (!farm)
-      return Response.json({ success: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_HEADERS })
+    const access = await holdingForAction(request, farmer, 'herding:read')
+    if (!access.ok)
+      return Response.json({ success: false, message: access.message }, { status: access.status, headers: PRIVATE_HEADERS })
+    const { farm } = access
 
     // The archive a TierSchG inspection reads is the whole history.
     const all = await everyMoveFor(farm.id, new Date())

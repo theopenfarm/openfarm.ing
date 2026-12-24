@@ -1,8 +1,8 @@
 /** What every step of a move shares: the holdings it may touch, the write lock, and its answer. */
 
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { announce } from '../../background'
 import { requireOperationalStore } from '../../sqlite-kv'
-import { dispatch } from '@stacksjs/events'
 
 /** Single holding ID or list of owned holding IDs for multi-holding accounts. */
 export type FarmScope = number | number[]
@@ -35,7 +35,7 @@ export async function withHoldingLock(farmId: number, run: () => Promise<MoveRes
 
 export function emitMoveUpdated(move: any): void {
   if (move)
-    void Promise.resolve(dispatch('herdmove:updated', move)).catch(() => {})
+    announce('herdmove:updated', move)
 }
 
 export interface MoveResult {
@@ -48,7 +48,7 @@ export interface MoveResult {
   /** HTTP status the caller should answer with. */
   status?: number
   /** Why a plan was refused, where the herding page has its own words for it. */
-  code?: 'birthing' | 'rest' | 'welfare' | 'no_field' | 'no_gate' | 'occupied' | 'approval'
+  code?: 'birthing' | 'rest' | 'welfare' | 'no_field' | 'no_gate' | 'occupied' | 'no_fly' | 'approval'
 }
 
 export const REASONS = new Set(['rotation', 'gather', 'hazard', 'fence_breach', 'weather', 'manual'])

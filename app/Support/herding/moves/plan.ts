@@ -15,7 +15,7 @@ import { vec } from '../geometry'
 import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from '../planner'
 import { expiryFrom, PROPOSAL_WINDOW_MINUTES } from '../state'
 import { EMERGENCY_REASONS, MoveConflict, REASONS, emitMoveUpdated, withHoldingLock } from './scope'
-import { envelopeContextForHerd, findSurveyedGate, parseExclusions, parseGates, ring } from './inputs'
+import { envelopeContextForHerd, findSurveyedGate, exclusionsReadable, parseExclusions, parseGates, ring } from './inputs'
 import { approvalsCoverAllBlocks, checkRoute, emergencyWarnings, restCooldownMinutesRemaining, routeFrame, surveyRevision } from './route'
 import { expireStaleMoves, lapseMove } from './lapse'
 
@@ -155,6 +155,8 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
   const routeFields = hopFieldIds.map(id => byId.get(id))
   if (routeFields.some(f => !f))
     return { ok: false, status: 422, error: 'All blocks must be active.' }
+  if (!routeFields.every(field => exclusionsReadable(field.exclusions)))
+    return { ok: false, status: 422, code: 'no_fly', error: 'A no-fly area on this route cannot be read. Draw it again on the map.' }
   const frame = routeFrame(routeFields)
   const rings = frame.fields.map(f => ring(f.boundary))
   if (rings.some(r => r.length < 3))

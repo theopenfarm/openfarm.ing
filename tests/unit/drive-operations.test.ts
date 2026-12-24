@@ -9,7 +9,7 @@ test('dispatch guards, count reconciliation, mission transitions and concurrent 
   try {
     // The operational store shares the fixture's database file, as in production.
     const database = join(dir, 'db')
-    await runProjectProcess('Drive operations', ['tests/fixtures/drive.ts'], { env: testDatabaseEnv(database, { OPENFARM_OPS_DB_PATH: database }) })
+    await runProjectProcess('Drive operations', ['tests/fixtures/drive.ts'], { env: testDatabaseEnv(database) })
   }
   finally {
     await rm(dir, { recursive: true, force: true })

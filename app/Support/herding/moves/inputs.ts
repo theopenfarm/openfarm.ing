@@ -132,6 +132,22 @@ export function parseExclusions(...values: unknown[]): Ring[] {
   return rings
 }
 
+/** Whether every hazard in an `exclusions` column can be read. One that cannot is no reason to drive through it. */
+export function exclusionsReadable(value: unknown): boolean {
+  if (value === null || value === undefined || value === '')
+    return true
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value
+    return Array.isArray(parsed) && parsed.every((item) => {
+      const points = Array.isArray(item) ? item : item?.ring
+      return Array.isArray(points) && points.length >= 3 && ring(points).length === points.length
+    })
+  }
+  catch {
+    return false
+  }
+}
+
 /** Parse surveyed gates from a field's `gates` JSON column. */
 export function parseGates(value: unknown): SurveyedGate[] {
   if (!value)

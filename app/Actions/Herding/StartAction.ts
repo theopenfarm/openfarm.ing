@@ -5,7 +5,7 @@ import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { launchHold } from '../../Support/fleet/flight-blackbox'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
-import { parseWeatherFromRequest, startMove } from '../../Support/herding/moves'
+import { launchWeather, parseWeatherFromRequest, startMove } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -56,6 +56,8 @@ export default new Action({
     const aircraftSerial = String(request.get('aircraft_serial') ?? '').trim().slice(0, 64)
     const weather = parseWeatherFromRequest(key => request.get(key))
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
+    // Read here because an idempotency key runs the start inside a transaction.
+    const reading = await launchWeather(ownedIds, moveId, weather)
     return await runWithIdempotency({
       scope: `herding-start:${farmer.id}:${moveId}`,
       owner: { userId: farmer.id },
@@ -67,9 +69,9 @@ export default new Action({
         if (hold)
           return wantsHtml(request) ? back(hold.status === 422 ? 'e=start_serial' : 'e=start_grounded') : Response.json({ success: false, message: hold.message }, { status: hold.status, headers: PRIVATE_JSON })
 
-        const result = await startMove(ownedIds, moveId, missionId, new Date(), weather)
+        const result = await startMove(ownedIds, moveId, missionId, new Date(), weather, reading)
         if (wantsHtml(request))
-          return back(result.ok ? 'ok=started' : 'e=start')
+          return back(result.ok ? 'ok=started' : /wind|temperature|humidity|heat|light|icy/i.test(result.error ?? '') ? 'e=welfare' : 'e=start')
         if (!result.ok)
           return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
 

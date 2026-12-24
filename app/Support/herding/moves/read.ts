@@ -235,7 +235,7 @@ export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 2
 export async function auditMoveRecord(
   farmScope: FarmScope,
   moveId: number,
-): Promise<{ ok: true, audit: Record<string, unknown> } | { ok: false, status: number, error: string }> {
+): Promise<{ ok: true, farmId: number, audit: Record<string, unknown> } | { ok: false, status: number, error: string }> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
     return { ok: false, status: 403, error: 'No holding in scope.' }
@@ -299,7 +299,7 @@ export async function auditMoveRecord(
   }
 
   return {
-    ok: true,
+    ok: true, farmId: Number(move.farm_id),
     audit: {
       schema: 'openfarming.herding.move-audit.v1',
       moveId: Number(move.id),

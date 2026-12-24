@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
-import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { holdingsForAction, wholeHoldings } from '../../Support/holding-request'
 import { movesFor } from '../../Support/herding/moves'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -10,7 +10,8 @@ const PAGE_SIZE = 200
 /**
  * `GET /api/herding`
  *
- * Moves across the caller's owned holdings, newest first, a page at a time.
+ * Moves across the caller's holdings, or the one `farm_id` names, newest first,
+ * a page at a time.
  * `hasMore` says older ones exist; `nextBeforeId` is the `before_id` to ask for them.
  */
 export default new Action({
@@ -23,9 +24,13 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsWithScope(farmer, 'herding:read')
+    const access = await holdingsForAction(request, farmer, 'herding:read')
+    if (!access.ok)
+      return Response.json({ success: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    // Staff see the log of a holding they name, not everybody's in one list.
+    const ownedIds = wholeHoldings(access.requestedFarmId === null ? access.reach.filter(holding => !holding.staff) : access.reach)
     if (ownedIds.length === 0)
-      return Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+      return Response.json({ success: false, message: 'No holding in scope. Name one with farm_id.' }, { status: 403, headers: PRIVATE_JSON })
 
     const beforeRaw = request.get('before_id')
     const beforeId = beforeRaw == null || beforeRaw === '' ? undefined : holdingId(beforeRaw)

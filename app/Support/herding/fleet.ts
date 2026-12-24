@@ -19,7 +19,7 @@
 import type { Envelope } from './envelope'
 import type { HerdPriorKnowledge } from './environment'
 import type { Vec } from './geometry'
-import type { PilotCommand, PilotMemory, PilotView } from './pilot'
+import type { PilotCommand, PilotMemory, PilotView } from './pilot-types'
 import { combineSplDb, maxShearSafeAltitudeM, receivedSplDb } from './acoustics'
 import {
   add,
@@ -40,7 +40,8 @@ import {
   sub,
   vec,
 } from './geometry'
-import { command, freshMemory } from './pilot'
+import { command } from './pilot'
+import { freshMemory } from './pilot-memory'
 import * as dmath from './detmath'
 
 export interface FleetMemory {

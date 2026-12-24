@@ -24,7 +24,7 @@ db.exec(`
 `)
 setHoldingFeaturePolicy('autonomous_herding', { holdingId: 1, enabled: true })
 
-const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, ground: 'dry' as const }
+const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, windGustMs: 5, ground: 'dry' as const }
 const threat = (id: number, fieldId: number | null, kind = 'fire_hotspot') =>
   db.query(`INSERT INTO security_incidents(id, farm_id, field_id, threat_kind, severity, status) VALUES (?, 1, ?, ?, 'high', 'open')`).run(id, fieldId, kind)
 const clearThreats = () => db.exec('DELETE FROM security_incidents')

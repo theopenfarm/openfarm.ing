@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { holdingsForAction, noteRecordView, wholeHoldings } from '../../Support/holding-request'
 import { buildMoveGpxTrack } from '../../Support/herding/mavlink'
 import { auditMoveRecord } from '../../Support/herding/moves'
 import { userFromNativeRequest } from '../../Support/session'
@@ -29,9 +29,10 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsWithScope(farmer, 'herding:read')
-    if (ownedIds.length === 0)
-      return Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingsForAction(request, farmer, 'herding:read')
+    if (!access.ok)
+      return Response.json({ success: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const ownedIds = wholeHoldings(access.reach)
 
     const moveId = holdingId(request.getParam('id') ?? request.get('id'))
     if (moveId === null)
@@ -40,6 +41,7 @@ export default new Action({
     const result = await auditMoveRecord(ownedIds, moveId)
     if (!result.ok)
       return Response.json({ success: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+    noteRecordView(access.reach, result.farmId, farmer)
 
     const format = String(request.get('format') ?? 'json').trim().toLowerCase()
     const download = String(request.get('download') ?? '').trim() === '1'

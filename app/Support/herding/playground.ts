@@ -1509,8 +1509,3 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
 
   return result
 }
-
-/** Seconds of modelled time the playback covers, for the page's caption. */
-export function modelledSeconds(ticks: number): number {
-  return ticks * TICK_SECONDS
-}

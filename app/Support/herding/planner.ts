@@ -450,11 +450,6 @@ export function launchPosition(corridor: Corridor, mob: Vec, standoff: number): 
   return clampToField(sub(mob, scale(heading, standoff)))
 }
 
-export interface ChainedBlock {
-  id: number
-  boundary: Ring
-}
-
 export interface GateLink {
   fromFieldId: number
   toFieldId: number

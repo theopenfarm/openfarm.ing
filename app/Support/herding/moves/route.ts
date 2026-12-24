@@ -17,7 +17,7 @@ import { checkFieldEntryClearance } from '../../agronomy/phi-rei-lockout'
 import { ringCentroid, vec } from '../geometry'
 import { corridorClearanceM, planCorridor } from '../planner'
 import { EMERGENCY_REASONS, MoveConflict } from './scope'
-import { parseExclusions, parseGates } from './inputs'
+import { exclusionsReadable, parseExclusions, parseGates } from './inputs'
 
 /**
  * Require holding-wide active ops approval (`field_id == null`) OR active
@@ -223,6 +223,8 @@ export async function checkRoute(farmId: number, herd: any, ids: number[], corri
     return 'Every block on the route must be active.'
   if (moveId && (corridor as any).surveyRevision !== surveyRevision(fields))
     return 'The gate or parcel survey changed. Replan before dispatch.'
+  if (!fields.every(field => exclusionsReadable(field.exclusions)))
+    return 'A no-fly area on this route cannot be read. Draw it again on the map.'
   const frame = routeFrame(fields)
   const exclusions = parseExclusions(...frame.fields.map(f => f.exclusions))
   const scale = frame.scale ?? 1000

@@ -6,7 +6,7 @@
 
 import { metaDescription, metaTitle } from '../page-meta'
 import type { LivestockSpecies, PressureProfile } from './envelope'
-import type { AirspaceObstacle, ObstacleTrack, PastureAttractor } from './pilot'
+import type { AirspaceObstacle, ObstacleTrack, PastureAttractor } from './pilot-types'
 import type { FlightLogEntry } from './recorder'
 import type { AnimalFormation } from './sim'
 import type { HealthFlag } from './welfare-report'

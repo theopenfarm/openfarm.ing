@@ -30,7 +30,7 @@ const post = async (path: string, values: Record<string, string | number> = {}) 
   (await submit(path, { farm_id: 1, ...values }, { token: owner.token })).headers.get('location')
 const at = (answer: string) => `/dashboard/herding?${answer}&farm=1`
 
-const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, ground: 'dry' as const }
+const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, windGustMs: 5, ground: 'dry' as const }
 /** An authorised drive from where the herd stands onto `toFieldId`. */
 async function authorised(toFieldId: number): Promise<number> {
   db.exec(`UPDATE herd_moves SET completed_at = '2020-01-01T00:00:00.000Z'`)

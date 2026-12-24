@@ -27,7 +27,7 @@ import type { HerdPriorKnowledge, PerceptionWeather, TerrainFeature } from './en
 import type { DistressReading, Track } from './distress'
 import type { FleetMemory } from './fleet'
 import type { Ring, Vec } from './geometry'
-import type { AirspaceObstacle, DogManeuver, GateStatus, ObstacleTrack, PastureAttractor, PilotMemory, PilotPhase, SpeakerCommand } from './pilot'
+import type { AirspaceObstacle, DogManeuver, GateStatus, ObstacleTrack, PastureAttractor, PilotMemory, PilotPhase, SpeakerCommand } from './pilot-types'
 import type { Corridor } from './planner'
 import type { MoveWelfareReport } from './welfare-report'
 import { combineSplDb, combineTwoSplDb, maxShearSafeAltitudeM, receivedSplDb, receivedSplFromSourceDb, sourceRotorSplDb } from './acoustics'
@@ -63,7 +63,8 @@ import {
   sub,
   vec,
 } from './geometry'
-import { command, extractPriorKnowledge, freshMemory } from './pilot'
+import { command } from './pilot'
+import { extractPriorKnowledge, freshMemory } from './pilot-memory'
 import { LAUNCH_STANDOFF_MULTIPLE, launchPosition, planChainedCorridor, planCorridor } from './planner'
 import { FlightRecorder } from './recorder'
 import { TrackFilter } from './tracker'

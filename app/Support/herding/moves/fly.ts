@@ -8,12 +8,40 @@ import Herd from '../../../Models/Herd'
 import HerdMove from '../../../Models/HerdMove'
 import Mission from '../../../Models/Mission'
 import { assessPreflightWelfare, envelopeFor } from '../envelope'
-import { civilHour, isDarkAt } from '../weather'
+import type { DriveReading } from '../weather'
+import { readDriveWeather } from '../weather'
 import { hasExpired, transition } from '../state'
 import { MoveConflict, emitMoveUpdated, lightRule, normaliseFarmIds, withHoldingLock } from './scope'
 import { envelopeContextForHerd } from './inputs'
 import { approvalsCoverAllBlocks, checkRoute, traversedBlocksFromMove } from './route'
 import { lapseMove } from './lapse'
+
+/** How long the readings a move was authorised on still describe the weather. */
+const READING_GOOD_FOR_MS = 15 * 60_000
+
+/**
+ * What is known of the weather before the forecast is asked: what was measured
+ * for this launch, then the readings of an authorisation only minutes old. An
+ * older one leaves the footing, which no forecast gives, and nothing else: an
+ * authorisation stands for an hour and a half, and wind and heat do not.
+ */
+function launchReadings(move: { weather_snapshot?: unknown, authorised_at?: unknown }, observations: WeatherConditions | undefined, now: Date): WeatherConditions {
+  const snapshot = (typeof move.weather_snapshot === 'string' ? JSON.parse(move.weather_snapshot) : move.weather_snapshot ?? {}) as WeatherConditions
+  const age = now.getTime() - Date.parse(String(move.authorised_at ?? ''))
+  const { ground, temperatureC, humidityPercent, windSpeedMs, windGustMs } = snapshot
+  const kept = age >= 0 && age <= READING_GOOD_FOR_MS ? { ground, temperatureC, humidityPercent, windSpeedMs, windGustMs } : { ground }
+  const known = (weather: WeatherConditions) => Object.fromEntries(Object.entries(weather).filter(([, value]) => value !== undefined && value !== null))
+  return { ...known(kept), ...known(observations ?? {}) }
+}
+
+/** The weather a move would launch in, read before anything takes the write lock. */
+export async function launchWeather(farmScope: FarmScope, moveId: number, observations?: WeatherConditions, now = new Date()): Promise<DriveReading> {
+  const move = await HerdMove.where('id', Number(moveId)).whereIn('farm_id', normaliseFarmIds(farmScope)).first() as any
+  // Nothing is asked about a move that cannot start; `startMove` says why.
+  if (move?.status !== 'authorised' || hasExpired(move, now))
+    return { fieldId: 0, weather: {} }
+  return readDriveWeather(traversedBlocksFromMove(move)[0], launchReadings(move, observations, now), now)
+}
 
 /**
  * Transition an authorised move into `flying` at dispatch time, verifying the
@@ -25,6 +53,8 @@ export async function startMove(
   missionId?: number,
   now = new Date(),
   observations?: WeatherConditions,
+  /** From `launchWeather`, for a caller that already holds a transaction. */
+  reading?: DriveReading,
 ): Promise<MoveResult> {
   const enteredAt = Date.now()
   const farmIds = normaliseFarmIds(farmScope)
@@ -46,6 +76,9 @@ export async function startMove(
     return { ok: false, status: 409, error: step.error }
 
   const farmId = Number(move.farm_id)
+  // Read before the lock is taken: a forecast can take seconds. The lock then
+  // checks that the mob still stands on the block it was read for.
+  const judged = reading ?? await readDriveWeather(traversedBlocksFromMove(move)[0], launchReadings(move, observations, now), now)
   const started = await withHoldingLock(farmId, async () => {
     const ids = traversedBlocksFromMove(move)
     if (!ids.length)
@@ -60,11 +93,9 @@ export async function startMove(
       throw new MoveConflict(blocked)
     if (Number(move.head_before) !== Number(herd.head_count))
       throw new MoveConflict('Head count changed after authorisation.')
-    const weather = typeof move.weather_snapshot === 'string' ? JSON.parse(move.weather_snapshot) : move.weather_snapshot
-    const observed = Object.fromEntries(Object.entries(observations ?? {}).filter(([, value]) => value !== undefined))
-    // An authorisation can be an hour and a half old, so the light is looked at again.
-    const launchWeather = { ...weather, ...observed, localHour: civilHour(now), lowLight: observations?.lowLight === true || await isDarkAt(ids[0]!, now) }
-    const context = envelopeContextForHerd(herd, launchWeather)
+    if (judged.fieldId !== ids[0])
+      throw new MoveConflict('The route changed. Start it again.')
+    const context = envelopeContextForHerd(herd, judged.weather)
     const envelope = envelopeFor(herd.pressure_profile, context)
     const welfare = assessPreflightWelfare(envelope, context, { light: lightRule(move.reason) })
     if (!welfare.ok)
@@ -87,7 +118,7 @@ export async function startMove(
     }
     const launch = new Date(now.getTime() + Math.max(0, Date.now() - enteredAt)).toISOString()
     const startedRow = await db.updateTable('herd_moves')
-      .set({ status: step.status, mission_id: linked ?? null, started_at: launch, weather_snapshot: JSON.stringify(launchWeather) })
+      .set({ status: step.status, mission_id: linked ?? null, started_at: launch, weather_snapshot: JSON.stringify(judged.weather) })
       .where('id', '=', moveId).where('farm_id', '=', farmId).where('status', '=', 'authorised')
       .where('expires_at', '>', launch).returning(['id']).executeTakeFirst()
     if (!startedRow)

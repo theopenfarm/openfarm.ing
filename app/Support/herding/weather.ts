@@ -19,7 +19,8 @@ export async function herdWeather(
   options: { fetchImpl?: typeof fetch } = {},
 ): Promise<WeatherConditions> {
   const weather: WeatherConditions = { ...(supplied ?? {}), localHour: civilHour(now) }
-  const missing = weather.temperatureC === undefined || weather.humidityPercent === undefined || weather.windSpeedMs === undefined
+  // Gusts count: a mob is unsettled, and a drone pushed, by the strongest one, not by the average.
+  const missing = weather.temperatureC === undefined || weather.humidityPercent === undefined || weather.windSpeedMs === undefined || weather.windGustMs === undefined
   if (!fieldId)
     return weather
   weather.lowLight = weather.lowLight || await isDarkAt(fieldId, now)

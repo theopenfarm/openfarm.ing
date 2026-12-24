@@ -125,7 +125,7 @@ listen('herdmove:updated' as never, ((move: any) => {
   announced.push({ id: Number(move.id), status: String(move.status), stored: wethers()[0]!.status })
 }) as never)
 const lateId = wethers()[0]!.id
-const authoriseLate = () => authoriseMove(2, lateId, 1, new Date(), { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3 })
+const authoriseLate = () => authoriseMove(2, lateId, 1, new Date(), { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, windGustMs: 5 })
 const lapseIt = () => db.query(`UPDATE herd_moves SET status = 'planned', expires_at = ? WHERE id = ?`).run(new Date(Date.now() - 60_000).toISOString(), lateId)
 lapseIt()
 assert.equal((await authoriseLate()).status, 409, 'a lapsed proposal cannot be authorised')
@@ -153,7 +153,7 @@ assert.deepEqual(wethers().map(m => [m.reason, m.status, m.to_field_id]), [['rot
 
 // A routine proposal never takes an emergency's place, and a move somebody
 // authorised is theirs to stop.
-const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3 }
+const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, windGustMs: 5 }
 assert.equal((await planMove({ farmId: 2, herdId: 11, toFieldId: 13, reason: 'rotation', weather: mild })).status, 409)
 db.exec(`UPDATE herd_moves SET reason = 'rotation', status = 'authorised' WHERE herd_id = 11 AND status = 'planned'`)
 assert.equal((await planMove({ farmId: 2, herdId: 11, toFieldId: 13, reason: 'hazard', weather: mild })).status, 409)

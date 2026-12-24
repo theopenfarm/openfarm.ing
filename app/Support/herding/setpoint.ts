@@ -12,7 +12,7 @@
 
 import type { Envelope } from './envelope'
 import type { Ring, Vec } from './geometry'
-import type { AirspaceObstacle, PilotCommand } from './pilot'
+import type { AirspaceObstacle, PilotCommand } from './pilot-types'
 import { add, clamp, distanceToNearestRing, length, normalise, outwardNormalFromRing, pointInRing, projectInsideRing, scale, sub } from './geometry'
 
 export interface LocalFrame {

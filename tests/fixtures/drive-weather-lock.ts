@@ -34,6 +34,7 @@ other.exec(`
 `)
 
 let fetches = 0
+let gust = 4
 let duringFetch: () => void = () => {}
 globalThis.fetch = (async (input: unknown) => {
   assert.match(String(input), /open-meteo/, 'only the forecast is fetched')
@@ -44,7 +45,7 @@ globalThis.fetch = (async (input: unknown) => {
   return Response.json({
     utc_offset_seconds: 0,
     current_units: { time: 'iso8601', interval: 'seconds', temperature_2m: '°C', relative_humidity_2m: '%', wind_speed_10m: 'm/s', wind_gusts_10m: 'm/s', precipitation: 'mm', cloud_cover: '%', visibility: 'm', dew_point_2m: '°C' },
-    current: { time: new Date(Date.now() - 60_000).toISOString().slice(0, 16), interval: 900, temperature_2m: 14.5, relative_humidity_2m: 60, wind_speed_10m: 3, wind_gusts_10m: 4, precipitation: 0, cloud_cover: 40, visibility: 20000, dew_point_2m: 7 },
+    current: { time: new Date(Date.now() - 60_000).toISOString().slice(0, 16), interval: 900, temperature_2m: 14.5, relative_humidity_2m: 60, wind_speed_10m: 3, wind_gusts_10m: gust, precipitation: 0, cloud_cover: 40, visibility: 20000, dew_point_2m: 7 },
   })
 }) as unknown as typeof fetch
 
@@ -93,6 +94,20 @@ assert.equal(authorised.status, 200, JSON.stringify(authorised.body))
 assert.equal(fetches, 3)
 assert.equal(snapshot().windSpeedMs, 3)
 assert.equal((other.query('SELECT status FROM herd_moves').get() as any).status, 'authorised')
+
+// Started half an hour later, the drive is judged on the weather of now, read with the lock free as well.
+other.exec(`UPDATE herd_moves SET authorised_at = '${new Date(Date.now() - 30 * 60_000).toISOString()}'; UPDATE fields SET latitude = ${sun.latitude + 6} WHERE id = 1`)
+other.exec('UPDATE herds SET field_id = 1 WHERE id = 1')
+gust = 9.4
+const windy = await post(`/api/herding/${moveId}/start`, {}, 'start-key-0001')
+assert.equal(windy.status, 409, JSON.stringify(windy.body))
+assert.match(JSON.stringify(windy.body), /Wind 9\.4 m/)
+gust = 4
+other.exec(`UPDATE fields SET latitude = ${sun.latitude + 7} WHERE id = 1`)
+const off = await post(`/api/herding/${moveId}/start`, {}, 'start-key-0002')
+assert.equal(off.status, 200, JSON.stringify(off.body))
+assert.equal(snapshot().windGustMs, 4)
+assert.equal(fetches, 5)
 
 other.close()
 console.log(JSON.stringify({ oracle: 'drive-weather-lock', fetches }))

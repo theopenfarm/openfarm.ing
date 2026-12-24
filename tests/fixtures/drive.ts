@@ -29,7 +29,7 @@ const night = { latitude: sun.latitude, longitude: sun.longitude > 0 ? sun.longi
 putBlocks(sun)
 const surveyRevision = sha256Hex(canonicalJson(s.query('SELECT id, gates, hectares, boundary, null as world, exclusions FROM fields ORDER BY id').all()))
 // A mild morning, as measured on site when the move was authorised.
-const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, ground: 'dry' as const }
+const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, windGustMs: 5, ground: 'dry' as const }
 s.query("update herd_moves set corridor=?,weather_snapshot=?,min_standoff_m=100,max_mob_speed_ms=0.1,max_drive_minutes=2,max_received_spl_db=30").run(JSON.stringify({surveyRevision,fieldPath:[1,2],hops:1,assumed:false,points:[[0,0],[1,1]]}),JSON.stringify(mild))
 
 const herd = () => s.query('select status,field_id,head_count,calm_moves_completed from herds where id=1').get() as any
@@ -46,6 +46,15 @@ s.exec("insert into farm_capabilities(farm_id,feature_slug,status,field_id) valu
 await refuse(/approval/)
 s.exec("delete from farm_capabilities where field_id=2")
 assert.equal((await startMove(1,1,undefined,new Date(),{windSpeedMs:80})).ok,false)
+// An authorisation outlives its readings. Past a quarter of an hour they are read again, and with nowhere to read them from the drive waits.
+s.query('update herd_moves set authorised_at=?').run(new Date(Date.now()-16*60_000).toISOString())
+s.exec('update fields set latitude=null,longitude=null')
+const undark = await startMove(1,1)
+assert.equal(undark.ok,false)
+assert.match(undark.error!,/temperature, humidity and wind/)
+putBlocks(sun)
+assert.equal((await startMove(1,1,undefined,new Date(),{temperatureC:14,humidityPercent:60,windSpeedMs:3,windGustMs:30})).ok,false,'a gust stops it as steady wind does')
+s.query('update herd_moves set authorised_at=?').run(new Date().toISOString())
 s.exec("update farm_capabilities set status='paused'")
 await refuse(/approval/)
 s.exec("update farm_capabilities set status='active';update herds set birthing_active=1")

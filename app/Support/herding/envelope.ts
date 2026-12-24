@@ -34,7 +34,6 @@ export interface VulnerabilityFlags {
   hasYoungAtFoot?: boolean
   heavilyPregnant?: boolean
   lactatingDairy?: boolean
-  lamePresent?: boolean
   birthingActive?: boolean
   hasBreedingMale?: boolean
   droneHabituated?: boolean
@@ -305,12 +304,6 @@ export function envelopeFor(profile: string | null | undefined, context?: Envelo
     env.maxThi = Math.min(env.maxThi, HERDING_MAX_THI_DAIRY)
   }
 
-  if (context.lamePresent) {
-    env.maxMobSpeedMs = Math.min(env.maxMobSpeedMs, 0.9)
-    env.maxDriveMinutes = Math.min(env.maxDriveMinutes, 10)
-    env.maxApproachSpeedMs = Math.min(env.maxApproachSpeedMs, 0.9)
-  }
-
   if (context.hasBreedingMale) {
     // Breeding bulls/rams stand their ground or challenge low/loud aircraft.
     env.minStandoffM = Math.max(env.minStandoffM, Math.round(base.minStandoffM * 1.35))
@@ -382,9 +375,6 @@ export function assessPreflightWelfare(
   if (context.hasBreedingMale)
     warnings.push('Breeding male present: standoff widened, speaker muted, and defensive-approach caution active.')
 
-  if (context.lamePresent)
-    warnings.push('Lame animals are flagged in this mob; pace and drive duration are tightened.')
-
   let thi: number | undefined
   // Heat and wind are checked against readings, never assumed: a drive with
   // no temperature, humidity or wind reading does not fly. Only a proposal,
@@ -406,6 +396,11 @@ export function assessPreflightWelfare(
     if (nonFiniteWeather) {
       blockReasons.push('Non-finite weather telemetry received: automated livestock herding blocked fail-closed.')
     }
+    // A typing slip or a broken sensor: a heat index worked out from 6 % for 60 % would call a hot day mild.
+    const outside = (value: number | undefined, min: number, max: number) => value != null && Number.isFinite(value) && (value < min || value > max)
+    if (outside(weather.temperatureC, -40, 55) || outside(weather.humidityPercent, 0, 100) || outside(weather.windSpeedMs, 0, 75) || outside(weather.windGustMs, 0, 100)) {
+      blockReasons.push('A weather reading is outside what is possible: check the temperature (-40 to 55 °C), humidity (0 to 100 %) and wind (0 m/s and up).')
+    }
     if (weather.temperatureC != null && weather.humidityPercent != null && Number.isFinite(weather.temperatureC) && Number.isFinite(weather.humidityPercent)) {
       thi = temperatureHumidityIndex(weather.temperatureC, weather.humidityPercent)
       if (thi > envelope.maxThi) {
@@ -418,6 +413,8 @@ export function assessPreflightWelfare(
       }
     }
 
+    if (weather.windSpeedMs != null && weather.windGustMs == null)
+      warnings.push('Gusts are unknown: only the steady wind was checked. Look at the sky before launch.')
     const peakWind = Math.max(weather.windSpeedMs ?? 0, weather.windGustMs ?? 0)
     if (peakWind > envelope.maxWindMs) {
       blockReasons.push(
@@ -455,13 +452,9 @@ export function assessPreflightWelfare(
 }
 
 /**
- * How long a limit may be held before it counts as a breach, in seconds.
- *
- * At 1 Hz (`tickSeconds = 1`), 12 seconds equals 12 ticks. Scaling by
- * `tickSeconds` ensures a 5 Hz or 10 Hz flight controller enforces the exact
- * same physical time limits.
+ * How long a limit may be held before it counts as a breach. In seconds, so a
+ * controller that ticks faster than once a second enforces the same time.
  */
-export const GRACE_TICKS = 12
 export const GRACE_SECONDS = 12
 
 const LONGER_GRACE_SECONDS: Partial<Record<BreachKind, number>> = {
