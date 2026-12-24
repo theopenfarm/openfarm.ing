@@ -95,8 +95,11 @@ Gives the demonstration holdings something to show on every console page:
 
 - **Weidehof Sonnenau**, a livestock holding with four surveyed paddocks, three
   mobs, five past herd drives, five patrols and one night alarm. The content is
-  in `app/Support/content/demo-livestock.ts`. It is added once and left alone
-  after that.
+  in `app/Support/content/demo-livestock.ts`. It is added once; after that only
+  paddocks still at an earlier place are moved.
+- Fields without a surveyed outline are laid out on real farmland
+  (`app/Support/content/demo-ground.ts`), so the aerial photo shows fields
+  where the outlines are. Their flights, drives and hectares follow.
 - A sample recording for each flight and drive that has none, so it can be
   replayed. Samples are stored as such, and the replay says so above the map.
 

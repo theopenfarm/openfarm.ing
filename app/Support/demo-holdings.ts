@@ -3,17 +3,18 @@ import type { LonLat } from './geospatial/parcel-import'
 import type { TransactionDb } from './transaction'
 import { randomUUID } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { DEMO_GROUND } from './content/demo-ground'
 import { DEMO_ALARM, DEMO_DRIVES, DEMO_LIVESTOCK_FARM, DEMO_MOBS, DEMO_PADDOCKS, DEMO_PATROLS } from './content/demo-livestock'
 import { surveySpec } from './drone/payload-surveys'
 import { saveFlightTrack } from './flight-recordings'
 import { surveyOf } from './geospatial/field-gates'
-import { projectRingToFieldSpace, toFieldSpace } from './geospatial/parcel-import'
+import { fromFieldSpace, parcelRepresentativePoint, projectRingToFieldSpace, toFieldSpace } from './geospatial/parcel-import'
 import { envelopeFor } from './herding/envelope'
 import { envelopeContextForHerd, findSurveyedGate, ring } from './herding/moves/inputs'
 import { moveGeoPath, routeFrame, surveyRevision } from './herding/moves/route'
 import { corridorClearanceM, planCorridor } from './herding/planner'
 import { scoreMoveOutcome } from './herding/welfare-report'
-import { vec } from './herding/geometry'
+import { pointInRing, vec } from './herding/geometry'
 import { sampleDrive, sampleGround, sampleSurvey } from './sample-flights'
 import { computeIncidentChainHash, SECURITY_GENESIS_HASH } from './security/privacy'
 import { inTransaction } from './transaction'
@@ -23,9 +24,10 @@ import { inTransaction } from './transaction'
  * to show: a livestock holding, and a sample recording for each flight and
  * drive on a holding nobody runs.
  *
- * Runs on every deploy. It adds what is missing and changes nothing that is
- * there, and it never touches a holding that belongs to somebody: only those
- * without an owner and those of the demonstration login count.
+ * Runs on every deploy. It adds what is missing, lays out fields that have no
+ * surveyed outline, and changes nothing else that is there. It never touches a
+ * holding that belongs to somebody: only those without an owner and those of
+ * the demonstration login count.
  */
 
 export const DEMO_LOGIN = 'demo@openfarm.ing'
@@ -49,6 +51,31 @@ function areaHectares(places: readonly LonLat[]): number {
   return Number((Math.abs(twice) / 2 * squeeze * 111_195 ** 2 / 10_000).toFixed(2))
 }
 
+const paddockSlug = (key: PaddockKey) => `${DEMO_LIVESTOCK_FARM.slug}-${key}`
+
+/** Everything a field row says about where it lies. */
+function surveyColumns(places: readonly LonLat[]) {
+  const drawn = projectRingToFieldSpace(places)
+  return {
+    hectares: areaHectares(places),
+    latitude: drawn.centroidLat,
+    longitude: drawn.centroidLon,
+    boundary: JSON.stringify(drawn.normalizedBoundary),
+    world_geometry: JSON.stringify({ ring: places, holes: [], bbox: drawn.bbox }),
+  }
+}
+
+async function setPaddockGates(trx: TransactionDb, paddocks: ReadonlyMap<PaddockKey, number>): Promise<void> {
+  for (const paddock of DEMO_PADDOCKS.filter(item => item.gates.length > 0)) {
+    const { bbox } = projectRingToFieldSpace(paddock.ring)
+    const gates = paddock.gates.map((gate) => {
+      const [x, y] = toFieldSpace(gate.at, bbox)
+      return { toFieldId: paddocks.get(gate.to)!, x: Number(x.toFixed(4)), y: Number(y.toFixed(4)), widthM: 6 }
+    })
+    await trx.updateTable('fields').set({ gates: JSON.stringify(gates) }).where('id', '=', paddocks.get(paddock.key)!).execute()
+  }
+}
+
 /** Write the livestock holding, once. Returns whether it was added. */
 export async function addLivestockHolding(now = new Date()): Promise<boolean> {
   return inTransaction(async (trx) => {
@@ -63,30 +90,18 @@ export async function addLivestockHolding(now = new Date()): Promise<boolean> {
     const farmId = await add('farms', { ...DEMO_LIVESTOCK_FARM, hectares: Number(DEMO_PADDOCKS.reduce((sum, paddock) => sum + areaHectares(paddock.ring), 0).toFixed(1)) })
     const paddocks = new Map<PaddockKey, number>()
     for (const paddock of DEMO_PADDOCKS) {
-      const drawn = projectRingToFieldSpace(paddock.ring)
       paddocks.set(paddock.key, await add('fields', {
         farm_id: farmId,
         name: paddock.name,
-        slug: `${DEMO_LIVESTOCK_FARM.slug}-${paddock.key}`,
+        slug: paddockSlug(paddock.key),
         crop: paddock.crop,
-        hectares: areaHectares(paddock.ring),
         status: 'active',
-        latitude: drawn.centroidLat,
-        longitude: drawn.centroidLon,
-        boundary: JSON.stringify(drawn.normalizedBoundary),
-        world_geometry: JSON.stringify({ ring: paddock.ring, holes: [], bbox: drawn.bbox }),
         exclusions: '[]',
         gates: '[]',
+        ...surveyColumns(paddock.ring),
       }))
     }
-    for (const paddock of DEMO_PADDOCKS.filter(item => item.gates.length > 0)) {
-      const { bbox } = projectRingToFieldSpace(paddock.ring)
-      const gates = paddock.gates.map((gate) => {
-        const [x, y] = toFieldSpace(gate.at, bbox)
-        return { toFieldId: paddocks.get(gate.to)!, x: Number(x.toFixed(4)), y: Number(y.toFixed(4)), widthM: 6 }
-      })
-      await trx.updateTable('fields').set({ gates: JSON.stringify(gates) }).where('id', '=', paddocks.get(paddock.key)!).execute()
-    }
+    await setPaddockGates(trx, paddocks)
 
     const drone = (callsign: string, payload: string, hours: number) => add('drones', { farm_id: farmId, callsign, model: 'Scout', payload, status: 'docked', station: DEMO_PADDOCKS[0]!.name, battery_percent: 100, flight_hours: hours })
     const [watcher, herder] = [await drone('OF-SONNE-1', 'thermal', 38), await drone('OF-SONNE-2', 'speaker', 21)]
@@ -165,6 +180,18 @@ export async function addLivestockHolding(now = new Date()): Promise<boolean> {
   }, sqliteWriteOptions())
 }
 
+/** The way through the gate from one paddock to the next, as the planner lays it. */
+function driveCorridor(from: Row, to: Row, head: number): string {
+  const frame = routeFrame([from, to])
+  const gate = findSurveyedGate(frame.fields[0]!.gates, frame.fields[1]!.gates, Number(from.id), Number(to.id))
+  if (!gate || !frame.scale)
+    throw new Error(`The demonstration drive from ${from.name} to ${to.name} has no gate`)
+  const opening = vec(gate.x, gate.y)
+  const corridor = planCorridor({ fromBlock: ring(frame.fields[0]!.boundary), toBlock: ring(frame.fields[1]!.boundary), gate: opening, metresPerUnit: frame.scale, exclusions: [], head })
+  const clearance = corridorClearanceM(corridor, [], frame.scale)
+  return JSON.stringify({ ...corridor, gate: opening, gateWidthM: gate.widthM, assumed: false, hops: 1, metresPerUnit: frame.scale, fieldPath: [Number(from.id), Number(to.id)], surveyRevision: surveyRevision([from, to]), clearanceM: Number.isFinite(clearance) ? clearance : null })
+}
+
 /** One past drive, planned by the same planner a real one uses. */
 async function addDrive(
   trx: TransactionDb,
@@ -173,14 +200,7 @@ async function addDrive(
   drive: typeof DEMO_DRIVES[number],
 ): Promise<void> {
   const [fromId, toId] = [Number(on.from.id), Number(on.to.id)]
-  const frame = routeFrame([on.from, on.to])
-  const gate = findSurveyedGate(frame.fields[0]!.gates, frame.fields[1]!.gates, fromId, toId)
-  if (!gate || !frame.scale)
-    throw new Error(`The demonstration drive from ${on.from.name} to ${on.to.name} has no gate`)
-  const opening = vec(gate.x, gate.y)
   const head = Number(on.mob.head_count)
-  const corridor = planCorridor({ fromBlock: ring(frame.fields[0]!.boundary), toBlock: ring(frame.fields[1]!.boundary), gate: opening, metresPerUnit: frame.scale, exclusions: [], head })
-  const clearance = corridorClearanceM(corridor, [], frame.scale)
   const envelope = envelopeFor(String(on.mob.pressure_profile), envelopeContextForHerd(on.mob, { tempC: 9, windMs: 2.4 } as never))
   const outcome = {
     closestApproachM: Number((envelope.minStandoffM * 1.12).toFixed(1)),
@@ -219,7 +239,7 @@ async function addDrive(
     reason: 'rotation',
     status: drive.stopped ? 'aborted' : 'complete',
     abort_reason: drive.stopped ? 'stopped_manually' : null,
-    corridor: JSON.stringify({ ...corridor, gate: opening, gateWidthM: gate.widthM, assumed: false, hops: 1, metresPerUnit: frame.scale, fieldPath: [fromId, toId], surveyRevision: surveyRevision([on.from, on.to]), clearanceM: Number.isFinite(clearance) ? clearance : null }),
+    corridor: driveCorridor(on.from, on.to, head),
     exclusions: '[]',
     min_standoff_m: envelope.minStandoffM,
     max_mob_speed_ms: envelope.maxMobSpeedMs,
@@ -251,6 +271,90 @@ async function addDrive(
     summary: 'Route planned through the recorded gate, with no recorded hazards along the corridor.',
   }, drive.startedAt)
   await trx.insertInto('herd_counts').values({ farm_id: on.farmId, herd_id: Number(on.mob.id), counted_at: endedAt, head, expected: head, source: 'drive', created_at: endedAt, updated_at: endedAt }).execute()
+}
+
+/** The place itself when it lies in the outline, else the nearest one on the way to its middle that does. */
+function insideOutline(at: LonLat, outline: readonly LonLat[]): LonLat {
+  const middle = parcelRepresentativePoint(outline)
+  for (let step = 0; step < 50; step++) {
+    const place: LonLat = [at[0] + (middle[0] - at[0]) * step / 50, at[1] + (middle[1] - at[1]) * step / 50]
+    if (pointInRing(vec(place[0], place[1]), ring(outline)))
+      return place
+  }
+  return middle
+}
+
+/** Lay one field out on the ground, and bring what refers to its place or its size along. */
+async function layOutField(trx: TransactionDb, field: Row, places: readonly LonLat[]): Promise<void> {
+  const id = Number(field.id)
+  const survey = surveyColumns(places)
+  const { bbox } = projectRingToFieldSpace(places)
+  await trx.updateTable('fields').set(survey).where('id', '=', id).execute()
+  const findings = await trx.selectFrom('detections').select(['id', 'x', 'y']).where('field_id', '=', id).execute() as Row[]
+  for (const finding of findings.filter(row => row.x != null && row.y != null)) {
+    const at = insideOutline(fromFieldSpace([Number(finding.x), Number(finding.y)], bbox), places)
+    const [x, y] = toFieldSpace(at, bbox)
+    await trx.updateTable('detections').set({ x: Number(x.toFixed(4)), y: Number(y.toFixed(4)), latitude: Number(at[1].toFixed(6)), longitude: Number(at[0].toFixed(6)) }).where('id', '=', Number(finding.id)).execute()
+  }
+  for (const flight of await trx.selectFrom('missions').select(['id', 'hectares_covered']).where('field_id', '=', id).execute() as Row[]) {
+    if (Number(flight.hectares_covered) > survey.hectares)
+      await trx.updateTable('missions').set({ hectares_covered: survey.hectares }).where('id', '=', Number(flight.id)).execute()
+    await trx.deleteFrom('flight_tracks').where('mission_id', '=', Number(flight.id)).where('source', '=', 'sample').execute()
+  }
+  for (const map of await trx.selectFrom('treatment_maps').select(['id', 'treated_hectares', 'field_hectares']).where('field_id', '=', id).execute() as Row[]) {
+    const share = Number(map.field_hectares) > 0 ? Math.min(1, Number(map.treated_hectares) / Number(map.field_hectares)) : 0
+    await trx.updateTable('treatment_maps').set({ field_hectares: survey.hectares, treated_hectares: Number((share * survey.hectares).toFixed(2)) }).where('id', '=', Number(map.id)).execute()
+  }
+}
+
+/**
+ * Put the demonstration holdings on real farmland: fields that only had a
+ * position somewhere in the country, and the livestock holding from before it
+ * had an outline drawn from the photo. Returns how many fields moved.
+ */
+export async function layOutDemonstrationFields(): Promise<number> {
+  const holdings = await demonstrationHoldings()
+  return inTransaction(async (trx) => {
+    let moved = 0
+    for (const farmId of holdings) {
+      const farm = await trx.selectFrom('farms').select(['name', 'slug', 'hectares']).where('id', '=', farmId).executeTakeFirst() as Row | undefined
+      const livestock = farm?.slug === DEMO_LIVESTOCK_FARM.slug
+      const ground = farm ? DEMO_GROUND[String(farm.name)] : undefined
+      if (!livestock && !ground)
+        continue
+      const fields = await trx.selectFrom('fields').selectAll().where('farm_id', '=', farmId).execute() as Row[]
+      let here = 0
+      for (const field of fields) {
+        const places = livestock ? DEMO_PADDOCKS.find(paddock => paddockSlug(paddock.key) === field.slug)?.ring : ground![String(field.name)]
+        const survey = surveyOf(field)
+        // An outline somebody imported stays; the livestock holding has nobody who could.
+        if (!places || (survey && (!livestock || JSON.stringify(survey.ring) === JSON.stringify(places))))
+          continue
+        await layOutField(trx, field, places)
+        here++
+      }
+      if (here === 0)
+        continue
+      moved += here
+      const sizes = await trx.selectFrom('fields').select(['hectares']).where('farm_id', '=', farmId).execute() as Row[]
+      const sum = sizes.reduce((total, row) => total + Number(row.hectares), 0)
+      await trx.updateTable('farms').set({ hectares: Number((livestock ? sum : Math.max(sum, Number(farm!.hectares))).toFixed(1)) }).where('id', '=', farmId).execute()
+      if (livestock)
+        await relayDrives(trx, farmId, fields)
+    }
+    return moved
+  }, sqliteWriteOptions())
+}
+
+async function relayDrives(trx: TransactionDb, farmId: number, fields: readonly Row[]): Promise<void> {
+  const ids = new Map(DEMO_PADDOCKS.map(paddock => [paddock.key, Number(fields.find(field => field.slug === paddockSlug(paddock.key))?.id)]))
+  await setPaddockGates(trx, ids)
+  const laid = new Map((await trx.selectFrom('fields').selectAll().where('farm_id', '=', farmId).execute() as Row[]).map(field => [Number(field.id), field]))
+  for (const move of await trx.selectFrom('herd_moves').select(['id', 'mission_id', 'from_field_id', 'to_field_id', 'head_before']).where('farm_id', '=', farmId).execute() as Row[]) {
+    const corridor = driveCorridor(laid.get(Number(move.from_field_id))!, laid.get(Number(move.to_field_id))!, Number(move.head_before))
+    await trx.updateTable('herd_moves').set({ corridor }).where('id', '=', Number(move.id)).execute()
+    await trx.deleteFrom('flight_tracks').where('mission_id', '=', Number(move.mission_id)).where('source', '=', 'sample').execute()
+  }
 }
 
 /** Give each flight and drive of the demonstration holdings a sample recording where it has none. Returns how many were added. */

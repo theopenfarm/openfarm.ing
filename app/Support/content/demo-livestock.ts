@@ -1,8 +1,10 @@
 import type { LonLat } from '../geospatial/parcel-import'
 
 /**
- * The livestock demonstration holding: four paddocks around a yard, three
+ * The livestock demonstration holding: four paddocks on one meadow, three
  * mobs, a summer and autumn of patrols and herd drives, and one night alarm.
+ * The outlines follow open grassland on the official aerial photo, with no
+ * house or yard inside.
  *
  * Everything here is made up and fixed: no clock and no chance, so publishing
  * it twice gives the same holding twice. `buddy demo:fill` writes it.
@@ -10,20 +12,14 @@ import type { LonLat } from '../geospatial/parcel-import'
 
 export const DEMO_LIVESTOCK_FARM = { name: 'Weidehof Sonnenau', slug: 'weidehof-sonnenau-demo', region: 'Bayern', segment: 'livestock' } as const
 
-const ORIGIN: LonLat = [10.312, 47.729]
-const at = (east: number, north: number): LonLat => [
-  Number((ORIGIN[0] + east / (111_195 * Math.cos(ORIGIN[1] * Math.PI / 180))).toFixed(7)),
-  Number((ORIGIN[1] + north / 111_195).toFixed(7)),
-]
-
 export type PaddockKey = 'yard' | 'brook' | 'slope' | 'crest'
 export type MobKey = 'heifers' | 'cows' | 'sheep'
 
 export const DEMO_PADDOCKS: ReadonlyArray<{ key: PaddockKey, name: string, crop: string, ring: LonLat[], gates: Array<{ to: PaddockKey, at: LonLat }> }> = [
-  { key: 'yard', name: 'Hausweide', crop: 'permanent pasture', ring: [at(0, 0), at(130, -14), at(260, -8), at(268, 96), at(264, 190), at(140, 204), at(8, 198), at(-6, 90)], gates: [{ to: 'brook', at: at(270, 92) }, { to: 'slope', at: at(142, 208) }] },
-  { key: 'brook', name: 'Bachwiese', crop: 'permanent pasture', ring: [at(274, -8), at(420, -22), at(556, 4), at(562, 104), at(548, 198), at(410, 206), at(272, 192), at(276, 92)], gates: [{ to: 'crest', at: at(412, 210) }] },
-  { key: 'slope', name: 'Hangkoppel', crop: 'permanent pasture', ring: [at(10, 208), at(142, 214), at(264, 200), at(276, 310), at(270, 418), at(150, 436), at(24, 424), at(2, 316)], gates: [{ to: 'crest', at: at(280, 312) }] },
-  { key: 'crest', name: 'Kuppe', crop: 'permanent pasture', ring: [at(274, 202), at(412, 216), at(548, 208), at(566, 310), at(552, 414), at(416, 432), at(280, 418), at(286, 310)], gates: [] },
+  { key: 'yard', name: 'Hausweide', crop: 'permanent pasture', ring: [[10.896966, 47.833324], [10.899674, 47.833484], [10.902308, 47.83362], [10.902437, 47.832953], [10.902547, 47.83231], [10.901055, 47.832359], [10.8996, 47.832433], [10.899084, 47.83273], [10.898476, 47.833175], [10.897924, 47.833175], [10.897242, 47.832928], [10.897003, 47.83278]], gates: [{ to: 'brook', at: [10.896929, 47.833015] }, { to: 'slope', at: [10.8982, 47.833509] }] },
+  { key: 'brook', name: 'Bachwiese', crop: 'permanent pasture', ring: [[10.894442, 47.833237], [10.895658, 47.833274], [10.896837, 47.833311], [10.896892, 47.832705], [10.896966, 47.831963], [10.896966, 47.831048], [10.895805, 47.831073], [10.894755, 47.831147], [10.894553, 47.832087]], gates: [{ to: 'crest', at: [10.895658, 47.833311] }] },
+  { key: 'slope', name: 'Hangkoppel', crop: 'permanent pasture', ring: [[10.896911, 47.833892], [10.8982, 47.834165], [10.899489, 47.834412], [10.901, 47.834832], [10.901903, 47.835129], [10.90216, 47.834288], [10.902289, 47.833707], [10.899674, 47.833571], [10.896947, 47.83341]], gates: [{ to: 'crest', at: [10.896855, 47.83367] }] },
+  { key: 'crest', name: 'Kuppe', crop: 'permanent pasture', ring: [[10.894332, 47.834437], [10.895529, 47.834486], [10.896634, 47.834535], [10.896745, 47.833942], [10.896818, 47.833398], [10.895621, 47.833348], [10.894424, 47.833311]], gates: [] },
 ]
 
 export const DEMO_MOBS: ReadonlyArray<{ key: MobKey, name: string, species: 'cattle' | 'sheep', mobClass: string, head: number, profile: 'calm' | 'standard' | 'shy', on: PaddockKey, flightZoneM: number, calmMoves: number, youngAtFoot: boolean }> = [
@@ -43,7 +39,7 @@ export const DEMO_DRIVES: ReadonlyArray<{ mob: MobKey, from: PaddockKey, to: Pad
 
 export const DEMO_PATROLS: ReadonlyArray<{ paddock: PaddockKey, purpose: string, flownAt: string, minutes: number, summary: string, findings: Array<{ kind: 'livestock' | 'fence' | 'wildlife' | 'gap' | 'intruder', label: string, severity: 'low' | 'medium' | 'high', status: 'open' | 'confirmed' | 'treated', confidence: number, x: number, y: number }> }> = [
   { paddock: 'yard', purpose: 'wildlife-rescue', flownAt: '2026-06-02T03:50:00.000Z', minutes: 14, summary: 'Searched before mowing. Two fawns found and carried out.', findings: [
-    { kind: 'wildlife', label: 'Roe deer fawn', severity: 'high', status: 'treated', confidence: 0.94, x: 0.31, y: 0.42 },
+    { kind: 'wildlife', label: 'Roe deer fawn', severity: 'high', status: 'treated', confidence: 0.94, x: 0.42, y: 0.3 },
     { kind: 'wildlife', label: 'Roe deer fawn', severity: 'high', status: 'treated', confidence: 0.91, x: 0.68, y: 0.71 },
   ] },
   { paddock: 'crest', purpose: 'field-mapping', flownAt: '2026-08-14T09:10:00.000Z', minutes: 16, summary: 'Sward and outline mapped.', findings: [
@@ -53,7 +49,7 @@ export const DEMO_PATROLS: ReadonlyArray<{ paddock: PaddockKey, purpose: string,
     { kind: 'fence', label: 'Fence post down', severity: 'medium', status: 'open', confidence: 0.88, x: 0.93, y: 0.51 },
   ] },
   { paddock: 'slope', purpose: 'livestock-and-fences', flownAt: '2026-12-08T08:20:00.000Z', minutes: 12, summary: 'All 28 cows counted. One cow lies apart from the others.', findings: [
-    { kind: 'livestock', label: 'Cow lying apart', severity: 'high', status: 'confirmed', confidence: 0.79, x: 0.57, y: 0.33 },
+    { kind: 'livestock', label: 'Cow lying apart', severity: 'high', status: 'confirmed', confidence: 0.79, x: 0.57, y: 0.55 },
   ] },
   { paddock: 'yard', purpose: 'intruder-detection', flownAt: '2026-12-12T21:40:00.000Z', minutes: 9, summary: 'Checked the yard gate after an alarm. A walker had left it open.', findings: [
     { kind: 'intruder', label: 'Person at the gate', severity: 'medium', status: 'treated', confidence: 0.86, x: 0.95, y: 0.5 },

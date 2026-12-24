@@ -80,8 +80,9 @@ export const DEMO_FIELD = {
   slug: 'lindenbach-nord',
   crop: 'winter wheat',
   hectares: 24.6,
-  latitude: 48.7742,
-  longitude: 12.9611,
+  // The middle of a large open field on the official aerial photo, with no house inside the outline.
+  latitude: 48.815489,
+  longitude: 12.730751,
 } as const
 
 /**

@@ -15,6 +15,8 @@ import {
 } from '../Support/content/demo-field'
 import { features } from '../Support/content/features'
 import { useCases } from '../Support/content/use-cases'
+import { fromFieldSpace } from '../Support/geospatial/parcel-import'
+import { sampleGround } from '../Support/sample-flights'
 import { inTransaction } from '../Support/transaction'
 
 /**
@@ -180,6 +182,7 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         await trx.deleteFrom('herds').where('farm_id', '=', farmId).execute()
         await trx.deleteFrom('farm_capabilities').where('farm_id', '=', farmId).execute()
         await trx.deleteFrom('detection_photos').where('farm_id', '=', farmId).execute()
+        // The aerial photo stays: it shows the ground, which does not change with the catalog.
         await trx.deleteFrom('flight_frames').where('farm_id', '=', farmId).execute()
         await trx.deleteFrom('flight_tracks').where('farm_id', '=', farmId).execute()
         if (missionIds.length > 0) {
@@ -289,6 +292,9 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
       if (!drone)
         throw new Error('The demonstration aircraft could not be read after publication')
 
+      const ground = sampleGround({ ...DEMO_FIELD, boundary: DEMO_BOUNDARY })
+      if (!ground)
+        throw new Error('The demonstration field could not be laid out')
       const fieldData = {
         name: DEMO_FIELD.name,
         slug: DEMO_FIELD.slug,
@@ -298,6 +304,8 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         latitude: DEMO_FIELD.latitude,
         longitude: DEMO_FIELD.longitude,
         boundary: JSON.stringify(DEMO_BOUNDARY),
+        // The drawing laid on the ground at its real size, so it can be shown on the aerial photo.
+        world_geometry: JSON.stringify({ ...ground, holes: [] }),
         farm_id: farm.id,
       } as const
       const field: any = demoField
@@ -346,8 +354,8 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         area_m2: d.area_m2,
         x: d.x,
         y: d.y,
-        latitude: Number((DEMO_FIELD.latitude + (d.y - 0.5) * 0.0045).toFixed(6)),
-        longitude: Number((DEMO_FIELD.longitude + (d.x - 0.5) * 0.0068).toFixed(6)),
+        latitude: Number(fromFieldSpace([d.x, d.y], ground.bbox)[1].toFixed(6)),
+        longitude: Number(fromFieldSpace([d.x, d.y], ground.bbox)[0].toFixed(6)),
         status: 'confirmed' as const,
         farm_id: farm.id,
         mission_id: mission.id,
