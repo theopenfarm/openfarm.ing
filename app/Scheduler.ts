@@ -167,8 +167,11 @@ export default function () {
 
   // The framework would back up at 02:30, which one night a year does not
   // exist. After the purges above, so a dump holds nothing they deleted.
+  // Offsite the nightly dumps have a folder of their own: each deploy copies a
+  // dump too, and in one folder a day of deploys would push the nights out.
+  const offsite = process.env.DB_BACKUP_DESTINATION?.trim().replace(/\/+$/, '')
   schedule
-    .command(`${join(process.cwd(), 'buddy')} db:backup`)
+    .command(`${join(process.cwd(), 'buddy')} db:backup${offsite ? ` --destination ${offsite}/nightly` : ''}`)
     .daily()
     .at('04:15')
     .setTimeZone('Europe/Berlin')
@@ -178,9 +181,10 @@ export default function () {
 
   // Left to itself the framework restores the newest dump once a month. A dump
   // is only known to be good once it has restored, and this database restores
-  // in seconds, so every night's dump is tried.
+  // in seconds, so every night's dump is tried: the offsite copy where there is
+  // one, since that is the copy left when the server is lost.
   schedule
-    .command(`${join(process.cwd(), 'buddy')} db:restore-test`)
+    .command(`${join(process.cwd(), 'buddy')} db:restore-test${offsite ? ` --from ${offsite}/nightly/latest` : ''}`)
     .daily()
     .at('05:00')
     .setTimeZone('Europe/Berlin')

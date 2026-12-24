@@ -156,11 +156,16 @@ To copy each nightly dump to an S3 bucket:
    ```
 
 5. Commit `.env.production` and deploy. After the next `04:15` run, prove the
-   copy restores, from a checkout with the production key:
+   copy restores, from a checkout with the production key (the scheduler does
+   the same every night at `05:00`):
 
    ```bash
-   APP_ENV=production ./buddy db:restore-test --from s3://<bucket>/openfarming/latest
+   APP_ENV=production ./buddy db:restore-test --from s3://<bucket>/openfarming/nightly/latest
    ```
+
+The nightly dumps go to `nightly/` under the destination and the dump each
+deploy takes goes to the destination itself. Each keeps its newest 14, so a day
+of many deploys does not push out the nights.
 
 A provider other than AWS also needs its `endpoint` in the `s3` section of
 `config/filesystems.ts`, which the backup reads.
@@ -179,8 +184,8 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | Job | Schedule (`Europe/Berlin`) | Purpose |
 |---|---|---|
 | `AuditIntegrityAndEnergy` | Daily `01:30` | Verifies incident hash chains, truncates the SQLite write-ahead log and warns when it stays above 64 MiB, checks off-grid solar dock autonomy, and mails the alert recipients when the disk has no room for the night's backup |
-| `db:backup` (framework command) | Daily `04:15`, in production | After the night's purges, dumps the database to `/var/lib/openfarming/backups/nightly` (newest 14 kept) and, when `DB_BACKUP_DESTINATION` is set, copies it offsite encrypted with `DB_BACKUP_KEY` |
-| `db:restore-test` (framework command) | Daily `05:00`, in production | Restores the newest dump into a scratch database and fails if its checksum or any row count differs from the manifest |
+| `db:backup` (framework command) | Daily `04:15`, in production | After the night's purges, dumps the database to `/var/lib/openfarming/backups/nightly` (newest 14 kept) and, when `DB_BACKUP_DESTINATION` is set, copies it to `nightly/` there, encrypted with `DB_BACKUP_KEY` |
+| `db:restore-test` (framework command) | Daily `05:00`, in production | Restores the newest dump, the offsite copy when there is one, into a scratch database and fails if its checksum or any row count differs from the manifest |
 | `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
 | `RunRetentionSweep` | Daily `03:30` | Legal-hold-aware GDPR retention sweep across holding security and operational records; deletes recorded errors and failed jobs after 90 days, and camera pictures after their time or, once all of them together pass 6 GiB, those of the oldest flights |
 | `PurgeDetachedHoldings` | Daily `03:40` | Deletes the kept records of holdings detached by account erasure on the day each one's legal period ends, and the holding with its last record; a legal hold stays until released |
