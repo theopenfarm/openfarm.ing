@@ -55,6 +55,7 @@ const tiers = [
     ],
     note: '{t:pricing.tier1.note}',
     cta: '{t:pricing.tier1.cta}',
+    href: '/contact?plan=field',
     featured: false,
   },
   {
@@ -70,6 +71,7 @@ const tiers = [
     ],
     note: '{t:pricing.tier2.note}',
     cta: '{t:pricing.tier2.cta}',
+    href: '/contact?plan=season',
     featured: true,
   },
   {
@@ -85,6 +87,7 @@ const tiers = [
     ],
     note: '{t:pricing.tier3.note}',
     cta: '{t:pricing.tier3.cta}',
+    href: '/contact?plan=fleet',
     featured: false,
   },
 ]
@@ -192,7 +195,7 @@ const pricingSchemaJson = JSON.stringify([
         </ul>
 
         <p class="mt-5 sm:mt-6 leading-relaxed text-[0.78rem] text-[var(--text-3)] telemetry">{{ tier.note }}</p>
-        <a href="/contact" class="btn mt-5 w-full {{ tier.featured ? 'btn-primary' : 'btn-ghost' }}">{{ tier.cta }}</a>
+        <a href="{{ tier.href }}" class="btn mt-5 w-full {{ tier.featured ? 'btn-primary' : 'btn-ghost' }}">{{ tier.cta }}</a>
       </article>
     @endforeach
   </div>

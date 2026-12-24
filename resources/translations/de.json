@@ -192,7 +192,7 @@
     "step3Body": "Vorgemerkte Betriebe erhalten zuerst Zugang zu Pilotflügen, Feldberichten und Bauanleitungen.",
     "writeInstead": "Lieber an einen Menschen schreiben?",
     "name": "Ihr Name",
-    "nameHelp": "Damit wir wissen, wen wir anrufen.",
+    "nameHelp": "Damit wir wissen, wem wir schreiben.",
     "email": "E-Mail",
     "holding": "Betrieb",
     "operation": "Passt am ehesten zu Ihrem Betrieb",
@@ -201,13 +201,14 @@
     "hectares": "Hektar",
     "hectaresHelp": "Ungefähr genügt.",
     "message": "Welches Feld macht Ihnen Ärger?",
-    "privacy": "Wir nutzen diese Angaben nur für Informationen zum Start und Frühzugang. Sonst nichts, und niemand sonst.",
-    "errorName": "Bitte geben Sie einen Namen mit mindestens zwei Zeichen an, damit wir wissen, wen wir anrufen.",
+    "privacy": "Wir nutzen diese Angaben nur für Informationen zum Start und Frühzugang. Welche Dienste sie für uns verarbeiten und welche Rechte Sie haben, steht hier:",
+    "errorName": "Bitte geben Sie einen Namen mit mindestens zwei Zeichen an, damit wir wissen, wem wir schreiben.",
     "errorEmail": "Diese E-Mail-Adresse sieht nicht richtig aus. Bitte prüfen Sie sie und versuchen Sie es erneut.",
     "errorHectares": "Hektar müssen eine Zahl zwischen 0 und 1.000.000 sein. Lassen Sie das Feld leer, wenn Sie unsicher sind.",
     "errorSegment": "Bitte wählen Sie Ihren Betrieb aus der Liste oder „Etwas anderes“.",
     "errorGeneral": "Das konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut oder schreiben Sie an hello@openfarm.ing.",
-    "requiredLabel": "Pflichtfeld"
+    "requiredLabel": "Pflichtfeld",
+    "askingAbout": "Ihre Anfrage betrifft: {plan}"
   },
   "booked": {
     "title": "Sie stehen auf der Frühzugangsliste.",

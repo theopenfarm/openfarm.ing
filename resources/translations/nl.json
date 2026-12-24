@@ -192,7 +192,7 @@
     "step3Body": "Aangemelde bedrijven krijgen als eerste toegang tot pilotvluchten, veldrapporten en updates.",
     "writeInstead": "Liever iemand schrijven?",
     "name": "Uw naam",
-    "nameHelp": "Zodat wij weten wie wij bellen.",
+    "nameHelp": "Zodat wij weten aan wie wij schrijven.",
     "email": "E-mail",
     "holding": "Bedrijf",
     "operation": "Komt het dichtst bij uw bedrijf",
@@ -201,13 +201,14 @@
     "hectares": "Hectare",
     "hectaresHelp": "Ongeveer is genoeg.",
     "message": "Van welk perceel heeft u last?",
-    "privacy": "Wij gebruiken dit alleen voor updates over de lancering en vroege toegang. Verder niets, en niemand anders.",
-    "errorName": "Vul een naam van minstens twee tekens in zodat wij weten wie wij bellen.",
+    "privacy": "Wij gebruiken dit alleen voor updates over de lancering en vroege toegang. Welke diensten het voor ons verwerken en welke rechten u heeft, leest u in onze",
+    "errorName": "Vul een naam van minstens twee tekens in zodat wij weten aan wie wij schrijven.",
     "errorEmail": "Dat e-mailadres ziet er niet juist uit. Controleer het en probeer opnieuw.",
     "errorHectares": "Hectare moet een getal van 0 tot 1.000.000 zijn. Laat het leeg als u het niet zeker weet.",
     "errorSegment": "Kies uw bedrijf uit de lijst, of kies ‘Iets anders’.",
     "errorGeneral": "Dat kon nu niet worden opgeslagen. Probeer opnieuw of mail hello@openfarm.ing.",
-    "requiredLabel": "Verplicht"
+    "requiredLabel": "Verplicht",
+    "askingAbout": "Uw aanvraag gaat over: {plan}"
   },
   "booked": {
     "title": "U staat op de lijst voor vroege toegang.",

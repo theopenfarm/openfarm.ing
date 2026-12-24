@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { ENQUIRY_MAX_HECTARES, validateEnquiry } from '../../app/Support/enquiry'
+import { enquiryPrefill } from '../../app/Support/enquiry-plan'
 
 const SEGMENTS = ['winter-wheat', 'dairy-pasture']
 
@@ -10,6 +11,20 @@ function submit(fields: Record<string, string>) {
 }
 
 const valid = { name: 'Anna Huber', email: 'Anna@Example.de ', hectares: '120', segment: 'winter-wheat' }
+
+describe('contact links', () => {
+  const prefill = (search: string) => enquiryPrefill(new URLSearchParams(search), SEGMENTS)
+
+  test('carry the operation and the plan the visitor came from', () => {
+    expect(prefill('segment=dairy-pasture')).toEqual({ segment: 'dairy-pasture', plan: '', source: 'contact' })
+    expect(prefill('plan=season')).toEqual({ segment: '', plan: 'season', source: 'pricing-season' })
+  })
+
+  test('drop anything the form does not offer', () => {
+    expect(prefill('segment=<script>&plan=gold')).toEqual({ segment: '', plan: '', source: 'contact' })
+    expect(prefill('')).toEqual({ segment: '', plan: '', source: 'contact' })
+  })
+})
 
 describe('enquiry validation', () => {
   test('accepts a complete enquiry and normalises the address', () => {
@@ -83,10 +98,20 @@ function visibleAlerts(html: string): string[] {
 describe('contact form', () => {
   test('starts on an unchosen operation and lets hectares take decimals', async () => {
     const html = await renderContact('')
-    expect(html).toMatch(/<select id="segment"[^>]*>\s*<option value="" selected>\{t:contact\.chooseOperation\}<\/option>/)
+    expect(html).toMatch(/<select id="segment"[^>]*>\s*<option value=""\s+selected\s*>\{t:contact\.chooseOperation\}<\/option>/)
     expect(html).toMatch(/<input id="hectares"[^>]*step="any"/)
     expect(html).toMatch(/<input id="hectares"[^>]*max="1000000"/)
     expect(visibleAlerts(html)).toEqual([])
+  })
+
+  test('opens on the operation or plan a link names', async () => {
+    const operation = await renderContact('?segment=dairy-pasture')
+    expect(operation).toMatch(/<option value="dairy-pasture"\s+selected\s*>/)
+    expect(operation.match(/<option\b[^>]*\sselected\b/g)).toHaveLength(1)
+
+    const plan = await renderContact('?plan=season')
+    expect(plan).toMatch(/<input type="hidden" name="source" value="pricing-season">/)
+    expect(await renderContact('?plan=gold')).toMatch(/<input type="hidden" name="source" value="contact">/)
   })
 
   test('keeps the script\'s messages hidden until it mounts, one per refusal', async () => {

@@ -104,7 +104,7 @@ const breadcrumbJson = useCase
           <p class="mt-3.5 sm:mt-4 max-w-[50ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{{ useCase.summary }}</p>
           <p class="mt-4 sm:mt-5 text-[0.82rem] text-[var(--text-3)] telemetry">{{ useCase.scale }}</p>
           <div class="mt-6 sm:mt-7 mobile-cta-group">
-            <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+            <a href="/contact?segment={{ useCase.slug }}" class="btn btn-primary">{t:cta.book}</a>
             <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
           </div>
         </div>

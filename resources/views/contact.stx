@@ -1,6 +1,9 @@
 <script server>
 const nodePath = require('node:path')
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const enquiryPlan = await import(nodePath.join(process.cwd(), 'app/Support/enquiry-plan.ts'))
+const copy = strings.pageTranslations()
 
 const title = '{t:pageMeta.contactTitle}'
 const description = '{t:pageMeta.contactDesc}'
@@ -10,14 +13,19 @@ const pagePath = '/contact'
 const useCases = await catalog.displayUseCases()
 
 const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
-const contactErr = (() => {
+const params = (() => {
   try {
-    return new URL(requestUrl || '/', 'https://openfarm.ing').searchParams.get('e') ?? ''
+    return new URL(requestUrl || '/', 'https://openfarm.ing').searchParams
   }
   catch {
-    return ''
+    return new URLSearchParams()
   }
 })()
+const contactErr = params.get('e') ?? ''
+// Use-case pages and the pricing page link here with the choice already made.
+const prefill = enquiryPlan.enquiryPrefill(params, useCases.map(u => u.slug))
+const planNames = { field: copy.pricing.tier1.name, season: copy.pricing.tier2.name, fleet: copy.pricing.tier3.name }
+const askingAbout = prefill.plan ? strings.fillPlaceholders(copy.contact.askingAbout, { plan: planNames[prefill.plan] }) : ''
 // The codes DemoRequestAction redirects with when the form posts without
 // JavaScript. With JavaScript the same codes come back as JSON and the client
 // script below shows the matching message without leaving the page.
@@ -95,6 +103,9 @@ async function sendEnquiry(event: Event) {
           <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off">
         </div>
         <div class="grid gap-4 sm:gap-5">
+          @if (askingAbout)
+            <p class="font-semibold text-[0.92rem]">{{ askingAbout }}</p>
+          @endif
           <div class="grid gap-1.5 sm:gap-2">
             <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
             <input id="name" name="name" type="text" required minlength="2" maxlength="160" autocomplete="name" data-enquiry-field aria-describedby="{{ reason === 'name' ? 'contact-error-name name-help' : 'name-help' }}" @if (reason === 'name') aria-invalid="true" @endif
@@ -119,9 +130,9 @@ async function sendEnquiry(event: Event) {
               <label for="segment" class="font-semibold text-[0.88rem]">{t:contact.operation}</label>
               <select id="segment" name="segment" data-enquiry-field @if (reason === 'segment') aria-invalid="true" aria-describedby="contact-error-segment" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
-                <option value="" selected>{t:contact.chooseOperation}</option>
+                <option value="" @if (!prefill.segment) selected @endif>{t:contact.chooseOperation}</option>
                 @foreach (useCases as u)
-                  <option value="{{ u.slug }}">{{ u.name }}</option>
+                  <option value="{{ u.slug }}" @if (u.slug === prefill.segment) selected @endif>{{ u.name }}</option>
                 @endforeach
                 <option value="other">{t:contact.somethingElse}</option>
               </select>
@@ -141,12 +152,12 @@ async function sendEnquiry(event: Event) {
               class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] resize-y"></textarea>
           </div>
 
-          <input type="hidden" name="source" value="contact">
+          <input type="hidden" name="source" value="{{ prefill.source }}">
 
           <button type="submit" class="w-full btn btn-primary" data-analyticshq-event="early_access_register" :disabled="enquiryBusy()">{t:cta.book}</button>
 
           <p class="leading-relaxed text-[0.78rem] text-[var(--text-3)]">
-            {t:contact.privacy}
+            {t:contact.privacy} <a href="/privacy" class="text-[var(--accent)] underline">{t:legal.privacyTitle}</a>.
           </p>
         </div>
       </form>
