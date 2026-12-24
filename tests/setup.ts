@@ -25,5 +25,5 @@ for (const migration of [...RECEIPT_MIGRATIONS, ...DIAGNOSTIC_MIGRATIONS]) {
   const sql = (await Bun.file(new URL(`../database/migrations/${migration}`, import.meta.url)).text()).replace(/--[^\n]*/g, '')
   for (const statement of sql.split(';').filter(sql => sql.trim()))
     // A temporary table cannot point at one outside the temporary schema.
-    await db.unsafe(statement.replace('CREATE TABLE', 'CREATE TEMP TABLE').replaceAll(/ REFERENCES "\w+"\("\w+"\)/g, '')).execute()
+    await db.unsafe(statement.replace('CREATE TABLE', 'CREATE TEMP TABLE').replaceAll(/ REFERENCES "\w+"\s*\("\w+"\)(?: ON (?:DELETE|UPDATE) (?:CASCADE|RESTRICT|SET NULL|NO ACTION))*/gi, '')).execute()
 }

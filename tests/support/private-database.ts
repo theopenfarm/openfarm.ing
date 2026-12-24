@@ -109,7 +109,7 @@ export async function runPrivateDatabaseFixture(label: string, fixture: string, 
   let complete = false
   try {
     await copyFile(schema, database)
-    const result = await runProjectProcess(`${label} fixture`, [fixture], { env: testDatabaseEnv(database, extraEnv), logDirectory: directory, logName: 'fixture' })
+    const result = await runProjectProcess(`${label} fixture`, ['--preload', './tests/support/boot-fixture.ts', fixture], { env: testDatabaseEnv(database, extraEnv), logDirectory: directory, logName: 'fixture' })
     const oracleLine = result.stdout.split('\n').find(line => line.startsWith(`{"oracle":"${oracle}"`)) ?? ''
     expect(oracleLine, `${label} printed its oracle line`).not.toBe('')
     complete = true

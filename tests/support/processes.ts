@@ -8,9 +8,16 @@ export const PROJECT_ROOT = resolve(import.meta.dir, '../..')
 /** The installed buddy CLI, run directly so a test gets what an operator gets. */
 export const BUDDY = 'node_modules/@stacksjs/buddy/dist/cli.js'
 
-/** The environment of a process that works on its own SQLite file in test mode. */
+/**
+ * The environment of a process that works on its own SQLite file in test mode.
+ *
+ * The operational store shares that file, as it does in production. Left to
+ * itself in test mode it is in memory, where it can never meet the database's
+ * write lock: that is how a store write inside a transaction, which failed on
+ * every production request, passed the whole suite.
+ */
 export function testDatabaseEnv(database: string, extra: Record<string, string> = {}): Record<string, string | undefined> {
-  return { ...process.env, ...extra, APP_ENV: 'test', NODE_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: database }
+  return { ...process.env, OPENFARM_OPS_DB_PATH: database, ...extra, APP_ENV: 'test', NODE_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: database }
 }
 
 export interface ProjectProcessOptions {
