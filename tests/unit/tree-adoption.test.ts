@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { formatTreeAmount } from '../../app/Support/trees/billing'
+import { formatRevenueByCurrency, formatTreeAmount } from '../../app/Support/trees/billing'
 import {
   buildInitialShipmentSchedule,
   readTreeOfferingInput,
@@ -7,6 +7,7 @@ import {
   readTreeUpdateInput,
   slugifyTreeBase,
 } from '../../app/Support/trees/catalog'
+import { renderTreeTelemetrySvg } from '../../app/Support/trees/visuals'
 import { runPrivateDatabaseFixture } from '../support/private-database'
 
 describe('orchard tree adoption helpers', () => {
@@ -99,6 +100,39 @@ describe('orchard tree adoption helpers', () => {
 
     expect(slugifyTreeBase('Valencia Orange #14', 'orange')).toBe('valencia-orange-14-orange')
     expect(formatTreeAmount(8900, 'eur')).toContain('89')
+  })
+
+  test('groups annualized revenue strictly per currency without mixing currencies', () => {
+    const formatted = formatRevenueByCurrency([
+      { status: 'active', billingInterval: 'year', unitPriceCents: 10000, quantity: 1, currency: 'eur' },
+      { status: 'active', billingInterval: 'month', unitPriceCents: 1000, quantity: 1, currency: 'usd' },
+      { status: 'canceled', billingInterval: 'year', unitPriceCents: 50000, quantity: 1, currency: 'eur' },
+    ])
+    expect(formatted).toContain(' + ')
+    expect(formatted).toContain('100')
+    expect(formatted).toContain('120')
+  })
+
+  test('renders accessible SVG canopy health and rainfall telemetry without em-dashes', () => {
+    const empty = renderTreeTelemetrySvg(
+      [{ id: 1, treeOfferingId: 1, farmId: 1, stage: 'blossom', title: 'Bloom', body: 'Nice', canopyHealthPct: null, rainfallMm: null, recordedAt: '2026-04-01' }],
+      { title: 'Telemetry', canopyLegend: 'Canopy health', rainfallLegend: 'Rainfall' },
+    )
+    expect(empty).toBe('')
+
+    const svg = renderTreeTelemetrySvg(
+      [
+        { id: 2, treeOfferingId: 1, farmId: 1, stage: 'growing', title: 'Summer', body: 'Strong', canopyHealthPct: 95, rainfallMm: 22.5, recordedAt: '2026-06-15' },
+        { id: 1, treeOfferingId: 1, farmId: 1, stage: 'blossom', title: 'Spring', body: 'Bloom', canopyHealthPct: 88, rainfallMm: 14, recordedAt: '2026-04-01' },
+      ],
+      { title: 'Telemetry for Valencia #14', canopyLegend: 'Canopy health', rainfallLegend: 'Rainfall' },
+    )
+    expect(svg).toContain('<svg ')
+    expect(svg).toContain('<polyline ')
+    expect(svg).toContain('<rect ')
+    expect(svg).toContain('Telemetry for Valencia #14')
+    expect(svg).not.toContain('—')
+    expect(svg).not.toContain('–')
   })
 })
 

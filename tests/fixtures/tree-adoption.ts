@@ -15,6 +15,8 @@ import {
   syncOfferingPaymentProduct,
 } from '../../app/Support/trees/billing'
 import {
+  buildTreeShipmentsCsv,
+  countActiveAdoptionsForUser,
   createTreeOfferingForHolding,
   createTreeShipmentForHolding,
   createTreeUpdateForHolding,
@@ -24,6 +26,7 @@ import {
   listPublicTreeOfferings,
   listUserAdoptions,
   listUserTreeTransactions,
+  setTreeOfferingStatusForHolding,
   updateAdoptionProfileForUser,
   updateTreeOfferingForHolding,
   updateTreeShipmentForHolding,
@@ -272,7 +275,36 @@ assert.equal(adopterView.shipments[0]!.carrier, 'DHL GoGreen')
 const myTrees = await listUserAdoptions(adopterId)
 assert.equal(myTrees.length, 1)
 
-// 8. Stripe webhook lifecycle reconciliation via `@stacksjs/payments` `checkoutOutcome` + `subscriptionGrantsAccess`.
+// 8. Stale pending checkout expiry, Stripe shipping extraction, and invoice renewal webhooks.
+const staleTime = new Date(Date.now() - 45 * 60_000).toISOString()
+await db
+  .insertInto('tree_adoptions')
+  .values({
+    uuid: 'stale-pending-checkout-test',
+    tree_offering_id: olive.id,
+    farm_id: Number(farmA.id),
+    user_id: farmerBId,
+    billing_mode: 'stripe',
+    status: 'pending',
+    quantity: 2,
+    unit_price_cents: 12900,
+    currency: 'eur',
+    billing_interval: 'year',
+    shipments_per_year: 2,
+    cancel_at_period_end: 0,
+    created_at: staleTime,
+    updated_at: staleTime,
+  })
+  .execute()
+
+// Adopting the olive tree expires the 45-minute-old pending reservation atomically.
+const oliveAdoptedAfterExpiry = await startTreeAdoptionSubscription({
+  slug: olive.slug,
+  user: { id: farmerBId, name: 'Lukas Weber', email: 'lukas@other-farm.test' },
+  profile: { tree_nickname: '=SUM(A1)', dedication: '', shipping_name: 'Lukas Weber', shipping_address: 'Musterstr 5, Berlin' },
+})
+assert.equal(oliveAdoptedAfterExpiry.ok, true, 'stale pending checkout released its spot')
+
 const pendingStripeAdoption = await TreeAdoption.create({
   tree_offering_id: olive.id,
   farm_id: Number(farmA.id),
@@ -302,6 +334,12 @@ const checkoutEvent = {
       customer: 'cus_test_jonas_1',
       amount_total: 12900,
       currency: 'eur',
+      collected_information: {
+        shipping_details: {
+          name: 'Jonas Berg',
+          address: { line1: 'Olivenweg 9', postal_code: '80331', city: 'Munich', country: 'DE' },
+        },
+      },
       metadata: { tree_adoption_id: String(stripeAdoptionId) },
     },
   },
@@ -315,7 +353,48 @@ const stripeAdoptionAfterCheckout = await getUserAdoptionForOffering(secondAdopt
 assert(stripeAdoptionAfterCheckout)
 assert.equal(stripeAdoptionAfterCheckout.status, 'active')
 assert.equal(stripeAdoptionAfterCheckout.providerSubscriptionId, 'sub_test_olive_1')
+assert.equal(stripeAdoptionAfterCheckout.shippingName, 'Jonas Berg')
+assert(stripeAdoptionAfterCheckout.shippingAddress.includes('Olivenweg 9'), 'Stripe Checkout shipping address synced')
 assert.equal(stripeAdoptionAfterCheckout.shipments.length, 2, 'Stripe webhook auto-scheduled 2 olive harvest boxes')
+
+// Failed invoice moves adoption to past_due; renewal invoice restores active and schedules next year's boxes idempotently.
+await applyTreeStripeEvent({
+  id: 'evt_test_tree_inv_fail_1',
+  type: 'invoice.payment_failed',
+  data: { object: { id: 'in_fail_1', subscription: 'sub_test_olive_1' } },
+} as unknown as Stripe.Event)
+assert.equal((await getUserAdoptionForOffering(secondAdopterId, olive.id))?.status, 'past_due')
+
+const nextYearStartSec = Math.floor(new Date('2027-05-01T00:00:00Z').getTime() / 1000)
+const renewalInvoiceEvent = {
+  id: 'evt_test_tree_inv_paid_2027',
+  type: 'invoice.paid',
+  data: {
+    object: {
+      id: 'in_renew_2027',
+      subscription: 'sub_test_olive_1',
+      billing_reason: 'subscription_cycle',
+      amount_paid: 12900,
+      period_start: nextYearStartSec,
+      lines: { data: [{ period: { end: nextYearStartSec + 86400 * 365 } }] },
+    },
+  },
+} as unknown as Stripe.Event
+
+await applyTreeStripeEvent(renewalInvoiceEvent)
+await applyTreeStripeEvent(renewalInvoiceEvent)
+const afterRenewal = await getUserAdoptionForOffering(secondAdopterId, olive.id)
+assert.equal(afterRenewal?.status, 'active')
+assert.equal(afterRenewal?.shipments.length, 4, 'renewal scheduled 2 next-year boxes idempotently without duplicates')
+
+// Formula-safe CSV export and quick status toggle.
+const csv = await buildTreeShipmentsCsv(Number(farmA.id), 'open')
+assert(csv.includes('DHL GoGreen'), 'CSV includes carrier')
+assert(csv.includes('\'=SUM(A1)'), 'CSV neutralizes spreadsheet formula injection')
+assert.equal(await setTreeOfferingStatusForHolding(Number(farmB.id), orange.id, 'paused'), false, 'foreign holding cannot pause offering')
+assert.equal(await setTreeOfferingStatusForHolding(Number(farmA.id), orange.id, 'paused'), true, 'owner can pause offering')
+assert.equal(await setTreeOfferingStatusForHolding(Number(farmA.id), orange.id, 'active'), true, 'owner can reactivate offering')
+assert.equal(await countActiveAdoptionsForUser(adopterId), 1)
 
 const cancelPeriodEndEvent = {
   id: 'evt_test_tree_sub_upd_1',
@@ -396,15 +475,17 @@ try {
     templateOnly: true,
   })
   assert(signedInHtml.includes('data-signed-in="true"'), 'signed-in header carries data-signed-in')
+  assert(signedInHtml.includes('data-workspace-role="farmer"'), 'farmer with holding gets farmer workspace nav')
   assert(signedInHtml.includes('href="/dashboard/trees"'), 'signed-in top nav links to Orchard trees')
   assert(signedInHtml.includes('href="/my-trees"'), 'signed-in top nav links to My trees')
   assert(signedInHtml.includes('action="/api/auth/sign-out"'), 'signed-in top nav includes Sign out')
   assert(!signedInHtml.includes('href="/pricing"'), 'signed-in top nav omits Pricing')
   assert(!signedInHtml.includes('class="mega mega-features"'), 'signed-in top nav omits marketing mega-menus')
   assert(signedInHtml.includes('Valencia Orange Tree #14'), 'farmer console renders holding tree offering')
+  assert(signedInHtml.includes('/api/dashboard/trees/shipments/export'), 'farmer console links to CSV shipping manifest')
   assert(!signedInHtml.includes('—') && !signedInHtml.includes('–'), 'zero em-dashes in rendered console')
 
-  // Adopter tree profile render
+  // Adopter (no holding) tree profile render
   const adopterIssued = await Auth.createToken({ id: adopterId, name: 'Mina Lind', email: 'mina@adopter.test' } as any, 'adopter-view-test')
   const adopterToken = typeof adopterIssued === 'string' ? adopterIssued : String((adopterIssued as { plainTextToken?: string, token?: string }).plainTextToken ?? (adopterIssued as { token?: string }).token ?? '')
   ctx.requestContext = {
@@ -420,9 +501,14 @@ try {
   assert(profileHtml.includes('Golden Valencia'), 'tree profile shows adopter custom nickname')
   assert(profileHtml.includes('DHL GoGreen'), 'tree profile shows shipment carrier')
   assert(profileHtml.includes('Spring orange blossom in full scent'), 'tree profile shows orchard journal entry')
+  assert(profileHtml.includes('<svg viewBox="0 0 640 210"'), 'tree profile renders canopy health and rainfall SVG chart')
+  assert(profileHtml.includes('tree-certificate'), 'tree profile renders printable adoption certificate')
   const profileHeader = profileHtml.slice(0, profileHtml.indexOf('</header>'))
   assert(profileHeader.includes('data-signed-in="true"'), 'signed-in adopter header has workspace nav')
+  assert(profileHeader.includes('data-workspace-role="adopter"'), 'adopter without holding gets adopter workspace nav')
+  assert(profileHeader.includes('class="nav-badge">1<'), 'adopter top nav shows active adopted tree badge count')
   assert(!profileHeader.includes('href="/pricing"'), 'signed-in adopter does not see Pricing in top nav')
+  assert(!profileHeader.includes('href="/dashboard/fields"'), 'adopter without holding does not see empty farm links in top nav')
   assert(!profileHtml.includes('—') && !profileHtml.includes('–'), 'zero em-dashes in tree profile')
 }
 finally {
