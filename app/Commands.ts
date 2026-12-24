@@ -60,7 +60,7 @@ export default {
   // Verifies the deploy's newest pre-deploy snapshot. Routine backups are the
   // framework's db:backup and db:restore-test; an app command named db:backup
   // would never run, because buddy prefers its built-in of the same name.
-  'db:verify-backup': 'DbVerifyBackup',
+  'db:verify-snapshot': 'DbVerifyBackup',
   // Folds the SQLite write-ahead log back into the database when it has grown.
   'db:checkpoint': 'DbCheckpoint',
   // Walks every holding's SecurityIncident SHA-256 hash chain for tamper-evidence.
@@ -77,14 +77,16 @@ export default {
   'ops:resilience': 'OpsResilienceAudit',
   // Runs consolidated pre-deploy readiness across security.txt, SLO, Key Transparency, AI Act, and prod posture.
   'ops:readiness': 'OpsFullReadiness',
+  // This one, `security:deps-audit` and `security:sunset-audit` check this app's own files and rules. Stacks
+  // has built-ins named `ops:*-audit`, and the bare `ops:fim-audit` passes without comparing any baseline.
   // Audits SHA-256 File-Integrity Monitor (FIM) digests over critical security config and middleware files.
-  'ops:fim-audit': 'OpsFimAudit',
+  'security:fim-audit': 'OpsFimAudit',
   // Generates an EU Cyber Resilience Act (CRA) CycloneDX v1.5 Software Bill of Materials digest.
   'ops:sbom': 'OpsSbomExport',
   // Audits package.json dependency specifiers against wildcards, http:// tarballs, and unpinned git refs.
-  'ops:deps-audit': 'OpsDepsAudit',
+  'security:deps-audit': 'OpsDepsAudit',
   // Audits RFC 8594 API and EU regulatory policy sunset cutovers (CRA, AI Act, F-Gas, TLS).
-  'ops:sunset-audit': 'OpsSunsetAudit',
+  'security:sunset-audit': 'OpsSunsetAudit',
   // Audits documentation completeness across commands, models, jobs, sidebar/internal links, and copy hygiene.
   'docs:audit': 'DocsAudit',
 } satisfies CommandRegistry

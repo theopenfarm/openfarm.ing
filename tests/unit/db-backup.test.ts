@@ -70,7 +70,7 @@ test('db:backup dumps the configured database, and db:restore-test catches a cha
   expect(tampered.output).toContain('does not match the checksum')
 }, 240_000)
 
-test('db:verify-backup checks the deploy\'s newest pre-deploy snapshot', async () => {
+test('db:verify-snapshot checks the deploy\'s newest pre-deploy snapshot', async () => {
   const { path, db } = liveDatabase('deploy')
   db.run('INSERT INTO harvest (crop) VALUES (\'rye\')')
   const backups = join(root, 'deploy', 'backups')
@@ -82,15 +82,15 @@ test('db:verify-backup checks the deploy\'s newest pre-deploy snapshot', async (
   db.close()
   writeFileSync(`${snapshot}.sha256`, `${createHash('sha256').update(readFileSync(snapshot)).digest('hex')}  ${snapshot}\n`)
 
-  const verified = await buddy(['db:verify-backup'], { DB_DATABASE_PATH: path })
+  const verified = await buddy(['db:verify-snapshot'], { DB_DATABASE_PATH: path })
   expect(verified.exitCode, verified.output).toBe(0)
   expect(verified.output).toContain('pre-deploy-20261220T020000Z.sqlite')
 
   flipLastByte(snapshot)
-  const tampered = await buddy(['db:verify-backup'], { DB_DATABASE_PATH: path })
+  const tampered = await buddy(['db:verify-snapshot'], { DB_DATABASE_PATH: path })
   expect(tampered.exitCode).toBe(1)
 
-  const missing = await buddy(['db:verify-backup'], { DB_DATABASE_PATH: join(root, 'nowhere', 'stacks.sqlite') })
+  const missing = await buddy(['db:verify-snapshot'], { DB_DATABASE_PATH: join(root, 'nowhere', 'stacks.sqlite') })
   expect(missing.exitCode).toBe(1)
 }, 240_000)
 

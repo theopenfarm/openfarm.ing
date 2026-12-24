@@ -92,7 +92,7 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     }
     const snapshot = at(/pre-deploy-\$\(date/)
     expect(at(/check-backup-space/)).toBeLessThan(snapshot)
-    const verify = at(/db:verify-backup/)
+    const verify = at(/db:verify-snapshot/)
     const migrate = at(/ migrate$/)
     const catalog = at(/ catalog:sync$/)
     for (const fallible of [/ProductionServer\.ts/, /ProductionApiServer\.ts/, /herding:precompute/])

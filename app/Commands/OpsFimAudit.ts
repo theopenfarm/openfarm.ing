@@ -12,7 +12,7 @@ export interface FimBaselineDocument {
 }
 
 export default defineCommand({
-  name: 'ops:fim-audit',
+  name: 'security:fim-audit',
   description: 'Verify SHA-256 File-Integrity Monitor (FIM) digests of critical security configs, gates, and middleware against config/fim-baseline.json',
   options: {
     '--update-baseline': { description: 'Write current SHA-256 digests to config/fim-baseline.json', default: false },
@@ -26,10 +26,10 @@ export default defineCommand({
       const snap = snapshotCriticalConfigFim(rootDir)
 
       for (const [path, digest] of Object.entries(snap.files)) {
-        log.info(`[ops:fim-audit] ${path} sha256=${digest.slice(0, 16)}...`)
+        log.info(`[security:fim-audit] ${path} sha256=${digest.slice(0, 16)}...`)
       }
       if (snap.missingFiles.length > 0) {
-        log.error(`[ops:fim-audit] Missing critical file(s): ${snap.missingFiles.join(', ')}`)
+        log.error(`[security:fim-audit] Missing critical file(s): ${snap.missingFiles.join(', ')}`)
         process.exitCode = 1
         return
       }
@@ -40,12 +40,12 @@ export default defineCommand({
           files: snap.files,
         }
         writeFileSync(baselinePath, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
-        log.success(`[ops:fim-audit] Updated committed baseline ${FIM_BASELINE_RELATIVE_PATH} (${snap.fileCount} files, baseline=${snap.baselineDigestSha256.slice(0, 20)}...)`)
+        log.success(`[security:fim-audit] Updated committed baseline ${FIM_BASELINE_RELATIVE_PATH} (${snap.fileCount} files, baseline=${snap.baselineDigestSha256.slice(0, 20)}...)`)
         return
       }
 
       if (!existsSync(baselinePath)) {
-        log.error(`[ops:fim-audit] Committed FIM baseline ${FIM_BASELINE_RELATIVE_PATH} is missing. Run with --update-baseline and review in git.`)
+        log.error(`[security:fim-audit] Committed FIM baseline ${FIM_BASELINE_RELATIVE_PATH} is missing. Run with --update-baseline and review in git.`)
         process.exitCode = 1
         return
       }
@@ -61,15 +61,15 @@ export default defineCommand({
         mismatches.push(`aggregate baseline digest mismatch (expected ${String(expected.baselineDigestSha256 ?? '').slice(0, 12)}, got ${snap.baselineDigestSha256.slice(0, 12)})`)
 
       if (mismatches.length > 0) {
-        log.error(`[ops:fim-audit] FIM integrity drift detected:\n  - ${mismatches.join('\n  - ')}`)
+        log.error(`[security:fim-audit] FIM integrity drift detected:\n  - ${mismatches.join('\n  - ')}`)
         process.exitCode = 1
         return
       }
 
-      log.info(`[ops:fim-audit] Verified ${snap.fileCount} critical file(s) against ${FIM_BASELINE_RELATIVE_PATH}, baseline=${snap.baselineDigestSha256.slice(0, 20)}...`)
+      log.info(`[security:fim-audit] Verified ${snap.fileCount} critical file(s) against ${FIM_BASELINE_RELATIVE_PATH}, baseline=${snap.baselineDigestSha256.slice(0, 20)}...`)
     }
     catch (error) {
-      log.error(`[ops:fim-audit] Fatal error: ${error instanceof Error ? error.message : String(error)}`)
+      log.error(`[security:fim-audit] Fatal error: ${error instanceof Error ? error.message : String(error)}`)
       process.exitCode = 1
     }
     finally {

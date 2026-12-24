@@ -120,7 +120,7 @@ export function regulatorySunsetRuleProblems(rules: readonly RegulatorySunsetRul
 }
 
 export default defineCommand({
-  name: 'ops:sunset-audit',
+  name: 'security:sunset-audit',
   description: 'Audit RFC 8594 API and EU regulatory policy sunset deadlines (EU CRA, EU AI Act, F-Gas, TLS)',
 
   // A report, not a gate: a rule past its date is a regulation now in force,
@@ -130,13 +130,13 @@ export default defineCommand({
   async handle() {
     const malformed = regulatorySunsetRuleProblems()
     for (const problem of malformed)
-      log.error(`[ops:sunset-audit] ${problem}`)
+      log.error(`[security:sunset-audit] ${problem}`)
     if (malformed.length > 0) {
       process.exitCode = 1
       return
     }
     const report = auditRegulatoryPolicySunsets()
-    log.info(`[ops:sunset-audit] total=${report.total} warnings=${report.warningCount} enforced_or_sunset=${report.enforcedOrSunsetCount}`)
+    log.info(`[security:sunset-audit] total=${report.total} warnings=${report.warningCount} enforced_or_sunset=${report.enforcedOrSunsetCount}`)
     for (const item of report.items) {
       const line = `  - [${item.phase}] ${item.policyId}: ${item.title} (daysUntilSunset=${item.daysUntilSunset})`
       if (item.shouldWarn)

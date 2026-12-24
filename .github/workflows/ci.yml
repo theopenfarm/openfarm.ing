@@ -53,7 +53,7 @@ jobs:
         run: bun .github/scripts/check-migrations.ts
 
       - name: Verify critical security config File-Integrity Monitor (FIM)
-        run: bun buddy ops:fim-audit
+        run: bun buddy security:fim-audit
 
       - name: Flag integrity-watched files this pull request changes
         if: github.event_name == 'pull_request'
@@ -64,8 +64,8 @@ jobs:
 
       - name: Audit dependency specifiers and regulatory sunset rules
         run: |
-          bun buddy ops:deps-audit
-          bun buddy ops:sunset-audit
+          bun buddy security:deps-audit
+          bun buddy security:sunset-audit
 
       # An advisory can be published any day, against code nobody touched. It
       # stops the pull request that could fix it, and on main it is a warning,

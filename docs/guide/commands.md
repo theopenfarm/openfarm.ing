@@ -216,10 +216,10 @@ offsite, together with `DB_BACKUP_KEY` (from `buddy db:backup-key`, stored
 somewhere other than the backups): an offsite copy is always encrypted, and
 the production posture check stops a deploy that sets one without the other.
 
-## db:verify-backup
+## db:verify-snapshot
 
 ```bash
-./buddy db:verify-backup
+./buddy db:verify-snapshot
 ```
 
 Verifies the newest pre-deploy snapshot, which the deploy writes to a
@@ -309,10 +309,10 @@ and mailed to the [alert recipients](/guide/operations#who-is-told): one
 holding's damaged log must not stop every deploy. It also repeats every posture
 warning, such as backups with no offsite copy.
 
-## ops:fim-audit
+## security:fim-audit
 
 ```bash
-./buddy ops:fim-audit
+./buddy security:fim-audit
 ```
 
 Computes SHA-256 File-Integrity Monitor (FIM) digests across critical security configs,
@@ -330,20 +330,20 @@ and prints the component count and SHA-256 digest. The inventory is read from
 installed and with its registry integrity hash. Development tooling is left out.
 Without a lockfile it falls back to the ranges in `package.json`.
 
-## ops:deps-audit
+## security:deps-audit
 
 ```bash
-./buddy ops:deps-audit
+./buddy security:deps-audit
 ```
 
 Audits `package.json` dependency specifiers against supply-chain policy rules, flagging
 unpinned `*`/`latest` wildcards, insecure `http://` tarballs, unpinned `git+` references,
 and blocked package names. It exits non-zero on any finding, and CI runs it on every push.
 
-## ops:sunset-audit
+## security:sunset-audit
 
 ```bash
-./buddy ops:sunset-audit
+./buddy security:sunset-audit
 ```
 
 Evaluates scheduled RFC 8594 API and EU regulatory policy sunset deadlines (EU CRA,

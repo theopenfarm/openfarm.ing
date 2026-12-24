@@ -326,7 +326,7 @@ export const tsCloud: TsCloudConfig = {
         'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; (umask 077 && sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'") && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
         // Prove the snapshot restores (checksum, integrity, foreign keys)
         // before anything is changed that it would have to undo.
-        `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js db:verify-backup; fi`,
+        `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js db:verify-snapshot; fi`,
         // The documented pre-deploy gate: production posture, the Key
         // Transparency logs and security.txt, against the live database.
         // Opening the operational store may write to it, so this runs once the

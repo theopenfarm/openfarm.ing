@@ -19,7 +19,7 @@ This runbook covers day-two operational commands, SQLite WAL backups, cryptograp
 ./buddy db:restore-test
 
 # Verify the deploy's newest pre-deploy snapshot: SHA-256 sidecar, integrity and foreign keys
-./buddy db:verify-backup
+./buddy db:verify-snapshot
 
 # Fold an oversized SQLite write-ahead log back into the database
 ./buddy db:checkpoint
@@ -33,7 +33,7 @@ This runbook covers day-two operational commands, SQLite WAL backups, cryptograp
 A release runs its steps in this order (`config/cloud.ts`): the posture
 check, both server bundles, the herding runs, a check that the disk has room
 (`cloud/check-backup-space.ts`), then a `pre-deploy-*.sqlite` snapshot of the
-database, `db:verify-backup` on that snapshot, `ops:readiness`, and only then
+database, `db:verify-snapshot` on that snapshot, `ops:readiness`, and only then
 `migrate`, `queue:table` and `catalog:sync`. A release that cannot build
 stops before the database changes.
 
@@ -277,7 +277,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 ## Wave 16: RFC 9449 DPoP, Bloom Revocation, FIM, EASA Remote ID, LoRaWAN, RTK-GNSS & Live Dashboard Upgrades
 
 - **Live Fleet & Sustainability Dashboard Upgrades (`dashboard/fleet.stx`, `dashboard/sustainability.stx`):** Surfaces DIN SPEC 91434 Agri-PV dispatch, `TA Lärm` noise budget, RTK-GNSS accuracy, tractor axle ballast, GHG Scope 3 carbon intensity, EBC biochar, rainwater autonomy, and EU CRCF net issuable carbon units.
-- **RFC 9449 DPoP, Island-Mode Bloom Revocation & FIM (`POST /api/security/dpop-verify`, `POST /api/security/bloom-revocation`, `GET /api/security/fim-status`, `buddy ops:fim-audit`):** Enforces sender-constrained Ed25519 DPoP tokens with SQLite `jti` anti-replay, packs revoked credentials into compact base64 Bloom filters for offline docks, and hashes critical config/middleware files.
+- **RFC 9449 DPoP, Island-Mode Bloom Revocation & FIM (`POST /api/security/dpop-verify`, `POST /api/security/bloom-revocation`, `GET /api/security/fim-status`, `buddy security:fim-audit`):** Enforces sender-constrained Ed25519 DPoP tokens with SQLite `jti` anti-replay, packs revoked credentials into compact base64 Bloom filters for offline docks, and hashes critical config/middleware files.
 - **EU Hardware Protocols (`POST /api/fleet/remote-id`, `POST /api/fleet/lorawan-budget`, `POST /api/fleet/rtk-gnss`):** Validates EASA Direct Remote ID (`prEN 4709-002`) frames, ETSI EN 300 220 1% LoRaWAN EU868 duty cycles, and RTK-GNSS/SAPOS precision lockouts.
 - **Small-Ruminant Welfare (`POST /api/herding/small-ruminant`):** Guards sheep/goat lambing hypothermia, FAMACHA targeted deworming (`1-5`), footrot risk, and pre-summer shearing deadlines.
 
@@ -302,7 +302,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 
 - **RFC 7797 Detached JWS & SHA-256 Chunked Manifests (`POST /api/security/detached-jws`):** Signs large ISOXML archives and multi-chunk orthomosaic manifests using Ed25519 detached JWS (`header..signature`) without base64-inflating binary payloads.
 - **Format-Preserving Farm ID Pseudonymization & Hardware Attestation (`POST /api/security/fpe-attestation`):** Deterministically pseudonymizes `Betriebsnummer` and animal ear-tag identifiers for zero-PII cooperative analytics and enforces minimum semver, PCR allowlist, secure-boot, and JTAG-lock attestation policies on edge docks.
-- **RFC 8594 Policy Sunset Audit (`GET /api/security/policy-sunsets` & `./buddy ops:sunset-audit`):** Tracks scheduled EU CRA, EU AI Act, EU F-Gas, and TLS deprecation cutovers with standard `Sunset` and `Deprecation` headers.
+- **RFC 8594 Policy Sunset Audit (`GET /api/security/policy-sunsets` & `./buddy security:sunset-audit`):** Tracks scheduled EU CRA, EU AI Act, EU F-Gas, and TLS deprecation cutovers with standard `Sunset` and `Deprecation` headers.
 - **Dairy Transition-Cow (`Trockensteher`) DCAD & Ketosis Guard (`POST /api/herding/transition-cow`):** Targets `-50` to `-150 mEq/kg DM` close-up DCAD to prevent hypocalcemia (`Milchfieber`) and triages post-calving blood `BHB` ketosis (`>= 1.2` subclinical, `>= 3.0 mmol/L` clinical).
 - **German `AwSV` Diesel & AdBlue Tank Bunding (`POST /api/fleet/fuel-tank-awsv`):** Audits `WGK 2` double-wall leak indicators, `>= 100%` bund capacity, water protection zones (`waterProtectionZone`: no tank in zones I and II, limits in III), `Sachverstaendiger` inspection intervals by `installation` (above ground or underground), and AdBlue `-11 C` frost protection.
 - **Live Herding, Flights & Team Console Upgrades:** `/dashboard/herding`, `/dashboard/flights`, and `/dashboard/team` now surface live grazing PHI/TAMG/`Wolfschutz` readiness, EASA Remote ID / RTK / inversion pre-flight posture, and JIT Break-Glass / Macaroon / `MiLoG` crew compliance.

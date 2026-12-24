@@ -48,8 +48,8 @@ jobs:
       - name: Record the renewed file in the integrity baseline
         if: steps.renew.outputs.renewed == 'true'
         run: |
-          bun buddy ops:fim-audit --update-baseline
-          bun buddy ops:fim-audit
+          bun buddy security:fim-audit --update-baseline
+          bun buddy security:fim-audit
 
       - name: Open a pull request for the renewal
         if: steps.renew.outputs.renewed == 'true'

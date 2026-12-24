@@ -1,7 +1,7 @@
 /**
  * Show, on a pull request, which integrity-watched files it changes.
  *
- * `ops:fim-audit` proves config/fim-baseline.json matches the files, but a
+ * `security:fim-audit` proves config/fim-baseline.json matches the files, but a
  * pull request can change a watched file and the baseline together, and then
  * the audit passes with nothing to see. This lists every watched file the
  * change touches (and the baseline itself) as a warning on the pull request

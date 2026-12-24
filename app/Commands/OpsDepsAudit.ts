@@ -51,12 +51,12 @@ export function auditProjectDependencyPolicy(pkgPath = resolve(process.cwd(), 'p
 }
 
 export default defineCommand({
-  name: 'ops:deps-audit',
+  name: 'security:deps-audit',
   description: 'Audit package.json supply-chain dependency specifiers against wildcards, http:// tarballs, unpinned git refs, and blocked packages',
 
   async handle() {
     const report = auditProjectDependencyPolicy()
-    log.info(`[ops:deps-audit] checked=${report.checkedCount} findings=${report.findings.length} passed=${report.passed}`)
+    log.info(`[security:deps-audit] checked=${report.checkedCount} findings=${report.findings.length} passed=${report.passed}`)
     for (const f of report.findings) {
       log.warn(`  - [${f.severity}] ${f.section}.${f.name}="${f.specifier}" (${f.rule})`)
     }

@@ -257,7 +257,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/factories.test.ts` | Model factories used by `buddy seed` |
 | `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
 | `tests/unit/query-fallback.test.ts` | A failed read answers with its fallback and logs the failure under its scope |
-| `tests/unit/db-backup.test.ts` | `db:backup`, `db:restore-test` and `db:verify-backup` |
+| `tests/unit/db-backup.test.ts` | `db:backup`, `db:restore-test` and `db:verify-snapshot` |
 | `tests/unit/scheduler.test.ts` | The production scheduler takes the nightly backup and restores that dump every day |
 | `tests/unit/ops-commands.test.ts` | The ops reports run through buddy, the readiness gate refuses production without its keys, and a broken key log is alerted without failing it |
 | `tests/unit/demo-account.test.ts` | `demo:account` attaches the busiest farm, detaches, and `--dry-run` changes nothing |

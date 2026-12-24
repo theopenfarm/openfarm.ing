@@ -142,13 +142,13 @@ export function verifyLatestPreDeployBackup(backupDir = preDeployBackupDir()): B
 }
 
 /**
- * `./buddy db:verify-backup`
+ * `./buddy db:verify-snapshot`
  *
  * Verifies the newest pre-deploy snapshot's SHA-256 sidecar checksum and runs
  * read-only `PRAGMA integrity_check` and `foreign_key_check` on it.
  */
 export default defineCommand({
-  name: 'db:verify-backup',
+  name: 'db:verify-snapshot',
   description: 'Verify the newest pre-deploy SQLite snapshot: SHA-256 checksum, integrity and foreign keys',
   async handle() {
     const receipt = verifyLatestPreDeployBackup()
