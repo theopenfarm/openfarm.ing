@@ -1,5 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { summarizeEasaOccurrences } from '../../Support/fleet/easa-occurrence'
+import { launchHold } from '../../Support/fleet/flight-blackbox'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { evaluateAirspaceGate } from '../../Support/security/airspace'
 import { assessRfLinkHealth, verifyDualPlaneGeofence } from '../../Support/security/c2-integrity'
@@ -70,6 +72,19 @@ export default new Action({
 
     const deconfliction = body.roverOnSite === false ? null : checkAirGroundDeconfliction(body.dronePose, body.roverPose)
 
+    const aircraftSerial = String(body.aircraftSerial ?? body.aircraft_serial ?? '').trim().slice(0, 64)
+    const groundingHold = launchHold(scoped.farmId, aircraftSerial)
+    const easaOccurrences = summarizeEasaOccurrences(scoped.farmId)
+    const soraExpired = Boolean(overview.permit.soraPermitRef) && !overview.permit.soraValid
+
+    const easaReasons: string[] = []
+    if (groundingHold)
+      easaReasons.push(groundingHold.message)
+    if (soraExpired)
+      easaReasons.push('EASA Specific Category SORA permit has expired; automated and night launches are blocked until renewed.')
+    if (easaOccurrences.overdue72hCount > 0)
+      easaReasons.push(`Reg. (EU) 376/2014: ${easaOccurrences.overdue72hCount} mandatory aviation occurrence(s) overdue past 72-hour ECCAIRS 2 deadline.`)
+
     const blockingReasons = [
       ...(!gnss.trusted ? gnss.reasons : []),
       ...(ntrip && !ntrip.valid ? ntrip.reasons : []),
@@ -78,6 +93,7 @@ export default new Action({
       ...dock.reasons,
       ...airspace.reasons,
       ...(deconfliction && !deconfliction.clear ? ['Drone pose overlaps OFR-1 dynamic air-ground exclusion cylinder.'] : []),
+      ...easaReasons,
     ]
 
     const launchPermitted = blockingReasons.length === 0
@@ -85,7 +101,7 @@ export default new Action({
       ok: launchPermitted,
       data: {
         launchPermitted,
-        fallbackToRover: dock.fallbackToRover || airspace.fallbackToRover || !gnss.trusted,
+        fallbackToRover: dock.fallbackToRover || airspace.fallbackToRover || !gnss.trusted || easaReasons.length > 0,
         blockingReasons,
         gnss,
         margins,
@@ -95,6 +111,11 @@ export default new Action({
         dock,
         airspace,
         deconfliction,
+        easaCompliance: {
+          soraExpired,
+          groundingHold: groundingHold?.message ?? null,
+          overdue72hOccurrences: easaOccurrences.overdue72hCount,
+        },
       },
     }, { status: launchPermitted ? 200 : 422, headers: scoped.headers })
   },

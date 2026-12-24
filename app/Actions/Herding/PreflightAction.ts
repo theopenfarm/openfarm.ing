@@ -4,10 +4,12 @@ import Herd from '../../Models/Herd'
 import { checkFieldEntryClearance } from '../../Support/agronomy/phi-rei-lockout'
 import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { launchHold } from '../../Support/fleet/flight-blackbox'
 import { assessPreflightWelfare, envelopeFor } from '../../Support/herding/envelope'
 import { envelopeContextForHerd, parseWeatherFromRequest } from '../../Support/herding/moves'
 import { herdWeather } from '../../Support/herding/weather'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { securityOverviewFor } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -62,6 +64,19 @@ export default new Action({
         preflight.blockReasons.push(blocker.reason)
     }
 
-    return Response.json({ data: { preflight, envelope, grazeClearance } }, { headers: PRIVATE_JSON })
+    const farmId = Number(herd.farm_id)
+    const aircraftSerial = String(request.get('aircraft_serial') ?? '').trim().slice(0, 64)
+    const groundingHold = launchHold(farmId, aircraftSerial)
+    if (groundingHold) {
+      preflight.ok = false
+      preflight.blockReasons.push(groundingHold.message)
+    }
+    const overview = await securityOverviewFor(farmId)
+    if (overview.permit.soraPermitRef && !overview.permit.soraValid) {
+      preflight.ok = false
+      preflight.blockReasons.push('EASA Specific Category SORA permit has expired; aerial herding dispatch is blocked until renewed.')
+    }
+
+    return Response.json({ data: { preflight, envelope, grazeClearance, groundingHold: groundingHold?.message ?? null } }, { headers: PRIVATE_JSON })
   },
 })

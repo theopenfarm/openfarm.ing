@@ -7,6 +7,7 @@ import { Every } from '@stacksjs/types'
 import Farm from '../Models/Farm'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
+import { summarizeEasaOccurrences } from '../Support/fleet/easa-occurrence'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
@@ -85,8 +86,36 @@ export async function planCapabilityFlights(now: Date = new Date(), onlyFarmId?:
   }
 
   const fieldsByFarm = new Map<number, any[]>()
+  const complianceHoldByFarm = new Map<number, string | null>()
   let created = 0
   let errors = 0
+
+  async function complianceHoldReason(farmId: number): Promise<string | null> {
+    if (complianceHoldByFarm.has(farmId))
+      return complianceHoldByFarm.get(farmId) ?? null
+    const occ = summarizeEasaOccurrences(farmId, now)
+    if (occ.overdue72hCount > 0) {
+      const reason = `overdue 72-hour EASA occurrence report (${occ.overdue72hCount})`
+      complianceHoldByFarm.set(farmId, reason)
+      return reason
+    }
+    const permit = await db.selectFrom('security_permits')
+      .select(['sora_permit_ref', 'sora_expires_at'])
+      .where('farm_id', '=', farmId)
+      .where('superseded_by_id', 'is', null)
+      .orderBy('id', 'asc')
+      .limit(1)
+      .executeTakeFirst() as { sora_permit_ref?: unknown, sora_expires_at?: unknown } | undefined
+    const ref = String(permit?.sora_permit_ref ?? '').trim()
+    const expMs = permit?.sora_expires_at ? Date.parse(String(permit.sora_expires_at)) : Number.NaN
+    if (ref && Number.isFinite(expMs) && expMs <= now.getTime()) {
+      const reason = `expired EASA SORA permit (${ref})`
+      complianceHoldByFarm.set(farmId, reason)
+      return reason
+    }
+    complianceHoldByFarm.set(farmId, null)
+    return null
+  }
 
   for (const capability of active) {
     const farmId = Number(capability.farm_id)
@@ -99,6 +128,12 @@ export async function planCapabilityFlights(now: Date = new Date(), onlyFarmId?:
 
     if (!isCapabilityInSeason(slug, now))
       continue
+
+    const holdReason = await complianceHoldReason(farmId)
+    if (holdReason) {
+      log.warn(`[capabilities] skipped automated scheduling for farm ${farmId} (${slug}): ${holdReason}`)
+      continue
+    }
 
     try {
       let farmFields = fieldsByFarm.get(farmId)
