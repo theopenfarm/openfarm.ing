@@ -8,6 +8,7 @@ import { evaluateCopperFungicideCap } from '../../Support/agronomy/copper-fungic
 import { DISEASE_MODEL_CROPS, evaluateCropDiseaseRisk } from '../../Support/agronomy/disease-models'
 import { BVL_NW_CODES, evaluateDriftWaterAndSeedDust } from '../../Support/agronomy/drift-water-matrix'
 import { evaluateDuevRedZoneCompliance } from '../../Support/agronomy/duev-red-zone-compliance'
+import { evaluateGaecCapConditionality } from '../../Support/agronomy/gaec-cap-conditionality'
 import { evaluateIpmCompliance } from '../../Support/agronomy/ipm-compliance'
 import { evaluateMrlResidueCompliance } from '../../Support/agronomy/mrl-residue-compliance'
 import { evaluateMycotoxinGuard } from '../../Support/agronomy/mycotoxin-guard'
@@ -15,6 +16,7 @@ import { checkFieldEntryClearance, FIELD_ENTRY_ACTIVITIES, listFieldSprayLockout
 import { AERIAL_TERRAINS, APPLICATION_PLATFORMS, evaluatePflSchGGate, JKI_DRIFT_CLASSES } from '../../Support/agronomy/pflschg-gate'
 import { evaluateSubstanceBanAndNtMatrix, GLYPHOSATE_PURPOSES, NT_CONDITION_CODES } from '../../Support/agronomy/pflschanwv-substance'
 import { evaluatePppAuthorisation } from '../../Support/agronomy/ppp-authorisation'
+import { evaluatePppDisposalCompliance } from '../../Support/agronomy/ppp-disposal-and-empties'
 import { evaluatePppStorageCompliance } from '../../Support/agronomy/ppp-storage'
 import { evaluateHerbicideResistanceRisk, HRAC_GROUPS } from '../../Support/agronomy/resistance-guard'
 import { evaluateSeedPotatoVirus } from '../../Support/agronomy/seed-potato-virus'
@@ -602,4 +604,42 @@ export const DuevRedZoneCheckAction = defineAssessment({
     isSpringCropFollowing: maybe.boolean(),
   },
   evaluate: evaluateDuevRedZoneCompliance,
+})
+
+export const PppDisposalAction = defineAssessment({
+  name: 'PppDisposalAction',
+  description: 'Audit PflSchG §12(5) / KrWG AVV 02 01 08* hazardous PPP disposal, PAMIRA triple-rinse empties, and WHG §§ 32/48 rinsate dilution rules',
+  path: '/api/agronomy/ppp-disposal-check',
+  limit: 'agronomy-ppp-disposal-check',
+  fields: {
+    bannedOrExpiredUnitsCount: need.integer({ min: 0, max: 100_000 }),
+    quarantinedSeparatelyFromActiveStock: need.boolean(),
+    certifiedHazardousWasteTransferReceiptOnFile: maybe.boolean(),
+    emptyContainersTripleOrPressureRinsed: need.boolean(),
+    emptyContainersDrainedDriedCapsRemoved: need.boolean(),
+    disposedViaPamiraOrLicensedCollector: need.boolean(),
+    burnedOrMunicipalWasteUsed: need.boolean(),
+    rinsateHandling: need.oneOf(['in_field_1_to_10_dilution_on_treated_crop', 'closed_phytobac_or_biobed', 'yard_drain_or_ditch_discharge', 'unrinsed_dumping'] as const),
+    inFieldRinsateExceedsLabelMaxRate: maybe.boolean(),
+  },
+  evaluate: evaluatePppDisposalCompliance,
+})
+
+export const GaecCapAction = defineAssessment({
+  name: 'GaecCapAction',
+  description: 'Audit EU CAP 2023-2027 Conditionality (Reg. (EU) 2021/2115 & German GAPKondV GLÖZ 1, 2, 4, 5, 6, 7, 8) cross-compliance duties',
+  path: '/api/agronomy/gaec-cap-check',
+  limit: 'agronomy-gaec-cap-check',
+  fields: {
+    parcelName: need.string({ maxLength: 120 }),
+    permanentGrasslandPloughedWithoutPermit: need.boolean(),
+    peatlandOrWetlandDrainedOrDeepPloughed: need.boolean(),
+    waterwayBufferStripM: need.number({ min: 0, max: 500 }),
+    erosionClass: need.oneOf(['none', 'KWasser1', 'KWasser2'] as const),
+    winterPloughingPerformedDecToFeb: maybe.boolean(),
+    arableWinterSoilCoverPct: need.number({ min: 0, max: 100 }),
+    consecutiveYearsSameMainCrop: need.integer({ min: 1, max: 50 }),
+    landscapeElementRemovedOrHedgeCutInBreedingBan: need.boolean(),
+  },
+  evaluate: evaluateGaecCapConditionality,
 })
