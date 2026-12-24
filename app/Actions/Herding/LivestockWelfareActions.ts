@@ -1,5 +1,6 @@
 import { defineAssessment, maybe, need } from '../../Support/assessment'
 import { evaluateAquaculturePond, POND_SPECIES } from '../../Support/herding/aquaculture-pond'
+import { evaluateBeekeepingCompliance } from '../../Support/herding/beekeeping-and-pollinator-law'
 import { evaluateCalfColostrum } from '../../Support/herding/calf-colostrum'
 import { evaluateCattleWelfare } from '../../Support/herding/cattle-welfare'
 import { evaluateEmergencySlaughterCompliance, KILLING_PROCEDURES } from '../../Support/herding/emergency-slaughter'
@@ -12,6 +13,7 @@ import { evaluateLivestockTransportFitness } from '../../Support/herding/livesto
 import { evaluateMilkingRobot } from '../../Support/herding/milking-robot'
 import { evaluatePastureOutdoorWelfare } from '../../Support/herding/pasture-and-outdoor-welfare'
 import { evaluatePoultryWelfare, POULTRY_TYPES } from '../../Support/herding/poultry-welfare'
+import { evaluateSmallRuminantWelfareAudit } from '../../Support/herding/sheep-goat-shearing-and-predator'
 import { evaluateSmallRuminant } from '../../Support/herding/small-ruminant'
 import { evaluateSowFarrowingWelfare } from '../../Support/herding/sow-farrowing-welfare'
 import { evaluateSwineWelfare, PIG_OUTDOOR_ACCESS } from '../../Support/herding/swine-welfare'
@@ -467,4 +469,47 @@ export const PastureOutdoorWelfareAction = defineAssessment({
     mudDepthAtFeedOrWaterCm: need.number({ min: 0, max: 200 }),
   },
   evaluate: evaluatePastureOutdoorWelfare,
+})
+
+export const BeekeepingComplianceAction = defineAssessment({
+  name: 'BeekeepingComplianceAction',
+  description: 'Audit German BienSeuchV §§ 1a/5/11/15, TierGesG §4 & TAMG apiary registration, AFB Gesundheitszeugnis, Sperrbezirk bans, and Varroa treatment',
+  path: '/api/herding/beekeeping-compliance-check',
+  limit: 'herding-beekeeping-compliance',
+  fields: {
+    apiaryName: need.string({ maxLength: 120 }),
+    registeredWithVeterinaeramtAndTsk: need.boolean(),
+    migratoryRelocationPlanned: need.boolean(),
+    afbHealthCertificateMonthsOld: maybe.number({ min: 0, max: 120 }),
+    insideActiveAfbRestrictedZone: need.boolean(),
+    veterinaryMovementExemptionRef: maybe.string({ maxLength: 120 }),
+    annualVarroaTreatmentCompleted: need.boolean(),
+    onlyAuthorisedVarroaTreatmentsUsed: need.boolean(),
+    notifiableBeeDiseaseSuspected: need.boolean(),
+    veterinaeramtNotifiedImmediately: maybe.boolean(),
+  },
+  evaluate: evaluateBeekeepingCompliance,
+})
+
+export const SmallRuminantWelfareAuditAction = defineAssessment({
+  name: 'SmallRuminantWelfareAuditAction',
+  description: 'Audit TierSchG §2 sheep shearing & footrot duties, TierSchHuV guardian dogs, Wolfsabweisender Grundschutz fences, and ViehVerkV §34 double ID',
+  path: '/api/herding/small-ruminant-welfare-audit',
+  limit: 'herding-small-ruminant-welfare',
+  fields: {
+    flockName: need.string({ maxLength: 120 }),
+    isWooledSheepBreed: need.boolean(),
+    monthsSinceLastShearing: maybe.number({ min: 0, max: 120 }),
+    footrotLamenessPercent: need.number({ min: 0, max: 100 }),
+    hoofTreatmentPlanActive: need.boolean(),
+    inWolfTerritory: need.boolean(),
+    electricFenceHeightCm: need.number({ min: 0, max: 500 }),
+    electricFenceVoltageV: need.number({ min: 0, max: 20_000 }),
+    perimeterClosedWithNoGroundGapOver20cm: need.boolean(),
+    guardianDogsDeployed: need.boolean(),
+    guardianDogShelterWaterAndWarningSignsVerified: maybe.boolean(),
+    allAnimalsOver9MonthsDoubleTagged: need.boolean(),
+    annualHitJan1StichtagsmeldungFiled: need.boolean(),
+  },
+  evaluate: evaluateSmallRuminantWelfareAudit,
 })
