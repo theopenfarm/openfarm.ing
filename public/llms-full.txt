@@ -17,7 +17,7 @@
 - [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (82 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 331 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 332 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -65,7 +65,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (331)
+## HTTP API Operations (332)
 - `GET /api/csrf`: Set the CSRF cookie before an unsafe request (204, no body)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
@@ -157,7 +157,7 @@
 - `GET /api/prescriptions/{fieldId}/isoxml`: Download safety-clamped, Ed25519-signed ISOXML (TASKDATA.XML) and GeoJSON, or the zones as a zipped shapefile
 - `GET /api/sustainability`: Holding input savings, CO2e, and Düngeverordnung ledger (JSON or CSV)
 - `POST /api/agronomy/assess`: Evaluate frost inversion, CWSI irrigation, soil compaction trafficability, and carbon MRV
-- `POST /api/agronomy/weather-window`: Evaluate live/cached DWD weather, Delta-T spray drift, and BienSchV B1-B4 bee gate
+- `POST /api/agronomy/weather-window`: Evaluate live/cached Open-Meteo weather, Delta-T spray drift, and BienSchV B1-B4 bee gate
 - `POST /api/agronomy/mission-split`: Split large field prescriptions into tank-mix & >=25% reserve sorties
 - `POST /api/agronomy/resistance-check`: Evaluate HRAC herbicide Mode-of-Action resistance rotation risk
 - `POST /api/agronomy/nutrient-balance`: Compute the farm-gate nitrogen and phosphate balance and check the 170 kg organic N ceiling
@@ -252,7 +252,7 @@
 - `POST /api/security/ai-act`: Log an automated AI decision or record human-in-the-loop sign-off
 - `POST /api/security/consents`: Record or verify GDPR Art. 7 hash-chained consent state for farm privacy purposes
 - `GET /api/security/siem/export`: Export holding security audit feed as OCSF v1.1 NDJSON or ArcSight CEF
-- `GET /api/security/slo-quota`: Inspect platform SLO error-budget burn rate and holding quota utilization
+- `GET /api/security/slo-quota`: Inspect platform SLO error-budget burn rate
 - `POST /api/agronomy/decarbonization-scope3`: Compute GHG Protocol Scope 1/2/3 farm-gate carbon intensity and HVO100 savings
 - `POST /api/agronomy/cold-chain`: Evaluate EN 12830 reefer cold-chain excursions, MKT, and HACCP lot quarantine
 - `POST /api/agronomy/mycotoxin`: Audit grain DON/ZEA/OTA and ergot sclerotia against EU Reg. 2023/915
@@ -342,6 +342,7 @@
 - `POST /api/fleet/blackbox`: Ingest post-flight black-box telemetry and detect hardware anomalies
 - `GET /api/security/regional-advisory`: Query anonymized 5 km geohashed regional predator, theft, and blight advisories
 - `POST /api/security/regional-advisory`: Publish an anonymized 5 km geohashed Rural Watch advisory (zero PII)
+- `POST /api/security/regional-advisory/{id}/action`: Report a regional advisory as wrong, or take back one of your own
 - `GET /api/portfolio/summary`: Cooperative multi-holding rollup across owned and delegated holdings
 - `GET /api/compliance/signed-bundle`: Export Ed25519-signed multi-artifact regulator & insurer audit bundle
 - `POST /api/security/uspace-check`: Check flight points against EUROCAE ED-269 European U-Space airspace zones

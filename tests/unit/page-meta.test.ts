@@ -63,7 +63,7 @@ describe('page titles and descriptions fit a search result', () => {
   it('in the authored page meta', () => {
     for (const locale of LOCALES) {
       for (const [key, value] of Object.entries(translations[locale].pageMeta as Record<string, string>)) {
-        // Placeholders stand for short figures (98 detections, 4.34 hectares).
+        // Placeholders stand for short figures (98 detections, 4.71 hectares).
         const rendered = value.replace(/\{\w+\}/g, '0000')
         const max = key.endsWith('Title') ? META_TITLE_MAX : META_DESCRIPTION_MAX
         expect(rendered.length, `${locale} pageMeta.${key}`).toBeLessThanOrEqual(max)

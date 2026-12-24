@@ -502,7 +502,3 @@ export const featureCategories: Record<FeatureCategory, { label: string, blurb: 
 export function featureBySlug(slug: string): FeatureContent | undefined {
   return features.find(f => f.slug === slug)
 }
-
-export function featuresByCategory(category: FeatureCategory): FeatureContent[] {
-  return features.filter(f => f.category === category).sort((a, b) => a.order - b.order)
-}

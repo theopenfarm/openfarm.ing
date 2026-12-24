@@ -10,7 +10,7 @@ import { useCases } from '../../app/Support/content/use-cases'
  * an unfilled placeholder or a number in the wrong format is baked in until
  * someone notices it in a link preview.
  */
-const report = { hectares: DEMO_FIELD.hectares, treatedHectares: demoTreatedHectares(), treatedPercent: 17.6 } as FieldReport
+const report = { hectares: DEMO_FIELD.hectares, treatedHectares: demoTreatedHectares(), treatedPercent: 19.1 } as FieldReport
 
 describe('og:generate card copy', () => {
   for (const locale of ['en', 'de', 'nl'] as const) {

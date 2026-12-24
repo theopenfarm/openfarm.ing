@@ -485,11 +485,3 @@ export const useCaseSegments: Record<UseCaseSegment, { label: string, blurb: str
   livestock: { label: 'Grassland and livestock', blurb: 'Silage, grazing and the wildlife obligation that comes with a mower.' },
   operator: { label: 'Operators', blurb: 'Contractors, cooperatives and restoration projects running many holdings at once.' },
 }
-
-export function useCaseBySlug(slug: string): UseCaseContent | undefined {
-  return useCases.find(u => u.slug === slug)
-}
-
-export function useCasesBySegment(segment: UseCaseSegment): UseCaseContent[] {
-  return useCases.filter(u => u.segment === segment).sort((a, b) => a.order - b.order)
-}

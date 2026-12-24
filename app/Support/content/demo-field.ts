@@ -18,6 +18,8 @@
  * never silently changes a number quoted in the copy.
  */
 
+import { clipRing, pointInRing } from '../geospatial/primitives'
+
 export interface DemoDetection {
   kind: 'weed' | 'disease' | 'moisture' | 'gap'
   label: string
@@ -86,6 +88,37 @@ export const DEMO_FIELD = {
 } as const
 
 /**
+ * The field boundary, as a normalised ring. Not a rectangle: a real block has
+ * a kink where it follows a track and a corner taken out by a copse, and the
+ * map should show that rather than a tidy box.
+ */
+export const DEMO_BOUNDARY: [number, number][] = [
+  [0.04, 0.02],
+  [0.97, 0.05],
+  [0.99, 0.42],
+  [0.88, 0.55],
+  [0.96, 0.72],
+  [0.93, 0.98],
+  [0.28, 0.96],
+  [0.09, 0.83],
+  [0.02, 0.4],
+]
+
+/** The nearest place on the straight way to the middle of the field that lies in it, a step clear of the edge. */
+function insideField(x: number, y: number): [number, number] {
+  if (pointInRing([x, y], DEMO_BOUNDARY))
+    return [x, y]
+  const [midX, midY] = [0.5, 0.5]
+  for (let step = 1; step < 200; step++) {
+    const t = step / 200
+    const place: [number, number] = [x + (midX - x) * t, y + (midY - y) * t]
+    if (pointInRing(place, DEMO_BOUNDARY))
+      return [x + (midX - x) * (t + 0.01), y + (midY - y) * (t + 0.01)]
+  }
+  return [midX, midY]
+}
+
+/**
  * Weed detections across the demonstration field.
  *
  * Three sources of pressure, in the proportions a cereal field actually shows:
@@ -98,9 +131,8 @@ export function demoDetections(): DemoDetection[] {
   const detections: DemoDetection[] = []
 
   const push = (x: number, y: number, area: number) => {
-    // Clamp so nothing lands outside the boundary the map draws.
-    const cx = Math.min(0.985, Math.max(0.015, x))
-    const cy = Math.min(0.985, Math.max(0.015, y))
+    // Nothing lands outside the boundary the map draws.
+    const [cx, cy] = insideField(Math.min(0.985, Math.max(0.015, x)), Math.min(0.985, Math.max(0.015, y)))
     const confidence = 0.62 + random() * 0.37
     detections.push({
       kind: 'weed',
@@ -189,25 +221,16 @@ export function demoZones(detections: DemoDetection[] = demoDetections()): DemoZ
   return zones.sort((a, b) => (a.y - b.y) || (a.x - b.x))
 }
 
-/** Hectares the prescription actually switches the boom on for. */
-export function demoTreatedHectares(zones: DemoZone[] = demoZones()): number {
-  const share = zones.reduce((sum, z) => sum + z.w * z.h, 0)
-  return Number((share * DEMO_FIELD.hectares).toFixed(2))
+/** The area of a ring on the field's own map. */
+function ringArea(ring: readonly [number, number][]): number {
+  return Math.abs(ring.reduce((sum, [x, y], i) => {
+    const [nextX, nextY] = ring[(i + 1) % ring.length]!
+    return sum + x * nextY - nextX * y
+  }, 0)) / 2
 }
 
-/**
- * The field boundary, as a normalised ring. Not a rectangle: a real block has
- * a kink where it follows a track and a corner taken out by a copse, and the
- * map should show that rather than a tidy box.
- */
-export const DEMO_BOUNDARY: [number, number][] = [
-  [0.04, 0.02],
-  [0.97, 0.05],
-  [0.99, 0.42],
-  [0.88, 0.55],
-  [0.96, 0.72],
-  [0.93, 0.98],
-  [0.28, 0.96],
-  [0.09, 0.83],
-  [0.02, 0.4],
-]
+/** Hectares the prescription actually switches the boom on for: the part of each zone that is field. */
+export function demoTreatedHectares(zones: DemoZone[] = demoZones()): number {
+  const treated = zones.reduce((sum, z) => sum + ringArea(clipRing(DEMO_BOUNDARY, [z.x, z.y, z.x + z.w, z.y + z.h])), 0)
+  return Number((treated / ringArea(DEMO_BOUNDARY) * DEMO_FIELD.hectares).toFixed(2))
+}

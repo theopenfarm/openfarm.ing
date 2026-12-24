@@ -70,10 +70,6 @@ export function providerConfigured(name: ProviderName): boolean {
   return Boolean(apple?.clientId && apple?.teamId && apple?.keyId && apple?.privateKey)
 }
 
-export function anyProviderConfigured(): boolean {
-  return PROVIDERS.some(providerConfigured)
-}
-
 export function providerFor(name: ProviderName): GoogleProvider | AppleProvider | null {
   if (!providerConfigured(name))
     return null

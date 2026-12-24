@@ -85,7 +85,7 @@ describe('demonstration field', () => {
 
     expect(detections.length).toBe(98)
     expect(zones.length).toBe(62)
-    expect(demoTreatedHectares(zones)).toBe(4.34)
+    expect(demoTreatedHectares(zones)).toBe(4.71)
     expect(DEMO_FIELD.hectares).toBe(24.6)
   })
 
