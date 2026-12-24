@@ -122,6 +122,10 @@ async function holdingExport(farmId: number): Promise<Record<string, unknown>> {
     .where('farm_id', '=', farmId).orderBy('id', 'asc').execute())
     .map(frame => ({ ...frame, download: `/api/flights/${frame.mission_id}/frames/${frame.sequence}` }))
 
+  tables.farm_aerials = (await db.selectFrom('farm_aerials').select(['id', 'part', 'outcome', 'source', 'checked_at', 'sha256', 'byte_length'])
+    .where('farm_id', '=', farmId).orderBy('id', 'asc').execute())
+    .map(photo => ({ ...photo, download: photo.outcome === 'picture' ? `/api/aerials/${photo.id}` : null }))
+
   // The survey files themselves can run to megabytes each: the export lists
   // them with their digest and where to download each one.
   const evidenceIds = (tables.survey_evidence as Array<{ id: number }>).map(row => Number(row.id))

@@ -634,3 +634,62 @@ button.console-chip {
   .replay-stage { grid-template-columns: minmax(0, 1fr); }
   .replay-map { max-height: 52vh; }
 }
+
+/* The holding from above. White, yellow and black are the photo's own ink and
+   stay the same in the dark theme: the ground under them does not change. */
+.aerial { margin: 0; container-type: inline-size; }
+.aerial-parts { display: grid; gap: 1.6rem; }
+.aerial-frame { position: relative; overflow: hidden; aspect-ratio: 4 / 3; background: #dfe5d3; border-radius: 12px; }
+.aerial-photo, .aerial-marks, .aerial-labels { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.aerial-halo { fill: #ffd21f; }
+.aerial-edge, .aerial-edge-under { fill: none; stroke-linejoin: round; }
+.aerial-edge { stroke: #fff; stroke-width: 4; }
+.aerial-edge-under { stroke: rgb(16 21 15 / 0.55); stroke-width: 9; }
+.aerial-nofly { fill: rgb(217 45 32 / 0.3); stroke: #d92d20; stroke-width: 4; }
+.aerial-gate { fill: #2f7bff; stroke: #fff; stroke-width: 4; }
+.aerial-finding { fill: #fff; stroke: #10150f; stroke-width: 4; }
+.aerial-finding-medium { fill: #ffb020; }
+.aerial-finding-high { fill: #d92d20; stroke: #fff; }
+.aerial-label { position: absolute; display: flex; gap: 0.35rem; align-items: center; transform: translate(-50%, -50%); }
+.aerial-number { display: inline-grid; flex: 0 0 auto; place-items: center; min-width: 1.5rem; height: 1.5rem; padding-inline: 0.2rem; font-size: 0.8rem; font-weight: 700; color: #10150f; background: #ffd21f; border-radius: 999px; }
+.aerial-label .aerial-number { box-shadow: 0 0 0 2px rgb(16 21 15 / 0.55); }
+.aerial-name { display: none; padding: 0.2rem 0.5rem; font-size: 0.84rem; font-weight: 600; line-height: 1.2; color: #fff; white-space: nowrap; background: rgb(16 21 15 / 0.78); border-radius: 7px; }
+.aerial-name small { display: block; font-size: 0.74rem; font-weight: 400; }
+/* Names need room; below this width the numbers lead to the list. */
+@container (min-width: 44rem) { .aerial-name { display: block; } }
+.aerial-north { position: absolute; top: 0.7rem; right: 0.7rem; display: grid; justify-items: center; font-size: 0.86rem; font-weight: 700; line-height: 1; color: #fff; filter: drop-shadow(0 0 2px rgb(16 21 15 / 0.9)); }
+.aerial-north i { font-size: 1.5rem; }
+.aerial-scale { position: absolute; bottom: 0.8rem; left: 0.9rem; padding-bottom: 0.15rem; font-size: 0.76rem; font-weight: 600; color: #fff; text-align: center; text-shadow: 0 0 3px #10150f, 0 0 3px #10150f; border-bottom: 3px solid #fff; filter: drop-shadow(0 0 1px #10150f); }
+.aerial-caption { display: grid; gap: 0.7rem; margin-top: 0.8rem; }
+.aerial-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.2rem 1rem; margin: 0; padding: 0; list-style: none; }
+.aerial-list li { display: grid; align-content: start; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.6rem; align-items: center; padding-block: 0.35rem; }
+.aerial-list a { font-weight: 600; color: var(--text); }
+.aerial-list a:hover { color: var(--accent); }
+.aerial-list .console-row-meta { grid-column: 2; }
+.aerial-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0; padding: 0; list-style: none; font-size: 0.78rem; color: var(--text-3); }
+.aerial-legend li { display: inline-flex; gap: 0.4rem; align-items: center; }
+.aerial-key { width: 0.8rem; height: 0.8rem; border: 1px solid rgb(16 21 15 / 0.55); border-radius: 50%; }
+.aerial-key-farm, .aerial-key-field { width: 1.1rem; height: 0.35rem; border-radius: 2px; }
+.aerial-key-farm { background: #ffd21f; }
+.aerial-key-field { background: #fff; }
+.aerial-key-gate { background: #2f7bff; }
+.aerial-key-nofly { background: rgb(217 45 32 / 0.45); }
+.aerial-key-finding { background: #ffb020; }
+.aerial-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.aerial-actions .console-chip { display: inline-flex; gap: 0.4rem; align-items: center; }
+.aerial-credit { margin: 0.5rem 0 0; font-size: 0.74rem; color: var(--text-3); }
+.aerial-caption .aerial-credit { margin: 0; }
+.aerial-credit a { color: inherit; text-decoration: underline; }
+.aerial-row { display: flex; gap: 0.75rem; align-items: center; }
+.aerial-thumb { position: relative; flex: 0 0 auto; width: 7.5rem; overflow: hidden; aspect-ratio: 4 / 3; border-radius: 8px; }
+.aerial-thumb img, .aerial-thumb svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.aerial-thumb path { fill: rgb(255 210 31 / 0.2); stroke: #ffd21f; stroke-width: 22; stroke-linejoin: round; }
+/* A replay over the photo needs the photo's ink too. */
+.replay-map-photo .replay-field { fill: none; stroke: #fff; stroke-width: 3; }
+.replay-map-photo .replay-route { stroke: #fff; opacity: 0.6; }
+.replay-map-photo .replay-shot { fill: #fff; }
+.replay-map-photo .replay-corridor { stroke: rgb(255 210 31 / 0.4); }
+.replay-map-photo .replay-mob { fill: rgb(255 210 31 / 0.65); stroke: #10150f; }
+.replay-map-photo .replay-drone polygon { fill: #10150f; }
+.replay-map-photo .replay-drone-halo { fill: #fff; stroke: #10150f; }
+@media print { .aerial-actions { display: none; } }

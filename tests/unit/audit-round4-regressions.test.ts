@@ -211,9 +211,9 @@ describe('Round 4 Audit Regressions: Interoperability, OpenAPI, SDK & Native Cli
     let ops = 0
     for (const p of paths)
       ops += Object.keys(spec.paths[p]).length
-    // 312 paths since a drone sends what it recorded and flights can be replayed.
-    expect(paths.length).toBe(312)
-    expect(ops).toBe(329)
+    // 314 paths since each holding is shown on an aerial photo.
+    expect(paths.length).toBe(314)
+    expect(ops).toBe(331)
     expect(spec.servers[0].url).toBe('https://farm.example.org')
 
     // /api/agriculture/planning-fields is cookie-only (not apiKeyAuth).

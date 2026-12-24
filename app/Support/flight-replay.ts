@@ -3,6 +3,8 @@ import type { MobPoint, TrackPoint } from './flight-recordings'
 import type { LonLat } from './geospatial/parcel-import'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
+import { photoUnder } from './aerial/photos'
+import { AERIAL_SOURCES } from './aerial/sources'
 import { fieldScope } from './dashboard'
 import { surveySpec } from './drone/payload-surveys'
 import { farthestCornerM, planSurveyRoute } from './drone/survey-route'
@@ -42,6 +44,8 @@ export interface Replay {
   corridor: string
   route: string
   marks: ReplayMark[]
+  /** The aerial photo under the map, placed in its pixels. */
+  ground: { url: string, x: number, y: number, width: number, height: number, credit: string, licence: string, licenceUrl: string } | null
 }
 
 const WIDTH = 1000
@@ -151,10 +155,21 @@ interface Ground {
   findings: Array<Omit<ReplayMark, 't' | 'x' | 'y'> & { at: LonLat }>
 }
 
+async function photoBehind(farmId: number, view: View, places: readonly LonLat[]): Promise<Replay['ground']> {
+  const photo = await photoUnder(farmId, places)
+  const source = photo ? AERIAL_SOURCES[photo.source] : undefined
+  if (!photo || !source)
+    return null
+  const [left, top] = view.place([photo.box[0], photo.box[3]])
+  const [right, bottom] = view.place([photo.box[2], photo.box[1]])
+  return { url: photo.url, x: left, y: top, width: Number((right - left).toFixed(1)), height: Number((bottom - top).toFixed(1)), credit: source.credit, licence: source.licence, licenceUrl: source.licenceUrl }
+}
+
 /** Draw everything known about the ground onto one map. */
-function draw(ground: Ground, about: Omit<Replay, 'data' | 'outlines' | 'exclusions' | 'corridor' | 'route' | 'marks'>, sampleImage: ReplayData['sampleImage']): Replay {
+async function draw(ground: Ground, about: Omit<Replay, 'data' | 'outlines' | 'exclusions' | 'corridor' | 'route' | 'marks' | 'ground'>, sampleImage: ReplayData['sampleImage']): Promise<Replay> {
   const track = ground.points.map((point): LonLat => [point[2], point[1]])
   const view = viewOf([...track, ...ground.outlines.flatMap(outline => outline.ring), ...ground.corridor, ...ground.mob.map((point): LonLat => [point[2], point[1]])])
+  const under = await photoBehind(about.farmId, view, [...track, ...ground.outlines.flatMap(outline => outline.ring)])
   const points = ground.points.map((point): ReplayPoint => [point[0], ...view.place([point[2], point[1]]), point[3], point[4] ?? null, point[5] ?? null])
   const mob = ground.mob.map((point): [number, number, number] => [point[0], ...view.place([point[2], point[1]])])
   const marks = ground.findings.slice(0, MAX_MARKS).map(({ at, ...finding }): ReplayMark => {
@@ -168,6 +183,7 @@ function draw(ground: Ground, about: Omit<Replay, 'data' | 'outlines' | 'exclusi
     corridor: line(ground.corridor.map(view.place)),
     route: line(points.map((point): [number, number] => [point[1], point[2]])),
     marks,
+    ground: under,
     data: {
       basis: about.basis,
       durationSeconds: Math.max(points[points.length - 1]?.[0] ?? 0, mob[mob.length - 1]?.[0] ?? 0),

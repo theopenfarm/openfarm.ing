@@ -213,6 +213,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/drones/flights/{id}/results': { post: { summary: 'A drone closes its flight with the outcome, findings and logbook readings' } },
       '/api/drones/flights/{id}/track': { post: { summary: 'A drone sends where it was during a flight' } },
       '/api/drones/flights/{id}/frames': { post: { summary: 'A drone sends one picture its onboard camera took during a flight' } },
+      '/api/aerials/{id}': { get: { summary: 'An aerial photo of the ground a holding\'s fields lie on (JPEG; size=small for a small one)' } },
+      '/api/aerials/{id}/marked': { get: { summary: 'The same photo with the fields outlined and named, as one SVG file' } },
       '/api/flights/{id}/replay': { get: { summary: 'A flight ready to play back: track, pictures and findings' } },
       '/api/flights/{id}/frames/{sequence}': { get: { summary: 'Show one picture from the onboard camera' } },
       '/api/flights/{id}/frames/remove': { post: { summary: 'Delete the pictures of a flight and keep its track' } },

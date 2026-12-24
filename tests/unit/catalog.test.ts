@@ -303,6 +303,9 @@ describe('translations', () => {
         // So is "Route", and Dutch says "Drone" too.
         'replay.legendRoute',
         'replay.legendDrone',
+        // A unit, and a number before a herd's own name.
+        'aerial.metres',
+        'aerial.herd',
         // Dutch writes "incident", "lynx" and "rover" as English does.
         'securityConsole.openIncidentsOne',
         'securityAlertEmail.rowIncident',

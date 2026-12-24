@@ -53,6 +53,7 @@ const droneScale = replay ? Math.max(1, replay.data.width / 700) : 1
 const canRemove = pictures.length > 0 && replay?.kind === 'flight' && board.hasHoldingScopePermission(farm, 'flights:write')
 const removed = qs.queryParam(rpUrl, 'ok') === 'removed'
 const backHref = farm ? (moveId === null ? `/dashboard/flights?farm=${farm.id}` : `/dashboard/herding?farm=${farm.id}`) : ''
+const groundCredit = replay?.ground ? strings.fillPlaceholders(copy.aerial.credit, { credit: replay.ground.credit }).replace(/\.$/, ',') : ''
 const durationText = replay ? player.clockText(replay.data.durationSeconds) : ''
 </script>
 
@@ -102,7 +103,10 @@ onDestroy(() => {
 
             <div data-replay-stage class="replay-stage">
               <section class="console-panel replay-map-panel">
-                <svg viewBox="0 0 {{ replay.data.width }} {{ replay.data.height }}" class="replay-map" role="img" aria-label="{t:replay.map}">
+                <svg viewBox="0 0 {{ replay.data.width }} {{ replay.data.height }}" class="replay-map @if (replay.ground) replay-map-photo @endif" role="img" aria-label="{t:replay.map}">
+                  @if (replay.ground)
+                    <image href="{{ replay.ground.url }}" x="{{ replay.ground.x }}" y="{{ replay.ground.y }}" width="{{ replay.ground.width }}" height="{{ replay.ground.height }}" preserveAspectRatio="none"></image>
+                  @endif
                   @foreach (replay.outlines as outline)
                     <polygon points="{{ outline.points }}" class="replay-field"><title>{{ outline.name }}</title></polygon>
                   @endforeach
@@ -144,6 +148,9 @@ onDestroy(() => {
                     <li><span class="replay-key replay-key-mark"></span>{t:replay.legendFinding}</li>
                   @endif
                 </ul>
+                @if (replay.ground)
+                  <p class="aerial-credit">{{ groundCredit }} <a href="{{ replay.ground.licenceUrl }}" target="_blank" rel="noopener license">{{ replay.ground.licence }}</a>.</p>
+                @endif
               </section>
 
               <section class="console-panel replay-camera" aria-labelledby="replay-camera-title">

@@ -821,7 +821,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       email_list_id: number
       subscriber_id: number
-      status: "subscribed" | "unsubscribed" | "pending" | "bounced"
+      status: "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"
       source: string
       subscribed_at: string
       unsubscribed_at: string
@@ -887,6 +887,20 @@ declare module '@stacksjs/database' {
       max_attempts: number
       duration_ms: number
       failed_at: string
+    }
+    farm_aerials: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      part: string
+      outcome: "picture" | "none" | "failed"
+      source: string
+      checked_at: string
+      sha256: string
+      byte_length: number
+      content_base64: string
     }
     farm_capabilities: {
       // columns
@@ -987,6 +1001,36 @@ declare module '@stacksjs/database' {
       boundary: string
       exclusions: string
       gates: string
+    }
+    flight_frames: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      mission_id: number
+      sequence: number
+      offset_seconds: number
+      latitude: number
+      longitude: number
+      altitude_m: number
+      heading_deg: number
+      sha256: string
+      byte_length: number
+      content_base64: string
+    }
+    flight_tracks: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      mission_id: number
+      source: "drone" | "sample"
+      started_at: string
+      duration_seconds: number
+      points: string
+      mob_points: string
     }
     form_fields: {
       // columns
@@ -2199,7 +2243,7 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       email: string
-      status: "subscribed" | "unsubscribed" | "pending" | "bounced"
+      status: "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"
       source: string
       unsubscribed_at: string
       user_id: number
@@ -2436,6 +2480,7 @@ declare module '@stacksjs/database' {
       password_changed_at: string | null
       last_login_at: string | null
       disabled_at: string | null
+      password_change_required_at: string | null
       two_factor_secret: string | null
       two_factor_enabled: number | null
       two_factor_last_used_step: number | null

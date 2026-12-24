@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **329 documented HTTP operations across 312 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **331 documented HTTP operations across 314 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -180,6 +180,7 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | `POST /api/drones/flights/{id}/track`, `POST /api/drones/flights/{id}/frames` | What the drone recorded: its track, and its camera pictures one at a time. See [Integrations](/guide/integrations#what-the-drone-recorded) |
 | `GET /api/flights/{id}/replay`, `GET /api/flights/{id}/frames/{sequence}`, `POST /api/flights/{id}/frames/remove` | A flight ready to play back, one of its pictures, or delete its pictures and keep the flight. Reading needs `flights:read` on the field, deleting `flights:write` |
 | `GET /api/herding/moves/{id}/replay` | A herd drive ready to play back. Needs `herding:read` for the whole holding |
+| `GET /api/aerials/{id}`, `GET /api/aerials/{id}/marked` | An aerial photo of the ground the holding's fields lie on (`?size=small` for 360 pixels wide), and the same photo with the fields outlined and named as one SVG file. Only for people who may see a field on it; the marked file needs `fields:read` |
 | `GET/POST /api/fleet/blackbox` | Post-flight `EASA AMC1 UAS.SPEC.050` telemetry anomaly analyzer and SHA-256 logbook. An owner releases a held aircraft with `operation: "inspection"`, the `logId` and 12 to 1000 characters of `evidence` saying what was checked; the release is signed with their account and written to the holding's audit log |
 | `GET/POST /api/security/regional-advisory` | Regional watch and biosecurity advisories in ~5 km Geohash cells, 7 days; posted near the holding's own mapped fields, at most 3 per holding per cell. Reading needs `lat` and `lon`; there is no default place |
 | `GET/POST /api/compliance/spray-journal`, `GET /signed-bundle` | Statutory 3-year `PflSchG §11` Spray Journal and Ed25519-signed multi-artifact regulator & insurer audit bundle |

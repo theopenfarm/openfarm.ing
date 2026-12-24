@@ -141,6 +141,13 @@ export default function () {
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping(60)
 
+  // An outline somebody imports gets its aerial photo within ten minutes.
+  schedule
+    .job('RefreshAerials')
+    .everyTenMinutes()
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping(10)
+
   // Left to itself the framework restores the newest dump once a month. A dump
   // is only known to be good once it has restored, and this database restores
   // in seconds, so every night's dump is tried. In server time, like the

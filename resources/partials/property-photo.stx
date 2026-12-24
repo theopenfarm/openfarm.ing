@@ -1,0 +1,76 @@
+<figure class="aerial" id="ground-{{ marked.fields[0].id }}">
+  <div class="aerial-frame">
+    @if (marked.photo)
+      <img src="{{ marked.photo.url }}" width="{{ marked.width }}" height="{{ marked.height }}" alt="{{ marked.alt }}" decoding="async" class="aerial-photo">
+    @endif
+    <svg viewBox="0 0 {{ marked.width }} {{ marked.height }}" class="aerial-marks" @if (marked.photo) aria-hidden="true" @else role="img" aria-label="{{ marked.alt }}" @endif>
+      <defs>
+        <mask id="around-{{ marked.fields[0].id }}" maskUnits="userSpaceOnUse" x="0" y="0" width="{{ marked.width }}" height="{{ marked.height }}">
+          @foreach (marked.outlines as outline)
+            <path d="{{ outline }}" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="{{ marked.halo.outer }}"></path>
+          @endforeach
+          @foreach (marked.outlines as outline)
+            <path d="{{ outline }}" fill="#000" stroke="#000" stroke-linejoin="round" stroke-width="{{ marked.halo.inner }}"></path>
+          @endforeach
+        </mask>
+      </defs>
+      <rect width="{{ marked.width }}" height="{{ marked.height }}" class="aerial-halo" mask="url(#around-{{ marked.fields[0].id }})"></rect>
+      @foreach (marked.outlines as outline)
+        <path d="{{ outline }}" class="aerial-edge-under"></path>
+        <path d="{{ outline }}" class="aerial-edge"></path>
+      @endforeach
+      @foreach (marked.exclusions as area)
+        <path d="{{ area }}" class="aerial-nofly"></path>
+      @endforeach
+      @foreach (marked.findings as finding)
+        <circle cx="{{ finding.x }}" cy="{{ finding.y }}" r="10" class="aerial-finding aerial-finding-{{ finding.severity }}"><title>{{ finding.label }}</title></circle>
+      @endforeach
+      @foreach (marked.gates as gate)
+        <circle cx="{{ gate.x }}" cy="{{ gate.y }}" r="11" class="aerial-gate"></circle>
+      @endforeach
+    </svg>
+    <div class="aerial-labels" aria-hidden="true">
+      @foreach (marked.fields as field)
+        <span class="aerial-label" style="left:{{ field.left }}%;top:{{ field.top }}%"><b class="aerial-number">{{ field.number }}</b><span class="aerial-name">{{ field.name }}<small>{{ field.size }}</small></span></span>
+      @endforeach
+      <span class="aerial-north"><i class="i-hugeicons-arrow-up-02"></i>N</span>
+      <span class="aerial-scale" style="width:{{ marked.scale.width }}%">{{ marked.scale.text }}</span>
+    </div>
+  </div>
+  <figcaption class="aerial-caption">
+    <ol class="aerial-list" aria-label="{t:aerial.fields}">
+      @foreach (marked.fields as field)
+        <li>
+          <b class="aerial-number" aria-hidden="true">{{ field.number }}</b>
+          <a href="/dashboard/fields?farm={{ farmId }}#parcel-{{ field.id }}-name">{{ field.name }}</a>
+          <span class="console-row-meta">{{ field.about }}</span>
+        </li>
+      @endforeach
+    </ol>
+    <ul class="aerial-legend">
+      <li><span class="aerial-key aerial-key-farm"></span>{t:aerial.legendFarm}</li>
+      <li><span class="aerial-key aerial-key-field"></span>{t:aerial.legendField}</li>
+      @if (marked.gates.length)
+        <li><span class="aerial-key aerial-key-gate"></span>{t:aerial.legendGate}</li>
+      @endif
+      @if (marked.exclusions.length)
+        <li><span class="aerial-key aerial-key-nofly"></span>{t:aerial.legendNoFly}</li>
+      @endif
+      @if (marked.findings.length)
+        <li><span class="aerial-key aerial-key-finding"></span>{t:aerial.legendFinding}</li>
+      @endif
+    </ul>
+    @if (marked.positionText)
+      <p class="console-note">{{ marked.positionText }}</p>
+    @endif
+    @if (marked.photo)
+      <div class="aerial-actions">
+        <a href="/api/aerials/{{ marked.photo.id }}/marked?farm={{ farmId }}" data-stx-no-router download class="console-chip console-chip-link"><i class="i-hugeicons-download-01" aria-hidden="true"></i>{t:aerial.save}</a>
+        <a href="{{ marked.photo.url }}" data-stx-no-router target="_blank" rel="noopener" class="console-chip console-chip-link">{t:aerial.large}</a>
+      </div>
+      <p class="aerial-credit">{{ marked.creditText }} <a href="{{ marked.photo.licenceUrl }}" target="_blank" rel="noopener license">{{ marked.photo.licence }}</a>. {t:aerial.added}</p>
+    @else
+      <p class="console-note">@if (marked.pending){t:aerial.pending}@else{t:aerial.none}@endif</p>
+    @endif
+  </figcaption>
+</figure>

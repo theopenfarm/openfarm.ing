@@ -187,6 +187,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries, and emails the owner once at each stage |
 | `WarnFrostNights` | Hourly, looks from `14:00` to `19:00` in March to May | Emails the owner of a holding with frost protection on or requested when the coming night may freeze, once per night |
 | `WatchDrones` | Hourly | Marks connected drones that have been silent for a day as offline, closes flights without a result after a day so they are booked again, and emails the owner once when a drone went quiet, waits for something only a person can do, or has papers running out within 14 days |
+| `RefreshAerials` | Every 10 minutes | Fetches the aerial photo of each holding's fields that is missing, from the survey authority of the place (`app/Support/aerial/sources.ts`), 24 at most per run. A photo is renewed after a year; where an authority has none it is asked again after 30 days, and after an hour when it did not answer |
 | `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows, and deletes gate passes 30 days after they expired or were revoked (the longest incident window a zone can set) |
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
 | `MonitorLoneWorkerCheckIns` | Every 5 minutes | Raises the alarm for overdue lone-worker check-ins: owner email, webhooks, and the live stream |
@@ -194,7 +195,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `MonitorHerdDrives` | Every 5 minutes | Raises `herd_move.overdue` for a drone drive still flying 10 minutes past its longest allowed time, and never changes the move: a person has to find the mob and report it |
 
 A job whose process died leaves a lock behind that holds back the next run.
-Each lock expires by itself: after 10 minutes for the five-minute jobs, 30
+Each lock expires by itself: after 10 minutes for `RefreshAerials` and the five-minute jobs, 30
 minutes for the hourly ones and an hour for the rest.
 
 ## Liveness, readiness & background work probes (`GET /api/health/live`, `/ready`, `/jobs`)

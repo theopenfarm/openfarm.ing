@@ -20,6 +20,7 @@ const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farm
 // published one must meet rather than counts worked out from sample figures.
 const benchmarkPolicy = { minK: 5, epsilon: 1.0 }
 
+const property = await import(nodePath.join(process.cwd(), 'app/Support/aerial/property.ts'))
 const portfolioRows = []
 for (const h of holdings) {
   // Each figure follows the permission it needs, so a team member sees
@@ -27,15 +28,17 @@ for (const h of holdings) {
   const canSeeSecurity = board.hasHoldingScopePermission(h, 'security:read')
   const fieldIds = board.scopedFieldIds(h, 'fields:read')
   const detectionIds = board.scopedFieldIds(h, 'detections:read')
-  const [fields, detections, overview] = await Promise.all([
+  const [fields, detections, overview, fromAbove] = await Promise.all([
     board.fieldsFor(h.id, fieldIds),
     board.detectionTotals(h.id, detectionIds),
     canSeeSecurity ? sec.securityOverviewFor(h.id) : Promise.resolve(null),
+    property.propertyFromAbove(h.id, { fields: fieldIds, detections: [], herds: false }),
   ])
   portfolioRows.push({
     id: h.id,
     name: h.name,
     region: h.region || '-',
+    thumb: property.describedPhotos(fromAbove.slice(0, 1)).map(marked => ({ ...marked, alt: strings.fillPlaceholders(copy.aerial.thumbAlt, { name: h.name }) }))[0] ?? null,
     role: h.role,
     accessVia: h.accessVia,
     hectares: h.hectares || fields.reduce((a, f) => a + Number(f.hectares ?? 0), 0),
@@ -135,8 +138,22 @@ onDestroy(() => {
                   @foreach (portfolioRows as row)
                     <tr>
                       <td>
-                        <strong>{{ row.name }}</strong>
-                        <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.region }}</span>
+                        <div class="aerial-row">
+                          @if (row.thumb && row.thumb.photo)
+                            <a href="/dashboard/fields?farm={{ row.id }}" class="aerial-thumb">
+                              <img src="{{ row.thumb.photo.url }}&amp;size=small" width="120" height="90" alt="{{ row.thumb.alt }}" loading="lazy">
+                              <svg viewBox="0 0 {{ row.thumb.width }} {{ row.thumb.height }}" aria-hidden="true">
+                                @foreach (row.thumb.outlines as outline)
+                                  <path d="{{ outline }}"></path>
+                                @endforeach
+                              </svg>
+                            </a>
+                          @endif
+                          <span>
+                            <strong>{{ row.name }}</strong>
+                            <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.region }}</span>
+                          </span>
+                        </div>
                       </td>
                       <td>{t:enums.teamRole.{{ row.role }}} ({t:enums.accessVia.{{ row.accessVia }}})</td>
                       <td class="telemetry">@if (row.canSeeFields){{ row.fieldCount }}@else - @endif / {{ strings.formatFigure(row.hectares) }} ha</td>

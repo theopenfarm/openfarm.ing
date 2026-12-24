@@ -195,6 +195,7 @@ export const SCHEDULED_JOB_CADENCE_MS: Readonly<Record<string, number>> = {
   RunRetentionSweep: DAY_MS,
   PurgeDetachedHoldings: DAY_MS,
   PurgeUnconfirmedSignups: DAY_MS,
+  RefreshAerials: 10 * MINUTE_MS,
 }
 
 export interface ScheduledJobHealth {
