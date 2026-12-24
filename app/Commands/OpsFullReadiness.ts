@@ -8,6 +8,7 @@ import { summarizeAiActGovernance } from '../Support/security/ai-act-ledger'
 import { evaluateOpenFarmProdPosture } from '../Support/security/feature-killswitch'
 import { verifyHoldingKeyTransparency } from '../Support/security/shamir-key-transparency'
 import { evaluatePlatformSlo } from '../Support/security/slo-quota'
+import { runComplianceAuditReport } from './ComplianceAudit'
 
 export default defineCommand({
   name: 'ops:readiness',
@@ -40,6 +41,8 @@ export default defineCommand({
 
       let pendingAi = 0
       const ktBroken: number[] = []
+      const auditBroken: number[] = []
+      let complianceNonCompliant = 0
       for (const farm of farms) {
         if (!farm?.id) continue
         const id = Number(farm.id)
@@ -53,7 +56,21 @@ export default defineCommand({
         }
       }
 
-      log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken.length}, aiPendingHitl=${pendingAi}`)
+      if (!dbFailed) {
+        try {
+          const compliance = await runComplianceAuditReport()
+          complianceNonCompliant = compliance.nonCompliantCount
+          for (const entry of compliance.entries) {
+            if (!entry.auditChainValid)
+              auditBroken.push(entry.farmId)
+          }
+        }
+        catch (err) {
+          log.warn(`[ops:readiness] Four-pillar compliance summary could not be computed: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
+
+      log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken.length}, auditBroken=${auditBroken.length}, complianceNonCompliant=${complianceNonCompliant}, aiPendingHitl=${pendingAi}`)
       for (const finding of posture.findings.filter(finding => finding.severity === 'warning'))
         log.warn(`[ops:readiness] ${finding.code}: ${finding.message}`)
       // A burnt error budget is reported, never a reason to refuse a release:
@@ -73,6 +90,18 @@ export default defineCommand({
             'Entries of the append-only device key log were changed, removed or cannot be read. Investigate before trusting the device keys of these holdings.',
           ],
           url: 'https://openfarm.ing/docs/guide/operations',
+        })
+      }
+      if (auditBroken.length > 0) {
+        log.error(`[ops:readiness] Holding security audit hash chain BROKEN for farm(s) ${auditBroken.join(', ')}. The release goes ahead; investigate audit trail integrity immediately.`)
+        await sendAlert({
+          title: `Holding audit hash chain broken for ${auditBroken.length} holding(s)`,
+          source: 'ops:readiness',
+          detail: [
+            `Farm ids: ${auditBroken.join(', ')}`,
+            'Tamper-evident holding security audit chain verification failed. Run `buddy compliance:audit --json` and inspect the holding audit trail.',
+          ],
+          url: 'https://openfarm.ing/docs/guide/regulatory-compliance',
         })
       }
       // Nor may a date in a text file stop a release. security-txt.yml renews
