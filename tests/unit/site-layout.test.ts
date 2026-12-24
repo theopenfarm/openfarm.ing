@@ -92,3 +92,32 @@ test('the account page tells a signed-out visitor how an email confirmation link
     context.requestContext = previous
   }
 })
+
+test('signed-out top navigation shows pricing and adopt-a-tree while omitting signed-in workspace chrome', async () => {
+  const html = await renderLayout({ pagePath: '/trees', activeNav: 'trees' })
+  expect(html).not.toContain('data-signed-in="true"')
+  expect(html).toContain('href="/pricing"')
+  expect(html).toMatch(/href="\/trees"[^>]*aria-current="page"/)
+  expect(html).toContain('href="/login"')
+  expect(html).not.toContain('action="/api/auth/sign-out"')
+})
+
+test('tree directory and subscriber views render with zero warnings and zero em-dashes', async () => {
+  const warnings = spyOn(console, 'warn')
+  try {
+    for (const view of ['resources/views/trees.stx', 'resources/views/my-trees.stx', 'resources/views/dashboard/trees.stx']) {
+      const html = await renderTemplate(resolve(view), {
+        context: {},
+        options,
+        processClientScripts: false,
+        templateOnly: true,
+      })
+      expect(warnings.mock.calls.flat().filter(value => String(value).includes('[stx] server <script>'))).toEqual([])
+      expect(html).not.toContain('—')
+      expect(html).not.toContain('–')
+    }
+  }
+  finally {
+    warnings.mockRestore()
+  }
+})

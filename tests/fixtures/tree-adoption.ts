@@ -1,0 +1,432 @@
+import type { Stripe } from '@stacksjs/payments'
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import { Auth, authCookieName } from '@stacksjs/auth'
+import { db } from '@stacksjs/database'
+import { renderTemplate } from '@stacksjs/stx/render'
+import { StripeWebhookAction } from '../../app/Actions/Payments/StripeWebhookAction'
+import Farm from '../../app/Models/Farm'
+import TreeAdoption from '../../app/Models/TreeAdoption'
+import {
+  applyTreeStripeEvent,
+  cancelTreeAdoptionForUser,
+  resumeTreeAdoptionForUser,
+  startTreeAdoptionSubscription,
+  syncOfferingPaymentProduct,
+} from '../../app/Support/trees/billing'
+import {
+  createTreeOfferingForHolding,
+  createTreeShipmentForHolding,
+  createTreeUpdateForHolding,
+  getPublicTreeProfile,
+  getUserAdoptionForOffering,
+  listHoldingAdoptionsAndShipments,
+  listPublicTreeOfferings,
+  listUserAdoptions,
+  listUserTreeTransactions,
+  updateAdoptionProfileForUser,
+  updateTreeOfferingForHolding,
+  updateTreeShipmentForHolding,
+} from '../../app/Support/trees/catalog'
+
+const now = new Date().toISOString()
+
+async function createUser(name: string, email: string): Promise<number> {
+  const inserted = await db
+    .insertInto('users')
+    .values({
+      name,
+      email,
+      password: 'hashed-test-password',
+      email_verified_at: now,
+      created_at: now,
+      updated_at: now,
+    } as any)
+    .returning('id')
+    .executeTakeFirst()
+  assert(inserted?.id, `User ${email} created`)
+  return Number(inserted.id)
+}
+
+const farmerAId = await createUser('Elena Ortega', 'elena@citrus-farm.test')
+const farmerBId = await createUser('Lukas Weber', 'lukas@other-farm.test')
+const adopterId = await createUser('Mina Lind', 'mina@adopter.test')
+const secondAdopterId = await createUser('Jonas Berg', 'jonas@adopter.test')
+
+const farmA = await Farm.create({
+  user_id: farmerAId,
+  name: 'Finca Sol',
+  slug: 'finca-sol',
+  region: 'Andalusia, Spain',
+  segment: 'permanent',
+  hectares: 18,
+})
+const farmB = await Farm.create({
+  user_id: farmerBId,
+  name: 'Hof Nord',
+  slug: 'hof-nord',
+  region: 'Altes Land, Germany',
+  segment: 'permanent',
+  hectares: 12,
+})
+
+// 1. Farmer A publishes an exclusive Valencia Orange Tree and a shared Picual Olive Tree.
+const orange = await createTreeOfferingForHolding(Number(farmA.id), {
+  name: 'Valencia Orange Tree #14',
+  species: 'orange',
+  variety: 'Valencia Late',
+  tree_code: 'ROW-04-T14',
+  region: 'Andalusia, Spain',
+  story: 'South-facing slope irrigated with rainwater cisterns.',
+  planted_year: 2016,
+  latitude: 37.3891,
+  longitude: -5.9845,
+  annual_price_cents: 8900,
+  currency: 'eur',
+  billing_interval: 'year',
+  shipments_per_year: 2,
+  harvest_months: 'Nov, Feb',
+  box_weight_kg: 5,
+  box_contents: '5 kg tree-ripened Valencia oranges, unwashed',
+  capacity: 1,
+  field_id: null,
+  status: 'active',
+})
+const syncedProduct = await syncOfferingPaymentProduct(orange.id)
+assert(syncedProduct !== null, 'offering product sync completed cleanly')
+
+const olive = await createTreeOfferingForHolding(Number(farmA.id), {
+  name: 'Centenary Picual Olive #3',
+  species: 'olive',
+  variety: 'Picual',
+  tree_code: 'OLV-01-T03',
+  region: 'Jaen, Spain',
+  story: 'Dry-farmed heritage olive tree pressing cold-extracted oil.',
+  planted_year: 1948,
+  latitude: 37.7796,
+  longitude: -3.7849,
+  annual_price_cents: 12900,
+  currency: 'eur',
+  billing_interval: 'year',
+  shipments_per_year: 2,
+  harvest_months: 'Nov, Apr',
+  box_weight_kg: 2.5,
+  box_contents: '2.5 L cold-pressed early harvest extra virgin olive oil',
+  capacity: 2,
+  field_id: null,
+  status: 'active',
+})
+await syncOfferingPaymentProduct(olive.id)
+
+// 2. Multi-tenant holding isolation: Farmer B cannot edit Farmer A's tree or post updates to it.
+const foreignUpdate = await updateTreeOfferingForHolding(Number(farmB.id), orange.id, {
+  name: 'Hijacked Tree',
+  species: 'orange',
+  variety: '',
+  tree_code: '',
+  region: '',
+  story: '',
+  planted_year: null,
+  latitude: null,
+  longitude: null,
+  annual_price_cents: 1000,
+  currency: 'eur',
+  billing_interval: 'year',
+  shipments_per_year: 1,
+  harvest_months: 'Jan',
+  box_weight_kg: null,
+  box_contents: 'Hijacked box',
+  capacity: 1,
+  field_id: null,
+  status: 'paused',
+})
+assert.equal(foreignUpdate, false, 'another holding must not modify Farmer A tree offering')
+
+const foreignJournal = await createTreeUpdateForHolding(Number(farmB.id), orange.id, farmerBId, {
+  stage: 'blossom',
+  title: 'Unauthorized update',
+  body: 'Should never be accepted across holdings.',
+  canopy_health_pct: 50,
+  rainfall_mm: 5,
+  recorded_at: '2026-04-02',
+})
+assert.equal(foreignJournal, null, 'another holding must not post updates to Farmer A tree')
+
+// 3. Farmer A posts a seasonal journal entry and public catalog/profile reflect it.
+const updateId = await createTreeUpdateForHolding(Number(farmA.id), orange.id, farmerAId, {
+  stage: 'blossom',
+  title: 'Spring orange blossom in full scent',
+  body: 'Bees are active across row 4 after 18 mm of gentle rain.',
+  canopy_health_pct: 94,
+  rainfall_mm: 18.5,
+  recorded_at: '2026-04-02',
+})
+assert(updateId && updateId > 0, 'seasonal update created')
+
+const publicList = await listPublicTreeOfferings({ species: 'orange' })
+assert.equal(publicList.length, 1)
+assert.equal(publicList[0]!.slug, orange.slug)
+assert.equal(publicList[0]!.latestUpdate?.stage, 'blossom')
+
+const profile = await getPublicTreeProfile(orange.slug)
+assert(profile, 'public tree profile found')
+assert.equal(profile.updates.length, 1)
+assert.equal(profile.offering.remainingSpots, 1)
+
+// 4. Adopter subscribes to rent the Valencia Orange Tree (local Stacks ledger billing).
+const adopted = await startTreeAdoptionSubscription({
+  slug: orange.slug,
+  user: { id: adopterId, name: 'Mina Lind', email: 'mina@adopter.test' },
+  profile: {
+    tree_nickname: 'Sunny Valencia',
+    dedication: 'For Sunday breakfasts',
+    shipping_name: 'Mina Lind',
+    shipping_address: 'Gartenweg 12, 20095 Hamburg, Germany',
+  },
+})
+assert.equal(adopted.ok, true, 'adoption succeeded')
+assert.equal(adopted.mode, 'local')
+assert.equal(adopted.shipmentsScheduled, 2, '2 annual harvest shipments auto-scheduled')
+
+// Verify native Stacks subscriptions + payment_transactions rows exist.
+const subRow = await db.selectFrom('subscriptions').selectAll().where('id', '=', adopted.subscriptionId).executeTakeFirst()
+assert(subRow, 'native subscriptions row exists')
+assert.equal(subRow.type, 'tree_adoption')
+assert.equal(subRow.provider_status, 'active')
+
+const userTxs = await listUserTreeTransactions(adopterId)
+assert.equal(userTxs.length, 1)
+assert.equal(userTxs[0]!.amount, 8900)
+
+// 5. Capacity enforcement: second adopter is rejected when exclusive tree is full.
+const soldOut = await startTreeAdoptionSubscription({
+  slug: orange.slug,
+  user: { id: secondAdopterId, name: 'Jonas Berg', email: 'jonas@adopter.test' },
+  profile: { tree_nickname: '', dedication: '', shipping_name: 'Jonas Berg', shipping_address: '' },
+})
+assert.equal(soldOut.ok, false)
+assert.equal(soldOut.code, 'sold_out')
+
+// 6. Farmer A tracks and ships Box #1; Farmer B cannot touch it.
+const holdingAdoptions = await listHoldingAdoptionsAndShipments(Number(farmA.id))
+assert.equal(holdingAdoptions.length, 1)
+const firstBox = holdingAdoptions[0]!.shipments[0]!
+assert.equal(firstBox.status, 'scheduled')
+
+const foreignShipEdit = await updateTreeShipmentForHolding(Number(farmB.id), firstBox.id, {
+  status: 'shipped',
+  scheduled_for: firstBox.scheduledFor,
+  weight_kg: 5.2,
+  carrier: 'Intruder',
+  tracking_code: 'BAD',
+  notes: '',
+})
+assert.equal(foreignShipEdit, false, 'other holding cannot update shipment')
+
+const shippedOk = await updateTreeShipmentForHolding(Number(farmA.id), firstBox.id, {
+  status: 'shipped',
+  scheduled_for: firstBox.scheduledFor,
+  weight_kg: 5.3,
+  carrier: 'DHL GoGreen',
+  tracking_code: 'JJD14099887766',
+  notes: '13.4 Brix sweetness, picked at dawn',
+})
+assert.equal(shippedOk, true)
+
+const extraBoxId = await createTreeShipmentForHolding(Number(farmA.id), {
+  tree_adoption_id: adopted.adoptionId,
+  season_label: 'Bonus Late Harvest Box',
+  status: 'scheduled',
+  scheduled_for: 'Mar 2027',
+  weight_kg: 3,
+  carrier: '',
+  tracking_code: '',
+  notes: '',
+})
+assert(extraBoxId && extraBoxId > 0)
+
+// 7. Adopter follows tree profile, updates nickname, cancels at period end, and resumes.
+const profileSaved = await updateAdoptionProfileForUser(adopterId, adopted.adoptionId, {
+  tree_nickname: 'Golden Valencia',
+  dedication: 'Family grove',
+  shipping_name: 'Mina Lind',
+  shipping_address: 'Hafenstrasse 8, 20095 Hamburg, Germany',
+})
+assert.equal(profileSaved, true)
+
+const wrongUserCancel = await cancelTreeAdoptionForUser(secondAdopterId, adopted.adoptionId)
+assert.equal(wrongUserCancel, 'not_found', 'another user cannot cancel adopter subscription')
+
+const canceled = await cancelTreeAdoptionForUser(adopterId, adopted.adoptionId)
+assert.equal(canceled, 'canceling')
+const resumed = await resumeTreeAdoptionForUser(adopterId, adopted.adoptionId)
+assert.equal(resumed, true)
+
+const adopterView = await getUserAdoptionForOffering(adopterId, orange.id)
+assert(adopterView)
+assert.equal(adopterView.treeNickname, 'Golden Valencia')
+assert.equal(adopterView.status, 'active')
+assert.equal(adopterView.shipments.length, 3)
+assert.equal(adopterView.shipments[0]!.carrier, 'DHL GoGreen')
+
+const myTrees = await listUserAdoptions(adopterId)
+assert.equal(myTrees.length, 1)
+
+// 8. Stripe webhook lifecycle reconciliation via `@stacksjs/payments` `checkoutOutcome` + `subscriptionGrantsAccess`.
+const pendingStripeAdoption = await TreeAdoption.create({
+  tree_offering_id: olive.id,
+  farm_id: Number(farmA.id),
+  user_id: secondAdopterId,
+  billing_mode: 'stripe',
+  status: 'pending',
+  quantity: 1,
+  unit_price_cents: 12900,
+  currency: 'eur',
+  billing_interval: 'year',
+  shipments_per_year: 2,
+  cancel_at_period_end: false,
+})
+const stripeAdoptionId = Number(pendingStripeAdoption.id)
+
+const checkoutEvent = {
+  id: 'evt_test_tree_checkout_1',
+  type: 'checkout.session.completed',
+  data: {
+    object: {
+      id: 'cs_test_tree_1',
+      mode: 'subscription',
+      payment_status: 'paid',
+      client_reference_id: `tree_adoption:${stripeAdoptionId}`,
+      subscription: 'sub_test_olive_1',
+      payment_intent: 'pi_test_olive_1',
+      customer: 'cus_test_jonas_1',
+      amount_total: 12900,
+      currency: 'eur',
+      metadata: { tree_adoption_id: String(stripeAdoptionId) },
+    },
+  },
+} as unknown as Stripe.Event
+
+const checkoutApplied = await applyTreeStripeEvent(checkoutEvent)
+assert.equal(checkoutApplied.handled, true)
+assert.equal(checkoutApplied.adoptionId, stripeAdoptionId)
+
+const stripeAdoptionAfterCheckout = await getUserAdoptionForOffering(secondAdopterId, olive.id)
+assert(stripeAdoptionAfterCheckout)
+assert.equal(stripeAdoptionAfterCheckout.status, 'active')
+assert.equal(stripeAdoptionAfterCheckout.providerSubscriptionId, 'sub_test_olive_1')
+assert.equal(stripeAdoptionAfterCheckout.shipments.length, 2, 'Stripe webhook auto-scheduled 2 olive harvest boxes')
+
+const cancelPeriodEndEvent = {
+  id: 'evt_test_tree_sub_upd_1',
+  type: 'customer.subscription.updated',
+  data: {
+    object: {
+      id: 'sub_test_olive_1',
+      status: 'active',
+      cancel_at_period_end: true,
+      metadata: { tree_adoption_id: String(stripeAdoptionId) },
+      items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 86400 * 180 }] },
+    },
+  },
+} as unknown as Stripe.Event
+
+await applyTreeStripeEvent(cancelPeriodEndEvent)
+const cancelingAdoption = await getUserAdoptionForOffering(secondAdopterId, olive.id)
+assert.equal(cancelingAdoption?.status, 'canceling')
+assert.equal(cancelingAdoption?.cancelAtPeriodEnd, true)
+
+const deletedEvent = {
+  id: 'evt_test_tree_sub_del_1',
+  type: 'customer.subscription.deleted',
+  data: {
+    object: {
+      id: 'sub_test_olive_1',
+      status: 'canceled',
+      cancel_at_period_end: true,
+      metadata: { tree_adoption_id: String(stripeAdoptionId) },
+      items: { data: [] },
+    },
+  },
+} as unknown as Stripe.Event
+
+await applyTreeStripeEvent(deletedEvent)
+const afterDelete = await db.selectFrom('tree_adoptions').select(['status']).where('id', '=', stripeAdoptionId).executeTakeFirst()
+assert.equal(afterDelete?.status, 'canceled')
+
+// Verify StripeWebhookAction rejects missing config / missing signature.
+const prevSecret = process.env.STRIPE_WEBHOOK_SECRET
+try {
+  delete process.env.STRIPE_WEBHOOK_SECRET
+  const missingSecretRes = await StripeWebhookAction.handle({ headers: new Headers() } as unknown as RequestInstance)
+  assert.equal(missingSecretRes.status, 503)
+
+  process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test_secret'
+  const missingSigRes = await StripeWebhookAction.handle({ headers: new Headers() } as unknown as RequestInstance)
+  assert.equal(missingSigRes.status, 400)
+}
+finally {
+  if (prevSecret === undefined)
+    delete process.env.STRIPE_WEBHOOK_SECRET
+  else
+    process.env.STRIPE_WEBHOOK_SECRET = prevSecret
+}
+
+// 9. Signed-in top navigation renders workspace links and omits Pricing & marketing mega-menus.
+const issued = await Auth.createToken({ id: farmerAId, name: 'Elena Ortega', email: 'elena@citrus-farm.test' } as any, 'tree-nav-test')
+const token = typeof issued === 'string' ? issued : String((issued as { plainTextToken?: string, token?: string }).plainTextToken ?? (issued as { token?: string }).token ?? '')
+assert(token.length > 0, 'session token issued for nav test')
+
+const stxOptions = {
+  partialsDir: resolve('resources/partials'),
+  layoutsDir: resolve('resources/views/layouts'),
+}
+const ctx = globalThis as { requestContext?: unknown }
+const prevCtx = ctx.requestContext
+try {
+  // Signed-in render
+  ctx.requestContext = {
+    url: () => 'https://openfarm.ing/dashboard/trees',
+    cookie: (name: string) => name === authCookieName() ? token : null,
+  }
+  const signedInHtml = await renderTemplate(resolve('resources/views/dashboard/trees.stx'), {
+    context: {},
+    options: stxOptions,
+    processClientScripts: false,
+    templateOnly: true,
+  })
+  assert(signedInHtml.includes('data-signed-in="true"'), 'signed-in header carries data-signed-in')
+  assert(signedInHtml.includes('href="/dashboard/trees"'), 'signed-in top nav links to Orchard trees')
+  assert(signedInHtml.includes('href="/my-trees"'), 'signed-in top nav links to My trees')
+  assert(signedInHtml.includes('action="/api/auth/sign-out"'), 'signed-in top nav includes Sign out')
+  assert(!signedInHtml.includes('href="/pricing"'), 'signed-in top nav omits Pricing')
+  assert(!signedInHtml.includes('class="mega mega-features"'), 'signed-in top nav omits marketing mega-menus')
+  assert(signedInHtml.includes('Valencia Orange Tree #14'), 'farmer console renders holding tree offering')
+  assert(!signedInHtml.includes('—') && !signedInHtml.includes('–'), 'zero em-dashes in rendered console')
+
+  // Adopter tree profile render
+  const adopterIssued = await Auth.createToken({ id: adopterId, name: 'Mina Lind', email: 'mina@adopter.test' } as any, 'adopter-view-test')
+  const adopterToken = typeof adopterIssued === 'string' ? adopterIssued : String((adopterIssued as { plainTextToken?: string, token?: string }).plainTextToken ?? (adopterIssued as { token?: string }).token ?? '')
+  ctx.requestContext = {
+    url: () => `https://openfarm.ing/trees/${orange.slug}`,
+    cookie: (name: string) => name === authCookieName() ? adopterToken : null,
+  }
+  const profileHtml = await renderTemplate(resolve('resources/views/trees/[slug].stx'), {
+    context: { params: { slug: orange.slug } },
+    options: stxOptions,
+    processClientScripts: false,
+    templateOnly: true,
+  })
+  assert(profileHtml.includes('Golden Valencia'), 'tree profile shows adopter custom nickname')
+  assert(profileHtml.includes('DHL GoGreen'), 'tree profile shows shipment carrier')
+  assert(profileHtml.includes('Spring orange blossom in full scent'), 'tree profile shows orchard journal entry')
+  const profileHeader = profileHtml.slice(0, profileHtml.indexOf('</header>'))
+  assert(profileHeader.includes('data-signed-in="true"'), 'signed-in adopter header has workspace nav')
+  assert(!profileHeader.includes('href="/pricing"'), 'signed-in adopter does not see Pricing in top nav')
+  assert(!profileHtml.includes('—') && !profileHtml.includes('–'), 'zero em-dashes in tree profile')
+}
+finally {
+  ctx.requestContext = prevCtx
+}
+
+console.log(JSON.stringify({ oracle: 'tree-adoption', offerings: 2, adoptions: 2, verified: true }))
