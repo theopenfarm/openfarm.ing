@@ -147,6 +147,7 @@ cyber-physical protection without client-side state drift:
 - **Incidents & GDPR Evidence Vault:** Confirm, illuminate, verify via drone or `OFR-1` rover, dismiss with false-positive feedback, freeze under Legal Hold, or export signed SHA-256 chain-of-custody manifests.
 - **Authorized presence & delivery passes:** Register scheduled milk tankers, worker beacons, farm vehicles, and Livestock Guardian Dog collars.
 - **Cyber-physical readiness & Island Mode:** Run an on-demand silent readiness drill (`POST /api/security/readiness-drill`) or export a signed offline Island Mode snapshot (`GET /api/security/island-snapshot`).
+- **Regulatory compliance hub (`#regulatory-compliance`):** Inspect the live four-pillar compliance scorecard, download the signed v2 Annual Compliance Archive (`/api/compliance/export`), Art. 30 RoPA, or printable A4 `BDSG §4(2)` entrance signage, and log or update GDPR Art. 33/34 personal data breaches, Art. 15-22 DSAR statuses, and Art. 18 processing restrictions inline.
 - **Multi-holding switcher:** Farmers and cooperatives managing multiple holdings can switch active holdings via `?farm=<id>` across every page in the dashboard rail (`/dashboard`, `/dashboard/capabilities`, `/dashboard/flights`, `/dashboard/detections`, `/dashboard/herding`, `/dashboard/security`, `/dashboard/sustainability`, and `/dashboard/fleet`).
 
 See [Farm and property security](/guide/farm-security) for the full architecture.

@@ -1,8 +1,11 @@
 import type { SecurityOverview } from '../../app/Support/security/security-overview'
 import { describe, expect, test } from 'bun:test'
+import { KitzrettungConfirmAction } from '../../app/Actions/Security/KitzrettungRescueAction'
+import { runComplianceAuditReport } from '../../app/Commands/ComplianceAudit'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
 import { composeSecurityAlertEmail } from '../../app/Mail/SecurityAlertEmail'
-import { KitzrettungConfirmAction } from '../../app/Actions/Security/KitzrettungRescueAction'
+import { recordAiActDecision } from '../../app/Support/security/ai-act-ledger'
+import { launchHold } from '../../app/Support/fleet/flight-blackbox'
 import { buildFarmerGdprExport } from '../../app/Support/account-gdpr'
 import { evaluateDriftWaterAndSeedDust } from '../../app/Support/agronomy/drift-water-matrix'
 import { evaluateDuevRedZoneCompliance } from '../../app/Support/agronomy/duev-red-zone-compliance'
@@ -1976,5 +1979,122 @@ describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signa
 
     const dupRelease = await KitzrettungConfirmAction.handle(makeReq({ pin_id: 'fawn-9', volunteer: 'Max', action: 'release' })) as Response
     expect(dupRelease.status).toBe(409)
+  })
+
+  test('scorecard & watchdog surface pending EU AI Act review, open Kitzrettung holds, and stale DPIAs', () => {
+    const farmId = 980_032
+    recordAiActDecision({
+      farmId,
+      modelId: 'herd-drive-v2',
+      modelVersion: '2.1.0',
+      domain: 'autonomous_herding',
+      riskTier: 'high_risk',
+      inputFeatures: { thi: 71, windMs: 4.5 },
+      confidence: 0.93,
+      sensorAgeMinutes: 3,
+      recommendation: 'Hold pasture gate transfer until dusk.',
+    })
+    const link = createKitzrettungLink('https://openfarm.ing', {
+      farmId,
+      fieldId: 9,
+      fieldName: 'Nordwiese',
+      pins: [
+        { id: 'fawn-a', label: 'Fawn A', lat: 48.14, lon: 11.58, thermalDeltaC: 9.0, confidence: 0.92 },
+        { id: 'fawn-b', label: 'Fawn B', lat: 48.141, lon: 11.581, thermalDeltaC: 8.8, confidence: 0.91 },
+      ],
+      ttlSeconds: 43_200,
+    })
+    confirmFawnRescued(link.token, 'fawn-a', 'Lena')
+
+    const staleOverview = {
+      mode: 'working_day',
+      zone: { zoneDigestSha256: 'a'.repeat(64), retentionHours: 72, privacyMaskCount: 2, humanStandoffM: 30, humanStandoffAglM: 25 },
+      metrics: { legalHolds: 0, purgedCount: 10 },
+      permit: {
+        soraPermitRef: 'DE-LBA-SORA-2026-99',
+        soraValid: true,
+        soraExpiresAt: '2027-06-01T00:00:00Z',
+        nightStrobeVerified: true,
+        gdprSignageVerifiedAt: '2026-01-01T00:00:00Z',
+        dpiaCompletedAt: '2022-01-01T00:00:00Z',
+      },
+    } as unknown as SecurityOverview
+
+    const scorecard = evaluateHoldingComplianceScorecard({
+      farmId,
+      farmName: 'Hof Nordwiese',
+      overview: staleOverview,
+      now: new Date('2026-12-24T12:00:00Z'),
+    })
+    expect(scorecard.pillars.gdprBdsg.warnings.some(w => w.includes('AI Act Art. 14'))).toBe(true)
+    expect(scorecard.pillars.gdprBdsg.warnings.some(w => w.includes('Art. 35(11)'))).toBe(true)
+    expect(scorecard.pillars.tierSchGWelfare.warnings.some(w => w.includes('awaiting rescue'))).toBe(true)
+    expect(scorecard.pillars.tierSchGWelfare.warnings.some(w => w.includes('awaiting post-mowing release'))).toBe(true)
+
+    const findings = evaluateHoldingComplianceWatchdog(farmId, Date.parse('2026-12-24T12:00:00Z'))
+    expect(findings.some(f => f.category === 'ai_act_review')).toBe(true)
+    expect(findings.some(f => f.category === 'kitzrettung')).toBe(true)
+  })
+
+  test('launchHold blocks grounded occurrence aircraft and clears after inspector release & ECCAIRS filing', () => {
+    const farmId = 980_033
+    const occ = recordEasaOccurrence({
+      farmId,
+      assetSerial: 'OF-GROUND-7',
+      kind: 'c2_or_fts_failure',
+      occurredAtIso: '2026-12-20T09:00:00Z',
+      summary: 'C2 link dropped over north headland during test flight.',
+      recordedBy: 'pilot@example.de',
+      now: new Date('2026-12-20T09:10:00Z'),
+    })
+    expect(launchHold(farmId, 'OF-GROUND-7')?.status).toBe(409)
+    expect(launchHold(farmId, '')?.status).toBe(422)
+    expect(summarizeEasaOccurrences(farmId, new Date('2026-12-24T12:00:00Z')).overdue72hCount).toBe(1)
+
+    markEasaOccurrenceReported({
+      farmId,
+      occurrenceId: occ.occurrenceId,
+      eccairsReference: 'DE-LBA-2026-00991',
+      actor: 'pilot@example.de',
+      now: new Date('2026-12-24T12:05:00Z'),
+    })
+    expect(summarizeEasaOccurrences(farmId, new Date('2026-12-24T12:10:00Z')).overdue72hCount).toBe(0)
+
+    releaseOccurrenceGrounding({
+      farmId,
+      occurrenceId: occ.occurrenceId,
+      inspector: 'inspector@example.de',
+      evidence: 'Replaced primary RF transceiver and verified dual-link failover on range test.',
+      now: new Date('2026-12-24T12:15:00Z'),
+    })
+    expect(launchHold(farmId, 'OF-GROUND-7')).toBeNull()
+  })
+
+  test('runComplianceAuditReport produces structured multi-holding compliance audit report', async () => {
+    const mockOverview = {
+      mode: 'working_day',
+      zone: { zoneDigestSha256: 'c'.repeat(64), retentionHours: 72, privacyMaskCount: 2, humanStandoffM: 30, humanStandoffAglM: 25 },
+      metrics: { legalHolds: 0, purgedCount: 4 },
+      permit: {
+        soraPermitRef: 'DE-LBA-SORA-2026-10',
+        soraValid: true,
+        soraExpiresAt: '2027-08-01T00:00:00Z',
+        nightStrobeVerified: true,
+        gdprSignageVerifiedAt: '2026-06-01T00:00:00Z',
+        dpiaCompletedAt: '2026-06-01T00:00:00Z',
+      },
+    } as unknown as SecurityOverview
+
+    const report = await runComplianceAuditReport({
+      now: new Date('2026-12-24T12:00:00Z'),
+      holdings: [{ id: 980_034, name: 'Hof Clean', userId: 1 }],
+      loadOverview: async () => mockOverview,
+    })
+    expect(report.holdingsAudited).toBe(1)
+    expect(report.nonCompliantCount).toBe(0)
+    expect(report.brokenAuditChains).toBe(0)
+    expect(report.entries[0]?.overallScore).toBe(100)
+    expect(report.entries[0]?.auditChainValid).toBe(true)
+    expect(report.entries[0]?.scorecardSha256).toHaveLength(64)
   })
 })
