@@ -1209,7 +1209,11 @@
     "severityRowOne": "{count} detection, {area} m²",
     "severityRowOther": "{count} detections, {area} m²",
     "demoCrop": "winter wheat",
-    "isoxmlLink": "Signed TASKDATA.XML (ISOXML)"
+    "isoxmlLink": "Signed TASKDATA.XML (ISOXML)",
+    "fromAboveTitle": "The same field from above",
+    "fromAboveAlt": "Aerial photo with the field {field} outlined and its treatment zones marked",
+    "fromAboveNote": "The photo shows real farmland. The field, its name and its figures are made up.",
+    "fromAboveCredit": "Photo:"
   },
   "groups": {
     "features": {
@@ -1893,7 +1897,8 @@
     "showPhoto": "Show the photo",
     "photoOf": "Photo",
     "removePhoto": "Remove the photo",
-    "removePhotoConfirm": "Delete this photo? It cannot be brought back. The finding stays."
+    "removePhotoConfirm": "Delete this photo? It cannot be brought back. The finding stays.",
+    "severityHint": "How serious"
   },
   "herdingDemo": {
     "label": "Modelled ground, modelled animals",
@@ -3431,7 +3436,6 @@
     "colRate": "Rate",
     "colTotal": "Total",
     "noCompletedTickets": "No completed contractor tickets, so nothing to bill.",
-    "noHoldings": "No holdings linked to this account yet.",
     "blackboxTitle": "EASA AMC1 UAS.SPEC.050 Black-Box Telemetry Logbook",
     "colLogId": "Log ID",
     "colCellSagMotor": "Cell sag / Motor delta",
@@ -3439,7 +3443,7 @@
     "colVerdict": "Verdict",
     "verdictGrounded": "GROUNDED",
     "verdictAirworthy": "AIRWORTHY",
-    "noBlackbox": "No black-box summaries ingested yet. Post telemetry via POST /api/fleet/blackbox with an edge:ingest API key.",
+    "noBlackbox": "No flight summaries yet. A connected drone sends one after each flight.",
     "batteryTitle": "LiPo Battery SoH & ADR Transport",
     "adrSummaryOne": "{approved}/{total} packs cleared for road transport · {cases} fireproof case required.",
     "adrSummaryOther": "{approved}/{total} packs cleared for road transport · {cases} fireproof cases required.",
@@ -3454,7 +3458,7 @@
     "measuredHa": "Measured ha",
     "select": "Select",
     "recordOutcome": "Record outcome",
-    "noTickets": "No contractor tickets yet. Create one above.",
+    "noTickets": "No contractor tickets yet.",
     "energyTitle": "Solar power, noise, positioning and axle ballast",
     "selfConsumption": "{pct}% self",
     "netGrid": "Net grid",
@@ -4900,7 +4904,9 @@
     "own": "This holding is yours or you work on it, so you can make changes here.",
     "choose": "Holding to look at",
     "show": "Show",
-    "all": "All holdings"
+    "all": "All holdings",
+    "closedTitle": "Only the holding sees this",
+    "closedBody": "This part belongs to the people of the holding. Staff cannot open it."
   },
   "replay": {
     "button": "Replay",
@@ -4967,6 +4973,8 @@
     "empty": "No field has a place on the map yet. Import the outlines of your fields, and you see them here on an aerial photo.",
     "emptyLink": "Import outlines",
     "demo": "Demonstration farm: the names, outlines and figures are made up. The photo shows real farmland that has nothing to do with them.",
-    "thumbAlt": "Aerial photo of {name}"
+    "thumbAlt": "Aerial photo of {name}",
+    "findingsTitle": "Where the findings are",
+    "herdsTitle": "Where the animals are"
   }
 }

@@ -1209,7 +1209,11 @@
     "severityRowOne": "{count} Fund, {area} m²",
     "severityRowOther": "{count} Funde, {area} m²",
     "demoCrop": "Winterweizen",
-    "isoxmlLink": "Signierte TASKDATA.XML (ISOXML)"
+    "isoxmlLink": "Signierte TASKDATA.XML (ISOXML)",
+    "fromAboveTitle": "Derselbe Schlag von oben",
+    "fromAboveAlt": "Luftbild, auf dem der Schlag {field} umrandet ist und seine Behandlungszonen markiert sind",
+    "fromAboveNote": "Das Bild zeigt echtes Ackerland. Der Schlag, sein Name und seine Zahlen sind erfunden.",
+    "fromAboveCredit": "Luftbild:"
   },
   "groups": {
     "features": {
@@ -1893,7 +1897,8 @@
     "showPhoto": "Foto anzeigen",
     "photoOf": "Foto",
     "removePhoto": "Foto entfernen",
-    "removePhotoConfirm": "Dieses Foto löschen? Es lässt sich nicht wiederherstellen. Der Fund bleibt erhalten."
+    "removePhotoConfirm": "Dieses Foto löschen? Es lässt sich nicht wiederherstellen. Der Fund bleibt erhalten.",
+    "severityHint": "Wie ernst"
   },
   "herdingDemo": {
     "label": "Modelliertes Gelände, modellierte Tiere",
@@ -3431,7 +3436,6 @@
     "colRate": "Satz",
     "colTotal": "Summe",
     "noCompletedTickets": "Keine abgeschlossenen Lohnunternehmer-Aufträge, daher nichts abzurechnen.",
-    "noHoldings": "Mit diesem Konto sind noch keine Betriebe verknüpft.",
     "blackboxTitle": "Blackbox-Telemetrielogbuch nach EASA AMC1 UAS.SPEC.050",
     "colLogId": "Log-ID",
     "colCellSagMotor": "Zellspannungseinbruch / Motorerwärmung",
@@ -3439,7 +3443,7 @@
     "colVerdict": "Befund",
     "verdictGrounded": "FLUGVERBOT",
     "verdictAirworthy": "LUFTTÜCHTIG",
-    "noBlackbox": "Noch keine Blackbox-Zusammenfassungen eingegangen. Senden Sie Telemetrie per POST /api/fleet/blackbox mit einem API-Schlüssel mit der Berechtigung edge:ingest.",
+    "noBlackbox": "Noch keine Flugberichte. Eine verbundene Drohne sendet nach jedem Flug einen.",
     "batteryTitle": "LiPo-Akkuzustand (SoH) & ADR-Transport",
     "adrSummaryOne": "{approved}/{total} Akkupacks für den Straßentransport freigegeben · {cases} feuerfester Schutzbehälter erforderlich.",
     "adrSummaryOther": "{approved}/{total} Akkupacks für den Straßentransport freigegeben · {cases} feuerfeste Schutzbehälter erforderlich.",
@@ -3454,7 +3458,7 @@
     "measuredHa": "Gemessene ha",
     "select": "Auswählen",
     "recordOutcome": "Ergebnis erfassen",
-    "noTickets": "Noch keine Aufträge an Lohnunternehmer. Legen Sie oben den ersten an.",
+    "noTickets": "Noch keine Aufträge für Lohnunternehmen.",
     "energyTitle": "Solarstrom, Lärm, Positionierung und Achsballast",
     "selfConsumption": "{pct}% Eigenverbrauch",
     "netGrid": "Netzsaldo",
@@ -4900,7 +4904,9 @@
     "own": "Dieser Betrieb gehört Ihnen oder Sie arbeiten dort, deshalb können Sie hier Änderungen vornehmen.",
     "choose": "Betrieb zum Ansehen",
     "show": "Anzeigen",
-    "all": "Alle Betriebe"
+    "all": "Alle Betriebe",
+    "closedTitle": "Das sieht nur der Betrieb",
+    "closedBody": "Dieser Bereich gehört den Leuten auf dem Betrieb. Das Team kann ihn nicht öffnen."
   },
   "replay": {
     "button": "Wiedergabe",
@@ -4967,6 +4973,8 @@
     "empty": "Noch hat kein Schlag einen Platz auf der Karte. Importieren Sie die Umrisse Ihrer Schläge, dann sehen Sie sie hier auf einem Luftbild.",
     "emptyLink": "Umrisse importieren",
     "demo": "Demonstrationsbetrieb: Namen, Umrisse und Zahlen sind erfunden. Das Bild zeigt echtes Ackerland, das nichts damit zu tun hat.",
-    "thumbAlt": "Luftbild von {name}"
+    "thumbAlt": "Luftbild von {name}",
+    "findingsTitle": "Wo die Funde liegen",
+    "herdsTitle": "Wo die Tiere stehen"
   }
 }

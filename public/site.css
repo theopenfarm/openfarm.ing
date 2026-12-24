@@ -414,6 +414,15 @@ a, button, summary, label, input, select, textarea {
   cursor: pointer;
 }
 
+.nav-theme-btn .theme-icon-dark,
+.dark .nav-theme-btn .theme-icon-light {
+  display: none;
+}
+
+.dark .nav-theme-btn .theme-icon-dark {
+  display: inline-block;
+}
+
 /* Below 1120px, mega menus cannot fit and the desktop bar crowds at 1024px.
  * Row 1 holds only brand + compact CTA + utility menu button so it NEVER wraps
  * onto two lines on a phone. Row 2 carries the 6 core links on a slim hairline
@@ -478,8 +487,8 @@ a, button, summary, label, input, select, textarea {
     margin: 0.5rem -1rem 0;
     padding: 0 2.5rem 0 1rem;
     border-top: 1px solid var(--line-soft);
-    mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent);
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--edge-start, 0px), #000 calc(100% - var(--edge-end, 2.25rem)), transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--edge-start, 0px), #000 calc(100% - var(--edge-end, 2.25rem)), transparent);
   }
 
   .nav-scroll::-webkit-scrollbar { display: none; }
@@ -690,8 +699,8 @@ a, button, summary, label, input, select, textarea {
     padding-inline: 1.25rem 2.5rem;
     padding-bottom: 0.25rem;
     scrollbar-width: none;
-    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--edge-start, 0px), #000 calc(100% - var(--edge-end, 2.25rem)), transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--edge-start, 0px), #000 calc(100% - var(--edge-end, 2.25rem)), transparent);
   }
 
   .mobile-chip-rail::-webkit-scrollbar {
@@ -968,6 +977,14 @@ fieldset.mapswitch {
   }
 }
 
+/* The demonstration field on a photo of the ground. */
+.report-aerial { position: relative; overflow: hidden; aspect-ratio: 4 / 3; background: #dfe5d3; border-radius: 10px; }
+.report-aerial img, .report-aerial svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.report-aerial .aerial-field { fill: none; stroke: #ffd21f; stroke-width: 9; stroke-linejoin: round; }
+.report-aerial .aerial-edge { fill: none; stroke: rgb(16 21 15 / 0.6); stroke-width: 16; stroke-linejoin: round; }
+.report-aerial-label { position: absolute; padding: 0.2rem 0.55rem; background: rgb(16 21 15 / 0.86); color: #fff; font-size: 0.82rem; font-weight: 700; text-align: center; border-radius: 6px; transform: translate(-50%, -50%); }
+.report-aerial-label small { display: block; font-weight: 500; opacity: 0.85; }
+
 /* Defer off-screen footer paint cost on mobile for snappier first load. */
 footer {
   content-visibility: auto;
@@ -1201,8 +1218,8 @@ dd {
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
-  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--edge-start, 0px), #000 calc(100% - var(--edge-end, 2.25rem)), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--edge-start, 0px), #000 calc(100% - var(--edge-end, 2.25rem)), transparent);
 }
 
 .rail > *,

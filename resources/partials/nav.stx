@@ -181,12 +181,13 @@ const navFarmer = await navSession.currentUser()
         <div class="nav-utility-secondary">
           <button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}" data-label-light="{t:nav.switchToLight}" data-label-dark="{t:nav.switchToDark}"
             class="inline-flex gap-2 items-center justify-center shrink-0 h-10 w-10 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px] nav-theme-btn">
-            <i class="text-[1rem] i-hugeicons-moon-02" aria-hidden="true"></i>
+            <i class="text-[1rem] theme-icon-light i-hugeicons-moon-02" aria-hidden="true"></i>
+            <i class="text-[1rem] theme-icon-dark i-hugeicons-sun-03" aria-hidden="true"></i>
             <span class="nav-theme-text">{t:nav.switchTheme}</span>
           </button>
 
           @if (navFarmer)
-            <a href="/dashboard" class="inline-flex shrink-0 nav-account-link nav-link" @if (activeNav === 'account') aria-current="page" @endif>{t:nav.dashboard}</a>
+            <a href="/account" class="inline-flex shrink-0 nav-account-link nav-link">{t:nav.account}</a>
           @else
             <a href="/login" class="inline-flex shrink-0 nav-account-link nav-link" @if (activeNav === 'account') aria-current="page" @endif>{t:auth.signIn}</a>
           @endif
@@ -195,10 +196,14 @@ const navFarmer = await navSession.currentUser()
     </div>
 
     <div class="flex gap-2 items-center shrink-0 nav-actions">
-      <a href="/contact" class="btn btn-primary nav-cta" aria-label="{t:cta.book}">
-        <span class="sm:hidden">{t:cta.bookShort}</span>
-        <span class="hidden sm:inline">{t:cta.book}</span>
-      </a>
+      @if (navFarmer)
+        <a href="/dashboard" class="btn btn-primary nav-cta">{t:nav.dashboard}</a>
+      @else
+        <a href="/contact" class="btn btn-primary nav-cta" aria-label="{t:cta.book}">
+          <span class="sm:hidden">{t:cta.bookShort}</span>
+          <span class="hidden sm:inline">{t:cta.book}</span>
+        </a>
+      @endif
       <button type="button" id="mobile-menu-toggle" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-utilities" aria-label="{t:nav.menu}" data-label-open="{t:nav.menu}" data-label-close="{t:nav.closeMenu}">
         <i class="text-[1.1rem] i-hugeicons-menu-01" aria-hidden="true"></i>
       </button>

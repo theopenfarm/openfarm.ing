@@ -190,11 +190,6 @@
     const lightLabel = button.getAttribute('data-label-light') || 'Switch to light theme'
     const darkLabel = button.getAttribute('data-label-dark') || 'Switch to dark theme'
     button.setAttribute('aria-label', dark ? lightLabel : darkLabel)
-    const icon = button.querySelector('i')
-    if (icon) {
-      icon.classList.toggle('i-hugeicons-sun-03', dark)
-      icon.classList.toggle('i-hugeicons-moon-02', !dark)
-    }
     const labelSpan = button.querySelector('.nav-theme-text')
     if (labelSpan) {
       labelSpan.textContent = dark ? lightLabel : darkLabel
@@ -339,6 +334,24 @@
     }
   }
 
+  // Fade only the side of a sideways list that has more to show.
+  function bindEdgeFades() {
+    document.querySelectorAll('.console-rail, .nav-scroll, .mobile-chip-rail, .rail').forEach((list) => {
+      const sync = () => {
+        const hidden = list.scrollWidth - list.clientWidth
+        const at = Math.abs(list.scrollLeft)
+        list.style.setProperty('--edge-start', `${Math.min(36, Math.max(0, at - 1))}px`)
+        list.style.setProperty('--edge-end', `${Math.min(36, Math.max(0, hidden - at - 1))}px`)
+      }
+      if (!list.dataset.edgesBound) {
+        list.dataset.edgesBound = 'true'
+        list.addEventListener('scroll', sync, { passive: true })
+        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(list)
+      }
+      sync()
+    })
+  }
+
   function initChrome() {
     setMobileNavOpen(false)
     bindMobileMenu()
@@ -347,6 +360,7 @@
     bindScrollTopButton()
     bindHeaderScroll()
     centerActiveMobileNav()
+    bindEdgeFades()
     bindHerdMaps()
     registerFieldServiceWorkerOnce()
   }

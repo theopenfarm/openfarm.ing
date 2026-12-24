@@ -1209,7 +1209,11 @@
     "severityRowOne": "{count} vondst, {area} m²",
     "severityRowOther": "{count} vondsten, {area} m²",
     "demoCrop": "wintertarwe",
-    "isoxmlLink": "Ondertekende TASKDATA.XML (ISOXML)"
+    "isoxmlLink": "Ondertekende TASKDATA.XML (ISOXML)",
+    "fromAboveTitle": "Hetzelfde perceel van boven",
+    "fromAboveAlt": "Luchtfoto waarop het perceel {field} is omlijnd en de behandelzones zijn gemarkeerd",
+    "fromAboveNote": "De foto toont echte landbouwgrond. Het perceel, de naam en de cijfers zijn verzonnen.",
+    "fromAboveCredit": "Luchtfoto:"
   },
   "groups": {
     "features": {
@@ -1893,7 +1897,8 @@
     "showPhoto": "Foto tonen",
     "photoOf": "Foto",
     "removePhoto": "Foto verwijderen",
-    "removePhotoConfirm": "Deze foto verwijderen? Dat kan niet ongedaan worden gemaakt. De bevinding blijft staan."
+    "removePhotoConfirm": "Deze foto verwijderen? Dat kan niet ongedaan worden gemaakt. De bevinding blijft staan.",
+    "severityHint": "Hoe ernstig"
   },
   "herdingDemo": {
     "label": "Gemodelleerd terrein, gemodelleerde dieren",
@@ -3431,7 +3436,6 @@
     "colRate": "Tarief",
     "colTotal": "Totaal",
     "noCompletedTickets": "Geen voltooide loonwerkopdrachten, dus niets te factureren.",
-    "noHoldings": "Er zijn nog geen bedrijven aan dit account gekoppeld.",
     "blackboxTitle": "Blackbox-telemetrielogboek volgens EASA AMC1 UAS.SPEC.050",
     "colLogId": "Log-ID",
     "colCellSagMotor": "Celspanningsdaling / motoropwarming",
@@ -3439,7 +3443,7 @@
     "colVerdict": "Oordeel",
     "verdictGrounded": "VLIEGVERBOD",
     "verdictAirworthy": "LUCHTWAARDIG",
-    "noBlackbox": "Nog geen blackbox-samenvattingen ontvangen. Stuur telemetrie via POST /api/fleet/blackbox met een API-sleutel met de rechten edge:ingest.",
+    "noBlackbox": "Nog geen vluchtverslagen. Een verbonden drone stuurt er na elke vlucht een.",
     "batteryTitle": "LiPo-accuconditie (SoH) & ADR-transport",
     "adrSummaryOne": "{approved}/{total} accupacks vrijgegeven voor wegtransport · {cases} brandwerende koffer vereist.",
     "adrSummaryOther": "{approved}/{total} accupacks vrijgegeven voor wegtransport · {cases} brandwerende koffers vereist.",
@@ -3454,7 +3458,7 @@
     "measuredHa": "Gemeten ha",
     "select": "Kiezen",
     "recordOutcome": "Resultaat vastleggen",
-    "noTickets": "Nog geen opdrachten aan loonwerkers. Maak hierboven de eerste aan.",
+    "noTickets": "Nog geen opdrachten voor loonwerkers.",
     "energyTitle": "Zonnestroom, geluid, positiebepaling en asballast",
     "selfConsumption": "{pct}% eigen verbruik",
     "netGrid": "Netsaldo",
@@ -4900,7 +4904,9 @@
     "own": "Dit bedrijf is van u of u werkt er, dus u kunt hier wijzigingen maken.",
     "choose": "Bedrijf om te bekijken",
     "show": "Tonen",
-    "all": "Alle bedrijven"
+    "all": "Alle bedrijven",
+    "closedTitle": "Dit ziet alleen het bedrijf",
+    "closedBody": "Dit deel is van de mensen op het bedrijf. Het team kan het niet openen."
   },
   "replay": {
     "button": "Terugkijken",
@@ -4967,6 +4973,8 @@
     "empty": "Er staat nog geen perceel op de kaart. Importeer de omtrekken van uw percelen, dan ziet u ze hier op een luchtfoto.",
     "emptyLink": "Omtrekken importeren",
     "demo": "Demonstratiebedrijf: namen, omtrekken en cijfers zijn verzonnen. De foto toont echt akkerland dat er niets mee te maken heeft.",
-    "thumbAlt": "Luchtfoto van {name}"
+    "thumbAlt": "Luchtfoto van {name}",
+    "findingsTitle": "Waar de vondsten liggen",
+    "herdsTitle": "Waar de dieren staan"
   }
 }
