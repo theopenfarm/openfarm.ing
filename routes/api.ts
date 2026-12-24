@@ -192,6 +192,9 @@ import { EnergyOptimizeAction } from '../app/Actions/Fleet/FarmEnergyActions'
 import { EvidenceSanitizeAction } from '../app/Actions/Security/AuditEvidenceActions'
 import { BiosecurityEvaluateAction } from '../app/Actions/Security/FarmHazardActions'
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
+import { StripeWebhookAction } from '../app/Actions/Payments/StripeWebhookAction'
+import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeProfileShowAction } from '../app/Actions/Trees/TreeAdoptionActions'
+import { TreeOfferingCreateAction, TreeOfferingUpdateAction, TreeShipmentCreateAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
 import { recordSloObservation } from '../app/Support/security/slo-quota'
 import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
@@ -344,6 +347,29 @@ route.post('/dashboard/fields/{id}/gates', FieldGateAction).skipCsrf()
 route.post('/dashboard/seasons', SeasonSaveAction).skipCsrf()
 route.post('/dashboard/seasons/{id}', SeasonSaveAction).skipCsrf()
 route.post('/dashboard/seasons/{id}/delete', SeasonDeleteAction).skipCsrf()
+
+/**
+ * Orchard tree adoption subscriptions & harvest shipments.
+ *
+ * Farmers create adoptable tree offerings (orange, olive, lemon, almond, apple,
+ * etc.) on their holdings, publish seasonal updates, and dispatch annual harvest
+ * boxes. Adopters subscribe through Stacks' native `@stacksjs/payments` billing
+ * flow (Stripe Checkout + Billing Portal + signed webhooks, or local ledger
+ * when Stripe keys are not configured) and follow their tree on its profile.
+ */
+route.post('/dashboard/trees', TreeOfferingCreateAction).skipCsrf()
+route.post('/dashboard/trees/shipments', TreeShipmentCreateAction).skipCsrf()
+route.post('/dashboard/trees/shipments/{id}', TreeShipmentUpdateAction).skipCsrf()
+route.post('/dashboard/trees/{id}', TreeOfferingUpdateAction).skipCsrf()
+route.post('/dashboard/trees/{id}/updates', TreeUpdateCreateAction).skipCsrf()
+route.get('/trees', TreeCatalogIndexAction).rateLimit(120, 'minute')
+route.post('/trees/billing-portal', TreeBillingPortalAction).skipCsrf()
+route.post('/trees/adoptions/{id}/cancel', TreeAdoptionCancelAction).skipCsrf()
+route.post('/trees/adoptions/{id}/resume', TreeAdoptionResumeAction).skipCsrf()
+route.post('/trees/adoptions/{id}/profile', TreeAdoptionProfileAction).skipCsrf()
+route.get('/trees/{slug}', TreeProfileShowAction).rateLimit(120, 'minute')
+route.post('/trees/{slug}/adopt', TreeAdoptAction).skipCsrf()
+route.post('/payments/webhooks/stripe', StripeWebhookAction).parseBody(false).skipCsrf()
 route.post('/dashboard/herds', HerdCreateAction).skipCsrf()
 route.post('/dashboard/herds/{id}', HerdUpdateAction).skipCsrf()
 route.post('/dashboard/herds/{id}/count', HerdCountAction).skipCsrf()

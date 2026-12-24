@@ -1,0 +1,1070 @@
+import { db } from '@stacksjs/database'
+import TreeAdoption from '../../Models/TreeAdoption'
+import TreeOffering from '../../Models/TreeOffering'
+import TreeShipment from '../../Models/TreeShipment'
+import TreeUpdate from '../../Models/TreeUpdate'
+import { holdingId } from '../farmer-ownership'
+import { queryFallback } from '../query-fallback'
+
+const safely = queryFallback('trees')
+
+export const TREE_SPECIES = [
+  'orange',
+  'olive',
+  'lemon',
+  'almond',
+  'apple',
+  'cherry',
+  'fig',
+  'walnut',
+  'avocado',
+  'peach',
+] as const
+
+export type TreeSpecies = typeof TREE_SPECIES[number]
+
+export const TREE_STAGES = [
+  'dormant',
+  'blossom',
+  'fruit_set',
+  'growing',
+  'ripening',
+  'harvest',
+  'pruning',
+  'drone_scan',
+] as const
+
+export type TreeStage = typeof TREE_STAGES[number]
+
+export const LIFECYCLE_STAGES: readonly TreeStage[] = [
+  'dormant',
+  'blossom',
+  'fruit_set',
+  'growing',
+  'ripening',
+  'harvest',
+]
+
+export const SHIPMENT_STATUSES = [
+  'scheduled',
+  'harvested',
+  'packed',
+  'shipped',
+  'delivered',
+] as const
+
+export type ShipmentStatus = typeof SHIPMENT_STATUSES[number]
+
+export const TREE_CURRENCIES = ['eur', 'usd', 'gbp'] as const
+export type TreeCurrency = typeof TREE_CURRENCIES[number]
+
+export const TREE_INTERVALS = ['year', 'month'] as const
+export type TreeBillingInterval = typeof TREE_INTERVALS[number]
+
+export const TREE_OFFERING_STATUSES = ['active', 'paused', 'archived'] as const
+export type TreeOfferingStatus = typeof TREE_OFFERING_STATUSES[number]
+
+export const SPECIES_ICONS: Record<TreeSpecies, string> = {
+  orange: 'i-hugeicons-orange',
+  olive: 'i-hugeicons-leaf-01',
+  lemon: 'i-hugeicons-sun-03',
+  almond: 'i-hugeicons-seedling',
+  apple: 'i-hugeicons-apple',
+  cherry: 'i-hugeicons-cherry',
+  fig: 'i-hugeicons-plant-04',
+  walnut: 'i-hugeicons-tree-01',
+  avocado: 'i-hugeicons-avocado',
+  peach: 'i-hugeicons-peach',
+}
+
+export interface TreeOfferingRecord {
+  id: number
+  farmId: number
+  farmName: string
+  farmRegion: string
+  fieldId: number | null
+  fieldName: string | null
+  slug: string
+  name: string
+  species: TreeSpecies
+  variety: string
+  treeCode: string
+  region: string
+  story: string
+  plantedYear: number | null
+  latitude: number | null
+  longitude: number | null
+  annualPriceCents: number
+  currency: TreeCurrency
+  billingInterval: TreeBillingInterval
+  shipmentsPerYear: number
+  harvestMonths: string
+  boxWeightKg: number | null
+  boxContents: string
+  capacity: number
+  status: TreeOfferingStatus
+  paymentProductId: number | null
+  providerProductId: string | null
+  providerPriceId: string | null
+  activeAdoptions: number
+  remainingSpots: number
+  latestUpdate: TreeUpdateRecord | null
+}
+
+export interface TreeUpdateRecord {
+  id: number
+  treeOfferingId: number
+  farmId: number
+  stage: TreeStage
+  title: string
+  body: string
+  canopyHealthPct: number | null
+  rainfallMm: number | null
+  recordedAt: string
+}
+
+export interface TreeShipmentRecord {
+  id: number
+  treeAdoptionId: number
+  treeOfferingId: number
+  farmId: number
+  seasonLabel: string
+  status: ShipmentStatus
+  scheduledFor: string
+  harvestedAt: string
+  shippedAt: string
+  deliveredAt: string
+  weightKg: number | null
+  carrier: string
+  trackingCode: string
+  notes: string
+}
+
+export interface TreeAdoptionRecord {
+  id: number
+  treeOfferingId: number
+  farmId: number
+  userId: number
+  subscriptionId: number | null
+  providerSubscriptionId: string | null
+  billingMode: 'stripe' | 'local'
+  status: 'pending' | 'active' | 'past_due' | 'canceling' | 'canceled'
+  treeNickname: string
+  dedication: string
+  quantity: number
+  unitPriceCents: number
+  currency: TreeCurrency
+  billingInterval: TreeBillingInterval
+  shipmentsPerYear: number
+  shippingName: string
+  shippingAddress: string
+  currentPeriodEnd: string
+  cancelAtPeriodEnd: boolean
+  startedAt: string
+  canceledAt: string
+  shipments: TreeShipmentRecord[]
+}
+
+export interface TreeOfferingInput {
+  name: string
+  species: TreeSpecies
+  variety: string
+  tree_code: string
+  region: string
+  story: string
+  planted_year: number | null
+  latitude: number | null
+  longitude: number | null
+  annual_price_cents: number
+  currency: TreeCurrency
+  billing_interval: TreeBillingInterval
+  shipments_per_year: number
+  harvest_months: string
+  box_weight_kg: number | null
+  box_contents: string
+  capacity: number
+  field_id: number | null
+  status: TreeOfferingStatus
+}
+
+export interface TreeUpdateInput {
+  stage: TreeStage
+  title: string
+  body: string
+  canopy_health_pct: number | null
+  rainfall_mm: number | null
+  recorded_at: string
+}
+
+export interface TreeShipmentInput {
+  tree_adoption_id: number
+  season_label: string
+  status: ShipmentStatus
+  scheduled_for: string
+  weight_kg: number | null
+  carrier: string
+  tracking_code: string
+  notes: string
+}
+
+export interface TreeShipmentUpdateInput {
+  status: ShipmentStatus
+  scheduled_for: string
+  weight_kg: number | null
+  carrier: string
+  tracking_code: string
+  notes: string
+}
+
+export interface TreeAdoptionProfileInput {
+  tree_nickname: string
+  dedication: string
+  shipping_name: string
+  shipping_address: string
+}
+
+function cleanText(raw: unknown, maxLen: number): string {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, maxLen)
+}
+
+function cleanMultiline(raw: unknown, maxLen: number): string {
+  return String(raw ?? '').replace(/\r\n/g, '\n').trim().slice(0, maxLen)
+}
+
+function parseOptionalInt(raw: unknown, min: number, max: number): number | null | 'invalid' {
+  const text = String(raw ?? '').trim()
+  if (!text)
+    return null
+  const num = Number(text)
+  if (!Number.isSafeInteger(num) || num < min || num > max)
+    return 'invalid'
+  return num
+}
+
+function parseOptionalFloat(raw: unknown, min: number, max: number): number | null | 'invalid' {
+  const text = String(raw ?? '').trim().replace(',', '.')
+  if (!text)
+    return null
+  const num = Number(text)
+  if (!Number.isFinite(num) || num < min || num > max)
+    return 'invalid'
+  return Math.round(num * 10000) / 10000
+}
+
+export function isTreeSpecies(value: unknown): value is TreeSpecies {
+  return typeof value === 'string' && (TREE_SPECIES as readonly string[]).includes(value)
+}
+
+export function isTreeStage(value: unknown): value is TreeStage {
+  return typeof value === 'string' && (TREE_STAGES as readonly string[]).includes(value)
+}
+
+export function isShipmentStatus(value: unknown): value is ShipmentStatus {
+  return typeof value === 'string' && (SHIPMENT_STATUSES as readonly string[]).includes(value)
+}
+
+export function slugifyTreeBase(name: string, species: string): string {
+  const base = `${name} ${species}`
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036F]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 72)
+  return base.length >= 2 ? base : `orchard-${species}`
+}
+
+export async function uniqueTreeSlug(name: string, species: string): Promise<string> {
+  const base = slugifyTreeBase(name, species)
+  for (let suffix = 0; suffix < 50; suffix++) {
+    const candidate = suffix === 0 ? base : `${base}-${suffix + 1}`
+    const existing = await db.selectFrom('tree_offerings').select(['id']).where('slug', '=', candidate).executeTakeFirst()
+    if (!existing)
+      return candidate
+  }
+  return `${base}-${Date.now().toString(36)}`
+}
+
+export function readTreeOfferingInput(get: (key: string) => unknown): TreeOfferingInput | null {
+  const name = cleanText(get('name'), 160)
+  const speciesRaw = String(get('species') ?? '').trim().toLowerCase()
+  if (name.length < 2 || !isTreeSpecies(speciesRaw))
+    return null
+
+  const centsRaw = String(get('annual_price_cents') ?? '').trim()
+  const eurosRaw = String(get('annual_price_eur') ?? '').trim().replace(',', '.')
+  let priceCents = Number.NaN
+  if (centsRaw) {
+    priceCents = Number(centsRaw)
+  }
+  else if (eurosRaw) {
+    const euros = Number(eurosRaw)
+    if (Number.isFinite(euros))
+      priceCents = Math.round(euros * 100)
+  }
+  if (!Number.isSafeInteger(priceCents) || priceCents < 500 || priceCents > 10_000_000)
+    return null
+
+  const currencyRaw = String(get('currency') ?? 'eur').trim().toLowerCase()
+  const currency: TreeCurrency = (TREE_CURRENCIES as readonly string[]).includes(currencyRaw) ? currencyRaw as TreeCurrency : 'eur'
+
+  const intervalRaw = String(get('billing_interval') ?? 'year').trim().toLowerCase()
+  const billingInterval: TreeBillingInterval = (TREE_INTERVALS as readonly string[]).includes(intervalRaw) ? intervalRaw as TreeBillingInterval : 'year'
+
+  const shipmentsPerYear = Number(String(get('shipments_per_year') ?? '2').trim())
+  if (!Number.isSafeInteger(shipmentsPerYear) || shipmentsPerYear < 1 || shipmentsPerYear > 12)
+    return null
+
+  const harvestMonths = cleanText(get('harvest_months'), 120)
+  if (harvestMonths.length < 2)
+    return null
+
+  const boxContents = cleanText(get('box_contents'), 320)
+  if (boxContents.length < 4)
+    return null
+
+  const capacity = Number(String(get('capacity') ?? '1').trim())
+  if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 500)
+    return null
+
+  const plantedYear = parseOptionalInt(get('planted_year'), 1800, 2100)
+  const latitude = parseOptionalFloat(get('latitude'), -90, 90)
+  const longitude = parseOptionalFloat(get('longitude'), -180, 180)
+  const boxWeightKg = parseOptionalFloat(get('box_weight_kg'), 0.1, 200)
+  if (plantedYear === 'invalid' || latitude === 'invalid' || longitude === 'invalid' || boxWeightKg === 'invalid')
+    return null
+
+  const fieldRaw = String(get('field_id') ?? '').trim()
+  const fieldId = fieldRaw ? holdingId(fieldRaw) : null
+  if (fieldRaw && fieldId === null)
+    return null
+
+  const statusRaw = String(get('status') ?? 'active').trim().toLowerCase()
+  const status: TreeOfferingStatus = (TREE_OFFERING_STATUSES as readonly string[]).includes(statusRaw) ? statusRaw as TreeOfferingStatus : 'active'
+
+  return {
+    name,
+    species: speciesRaw,
+    variety: cleanText(get('variety'), 120),
+    tree_code: cleanText(get('tree_code'), 64),
+    region: cleanText(get('region'), 120),
+    story: cleanMultiline(get('story'), 4000),
+    planted_year: plantedYear,
+    latitude,
+    longitude,
+    annual_price_cents: priceCents,
+    currency,
+    billing_interval: billingInterval,
+    shipments_per_year: shipmentsPerYear,
+    harvest_months: harvestMonths,
+    box_weight_kg: boxWeightKg,
+    box_contents: boxContents,
+    capacity,
+    field_id: fieldId,
+    status,
+  }
+}
+
+export function readTreeUpdateInput(get: (key: string) => unknown): TreeUpdateInput | null {
+  const stageRaw = String(get('stage') ?? 'growing').trim().toLowerCase()
+  if (!isTreeStage(stageRaw))
+    return null
+  const title = cleanText(get('title'), 160)
+  const body = cleanMultiline(get('body'), 3000)
+  if (title.length < 2 || body.length < 4)
+    return null
+  const canopyHealthPct = parseOptionalInt(get('canopy_health_pct'), 0, 100)
+  const rainfallMm = parseOptionalFloat(get('rainfall_mm'), 0, 500)
+  if (canopyHealthPct === 'invalid' || rainfallMm === 'invalid')
+    return null
+  const recordedRaw = cleanText(get('recorded_at'), 64)
+  const recordedAt = /^\d{4}-\d{2}-\d{2}/.test(recordedRaw) ? recordedRaw.slice(0, 10) : new Date().toISOString().slice(0, 10)
+  return {
+    stage: stageRaw,
+    title,
+    body,
+    canopy_health_pct: canopyHealthPct,
+    rainfall_mm: rainfallMm,
+    recorded_at: recordedAt,
+  }
+}
+
+export function readTreeShipmentInput(get: (key: string) => unknown): TreeShipmentInput | null {
+  const adoptionId = holdingId(get('tree_adoption_id'))
+  if (!adoptionId)
+    return null
+  const seasonLabel = cleanText(get('season_label'), 120)
+  if (seasonLabel.length < 2)
+    return null
+  const statusRaw = String(get('status') ?? 'scheduled').trim().toLowerCase()
+  if (!isShipmentStatus(statusRaw))
+    return null
+  const weightKg = parseOptionalFloat(get('weight_kg'), 0.1, 500)
+  if (weightKg === 'invalid')
+    return null
+  return {
+    tree_adoption_id: adoptionId,
+    season_label: seasonLabel,
+    status: statusRaw,
+    scheduled_for: cleanText(get('scheduled_for'), 64),
+    weight_kg: weightKg,
+    carrier: cleanText(get('carrier'), 80),
+    tracking_code: cleanText(get('tracking_code'), 120),
+    notes: cleanMultiline(get('notes'), 1000),
+  }
+}
+
+export function readTreeShipmentUpdateInput(get: (key: string) => unknown): TreeShipmentUpdateInput | null {
+  const statusRaw = String(get('status') ?? '').trim().toLowerCase()
+  if (!isShipmentStatus(statusRaw))
+    return null
+  const weightKg = parseOptionalFloat(get('weight_kg'), 0.1, 500)
+  if (weightKg === 'invalid')
+    return null
+  return {
+    status: statusRaw,
+    scheduled_for: cleanText(get('scheduled_for'), 64),
+    weight_kg: weightKg,
+    carrier: cleanText(get('carrier'), 80),
+    tracking_code: cleanText(get('tracking_code'), 120),
+    notes: cleanMultiline(get('notes'), 1000),
+  }
+}
+
+export function readTreeAdoptionProfileInput(get: (key: string) => unknown): TreeAdoptionProfileInput {
+  return {
+    tree_nickname: cleanText(get('tree_nickname'), 80),
+    dedication: cleanText(get('dedication'), 240),
+    shipping_name: cleanText(get('shipping_name'), 120),
+    shipping_address: cleanMultiline(get('shipping_address'), 500),
+  }
+}
+
+/**
+ * Generates the initial annual harvest box schedule for a newly activated
+ * tree adoption based on `shipments_per_year` and `harvest_months`.
+ */
+export function buildInitialShipmentSchedule(
+  offering: { shipments_per_year: number, harvest_months: string, box_weight_kg?: number | null },
+  startDate = new Date(),
+): Array<{ season_label: string, scheduled_for: string, weight_kg: number | null }> {
+  const count = Math.max(1, Math.min(12, Math.trunc(offering.shipments_per_year || 2)))
+  const months = offering.harvest_months
+    .split(/[,;/]+/)
+    .map(part => part.trim())
+    .filter(Boolean)
+  const year = startDate.getUTCFullYear()
+  const out: Array<{ season_label: string, scheduled_for: string, weight_kg: number | null }> = []
+  for (let i = 0; i < count; i++) {
+    const windowLabel = months[i % Math.max(1, months.length)] || `Harvest ${i + 1}`
+    const targetYear = i > 0 && months.length > 1 && i >= months.length ? year + 1 : year
+    out.push({
+      season_label: `Box ${i + 1} of ${count} (${windowLabel} ${targetYear})`,
+      scheduled_for: `${windowLabel} ${targetYear}`,
+      weight_kg: typeof offering.box_weight_kg === 'number' && Number.isFinite(offering.box_weight_kg) ? offering.box_weight_kg : null,
+    })
+  }
+  return out
+}
+
+function mapUpdate(row: Record<string, unknown>): TreeUpdateRecord {
+  return {
+    id: Number(row.id),
+    treeOfferingId: Number(row.tree_offering_id),
+    farmId: Number(row.farm_id),
+    stage: (isTreeStage(row.stage) ? row.stage : 'growing'),
+    title: String(row.title ?? ''),
+    body: String(row.body ?? ''),
+    canopyHealthPct: row.canopy_health_pct != null ? Number(row.canopy_health_pct) : null,
+    rainfallMm: row.rainfall_mm != null ? Number(row.rainfall_mm) : null,
+    recordedAt: String(row.recorded_at ?? ''),
+  }
+}
+
+function mapShipment(row: Record<string, unknown>): TreeShipmentRecord {
+  return {
+    id: Number(row.id),
+    treeAdoptionId: Number(row.tree_adoption_id),
+    treeOfferingId: Number(row.tree_offering_id),
+    farmId: Number(row.farm_id),
+    seasonLabel: String(row.season_label ?? ''),
+    status: (isShipmentStatus(row.status) ? row.status : 'scheduled'),
+    scheduledFor: String(row.scheduled_for ?? ''),
+    harvestedAt: String(row.harvested_at ?? ''),
+    shippedAt: String(row.shipped_at ?? ''),
+    deliveredAt: String(row.delivered_at ?? ''),
+    weightKg: row.weight_kg != null ? Number(row.weight_kg) : null,
+    carrier: String(row.carrier ?? ''),
+    trackingCode: String(row.tracking_code ?? ''),
+    notes: String(row.notes ?? ''),
+  }
+}
+
+function mapAdoption(row: Record<string, unknown>, shipments: TreeShipmentRecord[] = []): TreeAdoptionRecord {
+  return {
+    id: Number(row.id),
+    treeOfferingId: Number(row.tree_offering_id),
+    farmId: Number(row.farm_id),
+    userId: Number(row.user_id),
+    subscriptionId: row.subscription_id != null ? Number(row.subscription_id) : null,
+    providerSubscriptionId: row.provider_subscription_id ? String(row.provider_subscription_id) : null,
+    billingMode: row.billing_mode === 'stripe' ? 'stripe' : 'local',
+    status: (['pending', 'active', 'past_due', 'canceling', 'canceled'].includes(String(row.status)) ? String(row.status) : 'pending') as TreeAdoptionRecord['status'],
+    treeNickname: String(row.tree_nickname ?? ''),
+    dedication: String(row.dedication ?? ''),
+    quantity: Number(row.quantity ?? 1),
+    unitPriceCents: Number(row.unit_price_cents ?? 0),
+    currency: (TREE_CURRENCIES as readonly string[]).includes(String(row.currency)) ? String(row.currency) as TreeCurrency : 'eur',
+    billingInterval: row.billing_interval === 'month' ? 'month' : 'year',
+    shipmentsPerYear: Number(row.shipments_per_year ?? 2),
+    shippingName: String(row.shipping_name ?? ''),
+    shippingAddress: String(row.shipping_address ?? ''),
+    currentPeriodEnd: String(row.current_period_end ?? ''),
+    cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
+    startedAt: String(row.started_at ?? ''),
+    canceledAt: String(row.canceled_at ?? ''),
+    shipments,
+  }
+}
+
+async function hydrateOfferings(rawOfferings: Record<string, unknown>[]): Promise<TreeOfferingRecord[]> {
+  if (rawOfferings.length === 0)
+    return []
+
+  const offeringIds = rawOfferings.map(row => Number(row.id))
+  const farmIds = [...new Set(rawOfferings.map(row => Number(row.farm_id)))]
+  const fieldIds = [...new Set(rawOfferings.map(row => row.field_id != null ? Number(row.field_id) : 0).filter(id => id > 0))]
+
+  const farms = await db.selectFrom('farms').select(['id', 'name', 'region']).where('id', 'in', farmIds).execute()
+  const farmMap = new Map(farms.map(farm => [Number(farm.id), { name: String(farm.name ?? ''), region: String(farm.region ?? '') }]))
+
+  const fieldMap = new Map<number, string>()
+  if (fieldIds.length > 0) {
+    const fields = await db.selectFrom('fields').select(['id', 'name']).where('id', 'in', fieldIds).execute()
+    for (const field of fields)
+      fieldMap.set(Number(field.id), String(field.name ?? ''))
+  }
+
+  const adoptions = await db
+    .selectFrom('tree_adoptions')
+    .select(['tree_offering_id', 'quantity', 'status'])
+    .where('tree_offering_id', 'in', offeringIds)
+    .where('status', 'in', ['active', 'canceling', 'past_due', 'pending'])
+    .execute()
+
+  const reservedByOffering = new Map<number, number>()
+  for (const row of adoptions) {
+    const oid = Number(row.tree_offering_id)
+    reservedByOffering.set(oid, (reservedByOffering.get(oid) ?? 0) + Number(row.quantity ?? 1))
+  }
+
+  const updates = await db
+    .selectFrom('tree_updates')
+    .selectAll()
+    .where('tree_offering_id', 'in', offeringIds)
+    .orderBy('recorded_at', 'desc')
+    .orderBy('id', 'desc')
+    .execute() as Record<string, unknown>[]
+
+  const latestUpdateByOffering = new Map<number, TreeUpdateRecord>()
+  for (const row of updates) {
+    const oid = Number(row.tree_offering_id)
+    if (!latestUpdateByOffering.has(oid))
+      latestUpdateByOffering.set(oid, mapUpdate(row))
+  }
+
+  return rawOfferings.map((row) => {
+    const id = Number(row.id)
+    const farmId = Number(row.farm_id)
+    const fieldId = row.field_id != null ? Number(row.field_id) : null
+    const farm = farmMap.get(farmId)
+    const capacity = Math.max(1, Number(row.capacity ?? 1))
+    const activeAdoptions = reservedByOffering.get(id) ?? 0
+    return {
+      id,
+      farmId,
+      farmName: farm?.name ?? '',
+      farmRegion: farm?.region ?? '',
+      fieldId,
+      fieldName: fieldId ? (fieldMap.get(fieldId) ?? null) : null,
+      slug: String(row.slug ?? ''),
+      name: String(row.name ?? ''),
+      species: isTreeSpecies(row.species) ? row.species : 'orange',
+      variety: String(row.variety ?? ''),
+      treeCode: String(row.tree_code ?? ''),
+      region: String(row.region ?? farm?.region ?? ''),
+      story: String(row.story ?? ''),
+      plantedYear: row.planted_year != null ? Number(row.planted_year) : null,
+      latitude: row.latitude != null ? Number(row.latitude) : null,
+      longitude: row.longitude != null ? Number(row.longitude) : null,
+      annualPriceCents: Number(row.annual_price_cents ?? 0),
+      currency: (TREE_CURRENCIES as readonly string[]).includes(String(row.currency)) ? String(row.currency) as TreeCurrency : 'eur',
+      billingInterval: row.billing_interval === 'month' ? 'month' : 'year',
+      shipmentsPerYear: Number(row.shipments_per_year ?? 2),
+      harvestMonths: String(row.harvest_months ?? ''),
+      boxWeightKg: row.box_weight_kg != null ? Number(row.box_weight_kg) : null,
+      boxContents: String(row.box_contents ?? ''),
+      capacity,
+      status: (TREE_OFFERING_STATUSES as readonly string[]).includes(String(row.status)) ? String(row.status) as TreeOfferingStatus : 'active',
+      paymentProductId: row.payment_product_id != null ? Number(row.payment_product_id) : null,
+      providerProductId: row.provider_product_id ? String(row.provider_product_id) : null,
+      providerPriceId: row.provider_price_id ? String(row.provider_price_id) : null,
+      activeAdoptions,
+      remainingSpots: Math.max(0, capacity - activeAdoptions),
+      latestUpdate: latestUpdateByOffering.get(id) ?? null,
+    }
+  })
+}
+
+export async function listPublicTreeOfferings(filter: { species?: string } = {}): Promise<TreeOfferingRecord[]> {
+  return safely(async () => {
+    let query = db
+      .selectFrom('tree_offerings')
+      .selectAll()
+      .where('deleted_at', 'is', null)
+      .where('status', '=', 'active')
+    if (filter.species && isTreeSpecies(filter.species))
+      query = query.where('species', '=', filter.species)
+    const rows = await query.orderBy('id', 'desc').execute() as Record<string, unknown>[]
+    return hydrateOfferings(rows)
+  }, [])
+}
+
+export async function getPublicTreeProfile(slug: string): Promise<{ offering: TreeOfferingRecord, updates: TreeUpdateRecord[] } | null> {
+  const cleanSlug = String(slug ?? '').trim().toLowerCase()
+  if (!cleanSlug)
+    return null
+  return safely(async () => {
+    const row = await db
+      .selectFrom('tree_offerings')
+      .selectAll()
+      .where('slug', '=', cleanSlug)
+      .where('deleted_at', 'is', null)
+      .where('status', '!=', 'archived')
+      .executeTakeFirst() as Record<string, unknown> | undefined
+    if (!row)
+      return null
+    const [offering] = await hydrateOfferings([row])
+    if (!offering)
+      return null
+    const updateRows = await db
+      .selectFrom('tree_updates')
+      .selectAll()
+      .where('tree_offering_id', '=', offering.id)
+      .orderBy('recorded_at', 'desc')
+      .orderBy('id', 'desc')
+      .execute() as Record<string, unknown>[]
+    return {
+      offering,
+      updates: updateRows.map(mapUpdate),
+    }
+  }, null)
+}
+
+export async function listHoldingTreeOfferings(farmId: number): Promise<TreeOfferingRecord[]> {
+  return safely(async () => {
+    const rows = await db
+      .selectFrom('tree_offerings')
+      .selectAll()
+      .where('farm_id', '=', farmId)
+      .where('deleted_at', 'is', null)
+      .orderBy('id', 'desc')
+      .execute() as Record<string, unknown>[]
+    return hydrateOfferings(rows)
+  }, [])
+}
+
+export interface HoldingAdoptionView extends TreeAdoptionRecord {
+  offeringName: string
+  offeringSlug: string
+  species: TreeSpecies
+  adopterName: string
+  adopterEmail: string
+}
+
+export async function listHoldingAdoptionsAndShipments(farmId: number): Promise<HoldingAdoptionView[]> {
+  return safely(async () => {
+    const rows = await db
+      .selectFrom('tree_adoptions')
+      .selectAll()
+      .where('farm_id', '=', farmId)
+      .orderBy('id', 'desc')
+      .execute() as Record<string, unknown>[]
+    if (rows.length === 0)
+      return []
+
+    const adoptionIds = rows.map(row => Number(row.id))
+    const offeringIds = [...new Set(rows.map(row => Number(row.tree_offering_id)))]
+    const userIds = [...new Set(rows.map(row => Number(row.user_id)))]
+
+    const [offerings, users, shipmentRows] = await Promise.all([
+      db.selectFrom('tree_offerings').select(['id', 'name', 'slug', 'species']).where('id', 'in', offeringIds).execute(),
+      db.selectFrom('users').select(['id', 'name', 'email']).where('id', 'in', userIds).execute(),
+      db.selectFrom('tree_shipments').selectAll().where('tree_adoption_id', 'in', adoptionIds).orderBy('id', 'asc').execute() as Promise<Record<string, unknown>[]>,
+    ])
+
+    const offeringMap = new Map(offerings.map(o => [Number(o.id), o]))
+    const userMap = new Map(users.map(u => [Number(u.id), u]))
+    const shipmentsByAdoption = new Map<number, TreeShipmentRecord[]>()
+    for (const s of shipmentRows) {
+      const aid = Number(s.tree_adoption_id)
+      const list = shipmentsByAdoption.get(aid) ?? []
+      list.push(mapShipment(s))
+      shipmentsByAdoption.set(aid, list)
+    }
+
+    return rows.map((row) => {
+      const adoption = mapAdoption(row, shipmentsByAdoption.get(Number(row.id)) ?? [])
+      const offering = offeringMap.get(adoption.treeOfferingId)
+      const user = userMap.get(adoption.userId)
+      return {
+        ...adoption,
+        offeringName: String(offering?.name ?? ''),
+        offeringSlug: String(offering?.slug ?? ''),
+        species: isTreeSpecies(offering?.species) ? offering.species : 'orange',
+        adopterName: String(user?.name ?? ''),
+        adopterEmail: String(user?.email ?? ''),
+      }
+    })
+  }, [])
+}
+
+export interface UserAdoptionView extends TreeAdoptionRecord {
+  offering: TreeOfferingRecord
+  updates: TreeUpdateRecord[]
+}
+
+export async function listUserAdoptions(userId: number): Promise<UserAdoptionView[]> {
+  return safely(async () => {
+    const rows = await db
+      .selectFrom('tree_adoptions')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .orderBy('id', 'desc')
+      .execute() as Record<string, unknown>[]
+    if (rows.length === 0)
+      return []
+
+    const adoptionIds = rows.map(row => Number(row.id))
+    const offeringIds = [...new Set(rows.map(row => Number(row.tree_offering_id)))]
+
+    const [offeringRows, shipmentRows, updateRows] = await Promise.all([
+      db.selectFrom('tree_offerings').selectAll().where('id', 'in', offeringIds).execute() as Promise<Record<string, unknown>[]>,
+      db.selectFrom('tree_shipments').selectAll().where('tree_adoption_id', 'in', adoptionIds).orderBy('id', 'asc').execute() as Promise<Record<string, unknown>[]>,
+      db.selectFrom('tree_updates').selectAll().where('tree_offering_id', 'in', offeringIds).orderBy('recorded_at', 'desc').orderBy('id', 'desc').execute() as Promise<Record<string, unknown>[]>,
+    ])
+
+    const hydratedOfferings = await hydrateOfferings(offeringRows)
+    const offeringMap = new Map(hydratedOfferings.map(item => [item.id, item]))
+    const shipmentsByAdoption = new Map<number, TreeShipmentRecord[]>()
+    for (const row of shipmentRows) {
+      const aid = Number(row.tree_adoption_id)
+      const list = shipmentsByAdoption.get(aid) ?? []
+      list.push(mapShipment(row))
+      shipmentsByAdoption.set(aid, list)
+    }
+
+    const updatesByOffering = new Map<number, TreeUpdateRecord[]>()
+    for (const row of updateRows) {
+      const oid = Number(row.tree_offering_id)
+      const list = updatesByOffering.get(oid) ?? []
+      if (list.length < 5)
+        list.push(mapUpdate(row))
+      updatesByOffering.set(oid, list)
+    }
+
+    const result: UserAdoptionView[] = []
+    for (const row of rows) {
+      const adoption = mapAdoption(row, shipmentsByAdoption.get(Number(row.id)) ?? [])
+      const offering = offeringMap.get(adoption.treeOfferingId)
+      if (!offering)
+        continue
+      result.push({
+        ...adoption,
+        offering,
+        updates: updatesByOffering.get(offering.id) ?? [],
+      })
+    }
+    return result
+  }, [])
+}
+
+export async function getUserAdoptionForOffering(userId: number, offeringId: number): Promise<TreeAdoptionRecord | null> {
+  return safely(async () => {
+    const row = await db
+      .selectFrom('tree_adoptions')
+      .selectAll()
+      .where('user_id', '=', userId)
+      .where('tree_offering_id', '=', offeringId)
+      .where('status', '!=', 'canceled')
+      .orderBy('id', 'desc')
+      .executeTakeFirst() as Record<string, unknown> | undefined
+    if (!row)
+      return null
+    const shipmentRows = await db
+      .selectFrom('tree_shipments')
+      .selectAll()
+      .where('tree_adoption_id', '=', Number(row.id))
+      .orderBy('id', 'asc')
+      .execute() as Record<string, unknown>[]
+    return mapAdoption(row, shipmentRows.map(mapShipment))
+  }, null)
+}
+
+export async function listUserTreeTransactions(userId: number): Promise<Array<{ id: number, name: string, description: string, amount: number, type: string, providerId: string }>> {
+  return safely(async () => {
+    const rows = await db
+      .selectFrom('payment_transactions')
+      .select(['id', 'name', 'description', 'amount', 'type', 'provider_id'])
+      .where('user_id', '=', userId)
+      .orderBy('id', 'desc')
+      .limit(25)
+      .execute()
+    return rows.map(row => ({
+      id: Number(row.id),
+      name: String(row.name ?? ''),
+      description: String(row.description ?? ''),
+      amount: Number(row.amount ?? 0),
+      type: String(row.type ?? ''),
+      providerId: String(row.provider_id ?? ''),
+    }))
+  }, [])
+}
+
+export async function createTreeOfferingForHolding(farmId: number, input: TreeOfferingInput): Promise<{ id: number, slug: string }> {
+  if (input.field_id !== null) {
+    const field = await db
+      .selectFrom('fields')
+      .select(['id'])
+      .where('id', '=', input.field_id)
+      .where('farm_id', '=', farmId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst()
+    if (!field)
+      throw new Error('field_not_found')
+  }
+
+  const slug = await uniqueTreeSlug(input.name, input.species)
+  const created = await TreeOffering.create({
+    farm_id: farmId,
+    field_id: input.field_id,
+    slug,
+    name: input.name,
+    species: input.species,
+    variety: input.variety || null,
+    tree_code: input.tree_code || null,
+    region: input.region || null,
+    story: input.story || null,
+    planted_year: input.planted_year,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    annual_price_cents: input.annual_price_cents,
+    currency: input.currency,
+    billing_interval: input.billing_interval,
+    shipments_per_year: input.shipments_per_year,
+    harvest_months: input.harvest_months,
+    box_weight_kg: input.box_weight_kg,
+    box_contents: input.box_contents,
+    capacity: input.capacity,
+    status: input.status,
+  })
+  return { id: Number(created.id), slug }
+}
+
+export async function updateTreeOfferingForHolding(farmId: number, offeringId: number, input: TreeOfferingInput): Promise<boolean> {
+  const existing = await db
+    .selectFrom('tree_offerings')
+    .select(['id'])
+    .where('id', '=', offeringId)
+    .where('farm_id', '=', farmId)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst()
+  if (!existing)
+    return false
+
+  if (input.field_id !== null) {
+    const field = await db
+      .selectFrom('fields')
+      .select(['id'])
+      .where('id', '=', input.field_id)
+      .where('farm_id', '=', farmId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst()
+    if (!field)
+      return false
+  }
+
+  await db
+    .updateTable('tree_offerings')
+    .set({
+      field_id: input.field_id,
+      name: input.name,
+      species: input.species,
+      variety: input.variety || null,
+      tree_code: input.tree_code || null,
+      region: input.region || null,
+      story: input.story || null,
+      planted_year: input.planted_year,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      annual_price_cents: input.annual_price_cents,
+      currency: input.currency,
+      billing_interval: input.billing_interval,
+      shipments_per_year: input.shipments_per_year,
+      harvest_months: input.harvest_months,
+      box_weight_kg: input.box_weight_kg,
+      box_contents: input.box_contents,
+      capacity: input.capacity,
+      status: input.status,
+      updated_at: new Date().toISOString(),
+    })
+    .where('id', '=', offeringId)
+    .where('farm_id', '=', farmId)
+    .execute()
+  return true
+}
+
+export async function createTreeUpdateForHolding(farmId: number, offeringId: number, authorUserId: number, input: TreeUpdateInput): Promise<number | null> {
+  const existing = await db
+    .selectFrom('tree_offerings')
+    .select(['id'])
+    .where('id', '=', offeringId)
+    .where('farm_id', '=', farmId)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst()
+  if (!existing)
+    return null
+
+  const created = await TreeUpdate.create({
+    tree_offering_id: offeringId,
+    farm_id: farmId,
+    author_user_id: authorUserId || null,
+    stage: input.stage,
+    title: input.title,
+    body: input.body,
+    canopy_health_pct: input.canopy_health_pct,
+    rainfall_mm: input.rainfall_mm,
+    recorded_at: input.recorded_at,
+  })
+  return Number(created.id)
+}
+
+export async function createTreeShipmentForHolding(farmId: number, input: TreeShipmentInput): Promise<number | null> {
+  const adoption = await db
+    .selectFrom('tree_adoptions')
+    .select(['id', 'tree_offering_id', 'farm_id'])
+    .where('id', '=', input.tree_adoption_id)
+    .where('farm_id', '=', farmId)
+    .executeTakeFirst()
+  if (!adoption)
+    return null
+
+  const now = new Date().toISOString()
+  const created = await TreeShipment.create({
+    tree_adoption_id: Number(adoption.id),
+    tree_offering_id: Number(adoption.tree_offering_id),
+    farm_id: farmId,
+    season_label: input.season_label,
+    status: input.status,
+    scheduled_for: input.scheduled_for || null,
+    harvested_at: input.status === 'harvested' || input.status === 'packed' || input.status === 'shipped' || input.status === 'delivered' ? now : null,
+    shipped_at: input.status === 'shipped' || input.status === 'delivered' ? now : null,
+    delivered_at: input.status === 'delivered' ? now : null,
+    weight_kg: input.weight_kg,
+    carrier: input.carrier || null,
+    tracking_code: input.tracking_code || null,
+    notes: input.notes || null,
+  })
+  return Number(created.id)
+}
+
+export async function updateTreeShipmentForHolding(farmId: number, shipmentId: number, input: TreeShipmentUpdateInput): Promise<boolean> {
+  const existing = await db
+    .selectFrom('tree_shipments')
+    .select(['id', 'harvested_at', 'shipped_at', 'delivered_at'])
+    .where('id', '=', shipmentId)
+    .where('farm_id', '=', farmId)
+    .executeTakeFirst()
+  if (!existing)
+    return false
+
+  const now = new Date().toISOString()
+  const harvestedAt = existing.harvested_at ?? (['harvested', 'packed', 'shipped', 'delivered'].includes(input.status) ? now : null)
+  const shippedAt = existing.shipped_at ?? (['shipped', 'delivered'].includes(input.status) ? now : null)
+  const deliveredAt = existing.delivered_at ?? (input.status === 'delivered' ? now : null)
+
+  await db
+    .updateTable('tree_shipments')
+    .set({
+      status: input.status,
+      scheduled_for: input.scheduled_for || null,
+      harvested_at: harvestedAt,
+      shipped_at: shippedAt,
+      delivered_at: deliveredAt,
+      weight_kg: input.weight_kg,
+      carrier: input.carrier || null,
+      tracking_code: input.tracking_code || null,
+      notes: input.notes || null,
+      updated_at: now,
+    })
+    .where('id', '=', shipmentId)
+    .where('farm_id', '=', farmId)
+    .execute()
+  return true
+}
+
+export async function updateAdoptionProfileForUser(userId: number, adoptionId: number, input: TreeAdoptionProfileInput): Promise<boolean> {
+  const existing = await db
+    .selectFrom('tree_adoptions')
+    .select(['id'])
+    .where('id', '=', adoptionId)
+    .where('user_id', '=', userId)
+    .executeTakeFirst()
+  if (!existing)
+    return false
+
+  await db
+    .updateTable('tree_adoptions')
+    .set({
+      tree_nickname: input.tree_nickname || null,
+      dedication: input.dedication || null,
+      shipping_name: input.shipping_name || null,
+      shipping_address: input.shipping_address || null,
+      updated_at: new Date().toISOString(),
+    })
+    .where('id', '=', adoptionId)
+    .where('user_id', '=', userId)
+    .execute()
+  return true
+}
+
+export async function ensureInitialShipmentsForAdoption(
+  adoptionId: number,
+  offering: { id: number, farm_id: number, shipments_per_year: number, harvest_months: string, box_weight_kg?: number | null },
+): Promise<number> {
+  const existing = await db
+    .selectFrom('tree_shipments')
+    .select(['id'])
+    .where('tree_adoption_id', '=', adoptionId)
+    .execute()
+  if (existing.length > 0)
+    return existing.length
+
+  const schedule = buildInitialShipmentSchedule(offering)
+  for (const box of schedule) {
+    await TreeShipment.create({
+      tree_adoption_id: adoptionId,
+      tree_offering_id: offering.id,
+      farm_id: offering.farm_id,
+      season_label: box.season_label,
+      status: 'scheduled',
+      scheduled_for: box.scheduled_for,
+      weight_kg: box.weight_kg,
+      notes: null,
+    })
+  }
+  return schedule.length
+}
+
+/** Ensures `TreeAdoption` model is imported and typed for direct queries. */
+export { TreeAdoption, TreeOffering, TreeShipment, TreeUpdate }
