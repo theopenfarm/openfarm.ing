@@ -496,10 +496,10 @@ export function fieldStatus(value: unknown): FieldStatus {
 }
 
 /** A flight that took off: a cancelled one never did, and one that failed did only if it has a flight time. */
-const FLOWN = `(status IN ('flying', 'processing', 'complete') OR (status = 'failed' AND flown_at IS NOT NULL))`
+export const FLOWN = `(status IN ('flying', 'processing', 'complete') OR (status = 'failed' AND flown_at IS NOT NULL))`
 
 /** When a flight took place, or for one that has not, when it was entered. */
-const HAPPENED = 'datetime(COALESCE(flown_at, created_at))'
+export const HAPPENED = 'datetime(COALESCE(flown_at, created_at))'
 
 /**
  * Flights, newest first (capped to prevent unbounded memory loads), with the

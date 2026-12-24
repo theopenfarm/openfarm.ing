@@ -56,6 +56,9 @@ export interface FrostNight {
   level: 'frost' | 'near_frost'
 }
 
+/** One hour of the forecast and what, if anything, rules out spraying in it. */
+export interface ForecastHour { atMs: number, airTempC: number, rainMm: number, gustSpeedMs: number, blockers: SprayBlocker[] }
+
 export interface FieldForecast {
   fetchedAt: string
   untilMs: number
@@ -63,6 +66,7 @@ export interface FieldForecast {
   /** What rules out the hours that are no window, most frequent first. */
   blockers: SprayBlocker[]
   frostNights: FrostNight[]
+  hours: ForecastHour[]
 }
 
 interface Hours { points: ForecastPoint[], sunsets: number[] }
@@ -229,6 +233,17 @@ export function planFrostNights(points: readonly ForecastPoint[], nowMs: number,
   })
 }
 
+/** Every hour that has a next one, judged like the spray windows are. */
+export function forecastHours(points: readonly ForecastPoint[]): ForecastHour[] {
+  return points.slice(0, -1).flatMap((start, i): ForecastHour[] => {
+    const end = points[i + 1]!
+    // Rain and gusts belong to the hour that ends at a point.
+    return end.atMs - start.atMs === HOUR_MS
+      ? [{ atMs: start.atMs, airTempC: start.airTempC, rainMm: end.rainMm, gustSpeedMs: end.gustSpeedMs, blockers: sprayBlockers(start, end) }]
+      : []
+  })
+}
+
 /** The plan for a field, or null when no forecast could be read. */
 export async function fieldForecast(
   latitude: number,
@@ -270,5 +285,6 @@ export async function fieldForecast(
     sprayWindows: spray.windows,
     blockers: spray.blockers,
     frostNights: planFrostNights(points, nowMs, options.timeZone),
+    hours: forecastHours(points),
   }
 }

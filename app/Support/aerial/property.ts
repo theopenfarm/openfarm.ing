@@ -76,6 +76,21 @@ export function placer([west, south, east, north]: GroundBox): (at: LonLat) => [
   ]
 }
 
+const LABEL = { left: -40, right: 230, up: 34, down: 34 }
+const LABEL_MOVES = [[0, 0], [0, -70], [0, 70], [-90, 0], [90, 0], [-90, -70], [90, -70], [-90, 70], [90, 70], [0, -130], [0, 130]] as const
+
+/** A place for a field's label, inside the field, that hides as few findings as can be. */
+export function labelPlace(at: readonly [number, number], ring: readonly (readonly [number, number])[], dots: readonly (readonly [number, number])[]): [number, number] {
+  const inside = ([x, y]: readonly [number, number]) => ring.reduce((within, [ax, ay], i) => {
+    const [bx, by] = ring[(i + ring.length - 1) % ring.length]!
+    return (ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax ? !within : within
+  }, false)
+  const hidden = ([x, y]: readonly [number, number]) => dots.filter(([dx, dy]) => dx > x + LABEL.left && dx < x + LABEL.right && dy > y - LABEL.up && dy < y + LABEL.down).length
+  const places = LABEL_MOVES.map(([dx, dy]) => [at[0] + dx, at[1] + dy] as [number, number])
+    .filter((place, i) => i === 0 || inside(place))
+  return places.reduce((best, place) => hidden(place) < hidden(best) ? place : best)
+}
+
 const percent = (value: number, of: number) => Number(Math.min(97, Math.max(3, value / of * 100)).toFixed(2))
 
 /** The longest round distance that fits into a fifth of the photo. */
@@ -140,7 +155,8 @@ export async function propertyFromAbove(farmId: number, reach: PropertyReach): P
       width: PHOTO_WIDTH,
       height: PHOTO_HEIGHT,
       fields: part.fields.map((field) => {
-        const [x, y] = place(field.at)
+        const dots = findings.map(finding => place(finding.at))
+        const [x, y] = field.ring ? labelPlace(place(field.at), field.ring.map(place), dots) : place(field.at)
         return {
           id: field.id,
           number: ++number,

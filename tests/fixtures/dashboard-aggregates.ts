@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
 import { managedCapabilities } from '../../app/Support/capabilities'
 import { dashboardFor, flightsFor } from '../../app/Support/dashboard'
+import { flightMonths, openCounts } from '../../app/Support/insights'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -54,6 +55,17 @@ assert.deepEqual(board.flights.map(flight => flight.detections), [0, 2, 3, 1], '
 
 const flights = await flightsFor(1)
 assert.deepEqual(flights.map(flight => [flight.id, flight.detections]), [[4, 0], [3, 1], [2, 2], [1, 3]])
+
+// The charts count the same rows: this holding's, on the fields a person may read.
+const sum = (rows: Array<{ count: number }>) => rows.reduce((total, row) => total + row.count, 0)
+assert.equal(sum(await openCounts(1)), 6)
+assert.equal(sum(await openCounts(1, [2])), 1)
+assert.deepEqual(await openCounts(1, []), [])
+assert.equal(sum(await openCounts(1, [3])), 0, 'a neighbour\'s field is never counted')
+const months = await flightMonths(1, null, new Date('2026-07-15T00:00:00Z'))
+assert.equal(months.length, 12)
+assert.deepEqual(months.filter(month => month.flights).map(month => [month.month, month.flights, month.hectares, month.height]), [['2026-04', 1, 4, 100], ['2026-05', 1, 12, 100], ['2026-06', 1, 12, 100]])
+assert.equal((await flightMonths(1, [], new Date('2026-07-15T00:00:00Z'))).some(month => month.flights), false)
 
 const groups = await managedCapabilities(1)
 assert(groups.length > 0, 'the capability list is built for the holding')
