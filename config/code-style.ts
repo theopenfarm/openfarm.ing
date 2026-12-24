@@ -1,4 +1,11 @@
 import type { PickierOptions } from 'pickier'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+/** Migrations up to here ran in production before the rule on hand-written ones existed. */
+const LAST_EXEMPT_MIGRATION = 263
+const migrationsAlreadyRun = readdirSync(join(import.meta.dir, '../database/migrations'))
+  .filter(file => Number.parseInt(file, 10) <= LAST_EXEMPT_MIGRATION)
 
 const config: PickierOptions = {
   format: {
@@ -16,6 +23,8 @@ const config: PickierOptions = {
 
   pluginRules: {
     'eslint/no-var': 'error',
+    // Schema changes come from the models; only data migrations are written by hand.
+    'pickier/no-handrolled-migrations': ['error', { allow: migrationsAlreadyRun, allowDataMigrations: true }],
     // Disable regexp rules that cause false positives on route definitions
     'regexp/no-unused-capturing-group': 'off',
     'regexp/no-super-linear-backtracking': 'off',

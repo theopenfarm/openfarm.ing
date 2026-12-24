@@ -150,7 +150,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
               <span class="flight-label">{t:planningConsole.fieldLabel}</span>
               <select name="field_scope" class="flight-input" required @change="clearPreview()">
                 <option value="" selected>{t:planningConsole.chooseField}</option>
-                <option :for="field in planningFields()" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
+                <option :for="field in planningFields()" :key="field.farmId + ':' + field.fieldId" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
               </select>
             </label>
             <label class="flight-field">
@@ -180,7 +180,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
             <table class="mt-2 w-full text-sm console-table">
               <thead><tr><th scope="col" class="text-left">{t:planningConsole.colLane}</th><th scope="col" class="text-right">{t:planningConsole.colHeading}</th><th scope="col" class="text-right">{t:planningConsole.colLength}</th></tr></thead>
               <tbody data-planning-lanes>
-                <tr :for="lane in (preview()?.survey.lanes ?? [])">
+                <tr :for="lane in (preview()?.survey.lanes ?? [])" :key="lane.id">
                   <td class="py-1">{{ lane.id }}</td><td class="py-1 text-right telemetry">{{ quantity(lane.headingDeg) }}°</td><td class="py-1 text-right telemetry">{{ quantity(lane.lengthM) }} m</td>
                 </tr>
               </tbody>
@@ -194,7 +194,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
               <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.fileSha256}</dt><dd class="telemetry" data-planning-digest>{{ preview()?.sha256 }}</dd></div>
             </dl>
             <ul class="mt-3 pl-5 list-disc">
-              <li :for="assumption in (preview()?.assumptions ?? [])">{{ assumption }}</li>
+              <li :for="assumption in (preview()?.assumptions ?? [])" :key="assumption">{{ assumption }}</li>
             </ul>
           </details>
         </section>

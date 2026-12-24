@@ -214,7 +214,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
             <span class="flight-label">{t:surveysConsole.fieldLabel}</span>
             <select name="survey_field" :value="selection()" class="max-w-full min-w-0 flight-input" @change="loadReceipts(surveyControlValue($event))">
               <option value="" selected>{t:surveysConsole.chooseField}</option>
-              <option :for="field in fields()" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
+              <option :for="field in fields()" :key="field.farmId + ':' + field.fieldId" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
             </select>
           </label>
           <p :if="listBusy()" role="status" class="mt-4 text-sm">{t:surveysConsole.loadingList}</p>
@@ -229,7 +229,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
               <table class="mt-2 w-full text-sm console-table">
                 <thead><tr><th scope="col" class="text-left">{t:surveysConsole.colImported}</th><th scope="col" class="text-left">{t:surveysConsole.colOutcome}</th><th scope="col" class="text-right">{t:surveysConsole.colEvidence}</th></tr></thead>
                 <tbody>
-                  <tr :for="survey in receipts()">
+                  <tr :for="survey in receipts()" :key="survey.id">
                     <td class="py-2 telemetry">{{ surveyImportDate(survey.createdAt, pageLocale) }}</td><td>{{ statusLabel(survey.status) }}</td>
                     <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" :aria-label="'{t:surveysConsole.reviewLabel}'.replace('{date}', surveyImportDate(survey.createdAt, pageLocale))" @click="openReceipt(survey.id)">{t:surveysConsole.reviewBtn}</button></td>
                   </tr>
@@ -271,7 +271,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
             <table class="mt-2 w-full text-sm table-fixed console-table">
               <thead><tr><th scope="col" class="w-3/4 text-left">{t:surveysConsole.colDownload}</th><th scope="col" class="w-1/4 text-right">{t:surveysConsole.colSize}</th></tr></thead>
               <tbody>
-                <tr :for="file in visibleFiles()">
+                <tr :for="file in visibleFiles()" :key="file.id">
                   <td class="pr-2 py-2 break-all"><a :href="surveyFileUrl(evidence()?.id ?? 0, file.id)" download data-stx-no-router class="block underline underline-offset-2">{{ file.path }}</a></td>
                   <td class="text-right telemetry">{{ surveySize(file.byteLength, pageLocale) }}</td>
                 </tr>

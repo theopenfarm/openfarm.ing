@@ -24,9 +24,24 @@ const loginParams = (() => {
 const next = formResponse.signInTarget(loginParams.get('next'))
 const nextQuery = next ? `?next=${encodeURIComponent(next)}` : ''
 const challengeToken = loginParams.get('challenge') ?? ''
-const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', '2fa_invalid', '2fa_retry', '2fa_expired', 'passkey', 'failed', 'verify_link'])
+const errors = {
+  'locked': '{t:auth.locked}',
+  'unavailable': '{t:auth.unavailable}',
+  'unverified_local': '{t:auth.unverifiedLocal}',
+  'unverified': '{t:auth.unverified}',
+  'noemail': '{t:auth.noemail}',
+  '2fa': '{t:auth.twoFactorRequired}',
+  '2fa_invalid': '{t:auth.twoFactorInvalid}',
+  '2fa_retry': '{t:auth.twoFactorRetry}',
+  '2fa_expired': '{t:auth.twoFactorExpired}',
+  'passkey': '{t:auth.passkeyRequired}',
+  'failed': '{t:auth.failed}',
+  'verify_link': '{t:auth.confirmLinkInvalid}',
+}
 const rawReason = loginParams.get('e') ?? ''
-const reason = validReasons.has(rawReason) ? rawReason : ''
+const reason = Object.hasOwn(errors, rawReason) ? rawReason : ''
+const error = reason ? errors[reason] : ''
+const asksForCode = ['2fa', '2fa_invalid', '2fa_retry'].includes(reason)
 const passwordWasReset = loginParams.get('reset') === '1'
 const notice = loginParams.get('ok') ?? ''
 
@@ -79,35 +94,10 @@ onDestroy(() => {
         @if (notice === 'email_verified')
           <p role="status" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">{t:auth.emailConfirmed}</p>
         @endif
-        @if (reason === 'verify_link')
-          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.confirmLinkInvalid}</p>
+        @if (error)
+          <p id="auth-error" @if (!asksForCode && reason !== 'verify_link') data-form-notice @endif role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ error }}</p>
         @endif
-        @if (reason === 'locked')
-          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.locked}</p>
-        @endif
-        @if (reason === 'failed')
-          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.failed}</p>
-        @endif
-        @if (reason === 'unavailable')
-          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.unavailable}</p>
-        @endif
-        @if (reason === 'unverified')
-          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.unverified}</p>
-        @endif
-        @if (reason === 'unverified_local')
-          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.unverifiedLocal}</p>
-        @endif
-        @if (reason === 'noemail')
-          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.noemail}</p>
-        @endif
-        @if (reason === '2fa' || reason === '2fa_invalid' || reason === '2fa_retry')
-          @if (reason === '2fa_invalid')
-            <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorInvalid}</p>
-          @elseif (reason === '2fa_retry')
-            <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorRetry}</p>
-          @else
-            <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorRequired}</p>
-          @endif
+        @if (asksForCode)
           <form method="post" action="/api/auth/two-factor" class="grid gap-3 mb-6 p-4 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
             <input type="hidden" name="challenge_token" value="{{ challengeToken }}">
             @if (next)
@@ -121,12 +111,6 @@ onDestroy(() => {
             @endif
             <button type="submit" class="w-full btn btn-primary">{t:auth.verify2fa}</button>
           </form>
-        @endif
-        @if (reason === '2fa_expired')
-          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorExpired}</p>
-        @endif
-        @if (reason === 'passkey')
-          <p id="auth-error" data-form-notice role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.passkeyRequired}</p>
         @endif
 
         <form method="post" action="/api/auth/sign-in">
