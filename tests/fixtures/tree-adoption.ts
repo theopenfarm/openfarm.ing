@@ -5,7 +5,7 @@ import { Auth, authCookieName } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { StripeWebhookAction } from '../../app/Actions/Payments/StripeWebhookAction'
-import { TreeHarvestCalendarAction } from '../../app/Actions/Trees/TreeAdoptionActions'
+import { TreeHarvestCalendarAction, TreeUpdatesAtomAction } from '../../app/Actions/Trees/TreeAdoptionActions'
 import Farm from '../../app/Models/Farm'
 import TreeAdoption from '../../app/Models/TreeAdoption'
 import {
@@ -18,7 +18,10 @@ import {
 } from '../../app/Support/trees/billing'
 import {
   buildTreeShipmentsCsv,
+  buildTreeUpdatesAtomXml,
   buildUserHarvestCalendarIcs,
+  bulkDispatchTreeShipmentsForHolding,
+  confirmTreeShipmentDeliveryForUser,
   countActiveAdoptionsForUser,
   createTreeOfferingForHolding,
   createTreeShipmentForHolding,
@@ -497,6 +500,40 @@ assert(icsDirect.includes('BEGIN:VCALENDAR'), 'harvest calendar starts with VCAL
 assert(icsDirect.includes('BEGIN:VEVENT'), 'harvest calendar includes scheduled harvest box VEVENT')
 assert(icsDirect.includes('Golden Valencia'), 'harvest calendar labels event with tree nickname')
 
+// Verify search filtering, Atom 1.0 XML journal feed, bulk shipment dispatch, and adopter delivery confirmation.
+const searchHit = await listPublicTreeOfferings({ query: 'Valencia' })
+assert.equal(searchHit.length, 1, 'search query finds Valencia offering')
+const searchMiss = await listPublicTreeOfferings({ query: 'does-not-exist-xyz' })
+assert.equal(searchMiss.length, 0, 'search query returns empty for non-matching term')
+
+const atomXml = await buildTreeUpdatesAtomXml(orange.slug, 'https://openfarm.ing')
+assert(atomXml && atomXml.includes('<feed xmlns="http://www.w3.org/2005/Atom">'), 'Atom feed XML built')
+assert(atomXml.includes('Spring orange blossom in full scent'), 'Atom feed includes journal update title')
+assert(!atomXml.includes('—') && !atomXml.includes('–'), 'Atom feed contains zero em-dashes')
+
+const atomRes = await TreeUpdatesAtomAction.handle({
+  getParam: (key: string) => key === 'slug' ? orange.slug : undefined,
+  headers: new Headers(),
+  url: `https://openfarm.ing/api/trees/${orange.slug}/updates.xml`,
+} as unknown as RequestInstance)
+assert.equal(atomRes.status, 200)
+assert((atomRes.headers.get('content-type') ?? '').includes('application/atom+xml'))
+
+const foreignConfirm = await confirmTreeShipmentDeliveryForUser(secondAdopterId, firstBox.id)
+assert.equal(foreignConfirm.confirmed, false, 'other adopter cannot confirm someone else\'s shipment')
+
+const bulkForeign = await bulkDispatchTreeShipmentsForHolding(Number(farmB.id), { targetStatus: 'packed', carrier: 'Bad' })
+assert.equal(bulkForeign.updatedIds.length, 0, 'other holding cannot bulk dispatch farmA shipments')
+
+const bulkPacked = await bulkDispatchTreeShipmentsForHolding(Number(farmA.id), {
+  targetStatus: 'packed',
+  offeringId: orange.id,
+  carrier: 'DHL GoGreen',
+  notes: 'Packed fresh in Valencia',
+})
+assert(bulkPacked.updatedIds.length >= 1, 'bulk dispatch packed open orange boxes')
+assert.equal(bulkPacked.shippedIds.length, 0, 'packing does not emit shipped IDs')
+
 // Verify StripeWebhookAction rejects missing config / missing signature.
 const prevSecret = process.env.STRIPE_WEBHOOK_SECRET
 try {
@@ -547,7 +584,23 @@ try {
   assert(!signedInHtml.includes('class="mega mega-features"'), 'signed-in top nav omits marketing mega-menus')
   assert(signedInHtml.includes('Valencia Orange Tree #14'), 'farmer console renders holding tree offering')
   assert(signedInHtml.includes('/api/dashboard/trees/shipments/export'), 'farmer console links to CSV shipping manifest')
+  assert(signedInHtml.includes('/api/dashboard/trees/shipments/bulk'), 'farmer console renders bulk dispatch form')
   assert(!signedInHtml.includes('—') && !signedInHtml.includes('–'), 'zero em-dashes in rendered console')
+
+  // Public directory /trees renders search form
+  ctx.requestContext = {
+    url: () => 'https://openfarm.ing/trees?q=Valencia',
+    cookie: () => null,
+  }
+  const directoryHtml = await renderTemplate(resolve('resources/views/trees.stx'), {
+    context: {},
+    options: stxOptions,
+    processClientScripts: false,
+    templateOnly: true,
+  })
+  assert(directoryHtml.includes('name="q"'), 'directory renders search input')
+  assert(directoryHtml.includes('Valencia Orange Tree #14'), 'directory search returns matching tree')
+  assert(!directoryHtml.includes('—') && !directoryHtml.includes('–'), 'zero em-dashes in directory')
 
   // Adopter (no holding) tree profile render
   const adopterIssued = await Auth.createToken({ id: adopterId, name: 'Mina Lind', email: 'mina@adopter.test' } as any, 'adopter-view-test')
@@ -567,6 +620,7 @@ try {
   assert(profileHtml.includes('Spring orange blossom in full scent'), 'tree profile shows orchard journal entry')
   assert(profileHtml.includes('<svg viewBox="0 0 640 210"'), 'tree profile renders canopy health and rainfall SVG chart')
   assert(profileHtml.includes('tree-certificate'), 'tree profile renders printable adoption certificate')
+  assert(profileHtml.includes(`/api/trees/${orange.slug}/updates.xml`), 'tree profile links to Atom journal feed')
   assert(profileHtml.includes('"@type":"Product"'), 'tree profile renders Schema.org Product JSON-LD')
   assert(profileHtml.includes('"@type":"Offer"'), 'tree profile renders Schema.org Offer JSON-LD')
   const profileHeader = profileHtml.slice(0, profileHtml.indexOf('</header>'))
@@ -589,7 +643,14 @@ try {
     templateOnly: true,
   })
   assert(myTreesHtml.includes('href="/api/trees/calendar.ics"'), 'my-trees renders harvest calendar .ics download link')
+  assert(myTreesHtml.includes(`/api/trees/shipments/${firstBox.id}/delivered`), 'my-trees shows confirm delivery button for shipped box')
   assert(!myTreesHtml.includes('—') && !myTreesHtml.includes('–'), 'zero em-dashes in my-trees')
+
+  // Adopter confirms delivery of shipped box
+  const confirmOk = await confirmTreeShipmentDeliveryForUser(adopterId, firstBox.id)
+  assert.equal(confirmOk.confirmed, true, 'adopter confirms receipt of own shipped box')
+  const confirmAgain = await confirmTreeShipmentDeliveryForUser(adopterId, firstBox.id)
+  assert.equal(confirmAgain.confirmed, false, 'already delivered box cannot be confirmed twice')
 
   // Authenticated GET /api/trees/calendar.ics returns valid calendar response
   const authedCalRes = await TreeHarvestCalendarAction.handle({
