@@ -622,6 +622,7 @@ export async function listPublicTreeOfferings(filter: {
   species?: string
   availableOnly?: boolean
   sort?: 'newest' | 'price_asc' | 'shipments_desc'
+  query?: string
 } = {}): Promise<TreeOfferingRecord[]> {
   return safely(async () => {
     let query = db
@@ -635,6 +636,17 @@ export async function listPublicTreeOfferings(filter: {
     let items = await hydrateOfferings(rows)
     if (filter.availableOnly)
       items = items.filter(item => item.remainingSpots > 0)
+    const needle = String(filter.query ?? '').trim().toLowerCase()
+    if (needle) {
+      items = items.filter(item => [
+        item.name,
+        item.variety,
+        item.farmName,
+        item.region,
+        item.species,
+        item.boxContents,
+      ].some(part => String(part ?? '').toLowerCase().includes(needle)))
+    }
     if (filter.sort === 'price_asc')
       items.sort((a, b) => a.annualPriceCents - b.annualPriceCents || b.id - a.id)
     else if (filter.sort === 'shipments_desc')
@@ -1299,6 +1311,171 @@ export async function buildUserHarvestCalendarIcs(userId: number, userName?: str
   }
   const calLabel = userName && userName.trim() ? `${userName.trim()} Harvest Boxes` : 'Harvest Boxes'
   return buildHoldingCalendarIcs(calLabel, events)
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/[\u2014\u2013]/g, '-')
+}
+
+function toAtomIso(raw: string | null | undefined, fallback: string): string {
+  if (!raw)
+    return fallback
+  const parsed = new Date(raw.includes('T') ? raw : `${raw}T12:00:00Z`)
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed.toISOString()
+}
+
+/**
+ * Builds an RFC 4287 Atom 1.0 XML feed of seasonal orchard journal updates
+ * for a public adoptable tree profile.
+ */
+export async function buildTreeUpdatesAtomXml(slug: string, origin = 'https://openfarm.ing'): Promise<string | null> {
+  const profile = await getPublicTreeProfile(slug)
+  if (!profile)
+    return null
+  const base = origin.replace(/\/+$/, '')
+  const pageUrl = `${base}/trees/${encodeURIComponent(profile.offering.slug)}`
+  const feedUrl = `${base}/api/trees/${encodeURIComponent(profile.offering.slug)}/updates.xml`
+  const fallbackIso = new Date().toISOString()
+  const updatedIso = profile.updates[0] ? toAtomIso(profile.updates[0].recordedAt, fallbackIso) : fallbackIso
+
+  const entries = profile.updates.map((entry) => {
+    const entryIso = toAtomIso(entry.recordedAt, updatedIso)
+    const metrics: string[] = [`Stage: ${entry.stage.replace(/_/g, ' ')}`]
+    if (entry.canopyHealthPct !== null)
+      metrics.push(`Canopy health: ${entry.canopyHealthPct}%`)
+    if (entry.rainfallMm !== null)
+      metrics.push(`Rainfall: ${entry.rainfallMm} mm`)
+    const summaryText = `${entry.body} (${metrics.join(', ')})`
+    return [
+      '  <entry>',
+      `    <id>${escapeXml(`${pageUrl}#update-${entry.id}`)}</id>`,
+      `    <title>${escapeXml(entry.title)}</title>`,
+      `    <updated>${escapeXml(entryIso)}</updated>`,
+      `    <link rel="alternate" href="${escapeXml(`${pageUrl}#update-${entry.id}`)}"/>`,
+      `    <author><name>${escapeXml(profile.offering.farmName)}</name></author>`,
+      `    <summary type="text">${escapeXml(summaryText)}</summary>`,
+      '  </entry>',
+    ].join('\n')
+  }).join('\n')
+
+  return [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<feed xmlns="http://www.w3.org/2005/Atom">',
+    `  <id>${escapeXml(feedUrl)}</id>`,
+    `  <title>${escapeXml(`${profile.offering.name} - Orchard Journal`)}</title>`,
+    `  <subtitle>${escapeXml(`${profile.offering.farmName} seasonal updates and harvest progress`)}</subtitle>`,
+    `  <updated>${escapeXml(updatedIso)}</updated>`,
+    `  <link rel="self" type="application/atom+xml" href="${escapeXml(feedUrl)}"/>`,
+    `  <link rel="alternate" type="text/html" href="${escapeXml(pageUrl)}"/>`,
+    `  <author><name>${escapeXml(profile.offering.farmName)}</name></author>`,
+    ...(entries ? [entries] : []),
+    '</feed>',
+    '',
+  ].join('\n')
+}
+
+/**
+ * Allows the authenticated adopter to confirm delivery of one of their own
+ * shipped harvest boxes, transitioning it from `shipped` to `delivered`.
+ */
+export async function confirmTreeShipmentDeliveryForUser(
+  userId: number,
+  shipmentId: number,
+): Promise<{ confirmed: boolean, farmId?: number, offeringId?: number }> {
+  const shipment = await db
+    .selectFrom('tree_shipments')
+    .select(['id', 'tree_adoption_id', 'tree_offering_id', 'farm_id', 'status'])
+    .where('id', '=', shipmentId)
+    .executeTakeFirst()
+  if (!shipment || shipment.status !== 'shipped')
+    return { confirmed: false }
+
+  const adoption = await db
+    .selectFrom('tree_adoptions')
+    .select(['id'])
+    .where('id', '=', Number(shipment.tree_adoption_id))
+    .where('user_id', '=', userId)
+    .executeTakeFirst()
+  if (!adoption)
+    return { confirmed: false }
+
+  const now = new Date().toISOString()
+  await db
+    .updateTable('tree_shipments')
+    .set({
+      status: 'delivered',
+      delivered_at: now,
+      updated_at: now,
+    })
+    .where('id', '=', shipmentId)
+    .where('status', '=', 'shipped')
+    .execute()
+
+  return {
+    confirmed: true,
+    farmId: Number(shipment.farm_id),
+    offeringId: Number(shipment.tree_offering_id),
+  }
+}
+
+/**
+ * Bulk-advances open harvest boxes on a holding (optionally filtered to one
+ * tree offering) to `packed` or `shipped`, returning the updated shipment IDs
+ * and those that newly transitioned into `shipped`.
+ */
+export async function bulkDispatchTreeShipmentsForHolding(
+  farmId: number,
+  input: { targetStatus: 'packed' | 'shipped', offeringId?: number | null, carrier?: string, notes?: string },
+): Promise<{ updatedIds: number[], shippedIds: number[] }> {
+  const eligibleStatuses = input.targetStatus === 'packed'
+    ? ['scheduled', 'harvested']
+    : ['scheduled', 'harvested', 'packed']
+
+  let q = db
+    .selectFrom('tree_shipments')
+    .select(['id', 'status', 'harvested_at', 'shipped_at', 'carrier', 'notes'])
+    .where('farm_id', '=', farmId)
+    .where('status', 'in', eligibleStatuses)
+  if (input.offeringId && input.offeringId > 0)
+    q = q.where('tree_offering_id', '=', input.offeringId)
+
+  const rows = await q.execute()
+  if (rows.length === 0)
+    return { updatedIds: [], shippedIds: [] }
+
+  const now = new Date().toISOString()
+  const cleanCarrier = String(input.carrier ?? '').trim().slice(0, 80)
+  const cleanNotes = String(input.notes ?? '').trim().slice(0, 1000)
+  const updatedIds: number[] = []
+  const shippedIds: number[] = []
+
+  for (const row of rows) {
+    const id = Number(row.id)
+    await db
+      .updateTable('tree_shipments')
+      .set({
+        status: input.targetStatus,
+        harvested_at: row.harvested_at ?? now,
+        shipped_at: input.targetStatus === 'shipped' ? (row.shipped_at ?? now) : row.shipped_at,
+        carrier: cleanCarrier || row.carrier || null,
+        notes: cleanNotes || row.notes || null,
+        updated_at: now,
+      })
+      .where('id', '=', id)
+      .where('farm_id', '=', farmId)
+      .execute()
+    updatedIds.push(id)
+    if (input.targetStatus === 'shipped')
+      shippedIds.push(id)
+  }
+
+  return { updatedIds, shippedIds }
 }
 
 /** Ensures `TreeAdoption` model is imported and typed for direct queries. */

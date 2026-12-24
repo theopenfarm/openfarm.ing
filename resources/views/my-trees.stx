@@ -85,6 +85,8 @@ const transactions = rawTransactions.map(tx => ({
       <p role="status" class="mt-4 console-banner console-banner-ok">{t:trees.okResumed}</p>
     @elseif (ok === 'profile_saved')
       <p role="status" class="mt-4 console-banner console-banner-ok">{t:trees.okProfileSaved}</p>
+    @elseif (ok === 'delivered')
+      <p role="status" class="mt-4 console-banner console-banner-ok">{t:myTrees.okDelivered}</p>
     @elseif (err === 'portal_unavailable')
       <p role="alert" class="mt-4 console-banner console-banner-error">{t:myTrees.errPortalUnavailable}</p>
     @elseif (err)
@@ -156,7 +158,14 @@ const transactions = rawTransactions.map(tx => ({
                           @if (box.carrier) <span class="text-[var(--text-3)]"> - {{ box.carrier }}</span>@endif
                           @if (box.trackingCode) <span class="text-[var(--text-3)] telemetry"> ({{ box.trackingCode }})</span>@endif
                         </span>
-                        <span class="chip telemetry">{t:trees.shipmentStatus.{{ box.status }}}</span>
+                        <div class="flex flex-wrap gap-2 items-center">
+                          <span class="chip telemetry">{t:trees.shipmentStatus.{{ box.status }}}</span>
+                          @if (box.status === 'shipped')
+                            <form method="POST" action="/api/trees/shipments/{{ box.id }}/delivered">
+                              <button type="submit" class="console-chip console-chip-link">{t:myTrees.confirmDelivery}</button>
+                            </form>
+                          @endif
+                        </div>
                       </li>
                     @endforeach
                   </ul>

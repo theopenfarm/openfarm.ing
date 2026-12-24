@@ -120,6 +120,8 @@ const error = qs.queryParam(pageUrl, 'e')
           <p role="status" class="console-banner console-banner-ok">{t:treesConsole.okShipmentAdded}</p>
         @elseif (ok === 'shipment_saved')
           <p role="status" class="console-banner console-banner-ok">{t:treesConsole.okShipmentSaved}</p>
+        @elseif (ok === 'bulk_shipped')
+          <p role="status" class="console-banner console-banner-ok">{t:treesConsole.okBulkShipped}</p>
         @elseif (error)
           <p role="alert" class="console-banner console-banner-error">{t:treesConsole.errInvalid}</p>
         @endif
@@ -405,6 +407,42 @@ const error = qs.queryParam(pageUrl, 'e')
               </div>
             @endif
           </div>
+
+          @if (canEdit && adoptions.length)
+            <details class="mt-3 p-3 bg-[var(--bg-2)] border border-[var(--line-soft)] rounded-[10px]">
+              <summary class="font-semibold text-[0.82rem] text-[var(--text-2)] cursor-pointer">{t:treesConsole.bulkDispatchSummary}</summary>
+              <form method="POST" action="/api/dashboard/trees/shipments/bulk" class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 items-end mt-3">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <label class="grid gap-1 text-[0.75rem]">
+                  <span>{t:treesConsole.bulkTargetLabel}</span>
+                  <select name="target_status" class="flight-input">
+                    <option value="packed">{t:trees.shipmentStatus.packed}</option>
+                    <option value="shipped">{t:trees.shipmentStatus.shipped}</option>
+                  </select>
+                </label>
+                <label class="grid gap-1 text-[0.75rem]">
+                  <span>{t:treesConsole.bulkTreeLabel}</span>
+                  <select name="tree_offering_id" class="flight-input">
+                    <option value="">{t:treesConsole.bulkAllTrees}</option>
+                    @foreach (offerings as tree)
+                      <option value="{{ tree.id }}">{{ tree.name }}</option>
+                    @endforeach
+                  </select>
+                </label>
+                <label class="grid gap-1 text-[0.75rem]">
+                  <span>{t:treesConsole.carrierLabel}</span>
+                  <input type="text" name="carrier" maxlength="80" placeholder="DHL GoGreen" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.75rem]">
+                  <span>{t:treesConsole.shipmentNotesLabel}</span>
+                  <input type="text" name="notes" maxlength="1000" class="flight-input">
+                </label>
+                <div class="sm:col-span-2 lg:col-span-4">
+                  <button type="submit" class="flight-submit">{t:treesConsole.bulkDispatchButton}</button>
+                </div>
+              </form>
+            </details>
+          @endif
 
           @if (filteredAdoptions.length)
             <div class="grid gap-4 mt-3">

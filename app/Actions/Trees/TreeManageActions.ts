@@ -9,6 +9,7 @@ import { syncOfferingPaymentProduct } from '../../Support/trees/billing'
 import { queueTreeJournalUpdateEmails, queueTreeShipmentDispatchedEmail } from '../../Support/trees/notifications'
 import {
   buildTreeShipmentsCsv,
+  bulkDispatchTreeShipmentsForHolding,
   createTreeOfferingForHolding,
   createTreeShipmentForHolding,
   createTreeUpdateForHolding,
@@ -221,5 +222,38 @@ export const TreeShipmentExportAction = new Action({
         'Content-Disposition': `attachment; filename="tree-shipments-farm-${farm.id}.csv"`,
       },
     })
+  },
+})
+
+export const TreeShipmentBulkDispatchAction = new Action({
+  name: 'TreeShipmentBulkDispatchAction',
+  description: 'Bulk-advance open harvest shipment boxes on a holding to packed or shipped',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const access = await resolveManager(request)
+    if (access instanceof Response)
+      return access
+    const targetRaw = String(request.get('target_status') ?? '').trim().toLowerCase()
+    if (targetRaw !== 'packed' && targetRaw !== 'shipped')
+      return refuse(request, 'invalid', access.farmId)
+    const rawOffering = request.get('tree_offering_id')
+    const offeringId = rawOffering != null && String(rawOffering).trim() !== '' ? holdingId(rawOffering) : null
+    const carrier = String(request.get('carrier') ?? '').trim()
+    const notes = String(request.get('notes') ?? '').trim()
+
+    const result = await bulkDispatchTreeShipmentsForHolding(access.farmId, {
+      targetStatus: targetRaw,
+      offeringId,
+      carrier,
+      notes,
+    })
+
+    for (const shippedId of result.shippedIds)
+      await queueTreeShipmentDispatchedEmail(shippedId)
+
+    return wantsHtml(request)
+      ? seeOther(`${PAGE}?farm=${access.farmId}&ok=bulk_shipped`, request)
+      : Response.json({ ok: true, updated: result.updatedIds.length, shipped: result.shippedIds.length }, { headers: PRIVATE_JSON })
   },
 })

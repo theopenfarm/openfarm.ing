@@ -193,8 +193,8 @@ import { EvidenceSanitizeAction } from '../app/Actions/Security/AuditEvidenceAct
 import { BiosecurityEvaluateAction } from '../app/Actions/Security/FarmHazardActions'
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { StripeWebhookAction } from '../app/Actions/Payments/StripeWebhookAction'
-import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeHarvestCalendarAction, TreeProfileShowAction } from '../app/Actions/Trees/TreeAdoptionActions'
-import { TreeOfferingCreateAction, TreeOfferingStatusAction, TreeOfferingUpdateAction, TreeShipmentCreateAction, TreeShipmentExportAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
+import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeHarvestCalendarAction, TreeProfileShowAction, TreeShipmentConfirmDeliveryAction, TreeUpdatesAtomAction } from '../app/Actions/Trees/TreeAdoptionActions'
+import { TreeOfferingCreateAction, TreeOfferingStatusAction, TreeOfferingUpdateAction, TreeShipmentBulkDispatchAction, TreeShipmentCreateAction, TreeShipmentExportAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
 import { recordSloObservation } from '../app/Support/security/slo-quota'
 import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
@@ -359,6 +359,7 @@ route.post('/dashboard/seasons/{id}/delete', SeasonDeleteAction).skipCsrf()
  */
 route.post('/dashboard/trees', TreeOfferingCreateAction).skipCsrf()
 route.get('/dashboard/trees/shipments/export', TreeShipmentExportAction).rateLimit(30, 'minute')
+route.post('/dashboard/trees/shipments/bulk', TreeShipmentBulkDispatchAction).skipCsrf()
 route.post('/dashboard/trees/shipments', TreeShipmentCreateAction).skipCsrf()
 route.post('/dashboard/trees/shipments/{id}', TreeShipmentUpdateAction).skipCsrf()
 route.post('/dashboard/trees/{id}/status', TreeOfferingStatusAction).skipCsrf()
@@ -370,6 +371,8 @@ route.post('/trees/billing-portal', TreeBillingPortalAction).skipCsrf()
 route.post('/trees/adoptions/{id}/cancel', TreeAdoptionCancelAction).skipCsrf()
 route.post('/trees/adoptions/{id}/resume', TreeAdoptionResumeAction).skipCsrf()
 route.post('/trees/adoptions/{id}/profile', TreeAdoptionProfileAction).skipCsrf()
+route.post('/trees/shipments/{id}/delivered', TreeShipmentConfirmDeliveryAction).skipCsrf()
+route.get('/trees/{slug}/updates.xml', TreeUpdatesAtomAction).rateLimit(120, 'minute')
 route.get('/trees/{slug}', TreeProfileShowAction).rateLimit(120, 'minute')
 route.post('/trees/{slug}/adopt', TreeAdoptAction).skipCsrf()
 route.post('/payments/webhooks/stripe', StripeWebhookAction).parseBody(false).skipCsrf()

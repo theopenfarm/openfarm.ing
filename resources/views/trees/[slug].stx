@@ -108,6 +108,12 @@ onDestroy(() => {
 
 @layout('layouts/site')
 
+@push('head')
+  @if (tree)
+    <link rel="alternate" type="application/atom+xml" title="{{ tree.name }}" href="/api/trees/{{ tree.slug }}/updates.xml">
+  @endif
+@endpush
+
 @section('content')
 
 @if (tree)
@@ -214,7 +220,13 @@ onDestroy(() => {
         <section class="p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
           <div class="flex flex-wrap gap-2 items-center justify-between">
             <h2 class="text-[1.25rem]">{t:trees.journalTitle}</h2>
-            <span class="text-[0.8rem] text-[var(--text-3)] telemetry">{{ updates.length }}</span>
+            <div class="flex flex-wrap gap-2 items-center">
+              <span class="text-[0.8rem] text-[var(--text-3)] telemetry">{{ updates.length }}</span>
+              <a href="/api/trees/{{ tree.slug }}/updates.xml" class="console-chip">
+                <i class="text-[0.85rem] i-hugeicons-rss" aria-hidden="true"></i>
+                <span>{t:trees.atomFeed}</span>
+              </a>
+            </div>
           </div>
           <p class="mt-1 text-[0.88rem] text-[var(--text-2)]">{t:trees.journalNote}</p>
 

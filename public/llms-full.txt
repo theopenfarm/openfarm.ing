@@ -18,7 +18,7 @@
 - [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (94 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 410 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 413 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -66,7 +66,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (410)
+## HTTP API Operations (413)
 - `GET /api/csrf`: Set the CSRF cookie before an unsafe request (204, no body)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
@@ -125,16 +125,19 @@
 - `GET /api/trees`: List active adoptable orchard trees across participating farms
 - `GET /api/trees/calendar.ics`: Export upcoming harvest boxes for the signed-in adopter as an iCalendar (.ics) feed
 - `GET /api/trees/{slug}`: Get one adoptable orchard tree profile and its seasonal updates
+- `GET /api/trees/{slug}/updates.xml`: Atom 1.0 XML feed of seasonal orchard journal updates for an adoptable tree
 - `POST /api/trees/{slug}/adopt`: Subscribe to rent an orchard tree through Stacks payments billing
 - `POST /api/trees/adoptions/{id}/cancel`: Cancel an adopted tree subscription at period end
 - `POST /api/trees/adoptions/{id}/resume`: Resume a canceling tree adoption subscription
 - `POST /api/trees/adoptions/{id}/profile`: Update tree nickname, dedication, or delivery address
+- `POST /api/trees/shipments/{id}/delivered`: Confirm receipt of a shipped harvest box as the signed-in adopter
 - `POST /api/trees/billing-portal`: Create a single-use Stripe Customer Billing Portal session for tree subscriptions
 - `POST /api/dashboard/trees`: Create an adoptable orchard tree offering on a holding
 - `POST /api/dashboard/trees/{id}`: Update an adoptable orchard tree offering on a holding
 - `POST /api/dashboard/trees/{id}/status`: Pause, reactivate, or archive an orchard tree offering
 - `POST /api/dashboard/trees/{id}/updates`: Publish a seasonal orchard update to an adoptable tree profile
 - `POST /api/dashboard/trees/shipments`: Schedule a harvest shipment box for an adopted tree subscription
+- `POST /api/dashboard/trees/shipments/bulk`: Bulk-advance open harvest boxes on a holding to packed or shipped
 - `GET /api/dashboard/trees/shipments/export`: Export holding harvest shipments as a formula-safe CSV shipping manifest
 - `POST /api/dashboard/trees/shipments/{id}`: Update harvest, packing, or carrier tracking status of a tree shipment
 - `POST /api/payments/webhooks/stripe`: Verify and reconcile signed Stripe Checkout and subscription webhooks

@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
 import { localePrefixFromRequest, normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
+import { publishHoldingEvent } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 import {
@@ -12,7 +13,9 @@ import {
   treeBillingStatus,
 } from '../../Support/trees/billing'
 import {
+  buildTreeUpdatesAtomXml,
   buildUserHarvestCalendarIcs,
+  confirmTreeShipmentDeliveryForUser,
   getPublicTreeProfile,
   listPublicTreeOfferings,
   readTreeAdoptionProfileInput,
@@ -45,7 +48,11 @@ export const TreeCatalogIndexAction = new Action({
 
   async handle(request: RequestInstance) {
     const species = String(request.get('species') ?? '').trim().toLowerCase()
-    const trees = await listPublicTreeOfferings(species ? { species } : {})
+    const query = String(request.get('q') ?? '').trim()
+    const trees = await listPublicTreeOfferings({
+      ...(species ? { species } : {}),
+      ...(query ? { query } : {}),
+    })
     const billing = treeBillingStatus()
     return Response.json({
       ok: true,
@@ -293,5 +300,68 @@ export const TreeHarvestCalendarAction = new Action({
         'Content-Disposition': 'attachment; filename="open-farming-harvest-calendar.ics"',
       },
     })
+  },
+})
+
+export const TreeUpdatesAtomAction = new Action({
+  name: 'TreeUpdatesAtomAction',
+  description: 'Serve an RFC 4287 Atom 1.0 XML feed of seasonal orchard updates for an adoptable tree',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const slug = safeSlug(request.getParam('slug'))
+    const origin = requestOrigin(request as unknown as { headers?: Headers, url?: string })
+    const xml = slug ? await buildTreeUpdatesAtomXml(slug, origin) : null
+    if (!xml)
+      return Response.json({ ok: false, message: 'Tree profile not found.' }, { status: 404, headers: PRIVATE_JSON })
+    return new Response(xml, {
+      status: 200,
+      headers: {
+        'Cache-Control': 'public, max-age=300, stale-while-revalidate=600',
+        'Content-Type': 'application/atom+xml; charset=utf-8',
+      },
+    })
+  },
+})
+
+export const TreeShipmentConfirmDeliveryAction = new Action({
+  name: 'TreeShipmentConfirmDeliveryAction',
+  description: 'Confirm receipt of a shipped harvest box as the authenticated adopter',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('tree-adoption-manage', 30).per('minute')
+
+    const user = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!user?.id)
+      return wantsHtml(request) ? seeOther('/login?next=/my-trees', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const shipmentId = holdingId(request.getParam('id'))
+    const returnSlug = safeSlug(request.get('return_slug'))
+    const back = returnSlug ? `/trees/${returnSlug}` : '/my-trees'
+    if (!shipmentId)
+      return wantsHtml(request) ? seeOther(`${back}?e=not_found`, request) : Response.json({ ok: false, message: 'Shipment not found.' }, { status: 404, headers: PRIVATE_JSON })
+
+    const outcome = await confirmTreeShipmentDeliveryForUser(Number(user.id), shipmentId)
+    if (!outcome.confirmed)
+      return wantsHtml(request) ? seeOther(`${back}?e=not_found`, request) : Response.json({ ok: false, message: 'Shipped box not found for this account.' }, { status: 404, headers: PRIVATE_JSON })
+
+    if (outcome.farmId) {
+      try {
+        publishHoldingEvent(outcome.farmId, 'tree.shipment_delivered', {
+          shipmentId,
+          offeringId: outcome.offeringId ?? null,
+        })
+      }
+      catch {
+        // SSE hub is best-effort in isolated tests.
+      }
+    }
+
+    return wantsHtml(request)
+      ? seeOther(`${back}?ok=delivered`, request)
+      : Response.json({ ok: true, id: shipmentId, status: 'delivered' }, { headers: PRIVATE_JSON })
   },
 })

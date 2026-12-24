@@ -15,12 +15,14 @@ const ogCard = 'home'
 
 const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const selectedSpecies = qs.queryParam(pageUrl, 'species')
+const searchQuery = qs.queryParam(pageUrl, 'q').trim()
 const availableOnly = qs.queryParam(pageUrl, 'available') === '1'
 const sortRaw = qs.queryParam(pageUrl, 'sort')
 const selectedSort = (sortRaw === 'price_asc' || sortRaw === 'shipments_desc') ? sortRaw : 'newest'
 const farmer = await session.currentUser()
 const rawTrees = await treeCatalog.listPublicTreeOfferings({
   ...(selectedSpecies ? { species: selectedSpecies } : {}),
+  ...(searchQuery ? { query: searchQuery } : {}),
   availableOnly,
   sort: selectedSort,
 })
@@ -29,10 +31,13 @@ const billingStatus = treeBilling.treeBillingStatus()
 const treeQuery = (overrides) => {
   const params = new URLSearchParams()
   const sp = overrides.species !== undefined ? overrides.species : selectedSpecies
+  const q = overrides.q !== undefined ? overrides.q : searchQuery
   const avail = overrides.availableOnly !== undefined ? overrides.availableOnly : availableOnly
   const sort = overrides.sort !== undefined ? overrides.sort : selectedSort
   if (sp)
     params.set('species', sp)
+  if (q)
+    params.set('q', q)
   if (avail)
     params.set('available', '1')
   if (sort && sort !== 'newest')
@@ -40,6 +45,7 @@ const treeQuery = (overrides) => {
   const qsStr = params.toString()
   return qsStr ? `/trees?${qsStr}` : '/trees'
 }
+const clearSearchHref = treeQuery({ q: '' })
 
 const speciesFilters = treeCatalog.TREE_SPECIES.map(sp => ({
   id: sp,
@@ -124,11 +130,29 @@ const trees = rawTrees.map(tree => ({
     @endforeach
   </nav>
 
-  <div class="flex flex-wrap gap-2 items-center justify-between mt-3">
-    <a href="{{ toggleAvailableHref }}" class="console-chip @if (availableOnly) console-chip-link @endif" aria-pressed="{{ availableOnly ? 'true' : 'false' }}">
-      <i class="text-[0.9rem] i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
-      <span>{t:trees.availableOnly}</span>
-    </a>
+  <div class="flex flex-wrap gap-3 items-center justify-between mt-3">
+    <div class="flex flex-wrap gap-2 items-center">
+      <a href="{{ toggleAvailableHref }}" class="console-chip @if (availableOnly) console-chip-link @endif" aria-pressed="{{ availableOnly ? 'true' : 'false' }}">
+        <i class="text-[0.9rem] i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+        <span>{t:trees.availableOnly}</span>
+      </a>
+      <form method="GET" action="/trees" class="flex flex-wrap gap-1.5 items-center" role="search" aria-label="{t:trees.searchLabel}">
+        @if (selectedSpecies)
+          <input type="hidden" name="species" value="{{ selectedSpecies }}">
+        @endif
+        @if (availableOnly)
+          <input type="hidden" name="available" value="1">
+        @endif
+        @if (selectedSort !== 'newest')
+          <input type="hidden" name="sort" value="{{ selectedSort }}">
+        @endif
+        <input type="search" name="q" value="{{ searchQuery }}" maxlength="80" placeholder="{t:trees.searchPlaceholder}" aria-label="{t:trees.searchLabel}" class="flight-input !py-1 !text-[0.8rem] w-[14rem]">
+        <button type="submit" class="console-chip console-chip-link">{t:trees.searchButton}</button>
+        @if (searchQuery)
+          <a href="{{ clearSearchHref }}" class="console-chip">{t:trees.searchClear}</a>
+        @endif
+      </form>
+    </div>
     <div class="flex flex-wrap gap-1.5 items-center">
       <span class="text-[0.76rem] text-[var(--text-3)]">{t:trees.sortLabel}</span>
       @foreach (sortLinks as item)
