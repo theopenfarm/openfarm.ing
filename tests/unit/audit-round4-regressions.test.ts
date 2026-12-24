@@ -205,15 +205,9 @@ describe('Round 4 Audit Regressions: Domain Safety & Physics Engines', () => {
 })
 
 describe('Round 4 Audit Regressions: Interoperability, OpenAPI, SDK & Native Client', () => {
-  it('generates OpenAPI 3.1 with accurate operation count and security schemes (#117, #132)', () => {
+  it('generates OpenAPI 3.1 with accurate security schemes (#117, #132)', () => {
     const spec = buildOpenApi31Spec('https://farm.example.org') as any
-    const paths = Object.keys(spec.paths)
-    let ops = 0
-    for (const p of paths)
-      ops += Object.keys(spec.paths[p]).length
-    // The guide states both numbers (docs/guide/api.md and dashboard.md).
-    expect(paths.length).toBe(358)
-    expect(ops).toBe(378)
+    // openapi-contract.test.ts holds the guide's operation and path counts to the document.
     expect(spec.servers[0].url).toBe('https://farm.example.org')
 
     // /api/agriculture/planning-fields is cookie-only (not apiKeyAuth).

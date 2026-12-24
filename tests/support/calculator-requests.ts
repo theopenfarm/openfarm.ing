@@ -2,7 +2,7 @@ import type { callAction } from './call-action'
 import FieldScienceAction from '../../app/Actions/Agronomy/FieldScienceAction'
 import * as spray from '../../app/Actions/Agronomy/SprayComplianceAction'
 import { BbchForecastAction, DamageClaimAction, OilseedRapeAutumnAction, SeedingPlanAction, SpectralPassAction, StripTrialAction } from '../../app/Actions/Agronomy/CropPlanningActions'
-import { BeeProtectionAction, BufferCheckAction, CopperFungicideCapAction, DiseaseRiskAction, DriftWaterMatrixAction, DuevRedZoneCheckAction, IpmComplianceAction, MrlResidueCheckAction, MycotoxinGuardAction, PflSchGGateAction, PppAuthorisationAction, PppStorageCheckAction, ResistanceCheckAction, SeedPotatoVirusAction, SprayerWashpadAction, SubstanceBanCheckAction, TankMixAction, ThermalInversionSprayAction, WeedThresholdAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { BeeProtectionAction, BufferCheckAction, CopperFungicideCapAction, DiseaseRiskAction, DriftWaterMatrixAction, DuevRedZoneCheckAction, GaecCapAction, IpmComplianceAction, MrlResidueCheckAction, MycotoxinGuardAction, PflSchGGateAction, PppAuthorisationAction, PppDisposalAction, PppStorageCheckAction, ResistanceCheckAction, SeedPotatoVirusAction, SprayerWashpadAction, SubstanceBanCheckAction, TankMixAction, ThermalInversionSprayAction, WeedThresholdAction } from '../../app/Actions/Agronomy/CropProtectionActions'
 import { BiodiversityHedgerowAction, CrcfMrvAction, CsaFarmBoxAction, DecarbonizationScope3Action, FarmSuccessionDscrAction, FarmVendingAction, GapSubsidyAction, GrainHedgingAction, GrossMarginAction, LandValuationAction, ParametricInsuranceAction } from '../../app/Actions/Agronomy/FarmFinanceActions'
 import { DrainageNitrateAction, FertigationAction, ManureSeparatorAction, NutrientBalanceAction, SlurrySpreadingAction, SlurryStorageCapacityAction, TileDrainageAction } from '../../app/Actions/Agronomy/NutrientActions'
 import { CompostBiocharAction, CoverCropBiologyAction, CropRotationAction, CtfTramlineAction, GypsumLimeAction, SoilCompactionAction, SoilErosionAction, SoilLabAction, SoilSensorCalAction } from '../../app/Actions/Agronomy/SoilActions'
@@ -177,5 +177,14 @@ export const AGRONOMY_CALCULATORS: [Calculator, string, Record<string, unknown>]
   [SubstanceBanCheckAction, 'substance-ban-check', {
     activeSubstance: 'tebuconazole', inWaterOrSpringProtectionArea: false, inCoreNatureProtectedArea: false, ntConditionCode: 'NT101',
     distanceToTerrestrialEdgeStructureM: 30, installedJkiDriftClassPct: 90,
+  }],
+  [GaecCapAction, 'gaec-cap-check', {
+    parcelName: 'North', permanentGrasslandPloughedWithoutPermit: false, peatlandOrWetlandDrainedOrDeepPloughed: false, waterwayBufferStripM: 5,
+    erosionClass: 'none', arableWinterSoilCoverPct: 85, consecutiveYearsSameMainCrop: 1, landscapeElementRemovedOrHedgeCutInBreedingBan: false,
+  }],
+  [PppDisposalAction, 'ppp-disposal-check', {
+    bannedOrExpiredUnitsCount: 0, quarantinedSeparatelyFromActiveStock: true, emptyContainersTripleOrPressureRinsed: true,
+    emptyContainersDrainedDriedCapsRemoved: true, disposedViaPamiraOrLicensedCollector: true, burnedOrMunicipalWasteUsed: false,
+    rinsateHandling: 'in_field_1_to_10_dilution_on_treated_crop',
   }],
 ]
