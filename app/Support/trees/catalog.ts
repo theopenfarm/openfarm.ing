@@ -1083,20 +1083,25 @@ export async function createTreeShipmentForHolding(farmId: number, input: TreeSh
   return Number(created.id)
 }
 
-export async function updateTreeShipmentForHolding(farmId: number, shipmentId: number, input: TreeShipmentUpdateInput): Promise<boolean> {
+export async function updateTreeShipmentForHolding(
+  farmId: number,
+  shipmentId: number,
+  input: TreeShipmentUpdateInput,
+): Promise<{ updated: boolean, transitionedToShipped: boolean }> {
   const existing = await db
     .selectFrom('tree_shipments')
-    .select(['id', 'harvested_at', 'shipped_at', 'delivered_at'])
+    .select(['id', 'status', 'harvested_at', 'shipped_at', 'delivered_at'])
     .where('id', '=', shipmentId)
     .where('farm_id', '=', farmId)
     .executeTakeFirst()
   if (!existing)
-    return false
+    return { updated: false, transitionedToShipped: false }
 
   const now = new Date().toISOString()
   const harvestedAt = existing.harvested_at ?? (['harvested', 'packed', 'shipped', 'delivered'].includes(input.status) ? now : null)
   const shippedAt = existing.shipped_at ?? (['shipped', 'delivered'].includes(input.status) ? now : null)
   const deliveredAt = existing.delivered_at ?? (input.status === 'delivered' ? now : null)
+  const transitionedToShipped = existing.status !== 'shipped' && existing.status !== 'delivered' && input.status === 'shipped'
 
   await db
     .updateTable('tree_shipments')
@@ -1115,7 +1120,7 @@ export async function updateTreeShipmentForHolding(farmId: number, shipmentId: n
     .where('id', '=', shipmentId)
     .where('farm_id', '=', farmId)
     .execute()
-  return true
+  return { updated: true, transitionedToShipped }
 }
 
 export async function updateAdoptionProfileForUser(userId: number, adoptionId: number, input: TreeAdoptionProfileInput): Promise<boolean> {

@@ -20,6 +20,7 @@ import { publishHoldingEvent } from '../realtime/stream-hub'
 import { inTransaction } from '../transaction'
 import { ensureInitialShipmentsForAdoption, scheduleRenewalShipmentsForAdoption } from './catalog'
 import type { TreeAdoptionProfileInput } from './catalog'
+import { queueTreeAdoptionActivatedEmails } from './notifications'
 
 /** Pending checkout sessions older than this release their reserved spot. */
 export const STALE_PENDING_CHECKOUT_MS = 30 * 60_000
@@ -527,6 +528,8 @@ export async function startTreeAdoptionSubscription(params: {
     billingMode: 'local',
   })
 
+  await queueTreeAdoptionActivatedEmails(adoptionId)
+
   return {
     ok: true,
     mode: 'local',
@@ -794,6 +797,8 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
           billingMode: 'stripe',
         })
       }
+      if (adoption.status === 'pending')
+        await queueTreeAdoptionActivatedEmails(adoptionId)
       return { handled: true, adoptionId }
     }
 

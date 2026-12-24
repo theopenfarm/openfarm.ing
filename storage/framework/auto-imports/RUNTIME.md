@@ -99,9 +99,9 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `modelRelatedCreateHref`, `modelRelatedListHref`, `modelRelatedRowActions`, `modelRelatedSaveChanges`, `modelRelationCell` |
 | `auto-imports/functions.ts` | `modelWriteFailure`, `momentAt`, `mountApiExplorer`, `mountFilePickers`, `mountFlightReplay`, `mountHerdingCompare` |
 | `auto-imports/functions.ts` | `mountHerdingPlayground`, `mountKeptForms`, `mountPhotoPickers`, `mountPositionButtons`, `mountSecurityPlayground` |
-| `auto-imports/functions.ts` | `normalizeAgronomyLocale`, `normalizeDeployment`, `normalizeDeploymentDetail`, `normalizeDeploymentList` |
-| `auto-imports/functions.ts` | `normalizeInboxPreview`, `openGlobalSearch`, `openPageAt`, `openProject`, `openTerminalSession`, `pageControls` |
-| `auto-imports/functions.ts` | `palettePresetFor`, `parseAgronomyShareQuery`, `parseDashboardDate`, `parseInboxSender`, `patch`, `pauseToast` |
+| `auto-imports/functions.ts` | `mountTreeProfileActions`, `normalizeAgronomyLocale`, `normalizeDeployment`, `normalizeDeploymentDetail` |
+| `auto-imports/functions.ts` | `normalizeDeploymentList`, `normalizeInboxPreview`, `openGlobalSearch`, `openPageAt`, `openProject`, `openTerminalSession` |
+| `auto-imports/functions.ts` | `pageControls`, `palettePresetFor`, `parseAgronomyShareQuery`, `parseDashboardDate`, `parseInboxSender`, `patch`, `pauseToast` |
 | `auto-imports/functions.ts` | `planRecoveryRestore`, `planningFormData`, `post`, `previewDeploymentRollback`, `projectLocation`, `protectRecoveryPoint` |
 | `auto-imports/functions.ts` | `publicApplicationUrl`, `pushBuilderHistory`, `pushToast`, `put`, `railEdges`, `railFor`, `readAgronomyClientContext` |
 | `auto-imports/functions.ts` | `readEveryPage`, `readPageFarmId`, `readSecurityStreamFarmId`, `reconcileMigrationLedger`, `recordAnalyticsEvent` |
@@ -142,8 +142,8 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `Review`, `SecurityIncident`, `SecurityPermit`, `SecuritySensor`, `SenderDomain`, `ShippingMethod`, `ShippingRate` |
 | `auto-imports/models.ts` + ORM proxies | `ShippingZone`, `Site`, `SiteDomain`, `SmsOptOut`, `SocialAccount`, `SocialPost`, `StorageItem`, `StorageItemTask` |
 | `auto-imports/models.ts` + ORM proxies | `Subscriber`, `SubscriberEmail`, `Subscription`, `SurveyEvidence`, `SurveyEvidenceFile`, `Tag`, `TaxRate`, `Team` |
-| `auto-imports/models.ts` + ORM proxies | `TeamInvitation`, `TeamMember`, `Transaction`, `TreatmentMap`, `UsageEvent`, `UseCase`, `User`, `WaitlistProduct` |
-| `auto-imports/models.ts` + ORM proxies | `WaitlistRestaurant`, `Websocket` |
+| `auto-imports/models.ts` + ORM proxies | `TeamInvitation`, `TeamMember`, `Transaction`, `TreatmentMap`, `TreeAdoption`, `TreeOffering`, `TreeShipment` |
+| `auto-imports/models.ts` + ORM proxies | `TreeUpdate`, `UsageEvent`, `UseCase`, `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket` |
 | `auto-imports/jobs.ts` | `AuditIntegrityAndEnergy`, `CheckSecurityExpiries`, `DeliverAlerts`, `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob` |
 | `auto-imports/jobs.ts` | `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `MonitorHerdDrives`, `MonitorLoneWorkerCheckIns` |
 | `auto-imports/jobs.ts` | `MonitorSecurityHeartbeats`, `OptimizeStorageImageJob`, `PlanHerdMoves`, `PruneAnalyticsEventsJob`, `PruneModelsJob` |
@@ -152,8 +152,8 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/jobs.ts` | `ReleaseExpiredHoldsJob`, `ResumeSleepingWorkflowsJob`, `RollupDailyAnalyticsJob`, `RunRetentionSweep`, `RunSecurityReadinessDrill` |
 | `auto-imports/jobs.ts` | `RunWave9ComplianceWatchdog`, `ScanStagedUploadJob`, `ScanStorageFileJob`, `ScheduleCapabilityFlights`, `SendCampaignJob` |
 | `auto-imports/jobs.ts` | `SendEmailJob`, `SendNotificationJob`, `SendPasswordResetEmailJob`, `SendPasswordResetLink`, `SendSignUpEmail` |
-| `auto-imports/jobs.ts` | `SendTeamInvitation`, `SendVisitBookingNotice`, `SendWeeklyHoldingDigest`, `SendWelcomeEmail`, `SyncSearchIndexJob` |
-| `auto-imports/jobs.ts` | `TagStorageMediaJob`, `TranscodeStorageVideoJob`, `WarnFrostNights`, `WatchDrones` |
+| `auto-imports/jobs.ts` | `SendTeamInvitation`, `SendTreeAdoptionEmail`, `SendVisitBookingNotice`, `SendWeeklyHoldingDigest`, `SendWelcomeEmail` |
+| `auto-imports/jobs.ts` | `SyncSearchIndexJob`, `TagStorageMediaJob`, `TranscodeStorageVideoJob`, `WarnFrostNights`, `WatchDrones` |
 | `auto-imports/controllers.ts` | `ComingSoonController`, `QueryController` |
 
 Platform globals keep their built-in meaning. Import colliding app exports explicitly.

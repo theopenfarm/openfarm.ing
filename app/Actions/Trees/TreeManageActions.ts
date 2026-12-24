@@ -6,6 +6,7 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 import { syncOfferingPaymentProduct } from '../../Support/trees/billing'
+import { queueTreeJournalUpdateEmails, queueTreeShipmentDispatchedEmail } from '../../Support/trees/notifications'
 import {
   buildTreeShipmentsCsv,
   createTreeOfferingForHolding,
@@ -117,6 +118,7 @@ export const TreeUpdateCreateAction = new Action({
     const createdId = await createTreeUpdateForHolding(access.farmId, offeringId, access.userId, input)
     if (!createdId)
       return refuse(request, 'notfound', access.farmId)
+    await queueTreeJournalUpdateEmails(createdId)
     return wantsHtml(request)
       ? seeOther(`${PAGE}?farm=${access.farmId}&ok=update_posted`, request)
       : Response.json({ ok: true, id: createdId }, { status: 201, headers: PRIVATE_JSON })
@@ -157,9 +159,11 @@ export const TreeShipmentUpdateAction = new Action({
     const input = readTreeShipmentUpdateInput(key => request.get(key))
     if (!shipmentId || !input)
       return refuse(request, 'invalid', access.farmId)
-    const ok = await updateTreeShipmentForHolding(access.farmId, shipmentId, input)
-    if (!ok)
+    const result = await updateTreeShipmentForHolding(access.farmId, shipmentId, input)
+    if (!result.updated)
       return refuse(request, 'notfound', access.farmId)
+    if (result.transitionedToShipped)
+      await queueTreeShipmentDispatchedEmail(shipmentId)
     return wantsHtml(request)
       ? seeOther(`${PAGE}?farm=${access.farmId}&ok=shipment_saved`, request)
       : Response.json({ ok: true, id: shipmentId }, { headers: PRIVATE_JSON })

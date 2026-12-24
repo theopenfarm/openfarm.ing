@@ -17,6 +17,7 @@ export { default as ScheduleCapabilityFlights } from '../../../app/Jobs/Schedule
 export { default as SendPasswordResetLink } from '../../../app/Jobs/SendPasswordResetLink'
 export { default as SendSignUpEmail } from '../../../app/Jobs/SendSignUpEmail'
 export { default as SendTeamInvitation } from '../../../app/Jobs/SendTeamInvitation'
+export { default as SendTreeAdoptionEmail } from '../../../app/Jobs/SendTreeAdoptionEmail'
 export { default as SendVisitBookingNotice } from '../../../app/Jobs/SendVisitBookingNotice'
 export { default as SendWeeklyHoldingDigest } from '../../../app/Jobs/SendWeeklyHoldingDigest'
 export { default as SendWelcomeEmail } from '../../../app/Jobs/SendWelcomeEmail'
