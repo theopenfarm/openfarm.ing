@@ -3471,6 +3471,8 @@
     "duevCheckRequired": "Mestregels (Düngeverordnung) nakijken",
     "exportCapCsv": "GLB-gegevens (CSV)",
     "exportSprayJournal": "Spuitregistratie (CSV)",
+    "exportSprayJournalJson": "Spuitregistratie (JSON)",
+    "sprayJournalAuditWarn": "EU 2023/564 elektronische spuitregistratie: {incomplete} onvolledige meldingen, {late} na de termijn van 30 dagen geregistreerd.",
     "downloadCompliancePack": "Alle gegevens van het jaar",
     "herbicideSavings": "Geschat bespaard herbicide",
     "scoutedMinimum": "Minimaal {hectares} ha aantoonbaar verkend",

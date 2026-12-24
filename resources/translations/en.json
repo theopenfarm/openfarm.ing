@@ -3471,6 +3471,8 @@
     "duevCheckRequired": "Fertiliser rules (Düngeverordnung) need a check",
     "exportCapCsv": "CAP records (CSV)",
     "exportSprayJournal": "Spray records (CSV)",
+    "exportSprayJournalJson": "Spray records (JSON)",
+    "sprayJournalAuditWarn": "EU 2023/564 electronic journal check: {incomplete} incomplete record(s), {late} recorded past the 30-day limit.",
     "downloadCompliancePack": "All records for the year",
     "herbicideSavings": "Estimated herbicide saved",
     "scoutedMinimum": "{hectares} ha verified scouting minimum",

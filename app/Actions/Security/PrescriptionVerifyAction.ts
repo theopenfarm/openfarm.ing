@@ -7,6 +7,7 @@ import { validateAgronomicSafetyClamps, validateCanTelemetryDiode } from '../../
 import { holdingId } from '../../Support/farmer-ownership'
 import { holdingsForAction, reachCovers } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -88,6 +89,18 @@ export default new Action({
       : null
 
     const allowed = safety.allowed && (!canDiode || canDiode.compliant)
+    recordHoldingAudit(farmId, {
+      actor: String(farmer.email ?? `user:${farmer.id}`),
+      action: allowed ? 'agronomy.prescription.verified' : 'agronomy.prescription.refused',
+      target: `field:${fieldId}:map:${mapId}`,
+      outcome: allowed ? 'allow' : 'deny',
+      metadata: {
+        productKind: input.productKind,
+        deliveryMode: input.deliveryMode,
+        violationCount: safety.violations.length,
+        canDiodeCompliant: canDiode ? canDiode.compliant : null,
+      },
+    })
     return Response.json(
       { ok: allowed, data: { safety, canDiode } },
       { status: allowed ? 200 : 422, headers: PRIVATE_JSON },

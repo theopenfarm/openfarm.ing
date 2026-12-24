@@ -3471,6 +3471,8 @@
     "duevCheckRequired": "Düngeverordnung prüfen",
     "exportCapCsv": "GAP-Nachweise (CSV)",
     "exportSprayJournal": "Spritzbuch (CSV)",
+    "exportSprayJournalJson": "Spritzbuch (JSON)",
+    "sprayJournalAuditWarn": "EU 2023/564 elektronisches Spritzbuch: {incomplete} unvollständige Einträge, {late} nach Ablauf der 30-Tage-Frist erfasst.",
     "downloadCompliancePack": "Alle Nachweise des Jahres",
     "herbicideSavings": "Geschätzt eingespartes Herbizid",
     "scoutedMinimum": "Mindestens {hectares} ha nachweislich erkundet",

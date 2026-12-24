@@ -70,6 +70,13 @@ const backlog = farm
   : []
 const sprayBacklog = backlog.slice(0, 10)
 const backlogHeading = strings.countText(backlog.length, copy.sprayRecord.headingOne, copy.sprayRecord.headingOther)
+const sprayJournalAudit = farm ? await applied.sprayJournal(farm.id, farm.name).catch(() => null) : null
+const sprayJournalAuditBanner = sprayJournalAudit && (sprayJournalAudit.incomplete.length > 0 || sprayJournalAudit.lateElectronicEntries.length > 0)
+  ? strings.fillPlaceholders(copy.sustainabilityConsole.sprayJournalAuditWarn, {
+      incomplete: sprayJournalAudit.incomplete.length,
+      late: sprayJournalAudit.lateElectronicEntries.length,
+    })
+  : ''
 const susOk = {
   lot_recorded: '{t:sustainabilityConsole.bannerLotRecorded}',
   lockout_recorded: '{t:sustainabilityConsole.bannerLockoutRecorded}',
@@ -205,10 +212,15 @@ onDestroy(() => {
           <div class="flex flex-wrap gap-2 no-print">
             <a href="/api/sustainability?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="flight-submit">{t:sustainabilityConsole.exportCapCsv}</a>
             <a href="/api/compliance/spray-journal?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:sustainabilityConsole.exportSprayJournal}</a>
+            <a href="/api/compliance/spray-journal?farm={{ farm.id }}&amp;format=json" data-stx-no-router download class="capability-button">{t:sustainabilityConsole.exportSprayJournalJson}</a>
             <a href="/api/compliance/export?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:sustainabilityConsole.downloadCompliancePack}</a>
           </div>
         </header>
         @include('rules-basis.stx')
+
+        @if (sprayJournalAuditBanner)
+          <p role="status" class="console-banner console-banner-error">{{ sprayJournalAuditBanner }}</p>
+        @endif
 
         @if (susOk)
           <p role="status" class="console-banner">{{ susOk }}</p>
