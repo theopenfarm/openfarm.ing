@@ -167,6 +167,12 @@ if (layoutPagePath.startsWith('/playground/')) {
     'offers': { '@type': 'Offer', 'price': '0', 'priceCurrency': 'EUR' },
   })
 }
+if (typeof extraStructuredData !== 'undefined' && Array.isArray(extraStructuredData)) {
+  for (const node of extraStructuredData) {
+    if (node && typeof node === 'object')
+      structuredDataNodes.push(node)
+  }
+}
 const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\u003c')
 </script>
 

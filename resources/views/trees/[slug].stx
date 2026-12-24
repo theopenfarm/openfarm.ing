@@ -72,7 +72,8 @@ const quantityOptions = tree && tree.remainingSpots > 1
   ? Array.from({ length: Math.min(10, tree.remainingSpots) }, (_, idx) => idx + 1)
   : []
 const shareUrl = tree ? `https://openfarm.ing/trees/${tree.slug}` : ''
-const treeSchemaJson = tree ? structuredData.treeOfferingStructuredData(tree) : ''
+const hasCustomBreadcrumb = Boolean(tree)
+const extraStructuredData = tree ? structuredData.treeOfferingStructuredDataNodes(tree) : []
 
 const adopterView = adoption
   ? {
@@ -110,7 +111,6 @@ onDestroy(() => {
 @section('content')
 
 @if (tree)
-  <script type="application/ld+json">{!! treeSchemaJson !!}</script>
   <article class="mx-auto pb-16 pt-7 px-5 sm:pt-10 max-w-[1240px]">
     <nav aria-label="{t:nav.breadcrumb}" class="flex flex-wrap gap-x-2 gap-y-1 items-center text-[0.84rem] text-[var(--text-2)]">
       <a href="/trees" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.trees}</a>

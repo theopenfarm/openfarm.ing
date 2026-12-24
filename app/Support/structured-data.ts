@@ -56,10 +56,10 @@ export interface TreeOfferingSchemaInput {
   remainingSpots: number
 }
 
-/** Schema.org Product + Offer and BreadcrumbList JSON-LD for an adoptable tree profile. */
-export function treeOfferingStructuredData(tree: TreeOfferingSchemaInput): string {
+/** Schema.org Product + Offer and BreadcrumbList nodes for an adoptable tree profile. */
+export function treeOfferingStructuredDataNodes(tree: TreeOfferingSchemaInput): Record<string, unknown>[] {
   const pageUrl = `${SITE}/{t:og.localePrefix}trees/${encodeURIComponent(tree.slug)}`
-  return scriptSafe(JSON.stringify([
+  return [
     {
       '@context': 'https://schema.org',
       '@type': 'Product',
@@ -86,5 +86,10 @@ export function treeOfferingStructuredData(tree: TreeOfferingSchemaInput): strin
         { '@type': 'ListItem', 'position': 3, 'name': tree.name, 'item': pageUrl },
       ],
     },
-  ]))
+  ]
+}
+
+/** Schema.org Product + Offer and BreadcrumbList JSON-LD for an adoptable tree profile. */
+export function treeOfferingStructuredData(tree: TreeOfferingSchemaInput): string {
+  return scriptSafe(JSON.stringify(treeOfferingStructuredDataNodes(tree)))
 }
