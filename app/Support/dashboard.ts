@@ -6,6 +6,8 @@ import { db, sql } from '@stacksjs/database'
 import Farm from '../Models/Farm'
 import Field from '../Models/Field'
 import { FARM_ROLE_PERMISSIONS, hasFarmPermission, listDelegatedGrantsForEmail } from './team/access'
+import type { DetectionFilter } from './detection-list'
+import type { QueryFallback } from './query-fallback'
 import { isoDay, queryFallback } from './query-fallback'
 import { isStaff, noteStaffView, STAFF_PERMISSIONS, STAFF_ROLE } from './staff-access'
 
@@ -69,6 +71,8 @@ export interface FlightListOptions {
 }
 
 export interface DetectionListOptions {
+  /** Throw when the findings cannot be read, instead of answering with none. */
+  strict?: boolean
   /** `open` for detections that still need work, `resolved` for treated or dismissed ones. */
   state?: 'open' | 'resolved'
   /** Only detections older than this id: the next page after a page ending at it. */
@@ -76,6 +80,7 @@ export interface DetectionListOptions {
   /** High severity first, then newest; page with `offset` rather than `beforeId`. */
   worstFirst?: boolean
   offset?: number
+  filter?: DetectionFilter
 }
 
 /**
@@ -423,20 +428,6 @@ export async function farmIdsWithScope(actor: ScopeActor, ...scopes: string[]): 
   return holdings.filter(h => scopes.some(scope => hasHoldingScopePermission(h, scope))).map(h => h.id)
 }
 
-/** The holding to act on for `scope`: the requested one if permitted, else the first permitted. */
-export async function farmWithScope(actor: ScopeActor, requestedFarmId: number | null | undefined, ...scopes: string[]): Promise<{ id: number, name: string } | null> {
-  const userId = Number(actor.id)
-  if (!Number.isSafeInteger(userId) || userId <= 0)
-    return null
-  const holdings = (await accessibleFarmsFor(userId, actor.email ?? null, Boolean(actor.emailVerified)))
-    .filter(h => scopes.some(scope => hasHoldingScopePermission(h, scope)))
-  if (requestedFarmId !== undefined && requestedFarmId !== null) {
-    const match = holdings.find(h => h.id === requestedFarmId)
-    return match ? { id: match.id, name: match.name } : null
-  }
-  return holdings[0] ? { id: holdings[0].id, name: holdings[0].name } : null
-}
-
 export async function evaluateFarmRoleAccess(
   userId: number,
   email: string | null | undefined,
@@ -618,19 +609,6 @@ export async function flightTotals(farmId: number, allowedFieldIds?: number[] | 
   }
 }
 
-/** Every flight on the holding, newest first, read a page at a time: for exports, which must be complete. */
-export async function everyFlightFor(farmId: number): Promise<DashboardFlightRow[]> {
-  const rows: DashboardFlightRow[] = []
-  let beforeId: number | undefined
-  for (;;) {
-    const page = await flightsFor(farmId, EXPORT_PAGE, null, { beforeId })
-    rows.push(...page)
-    if (page.length < EXPORT_PAGE)
-      return rows
-    beforeId = page[page.length - 1]!.id
-  }
-}
-
 /** Counts over every detection on the holding, not the page a list shows. */
 export interface DetectionTotals {
   open: number
@@ -640,11 +618,13 @@ export interface DetectionTotals {
   newestOpenId: number
 }
 
-export async function detectionTotals(farmId: number, allowedFieldIds?: number[] | null): Promise<DetectionTotals> {
+export async function detectionTotals(farmId: number, allowedFieldIds?: number[] | null, filter: DetectionFilter = {}): Promise<DetectionTotals> {
   const scopeIds = fieldScope(allowedFieldIds)
   if (scopeIds?.length === 0)
     return { open: 0, resolved: 0, highOpen: 0, newestOpenId: 0 }
   const resolved = RESOLVED_DETECTION_STATES.map(() => '?').join(', ')
+  const narrowed = ([['field_id', filter.fieldId], ['kind', filter.kind], ['severity', filter.severity]] as const)
+    .flatMap(([column, value]) => value ? [[column, value] as const] : [])
   const rows = await safely(
     () => db.unsafe<Record<string, unknown>>(
       `SELECT
@@ -653,8 +633,8 @@ export async function detectionTotals(farmId: number, allowedFieldIds?: number[]
         COALESCE(SUM(CASE WHEN detections.status NOT IN (${resolved}) AND detections.severity = 'high' THEN 1 ELSE 0 END), 0) AS high_open,
         COALESCE(MAX(CASE WHEN detections.status IN (${resolved}) THEN 0 ELSE detections.id END), 0) AS newest_open_id
       FROM detections
-      WHERE detections.farm_id = ?${scopeIds ? ` AND detections.field_id IN (${scopeIds.map(() => '?').join(', ')})` : ''}`,
-      [...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, farmId, ...(scopeIds ?? [])],
+      WHERE detections.farm_id = ?${scopeIds ? ` AND detections.field_id IN (${scopeIds.map(() => '?').join(', ')})` : ''}${narrowed.map(([column]) => ` AND detections.${column} = ?`).join('')}`,
+      [...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, farmId, ...(scopeIds ?? []), ...narrowed.map(([, value]) => value)],
     ),
     [] as Record<string, unknown>[],
   )
@@ -662,12 +642,12 @@ export async function detectionTotals(farmId: number, allowedFieldIds?: number[]
   return { open: Number(row.open ?? 0), resolved: Number(row.resolved ?? 0), highOpen: Number(row.high_open ?? 0), newestOpenId: Number(row.newest_open_id ?? 0) }
 }
 
-/** Every detection on the holding, newest first, read a page at a time: for exports, which must be complete. */
+/** Every detection on the holding, newest first, read a page at a time: for exports, which must be complete, so a failed read throws. */
 export async function everyDetectionFor(farmId: number, allowedFieldIds: number[] | null = null): Promise<DashboardDetectionRow[]> {
   const rows: DashboardDetectionRow[] = []
   let beforeId: number | undefined
   for (;;) {
-    const page = await detectionsFor(farmId, EXPORT_PAGE, allowedFieldIds, { beforeId })
+    const page = await detectionsFor(farmId, EXPORT_PAGE, allowedFieldIds, { beforeId, strict: true })
     rows.push(...page)
     if (page.length < EXPORT_PAGE)
       return rows
@@ -688,7 +668,8 @@ export async function detectionsFor(
   const scopeIds = fieldScope(allowedFieldIds)
   if (scopeIds?.length === 0)
     return []
-  const fields = await safely(
+  const read = options.strict ? (async run => await run()) as QueryFallback : safely
+  const fields = await read(
     () => (scopeIds
       ? Field.where('farm_id', farmId).whereIn('id', scopeIds).get()
       : Field.where('farm_id', farmId).get()),
@@ -696,7 +677,7 @@ export async function detectionsFor(
   )
   const names = new Map(fields.map(field => [Number(field.id), String(field.name ?? '')]))
 
-  const rows = await safely(
+  const rows = await read(
     () => {
       let query = db.selectFrom('detections')
         // A finding somebody added by hand has no flight.
@@ -726,6 +707,12 @@ export async function detectionsFor(
         query = query.where('detections.status', 'in', RESOLVED_DETECTION_STATES)
       if (options.beforeId !== undefined)
         query = query.where('detections.id', '<', options.beforeId)
+      if (options.filter?.fieldId)
+        query = query.where('detections.field_id', '=', options.filter.fieldId)
+      if (options.filter?.kind)
+        query = query.where('detections.kind', '=', options.filter.kind)
+      if (options.filter?.severity)
+        query = query.where('detections.severity', '=', options.filter.severity)
       // The work queue puts the worst first, so the patch that needed spraying
       // yesterday is not buried under newer, milder ones.
       if (options.worstFirst)

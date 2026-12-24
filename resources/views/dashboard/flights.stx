@@ -3,6 +3,7 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const calendar = await import(nodePath.join(process.cwd(), 'app/Support/holding-calendar.ts'))
@@ -106,8 +107,23 @@ const months = (farm ? await insights.flightMonths(farm.id, flightFieldIds) : []
   short: monthName(item.month, 'short'),
   text: `${monthName(item.month, 'long')}: ${strings.countText(item.flights, copy.flights.monthOne, copy.flights.monthOther)}, ${strings.formatFigure(item.hectares)} ha`,
 }))
-const scheduledNote = strings.countText(fields.length, copy.flights.pendingParcelsOne, copy.flights.pendingParcelsOther)
+const scheduledNote = strings.countText(bookable.length, copy.flights.pendingParcelsOne, copy.flights.pendingParcelsOther)
 const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties, { farm: farm.name }) : ''
+</script>
+
+<script client>
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
 </script>
 
 @layout('layouts/site')
@@ -117,6 +133,9 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
 @if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     @include('staff-view.stx')
+    @if (reads.failed)
+      @include('read-failed.stx')
+    @endif
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -132,7 +151,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
           <p role="status" class="console-banner">{{ flOk }}</p>
         @endif
         @if (flErr)
-          <p role="alert" class="console-banner console-banner-error">{{ flErr }}</p>
+          <p data-form-notice role="alert" class="console-banner console-banner-error">{{ flErr }}</p>
         @endif
 
         <section class="mt-4 console-panel">
@@ -176,6 +195,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
           @if (bookable.length > 0)
             <p id="planned-days-help" class="pt-3 px-4 console-note">{t:flights.plannedHelp}</p>
             <form method="POST" action="/api/dashboard/flight" class="flight-form">
+              @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="flight-field">
                 <span class="flight-label">{t:dashboard.field}</span>

@@ -1,5 +1,4 @@
 import type { HoldingReach } from '../../Support/holding-request'
-import { Buffer } from 'node:buffer'
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
@@ -9,6 +8,8 @@ import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
+import { backToDetections } from '../../Support/detection-list'
+import { storedBytes } from '../../Support/stored-files'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 const PAGE = '/dashboard/detections'
@@ -108,11 +109,12 @@ export const DetectionPhotoAction = new Action({
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
     const access = await holdingsForAction(request, farmer, 'detections:read')
     const finding = access.ok ? await coveredFinding(access.reach, holdingId(request.getParam('id'))) : null
-    const photo = finding && await db.selectFrom('detection_photos').select(['content_base64'])
+    const photo = finding && await db.selectFrom('detection_photos').select(['content', 'content_base64'])
       .where('detection_id', '=', finding.id).where('farm_id', '=', finding.farmId).executeTakeFirst()
-    if (!photo)
+    const bytes = photo ? storedBytes(photo) : null
+    if (!bytes)
       return Response.json({ ok: false, message: 'No such photo.' }, { status: 404, headers: PRIVATE_JSON })
-    return new Response(new Uint8Array(Buffer.from(String(photo.content_base64), 'base64')), {
+    return new Response(bytes, {
       headers: {
         'Content-Type': 'image/jpeg',
         'Cache-Control': 'private, no-store',
@@ -146,7 +148,7 @@ export const DetectionPhotoRemoveAction = new Action({
     if (!finding || !removed)
       return refuse(request, 'notfound', access.requestedFarmId)
     return wantsHtml(request)
-      ? seeOther(withFarmQuery(`${PAGE}?ok=photo_removed`, finding.farmId), request)
+      ? seeOther(withFarmQuery(backToDetections(request, 'ok=photo_removed'), finding.farmId), request)
       : Response.json({ ok: true }, { headers: PRIVATE_JSON })
   },
 })

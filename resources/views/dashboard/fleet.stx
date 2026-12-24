@@ -3,6 +3,7 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const maint = await import(nodePath.join(process.cwd(), 'app/Support/fleet/maintenance.ts'))
 const blackbox = await import(nodePath.join(process.cwd(), 'app/Support/fleet/flight-blackbox.ts'))
 const batteryAdr = await import(nodePath.join(process.cwd(), 'app/Support/fleet/battery-lifecycle.ts'))
@@ -171,6 +172,9 @@ onDestroy(() => {
 @if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     @include('staff-view.stx')
+    @if (reads.failed)
+      @include('read-failed.stx')
+    @endif
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -210,7 +214,7 @@ onDestroy(() => {
           @if (assets.length === 0)
             <p class="mt-3 text-[0.82rem] text-[var(--text-2)]">{t:fleetConsole.noDronesYet} <a href="/dashboard/drone?farm={{ farm.id }}" class="text-[var(--accent)] underline">{t:droneConsole.chip}</a></p>
           @else
-          <div class="console-table-wrap">
+          <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:fleetConsole.logbookTitle}">
             <table class="console-table">
               <thead>
                 <tr>
@@ -259,7 +263,7 @@ onDestroy(() => {
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fleetConsole.billingTitle}</h2>
           </div>
-            <div class="console-table-wrap">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:fleetConsole.billingTitle}">
               <table class="console-table">
                 <thead>
                   <tr>
@@ -294,7 +298,7 @@ onDestroy(() => {
             <h2 class="console-panel-title">{t:fleetConsole.blackboxTitle}</h2>
             <span class="console-panel-meta">{{ blackboxLogs.length }}</span>
           </div>
-            <div class="console-table-wrap">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:fleetConsole.blackboxTitle}">
               <table class="console-table">
                 <thead>
                   <tr>
@@ -354,7 +358,18 @@ onDestroy(() => {
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:dashboard.field}</span>
-                  <input type="text" name="field_name" value="{{ holdingFields[0]?.name || '' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  @if (holdingFields.length > 0)
+                    <select name="field_name" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                      @if (holdingFields.length > 1)
+                        <option value="">{t:fleetConsole.select}</option>
+                      @endif
+                      @foreach (holdingFields as field)
+                        <option value="{{ field.name }}">{{ field.name }}</option>
+                      @endforeach
+                    </select>
+                  @else
+                    <input type="text" name="field_name" maxlength="160" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  @endif
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:fleetConsole.labelTask}</span>
@@ -369,11 +384,11 @@ onDestroy(() => {
                 <div class="grid gap-2 grid-cols-2">
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>{t:dashboard.hectares}</span>
-                    <input type="number" inputmode="decimal" step="0.5" min="0.5" name="planned_hectares" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="decimal" step="any" min="0.01" name="planned_hectares" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>EUR / ha</span>
-                    <input type="number" inputmode="numeric" step="1" min="1" name="rate_eur_per_ha" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                    <span>{t:fleetConsole.ratePerHa}</span>
+                    <input type="number" inputmode="decimal" step="0.01" min="0.01" name="rate_eur_per_ha" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                 </div>
                 <button type="submit" class="sm:col-span-2 w-fit flight-submit">{t:fleetConsole.dispatchTicket}</button>

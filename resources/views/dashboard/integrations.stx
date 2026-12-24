@@ -3,6 +3,7 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const wh = await import(nodePath.join(process.cwd(), 'app/Support/integrations/webhooks.ts'))
 const alertRouting = await import(nodePath.join(process.cwd(), 'app/Support/notifications/alert-routing.ts'))
 const alerts = await import(nodePath.join(process.cwd(), 'app/Support/notifications/alerts.ts'))
@@ -134,13 +135,34 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'webhook'
 </script>
 
 <script client>
-import { confirmFormSubmission, copyText, reloadPage } from '../../functions/console-helpers'
+import type { RefusalLabels } from '../../functions/console-helpers'
+import { confirmFormSubmission, confirmIdentityFirst, copyText, describeRefusal, reloadPage } from '../../functions/console-helpers'
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
 
 const revealedSecret = state('')
 const revealedLabel = state('')
 const secretCopied = state(false)
 const secretBusy = state(false)
 const clientError = state('')
+
+const refusalLabels: RefusalLabels = {
+  signedOut: '{t:securityConsole.refusedSignedOut}',
+  notAllowed: '{t:securityConsole.refusedNotAllowed}',
+  invalid: '{t:securityConsole.refusedInvalid}',
+  tooMany: '{t:securityConsole.refusedTooMany}',
+  failed: '{t:integrationsConsole.requestFailed}',
+}
 
 async function submitSecretForm(event: Event, label: string) {
   event.preventDefault()
@@ -160,8 +182,12 @@ async function submitSecretForm(event: Event, label: string) {
       body: formData,
     })
     const json = await res.json().catch(() => null) as Record<string, any> | null
+    if (json?.code === 'step_up_required') {
+      confirmIdentityFirst()
+      return
+    }
     if (!res.ok) {
-      clientError.set(String(json?.detail ?? json?.message ?? json?.error ?? '{t:integrationsConsole.requestFailed}'.replace('{status}', String(res.status))))
+      clientError.set(describeRefusal(res.status, json, refusalLabels))
       return
     }
     const secretVal = String(json?.plaintext ?? json?.secret ?? '')
@@ -200,6 +226,9 @@ async function copyRevealedSecret() {
 @if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     @include('staff-view.stx')
+    @if (reads.failed)
+      @include('read-failed.stx')
+    @endif
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -221,7 +250,7 @@ async function copyRevealedSecret() {
           <p role="status" class="console-banner">{{ bannerOk }}</p>
         @endif
         @if (bannerErr)
-          <p role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
+          <p data-form-notice role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
         @endif
         @if (keysEndingText)
           <p role="status" class="console-banner">{{ keysEndingText }}</p>
@@ -259,11 +288,11 @@ async function copyRevealedSecret() {
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.labelField}</span>
-                <input type="text" name="label" required placeholder="{t:integrationsConsole.labelPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="label" required placeholder="{t:integrationsConsole.labelPlaceholder}" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.httpsUrl}</span>
-                <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="flight-input">
               </label>
               <fieldset class="grid gap-1.5 sm:grid-cols-2 m-0 p-0 text-[0.82rem] border-0">
                 <legend class="mb-1 p-0">{t:integrationsConsole.eventsLabel}</legend>
@@ -286,7 +315,7 @@ async function copyRevealedSecret() {
                       <p class="m-0 break-all font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
                       <p class="m-0 break-words text-[0.76rem] text-[var(--text-3)]">{{ hook.events.join(', ') }}</p>
                       @if (!hook.active)
-                        <p class="m-0 text-[0.76rem]">{t:integrationsConsole.hookPausedHelp}</p>
+                        <p class="m-0 text-[0.76rem]">@if (hook.pausedReason === 'creator_left'){t:integrationsConsole.hookPausedCreator}@else{t:integrationsConsole.hookPausedHelp}@endif</p>
                       @endif
                       @if (!hook.secretPreview)
                         <p class="m-0 text-[0.76rem]">{t:integrationsConsole.hookSecretUnreadable}</p>
@@ -334,7 +363,7 @@ async function copyRevealedSecret() {
               <input type="hidden" name="op" value="create">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.keyLabel}</span>
-                <input type="text" name="label" required placeholder="{t:integrationsConsole.keyLabelPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="label" required placeholder="{t:integrationsConsole.keyLabelPlaceholder}" class="flight-input">
               </label>
               <fieldset class="grid gap-1.5 m-0 p-0 text-[0.82rem] border-0">
                 <legend class="mb-1 p-0">{t:integrationsConsole.scopesLabel}</legend>
@@ -347,7 +376,7 @@ async function copyRevealedSecret() {
               </fieldset>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.keyLifetime}</span>
-                <select name="expires_days" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <select name="expires_days" class="flight-input">
                   @foreach (keyDays as option)
                     <option value="{{ option.days }}" @if (option.days === 180) selected @endif>{{ option.label }}</option>
                   @endforeach
@@ -411,30 +440,31 @@ async function copyRevealedSecret() {
               </form>
             @endif
             <form method="POST" action="/api/integrations/alert-routing" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-3 mt-4">
+              @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.quietStart}</span>
-                <input type="time" name="quiet_start" value="{{ routing.quietHoursStart }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="time" name="quiet_start" value="{{ routing.quietHoursStart }}" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.quietEnd}</span>
-                <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.escalateMinutes}</span>
-                <input type="number" inputmode="numeric" name="escalate_minutes" min="1" max="60" step="1" required value="{{ routing.escalateAfterMinutes }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="number" inputmode="numeric" name="escalate_minutes" min="1" max="60" step="1" required value="{{ routing.escalateAfterMinutes }}" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.deputyEmail}</span>
-                <input type="email" name="deputy_email" value="{{ routing.deputyEmail }}" maxlength="160" autocapitalize="off" autocorrect="off" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="email" name="deputy_email" value="{{ routing.deputyEmail }}" maxlength="160" autocapitalize="off" autocorrect="off" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.deputyPhone}</span>
-                <input type="tel" name="deputy_phone" value="{{ routing.deputyPhone }}" maxlength="60" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="tel" name="deputy_phone" value="{{ routing.deputyPhone }}" maxlength="60" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:integrationsConsole.alertLanguage}</span>
-                <select name="locale" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <select name="locale" class="flight-input">
                   <option value="" @if (!routing.locale) selected @endif>{t:integrationsConsole.alertLanguageAuto}</option>
                   <option value="en" lang="en" @if (routing.locale === 'en') selected @endif>English</option>
                   <option value="de" lang="de" @if (routing.locale === 'de') selected @endif>Deutsch</option>

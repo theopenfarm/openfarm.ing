@@ -61,7 +61,7 @@ for (const action of ['/api/emergency/halt', '/api/security/mode', '/api/securit
 const watchSecurity = await renderPage('dashboard/security', { token: watch.token })
 assert.deepEqual(unbalancedTags(watchSecurity), [])
 assert.deepEqual(posts(watchSecurity), ['/api/emergency/halt', '/api/security/incidents/{id}/respond'], 'night watch: only what the role may send')
-const HANDLERS = ['issueBootstrapToken', 'startLoneWorker', 'id="break-glass"']
+const HANDLERS = ['issueBootstrapToken', 'name="ropsAndPtoChecked"', 'id="break-glass"']
 const markup = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, '')
 for (const handler of HANDLERS) {
   assert(markup(security).includes(handler), `owner: ${handler}`)

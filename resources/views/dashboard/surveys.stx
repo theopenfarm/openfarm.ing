@@ -229,7 +229,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           <p :if="selection() && !listBusy() && !listError() && !receipts().length" role="status" class="mt-4 text-sm">{t:surveysConsole.emptyList}</p>
           <div :if="receipts().length" class="mt-5">
             <h2 class="console-panel-title">{t:surveysConsole.receiptsTitle}</h2>
-            <div class="console-table-wrap">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:surveysConsole.originalFiles}">
               <table class="mt-2 w-full text-sm console-table">
                 <thead><tr><th scope="col" class="text-left">{t:surveysConsole.colImported}</th><th scope="col" class="text-left">{t:surveysConsole.colOutcome}</th><th scope="col" class="text-right">{t:surveysConsole.colEvidence}</th></tr></thead>
                 <tbody>
@@ -271,7 +271,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
             <input name="survey_file_filter" type="search" :value="fileSearch()" class="flight-input" @input="fileSearch.set(surveyControlValue($event))">
           </label>
           <p class="mt-2 text-sm telemetry" aria-live="polite">{{ visibleFiles().length }} / {{ evidence()?.files.length }}</p>
-          <div :if="visibleFiles().length" class="console-table-wrap">
+          <div :if="visibleFiles().length" class="console-table-wrap" role="region" tabindex="0" aria-label="{t:surveysConsole.originalFiles}">
             <table class="mt-2 w-full text-sm table-fixed console-table">
               <thead><tr><th scope="col" class="w-3/4 text-left">{t:surveysConsole.colDownload}</th><th scope="col" class="w-1/4 text-right">{t:surveysConsole.colSize}</th></tr></thead>
               <tbody>

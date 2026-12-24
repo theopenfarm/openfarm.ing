@@ -11,6 +11,7 @@ import { stashSecretForReveal } from '../../Support/integrations/secret-reveal'
 import { closeHoldingStreamsForApiKey } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
+import { requireRecentConfirmation } from '../../Support/step-up'
 import { MAX_HECTARES, parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -116,6 +117,13 @@ export const ApiKeyManageAction = new Action({
       if (wantsHtml(request))
         return seeOther(`/dashboard/integrations?farm=${farm.id}&${ok ? 'ok=key_revoked' : 'e=key'}`, request)
       return Response.json({ ok }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
+    }
+
+    // A key acts for the holding until somebody ends it, so minting one asks who is at the keyboard.
+    if (op === 'create' || op === 'rotate') {
+      const confirm = requireRecentConfirmation(request, Number(farmer.id), `/dashboard/integrations?farm=${farm.id}`, PRIVATE_JSON)
+      if (confirm)
+        return confirm
     }
 
     if (op === 'rotate') {

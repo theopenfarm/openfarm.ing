@@ -3,6 +3,7 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 const Field = (await import(nodePath.join(process.cwd(), 'app/Models/Field.ts'))).default
@@ -46,7 +47,8 @@ try {
   outlines = parcelIds.length > 0 ? await Field.where('farm_id', farm.id).whereIn('id', parcelIds).get() : []
 }
 catch {
-  // The parcels are listed without their gates.
+  // The parcels are listed without their gates, and the page says something is missing.
+  reads.failed = true
 }
 const surveyedIds = new Set(outlines.filter(row => fieldGates.surveyOf(row)).map(row => Number(row.id)))
 const gates = fieldGates.gatesByField(outlines)
@@ -104,6 +106,7 @@ if (farm && canSeeHerds) {
   }
   catch {
     herds = []
+    reads.failed = true
   }
 }
 
@@ -111,6 +114,8 @@ const bannerOk = qs.queryParam(reqUrl, 'ok') === 'field_created'
   ? '{t:fieldsConsole.bannerFieldCreated}'
   : qs.queryParam(reqUrl, 'ok') === 'field_updated'
     ? '{t:fieldsConsole.bannerFieldUpdated}'
+    : qs.queryParam(reqUrl, 'ok') === 'field_outline_dropped'
+      ? '{t:fieldsConsole.bannerFieldOutlineDropped}'
     : qs.queryParam(reqUrl, 'ok') === 'geo_imported_some'
       ? '{t:fieldsConsole.bannerGeoImportedSome}'
     : qs.queryParam(reqUrl, 'ok') === 'geo_imported'
@@ -174,7 +179,7 @@ const herdCountText = strings.countText(herds.length, copy.fieldsConsole.herdsOn
 </script>
 
 <script client>
-import { mountFilePickers } from '../../functions/console-helpers'
+import { mountFilePickers, mountPositionButtons } from '../../functions/console-helpers'
 import { mountKeptForms } from '../../functions/keep-form'
 
 let letGo: (() => void) | null = null
@@ -182,9 +187,11 @@ let letGo: (() => void) | null = null
 onMount(() => {
   const letGoOfForms = mountKeptForms()
   const letGoOfFiles = mountFilePickers()
+  const letGoOfPositions = mountPositionButtons()
   letGo = () => {
     letGoOfForms()
     letGoOfFiles()
+    letGoOfPositions()
   }
 })
 
@@ -201,6 +208,9 @@ onDestroy(() => {
 @if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     @include('staff-view.stx')
+    @if (reads.failed)
+      @include('read-failed.stx')
+    @endif
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -257,27 +267,28 @@ onDestroy(() => {
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.parcelName}</span>
-                  <input type="text" name="name" required placeholder="{t:fieldsConsole.parcelNamePlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="text" name="name" required placeholder="{t:fieldsConsole.parcelNamePlaceholder}" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.cropLabel}</span>
-                  <input type="text" name="crop" maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="text" name="crop" maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" required class="flight-input">
                 </label>
               </div>
               <div class="grid gap-3 sm:grid-cols-3">
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:dashboard.hectares}</span>
-                  <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" required class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.latitude}</span>
-                  <input type="number" step="any" inputmode="decimal" min="-90" max="90" name="latitude" placeholder="48.6210" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="number" step="any" inputmode="decimal" min="-90" max="90" name="latitude" placeholder="48.6210" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.longitude}</span>
-                  <input type="number" step="any" inputmode="decimal" min="-180" max="180" name="longitude" placeholder="12.1840" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="number" step="any" inputmode="decimal" min="-180" max="180" name="longitude" placeholder="12.1840" class="flight-input">
                 </label>
               </div>
+              @include('use-position.stx', { into: 'latitude longitude' })
               <button type="submit" class="w-fit btn btn-primary">{t:fieldsConsole.createField}</button>
             </form>
           </section>
@@ -293,11 +304,11 @@ onDestroy(() => {
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.defaultParcelName}</span>
-                  <input type="text" name="name" required maxlength="160" placeholder="{t:fieldsConsole.defaultParcelValue}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="text" name="name" required maxlength="160" placeholder="{t:fieldsConsole.defaultParcelValue}" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.cropLabel}</span>
-                  <input type="text" name="crop" required maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="text" name="crop" required maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" class="flight-input">
                 </label>
               </div>
               <label class="grid gap-1 text-[0.82rem]">
@@ -324,7 +335,7 @@ onDestroy(() => {
               @foreach (rescueLinks as link)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                   <span id="rescue-link-{{ link.sessionId }}">{{ link.fieldName }} · {{ strings.fillPlaceholders(copy.fieldsConsole.rescueLinkProgress, { rescued: link.rescuedCount, total: link.pins.length }) }} · {t:fieldsConsole.rescueLinkUntil} <span class="telemetry">{{ strings.formatDateTime(link.expiresAt) }}</span></span>
-                  <form method="POST" action="/api/wildlife/rescue-links/{{ link.sessionId }}/revoke">
+                  <form method="POST" action="/api/wildlife/rescue-links/{{ link.sessionId }}/revoke" data-confirm="{t:fieldsConsole.rescueLinkEndConfirm}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <button aria-describedby="rescue-link-{{ link.sessionId }}" type="submit" class="console-chip console-chip-link">{t:fieldsConsole.rescueLinkEnd}</button>
                   </form>
@@ -465,6 +476,7 @@ onDestroy(() => {
                             <span>{t:fieldsConsole.gateWidth}</span>
                             <input type="number" inputmode="decimal" name="width_m" min="0.1" max="200" step="any" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                           </label>
+                          @include('use-position.stx', { into: 'position' })
                           <label class="grid gap-1 text-[0.76rem]">
                             <span>{t:fieldsConsole.gateLabel}</span>
                             <input type="text" name="label" maxlength="80" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
@@ -498,11 +510,11 @@ onDestroy(() => {
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:fieldsConsole.herdName}</span>
-              <input type="text" name="name" required placeholder="{t:fieldsConsole.herdNamePlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="name" required placeholder="{t:fieldsConsole.herdNamePlaceholder}" class="flight-input">
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:fieldsConsole.speciesLabel}</span>
-              <select name="species" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <select name="species" class="flight-input">
                 <option value="cattle">{t:enums.herdSpecies.cattle}</option>
                 <option value="sheep">{t:enums.herdSpecies.sheep}</option>
                 <option value="goats">{t:enums.herdSpecies.goats}</option>
@@ -511,11 +523,11 @@ onDestroy(() => {
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:fieldsConsole.headCount}</span>
-              <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" required class="flight-input">
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:fieldsConsole.herdField}</span>
-              <select name="field_id" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <select name="field_id" class="flight-input">
                 <option value="">{t:fieldsConsole.herdNoField}</option>
                 @foreach (activeFields as field)
                   <option value="{{ field.id }}">{{ field.name }}</option>

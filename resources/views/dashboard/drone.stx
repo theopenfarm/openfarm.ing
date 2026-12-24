@@ -3,6 +3,7 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 const setup = await import(nodePath.join(process.cwd(), 'app/Support/drone/overview.ts'))
 const link = await import(nodePath.join(process.cwd(), 'app/Support/drone/link.ts'))
@@ -56,7 +57,7 @@ const scanned = link.readSetupCode(qs.queryParam(drUrl, 'code'))
 const scannedCode = scanned ? link.printSetupCode(scanned) : ''
 const today = localTime.isoToWallDay(new Date().toISOString())
 
-const OK = { connected: copy.droneConsole.okConnected, waiting: copy.droneConsole.okWaiting, papers: copy.droneConsole.okPapers, disconnected: copy.droneConsole.okDisconnected, cancelled: copy.droneConsole.okCancelled }
+const OK = { connected: copy.droneConsole.okConnected, waiting: copy.droneConsole.okWaiting, choose: copy.droneConsole.okChoose, papers: copy.droneConsole.okPapers, disconnected: copy.droneConsole.okDisconnected, cancelled: copy.droneConsole.okCancelled }
 const ERR = { code: copy.droneConsole.errCode, taken: copy.droneConsole.errTaken, papers: copy.droneConsole.errPapers, notfound: copy.droneConsole.errNotFound, in_flight: copy.droneConsole.errInFlight }
 const okKey = qs.queryParam(drUrl, 'ok')
 const errKey = qs.queryParam(drUrl, 'e')
@@ -93,6 +94,9 @@ onDestroy(() => {
 @if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     @include('staff-view.stx')
+    @if (reads.failed)
+      @include('read-failed.stx')
+    @endif
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -116,7 +120,26 @@ onDestroy(() => {
             <h2 class="text-[1.35rem]"><i class="mr-2 text-[var(--accent)] i-hugeicons-wifi-01" aria-hidden="true"></i>{t:droneConsole.waitingTitle}</h2>
             <p class="mt-3 max-w-[52ch] leading-relaxed">{t:droneConsole.waitingBody}</p>
             <p class="mt-4 text-[1.05rem] telemetry"><strong>{{ waitingText }}</strong></p>
-            <p class="mt-4 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">{t:droneConsole.waitingHelp}</p>
+            @if (overview.waiting.choices.length > 0)
+              <p class="mt-4 max-w-[52ch]">{t:droneConsole.chooseBody}</p>
+              <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
+                @foreach (overview.waiting.choices as choice)
+                  <li class="flex flex-wrap gap-3 items-center justify-between py-2.5">
+                    <p id="choice-{{ choice.pick }}" class="m-0">{{ choice.model }} · <span class="telemetry">{{ choice.serial }}</span></p>
+                    @if (canSetUp)
+                      <form method="POST" action="/api/dashboard/drone/connect">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="setup_code" value="{{ overview.waiting.code }}">
+                        <input type="hidden" name="pick" value="{{ choice.pick }}">
+                        <button aria-describedby="choice-{{ choice.pick }}" type="submit" class="capability-button">{t:droneConsole.chooseThis}</button>
+                      </form>
+                    @endif
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-4 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">{t:droneConsole.waitingHelp}</p>
+            @endif
             @if (canSetUp)
               <form method="POST" action="/api/dashboard/drone/connect" class="mt-4">
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -159,6 +182,7 @@ onDestroy(() => {
             @endif
 
             <dl class="grid gap-4 grid-cols-2 md:grid-cols-4 m-0 mt-5">
+              <div><dt class="flight-label">{t:droneConsole.serial}</dt><dd class="m-0 mt-1 break-all telemetry">{{ drone.serial }}</dd></div>
               <div><dt class="flight-label">{t:droneConsole.battery}</dt><dd class="m-0 mt-1 telemetry">{{ drone.batteryPercent }} %</dd></div>
               <div><dt class="flight-label">{t:droneConsole.lastSeen}</dt><dd class="m-0 mt-1 telemetry">{{ drone.seenText }}</dd></div>
               <div><dt class="flight-label">@if (drone.stateKey === 'flying'){t:droneConsole.thisFlight}@else{t:droneConsole.nextFlight}@endif</dt><dd class="m-0 mt-1">{{ drone.nextText }}</dd></div>

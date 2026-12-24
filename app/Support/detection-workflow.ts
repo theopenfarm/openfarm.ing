@@ -1,3 +1,4 @@
+import type { DetectionFilter } from './detection-list'
 import type { HoldingReach } from './holding-request'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { holdingId } from './farmer-ownership'
@@ -56,13 +57,20 @@ const UPDATE_CHUNK = 400
  * Close every open detection within reach on one holding, up to and including
  * `throughId`: the newest one the person was shown. One found by a flight that
  * lands while they are confirming stays open, because nobody has looked at it
- * yet, and so does one on a field their grant leaves out.
+ * yet, and so does one on a field their grant leaves out, or outside `filter`.
  */
-export async function closeOpenDetections(holding: HoldingReach, throughId: number, status: 'treated' | 'dismissed') {
+export async function closeOpenDetections(holding: HoldingReach, throughId: number, status: 'treated' | 'dismissed', filter: DetectionFilter = {}) {
   return db.transaction(async () => {
-    const rows = await db.selectFrom('detections').select(['id', 'field_id'])
+    let query = db.selectFrom('detections').select(['id', 'field_id'])
       .where('farm_id', '=', holding.id).where('id', '<=', throughId)
-      .where('status', 'not in', ['treated', 'dismissed']).execute()
+      .where('status', 'not in', ['treated', 'dismissed'])
+    if (filter.fieldId)
+      query = query.where('field_id', '=', filter.fieldId)
+    if (filter.kind)
+      query = query.where('kind', '=', filter.kind)
+    if (filter.severity)
+      query = query.where('severity', '=', filter.severity)
+    const rows = await query.execute()
     const ids = rows
       .filter(row => reachCovers([holding], holding.id, row.field_id === null ? null : Number(row.field_id)))
       .map(row => Number(row.id))

@@ -2,6 +2,7 @@
 const nodePath = require('node:path')
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
@@ -108,6 +109,9 @@ onDestroy(() => {
 @if (farmer)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     @include('staff-view.stx')
+    @if (reads.failed)
+      @include('read-failed.stx')
+    @endif
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -130,7 +134,7 @@ onDestroy(() => {
             <span class="console-panel-meta">{{ portfolioRows.length }}</span>
           </div>
           @if (portfolioRows.length > 0)
-            <div class="console-table-wrap">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:portfolioConsole.holdingsTitle}">
               <table class="console-table">
                 <thead>
                   <tr>
@@ -180,7 +184,7 @@ onDestroy(() => {
                           <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.mappedText }}</span>
                         @endif
                       </td>
-                      <td>{t:enums.teamRole.{{ row.role }}} ({t:enums.accessVia.{{ row.accessVia }}})</td>
+                      <td>{t:enums.teamRole.{{ row.role }}} @if (row.accessVia !== 'owner')({t:enums.accessVia.{{ row.accessVia }}})@endif</td>
                       @if (row.canSeeSecurity)
                         <td>{t:enums.securityMode.{{ row.securityMode }}}</td>
                         <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>

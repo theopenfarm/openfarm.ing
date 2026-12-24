@@ -1,0 +1,1 @@
+<p class="mt-4 text-[0.8rem] text-[var(--text-3)]">{t:dashboard.rulesBasis}</p>

@@ -8,6 +8,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import type { LonLat, ParsedParcelImport } from '../../Support/geospatial/parcel-import'
 import { surveyOf } from '../../Support/geospatial/field-gates'
+import { clipRing } from '../../Support/geospatial/primitives'
 import { fromFieldSpace, hasSelfIntersection, parseParcelBoundary, sameOutline, toFieldSpace } from '../../Support/geospatial/parcel-import'
 import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -44,8 +45,11 @@ function parcelColumns(parcel: ParsedParcelImport) {
  * A field's new outline, with its gates and hand-drawn no-fly areas kept where
  * they are on the ground. Those are stored as places on the field's own map,
  * which the new outline stretches, so each goes back to longitude and latitude
- * and is placed again. One that is no longer on that map is dropped, as is
- * everything when the old outline was never surveyed.
+ * and is placed again. A no-fly area that reaches over the edge keeps the part
+ * on the map: dropping it whole would fly a drone into the rest of it.
+ *
+ * `dropped` counts what is lost, for the farmer to be told: what lies off the
+ * new map, and everything when the old outline was never surveyed.
  */
 function replacedOutline(existing: { world_geometry?: unknown, gates?: unknown, exclusions?: unknown }, parcel: ParsedParcelImport) {
   const parse = (raw: unknown): any => {
@@ -61,26 +65,37 @@ function replacedOutline(existing: { world_geometry?: unknown, gates?: unknown, 
   const surveyed = Array.isArray(from) && from.length === 4 && from.every(Number.isFinite)
   const again = (point: LonLat): LonLat => toFieldSpace(fromFieldSpace(point, from), parcel.bbox)
   const onMap = (point: LonLat) => point.every(value => value >= 0 && value <= 1)
+  let dropped = 0
   const list = (raw: unknown): any[] => {
-    const items = parse(raw)
-    return surveyed && Array.isArray(items) ? items : []
+    const items = raw === null || raw === undefined || raw === '' ? [] : parse(raw)
+    if (surveyed && Array.isArray(items))
+      return items
+    dropped += Array.isArray(items) ? items.length : 1
+    return []
   }
   const gates = list(existing.gates)
     .map((gate) => {
       const [x, y] = again([Number(gate?.x), Number(gate?.y)])
       return { ...gate, x, y }
     })
-    .filter(gate => onMap([gate.x, gate.y]))
+    .filter((gate) => {
+      const kept = onMap([gate.x, gate.y])
+      dropped += kept ? 0 : 1
+      return kept
+    })
   // The holes of the old outline go with it; the new one brings its own.
   const oldHoles: LonLat[][] = surveyed && Array.isArray(old.holes) ? old.holes.map((hole: LonLat[]) => hole.map(point => toFieldSpace(point, from))) : []
   const isOldHole = (ring: LonLat[]) => oldHoles.some(hole => hole.length === ring.length && hole.every((point, i) => Math.hypot(point[0] - ring[i]![0], point[1] - ring[i]![1]) < 1e-6))
   const drawn = list(existing.exclusions)
     .map(item => Array.isArray(item) ? { ring: item } : item)
-    .filter(item => Array.isArray(item?.ring) && !isOldHole(item.ring))
-    .map(item => ({ ...item, ring: item.ring.map(again) }))
-    .filter(item => item.ring.every(onMap))
+    .filter(item => !(Array.isArray(item?.ring) && isOldHole(item.ring)))
+    .flatMap((item) => {
+      const ring = Array.isArray(item?.ring) ? clipRing(item.ring.map(again), [0, 0, 1, 1]) : []
+      dropped += ring.length > 0 ? 0 : 1
+      return ring.length > 0 ? [{ ...item, ring }] : []
+    })
   const columns = parcelColumns(parcel)
-  return { ...columns, exclusions: JSON.stringify([...columns.exclusions, ...drawn]), gates: JSON.stringify(gates) }
+  return { columns: { ...columns, exclusions: JSON.stringify([...columns.exclusions, ...drawn]), gates: JSON.stringify(gates) }, dropped }
 }
 
 export const FieldCreateAction = new Action({
@@ -283,6 +298,7 @@ export const FieldUpdateAction = new Action({
     catch {
       return Response.json({ ok: false, message: 'Verify gate destinations, coordinates, widths and exclusion rings.' }, { status: 422, headers: PRIVATE_JSON })
     }
+    let dropped = 0
     const geometry = request.get('geometry')
     if (geometry !== undefined && geometry !== null) {
       const parsed = parseParcelBoundary(String(geometry), String(existing.name))
@@ -294,8 +310,11 @@ export const FieldUpdateAction = new Action({
           ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=geo_${refusal.code}`, request)
           : Response.json({ ok: false, code: refusal.code, message: refusal.message }, { status: 422, headers: PRIVATE_JSON })
       }
-      if (parsed.ok)
-        Object.assign(patch, { ...replacedOutline(existing, parsed.parcels[0]!), ...patch })
+      if (parsed.ok) {
+        const outline = replacedOutline(existing, parsed.parcels[0]!)
+        dropped = outline.dropped
+        Object.assign(patch, { ...outline.columns, ...patch })
+      }
     }
     if (!Object.keys(patch).length)
       return Response.json({ ok: false, message: 'Supply a field change.' }, { status: 422, headers: PRIVATE_JSON })
@@ -332,9 +351,9 @@ export const FieldUpdateAction = new Action({
       return Response.json({ ok: false, message: 'Resolve pending flights, herd movements and occupancy before changing the field.' }, { status: 409, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/fields?farm=${existing.farm_id}&ok=field_updated`, request)
+      return seeOther(`/dashboard/fields?farm=${existing.farm_id}&ok=${dropped > 0 ? 'field_outline_dropped' : 'field_updated'}`, request)
 
-    return Response.json({ ok: true, id: fieldId, updated: patch }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, id: fieldId, updated: patch, ...(dropped > 0 ? { dropped } : {}) }, { headers: PRIVATE_JSON })
   },
 })
 

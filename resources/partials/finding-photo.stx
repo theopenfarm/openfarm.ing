@@ -4,6 +4,8 @@
   @if (detection.canChange)
     <form method="POST" action="/api/dashboard/detections/{{ detection.id }}/photo/remove" class="mt-2" data-confirm="{t:detections.removePhotoConfirm}">
       <input type="hidden" name="farm_id" value="{{ farm.id }}">
+      <input type="hidden" name="list" value="{{ list }}">
+      <input type="hidden" name="then" value="{{ detection.id }}">
       <button type="submit" aria-describedby="detection-{{ detection.id }}-name" class="capability-button">{t:detections.removePhoto}</button>
     </form>
   @endif

@@ -3,6 +3,7 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const walking = await import(nodePath.join(process.cwd(), 'app/Support/walking-directions.ts'))
 const photos = await import(nodePath.join(process.cwd(), 'app/Support/finding-photos.ts'))
 const phiRei = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
@@ -45,11 +46,18 @@ const activeSprayLocks = farm
 // queue by newer ones; the counts cover every detection, not the page.
 const OPEN_PAGE = 250
 const RESOLVED_PAGE = 100
-const totals = farm ? await board.detectionTotals(farm.id, detectionFieldIds) : { open: 0, resolved: 0, highOpen: 0, newestOpenId: 0 }
+const lists = await import(nodePath.join(process.cwd(), 'app/Support/detection-list.ts'))
+const here = lists.detectionListState(new URL(detUrl || '/', 'https://openfarm.ing').searchParams)
+const filtered = lists.isFiltered(here.filter)
+const none = { open: 0, resolved: 0, highOpen: 0, newestOpenId: 0 }
+const holdingTotals = farm ? await board.detectionTotals(farm.id, detectionFieldIds) : none
+// What the lists below show: all of it, or what the filter leaves.
+const totals = farm && filtered ? await board.detectionTotals(farm.id, detectionFieldIds, here.filter) : holdingTotals
 // A page past the end (the queue shrank since the link was made) shows the last one.
 const lastOpenPage = Math.max(1, Math.ceil(totals.open / OPEN_PAGE))
-const openPageNumber = Math.min(board.pageFromUrl(detUrl, 'open_page'), lastOpenPage)
-const resolvedBefore = board.beforeIdFromUrl(detUrl, 'resolved_before')
+const openPageNumber = Math.min(here.openPage, lastOpenPage)
+const resolvedBefore = here.resolvedBefore
+const listQuery = lists.detectionListQuery({ ...here, openPage: openPageNumber })
 // Each row's buttons are named after its finding, so a screen reader hears
 // which of 250 "Treated" buttons it is on.
 const withControls = detection => ({
@@ -59,22 +67,24 @@ const withControls = detection => ({
   canChange: board.hasHoldingScopePermission(farm, 'detections:write', detection.fieldId),
   name: [detection.label, detection.field].filter(Boolean).join(', '),
 })
-const openRows = farm ? await board.detectionsFor(farm.id, OPEN_PAGE + 1, detectionFieldIds, { state: 'open', worstFirst: true, offset: (openPageNumber - 1) * OPEN_PAGE }) : []
-const resolvedRows = farm ? await board.detectionsFor(farm.id, RESOLVED_PAGE + 1, detectionFieldIds, { state: 'resolved', beforeId: resolvedBefore }) : []
+const openRows = farm ? await board.detectionsFor(farm.id, OPEN_PAGE + 1, detectionFieldIds, { state: 'open', filter: here.filter, worstFirst: true, offset: (openPageNumber - 1) * OPEN_PAGE }) : []
+const resolvedRows = farm ? await board.detectionsFor(farm.id, RESOLVED_PAGE + 1, detectionFieldIds, { state: 'resolved', filter: here.filter, beforeId: resolvedBefore }) : []
 const photographed = farm ? await photos.findingsWithPhoto(farm.id, [...openRows, ...resolvedRows].map(detection => detection.id)) : new Set()
 const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
 const maySeeFlights = Boolean(farm) && board.scopedFieldIds(farm, 'flights:read')?.length !== 0
 const replayable = maySeeFlights ? await replays.replayableFlights(farm.id, [...new Set([...openRows, ...resolvedRows].map(detection => detection.missionId).filter(Boolean))]) : new Set()
-const open = openRows.slice(0, OPEN_PAGE).map(withControls)
+// Dealing with a finding goes on to the one after it.
+const open = openRows.slice(0, OPEN_PAGE).map(withControls).map((detection, i, all) => ({ ...detection, then: (all[i + 1] ?? all[i - 1])?.id ?? '' }))
 const resolved = resolvedRows.slice(0, RESOLVED_PAGE).map(withControls)
 // The findings of this page on the photo of their fields, each leading to its row.
 const aerial = await import(nodePath.join(process.cwd(), 'app/Support/aerial/page.ts'))
 const land = open.length > 0
   ? await aerial.landFromAbove(farm.id, { fields: detectionFieldIds, detections: detectionFieldIds, herds: false, findingIds: open.map(detection => detection.id) }, { findingHref: id => `#detection-${id}-name` })
   : { photos: [], demonstration: false }
+const filterFields = farm ? (await board.fieldsFor(farm.id, detectionFieldIds)).map(field => ({ id: field.id, name: field.name })) : []
 // Each list's links keep the other list where it is.
 const detPage = (openPage: number, before: number | undefined) => farm
-  ? `/dashboard/detections?farm=${farm.id}${openPage > 1 ? `&open_page=${openPage}` : ''}${before !== undefined ? `&resolved_before=${before}` : ''}`
+  ? [`/dashboard/detections?farm=${farm.id}`, lists.detectionListQuery({ filter: here.filter, openPage, resolvedBefore: before })].filter(Boolean).join('&')
   : ''
 const nextOpenHref = openRows.length > OPEN_PAGE ? detPage(openPageNumber + 1, resolvedBefore) : ''
 const previousOpenHref = openPageNumber > 1 ? detPage(openPageNumber - 1, resolvedBefore) : ''
@@ -131,17 +141,20 @@ const openFindings = farm ? await insights.openCounts(farm.id, detectionFieldIds
 const byKind = insights.severityRows(openFindings, 'kind')
   .map(row => ({ ...row, label: row.parts.map(part => `${copy.enums.detectionSeverity[part.severity]}: ${part.count}`).join(', ') }))
 const allOpen = insights.severityTally(openFindings)
-const everyFinding = totals.open + totals.resolved
-const donePercent = everyFinding ? Math.round(totals.resolved / everyFinding * 100) : 0
-const progressText = strings.fillPlaceholders(copy.detections.progress, { done: totals.resolved, total: everyFinding })
+const everyFinding = holdingTotals.open + holdingTotals.resolved
+const donePercent = everyFinding ? Math.round(holdingTotals.resolved / everyFinding * 100) : 0
+const progressText = strings.fillPlaceholders(copy.detections.progress, { done: holdingTotals.resolved, total: everyFinding })
 const locksText = strings.countText(activeSprayLocks.length, copy.detections.locksOne, copy.detections.locksOther)
-const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: totals.open })
-const confirmAllText = strings.countText(totals.open, copy.detections.confirmAllTreatedOne, copy.detections.confirmAllTreatedOther)
-const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount, { count: totals.resolved })
+const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: holdingTotals.open })
+const confirmAllText = filtered
+  ? strings.countText(totals.open, copy.detections.confirmShownTreatedOne, copy.detections.confirmShownTreatedOther)
+  : strings.countText(totals.open, copy.detections.confirmAllTreatedOne, copy.detections.confirmAllTreatedOther)
+const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount, { count: holdingTotals.resolved })
+const kindNames = Object.entries(copy.enums.detectionKind).sort((a, b) => a[1].localeCompare(b[1], strings.pageLocale()))
 </script>
 
 <script client>
-import { mountPhotoPickers } from '../../functions/console-helpers'
+import { mountPhotoPickers, mountPositionButtons } from '../../functions/console-helpers'
 import { mountKeptForms } from '../../functions/keep-form'
 
 let letGo: (() => void) | null = null
@@ -149,9 +162,11 @@ let letGo: (() => void) | null = null
 onMount(() => {
   const letGoOfForms = mountKeptForms()
   const letGoOfPhotos = mountPhotoPickers()
+  const letGoOfPositions = mountPositionButtons()
   letGo = () => {
     letGoOfForms()
     letGoOfPhotos()
+    letGoOfPositions()
   }
 })
 
@@ -168,6 +183,9 @@ onDestroy(() => {
 @if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     @include('staff-view.stx')
+    @if (reads.failed)
+      @include('read-failed.stx')
+    @endif
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -182,7 +200,8 @@ onDestroy(() => {
               <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{{ confirmAllText }}">
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <input type="hidden" name="all_open_through" value="{{ totals.newestOpenId }}">
-                <button type="submit" name="intent" value="treated" class="flight-submit">{t:detections.markAllTreated}</button>
+                <input type="hidden" name="list" value="{{ listQuery }}">
+                <button type="submit" name="intent" value="treated" class="flight-submit">@if (filtered){t:detections.markShownTreated}@else{t:detections.markAllTreated}@endif</button>
               </form>
             @endif
             @if (canExport)
@@ -212,7 +231,7 @@ onDestroy(() => {
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:detections.addField}</span>
-                <select name="field_id" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <select name="field_id" required class="flight-input">
                   @foreach (addableFields as field)
                     <option value="{{ field.id }}">{{ field.name }}</option>
                   @endforeach
@@ -220,7 +239,7 @@ onDestroy(() => {
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:detections.addKind}</span>
-                <select name="kind" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <select name="kind" required class="flight-input">
                   @foreach (findingKinds as kind)
                     <option value="{{ kind }}">{t:enums.detectionKind.{{ kind }}}</option>
                   @endforeach
@@ -228,7 +247,7 @@ onDestroy(() => {
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:detections.addSeverity}</span>
-                <select name="severity" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <select name="severity" required class="flight-input">
                   @foreach (findingSeverities as severity)
                     <option value="{{ severity }}">{t:enums.detectionSeverity.{{ severity }}}</option>
                   @endforeach
@@ -236,16 +255,17 @@ onDestroy(() => {
               </label>
               <label class="grid gap-1 sm:col-span-3 text-[0.82rem]">
                 <span>{t:detections.addLabel}</span>
-                <input type="text" name="label" minlength="2" maxlength="160" required placeholder="{t:detections.addLabelPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="label" minlength="2" maxlength="160" required placeholder="{t:detections.addLabelPlaceholder}" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:detections.addLatitude}</span>
-                <input type="text" inputmode="decimal" name="latitude" autocomplete="off" aria-describedby="add-position-note" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" inputmode="decimal" name="latitude" autocomplete="off" aria-describedby="add-position-note" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:detections.addLongitude}</span>
-                <input type="text" inputmode="decimal" name="longitude" autocomplete="off" aria-describedby="add-position-note" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" inputmode="decimal" name="longitude" autocomplete="off" aria-describedby="add-position-note" class="flight-input">
               </label>
+              @include('use-position.stx', { into: 'latitude longitude' })
               <p id="add-position-note" class="m-0 text-[0.78rem] text-[var(--text-3)]">{t:detections.addPositionNote}</p>
               <div data-photo-picker hidden class="grid gap-1 sm:col-span-3">
                 <label class="grid gap-1 text-[0.82rem]">
@@ -282,7 +302,7 @@ onDestroy(() => {
             <h2 id="found-title" class="console-panel-title">{t:detections.foundTitle}</h2>
             <a href="/playground/agronomy" class="console-chip console-chip-link">{t:nav.agronomyLab}</a>
           </div>
-          @if (totals.open + totals.resolved > 0)
+          @if (holdingTotals.open + holdingTotals.resolved > 0)
             <p class="m-0 mt-1 text-[0.9rem]">{{ progressText }}</p>
             <span class="mt-2 meter" aria-hidden="true"><span style="width:{{ donePercent }}%"></span></span>
           @endif
@@ -302,6 +322,41 @@ onDestroy(() => {
             <p role="status" class="mt-4 console-banner">{{ locksText }}</p>
           @endif
         </section>
+
+        <form method="GET" action="/{t:og.localePrefix}dashboard/detections" class="flex flex-wrap gap-3 items-end mt-4 console-panel" aria-label="{t:detections.filterLabel}">
+          <input type="hidden" name="farm" value="{{ farm.id }}">
+          <label class="grid gap-1 text-[0.82rem]">
+            <span>{t:detections.addField}</span>
+            <select name="field" class="flight-input">
+              <option value="">{t:detections.filterAll}</option>
+              @foreach (filterFields as field)
+                <option value="{{ field.id }}" @if (field.id === here.filter.fieldId) selected @endif>{{ field.name }}</option>
+              @endforeach
+            </select>
+          </label>
+          <label class="grid gap-1 text-[0.82rem]">
+            <span>{t:detections.addKind}</span>
+            <select name="kind" class="flight-input">
+              <option value="">{t:detections.filterAll}</option>
+              @foreach (kindNames as kindName)
+                <option value="{{ kindName[0] }}" @if (kindName[0] === here.filter.kind) selected @endif>{{ kindName[1] }}</option>
+              @endforeach
+            </select>
+          </label>
+          <label class="grid gap-1 text-[0.82rem]">
+            <span>{t:detections.addSeverity}</span>
+            <select name="severity" class="flight-input">
+              <option value="">{t:detections.filterAll}</option>
+              @foreach (lists.DETECTION_SEVERITIES as severity)
+                <option value="{{ severity }}" @if (severity === here.filter.severity) selected @endif>{t:enums.detectionSeverity.{{ severity }}}</option>
+              @endforeach
+            </select>
+          </label>
+          <button type="submit" class="flight-submit">{t:detections.filterApply}</button>
+          @if (filtered)
+            <a href="/dashboard/detections?farm={{ farm.id }}" class="console-chip console-chip-link">{t:detections.filterClear}</a>
+          @endif
+        </form>
 
         <div class="mt-4 console-panels console-panels-two">
           <section class="console-panel">
@@ -325,24 +380,30 @@ onDestroy(() => {
                       @endif
                       </div>
                       @if (detection.hasPhoto)
-                        @include('finding-photo.stx', { detection: detection, farm: farm })
+                        @include('finding-photo.stx', { detection: detection, farm: farm, list: listQuery })
                       @endif
                       @if (walking.walkingDirectionsUrl(detection.coordinates))
                         <p class="mt-1 text-[0.8rem]"><a href="{{ walking.walkingDirectionsUrl(detection.coordinates) }}" target="_blank" rel="noopener noreferrer" class="underline" aria-label="{t:detections.walkThere}: {{ detection.label }}, {{ detection.field }}">{t:detections.walkThere}</a></p>
                       @endif
-                      @if (detection.status === 'review')
+                      @if (detection.status === 'review' && detection.canChange)
                         <form method="POST" action="/api/dashboard/detection" class="flex flex-wrap gap-2 items-center mt-2">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="detection_id" value="{{ detection.id }}">
+                          <input type="hidden" name="list" value="{{ listQuery }}">
+                          <input type="hidden" name="then" value="{{ detection.id }}">
                           <span class="console-row-meta">{t:detections.needsReview}</span>
                           <button aria-describedby="detection-{{ detection.id }}-name" type="submit" name="intent" value="confirm" class="capability-button">{t:detections.confirm}</button>
                         </form>
+                      @elseif (detection.status === 'review')
+                        <p class="mt-2 console-row-meta">{t:detections.needsReview}</p>
                       @endif
                     </div>
                     @if (detection.canChange)
                       <form method="POST" action="/api/dashboard/detection" class="capability-controls">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="detection_id" value="{{ detection.id }}">
+                        <input type="hidden" name="list" value="{{ listQuery }}">
+                        <input type="hidden" name="then" value="{{ detection.then }}">
                         <button type="submit" name="intent" value="treated" class="capability-button" aria-label="{t:detections.markTreated}: {{ detection.name }}">{t:detections.markTreated}</button>
                         <button type="submit" name="intent" value="dismiss" class="capability-button" aria-label="{t:detections.dismiss}: {{ detection.name }}">{t:detections.dismiss}</button>
                       </form>
@@ -351,7 +412,7 @@ onDestroy(() => {
                 @endforeach
               </ul>
             @else
-              <p class="console-empty">{t:detections.noneOpen}</p>
+              <p class="console-empty">@if (filtered){t:detections.noneMatch}@else{t:detections.noneOpen}@endif</p>
             @endif
             @if (nextOpenHref || previousOpenHref)
               <nav class="flex flex-wrap gap-3 mt-4" aria-label="{t:detections.openPages}">
@@ -386,13 +447,14 @@ onDestroy(() => {
                       @endif
                       </div>
                       @if (detection.hasPhoto)
-                        @include('finding-photo.stx', { detection: detection, farm: farm })
+                        @include('finding-photo.stx', { detection: detection, farm: farm, list: listQuery })
                       @endif
                     </div>
                     @if (detection.canChange)
                       <form method="POST" action="/api/dashboard/detection" class="capability-controls">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="detection_id" value="{{ detection.id }}">
+                        <input type="hidden" name="list" value="{{ listQuery }}">
                         <button type="submit" name="intent" value="reopen" class="capability-button" aria-label="{t:detections.reopen}: {{ detection.name }}">{t:detections.reopen}</button>
                       </form>
                     @endif
@@ -400,7 +462,7 @@ onDestroy(() => {
                 @endforeach
               </ul>
             @else
-              <p class="console-empty">{t:detections.noneResolved}</p>
+              <p class="console-empty">@if (filtered){t:detections.noneMatch}@else{t:detections.noneResolved}@endif</p>
             @endif
             @if (olderResolvedHref || newestResolvedHref)
               <nav class="flex flex-wrap gap-3 mt-4" aria-label="{t:detections.resolvedPages}">

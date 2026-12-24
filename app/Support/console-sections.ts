@@ -1,0 +1,83 @@
+import type { accessibleFarmsFor } from './dashboard'
+import { scopedFieldIds } from './dashboard'
+
+type Holding = Awaited<ReturnType<typeof accessibleFarmsFor>>[number]
+
+export interface ConsoleSection {
+  /** The page's own name in the address: `/dashboard/<id>`. */
+  id: string
+  href: string
+  icon: string
+  /** What a team role needs for the page to show it anything. Left out, everybody may open it. */
+  needs?: string
+  /** Whether a grant for some fields only is enough. */
+  perField?: true
+  /** Shows only what the signed-in person owns, whatever a grant says. */
+  ownerOnly?: true
+  /** The address without the holding, for a page about all of them. */
+  everyHolding?: true
+}
+
+/** The console's pages in the order the menu shows them, by what a farmer goes there for. */
+export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'holding', sections: readonly ConsoleSection[] }[] = [
+  {
+    id: 'today',
+    sections: [
+      { id: 'overview', href: '/dashboard', icon: 'i-hugeicons-dashboard-square-01' },
+      { id: 'flights', href: '/dashboard/flights', icon: 'i-hugeicons-calendar-03', needs: 'flights:read', perField: true },
+      { id: 'detections', href: '/dashboard/detections', icon: 'i-hugeicons-search-area', needs: 'detections:read', perField: true },
+      { id: 'weather', href: '/dashboard/weather', icon: 'i-hugeicons-sun-cloud-02' },
+      { id: 'herding', href: '/dashboard/herding', icon: 'i-hugeicons-route-01', needs: 'herding:read' },
+      { id: 'security', href: '/dashboard/security', icon: 'i-hugeicons-shield-01', needs: 'security:read' },
+    ],
+  },
+  {
+    id: 'land',
+    sections: [
+      { id: 'fields', href: '/dashboard/fields', icon: 'i-hugeicons-location-01', needs: 'fields:read', perField: true },
+      { id: 'seasons', href: '/dashboard/seasons', icon: 'i-hugeicons-plant-04', needs: 'fields:read', perField: true },
+      { id: 'sustainability', href: '/dashboard/sustainability', icon: 'i-hugeicons-leaf-01', needs: 'sustainability:read' },
+      { id: 'planning', href: '/dashboard/planning', icon: 'i-hugeicons-maps-square-01', ownerOnly: true },
+      { id: 'surveys', href: '/dashboard/surveys', icon: 'i-hugeicons-folder-open', ownerOnly: true },
+    ],
+  },
+  {
+    id: 'equipment',
+    sections: [
+      { id: 'drone', href: '/dashboard/drone', icon: 'i-hugeicons-drone', needs: 'fleet:read' },
+      { id: 'capabilities', href: '/dashboard/capabilities', icon: 'i-hugeicons-checkmark-square-02', needs: 'flights:read' },
+      { id: 'fleet', href: '/dashboard/fleet', icon: 'i-hugeicons-wrench-01', needs: 'fleet:read' },
+    ],
+  },
+  {
+    id: 'holding',
+    sections: [
+      { id: 'team', href: '/dashboard/team', icon: 'i-hugeicons-user-group', needs: 'team:manage' },
+      { id: 'integrations', href: '/dashboard/integrations', icon: 'i-hugeicons-webhook', needs: 'webhooks:manage' },
+      { id: 'portfolio', href: '/dashboard/portfolio', icon: 'i-hugeicons-building-03', everyHolding: true },
+      { id: 'report', href: '/field-report', icon: 'i-hugeicons-document-validation', everyHolding: true },
+      { id: 'account', href: '/account', icon: 'i-hugeicons-user' },
+    ],
+  },
+]
+
+/**
+ * The menu for one holding: only pages that show this person something. A page
+ * they are on stays, so the menu always says where they are. Without a holding
+ * every page is listed, because the first one makes them an owner.
+ */
+export function consoleMenu(holding: Holding | null, current: string) {
+  const opens = (section: ConsoleSection): boolean => {
+    if (!holding || section.id === current)
+      return true
+    if (section.ownerOnly)
+      return holding.accessVia === 'owner'
+    if (!section.needs)
+      return true
+    const fields = scopedFieldIds(holding, section.needs)
+    return fields === null || (section.perField === true && fields.length > 0)
+  }
+  return CONSOLE_GROUPS
+    .map(group => ({ id: group.id, sections: group.sections.filter(opens) }))
+    .filter(group => group.sections.length > 0)
+}

@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { backToDetections } from '../../Support/detection-list'
 import { detectionStatus, updateDetections } from '../../Support/detection-workflow'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, withFarmQuery } from '../../Support/formResponse'
@@ -30,16 +31,17 @@ export default new Action({
       return seeOther('/dashboard?e=noholding', request)
     const redirectFarmId = access.requestedFarmId
 
+    const back = (outcome: string) => seeOther(withFarmQuery(backToDetections(request, outcome), redirectFarmId), request)
     const detectionId = holdingId(request.get('detection_id'))
     if (detectionId === null)
-      return seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request)
+      return back('e=unknown')
 
     const intent = String(request.get('intent') ?? 'treated').trim().toLowerCase()
     const status = detectionStatus(intent)
     if (!status)
-      return seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request)
+      return back('e=unknown')
 
     const result = await updateDetections(access.reach, [detectionId], status)
-    return seeOther(withFarmQuery(result.matched ? `/dashboard/detections?ok=${status}` : '/dashboard/detections?e=notfound', redirectFarmId), request)
+    return back(result.matched ? `ok=${status}` : 'e=notfound')
   },
 })

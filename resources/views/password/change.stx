@@ -40,6 +40,21 @@ const error = Object.hasOwn(errors, code) ? errors[code] : ''
 const newInvalid = ['password_length', 'password_breached', 'password_reused'].includes(code)
 </script>
 
+<script client>
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -54,9 +69,10 @@ const newInvalid = ['password_length', 'password_breached', 'password_reused'].i
     <div class="p-5 sm:p-7 md:p-9 h-fit bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       @if (person)
         @if (error)
-          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ error }}</p>
+          <p data-form-notice id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ error }}</p>
         @endif
         <form method="post" action="/api/account/password">
+          @include('form-refusal.stx')
           @if (next)
             <input type="hidden" name="next" value="{{ next }}">
           @endif

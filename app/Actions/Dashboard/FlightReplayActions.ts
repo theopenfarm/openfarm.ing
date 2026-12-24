@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
@@ -9,6 +8,7 @@ import type { HoldingPermission, HoldingReach } from '../../Support/holding-requ
 import { auditHoldingAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
+import { storedBytes } from '../../Support/stored-files'
 
 /** Playing back flights and herd drives, and the pictures the drone took on them. */
 
@@ -109,11 +109,12 @@ export const FlightFrameAction = new Action({
       flight = drive ? { id: Number(drive.id), farmId: Number(drive.farm_id) } : null
     }
     const sequence = holdingId(request.getParam('sequence'))
-    const frame = flight && sequence !== null && await db.selectFrom('flight_frames').select(['content_base64'])
+    const frame = flight && sequence !== null && await db.selectFrom('flight_frames').select(['content', 'content_base64'])
       .where('mission_id', '=', flight.id).where('farm_id', '=', flight.farmId).where('sequence', '=', sequence).executeTakeFirst()
-    if (!frame)
+    const bytes = frame ? storedBytes(frame) : null
+    if (!bytes)
       return missing()
-    return new Response(new Uint8Array(Buffer.from(String(frame.content_base64), 'base64')), {
+    return new Response(bytes, {
       headers: {
         'Content-Type': 'image/jpeg',
         // The same picture comes round again each time the replay is played.

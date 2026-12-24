@@ -1,5 +1,7 @@
 import { Action } from '@stacksjs/actions'
+import { log } from '@stacksjs/logging'
 import { closeOpenDetections, coordinates, detectionIds, detectionStatus, updateDetections } from '../../Support/detection-workflow'
+import { backToDetections, detectionListState } from '../../Support/detection-list'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { everyDetectionFor } from '../../Support/dashboard'
@@ -18,7 +20,8 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Au
  * Bulk resolve/dismiss/reopen for up to 100 listed detections the signed-in
  * person may triage, avoiding 100 individual clicks after a scouting flight.
  * With `all_open_through` in place of a list, it closes every open detection
- * they may triage on the named holding up to that id, however many there are.
+ * they may triage on the named holding up to that id, however many there are,
+ * or those of them that match the filter in `list` (`field=3&severity=high`).
  */
 export const DetectionBulkAction = new Action({
   name: 'DetectionBulkAction',
@@ -39,19 +42,20 @@ export const DetectionBulkAction = new Action({
     if (!access.ok)
       return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
     const redirectFarmId = access.requestedFarmId
+    const back = (outcome: string) => seeOther(withFarmQuery(backToDetections(request, outcome), redirectFarmId), request)
     const intent = String(request.get('intent') ?? '').trim().toLowerCase()
     const targetStatus = detectionStatus(intent)
     if (!targetStatus)
-      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request) : Response.json({ ok: false, message: 'Invalid intent.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? back('e=unknown') : Response.json({ ok: false, message: 'Invalid intent.' }, { status: 422, headers: PRIVATE_JSON })
 
     if (request.get('all_open_through') != null) {
       const throughId = holdingId(request.get('all_open_through'))
       const holding = access.reach.find(item => item.id === redirectFarmId)
       if ((targetStatus !== 'treated' && targetStatus !== 'dismissed') || throughId === null || !holding)
-        return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request) : Response.json({ ok: false, message: 'Name one of your holdings, the newest detection to include, and treated or dismissed.' }, { status: 422, headers: PRIVATE_JSON })
-      const closed = await closeOpenDetections(holding, throughId, targetStatus)
+        return wantsHtml(request) ? back('e=unknown') : Response.json({ ok: false, message: 'Name one of your holdings, the newest detection to include, and treated or dismissed.' }, { status: 422, headers: PRIVATE_JSON })
+      const closed = await closeOpenDetections(holding, throughId, targetStatus, detectionListState(new URLSearchParams(String(request.get('list') ?? ''))).filter)
       return wantsHtml(request)
-        ? seeOther(withFarmQuery(`/dashboard/detections?ok=${targetStatus}&updated=${closed.updated}&skipped=${closed.skipped}`, redirectFarmId), request)
+        ? back(`ok=${targetStatus}&updated=${closed.updated}&skipped=${closed.skipped}`)
         : Response.json({ ok: true, ...closed, status: targetStatus }, { headers: PRIVATE_JSON })
     }
 
@@ -64,15 +68,15 @@ export const DetectionBulkAction = new Action({
 
     const ids = detectionIds(parsedList)
     if (ids.length === 0)
-      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=notfound', redirectFarmId), request) : Response.json({ ok: false, message: 'Provide 1 to 100 valid detection IDs.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? back('e=notfound') : Response.json({ ok: false, message: 'Provide 1 to 100 valid detection IDs.' }, { status: 422, headers: PRIVATE_JSON })
 
     const result = await updateDetections(access.reach, ids, targetStatus)
     if (!result.matched)
-      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=notfound', redirectFarmId), request)
+      return wantsHtml(request) ? back('e=notfound')
         : Response.json({ ok: false, ...result }, { status: 404, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther(withFarmQuery(`/dashboard/detections?ok=${targetStatus}&updated=${result.updated}&skipped=${result.skipped}`, redirectFarmId), request)
+      return back(`ok=${targetStatus}&updated=${result.updated}&skipped=${result.skipped}`)
 
     return Response.json({ ok: true, ...result, status: targetStatus }, { headers: PRIVATE_JSON })
   },
@@ -98,7 +102,14 @@ export const DetectionExportAction = new Action({
       return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
     const { id: selectedFarmId, fieldIds } = access.reach[0]!
 
-    const rows = await everyDetectionFor(selectedFarmId, fieldIds)
+    let rows: Awaited<ReturnType<typeof everyDetectionFor>>
+    try {
+      rows = await everyDetectionFor(selectedFarmId, fieldIds)
+    }
+    catch (error) {
+      log.error(`[detections] export for farm ${selectedFarmId} failed: ${error instanceof Error ? error.message : String(error)}`)
+      return Response.json({ ok: false, message: 'The findings could not be read. Nothing was exported; try again shortly.' }, { status: 503, headers: { ...PRIVATE_JSON, 'Retry-After': '30' } })
+    }
     const format = String(request.get('format') ?? 'csv').toLowerCase()
 
     if (format === 'geojson') {

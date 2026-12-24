@@ -71,6 +71,12 @@ async function submitKeepingValues(form: HTMLFormElement, refusal: HTMLElement):
         return
       }
     }
+    else if (response.status === 429) {
+      reason = refusal.dataset.tooMany ?? reason
+    }
+    else if (response.status < 500) {
+      reason = refusal.dataset.refused ?? reason
+    }
   }
   catch {
     // Nothing answered; `reason` still says it was not sent.
@@ -92,6 +98,8 @@ export function mountKeptForms(): () => void {
   for (const refusal of Array.from(document.querySelectorAll<HTMLElement>('form [data-form-refusal]'))) {
     const form = refusal.closest('form')!
     const send = (event: Event): void => {
+      if (event.defaultPrevented)
+        return
       event.preventDefault()
       void submitKeepingValues(form, refusal)
     }

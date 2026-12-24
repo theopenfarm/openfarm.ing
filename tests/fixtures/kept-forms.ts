@@ -20,7 +20,7 @@ mail.fake()
 await injectGlobalAutoImports()
 
 const ORIGIN = 'http://localhost'
-const PAGES = new Set(['login', 'register', 'dashboard', 'dashboard/fields', 'dashboard/sustainability', 'dashboard/fleet'])
+const PAGES = new Set(['login', 'register', 'dashboard', 'dashboard/fields', 'dashboard/sustainability', 'dashboard/fleet', 'dashboard/seasons', 'dashboard/security', 'account'])
 
 /** The site's own page for an address, in its language. */
 async function pageAt(address: string, token: string | null): Promise<string> {
@@ -95,6 +95,16 @@ await refused('/dashboard/fields', owner.token, '/api/dashboard/fields', { name:
 await refused('/dashboard/fields', owner.token, '/api/dashboard/fields/import-geo', { name: 'North', crop: 'Rye', geometry: '{"type":"Polygon"' }, copy('fieldsConsole.geo.unreadable'))
 await refused('/dashboard/sustainability', owner.token, '/api/agronomy/lots', { lot_code: ' ', crop: 'Rye', tonnes: '31.5' }, copy('sustainabilityConsole.errLot'))
 await refused('/dashboard/fleet', owner.token, '/api/fleet/contractor-tickets', { contractor_name: 'MR Bayern Nord', planned_hectares: '-3' }, copy('fleetConsole.errTicket'))
+
+await refused('/dashboard/seasons', owner.token, '/api/dashboard/seasons', { year: '2026', crop: 'Rye', yield_t_ha: '-3' }, copy('seasonsConsole.errInvalid'))
+await refused('/de/dashboard/security', owner.token, '/api/security/lone-worker', { taskType: 'night_harvest', locationLabel: ' ' }, copy('dashboard.noticeSoloStart', 'de'))
+
+// A lot is refused for its own reason, not for "a valid lot code" whatever went wrong.
+const lots = '/api/agronomy/lots'
+await refused('/dashboard/sustainability', owner.token, lots, { lot_code: 'W-1', stage: 'buyer_delivery', tonnes: '4', buyer_ref: 'Mill' }, copy('sustainabilityConsole.lotRefused.harvest'))
+assert.match(String((await fillIn('/dashboard/sustainability', owner.token, lots, { lot_code: 'W-1', field_id: String(farm.fields[0]), stage: 'harvest', tonnes: '10' })).visited), /ok=lot/, 'the crop is taken from the field')
+await refused('/dashboard/sustainability', owner.token, lots, { lot_code: 'W-1', stage: 'buyer_delivery', tonnes: '11', buyer_ref: 'Mill' }, copy('sustainabilityConsole.lotRefused.mass'))
+await refused('/dashboard/sustainability', owner.token, lots, { lot_code: 'W-1', stage: 'buyer_delivery', tonnes: '4', buyer_ref: '' }, copy('sustainabilityConsole.lotRefused.buyer'))
 
 // A session that ended meanwhile, or no answer at all, is said too, and nothing typed is lost.
 await refused('/dashboard/fields', owner.token, '/api/dashboard/fields', { name: 'North', crop: 'Rye', hectares: '4' }, copy('forms.signedOut'), [], 'ended')

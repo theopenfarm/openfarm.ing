@@ -109,6 +109,7 @@ const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.upda
             </form>
           @endif
         </header>
+        @include('rules-basis.stx')
 
         @if (plan.state === 'no_fields')
           <p class="mt-4 console-empty">{t:dashboard.noFields}</p>
@@ -124,7 +125,7 @@ const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.upda
             <p class="m-0 mt-1 text-[0.9rem]">{{ nextText }}</p>
             @include('spray-calendar.stx', { days })
             @if (sprayRows.length)
-              <div class="mt-4 console-table-wrap">
+              <div class="mt-4 console-table-wrap" role="region" tabindex="0" aria-label="{t:weatherConsole.sprayTitle}">
                 <table class="console-table">
                   <thead>
                     <tr>
@@ -181,7 +182,7 @@ const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.upda
               @include('temperature-curve.stx', { curve })
             @endif
             @if (frostRows.length)
-              <div class="console-table-wrap">
+              <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:weatherConsole.frostTitle}">
                 <table class="console-table">
                   <thead>
                     <tr>

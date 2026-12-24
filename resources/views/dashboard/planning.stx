@@ -180,7 +180,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
             <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.estimatedEnergy}</dt><dd class="mt-1 font-semibold telemetry">{{ quantity(preview()?.survey.requiredWh) }} Wh</dd></div>
           </dl>
           <h3 class="mt-6 font-semibold text-sm">{t:planningConsole.surveyLanes}</h3>
-          <div class="console-table-wrap">
+          <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:planningConsole.surveyLanes}">
             <table class="mt-2 w-full text-sm console-table">
               <thead><tr><th scope="col" class="text-left">{t:planningConsole.colLane}</th><th scope="col" class="text-right">{t:planningConsole.colHeading}</th><th scope="col" class="text-right">{t:planningConsole.colLength}</th></tr></thead>
               <tbody data-planning-lanes>

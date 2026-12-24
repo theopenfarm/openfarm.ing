@@ -2,6 +2,7 @@
 const nodePath = require('node:path')
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
 const regWatch = await import(nodePath.join(process.cwd(), 'app/Support/security/regional-watch.ts'))
 const passMod = await import(nodePath.join(process.cwd(), 'app/Support/security/emergency-pass.ts'))
@@ -120,16 +121,18 @@ if (farm) {
       watchLocated = true
     }
   }
-  catch {}
+  catch {
+    reads.failed = true
+  }
 }
 // The watch covers the cells around the holding's own mapped fields; a
 // holding with none mapped has no neighbourhood to show yet.
 const emergencyPasses = farm && canWriteSecurity ? passMod.listEmergencyResponderPasses(farm.id) : []
 const regionalFeed = watchLocated
-  ? regWatch.queryRegionalAdvisories(watchLat, watchLon)
+  ? regWatch.queryRegionalAdvisories(watchLat, watchLon, new Date(), farm?.id)
   : { centerGeohash5: '', cellsQueried: [], advisories: [] }
 const enrolledDevices = farm ? edgeEnroll.listEdgeDevices(farm.id).slice(0, 8) : []
-const holdingAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 8) : []
+const holdingAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 25) : []
 const holdingKillSwitches = farm
   ? [
       { key: killSwitches.HOLDING_FEATURES.autonomousHerding, label: '{t:securityConsole.ksAutonomousHerding}' },
@@ -170,82 +173,61 @@ const okParam = secParams.get('ok') ?? ''
 const errParam = secParams.get('e') ?? ''
 const drillScore = secParams.get('score') ?? ''
 
-const secOk = okParam === 'mode'
-  ? '{t:securityConsole.okMode}'
-  : (okParam === 'responded' || okParam === 'respond')
-    ? '{t:securityConsole.okResponded}'
-    : okParam === 'locked'
-      ? '{t:securityConsole.okHoldLocked}'
-      : okParam === 'unlocked'
-        ? '{t:securityConsole.okHoldReleased}'
-        : okParam === 'hold'
-          ? '{t:securityConsole.okHoldUpdated}'
-          : okParam === 'pass'
-            ? '{t:securityConsole.okPass}'
-            : okParam === 'revoked'
-              ? '{t:securityConsole.okPassRevoked}'
-              : okParam === 'permit'
-                ? '{t:securityConsole.okPermit}'
-                : okParam === 'halt'
-                  ? '{t:securityConsole.okHalt}'
-                  : okParam === 'emergency_pass_revoked'
-                    ? '{t:securityConsole.okEmergencyPassRevoked}'
-                    : okParam === 'regional'
-                      ? '{t:securityConsole.okRegional}'
-                      : okParam === 'drill'
-                        ? (drillScore ? strings.fillPlaceholders(copy.securityConsole.okDrillScore, { score: drillScore }) : '{t:securityConsole.okDrill}')
-                        : okParam === 'killswitch'
-                          ? '{t:securityConsole.okKillSwitch}'
-                          : okParam === 'trigger'
-                            ? '{t:securityConsole.okTrigger}'
-                            : okParam === 'break_glass_request'
-                              ? '{t:securityConsole.opBreakGlassDone}'
-                              : okParam === 'break_glass_approve'
-                                ? '{t:securityConsole.okBreakGlassApproved}'
-                                : okParam === 'break_glass_revoke'
-                                  ? '{t:securityConsole.okBreakGlassEnded}'
-                                  : okParam === 'pins'
-                                    ? '{t:securityConsole.okPins}'
-                                    : ''
-const secErr = errParam === 'mode'
-  ? '{t:securityConsole.errMode}'
-  : (errParam === 'respond' || errParam === 'incident')
-      ? '{t:securityConsole.errRespond}'
-      : errParam === 'incident_closed'
-        ? '{t:securityConsole.errIncidentClosed}'
-      : errParam === 'no_control_room'
-        ? '{t:securityConsole.errNoControlRoom}'
-      : errParam === 'hold'
-        ? '{t:securityConsole.errHold}'
-        : errParam === 'pass'
-          ? '{t:securityConsole.errPass}'
-          : errParam === 'permit'
-            ? '{t:securityConsole.errPermit}'
-            : errParam === 'regional'
-              ? '{t:securityConsole.errRegional}'
-              : errParam === 'regional_place'
-                ? '{t:securityConsole.errRegionalPlace}'
-              : errParam === 'halt'
-                ? '{t:securityConsole.errHalt}'
-                : errParam === 'killswitch'
-                  ? '{t:securityConsole.errKillSwitch}'
-                  : errParam === 'trigger'
-                    ? '{t:securityConsole.errTrigger}'
-                    : errParam === 'emergency_pass'
-                      ? '{t:securityConsole.errEmergencyPass}'
-                      : errParam === 'emergency_pass_revoked'
-                        ? '{t:securityConsole.errEmergencyPassRevoked}'
-                        : errParam === 'break_glass'
-                          ? '{t:securityConsole.errBreakGlass}'
-                          : errParam === 'hold_owner'
-                            ? '{t:securityConsole.errHoldOwner}'
-                            : errParam === 'pin'
-                              ? '{t:securityConsole.errPin}'
-                              : errParam === 'pin_locked'
-                                ? '{t:securityConsole.errPinLocked}'
-                                : errParam === 'pins'
-                                  ? '{t:securityConsole.errPins}'
-                                  : ''
+const secOk = {
+  mode: '{t:securityConsole.okMode}',
+  responded: '{t:securityConsole.okResponded}',
+  respond: '{t:securityConsole.okResponded}',
+  locked: '{t:securityConsole.okHoldLocked}',
+  unlocked: '{t:securityConsole.okHoldReleased}',
+  hold: '{t:securityConsole.okHoldUpdated}',
+  pass: '{t:securityConsole.okPass}',
+  revoked: '{t:securityConsole.okPassRevoked}',
+  permit: '{t:securityConsole.okPermit}',
+  halt: '{t:securityConsole.okHalt}',
+  emergency_pass_revoked: '{t:securityConsole.okEmergencyPassRevoked}',
+  regional: '{t:securityConsole.okRegional}',
+  regional_report: '{t:securityConsole.okRegionalReport}',
+  regional_remove: '{t:securityConsole.okRegionalRemove}',
+  drill: drillScore ? strings.fillPlaceholders(copy.securityConsole.okDrillScore, { score: drillScore }) : '{t:securityConsole.okDrill}',
+  killswitch: '{t:securityConsole.okKillSwitch}',
+  trigger: '{t:securityConsole.okTrigger}',
+  break_glass_request: '{t:securityConsole.opBreakGlassDone}',
+  break_glass_approve: '{t:securityConsole.okBreakGlassApproved}',
+  break_glass_revoke: '{t:securityConsole.okBreakGlassEnded}',
+  pins: '{t:securityConsole.okPins}',
+  device_revoked: '{t:securityConsole.edgeRevoked}',
+  solo_started: '{t:securityConsole.opLoneWorkerDone}',
+  solo_checked_in: '{t:securityConsole.soloCheckedIn}',
+  solo_ended: '{t:securityConsole.soloEnded}',
+}[okParam] ?? ''
+const secErr = {
+  mode: '{t:securityConsole.errMode}',
+  respond: '{t:securityConsole.errRespond}',
+  incident: '{t:securityConsole.errRespond}',
+  incident_closed: '{t:securityConsole.errIncidentClosed}',
+  no_control_room: '{t:securityConsole.errNoControlRoom}',
+  hold: '{t:securityConsole.errHold}',
+  pass: '{t:securityConsole.errPass}',
+  permit: '{t:securityConsole.errPermit}',
+  regional: '{t:securityConsole.errRegional}',
+  regional_place: '{t:securityConsole.errRegionalPlace}',
+  regional_email: '{t:securityConsole.errRegionalEmail}',
+  regional_new: '{t:securityConsole.errRegionalNew}',
+  regional_gone: '{t:securityConsole.errRegionalGone}',
+  halt: '{t:securityConsole.errHalt}',
+  killswitch: '{t:securityConsole.errKillSwitch}',
+  trigger: '{t:securityConsole.errTrigger}',
+  emergency_pass: '{t:securityConsole.errEmergencyPass}',
+  emergency_pass_revoked: '{t:securityConsole.errEmergencyPassRevoked}',
+  break_glass: '{t:securityConsole.errBreakGlass}',
+  hold_owner: '{t:securityConsole.errHoldOwner}',
+  pin: '{t:securityConsole.errPin}',
+  pin_locked: '{t:securityConsole.errPinLocked}',
+  pins: '{t:securityConsole.errPins}',
+  solo: '{t:dashboard.noticeSolo}',
+  device: '{t:securityConsole.edgeRevokeFailed}',
+  solo_start: '{t:dashboard.noticeSoloStart}',
+}[errParam] ?? ''
 
 const privacyMaskCount = overview ? Number(overview.zone.privacyMaskCount) : 0
 const privacyMasksText = strings.countText(privacyMaskCount, copy.securityConsole.privacyMasksOne, copy.securityConsole.privacyMasksOther)
@@ -271,7 +253,8 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.securityConsole.playg
 
 <script client>
 import type { LiveEventLabels, RefusalLabels } from '../../functions/console-helpers'
-import { copyText, describeLiveEvent, describeRefusal, formatInstant, readSecurityStreamFarmId, reloadPage } from '../../functions/console-helpers'
+import { copyText, describeLiveEvent, describeRefusal, formatInstant, mountPositionButtons, openPageAt, readSecurityStreamFarmId } from '../../functions/console-helpers'
+import { mountKeptForms } from '../../functions/keep-form'
 
 const liveEventLabels: LiveEventLabels = {
   events: {
@@ -320,7 +303,6 @@ const liveEventLabels: LiveEventLabels = {
 }
 
 const refusalLabels: RefusalLabels = {
-  codes: { lone_worker_safety_blocked: '{t:securityConsole.refusedGasMonitor}' },
   signedOut: '{t:securityConsole.refusedSignedOut}',
   notAllowed: '{t:securityConsole.refusedNotAllowed}',
   invalid: '{t:securityConsole.refusedInvalid}',
@@ -329,7 +311,20 @@ const refusalLabels: RefusalLabels = {
 }
 
 const liveStreamStatus = state('{t:securityConsole.streamConnecting}')
-const liveStreamAlert = state('')
+interface LiveAlert { key: string, text: string, time: string, urgent: boolean, incident: string }
+// Newest first, each until it is put away: a second alarm must not hide the first.
+const liveAlerts = state<LiveAlert[]>([])
+const LIVE_ALERTS_KEPT = 20
+
+function putAway(key: string) {
+  liveAlerts.set(liveAlerts().filter(alert => alert.key !== key))
+}
+
+let letGoOfForms: (() => void) | null = null
+onDestroy(() => {
+  letGoOfForms?.()
+  letGoOfForms = null
+})
 const bootstrapBusy = state(false)
 const bootstrapError = state('')
 const bootstrapTokenValue = state('')
@@ -376,50 +371,6 @@ const opsActionMsg = state('')
 const opsActionErr = state('')
 const opsCanaryDelta = state(0)
 
-function opsForm(event: Event): { form: HTMLFormElement, fd: FormData, farmQuery: string } | null {
-  event.preventDefault()
-  const form = event.currentTarget as HTMLFormElement | null
-  if (!form)
-    return null
-  const fd = new FormData(form)
-  return { form, fd, farmQuery: `farm=${encodeURIComponent(String(fd.get('farm_id') || ''))}` }
-}
-
-async function answerLoneWorker(event: Event) {
-  const parsed = opsForm(event)
-  if (!parsed)
-    return
-  const { fd, farmQuery } = parsed
-  const operation = String(fd.get('operation') || '')
-  await runWaveSecurityOp(`/api/security/lone-worker?${farmQuery}`, {
-    operation,
-    sessionId: String(fd.get('session_id') || ''),
-    ...(fd.get('owner_override') === '1' ? { ownerOverride: true } : {}),
-  }, operation === 'close' ? '{t:securityConsole.soloEnded}' : '{t:securityConsole.soloCheckedIn}')
-  if (!opsActionErr())
-    reloadPage()
-}
-
-async function startLoneWorker(event: Event) {
-  const parsed = opsForm(event)
-  if (!parsed)
-    return
-  const { form, fd, farmQuery } = parsed
-  await runWaveSecurityOp(`/api/security/lone-worker?${farmQuery}`, {
-    operation: 'start',
-    taskType: String(fd.get('task_type') || ''),
-    locationLabel: String(fd.get('location_label') || ''),
-    checkInIntervalMinutes: Number(fd.get('check_in_minutes')),
-    ropsAndPtoChecked: fd.get('rops_pto_checked') === 'on',
-    gasMonitorActive: fd.get('gas_monitor') === 'on',
-  }, '{t:securityConsole.opLoneWorkerDone}')
-  if (!opsActionErr()) {
-    form.reset()
-    // The list above then shows the timer, with the buttons to check in and end it.
-    reloadPage()
-  }
-}
-
 async function runWaveSecurityOp(url: string, body: Record<string, unknown>, successText: string, counterKind?: 'canary') {
   if (opsActionBusy())
     return
@@ -465,6 +416,8 @@ async function copyBootstrapToken() {
 }
 
 onMount(() => {
+  const releases = [mountKeptForms(), mountPositionButtons()]
+  letGoOfForms = () => releases.forEach(release => release())
   const streamFarmId = readSecurityStreamFarmId()
   if (!streamFarmId)
     return
@@ -481,7 +434,16 @@ onMount(() => {
     liveStreamStatus.set('{t:securityConsole.streamReconnecting}')
   }
   const onEvent = (ev: MessageEvent) => {
-    liveStreamAlert.set(describeLiveEvent(ev.type, String(ev.data || ''), liveEventLabels))
+    const raw = String(ev.data || '')
+    const key = ev.lastEventId || `${ev.type}-${Date.now()}`
+    const alert = {
+      key,
+      text: describeLiveEvent(ev.type, raw, liveEventLabels),
+      time: formatInstant(new Date().toISOString(), '{t:og.locale}'),
+      urgent: ev.type !== 'security.mode_changed',
+      incident: ev.type.startsWith('incident.') ? (/"id":\s*(\d+)/.exec(raw)?.[1] ?? '') : '',
+    }
+    liveAlerts.set([alert, ...liveAlerts().filter(shown => shown.key !== key)].slice(0, LIVE_ALERTS_KEPT))
   }
   source.addEventListener('incident.created', onEvent)
   source.addEventListener('incident.escalated', onEvent)
@@ -501,6 +463,9 @@ onMount(() => {
 @if (farmer && farm && overview)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console" data-security-stream-farm="{{ farm.id }}">
     @include('staff-view.stx')
+    @if (reads.failed)
+      @include('read-failed.stx')
+    @endif
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -533,15 +498,21 @@ onMount(() => {
           </div>
         </header>
 
-        @if (liveStreamAlert())
-          <p role="status" class="console-banner">{{ liveStreamAlert() }}</p>
-        @endif
+        <ul role="alert" aria-label="{t:securityConsole.liveAlertsLabel}" class="grid gap-2 m-0 p-0 list-none">
+          <li :for="alert in liveAlerts()" :key="alert.key" :class="alert.urgent ? 'console-banner console-banner-error' : 'console-banner'" class="flex flex-wrap gap-2 items-center justify-between">
+            <span class="min-w-0 break-words"><strong :text="alert.text"></strong> <span class="telemetry" :text="alert.time"></span></span>
+            <span class="flex flex-wrap gap-2">
+              <button type="button" :if="alert.incident" class="capability-button" @click="openPageAt('incident-' + alert.incident + '-name')">{t:securityConsole.liveOpenIncident}</button>
+              <button type="button" class="capability-button" @click="putAway(alert.key)">{t:securityConsole.liveDismiss}</button>
+            </span>
+          </li>
+        </ul>
 
         @if (secOk)
           <p role="status" class="console-banner">{{ secOk }}</p>
         @endif
         @if (secErr)
-          <p role="alert" class="console-banner console-banner-error">{{ secErr }}</p>
+          <p data-form-notice role="alert" class="console-banner console-banner-error">{{ secErr }}</p>
         @endif
 
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
@@ -589,27 +560,28 @@ onMount(() => {
                   </div>
                   <div class="flex flex-wrap gap-2">
                     @if (shift.canCheckIn)
-                      <form @submit="answerLoneWorker($event)">
+                      <form method="POST" action="/api/security/lone-worker">
+                        <input type="hidden" name="page" value="security">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="session_id" value="{{ shift.id }}">
+                        <input type="hidden" name="sessionId" value="{{ shift.id }}">
                         <input type="hidden" name="operation" value="check_in">
-                        <button aria-describedby="shift-{{ shift.id }}-name" type="submit" :disabled="opsActionBusy()" class="flight-submit">{t:securityConsole.soloCheckIn}</button>
+                        <button aria-describedby="shift-{{ shift.id }}-name" type="submit" class="flight-submit">{t:securityConsole.soloCheckIn}</button>
                       </form>
                     @endif
                     @if (shift.canEnd)
-                      <form @submit="answerLoneWorker($event)">
+                      <form method="POST" action="/api/security/lone-worker" data-confirm="{t:securityConsole.confirmSoloEnd}">
+                        <input type="hidden" name="page" value="security">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="session_id" value="{{ shift.id }}">
+                        <input type="hidden" name="sessionId" value="{{ shift.id }}">
                         <input type="hidden" name="operation" value="close">
-                        <input type="hidden" name="owner_override" value="{{ shift.own ? '0' : '1' }}">
-                        <button aria-describedby="shift-{{ shift.id }}-name" type="submit" :disabled="opsActionBusy()" class="console-chip console-chip-link">@if (shift.own){t:securityConsole.soloEnd}@else{t:securityConsole.soloEndOther}@endif</button>
+                        <input type="hidden" name="ownerOverride" value="{{ shift.own ? 'false' : 'true' }}">
+                        <button aria-describedby="shift-{{ shift.id }}-name" type="submit" class="console-chip console-chip-link">@if (shift.own){t:securityConsole.soloEnd}@else{t:securityConsole.soloEndOther}@endif</button>
                       </form>
                     @endif
                   </div>
                 </li>
               @endforeach
             </ul>
-            <p :if="opsActionErr()" role="alert" class="mt-3 console-banner console-banner-error">{{ opsActionErr() }}</p>
           </section>
         @endif
 
@@ -619,6 +591,7 @@ onMount(() => {
           </div>
           @if (canWriteSecurity)
           <form method="POST" action="/api/security/mode" class="flight-form">
+            @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.armedProfileLabel}</span>
@@ -647,6 +620,7 @@ onMount(() => {
               <summary class="font-semibold cursor-pointer">@if (hasDisarmPin) {t:securityConsole.pinsChange} @else {t:securityConsole.pinsSet} @endif</summary>
               <p class="mt-2 max-w-[68ch] text-[var(--text-2)]">{t:securityConsole.pinsIntro}</p>
               <form method="POST" action="/api/security/pins" autocomplete="off" class="flight-form">
+                @include('form-refusal.stx')
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <label class="flight-field">
                   <span class="flight-label">{t:securityConsole.pinDisarmNew}</span>
@@ -682,7 +656,7 @@ onMount(() => {
                       #{{ incident.id }} · {t:enums.threatKind.{{ incident.threatKind }}} ({{ incident.subject }}) · {t:securityConsole.tierLabel} {{ incident.escalationTier }}
                     </p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
-                      {{ incident.zoneLabel }} · {t:enums.incidentSeverity.{{ incident.severity }}} · {t:enums.incidentStatus.{{ incident.status }}} · {t:securityConsole.platformLabel}: {t:enums.verificationPlatform.{{ incident.verificationPlatform }}} · {t:securityConsole.confidenceLabel} {{ Math.round(incident.confidence * 100) }}%
+                      {{ strings.formatDateTime(incident.createdAt) }} · {{ incident.zoneLabel }} · {t:enums.incidentSeverity.{{ incident.severity }}} · {t:enums.incidentStatus.{{ incident.status }}} · {t:securityConsole.platformLabel}: {t:enums.verificationPlatform.{{ incident.verificationPlatform }}} · {t:securityConsole.confidenceLabel} {{ Math.round(incident.confidence * 100) }}%
                     </p>
                   </div>
                   @if (canRespond)
@@ -701,7 +675,7 @@ onMount(() => {
                         <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="flight-submit">{t:securityConsole.actEscalate}</button>
                       </form>
                     @endif
-                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond" data-confirm="{t:securityConsole.confirmResolve}">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="action" value="resolve">
                       <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="flight-submit">{t:securityConsole.actResolve}</button>
@@ -758,7 +732,7 @@ onMount(() => {
             <h2 class="console-panel-title">{t:securityConsole.sensorsTitle}</h2>
           </div>
           @if (overview.sensors.length > 0)
-            <div class="console-table-wrap">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.sensorsTitle}">
               <table class="console-table">
                 <thead>
                   <tr>
@@ -827,6 +801,7 @@ onMount(() => {
 
           @if (canWriteSecurity)
           <form method="POST" action="/api/security/passes" class="flight-form">
+            @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.passLabel}</span>
@@ -859,7 +834,7 @@ onMount(() => {
           @endif
 
           @if (activePresences.length > 0)
-            <div class="mt-3 console-table-wrap">
+            <div class="mt-3 console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.passesTitle}">
               <table class="console-table">
                 <thead>
                   <tr>
@@ -904,6 +879,7 @@ onMount(() => {
           </div>
 
           <form method="POST" action="/api/security/permits" class="flight-form">
+            @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.soraPermitRef}</span>
@@ -967,11 +943,12 @@ onMount(() => {
           </div>
 
           @if (historyIncidents.length > 0)
-            <div class="console-table-wrap">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.historyTitle}">
               <table class="console-table">
                 <thead>
                   <tr>
                     <th scope="col">ID</th>
+                    <th scope="col">{t:securityConsole.colRaisedAt}</th>
                     <th scope="col">{t:securityPlayground.dtThreat}</th>
                     <th scope="col">{t:securityPlayground.colZone}</th>
                     <th scope="col">{t:dashboard.statusLabel}</th>
@@ -984,6 +961,7 @@ onMount(() => {
                   @foreach (historyIncidents as item)
                     <tr>
                       <td class="telemetry">#{{ item.id }}</td>
+                      <td class="telemetry">{{ strings.formatDateTime(item.createdAt) }}</td>
                       <td>{t:enums.threatKind.{{ item.threatKind }}} · {{ item.subject }}@if (incidentReplays.has(item.id))<span class="block mt-1">@include('replay-link.stx', { href: incidentReplays.get(item.id), name: `#${item.id}` })</span>@endif</td>
                       <td>{{ item.zoneLabel }}</td>
                       <td>{t:enums.incidentStatus.{{ item.status }}}</td>
@@ -1024,10 +1002,11 @@ onMount(() => {
           </div>
           <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">{t:securityConsole.emergencyPassIntro}</p>
           <form method="POST" action="/api/security/emergency-pass" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
+            @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassFor}</span>
-              <select name="responder_kind" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <select name="responder_kind" required class="flight-input">
                 <option value="fire_brigade">{t:enums.responderKind.fire_brigade}</option>
                 <option value="emergency_vet">{t:enums.responderKind.emergency_vet}</option>
                 <option value="police">{t:enums.responderKind.police}</option>
@@ -1035,7 +1014,7 @@ onMount(() => {
             </label>
             <label class="grid gap-1 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassGate}</span>
-              <input type="text" name="gate_label" required maxlength="120" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="gate_label" required maxlength="120" class="flight-input">
             </label>
             <label class="grid gap-1 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassGateLat}</span>
@@ -1045,29 +1024,30 @@ onMount(() => {
               <span>{t:securityConsole.emergencyPassGateLon}</span>
               <input type="text" name="gate_lon" required inputmode="decimal" pattern="-?[0-9]{1,3}([.,][0-9]+)?" placeholder="5.12345" class="px-3 py-2 font-mono bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
+            @include('use-position.stx', { into: 'gate_lat gate_lon' })
             <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassContact}</span>
-              <input type="text" name="contact_name" maxlength="80" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="contact_name" maxlength="80" class="flight-input">
             </label>
             <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassPhone}</span>
-              <input type="tel" name="contact_phone" maxlength="40" pattern="[+]?[0-9 ().\/\-]{6,}" placeholder="+49 171 2345678" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="tel" name="contact_phone" maxlength="40" pattern="[+]?[0-9 ().\/\-]{6,}" placeholder="+49 171 2345678" class="flight-input">
             </label>
             <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassWater}</span>
-              <input type="text" name="water_source_note" maxlength="280" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="water_source_note" maxlength="280" class="flight-input">
             </label>
             <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassChemical}</span>
-              <input type="text" name="chemical_hazard_note" maxlength="280" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="chemical_hazard_note" maxlength="280" class="flight-input">
             </label>
             <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassBattery}</span>
-              <input type="text" name="dock_isolation_note" maxlength="280" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="dock_isolation_note" maxlength="280" class="flight-input">
             </label>
             <label class="grid gap-1 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassHours}</span>
-              <select name="valid_hours" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <select name="valid_hours" class="flight-input">
                 <option value="1">1 h</option>
                 <option value="4" selected>4 h</option>
                 <option value="8">8 h</option>
@@ -1081,7 +1061,7 @@ onMount(() => {
               @foreach (emergencyPasses as activePass)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                   <span id="emergency-pass-{{ activePass.id }}-name">{t:enums.responderKind.{{ activePass.payload.responderKind }}} · {{ activePass.payload.gateLabel }} · {t:securityConsole.emergencyPassUntil} <span class="telemetry">{{ strings.formatDateTime(activePass.expiresAt) }}</span></span>
-                  <form method="POST" action="/api/security/emergency-pass/{{ activePass.id }}/revoke">
+                  <form method="POST" action="/api/security/emergency-pass/{{ activePass.id }}/revoke" data-confirm="{t:securityConsole.confirmEndEmergencyPass}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <button aria-describedby="emergency-pass-{{ activePass.id }}-name" type="submit" class="console-chip console-chip-link">{t:securityConsole.emergencyPassEnd}</button>
                   </form>
@@ -1104,10 +1084,11 @@ onMount(() => {
             <p class="mt-3 text-[0.82rem] text-[var(--text-2)]">{t:securityConsole.regionalNeedsField}</p>
           @elseif (canWriteSecurity)
           <form method="POST" action="/api/security/regional-advisory" class="grid gap-3 items-end sm:grid-cols-4 mt-3">
+            @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.8rem]">
               <span>{t:securityConsole.categoryLabel}</span>
-              <select name="category" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <select name="category" class="flight-input">
                 <option value="predator_sighting">{t:enums.advisoryCategory.predator_sighting}</option>
                 <option value="rural_theft_pattern">{t:enums.advisoryCategory.rural_theft_pattern}</option>
                 <option value="blight_outbreak">{t:enums.advisoryCategory.blight_outbreak}</option>
@@ -1117,7 +1098,7 @@ onMount(() => {
             </label>
             <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
               <span>{t:securityConsole.anonSummary}</span>
-              <input type="text" name="summary" required placeholder="{t:securityConsole.anonSummaryPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="summary" required placeholder="{t:securityConsole.anonSummaryPlaceholder}" class="flight-input">
             </label>
             <button type="submit" class="btn btn-primary">{t:securityConsole.publishAdvisory}</button>
           </form>
@@ -1125,9 +1106,18 @@ onMount(() => {
           @if (regionalFeed.advisories.length > 0)
             <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (regionalFeed.advisories as adv)
-                <li class="flex flex-wrap gap-2 justify-between py-2">
-                  <span><strong>[{t:enums.advisoryCategory.{{ adv.category }}}]</strong> {{ adv.summary }}</span>
-                  <span class="font-mono text-[var(--text-3)]">{{ adv.geohash5 }} · {{ strings.formatDay(adv.publishedAt) }}</span>
+                <li class="flex flex-wrap gap-2 items-center justify-between py-2">
+                  <div class="min-w-0">
+                    <p id="advisory-{{ adv.advisoryId }}" class="m-0 break-words"><strong>{t:enums.advisoryCategory.{{ adv.category }}}:</strong> {{ adv.summary }}</p>
+                    <p class="m-0 text-[0.76rem] text-[var(--text-3)]">@if (adv.own){t:securityConsole.advisoryOwn}@else{t:securityConsole.advisoryUnconfirmed}@endif · {{ strings.formatDay(adv.publishedAt) }} · <span class="font-mono">{{ adv.geohash5 }}</span></p>
+                  </div>
+                  @if (canWriteSecurity)
+                    <form method="POST" action="/api/security/regional-advisory/{{ adv.advisoryId }}/action" data-confirm="{{ adv.own ? copy.securityConsole.advisoryRemoveConfirm : copy.securityConsole.advisoryReportConfirm }}">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <input type="hidden" name="op" value="{{ adv.own ? 'remove' : 'report' }}">
+                      <button aria-describedby="advisory-{{ adv.advisoryId }}" type="submit" class="capability-button capability-button-off">@if (adv.own){t:securityConsole.advisoryRemove}@else{t:securityConsole.advisoryReport}@endif</button>
+                    </form>
+                  @endif
                 </li>
               @endforeach
             </ul>
@@ -1208,6 +1198,13 @@ onMount(() => {
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
                     <span class="min-w-0 break-words"><strong>{{ dev.deviceId }}</strong> ({t:enums.edgeDeviceClass.{{ dev.deviceClass }}})</span>
                     <span class="break-all font-mono text-[var(--text-3)]">{t:enums.edgeDeviceStatus.{{ dev.status }}} · {{ dev.fingerprintSha256.slice(0, 12) }}</span>
+                    @if (canWriteSecurity && dev.status === 'active')
+                      <form method="POST" action="/api/security/devices/rotate" data-confirm="{t:securityConsole.edgeRevokeConfirm}" class="w-full">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="deviceId" value="{{ dev.deviceId }}">
+                        <button type="submit" class="capability-button" aria-label="{t:securityConsole.edgeRevoke}: {{ dev.deviceId }}">{t:securityConsole.edgeRevoke}</button>
+                      </form>
+                    @endif
                   </li>
                 @endforeach
               </ul>
@@ -1226,7 +1223,7 @@ onMount(() => {
                 @foreach (holdingAuditEntries as aEntry)
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
                     <span class="min-w-0 break-words"><strong>{{ strings.auditActionText(aEntry.action) }}</strong> · {{ aEntry.target }}</span>
-                    <span class="font-mono text-[var(--text-3)]">{t:enums.auditOutcome.{{ aEntry.outcome }}}@if (aEntry.ipMasked && aEntry.ipMasked !== 'unknown') · {{ aEntry.ipMasked }}@endif</span>
+                    <span class="font-mono text-[var(--text-3)]">{{ strings.formatDateTime(aEntry.timestamp) }} · {t:enums.auditOutcome.{{ aEntry.outcome }}}@if (aEntry.ipMasked && aEntry.ipMasked !== 'unknown') · {{ aEntry.ipMasked }}@endif</span>
                   </li>
                 @endforeach
               </ul>
@@ -1310,12 +1307,15 @@ onMount(() => {
             </button>
           </div>
           <div class="grid gap-3 lg:grid-cols-2 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
-            <form @submit="startLoneWorker($event)" class="grid gap-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+            <form method="POST" action="/api/security/lone-worker" class="grid gap-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              @include('form-refusal.stx')
+              <input type="hidden" name="page" value="security">
+              <input type="hidden" name="operation" value="start">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <p class="m-0 font-semibold text-[0.86rem]">{t:securityConsole.loneTitle}</p>
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:securityConsole.loneTask}</span>
-                <select name="task_type" required class="flight-input">
+                <select name="taskType" required class="flight-input">
                   <option value="">{t:securityConsole.loneTaskPick}</option>
                   @foreach (soloTaskTypes as task)
                     <option value="{{ task }}">{t:enums.soloTask.{{ task }}}</option>
@@ -1324,21 +1324,21 @@ onMount(() => {
               </label>
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:securityConsole.loneLocation}</span>
-                <input type="text" name="location_label" required maxlength="120" class="flight-input">
+                <input type="text" name="locationLabel" required maxlength="120" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:securityConsole.loneInterval}</span>
-                <input type="number" inputmode="numeric" name="check_in_minutes" min="10" max="60" step="5" value="20" required class="flight-input">
+                <input type="number" inputmode="numeric" name="checkInIntervalMinutes" min="10" max="60" step="5" value="20" required class="flight-input">
               </label>
               <label class="flex gap-2 items-start text-[0.78rem]">
-                <input type="checkbox" name="rops_pto_checked" required class="mt-0.5">
+                <input type="checkbox" name="ropsAndPtoChecked" value="true" required class="mt-0.5">
                 <span>{t:securityConsole.loneRopsPto}</span>
               </label>
               <label class="flex gap-2 items-start text-[0.78rem]">
-                <input type="checkbox" name="gas_monitor" class="mt-0.5">
+                <input type="checkbox" name="gasMonitorActive" value="true" class="mt-0.5">
                 <span>{t:securityConsole.loneGasMonitor}</span>
               </label>
-              <button type="submit" :disabled="opsActionBusy()" class="w-fit flight-submit">{t:securityConsole.loneStart}</button>
+              <button type="submit" class="w-fit flight-submit">{t:securityConsole.loneStart}</button>
             </form>
             @if (canWriteSecurity)
               <div id="break-glass" class="grid content-start gap-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
@@ -1370,6 +1370,7 @@ onMount(() => {
                 @endforeach
                 @if (!isOwner)
                   <form method="POST" action="/api/security/break-glass" class="grid gap-2">
+                    @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="operation" value="request">
                     <input type="hidden" name="scope" value="legal_hold_release">

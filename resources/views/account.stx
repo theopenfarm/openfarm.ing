@@ -230,7 +230,7 @@ onDestroy(() => {
                 <span>{t:auth.name}</span>
                 <input type="text" name="name" autocomplete="name" minlength="2" maxlength="80" value="{{ farmer.name }}" required
                   @if (errKey === 'name') aria-invalid="true" @endif
-                  class="px-3 py-2 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  class="w-full flight-input">
               </label>
               <button type="submit" class="w-fit btn btn-primary">{t:account.saveName}</button>
             </form>
@@ -241,7 +241,7 @@ onDestroy(() => {
               @if (preferences)
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:account.mailLanguage}</span>
-                  <select name="locale" class="px-3 py-2 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <select name="locale" class="w-full flight-input">
                     @foreach (mailLanguages as language)
                       <option value="{{ language.value }}" @if (language.value === preferences.locale) selected @endif>{{ language.name }}</option>
                     @endforeach
@@ -268,13 +268,13 @@ onDestroy(() => {
                 <span>{t:account.newEmail}</span>
                 <input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" maxlength="254" required
                   @if (errKey === 'email_invalid' || errKey === 'email_same') aria-invalid="true" @endif
-                  class="px-3 py-2 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  class="w-full flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.currentPassword}</span>
                 <input type="password" name="password" autocomplete="current-password" required
                   @if (errKey === 'email_password') aria-invalid="true" @endif
-                  class="px-3 py-2 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  class="w-full flight-input">
               </label>
               <button type="submit" class="w-fit btn btn-primary">{t:account.sendEmailLink}</button>
             </form>
@@ -290,19 +290,19 @@ onDestroy(() => {
                 <span>{t:account.currentPassword}</span>
                 <input type="password" name="current_password" autocomplete="current-password" required
                   @if (errKey === 'password_current') aria-invalid="true" @endif
-                  class="px-3 py-2 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  class="w-full flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.newPassword}</span>
                 <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required
                   @if (passwordRefused) aria-invalid="true" @endif
-                  class="px-3 py-2 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  class="w-full flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.repeatPassword}</span>
                 <input type="password" name="password_confirmation" autocomplete="new-password" minlength="8" maxlength="128" required
                   @if (errKey === 'password_mismatch') aria-invalid="true" @endif
-                  class="px-3 py-2 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  class="w-full flight-input">
               </label>
               <button type="submit" class="w-fit btn btn-primary">{t:account.changePassword}</button>
             </form>
@@ -313,18 +313,19 @@ onDestroy(() => {
           <section class="mt-6 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
             <h2 class="m-0 text-[1.1rem]">{t:account.holdingProfileTitle}</h2>
             <form method="POST" action="/api/account/farm" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
+              @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.holdingName}</span>
-                <input type="text" name="name" value="{{ farm.name }}" required minlength="2" maxlength="160" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="name" value="{{ farm.name }}" required minlength="2" maxlength="160" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.region}</span>
-                <input type="text" name="region" value="{{ farm.region }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="region" value="{{ farm.region }}" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.segment}</span>
-                <select name="segment" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <select name="segment" class="flight-input">
                   @if (!farmSegment)
                     <option value="" selected>{t:contact.chooseOperation}</option>
                   @endif
@@ -338,7 +339,7 @@ onDestroy(() => {
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.totalHectares}</span>
-                <input type="number" inputmode="decimal" step="0.1" min="0" max="1000000" name="hectares" value="{{ farm.hectares }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="number" inputmode="decimal" step="0.1" min="0" max="1000000" name="hectares" value="{{ farm.hectares }}" class="flight-input">
               </label>
               <button type="submit" class="btn btn-primary">{t:account.saveHolding}</button>
             </form>

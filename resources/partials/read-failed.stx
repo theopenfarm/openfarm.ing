@@ -1,0 +1,3 @@
+<div role="alert" class="mb-4 console-banner console-banner-error">
+  <p class="m-0">{t:dashboard.readFailed}</p>
+</div>

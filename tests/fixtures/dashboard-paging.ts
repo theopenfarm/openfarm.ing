@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
-import { beforeIdFromUrl, detectionsFor, detectionTotals, everyDetectionFor, everyFlightFor, flightsFor, flightTotals, pageFromUrl } from '../../app/Support/dashboard'
+import { beforeIdFromUrl, detectionsFor, detectionTotals, everyDetectionFor, flightsFor, flightTotals, pageFromUrl } from '../../app/Support/dashboard'
 import { everyMoveFor, everyMoveRowFor, movesFor } from '../../app/Support/herding/moves'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -122,8 +122,12 @@ assert(!plan.some(step => /TEMP B-TREE/.test(step)), `sorted by hand: ${plan.joi
 assert(plan.some(step => step.includes('detections_farm_id_desc_idx')), plan.join('; '))
 
 // Exports are complete, past any single read.
-assert.equal((await everyFlightFor(1)).length, FLIGHTS)
 assert.equal((await everyDetectionFor(1)).length, DETECTIONS)
+// A page falls back to showing none. An export that cannot be read says so.
+db.run('ALTER TABLE detections RENAME TO detections_away')
+assert.deepEqual(await detectionsFor(1), [])
+await assert.rejects(everyDetectionFor(1))
+db.run('ALTER TABLE detections_away RENAME TO detections')
 assert.equal((await movesFor([1])).length, 200, 'the dashboard list stays bounded')
 assert.deepEqual(ids((await everyMoveFor([1])) as { id: number }[]), Array.from({ length: MOVES }, (_, i) => MOVES - i), 'every move, newest first, once')
 assert.deepEqual(ids((await everyMoveRowFor(1)) as unknown as { id: number }[]).map(Number), Array.from({ length: MOVES }, (_, i) => MOVES - i), 'the pasture register lists every move, once')

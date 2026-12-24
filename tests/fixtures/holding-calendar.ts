@@ -67,7 +67,7 @@ assert.match(english.text, /SUMMARY:Start herd move: Heifers\\, Meadow to Paddoc
 assert.match(english.text, /SUMMARY:Flight: Meadow \(Wildlife detection before mowing\)/)
 assert(!english.text.includes('Lapsed'))
 const german = await call('/api/calendar/holding.ics?farm=1', { cookie: owner, referer: 'http://localhost/de/dashboard/flights?farm=1' })
-assert.match(german.text, /SUMMARY:Herdentrieb freigeben: Ewes\\, Meadow nach Paddock/)
+assert.match(german.text, /SUMMARY:Umtrieb freigeben: Ewes\\, Meadow nach Paddock/)
 
 // 2. Only who may read the calendar gets a link, and it needs no sign-in.
 assert.equal((await call('/api/calendar/links', { method: 'POST' })).status, 401)

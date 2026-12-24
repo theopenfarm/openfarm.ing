@@ -58,9 +58,9 @@ const EXPECTED: Record<string, Record<'en' | 'de' | 'nl', RegExp[]>> = {
     nl: [/op \d+ manieren ingericht/],
   },
   'field-report': {
-    en: [/<meta name="description" content="[^"]*: 98 weed detections, 62 treatment zones, and 4\.34 of 24\.6 hectares/, /18 April 2026 at 08:40/, /<title>Weed map of [^<:]+: \d+ detections, \d+ treatment zones<\/title>/, /weed area was \d+ m²\. The prescription/, /below 75% \(\d+ on this flight\)/, /all \d+ detections with their coordinates/],
-    de: [/<meta name="description" content="[^"]*: 98 Unkrautfunde, 62 Behandlungszonen und 4,34 von 24,6 Hektar/, /18\. April 2026 um 08:40/, /<title>Unkrautkarte für [^<:]+: \d+ Erkennungen, \d+ Behandlungszonen<\/title>/, /Unkrautfläche betrug \d+ m²\. Die/, /unter 75% \(\d+ bei diesem Flug\)/, /alle \d+ Funde mit Koordinaten/],
-    nl: [/<meta name="description" content="[^"]*: 98 onkruiddetecties, 62 behandelzones en 4,34 van de 24,6 hectare/, /18 april 2026 om 08:40/, /<title>Onkruidkaart van [^<:]+: \d+ detecties, \d+ behandelzones<\/title>/, /onkruidoppervlak was \d+ m²\. De/, /onder 75% \(\d+ bij deze vlucht\)/, /alle \d+ vondsten met coördinaten/],
+    en: [/<meta name="description" content="[^"]*: 98 weed detections, 62 treatment zones, and 4\.71 of 24\.6 hectares/, /18 April 2026 at 08:40/, /<title>Weed map of [^<:]+: \d+ detections, \d+ treatment zones<\/title>/, /weed area was \d+ m²\. The prescription/, /below 75% \(\d+ on this flight\)/, /all \d+ detections with their coordinates/],
+    de: [/<meta name="description" content="[^"]*: 98 Unkrautfunde, 62 Behandlungszonen und 4,71 von 24,6 Hektar/, /18\. April 2026 um 08:40/, /<title>Unkrautkarte für [^<:]+: \d+ Funde, \d+ Behandlungszonen<\/title>/, /Unkrautfläche betrug \d+ m²\. Die/, /unter 75% \(\d+ bei diesem Flug\)/, /alle \d+ Funde mit Koordinaten/],
+    nl: [/<meta name="description" content="[^"]*: 98 onkruidvondsten, 62 behandelzones en 4,71 van de 24,6 hectare/, /18 april 2026 om 08:40/, /<title>Onkruidkaart van [^<:]+: \d+ vondsten, \d+ behandelzones<\/title>/, /onkruidoppervlak was \d+ m²\. De/, /onder 75% \(\d+ bij deze vlucht\)/, /alle \d+ vondsten met coördinaten/],
   },
   'how-it-works': {
     en: [/resolve\. \d+ zones, with cells/, /prescription: [\d.]+ of [\d.]+ hectares, exported/],

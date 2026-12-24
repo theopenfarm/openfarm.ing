@@ -33,6 +33,20 @@ export function reloadPage(): void {
     location.reload()
 }
 
+/** Load the page again, so it shows what the server now holds, and go to the element with this id. */
+export function openPageAt(id: string): void {
+  if (typeof location === 'undefined')
+    return
+  location.hash = id
+  location.reload()
+}
+
+/** Ask for the password or code first, then come back to this page. The server says when, with `step_up_required`. */
+export function confirmIdentityFirst(): void {
+  if (typeof location !== 'undefined')
+    location.assign(`/account/confirm?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`)
+}
+
 /** The holding a console page was opened for (`?farm=`), as the server marked it on the page; null when none. */
 export function readPageFarmId(): number | null {
   if (typeof document === 'undefined')
@@ -70,6 +84,51 @@ export function mountFilePickers(): () => void {
     }
     picker.addEventListener('change', read)
     cleanups.push(() => picker.removeEventListener('change', read))
+  }
+  return () => cleanups.forEach(cleanup => cleanup())
+}
+
+/**
+ * "Use my position" (`partials/use-position.stx`): fills the form's coordinate
+ * fields with where the device is, once the person presses it and the browser
+ * has asked them. `data-use-position` names the fields: `latitude longitude`,
+ * or one field that takes both. The button stays hidden where the browser
+ * cannot say. Returns how to let go of them.
+ */
+export function mountPositionButtons(): () => void {
+  const cleanups: (() => void)[] = []
+  const finder = typeof navigator === 'undefined' ? undefined : navigator.geolocation
+  if (!finder)
+    return () => {}
+  for (const box of Array.from(document.querySelectorAll<HTMLElement>('form [data-use-position]'))) {
+    const button = box.querySelector('button')
+    const status = box.querySelector<HTMLElement>('[role="status"]')
+    const fields = (box.dataset.usePosition ?? '').split(' ').map(name => box.closest('form')!.querySelector<HTMLInputElement>(`[name="${name}"]`))
+    if (!button || !status || !fields.length || fields.includes(null))
+      continue
+    const say = (text: string | undefined, metres = 0): void => {
+      status.textContent = (text ?? '').replace('{metres}', String(metres))
+    }
+    const find = (): void => {
+      button.disabled = true
+      say(status.dataset.looking)
+      finder.getCurrentPosition(({ coords }) => {
+        const at = [coords.latitude.toFixed(6), coords.longitude.toFixed(6)]
+        if (fields.length === 1)
+          fields[0]!.value = at.join(', ')
+        else
+          fields.forEach((field, i) => field!.value = at[i]!)
+        button.disabled = false
+        // How far off it may be is for the person to judge: a gate needs better than a field does.
+        say(status.dataset.found, Math.ceil(coords.accuracy))
+      }, (problem) => {
+        button.disabled = false
+        say(problem.code === 1 ? status.dataset.denied : status.dataset.failed)
+      }, { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 })
+    }
+    button.addEventListener('click', find)
+    box.hidden = false
+    cleanups.push(() => button.removeEventListener('click', find))
   }
   return () => cleanups.forEach(cleanup => cleanup())
 }

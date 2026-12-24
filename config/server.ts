@@ -35,7 +35,8 @@ export default {
     permissionsPolicy: {
       'camera': '()',
       'microphone': '()',
-      'geolocation': '()',
+      // Only for this site's own pages, where "Use my position" fills in a coordinate; the browser still asks each person.
+      'geolocation': '(self)',
       'payment': '()',
       'usb': '()',
       'serial': '()',
