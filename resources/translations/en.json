@@ -1580,7 +1580,10 @@
     "inFieldsOther": "In {count} fields",
     "lastFlight": "Last flight",
     "noFlightYet": "None yet",
-    "noFlightYetNote": "The first one shows up here"
+    "noFlightYetNote": "The first one shows up here",
+    "orchardTrees": "Orchard tree subscriptions",
+    "orchardTreesSummary": "{count} trees listed · {revenue}/yr",
+    "orchardTreesManage": "Manage"
   },
   "detail": {
     "moreIn": "More in"
@@ -5253,6 +5256,7 @@
     "title": "My adopted trees",
     "subtitle": "Follow every tree you rent, track upcoming harvest shipments, and manage your subscriptions.",
     "adoptAnother": "Adopt another tree",
+    "downloadCalendar": "Harvest calendar (.ics)",
     "errPortalUnavailable": "Stripe customer billing portal is not available for this account yet.",
     "metricActive": "Active adoptions",
     "metricUpcomingBoxes": "Upcoming boxes",

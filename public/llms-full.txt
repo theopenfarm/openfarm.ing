@@ -18,7 +18,7 @@
 - [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (94 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 409 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 410 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -66,7 +66,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (409)
+## HTTP API Operations (410)
 - `GET /api/csrf`: Set the CSRF cookie before an unsafe request (204, no body)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
@@ -123,6 +123,7 @@
 - `POST /api/dashboard/fields/{id}/gates`: Record a gate between two fields at a latitude and longitude, or remove one
 - `POST /api/dashboard/fields/import-geo`: Import GeoJSON or KML (IACS/InVeKoS) parcel polygons
 - `GET /api/trees`: List active adoptable orchard trees across participating farms
+- `GET /api/trees/calendar.ics`: Export upcoming harvest boxes for the signed-in adopter as an iCalendar (.ics) feed
 - `GET /api/trees/{slug}`: Get one adoptable orchard tree profile and its seasonal updates
 - `POST /api/trees/{slug}/adopt`: Subscribe to rent an orchard tree through Stacks payments billing
 - `POST /api/trees/adoptions/{id}/cancel`: Cancel an adopted tree subscription at period end

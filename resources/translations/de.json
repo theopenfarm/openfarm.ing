@@ -1580,7 +1580,10 @@
     "inFieldsOther": "Auf {count} Schlägen",
     "lastFlight": "Letzter Flug",
     "noFlightYet": "Noch keiner",
-    "noFlightYetNote": "Der erste erscheint hier"
+    "noFlightYetNote": "Der erste erscheint hier",
+    "orchardTrees": "Baumpatenschaften",
+    "orchardTreesSummary": "{count} Bäume gelistet · {revenue}/Jahr",
+    "orchardTreesManage": "Verwalten"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -5253,6 +5256,7 @@
     "title": "Meine adoptierten Bäume",
     "subtitle": "Verfolgen Sie jeden adoptierten Baum, anstehende Erntekisten und Ihre laufenden Abonnements.",
     "adoptAnother": "Weiteren Baum adoptieren",
+    "downloadCalendar": "Erntekalender (.ics)",
     "errPortalUnavailable": "Das Stripe-Kundenportal ist für dieses Konto noch nicht verfügbar.",
     "metricActive": "Aktive Adoptionen",
     "metricUpcomingBoxes": "Anstehende Kisten",

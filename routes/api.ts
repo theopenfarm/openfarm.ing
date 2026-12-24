@@ -193,7 +193,7 @@ import { EvidenceSanitizeAction } from '../app/Actions/Security/AuditEvidenceAct
 import { BiosecurityEvaluateAction } from '../app/Actions/Security/FarmHazardActions'
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { StripeWebhookAction } from '../app/Actions/Payments/StripeWebhookAction'
-import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeProfileShowAction } from '../app/Actions/Trees/TreeAdoptionActions'
+import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeHarvestCalendarAction, TreeProfileShowAction } from '../app/Actions/Trees/TreeAdoptionActions'
 import { TreeOfferingCreateAction, TreeOfferingStatusAction, TreeOfferingUpdateAction, TreeShipmentCreateAction, TreeShipmentExportAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
 import { recordSloObservation } from '../app/Support/security/slo-quota'
@@ -365,6 +365,7 @@ route.post('/dashboard/trees/{id}/status', TreeOfferingStatusAction).skipCsrf()
 route.post('/dashboard/trees/{id}', TreeOfferingUpdateAction).skipCsrf()
 route.post('/dashboard/trees/{id}/updates', TreeUpdateCreateAction).skipCsrf()
 route.get('/trees', TreeCatalogIndexAction).rateLimit(120, 'minute')
+route.get('/trees/calendar.ics', TreeHarvestCalendarAction).rateLimit(30, 'minute')
 route.post('/trees/billing-portal', TreeBillingPortalAction).skipCsrf()
 route.post('/trees/adoptions/{id}/cancel', TreeAdoptionCancelAction).skipCsrf()
 route.post('/trees/adoptions/{id}/resume', TreeAdoptionResumeAction).skipCsrf()

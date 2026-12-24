@@ -12,6 +12,8 @@ const herding = await import(nodePath.join(process.cwd(), 'app/Support/herding/m
 const actuarialMod = await import(nodePath.join(process.cwd(), 'app/Support/security/insurance-actuarial.ts'))
 const aiActMod = await import(nodePath.join(process.cwd(), 'app/Support/security/ai-act-ledger.ts'))
 const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
+const treeCatalog = await import(nodePath.join(process.cwd(), 'app/Support/trees/catalog.ts'))
+const treeBilling = await import(nodePath.join(process.cwd(), 'app/Support/trees/billing.ts'))
 
 const title = '{t:pageMeta.dashboardTitle}'
 const description = '{t:pageMeta.dashboardDesc}'
@@ -42,6 +44,14 @@ const herdingWaiting = canSeeHerding
   ? (await herding.movesFor([selectedFarm.id])).filter(m => m.status === 'planned' || m.status === 'authorised').length
   : 0
 const holdingFields = selectedFarm ? await board.fieldsFor(selectedFarm.id, board.scopedFieldIds(selectedFarm, 'fields:read')) : []
+const holdingTrees = selectedFarm && canSeeFields ? await treeCatalog.listHoldingTreeOfferings(selectedFarm.id) : []
+const holdingTreeAdoptions = selectedFarm && canSeeFields && holdingTrees.length > 0
+  ? await treeCatalog.listHoldingAdoptionsAndShipments(selectedFarm.id)
+  : []
+const activeTreeAdoptions = holdingTreeAdoptions.filter(a => a.status === 'active' || a.status === 'canceling').length
+const orchardRevenueText = holdingTreeAdoptions.length > 0
+  ? treeBilling.formatRevenueByCurrency(holdingTreeAdoptions)
+  : treeBilling.formatTreeAmount(0, holdingTrees[0]?.currency ?? 'eur')
 // The holding from above. A holding whose fields lie far apart has several photos; the rest are on the fields page.
 const aerial = await import(nodePath.join(process.cwd(), 'app/Support/aerial/page.ts'))
 const land = selectedFarm && canSeeFields
@@ -133,6 +143,9 @@ const logEntriesText = auditChain
   ? strings.countText(auditChain.count, copy.dashboard.anchoredLeavesOne, copy.dashboard.anchoredLeavesOther)
   : ''
 const openIncidentsText = securityOverview ? strings.fillPlaceholders(copy.detections.openCount, { count: securityOverview.metrics.openIncidents }) : ''
+const orchardTreesSummaryText = holdingTrees.length > 0
+  ? strings.fillPlaceholders(copy.dashboard.orchardTreesSummary, { count: holdingTrees.length, revenue: orchardRevenueText })
+  : ''
 // Whoever works on the holding can run the safety timer for their own shift
 // from here; the security page, which shows everyone's, is not open to all.
 const loneWork = await import(nodePath.join(process.cwd(), 'app/Support/security/lone-worker-safety.ts'))
@@ -336,6 +349,14 @@ onDestroy(() => {
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-drone" aria-hidden="true"></i>{t:dashboard.lastFlight}</p>
               <p class="console-metric console-metric-text">@if (lastFlight){{ strings.formatDay(lastFlight.flownOn) }}@else{t:dashboard.noFlightYet}@endif</p>
               <p class="console-note">@if (lastFlight){{ lastFlight.field }}@else{t:dashboard.noFlightYetNote}@endif</p>
+            </article>
+            @endif
+
+            @if (holdingTrees.length > 0)
+            <article class="console-card">
+              <p class="console-card-label"><i class="console-card-icon i-hugeicons-tree-02" aria-hidden="true"></i>{t:dashboard.orchardTrees}</p>
+              <p class="console-metric">{{ activeTreeAdoptions }}</p>
+              <p class="console-note">{{ orchardTreesSummaryText }} · <a href="/dashboard/trees?farm={{ selectedFarm.id }}" class="underline text-[var(--accent-deep)]">{t:dashboard.orchardTreesManage}</a></p>
             </article>
             @endif
           </div>

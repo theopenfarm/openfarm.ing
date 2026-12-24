@@ -1580,7 +1580,10 @@
     "inFieldsOther": "Op {count} percelen",
     "lastFlight": "Laatste vlucht",
     "noFlightYet": "Nog geen",
-    "noFlightYetNote": "De eerste verschijnt hier"
+    "noFlightYetNote": "De eerste verschijnt hier",
+    "orchardTrees": "Boomadopties",
+    "orchardTreesSummary": "{count} bomen aangeboden · {revenue}/jaar",
+    "orchardTreesManage": "Beheren"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -5253,6 +5256,7 @@
     "title": "Mijn geadopteerde bomen",
     "subtitle": "Volg elke boom die u huurt, bekijk aankomende oogstpakketten en beheer uw abonnementen.",
     "adoptAnother": "Nog een boom adopteren",
+    "downloadCalendar": "Oogstkalender (.ics)",
     "errPortalUnavailable": "Het Stripe-klantenportaal is nog niet beschikbaar voor dit account.",
     "metricActive": "Actieve adopties",
     "metricUpcomingBoxes": "Aankomende pakketten",

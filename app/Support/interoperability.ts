@@ -229,6 +229,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/dashboard/fields/{id}/gates': { post: { summary: 'Record a gate between two fields at a latitude and longitude, or remove one' } },
       '/api/dashboard/fields/import-geo': { post: { summary: 'Import GeoJSON or KML (IACS/InVeKoS) parcel polygons' } },
       '/api/trees': { get: { summary: 'List active adoptable orchard trees across participating farms', public: true } },
+      '/api/trees/calendar.ics': { get: { summary: 'Export upcoming harvest boxes for the signed-in adopter as an iCalendar (.ics) feed' } },
       '/api/trees/{slug}': { get: { summary: 'Get one adoptable orchard tree profile and its seasonal updates', public: true } },
       '/api/trees/{slug}/adopt': { post: { summary: 'Subscribe to rent an orchard tree through Stacks payments billing' } },
       '/api/trees/adoptions/{id}/cancel': { post: { summary: 'Cancel an adopted tree subscription at period end' } },

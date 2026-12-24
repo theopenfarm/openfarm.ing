@@ -12,6 +12,7 @@ import {
   treeBillingStatus,
 } from '../../Support/trees/billing'
 import {
+  buildUserHarvestCalendarIcs,
   getPublicTreeProfile,
   listPublicTreeOfferings,
   readTreeAdoptionProfileInput,
@@ -269,5 +270,28 @@ export const TreeBillingPortalAction = new Action({
       })
     }
     return Response.json({ ok: true, url: portal.url }, { headers: PRIVATE_JSON })
+  },
+})
+
+export const TreeHarvestCalendarAction = new Action({
+  name: 'TreeHarvestCalendarAction',
+  description: 'Export upcoming orchard harvest shipment boxes for the signed-in adopter as an iCalendar (.ics) feed',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('tree-harvest-calendar', 30).per('minute')
+    const user = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!user?.id)
+      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const ics = await buildUserHarvestCalendarIcs(Number(user.id), user.name)
+    return new Response(ics, {
+      status: 200,
+      headers: {
+        ...PRIVATE_JSON,
+        'Content-Type': 'text/calendar; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="open-farming-harvest-calendar.ics"',
+      },
+    })
   },
 })

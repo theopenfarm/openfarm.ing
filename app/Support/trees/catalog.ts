@@ -4,7 +4,8 @@ import TreeOffering from '../../Models/TreeOffering'
 import TreeShipment from '../../Models/TreeShipment'
 import TreeUpdate from '../../Models/TreeUpdate'
 import { holdingId } from '../farmer-ownership'
-import { toSafeCsv } from '../interoperability'
+import { buildHoldingCalendarIcs, toSafeCsv } from '../interoperability'
+import type { CalendarEventItem } from '../interoperability'
 import { queryFallback } from '../query-fallback'
 
 const safely = queryFallback('trees')
@@ -1261,6 +1262,43 @@ export async function buildTreeShipmentsCsv(farmId: number, statusFilter = ''): 
     }
   }
   return toSafeCsv(headers, rows)
+}
+
+/**
+ * Builds an RFC 5545 iCalendar (.ics) feed of all scheduled and shipped
+ * harvest boxes across a signed-in adopter's active and canceling tree
+ * subscriptions.
+ */
+export async function buildUserHarvestCalendarIcs(userId: number, userName?: string | null): Promise<string> {
+  const adoptions = await listUserAdoptions(userId)
+  const events: CalendarEventItem[] = []
+  for (const adoption of adoptions) {
+    if (adoption.status === 'canceled' || adoption.status === 'pending')
+      continue
+    const displayName = adoption.treeNickname || adoption.offering.name
+    for (const box of adoption.shipments) {
+      const startsAt = box.scheduledFor || box.shippedAt || box.deliveredAt
+      if (!startsAt)
+        continue
+      const details = [
+        `${adoption.offering.farmName} - ${adoption.offering.name}`,
+        `Status: ${box.status}`,
+        ...(box.weightKg != null ? [`Weight: ${box.weightKg} kg`] : []),
+        ...(box.carrier ? [`Carrier: ${box.carrier}`] : []),
+        ...(box.trackingCode ? [`Tracking: ${box.trackingCode}`] : []),
+        ...(box.notes ? [box.notes] : []),
+      ]
+      events.push({
+        uid: `tree-shipment-${box.id}`,
+        startsAt,
+        allDay: true,
+        summary: `Harvest box: ${displayName} (${box.seasonLabel})`,
+        description: details.join(' | '),
+      })
+    }
+  }
+  const calLabel = userName && userName.trim() ? `${userName.trim()} Harvest Boxes` : 'Harvest Boxes'
+  return buildHoldingCalendarIcs(calLabel, events)
 }
 
 /** Ensures `TreeAdoption` model is imported and typed for direct queries. */

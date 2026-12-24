@@ -44,3 +44,47 @@ export function capabilityStructuredData(feature: CapabilitySchemaInput, categor
     },
   ]))
 }
+
+export interface TreeOfferingSchemaInput {
+  slug: string
+  name: string
+  species: string
+  farmName: string
+  boxContents: string
+  annualPriceCents: number
+  currency: string
+  remainingSpots: number
+}
+
+/** Schema.org Product + Offer and BreadcrumbList JSON-LD for an adoptable tree profile. */
+export function treeOfferingStructuredData(tree: TreeOfferingSchemaInput): string {
+  const pageUrl = `${SITE}/{t:og.localePrefix}trees/${encodeURIComponent(tree.slug)}`
+  return scriptSafe(JSON.stringify([
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      'name': tree.name,
+      'description': tree.boxContents || `${tree.name} at ${tree.farmName}`,
+      'sku': `tree-${tree.slug}`,
+      'category': `Orchard tree adoption (${tree.species})`,
+      'brand': { '@type': 'Organization', 'name': tree.farmName },
+      'url': pageUrl,
+      'offers': {
+        '@type': 'Offer',
+        'price': (Math.max(0, tree.annualPriceCents) / 100).toFixed(2),
+        'priceCurrency': tree.currency.toUpperCase(),
+        'availability': tree.remainingSpots > 0 ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
+        'url': pageUrl,
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      'itemListElement': [
+        { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': `${SITE}/{t:og.localePrefix}` },
+        { '@type': 'ListItem', 'position': 2, 'name': '{t:nav.trees}', 'item': `${SITE}/{t:og.localePrefix}trees` },
+        { '@type': 'ListItem', 'position': 3, 'name': tree.name, 'item': pageUrl },
+      ],
+    },
+  ]))
+}
