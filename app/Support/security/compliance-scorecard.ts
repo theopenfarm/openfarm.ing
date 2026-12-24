@@ -81,10 +81,17 @@ export function evaluateHoldingComplianceScorecard(input: {
     avWarns.push(`Reg. (EU) 376/2014: ${occ.unreportedMandatoryCount} mandatory aviation occurrence(s) pending ECCAIRS filing.`)
   if (grounded.length > 0)
     avWarns.push(`${grounded.length} aircraft currently grounded pending inspector release (${grounded.join(', ')}).`)
-  if (overview.permit.soraPermitRef && !overview.permit.soraValid)
+  if (overview.permit.soraPermitRef && !overview.permit.soraValid) {
     avBlocks.push('EASA Specific Category SORA permit has expired; aerial automated/night operations locked out.')
-  else if (!overview.permit.soraPermitRef)
+  }
+  else if (overview.permit.soraPermitRef && overview.permit.soraExpiresAt) {
+    const daysLeft = Math.floor((Date.parse(overview.permit.soraExpiresAt) - nowMs) / 86_400_000)
+    if (Number.isFinite(daysLeft) && daysLeft <= 30)
+      avWarns.push(`EASA Specific Category SORA permit expires in ${Math.max(0, daysLeft)} day(s); submit renewal to LBA/NAA immediately.`)
+  }
+  else if (!overview.permit.soraPermitRef) {
     avWarns.push('No SORA Specific-category permit recorded (Open Category VLOS only).')
+  }
   if (overview.permit.soraValid && !overview.permit.nightStrobeVerified)
     avWarns.push('UAS.OPEN.060(2)(g): green flashing night anti-collision light verification not confirmed on permit.')
 

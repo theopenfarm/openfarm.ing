@@ -6,9 +6,11 @@ import { OPERATOR } from '../../Support/content/operator'
 import { normalizedAppUrl } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
+import { evaluateGdprAiActInterface } from '../../Support/security/gdpr-ai-act-interface'
 import { evaluateGdprConsentAndArt22 } from '../../Support/security/gdpr-consent-art22'
 import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia } from '../../Support/security/gdpr-extended'
 import { DATASET_PURPOSES, evaluateGdprMinimization } from '../../Support/security/gdpr-minimization'
+import { evaluateTdddgAndPrivacyNotice } from '../../Support/security/gdpr-tdddg-cookies'
 import { evaluateGdprTomsAndArt26 } from '../../Support/security/gdpr-toms-art26'
 import {
   auditGdprProcessorTransfer,
@@ -424,4 +426,47 @@ export const GdprTomsArt26Action = defineAssessment({
     singleDsarContactPointDesignated: maybe.boolean(),
   },
   evaluate: evaluateGdprTomsAndArt26,
+})
+
+export const GdprTdddgCookieAuditAction = defineAssessment({
+  name: 'GdprTdddgCookieAuditAction',
+  description: 'Audit German TDDDG §25 / ePrivacy cookie & terminal-storage consent plus GDPR Art. 13/14 privacy notice completeness',
+  path: '/api/security/gdpr/tdddg-cookie-audit',
+  limit: 'security-gdpr-tdddg-cookie',
+  fields: {
+    surfaceName: need.string({ maxLength: 120 }),
+    nonEssentialStorageOrThirdPartyLoadedBeforeConsent: need.boolean(),
+    onlyStrictlyNecessaryWithoutConsent: need.boolean(),
+    consentBannerShown: need.boolean(),
+    layer1EqualRejectButtonPresent: maybe.boolean(),
+    controllerIdentityAndDpoDisclosed: need.boolean(),
+    allPurposesAndArt6BasesDisclosed: need.boolean(),
+    recipientsAndChapterVTransfersDisclosed: need.boolean(),
+    retentionPeriodsDisclosed: need.boolean(),
+    allEightRightsAndArt77ComplaintDisclosed: need.boolean(),
+    indirectCollectionArt14Present: need.boolean(),
+    art14NoticeProvidedWithin30Days: maybe.boolean(),
+  },
+  evaluate: evaluateTdddgAndPrivacyNotice,
+})
+
+export const GdprAiActInterfaceAction = defineAssessment({
+  name: 'GdprAiActInterfaceAction',
+  description: 'Audit EU AI Act (Reg. (EU) 2024/1689) Art. 5 prohibited practices, Annex I safety-component high-risk duties, Art. 12/14/26(7) safeguards, and Art. 50 transparency',
+  path: '/api/security/gdpr/ai-act-interface-audit',
+  limit: 'security-gdpr-ai-act-interface',
+  fields: {
+    systemName: need.string({ maxLength: 120 }),
+    workplaceEmotionRecognitionUsed: need.boolean(),
+    untargetedFacialScrapingUsed: need.boolean(),
+    realTimePublicBiometricIdUsed: need.boolean(),
+    isSafetyComponentInMachineryOrUas: need.boolean(),
+    automaticEventLoggingAtLeast6Months: need.boolean(),
+    humanOversightAndPhysicalStopVerified: need.boolean(),
+    workersNotifiedPriorToDeploymentArt26_7: need.boolean(),
+    trainingDataBiasAndQualityAuditedArt10: need.boolean(),
+    userFacingAiOrSyntheticMedia: need.boolean(),
+    aiDisclosureLabelVisibleArt50: maybe.boolean(),
+  },
+  evaluate: evaluateGdprAiActInterface,
 })
