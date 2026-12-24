@@ -59,7 +59,7 @@ export function evaluateDockPreflight(input: DockTelemetrySnapshot): DockPreflig
   const thermalRunawayRisk = input.batteryTempRiseCPerMin >= 2.0
     || input.batteryTempC >= 55
     || input.cabinetVocHydrogenPpm >= 150
-    || input.cellVoltageDeltaMv >= 180
+    || Math.abs(input.cellVoltageDeltaMv) >= 180
 
   if (thermalRunawayRisk) {
     openChargerContactor = true

@@ -17,8 +17,8 @@ import { requireScopedHolding } from '../../Support/session'
  * anchor check, dual-plane geofence digest lock, RF/C2 health, dock BMS/tamper/
  * TPM/icing/radar, airspace/NOTAM/ADS-B/lightning, and air-ground OFR-1 deconfliction.
  *
- * Fails closed (HTTP 422) whenever live telemetry sections or hardware geofence
- * digests are omitted. A gate that does not apply is declared
+ * Fails closed (HTTP 422) whenever a live telemetry section, a single reading in
+ * one, or a hardware geofence digest is omitted. A gate that does not apply is declared
  * (`ntripInUse: false`, `roverOnSite: false`) and answered as null.
  */
 export default new Action({
@@ -66,10 +66,7 @@ export default new Action({
 
     const rf = assessRfLinkHealth(body.rf)
     const dock = evaluateDockPreflight(body.dock)
-    const airspace = evaluateAirspaceGate({
-      ...body.airspace,
-      operatorRegistrationId: body.airspace.operatorRegistrationId ?? overview.permit.soraPermitRef,
-    })
+    const airspace = evaluateAirspaceGate(body.airspace)
 
     const deconfliction = body.roverOnSite === false ? null : checkAirGroundDeconfliction(body.dronePose, body.roverPose)
 

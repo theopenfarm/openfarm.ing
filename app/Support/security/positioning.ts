@@ -36,17 +36,18 @@ export function assessGnssIntegrity(snapshot: GnssIntegritySnapshot): GnssIntegr
   const reasons: string[] = []
   let spoofSuspected = false
 
-  if (snapshot.velocityInnovationMs > 2.5) {
+  // A discrepancy counts whichever way it points: GNSS 10 m below the barometer is as wrong as 10 m above.
+  if (Math.abs(snapshot.velocityInnovationMs) > 2.5) {
     spoofSuspected = true
-    reasons.push(`GNSS vs. IMU/optical-flow velocity divergence (${snapshot.velocityInnovationMs.toFixed(1)} m/s > 2.5 m/s).`)
+    reasons.push(`GNSS vs. IMU/optical-flow velocity divergence (${Math.abs(snapshot.velocityInnovationMs).toFixed(1)} m/s > 2.5 m/s).`)
   }
-  if (snapshot.altitudeInnovationM > 4.0) {
+  if (Math.abs(snapshot.altitudeInnovationM) > 4.0) {
     spoofSuspected = true
-    reasons.push(`GNSS vs. baro/rangefinder altitude divergence (${snapshot.altitudeInnovationM.toFixed(1)} m > 4.0 m).`)
+    reasons.push(`GNSS vs. baro/rangefinder altitude divergence (${Math.abs(snapshot.altitudeInnovationM).toFixed(1)} m > 4.0 m).`)
   }
-  if (snapshot.positionJumpM > 3.0) {
+  if (Math.abs(snapshot.positionJumpM) > 3.0) {
     spoofSuspected = true
-    reasons.push(`Unphysical GNSS position jump (${snapshot.positionJumpM.toFixed(1)} m between epochs).`)
+    reasons.push(`Unphysical GNSS position jump (${Math.abs(snapshot.positionJumpM).toFixed(1)} m between epochs).`)
   }
   if (snapshot.cn0AnomalyDetected) {
     spoofSuspected = true
@@ -125,8 +126,8 @@ export function validateNtripAnchor(input: NtripAnchorInput): NtripAnchorVerdict
     reasons.push('NTRIP TLS certificate pinning/verification failed.')
   if (!Number.isFinite(input.anchorDriftM))
     reasons.push('RTCM3 base station anchor drift is not reported.')
-  else if (input.anchorDriftM > 0.25)
-    reasons.push(`RTCM3 base station anchor drifted ${input.anchorDriftM.toFixed(2)} m (max allowed 0.25 m).`)
+  else if (Math.abs(input.anchorDriftM) > 0.25)
+    reasons.push(`RTCM3 base station anchor drifted ${Math.abs(input.anchorDriftM).toFixed(2)} m (max allowed 0.25 m).`)
   if (!Number.isFinite(input.baselineKm))
     reasons.push('RTK baseline length is not reported.')
   else if (input.baselineKm > 35)

@@ -20,14 +20,15 @@ export function checkAirGroundDeconfliction(
 ): { clear: boolean, horizontalDistanceM: number, verticalSeparationM: number, recommendedAction: 'clear' | 'climb_and_offset' } {
   const minH = options.minHorizontalM ?? 15
   const minV = options.minVerticalM ?? 12
-  const horizontalDistanceM = Math.round(Math.hypot(dronePose.xM - roverPose.xM, dronePose.yM - roverPose.yM) * 100) / 100
-  const verticalSeparationM = Math.round(Math.abs(dronePose.altitudeAglM - roverPose.altitudeAglM) * 100) / 100
+  const horizontalDistanceM = Math.hypot(dronePose.xM - roverPose.xM, dronePose.yM - roverPose.yM)
+  const verticalSeparationM = Math.abs(dronePose.altitudeAglM - roverPose.altitudeAglM)
 
-  const insideCylinder = horizontalDistanceM < minH && verticalSeparationM < minV
+  // Compared before rounding, and an unreadable position is never clear.
+  const insideCylinder = !(horizontalDistanceM >= minH || verticalSeparationM >= minV)
   return {
     clear: !insideCylinder,
-    horizontalDistanceM,
-    verticalSeparationM,
+    horizontalDistanceM: Math.round(horizontalDistanceM * 100) / 100,
+    verticalSeparationM: Math.round(verticalSeparationM * 100) / 100,
     recommendedAction: insideCylinder ? 'climb_and_offset' : 'clear',
   }
 }

@@ -10,14 +10,15 @@ export interface AirspaceFeedSnapshot {
   activeTemporaryRestrictionOverlap: boolean
   activeRestrictionRef?: string | null
   /** Nearest manned aircraft detected by dock ADS-B (1090 MHz) or FLARM (868 MHz). */
-  nearestMannedTrafficDistanceKm?: number
-  nearestMannedTrafficAltitudeAglM?: number
+  nearestMannedTrafficDistanceKm?: number | null
+  /** Left out when the receiver gives none; the aircraft then counts as low. */
+  nearestMannedTrafficAltitudeAglM?: number | null
   nearestMannedTrafficCallsign?: string | null
   /** EASA Direct Remote ID self-check at dock receiver. */
   remoteIdBroadcastVerified: boolean
   operatorRegistrationId?: string | null
   /** Nearest lightning strike (km) from regional lightning network. */
-  nearestLightningKm?: number
+  nearestLightningKm?: number | null
   /** Measured anemometer gust delta over 60 seconds (m/s). */
   windShearGustDeltaMs?: number
 }
@@ -48,12 +49,13 @@ export function evaluateAirspaceGate(input: AirspaceFeedSnapshot): AirspaceGateV
 
   // 2. Cooperative ADS-B / FLARM Detect-and-Avoid yield (#30)
   const mannedDist = input.nearestMannedTrafficDistanceKm ?? Number.POSITIVE_INFINITY
-  const mannedAlt = input.nearestMannedTrafficAltitudeAglM ?? Number.POSITIVE_INFINITY
-  if (mannedDist < 3.0 && mannedAlt < 300) {
+  const reportedAlt = input.nearestMannedTrafficAltitudeAglM
+  const mannedAlt = typeof reportedAlt === 'number' && Number.isFinite(reportedAlt) ? reportedAlt : null
+  if (mannedDist < 3.0 && (mannedAlt === null || mannedAlt < 300)) {
     immediateDescendYield = true
     fallbackToRover = true
     reasons.push(
-      `Low-altitude manned aircraft (${input.nearestMannedTrafficCallsign ?? 'ADS-B/FLARM'}) at ${mannedDist.toFixed(1)} km / ${Math.round(mannedAlt)} m AGL: yielding airspace immediately.`,
+      `Low-altitude manned aircraft (${input.nearestMannedTrafficCallsign ?? 'ADS-B/FLARM'}) at ${mannedDist.toFixed(1)} km / ${mannedAlt === null ? 'unknown altitude' : `${Math.round(mannedAlt)} m AGL`}: yielding airspace immediately.`,
     )
   }
 
@@ -69,7 +71,7 @@ export function evaluateAirspaceGate(input: AirspaceFeedSnapshot): AirspaceGateV
     fallbackToRover = true
     reasons.push(`Lightning detected ${input.nearestLightningKm} km away (<= 15 km): grounding fleet and isolating dock AC surge relay.`)
   }
-  if ((input.windShearGustDeltaMs ?? 0) >= 8.0) {
+  if (Math.abs(input.windShearGustDeltaMs ?? 0) >= 8.0) {
     immediateDescendYield = true
     fallbackToRover = true
     reasons.push(`Severe wind-shear gust spike (${input.windShearGustDeltaMs} m/s): grounding aerial fleet.`)
