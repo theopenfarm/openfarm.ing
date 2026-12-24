@@ -155,6 +155,30 @@ The farmer enters the setup code printed on the drone at `/dashboard/drone` and 
 
 **`POST /api/drones/flights/{missionId}/results`** takes the body described above, plus `telemetry` for the logbook on every flight that took place: `max_cell_voltage_sag_v`, `max_motor_temp_delta_c`, `rms_vibration_ms2`, `rtk_fix_loss_percent` and `min_battery_reserve_percent`. A reading out of bounds grounds the drone until it is released under Fleet.
 
+### What the drone recorded
+
+After landing the drone sends what the farmer can play back later. Both requests use the drone's own key, work for its own flights once they have left, and may be repeated after a lost answer. They may come before or after the results.
+
+**`POST /api/drones/flights/{missionId}/track`**
+
+```json
+{
+  "started_at": "2026-06-01T06:00:00.000Z",
+  "points": [[0, 48.137, 11.575, 0, 90, 96], [1, 48.13701, 11.57502, 4, 90, 96]],
+  "mob_points": [[0, 48.138, 11.576]]
+}
+```
+
+A point is seconds since `started_at`, latitude, longitude, height above ground in metres, heading in degrees and battery in percent; the last two may be `null`. Seconds rise from point to point, at most 5400 points. `mob_points` is where the middle of the mob was on a herd drive. A longer track replaces a shorter one, never the other way round.
+
+**`POST /api/drones/flights/{missionId}/frames`**, one picture per request:
+
+```json
+{ "sequence": 1, "offset_seconds": 50, "latitude": 48.1371, "longitude": 11.5752, "altitude_m": 60, "heading_deg": 90, "jpeg_base64": "..." }
+```
+
+`sequence` runs from 1 to 240. A picture is a JPEG of at most 300 KB; its EXIF data is removed. The answer is `201` when it was stored, `200` when it was there already, and `409` when that number holds a different picture. Pictures are deleted after 60 days, or earlier when a holding has more than 200 MB of them, the oldest flights first.
+
 **What is checked before a flight is handed over:** the holding's stop switch, the logbook, registration, insurance, permit, inspection, battery, distance (5 km), daylight and live weather. Anything unknown counts as no. **What is not:** airspace restrictions, temporary flight bans, other traffic and obstacles are not known here. The drone or its operator must check those before every take-off and report the flight as `failed` when it may not fly.
 
 ## Flight black-box logbook & Regional Rural-Watch advisories

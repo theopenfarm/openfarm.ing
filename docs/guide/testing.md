@@ -212,6 +212,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 |---|---|
 | `tests/unit/wave3-platform.test.ts` | ISO 11783-10 TASKDATA and GeoJSON prescriptions, the sustainability ledger, weather windows, fawn rescue links and insurer risk certificates |
 | `tests/unit/wave4-fleet-agronomy-fmis.test.ts` | Fleet maintenance, conflict detection and contractor billing |
+| `tests/unit/flight-replay.test.ts` | A drone's track and pictures are kept once, shown only to people with access to the field, and labelled as recorded, planned or sample; the demonstration holdings fill once |
 | `tests/unit/hand-findings.test.ts` | A finding added by hand is stored with its cleaned photo or refused with a reason, and only people with access to the field see the photo |
 | `tests/unit/photo-picker.test.ts` | Real Chrome scales a large picture down to one the server takes, and says so when it cannot open a file |
 | `tests/unit/herd-counts.test.ts` | A count that comes up short keeps the expected number, emails the owner once and tells webhooks, and every count, size change and drive is in the herd's history |

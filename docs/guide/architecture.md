@@ -39,9 +39,9 @@ ever disagree, that is a bug rather than a stale copy.
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Twenty-eight models: `Feature`, `UseCase`, `DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `DetectionPhoto`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdCount`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
+| `app/Models/` | Thirty models: `Feature`, `UseCase`, `DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `DetectionPhoto`, `FlightTrack`, `FlightFrame`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdCount`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
 | `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, `Newsletter/`, and `Leads/` |
-| `app/Commands/` | 24 registered CLI commands: `site:discovery`, `catalog:sync`, `og:generate`, `demo:account`, `imagery:attach`, `docs:shots`, `herding:sim`, `herding:precompute`, `surveys:import`, `security:ops`, `db:verify-backup`, `db:checkpoint`, `security:verify-chain`, `ops:audit`, `db:stats`, `i18n:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `ops:fim-audit`, `ops:sbom`, `ops:deps-audit`, `ops:sunset-audit`, and `docs:audit`. The framework's own commands, such as `db:backup`, come on top |
+| `app/Commands/` | 25 registered CLI commands: `site:discovery`, `catalog:sync`, `og:generate`, `demo:account`, `demo:fill`, `imagery:attach`, `docs:shots`, `herding:sim`, `herding:precompute`, `surveys:import`, `security:ops`, `db:verify-backup`, `db:checkpoint`, `security:verify-chain`, `ops:audit`, `db:stats`, `i18n:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `ops:fim-audit`, `ops:sbom`, `ops:deps-audit`, `ops:sunset-audit`, and `docs:audit`. The framework's own commands, such as `db:backup`, come on top |
 | `app/Jobs/` | Twenty-one background jobs: `ScheduleCapabilityFlights`, `PlanHerdMoves`, `PurgeExpiredSecurityClips`, `MonitorSecurityHeartbeats`, `MonitorLoneWorkerCheckIns`, `DeliverAlerts`, `MonitorHerdDrives`, `CheckSecurityExpiries`, `WarnFrostNights`, `WatchDrones`, `RunSecurityReadinessDrill`, `RunRetentionSweep`, `PurgeDetachedHoldings`, `RunWave9ComplianceWatchdog`, `AuditIntegrityAndEnergy`, `SendWeeklyHoldingDigest`, `PurgeUnconfirmedSignups`, `SendWelcomeEmail`, `SendSignUpEmail`, `SendPasswordResetLink`, and `SendTeamInvitation` |
 | `app/Middleware/FarmScope.ts` | Checks holding eligibility and requested selectors before generated REST handlers |
 | `app/Support/farmer-ownership.ts` | Resolves native model ownership from current holdings and missions |
@@ -51,7 +51,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Twenty-eight models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; sixteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
+Thirty models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; eighteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
@@ -81,6 +81,8 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `ConfirmedApplication` | Immutable operator evidence for an applied map revision, or for a spray made without a map | Supplies spray journals and measured nitrogen mass |
 | `OperationReceipt` | Scoped request hash and response committed with the mutation | Replays retries without repeating database work |
 | `DetectionPhoto` | The photo of a finding added by hand, as a cleaned JPEG | In the database, so backups, export and deletion cover it |
+| `FlightTrack` | Where the drone was during one flight, and on a herd drive where the mob was | One per flight. `source` says whether a drone sent it or it is a sample on a demonstration holding |
+| `FlightFrame` | One picture from the onboard camera, with the second and place it was taken | A cleaned JPEG in the database, deleted after 60 days |
 | `TreatmentMap` | The prescription: zone geometry and `treated_hectares` | The thing a sprayer actually loads |
 | `FarmCapability` | A standing instruction: feature slug, `status`, `cadence_days`, optional `field_id` | `status` is `active`, `paused` or `requested` |
 | `Herd` | A livestock mob: species, head count, current `field_id`, and `pressure_profile` | Moves update `field_id` on completion |

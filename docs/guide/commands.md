@@ -85,6 +85,25 @@ owner so that it shows up on no dashboard.
 released) and changes nothing. In production the command refuses to run
 without `--force`.
 
+## demo:fill
+
+```bash
+./buddy demo:fill
+```
+
+Gives the demonstration holdings something to show on every console page:
+
+- **Weidehof Sonnenau**, a livestock holding with four surveyed paddocks, three
+  mobs, five past herd drives, five patrols and one night alarm. The content is
+  in `app/Support/content/demo-livestock.ts`. It is added once and left alone
+  after that.
+- A sample recording for each flight and drive that has none, so it can be
+  replayed. Samples are stored as such, and the replay says so above the map.
+
+Only holdings without an owner and those of the demonstration login are
+touched, and never a flight of a drone that is really connected. `preStart`
+runs the command on every deploy, after `catalog:sync`.
+
 ## og:generate
 
 ```bash

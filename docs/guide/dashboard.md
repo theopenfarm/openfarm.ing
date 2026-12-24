@@ -24,6 +24,7 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/weather` | Spray windows and frost nights for one field over the next five days, judged by the limits of the spray check. Shows nothing when no forecast can be read |
 | `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
 | `/dashboard/surveys` | Saved simulated survey coverage, source identities, and private original-file downloads |
+| `/dashboard/replay` | One flight (`?flight=`) or herd drive (`?move=`) played back: the drone on the map, its onboard camera, the findings, with a slider to any moment |
 | `/dashboard/detections` | Findings from flights and added by hand (field, kind, severity, description, optional position and photo) with single/bulk resolution, safe CSV/GeoJSON exports, and Precision Treatment & Regulatory Compliance bar (active PHI/REI locks, `BienenschutzV` B1-B4, copper cap, `Phytobac` wash-pad) |
 | `/dashboard/herding` | Proposed, authorised, active, and historical mob moves with Livestock Biosecurity, Grazing PHI, TAMG Withdrawals & `Wolfschutz` Fence Readiness |
 | `/dashboard/security` | Property security modes, Fleet Emergency Halt, sensors, incidents, Legal Hold, delivery passes, SORA/GDPR permits, Key Transparency, Shamir Escrow, ABAC, FIM, and Island Mode snapshots; who is working alone now, with check-in and end buttons |
@@ -35,7 +36,7 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, live SSE stream, EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 provenance, `k`-anonymity benchmarks, and ephemeral secret leases |
 | `/dashboard/portfolio` | Cooperative multi-holding rollup, `Hofübergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |
 | `/playground/agronomy` | Public agronomy lab: the visitor sets the weather, date, crop state, axle load and dock charge, and 18 calculators answer for an example farm. Each card lists the example figures it used and says so when its model did not answer |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 323 documented operations across 306 paths |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 329 documented operations across 312 paths |
 | `/account` | Email confirmation status and resend, change of name, email address (confirmed at the new one, the old one told) and password, the language of account mail and the weekly digest, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads and 1-tap Mark Rescued controls |
 
@@ -181,3 +182,22 @@ entry per person and day.
 
 The rules are in `app/Support/staff-access.ts`. Team pages, API keys and
 calendar links stay with the people of the holding.
+
+## Replay
+
+Every flight and herd drive with something to play has a **Replay** button: on
+the flights page, the overview, each finding, each field, the herding record,
+the drone and fleet pages, and on a security alarm that went off while a drone
+was recording. From a finding or an alarm the replay opens at that moment.
+
+The line above the map says what is shown:
+
+| Shown | What it is |
+|---|---|
+| Recorded | The track and pictures the drone sent after the flight |
+| Planned | No recording arrived. The route the drone was given, or the planned way of the mob, played at the length of the flight. It never has pictures |
+| Sample | A made-up flight on a demonstration holding. The camera view is a stock picture, labelled as one |
+
+Whoever may see the flight may replay it, limited to the same fields. Pictures
+can show people, so they are deleted after 60 days, and anybody who may change
+flights can delete those of a flight earlier. The track stays with the flight.
