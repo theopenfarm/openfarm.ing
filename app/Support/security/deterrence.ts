@@ -242,7 +242,9 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
     }
   }
 
-  if (matchedRule?.strictlyProtected && !matchedRule.writtenPermitGranted) {
+  const isDefaultStrictlyProtected = request.species === 'wolf'
+  const strictlyProtected = matchedRule ? matchedRule.strictlyProtected : isDefaultStrictlyProtected
+  if (strictlyProtected && !matchedRule?.writtenPermitGranted) {
     return {
       allowed: false,
       observationOnly: true,
@@ -257,7 +259,7 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
       clipToPropertyLine: true,
       habituationRisk: 'low',
       ...withNotes([securityMessage('noteProtectedSpecies', { species: { enum: 'securitySubject', value: request.species } })]),
-      blockedReason: `Active scaring of protected species (${request.species}) requires written regional permission.`,
+      blockedReason: `Active scaring of strictly protected species (${request.species}) is prohibited under BNatSchG §44 without written regional permission.`,
     }
   }
 

@@ -1,14 +1,20 @@
 import { defineAssessment, maybe, need } from '../../Support/assessment'
 import { evaluateAquaculturePond, POND_SPECIES } from '../../Support/herding/aquaculture-pond'
 import { evaluateCalfColostrum } from '../../Support/herding/calf-colostrum'
+import { evaluateCattleWelfare } from '../../Support/herding/cattle-welfare'
+import { evaluateEmergencySlaughterCompliance, KILLING_PROCEDURES } from '../../Support/herding/emergency-slaughter'
 import { evaluateEquineWelfare } from '../../Support/herding/equine-welfare'
 import { evaluateLiverFlukeForecast, LIVER_FLUKE_SPECIES } from '../../Support/herding/liver-fluke-forecast'
+import { evaluateMutilationAndTraceability } from '../../Support/herding/livestock-mutilation-and-traceability'
 import { evaluateLivestockTransport, TRANSPORT_PURPOSES, TRANSPORT_SPECIES } from '../../Support/herding/livestock-transport'
+import { evaluateLivestockTransportFitness } from '../../Support/herding/livestock-transport-fitness'
 import { evaluateMilkingRobot } from '../../Support/herding/milking-robot'
 import { evaluatePoultryWelfare, POULTRY_TYPES } from '../../Support/herding/poultry-welfare'
 import { evaluateSmallRuminant } from '../../Support/herding/small-ruminant'
+import { evaluateSowFarrowingWelfare } from '../../Support/herding/sow-farrowing-welfare'
 import { evaluateSwineWelfare, PIG_OUTDOOR_ACCESS } from '../../Support/herding/swine-welfare'
 import { evaluateLivestockThermalWelfare, HERD_TEMPERAMENTS, LIVESTOCK_SPECIES, SOLAR_LOADS } from '../../Support/herding/thermal-welfare'
+import { evaluateTierSchGCompliance, TIERSCHG_SPECIES } from '../../Support/herding/tierschg-compliance'
 import { evaluateTransitionCowDcad } from '../../Support/herding/transition-cow-dcad'
 import { evaluateFenceEnergizer } from '../../Support/security/fence-energizer'
 
@@ -250,4 +256,143 @@ export const LiverFlukeForecastAction = defineAssessment({
     species: need.oneOf(LIVER_FLUKE_SPECIES),
   },
   evaluate: input => evaluateLiverFlukeForecast({ ...input, pastureName: input.pastureName ?? '' }),
+})
+
+export const TierSchGAuditAction = defineAssessment({
+  name: 'TierSchGAuditAction',
+  description: 'Audit holding and livestock operation against German TierSchG (§§ 1, 2, 3, 5, 11, 17) and TierSchNutztV duties',
+  path: '/api/herding/tierschg-audit',
+  limit: 'herding-tierschg-audit',
+  fields: {
+    species: need.oneOf(TIERSCHG_SPECIES),
+    keeperSachkundeVerified: need.boolean(),
+    dailyPhysicalInspectionDone: need.boolean(),
+    sickPenAndVetProtocolReady: need.boolean(),
+    waterAndFeedVerified: need.boolean(),
+    mechanicallyVentilatedBarn: need.boolean(),
+    ventilationAlarmTestedWithin30Days: maybe.boolean(),
+    emergencyBackupPowerReady: maybe.boolean(),
+    electricProdsOrShockDevicesUsed: need.boolean(),
+    automatedHerdingActive: need.boolean(),
+    humanAuthorisationAndAbortReady: maybe.boolean(),
+    commercialThirdPartyService: need.boolean(),
+    section11PermitRef: maybe.string({ maxLength: 120 }),
+    section11PermitExpiresAtIso: maybe.timestamp(),
+    painfulProcedurePlanned: need.boolean(),
+    anaesthesiaAndAnalgesiaProvided: maybe.boolean(),
+    permanentTetheringUsed: maybe.boolean(),
+    calfAgeWeeks: maybe.number({ min: 0, max: 104 }),
+    calfIndividualPenUsed: maybe.boolean(),
+    calfPenFloorAreaM2PerHead: maybe.number({ min: 0, max: 500 }),
+    calfLiveweightKg: maybe.number({ min: 10, max: 1200 }),
+    calfVisualAndTactileContact: maybe.boolean(),
+    calfRoughageAndIronFromDay8: maybe.boolean(),
+    evaluatedAtIso: maybe.timestamp(),
+  },
+  evaluate: evaluateTierSchGCompliance,
+})
+
+export const CattleWelfareAction = defineAssessment({
+  name: 'CattleWelfareAction',
+  description: 'Audit dairy and beef cattle housing and pasture against TierSchG §§ 2-3 and BMEL Leitlinien Rinderhaltung',
+  path: '/api/herding/cattle-welfare',
+  limit: 'herding-cattle-welfare',
+  fields: {
+    herdName: maybe.string({ maxLength: 120 }),
+    cowCount: need.integer({ min: 1, max: 50_000 }),
+    usableCubicleCount: need.integer({ min: 0, max: 50_000 }),
+    calvingBoxCount: need.integer({ min: 0, max: 1000 }),
+    calvingBoxMinAreaM2: need.number({ min: 0, max: 1000 }),
+    drinkingTroughCount: need.integer({ min: 0, max: 5000 }),
+    electroTrainerKuhtrainerInstalled: need.boolean(),
+    onPasture: need.boolean(),
+    ambientTempC: need.number({ min: -50, max: 60 }),
+    pastureShadeOrShelterAvailable: maybe.boolean(),
+    monthsSinceLastHoofTrimming: need.number({ min: 0, max: 60 }),
+    lameCowsPercent: need.number({ min: 0, max: 100 }),
+  },
+  evaluate: evaluateCattleWelfare,
+})
+
+export const EmergencySlaughterAction = defineAssessment({
+  name: 'EmergencySlaughterAction',
+  description: 'Evaluate Reg. (EC) 1099/2009, Reg. 1/2005 non-ambulatory ban, Reg. 853/2004 emergency slaughter, and TierSchG §4a stunning compliance',
+  path: '/api/herding/emergency-slaughter-check',
+  limit: 'herding-emergency-slaughter',
+  fields: {
+    species: need.oneOf(['cattle', 'pigs', 'sheep', 'goats', 'horses'] as const),
+    procedure: need.oneOf(KILLING_PROCEDURES),
+    animalNonAmbulatoryOrSeverelyInjured: need.boolean(),
+    operatorSlaughterSachkundeOrVetVerified: need.boolean(),
+    effectiveStunningVerified: need.boolean(),
+    backupStunnerImmediatelyAvailable: need.boolean(),
+    unconsciousnessVerifiedBeforeBleeding: need.boolean(),
+    anteMortemVetCertificateIssued: maybe.boolean(),
+    tamgMeatWithdrawalCleared: maybe.boolean(),
+    hoursToSlaughterhouse: maybe.number({ min: 0, max: 72 }),
+    carcassRefrigeratedInTransit: maybe.boolean(),
+  },
+  evaluate: evaluateEmergencySlaughterCompliance,
+})
+
+export const SowWelfareAction = defineAssessment({
+  name: 'SowWelfareAction',
+  description: 'Audit sow farrowing pens, 5-day crate limit, 5.0 m^2 mating groups, weaning age, and non-routine tail-docking under TierSchNutztV §30 & Dir. 2008/120/EC',
+  path: '/api/herding/sow-welfare',
+  limit: 'herding-sow-welfare',
+  fields: {
+    farrowingPenAreaM2: need.number({ min: 0, max: 100 }),
+    farrowingCrateConfinementDays: need.number({ min: 0, max: 60 }),
+    matingCenterGroupAreaM2PerSow: need.number({ min: 0, max: 100 }),
+    matingCenterIndividualCrateUsed: need.boolean(),
+    pigletWeaningAgeDays: need.integer({ min: 0, max: 120 }),
+    dedicatedDisinfectedRearingUnit: maybe.boolean(),
+    tailDockingPerformed: need.boolean(),
+    tailDockingNecessityDeclarationCurrent: maybe.boolean(),
+    tailBitingRiskFactorsRemediated: maybe.boolean(),
+    nestBuildingMaterialProvided: need.boolean(),
+  },
+  evaluate: evaluateSowFarrowingWelfare,
+})
+
+export const MutilationTraceabilityAction = defineAssessment({
+  name: 'MutilationTraceabilityAction',
+  description: 'Audit TierSchG §§ 4c/5/6 anaesthesia & non-therapeutic mutilation bans, TierSchNutztV §11 calf water/roughage/iron, and ViehVerkV / EU 2016/429 7-day HIT-Datenbank traceability',
+  path: '/api/herding/mutilation-traceability-check',
+  limit: 'herding-mutilation-traceability',
+  fields: {
+    species: need.oneOf(['cattle', 'swine', 'sheep_goat', 'poultry'] as const),
+    procedure: need.oneOf(['none', 'piglet_castration', 'calf_disbudding_or_dehorning', 'lamb_tail_docking', 'laying_hen_beak_trimming', 'male_chick_culling'] as const),
+    anaesthesiaAndAnalgesiaVerified: need.boolean(),
+    licensedVetOrCertifiedOperator: need.boolean(),
+    calfFreeWaterFromDay1: maybe.boolean(),
+    calfRoughageFromDay8: maybe.boolean(),
+    calfHemoglobinMmolPerL: maybe.number({ min: 0, max: 30 }),
+    earTagsAppliedWithin7Days: maybe.boolean(),
+    hitDatabaseReportedWithin7Days: maybe.boolean(),
+    livestockRegisterBestandsregisterCurrent: need.boolean(),
+  },
+  evaluate: evaluateMutilationAndTraceability,
+})
+
+export const LivestockTransportFitnessAction = defineAssessment({
+  name: 'LivestockTransportFitnessAction',
+  description: 'Evaluate Reg. (EC) 1/2005 fitness to travel, German TierSchTrV §10a 28-day calf age & §12 8-hour slaughter cap, thermal limits, and driver competency',
+  path: '/api/herding/transport-fitness-check',
+  limit: 'herding-transport-fitness',
+  fields: {
+    species: need.oneOf(['cattle', 'calf', 'swine', 'sheep_goat', 'equine', 'poultry'] as const),
+    plannedJourneyHours: need.number({ min: 0, max: 240 }),
+    plannedDistanceKm: need.number({ min: 0, max: 20_000 }),
+    isSlaughterTransport: need.boolean(),
+    isCrossBorderEuJourney: need.boolean(),
+    youngestAnimalAgeDays: maybe.integer({ min: 0, max: 10_000 }),
+    anyAnimalUnfitLateGestationOrInjured: need.boolean(),
+    ambientTempC: need.number({ min: -50, max: 60 }),
+    vehicleActiveClimateControlVerified: need.boolean(),
+    transporterAuthorisationValid: need.boolean(),
+    driverCompetencyCertificateValid: need.boolean(),
+    journeyLogApprovedIfOver8h: maybe.boolean(),
+  },
+  evaluate: evaluateLivestockTransportFitness,
 })

@@ -1,15 +1,14 @@
 import type { StoredCapability } from '../security/capability-links'
 import { createStoredCapability, listStoredCapabilities, resolveStoredCapability, revokeStoredCapability } from '../security/capability-links'
+import { canonicalJson, sha256Hex } from '../security/privacy'
 import { opsKvList, opsKvSetIfAbsent } from '../sqlite-kv'
 
 /**
  * Kitzrettung: the fawn finds of a thermal search before mowing, shared with
  * the hunters and volunteers who walk the field, at `/rescue/<token>`.
  *
- * The pins are the finds the farmer shares, never an example: a link with no
- * find is refused. Each pin is marked rescued once, by the first volunteer to
- * do so. The session is stored, so the farmer can end it early and erasing the
- * holding removes it and its rescue marks.
+ * Also provides the TierSchG §1/§17 & BJagdG pre-mowing due-diligence gate,
+ * post-mowing basket release verification, and SHA-256 compliance proof.
  */
 
 export interface FawnPin {
@@ -22,6 +21,9 @@ export interface FawnPin {
   rescued: boolean
   rescuedAt?: string
   rescuedBy?: string
+  released?: boolean
+  releasedAt?: string
+  releasedBy?: string
 }
 
 export interface KitzrettungDetails {
@@ -29,7 +31,11 @@ export interface KitzrettungDetails {
   fieldName: string
   /** When mowing starts, if the farmer said; the page leaves it out otherwise. */
   mowStartsAt: string | null
-  pins: Array<Omit<FawnPin, 'rescued' | 'rescuedAt' | 'rescuedBy'>>
+  /** Optional thermal survey completion timestamp for 4-hour TierSchG staleness checks. */
+  searchCompletedAt?: string | null
+  /** Optional hunting tenant (Jagdpächter) notification confirmation (BJagdG). */
+  huntingTenantNotified?: boolean
+  pins: Array<Omit<FawnPin, 'rescued' | 'rescuedAt' | 'rescuedBy' | 'released' | 'releasedAt' | 'releasedBy'>>
 }
 
 export interface KitzrettungSession extends KitzrettungDetails {
@@ -41,10 +47,15 @@ export interface KitzrettungSession extends KitzrettungDetails {
 
 export const NS_RESCUE_SESSIONS = 'wildlife:kitzrettung_sessions'
 export const NS_RESCUE_MARKS = 'wildlife:kitzrettung_rescues'
+export const NS_RESCUE_RELEASES = 'wildlife:kitzrettung_releases'
 export const RESCUE_LINK_MIN_SECONDS = 5 * 60
 export const RESCUE_LINK_MAX_SECONDS = 24 * 3600
 export const RESCUE_LINK_DEFAULT_SECONDS = 8 * 3600
 export const RESCUE_LINK_MAX_PINS = 50
+/** Maximum hours between dawn thermal search end and mowing start before fawns may re-enter the meadow. */
+export const KITZRETTUNG_MAX_MOW_DELAY_HOURS = 4
+/** Maximum hours a rescued fawn may remain sheltered under a ventilated basket before release. */
+export const KITZRETTUNG_MAX_BASKET_HOURS = 4
 
 const SAFE_PIN_ID_RE = /^[\w.-]{1,32}$/
 const FORBIDDEN_PIN_IDS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -116,6 +127,9 @@ function withMarks(capability: StoredCapability<KitzrettungDetails>, now: Date):
   const marks = new Map<string, { rescuedAt: string, rescuedBy: string }>()
   for (const row of opsKvList<{ rescuedAt: string, rescuedBy: string }>(NS_RESCUE_MARKS, now.getTime(), false, prefix))
     marks.set(row.key.slice(prefix.length), row.value)
+  const releases = new Map<string, { releasedAt: string, releasedBy: string }>()
+  for (const row of opsKvList<{ releasedAt: string, releasedBy: string }>(NS_RESCUE_RELEASES, now.getTime(), false, prefix))
+    releases.set(row.key.slice(prefix.length), row.value)
   return {
     ...capability.payload,
     sessionId: capability.id,
@@ -123,7 +137,13 @@ function withMarks(capability: StoredCapability<KitzrettungDetails>, now: Date):
     expiresAt: capability.expiresAt,
     pins: capability.payload.pins.map((pin) => {
       const mark = marks.get(pin.id)
-      return mark ? { ...pin, rescued: true, rescuedAt: mark.rescuedAt, rescuedBy: mark.rescuedBy } : { ...pin, rescued: false }
+      const rel = releases.get(pin.id)
+      return {
+        ...pin,
+        rescued: Boolean(mark),
+        ...(mark ? { rescuedAt: mark.rescuedAt, rescuedBy: mark.rescuedBy } : {}),
+        ...(rel ? { released: true, releasedAt: rel.releasedAt, releasedBy: rel.releasedBy } : {}),
+      }
     }),
   }
 }
@@ -156,10 +176,146 @@ export function confirmFawnRescued(token: string, pinId: string, volunteerName: 
   return refreshed.valid ? { ok: true, session: refreshed.session } : { ok: false, reason: refreshed.reason }
 }
 
+/**
+ * Confirm a boxed/sheltered fawn has been released back into cover after mowing
+ * finishes (TierSchG §1 / §17 welfare duty against heatstroke or abandonment).
+ */
+export function confirmFawnReleased(token: string, pinId: string, volunteerName: string, now = new Date()): { ok: true, session: KitzrettungSession } | { ok: false, reason: 'invalid' | 'expired' | 'unknown_pin' | 'not_rescued' | 'already_released' } {
+  if (!isValidPinId(pinId))
+    return { ok: false, reason: 'unknown_pin' }
+  const check = verifyKitzrettungToken(token, now)
+  if (!check.valid)
+    return { ok: false, reason: check.reason }
+  const pin = check.session.pins.find(p => p.id === pinId)
+  if (!pin)
+    return { ok: false, reason: 'unknown_pin' }
+  if (!pin.rescued)
+    return { ok: false, reason: 'not_rescued' }
+  const ttl = Math.max(60, Math.ceil((Date.parse(check.session.expiresAt) - now.getTime()) / 1000))
+  const stored = opsKvSetIfAbsent(NS_RESCUE_RELEASES, `${check.session.farmId}:${check.session.sessionId}:${pinId}`, {
+    releasedAt: now.toISOString(),
+    releasedBy: volunteerName.trim().slice(0, 80),
+  }, ttl, now.getTime())
+  if (!stored)
+    return { ok: false, reason: 'already_released' }
+  const refreshed = verifyKitzrettungToken(token, now)
+  return refreshed.valid ? { ok: true, session: refreshed.session } : { ok: false, reason: refreshed.reason }
+}
+
 export function listKitzrettungLinks(farmId: number, now = new Date()): KitzrettungSession[] {
   return listStoredCapabilities<KitzrettungDetails>(NS_RESCUE_SESSIONS, farmId, now).map(item => withMarks(item, now))
 }
 
 export function revokeKitzrettungLink(farmId: number, sessionId: string): boolean {
   return revokeStoredCapability(NS_RESCUE_SESSIONS, farmId, sessionId)
+}
+
+export interface KitzrettungAuditInput {
+  fieldName: string
+  searchCompletedAtIso: string
+  mowStartsAtIso: string
+  hoursAfterLocalSunrise: number
+  ambientTempC: number
+  parcelCoveragePct: number
+  hotspotsDetected: number
+  hotspotsPhysicallyCleared: number
+  huntingTenantNotified: boolean
+  mowingPatternInsideOut: boolean
+  /** Scent-free handling (grass/gloves, never bare hands) confirmed for any handled fawn. */
+  scentFreeHandlingConfirmed: boolean
+  boxedFawnsCount?: number
+  releasedFawnsCount?: number
+  maxBasketDurationHours?: number
+}
+
+export interface KitzrettungAuditVerdict {
+  standard: 'TierSchG-Kitzrettung-Proof-v1'
+  mowingCleared: boolean
+  reSearchRequired: boolean
+  mowDelayHours: number
+  violations: string[]
+  warnings: string[]
+  legalReferences: string[]
+  certificateSha256: string
+}
+
+/**
+ * Deterministic TierSchG §1 / §17 & BJagdG pre-mowing fawn rescue due-diligence
+ * evaluator and SHA-256 compliance proof builder.
+ */
+export function evaluateKitzrettungCompliance(input: KitzrettungAuditInput): KitzrettungAuditVerdict {
+  const violations: string[] = []
+  const warnings: string[] = []
+  const legalReferences = [
+    'Tierschutzgesetz (TierSchG) §1 & §17 (Duty of Care Before Mowing)',
+    'Bundesjagdgesetz (BJagdG) §1 & §23 (Coordination with Hunting Tenant / Jagdpächter)',
+    'Reg. (EU) 2019/947 UAS.OPEN.060(2)(g) (Pre-Dawn Thermal UAS Operations)',
+  ]
+
+  const searchMs = Date.parse(input.searchCompletedAtIso)
+  const mowMs = Date.parse(input.mowStartsAtIso)
+  const mowDelayHours = Number.isFinite(searchMs) && Number.isFinite(mowMs)
+    ? Number(((mowMs - searchMs) / 3_600_000).toFixed(2))
+    : Number.NaN
+
+  let reSearchRequired = false
+  if (!Number.isFinite(mowDelayHours) || mowDelayHours < 0) {
+    reSearchRequired = true
+    violations.push('Mowing start time must be after a valid thermal search completion timestamp.')
+  }
+  else if (mowDelayHours > KITZRETTUNG_MAX_MOW_DELAY_HOURS) {
+    reSearchRequired = true
+    violations.push(`TierSchG §1 / §17: ${mowDelayHours} h elapsed between thermal search and mowing (> ${KITZRETTUNG_MAX_MOW_DELAY_HOURS} h maximum); fawns may re-enter the meadow, so a fresh thermal search is required before mowing.`)
+  }
+
+  if (input.parcelCoveragePct < 95) {
+    reSearchRequired = true
+    violations.push(`Thermal survey coverage (${input.parcelCoveragePct}%) is below the 95% completeness threshold required to evidence TierSchG due diligence.`)
+  }
+
+  if (input.hotspotsPhysicallyCleared < input.hotspotsDetected) {
+    violations.push(`Unresolved thermal hotspots remain (${input.hotspotsDetected - input.hotspotsPhysicallyCleared} of ${input.hotspotsDetected} not physically verified/cleared): do not start mowing.`)
+  }
+
+  if (!input.huntingTenantNotified) {
+    violations.push('BJagdG §1 / §23: coordinate search and wildlife handling with the responsible hunting tenant (Jagdpächter) before entering the meadow.')
+  }
+
+  if (input.hotspotsDetected > 0 && !input.scentFreeHandlingConfirmed) {
+    violations.push('TierSchG §1: fawns must only be handled with grass/gloves (zero human scent) to prevent maternal rejection.')
+  }
+
+  if (!input.mowingPatternInsideOut) {
+    warnings.push('Mow from the inside out (von innen nach außen) or in strips toward adjacent cover so remaining wildlife can escape safely.')
+  }
+
+  if (input.hoursAfterLocalSunrise > 2.5 || input.ambientTempC > 18) {
+    warnings.push(`Thermal contrast degraded (${input.hoursAfterLocalSunrise} h after sunrise, ${input.ambientTempC} C ambient): solar-heated patches can mask fawns; consider lower flight altitude or denser verification.`)
+  }
+
+  const boxed = input.boxedFawnsCount ?? 0
+  const released = input.releasedFawnsCount ?? 0
+  if (boxed > 0 && released < boxed) {
+    violations.push(`TierSchG §1 / §17: ${boxed - released} boxed fawn(s) have not been confirmed released after mowing; release immediately once the mower leaves the meadow.`)
+  }
+  if (boxed > 0 && (input.maxBasketDurationHours ?? 0) > KITZRETTUNG_MAX_BASKET_HOURS) {
+    violations.push(`TierSchG §1 / §17: fawn basket shelter duration (${input.maxBasketDurationHours} h) exceeds the ${KITZRETTUNG_MAX_BASKET_HOURS} h maximum welfare limit.`)
+  }
+
+  const mowingCleared = violations.length === 0
+  const core = {
+    standard: 'TierSchG-Kitzrettung-Proof-v1' as const,
+    fieldName: input.fieldName.trim().slice(0, 120),
+    mowingCleared,
+    reSearchRequired,
+    mowDelayHours: Number.isFinite(mowDelayHours) ? mowDelayHours : -1,
+    violations,
+    warnings,
+    legalReferences,
+  }
+
+  return {
+    ...core,
+    certificateSha256: sha256Hex(canonicalJson(core)),
+  }
 }

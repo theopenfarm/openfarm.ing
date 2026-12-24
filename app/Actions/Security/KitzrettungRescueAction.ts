@@ -10,8 +10,10 @@ import { buildKitzrettungGpx, buildKitzrettungKml } from '../../Support/interope
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 import { RESOLVED_DETECTION_STATES } from '../../Support/dashboard'
+import { defineAssessment, maybe, need } from '../../Support/assessment'
+import { BIRD_SPECIES_GROUPS, DETERRENT_METHODS, evaluateBirdDeterrenceCompliance } from '../../Support/wildlife/bird-deterrence-compliance'
 import type { FawnPinInput } from '../../Support/wildlife/kitzrettung'
-import { confirmFawnRescued, createKitzrettungLink, listKitzrettungLinks, RESCUE_LINK_MAX_PINS, revokeKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
+import { confirmFawnRescued, createKitzrettungLink, evaluateKitzrettungCompliance, listKitzrettungLinks, RESCUE_LINK_MAX_PINS, revokeKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 /** How recent a wildlife find must be to go on a rescue link: fawns do not stay put for long. */
@@ -235,6 +237,49 @@ export const KitzrettungConfirmAction = new Action({
 
     return Response.json({ ok: true, data: result.session }, { headers: CAPABILITY_HEADERS })
   },
+})
+
+export const KitzrettungAuditAction = defineAssessment({
+  name: 'KitzrettungAuditAction',
+  description: 'Evaluate TierSchG §1/§17 & BJagdG pre-mowing fawn rescue due diligence, 4-hour staleness limit, and post-mowing release proof',
+  path: '/api/wildlife/kitzrettung-audit',
+  limit: 'wildlife-kitzrettung-audit',
+  fields: {
+    fieldName: need.string({ maxLength: 120 }),
+    searchCompletedAtIso: need.timestamp(),
+    mowStartsAtIso: need.timestamp(),
+    hoursAfterLocalSunrise: need.number({ min: -4, max: 18 }),
+    ambientTempC: need.number({ min: -20, max: 50 }),
+    parcelCoveragePct: need.number({ min: 0, max: 100 }),
+    hotspotsDetected: need.integer({ min: 0, max: 500 }),
+    hotspotsPhysicallyCleared: need.integer({ min: 0, max: 500 }),
+    huntingTenantNotified: need.boolean(),
+    mowingPatternInsideOut: need.boolean(),
+    scentFreeHandlingConfirmed: need.boolean(),
+    boxedFawnsCount: maybe.integer({ min: 0, max: 500 }),
+    releasedFawnsCount: maybe.integer({ min: 0, max: 500 }),
+    maxBasketDurationHours: maybe.number({ min: 0, max: 48 }),
+  },
+  evaluate: evaluateKitzrettungCompliance,
+})
+
+export const BirdDeterrenceCheckAction = defineAssessment({
+  name: 'BirdDeterrenceCheckAction',
+  description: 'Evaluate BNatSchG §§ 39/44/45(7), EU Birds Directive 2009/147/EC, and Nachtruhe compliance for non-lethal bird deterrence',
+  path: '/api/wildlife/bird-deterrence-check',
+  limit: 'wildlife-bird-deterrence-check',
+  fields: {
+    speciesGroup: need.oneOf(BIRD_SPECIES_GROUPS),
+    method: need.oneOf(DETERRENT_METHODS),
+    monthNumber: need.integer({ min: 1, max: 12 }),
+    localHour24: need.number({ min: 0, max: 23.99 }),
+    insideSpaOrWetland: need.boolean(),
+    activeNestingSitePresent: need.boolean(),
+    section45DerogationRef: maybe.string({ maxLength: 120 }),
+    distanceToDwellingM: need.number({ min: 0, max: 100_000 }),
+    standoffDistanceM: need.number({ min: 0, max: 10_000 }),
+  },
+  evaluate: evaluateBirdDeterrenceCompliance,
 })
 
 export default KitzrettungCreateLinkAction
