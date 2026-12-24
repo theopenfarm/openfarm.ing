@@ -16,7 +16,7 @@ export default new Action({
     const modeChanged = payload.mode_changed === true
       || (nextMode !== undefined && prevMode !== undefined && String(prevMode) !== String(nextMode))
       || (nextMode !== undefined && prevMode === undefined && Object.keys(payload).every(k => ['id', 'farm_id', 'security_mode', 'updated_at'].includes(k)))
-    await fanOutSecurityEvent(modeChanged ? 'security.mode_changed' : 'perimeter.zone_updated', payload)
+    await fanOutSecurityEvent(modeChanged ? 'security.mode_changed' : 'perimeter.zone_updated', payload, { later: true })
     return { ok: true }
   },
 })

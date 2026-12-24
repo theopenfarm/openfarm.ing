@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
-import { existsSync, mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { db as orm, isInTransaction } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 
 /**
@@ -12,7 +13,24 @@ import { log } from '@stacksjs/logging'
  *
  * Uses `database/stacks.sqlite` in normal runs, or an explicit path in
  * restart-survival tests via `configureOperationalStorePath()`.
+ *
+ * The store has a connection of its own, on the same file as the ORM's. Inside
+ * a `db.transaction()` it works on that transaction's connection instead: see
+ * `joinedDb()`.
  */
+
+/** Also made by a migration; repeated here so a store in memory or in a fresh file has it. */
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS operational_kv_store (
+    namespace TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    value_json TEXT NOT NULL,
+    expires_at_ms INTEGER,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (namespace, item_key)
+  );
+  CREATE INDEX IF NOT EXISTS idx_operational_kv_store_exp ON operational_kv_store(expires_at_ms);
+`
 
 let configuredPath: string | null = null
 let activeDb: Database | null = null
@@ -49,18 +67,6 @@ function closeQuietly(db: Database): void {
   }
 }
 
-/** Rolls back after a failed write. SQLite has already done so for some errors, and then refuses. */
-function rollbackQuietly(db: Database): void {
-  if (!db.inTransaction)
-    return
-  try {
-    db.run('ROLLBACK')
-  }
-  catch (err) {
-    log.warn(`[sqlite-kv] could not roll back: ${err instanceof Error ? err.message : String(err)}`)
-  }
-}
-
 function getDb(): Database | null {
   if (activeDb && initialized)
     return activeDb
@@ -78,17 +84,7 @@ function getDb(): Database | null {
     conn.run('PRAGMA synchronous = NORMAL;')
     conn.run('PRAGMA foreign_keys = ON;')
     conn.run('PRAGMA secure_delete = ON;')
-    conn.run(`
-      CREATE TABLE IF NOT EXISTS operational_kv_store (
-        namespace TEXT NOT NULL,
-        item_key TEXT NOT NULL,
-        value_json TEXT NOT NULL,
-        expires_at_ms INTEGER,
-        updated_at TEXT NOT NULL,
-        PRIMARY KEY (namespace, item_key)
-      );
-      CREATE INDEX IF NOT EXISTS idx_operational_kv_store_exp ON operational_kv_store(expires_at_ms);
-    `)
+    conn.run(SCHEMA)
     for (const namespace of retained)
       conn.query('UPDATE operational_kv_store SET expires_at_ms = NULL WHERE namespace = ? AND expires_at_ms IS NOT NULL').run(namespace)
     activeDb = conn
@@ -104,9 +100,73 @@ function getDb(): Database | null {
   }
 }
 
+/** One name for a database file, so `/tmp/db` and `/private/tmp/db` are the same file. */
+function sameFile(a: string, b: string): boolean {
+  if (a === b)
+    return true
+  const real = (path: string) => {
+    try {
+      return join(realpathSync(dirname(resolve(path))), basename(path))
+    }
+    catch {
+      return resolve(path)
+    }
+  }
+  return real(a) === real(b)
+}
+
+/**
+ * The connection of the `db.transaction()` this call is part of, when it is on
+ * the store's own file.
+ *
+ * SQLite lets one connection write at a time. A write on the store's own
+ * connection would wait for the lock the caller's transaction holds, which
+ * cannot be released while this call waits for it: the server stood still for
+ * the whole busy timeout and the write then failed. On the transaction's
+ * connection it needs no lock, and it commits or rolls back with the rows it
+ * belongs to.
+ *
+ * Only the caller's own transaction counts. One another request has open is
+ * not joined, because its rollback would take this write with it.
+ */
+function joinedDb(): Database | null {
+  if (!isInTransaction())
+    return null
+  let handle: Database | undefined
+  // A nested transaction is a savepoint and answers in place; its builder is
+  // the only one that names the connection. Work the transaction started and
+  // did not wait for is refused once it has ended, and uses the store's own.
+  try {
+    const answer = orm.transaction((tx: unknown) => {
+      handle = (tx as { sql?: { _wrapper?: { database?: Database } } }).sql?._wrapper?.database
+    }) as unknown
+    if (answer instanceof Promise)
+      answer.catch(() => {})
+  }
+  catch {
+    return null
+  }
+  if (!handle?.inTransaction || !sameFile(handle.filename, resolveSqliteDbPath()))
+    return null
+  // Opening the store's own connection makes the table, and has not happened yet.
+  if (!initialized)
+    handle.run(SCHEMA)
+  return handle
+}
+
+/** The connection to read and write the store on: the caller's transaction, or its own. */
+function storeDb(): Database | null {
+  return joinedDb() ?? getDb()
+}
+
+/** Run `work` whole or not at all: a savepoint inside a transaction, else one that takes the write lock first. */
+function atomically<T>(db: Database, work: () => T): T {
+  return db.transaction(work).immediate()
+}
+
 // Initialise before opening a write transaction on the same SQLite file.
 export function requireOperationalStore(): void {
-  if (!getDb())
+  if (!storeDb())
     throw new Error('Operational records unavailable.')
 }
 
@@ -119,7 +179,7 @@ export function configureOperationalStorePath(dbPath: string | null): void {
 }
 
 export function opsKvGet<T = unknown>(namespace: string, key: string, nowMs = Date.now(), strict = false): T | null {
-  const db = getDb()
+  const db = storeDb()
   if (!db && strict)
     throw new Error('Operational ledger unavailable.')
   if (!db)
@@ -145,33 +205,6 @@ export function opsKvGet<T = unknown>(namespace: string, key: string, nowMs = Da
   }
 }
 
-export function opsKvGetWithMeta<T = unknown>(
-  namespace: string,
-  key: string,
-  nowMs = Date.now(),
-): { value: T, expiresAtMs: number | null, updatedAt: string } | null {
-  const db = getDb()
-  if (!db)
-    return null
-  const row = db
-    .query('SELECT value_json, expires_at_ms, updated_at FROM operational_kv_store WHERE namespace = ? AND item_key = ?')
-    .get(namespace, key) as { value_json: string, expires_at_ms: number | null, updated_at: string } | null
-  if (!row)
-    return null
-  if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs)
-    return null
-  try {
-    return {
-      value: JSON.parse(row.value_json) as T,
-      expiresAtMs: row.expires_at_ms ?? null,
-      updatedAt: row.updated_at,
-    }
-  }
-  catch {
-    return null
-  }
-}
-
 export function opsKvSetIfAbsent<T = unknown>(
   namespace: string,
   key: string,
@@ -179,42 +212,34 @@ export function opsKvSetIfAbsent<T = unknown>(
   ttlSeconds?: number | null,
   nowMs = Date.now(),
 ): boolean {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error(`Operational SQLite store unavailable for write (${namespace}:${key})`)
   if (ttlSeconds !== undefined && ttlSeconds !== null && (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0))
     throw new RangeError('ttlSeconds must be a positive finite number or null')
   const exp = ttlSeconds && ttlSeconds > 0 ? nowMs + ttlSeconds * 1000 : null
-  db.run('BEGIN IMMEDIATE')
-  try {
+  return atomically(db, () => {
     db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ? AND expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
       .run(namespace, key, nowMs)
     const res = db.query(`
       INSERT OR IGNORE INTO operational_kv_store (namespace, item_key, value_json, expires_at_ms, updated_at)
       VALUES (?, ?, ?, ?, ?)
     `).run(namespace, key, JSON.stringify(value), exp, new Date(nowMs).toISOString()) as { changes?: number }
-    db.run('COMMIT')
     return Number(res?.changes ?? 0) > 0
-  }
-  catch (err) {
-    rollbackQuietly(db)
-    throw err
-  }
+  })
 }
 
 export function opsKvTake<T = unknown>(namespace: string, key: string, nowMs = Date.now()): T | null {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     return null
-  db.run('BEGIN IMMEDIATE')
-  try {
+  return atomically(db, () => {
     const row = db
       .query('SELECT value_json, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND item_key = ?')
       .get(namespace, key) as { value_json: string, expires_at_ms: number | null } | null
     if (row) {
       db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ?').run(namespace, key)
     }
-    db.run('COMMIT')
     if (!row || (row.expires_at_ms !== null && row.expires_at_ms <= nowMs))
       return null
     try {
@@ -223,11 +248,7 @@ export function opsKvTake<T = unknown>(namespace: string, key: string, nowMs = D
     catch {
       return null
     }
-  }
-  catch (err) {
-    rollbackQuietly(db)
-    throw err
-  }
+  })
 }
 
 export function opsKvUpdate<T = unknown, R = T>(
@@ -236,11 +257,10 @@ export function opsKvUpdate<T = unknown, R = T>(
   updater: (current: T | null, currentExpiresAtMs: number | null) => { value: T, ttlSeconds?: number | null, preserveExpiry?: boolean, result: R },
   nowMs = Date.now(),
 ): R {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error(`Operational SQLite store unavailable for atomic update (${namespace}:${key})`)
-  db.run('BEGIN IMMEDIATE')
-  try {
+  return atomically(db, () => {
     const row = db
       .query('SELECT value_json, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND item_key = ?')
       .get(namespace, key) as { value_json: string, expires_at_ms: number | null } | null
@@ -274,13 +294,8 @@ export function opsKvUpdate<T = unknown, R = T>(
         expires_at_ms = excluded.expires_at_ms,
         updated_at = excluded.updated_at
     `).run(namespace, key, JSON.stringify(next.value), exp, new Date(nowMs).toISOString())
-    db.run('COMMIT')
     return next.result
-  }
-  catch (err) {
-    rollbackQuietly(db)
-    throw err
-  }
+  })
 }
 
 export function opsKvSet<T = unknown>(
@@ -290,7 +305,7 @@ export function opsKvSet<T = unknown>(
   ttlSeconds?: number | null,
   nowMs = Date.now(),
 ): void {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error(`Operational SQLite store unavailable for write (${namespace}:${key})`)
   if (ttlSeconds !== undefined && ttlSeconds !== null && (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0))
@@ -307,7 +322,7 @@ export function opsKvSet<T = unknown>(
 }
 
 export function opsKvDelete(namespace: string, key: string): boolean {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error(`Operational SQLite store unavailable for delete (${namespace}:${key})`)
   const res = db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ?').run(namespace, key) as { changes?: number }
@@ -334,8 +349,10 @@ export function opsKvList<T = unknown>(
   nowMs = Date.now(),
   strict = false,
   keyPrefix?: string,
+  /** Only rows whose stored JSON has (or lacks) this exact text, so the rest need not be parsed. */
+  text: { has?: string, lacks?: string } = {},
 ): Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> {
-  const db = getDb()
+  const db = storeDb()
   if (!db && strict)
     throw new Error('Operational ledger unavailable.')
   if (!db)
@@ -344,13 +361,23 @@ export function opsKvList<T = unknown>(
   // A prefix is read as the key range [prefix, prefix with its last character
   // raised by one), which the (namespace, item_key) primary key serves, where a
   // substr() comparison would read every row in the namespace.
-  const rows = (keyPrefix
-    ? db
-        .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND item_key >= ? AND item_key < ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
-        .all(namespace, keyPrefix, keyPrefixUpperBound(keyPrefix), nowMs)
-    : db
-        .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
-        .all(namespace, nowMs)) as Array<{ item_key: string, value_json: string, updated_at: string, expires_at_ms: number | null }>
+  const wheres = ['namespace = ?', '(expires_at_ms IS NULL OR expires_at_ms > ?)']
+  const values: (string | number)[] = [namespace, nowMs]
+  if (keyPrefix) {
+    wheres.push('item_key >= ?', 'item_key < ?')
+    values.push(keyPrefix, keyPrefixUpperBound(keyPrefix))
+  }
+  if (text.has) {
+    wheres.push('instr(value_json, ?) > 0')
+    values.push(text.has)
+  }
+  if (text.lacks) {
+    wheres.push('instr(value_json, ?) = 0')
+    values.push(text.lacks)
+  }
+  const rows = db
+    .query(`SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE ${wheres.join(' AND ')} ORDER BY updated_at DESC`)
+    .all(...values) as Array<{ item_key: string, value_json: string, updated_at: string, expires_at_ms: number | null }>
   const out: Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> = []
   for (const row of rows) {
     try {
@@ -375,7 +402,7 @@ export function opsKvList<T = unknown>(
  * Throws when the store is unavailable rather than answering "nothing".
  */
 export function opsKvRows(namespace: string): Array<{ key: string, valueJson: string, expiresAtMs: number | null }> {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error(`Operational SQLite store unavailable for ${namespace}`)
   const rows = db.query('SELECT item_key, value_json, expires_at_ms FROM operational_kv_store WHERE namespace = ? ORDER BY item_key')
@@ -385,7 +412,7 @@ export function opsKvRows(namespace: string): Array<{ key: string, valueJson: st
 
 /** Delete these keys from a namespace; answers how many rows went. */
 export function opsKvDeleteKeys(namespace: string, keys: readonly string[]): number {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error(`Operational SQLite store unavailable for delete (${namespace})`)
   const statement = db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ?')
@@ -408,7 +435,7 @@ export interface OpsKvRowImage {
  * has been written since, and an edited row gets its old value back.
  */
 export function opsKvRestoreRows(images: readonly OpsKvRowImage[], deleted: boolean, nowMs = Date.now()): number {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error('Operational SQLite store unavailable for restore')
   const updatedAt = new Date(nowMs).toISOString()
@@ -427,7 +454,7 @@ export function opsKvRestoreRows(images: readonly OpsKvRowImage[], deleted: bool
 
 /** Overwrite a row's value and keep its expiry, for erasure that edits a shared row. */
 export function opsKvReplaceValue(namespace: string, key: string, value: unknown, nowMs = Date.now()): boolean {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error(`Operational SQLite store unavailable for update (${namespace}:${key})`)
   const res = db.query('UPDATE operational_kv_store SET value_json = ?, updated_at = ? WHERE namespace = ? AND item_key = ?')
@@ -436,7 +463,7 @@ export function opsKvReplaceValue(namespace: string, key: string, value: unknown
 }
 
 export function opsKvCount(namespace?: string, nowMs = Date.now()): number {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     return 0
   const row = (namespace
@@ -446,7 +473,7 @@ export function opsKvCount(namespace?: string, nowMs = Date.now()): number {
 }
 
 export function opsKvPing(nowMs = Date.now()): number {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error(`Operational SQLite store unavailable at ${resolveSqliteDbPath()}`)
   const row = db
@@ -456,7 +483,7 @@ export function opsKvPing(nowMs = Date.now()): number {
 }
 
 export function opsKvPurgeExpired(nowMs = Date.now()): number {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     return 0
   const res = db
@@ -467,8 +494,8 @@ export function opsKvPurgeExpired(nowMs = Date.now()): number {
 
 /** Serialize related synchronous ledger reads and writes across SQLite connections. */
 export function opsKvTransaction<T>(work: () => T): T {
-  const db = getDb()
+  const db = storeDb()
   if (!db)
     throw new Error('Operational ledger unavailable.')
-  return db.transaction(work).immediate()
+  return atomically(db, work)
 }

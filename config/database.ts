@@ -12,9 +12,9 @@ export default {
   default: env.DB_CONNECTION as SupportedDialect || 'sqlite',
 
   /**
-   * Nightly backups, run by the scheduler: `db:backup` at 02:30 and
-   * `db:restore-test` at 05:00 (app/Scheduler.ts; the framework alone would do
-   * it monthly), which restores the newest dump into a scratch database and
+   * Nightly backups, run by the scheduler: `db:backup` at 04:15 and
+   * `db:restore-test` at 05:00 (app/Scheduler.ts; the framework alone would
+   * back up at 02:30 and test monthly), which restores the newest dump into a scratch database and
    * fails if its checksum or any table's row count differs from the dump's
    * manifest. A failure of either is mailed to `alerts` in config/notification.ts.
    *

@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { config } from '@stacksjs/config'
-import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
+import { job } from '@stacksjs/queue'
 import { composeVisitBookingNotice } from '../Mail/VisitBookingNotice'
 
 interface DemoRequestPayload {
@@ -49,13 +49,12 @@ export default new Action({
     })
 
     try {
-      const result = await mail.send({ to: team, replyTo: email, subject: notice.subject, text: notice.text, html: notice.html, tag: 'transactional' })
-      if (!result.success)
-        log.error(`[visit-booking] team notice not sent: ${result.message}`)
-      return { ok: result.success }
+      // On the queue, which tries again when the mail provider does not take it.
+      await job('SendVisitBookingNotice', { to: team, replyTo: email, ...notice }).dispatch()
+      return { ok: true }
     }
     catch (error) {
-      log.error(`[visit-booking] team notice failed: ${error instanceof Error ? error.message : String(error)}`)
+      log.error(`[visit-booking] team notice could not be queued: ${error instanceof Error ? error.message : String(error)}`)
       return { ok: false }
     }
   },

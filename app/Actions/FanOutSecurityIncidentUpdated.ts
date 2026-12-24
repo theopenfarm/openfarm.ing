@@ -22,13 +22,13 @@ export default new Action({
     const changed = payload.previous_status !== undefined && payload.previous_status !== status
     const event = changed ? STATUS_EVENTS[status] : undefined
     if (event) {
-      await fanOutSecurityEvent(event, payload)
+      await fanOutSecurityEvent(event, payload, { later: true })
       return { ok: true }
     }
     // Anything else (a legal hold, a purge, a note) says only that the record
     // changed, so a stale status is not announced again as if it were news.
     const { id, farm_id, threat_kind, severity, purged_at, updated_at } = payload
-    await fanOutSecurityEvent('incident.updated', { id, farm_id, threat_kind, severity, status: payload.status, purged_at, updated_at })
+    await fanOutSecurityEvent('incident.updated', { id, farm_id, threat_kind, severity, status: payload.status, purged_at, updated_at }, { later: true })
     return { ok: true }
   },
 })

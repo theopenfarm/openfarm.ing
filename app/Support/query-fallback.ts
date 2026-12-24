@@ -1,7 +1,21 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { log } from '@stacksjs/logging'
 
 /** Runs a read and answers `fallback` instead of throwing. */
 export type QueryFallback = <T, F>(run: () => T, fallback: F) => Promise<Awaited<T> | F>
+
+const watched = new AsyncLocalStorage<{ failed: boolean }>()
+
+/**
+ * Call before a page reads anything: `failed` turns true once one of its reads
+ * answers its fallback, so the page can say that a list may be missing rows
+ * instead of telling a farmer they have no herds. Each page render has its own.
+ */
+export function watchReads(): { failed: boolean } {
+  const reads = { failed: false }
+  watched.enterWith(reads)
+  return reads
+}
 
 /**
  * A runner for reads that must not take a whole page down: one unmigrated or
@@ -18,6 +32,9 @@ export function queryFallback(scope: string): QueryFallback {
       return await run()
     }
     catch (error) {
+      const reads = watched.getStore()
+      if (reads)
+        reads.failed = true
       log.warn(`[${scope}] query fallback: ${error instanceof Error ? error.message : String(error)}`)
       return fallback
     }

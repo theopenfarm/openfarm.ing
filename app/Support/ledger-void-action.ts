@@ -60,7 +60,9 @@ export function defineLedgerVoid(definition: LedgerVoidDefinition) {
         }, sqliteWriteOptions())
       }
       catch {
-        return Response.json({ ok: false, message: 'Treatment ledger unavailable.' }, { status: 503, headers: scoped.headers })
+        return wantsHtml(request)
+          ? back('e=unavailable')
+          : Response.json({ ok: false, message: 'Treatment ledger unavailable.' }, { status: 503, headers: scoped.headers })
       }
       if ('refusal' in outcome)
         return refuse(409, outcome.refusal)

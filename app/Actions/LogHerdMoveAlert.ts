@@ -48,7 +48,7 @@ export default new Action({
           status,
           abortReason: reason,
           startedAt: payload.started_at ? String(payload.started_at) : null,
-        })
+        }, { later: true })
       }
       catch (err) {
         log.warn(`[herding:alert] failed to fan out herd_move.aborted for move #${id}: ${err instanceof Error ? err.message : String(err)}`)
@@ -68,7 +68,7 @@ export default new Action({
             moveId: id,
             herdId,
             completedAt: payload.completed_at ? String(payload.completed_at) : null,
-          })
+          }, { later: true })
         }
         catch (err) {
           log.warn(`[herding:alert] failed to fan out flight.completed for move #${id}: ${err instanceof Error ? err.message : String(err)}`)

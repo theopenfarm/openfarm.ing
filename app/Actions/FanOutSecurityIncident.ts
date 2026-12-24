@@ -11,7 +11,7 @@ export default new Action({
   async handle(payload: Record<string, unknown> | undefined) {
     if (!payload)
       return { ok: true }
-    await fanOutSecurityEvent('incident.created', payload)
+    await fanOutSecurityEvent('incident.created', payload, { later: true })
     return { ok: true }
   },
 })
