@@ -3,17 +3,21 @@ import { describe, expect, test } from 'bun:test'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
 import { buildFarmerGdprExport } from '../../app/Support/account-gdpr'
 import { evaluateDriftWaterAndSeedDust } from '../../app/Support/agronomy/drift-water-matrix'
+import { evaluateDuevRedZoneCompliance } from '../../app/Support/agronomy/duev-red-zone-compliance'
 import { evaluateIpmCompliance } from '../../app/Support/agronomy/ipm-compliance'
+import { evaluateMrlResidueCompliance } from '../../app/Support/agronomy/mrl-residue-compliance'
 import { evaluatePflSchGGate } from '../../app/Support/agronomy/pflschg-gate'
 import { evaluateSubstanceBanAndNtMatrix } from '../../app/Support/agronomy/pflschanwv-substance'
 import { evaluatePppAuthorisation } from '../../app/Support/agronomy/ppp-authorisation'
 import { evaluatePppStorageCompliance } from '../../app/Support/agronomy/ppp-storage'
 import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescriptions'
 import { buildSprayJournal, electronicRecordingLagDays, missingRecordContent } from '../../app/Support/agronomy/spray-compliance'
+import { evaluateGermanAirspacePermits } from '../../app/Support/fleet/easa-airspace-permits'
 import { evaluateEasaCrossBorderCompliance } from '../../app/Support/fleet/easa-crossborder'
 import { evaluateEasaLucAndOmCompliance } from '../../app/Support/fleet/easa-luc-om'
 import { hasOpenGroundingOccurrence, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../app/Support/fleet/easa-occurrence'
 import { evaluateEasaOperation } from '../../app/Support/fleet/easa-operations'
+import { evaluateEasaPdraSts } from '../../app/Support/fleet/easa-pdra-sts'
 import { groundedAircraft } from '../../app/Support/fleet/flight-blackbox'
 import { evaluateAssetAirworthiness, MIN_EU_AVIATION_LIABILITY_EUR } from '../../app/Support/fleet/maintenance'
 import { evaluatePilotCurrency } from '../../app/Support/fleet/pilot-currency'
@@ -23,13 +27,16 @@ import { evaluateSoraOsoReadiness } from '../../app/Support/fleet/sora-oso'
 import { evaluateUspaceConformance } from '../../app/Support/fleet/uspace-conformance'
 import { evaluateCattleWelfare } from '../../app/Support/herding/cattle-welfare'
 import { evaluateEmergencySlaughterCompliance } from '../../app/Support/herding/emergency-slaughter'
+import { evaluateBiosecurityAndAntimicrobial } from '../../app/Support/herding/herd-biosecurity-and-antimicrobial'
 import { evaluateMutilationAndTraceability } from '../../app/Support/herding/livestock-mutilation-and-traceability'
 import { evaluateLivestockTransportFitness } from '../../app/Support/herding/livestock-transport-fitness'
 import { evaluateSowFarrowingWelfare } from '../../app/Support/herding/sow-farrowing-welfare'
+import { evaluateTierHaltKennzGAndBarnClimate } from '../../app/Support/herding/tierhaltkennzg-and-barn-climate'
 import { evaluateTierSchGCompliance } from '../../app/Support/herding/tierschg-compliance'
 import { evaluateAirspaceGate } from '../../app/Support/security/airspace'
 import { evaluateHoldingComplianceScorecard } from '../../app/Support/security/compliance-scorecard'
 import { planNonLethalResponse } from '../../app/Support/security/deterrence'
+import { evaluateGdprAiActInterface } from '../../app/Support/security/gdpr-ai-act-interface'
 import { evaluateGdprConsentAndArt22 } from '../../app/Support/security/gdpr-consent-art22'
 import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia } from '../../app/Support/security/gdpr-extended'
 import {
@@ -47,6 +54,7 @@ import {
   updateGdprDsar,
 } from '../../app/Support/security/gdpr-governance'
 import { evaluateGdprMinimization } from '../../app/Support/security/gdpr-minimization'
+import { evaluateTdddgAndPrivacyNotice } from '../../app/Support/security/gdpr-tdddg-cookies'
 import { evaluateGdprTomsAndArt26 } from '../../app/Support/security/gdpr-toms-art26'
 import { evaluateBdsgVideoCompliance } from '../../app/Support/security/privacy'
 import { evaluateUspaceZones, parseEd269Zones } from '../../app/Support/security/uspace-ed269'
@@ -1363,5 +1371,210 @@ describe('Round 4 Deep Statutory Controls (LUC/OM, Cross-Border, IPM, PPP Author
     expect(tomsBad.violations.some(v => v.includes('90-day'))).toBe(true)
     expect(tomsBad.violations.some(v => v.includes('Art. 26(1)'))).toBe(true)
     expect(tomsBad.violations.some(v => v.includes('Art. 26(2)'))).toBe(true)
+  })
+})
+
+describe('Round 5 Statutory Controls (STS/PDRA, LuftVO CTR, MRL/RASFF, DueV Red Zone, TierHaltKennzG, TAMG/TAHAV, TDDDG, EU AI Act)', () => {
+  test('EASA STS-01/STS-02 & PDRA-G01/G03 Specific-category scenario conformity gate', () => {
+    const badSts2 = evaluateEasaPdraSts({
+      scenario: 'STS_02',
+      mtomKg: 28,
+      characteristicDimensionM: 2.2,
+      uasClassMark: 'C5',
+      plannedAltitudeAglM: 140,
+      operationMode: 'bvlos_without_observers',
+      maxDistanceFromPilotM: 1500,
+      controlledGroundAreaVerified: false,
+      sparselyPopulatedAreaVerified: true,
+      reservedOrSegregatedAirspace: false,
+      uncontrolledAirspaceBelow150m: true,
+      independentFtsAndGeocagingVerified: false,
+      stsTheoreticalAndPracticalCertVerified: false,
+    })
+    expect(badSts2.eligible).toBe(false)
+    expect(badSts2.requiredApprovalMechanism).toBe('operational_declaration')
+    expect(badSts2.violations.some(v => v.includes('Class C6'))).toBe(true)
+    expect(badSts2.violations.some(v => v.includes('1000 m'))).toBe(true)
+    expect(badSts2.violations.some(v => v.includes('FTS'))).toBe(true)
+
+    const okPdra = evaluateEasaPdraSts({
+      scenario: 'PDRA_G01',
+      mtomKg: 18,
+      characteristicDimensionM: 2.1,
+      uasClassMark: 'none_specific_custom',
+      plannedAltitudeAglM: 120,
+      operationMode: 'bvlos_without_observers',
+      maxDistanceFromPilotM: 2500,
+      controlledGroundAreaVerified: false,
+      sparselyPopulatedAreaVerified: true,
+      reservedOrSegregatedAirspace: false,
+      uncontrolledAirspaceBelow150m: true,
+      independentFtsAndGeocagingVerified: true,
+      stsTheoreticalAndPracticalCertVerified: true,
+      declarationOrPdraAuthorisationRef: 'DE-LBA-PDRA-G01-2026-44',
+    })
+    expect(okPdra.eligible).toBe(true)
+    expect(okPdra.requiredApprovalMechanism).toBe('naa_pdra_authorisation')
+    expect(okPdra.verdictSha256).toHaveLength(64)
+  })
+
+  test('German LuftVO §21 CTR 50 m general clearance, §21h(3) emergency scene / residential / 1:1 corridor & LuftVG §25 consent', () => {
+    const blocked = evaluateGermanAirspacePermits({
+      takeoffLandownerConsentVerified: false,
+      insideControlledAirspaceCtr: true,
+      plannedAltitudeAglM: 80,
+      distanceToAirportFenceM: 1200,
+      overResidentialProperty: true,
+      residentialOwnerConsentVerified: false,
+      mtomKg: 4.5,
+      carriesOpticalOrAcousticSensor: true,
+      isLocalDaytime06To22: true,
+      activeEmergencyServiceSceneWithin100m: true,
+      incidentCommanderClearance: false,
+      within100mOfIndustrialSevesoOrPowerPlant: true,
+      facilityOperatorConsentVerified: false,
+      within100mOfFederalHighwayRailOrWaterway: true,
+      lateralDistanceToTransportCorridorM: 20,
+      transportAuthorityExemptionVerified: false,
+    })
+    expect(blocked.cleared).toBe(false)
+    expect(blocked.violations.some(v => v.includes('LuftVG §25'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('DFS ATC'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Nr. 2'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Nr. 7'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('1:1 lateral'))).toBe(true)
+  })
+
+  test('EU Reg. (EC) 396/2005 MRL, 0.01 mg/kg baby-food cap & Reg. (EC) 178/2002 Art. 19 RASFF withdrawal gate', () => {
+    const blocked = evaluateMrlResidueCompliance({
+      lotCode: 'LOT-2026-W-04',
+      cropName: 'Carrots',
+      activeSubstance: 'Azoxystrobin',
+      measuredResidueMgPerKg: 0.04,
+      statutoryEuMrlMgPerKg: 1.0,
+      substanceAuthorisedForCrop: true,
+      infantOrBabyFoodContract: true,
+      arfdUtilizationPct: 115,
+      oneStepBackForwardTraceabilityVerified: false,
+    })
+    expect(blocked.marketReleasePermitted).toBe(false)
+    expect(blocked.rasffNotificationArt19Required).toBe(true)
+    expect(blocked.effectiveCeilingMgPerKg).toBe(0.01)
+    expect(blocked.violations.some(v => v.includes('baby-food'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('RASFF'))).toBe(true)
+  })
+
+  test('German DueV §13a Nitrate Red-Zone -20% N cap, parcel 170 kg organic N limit & winter Sperrfrist gate', () => {
+    const blocked = evaluateDuevRedZoneCompliance({
+      parcelName: 'Feld West 12',
+      inNitrateRedZoneSection13a: true,
+      landUse: 'arable',
+      fertiliserType: 'mineral_or_slurry',
+      applicationDateIso: '2026-12-15T09:00:00Z',
+      calculatedNDemandKgHa: 180,
+      plannedTotalNKgHa: 165,
+      parcelOrganicNKgHa: 185,
+      soilFloodedWaterloggedSnowOrFrozen: true,
+      slopeTowardWaterPercent: 11,
+      waterwayDistanceM: 3,
+      boundarySpreadingDeviceUsed: true,
+      manureLabAnalysisOnFile: false,
+      annualSoilNminSampleOnFile: false,
+      isSpringCropFollowing: true,
+      catchCropGrownBeforeSpringCrop: false,
+    })
+    expect(blocked.permitted).toBe(false)
+    expect(blocked.effectiveNCapKgHa).toBe(144)
+    expect(blocked.minWaterwayBufferM).toBe(5)
+    expect(blocked.violations.some(v => v.includes('-20% Red-Zone'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('170 kg N/ha'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Sperrfrist'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Zwischenfrucht'))).toBe(true)
+  })
+
+  test('TierHaltKennzG Levels 1-5, TierSchNutztV barn air/light & TAMG §58 / TAHAV §12c biosecurity antimicrobial gates', () => {
+    const barnBad = evaluateTierHaltKennzGAndBarnClimate({
+      barnName: 'Maststall 2',
+      declaredTier: '4_auslauf_weide',
+      extraSpacePercentAboveMinimum: 15,
+      structuredRoughageAndFunctionalAreasProvided: true,
+      outdoorClimateContactVerified: true,
+      permanentOutdoorRunOrPastureVerified: false,
+      euOrganicCertified: false,
+      ammoniaPpm: 26,
+      co2Ppm: 3500,
+      h2sPpm: 6,
+      daylightLux: 40,
+      daylightHoursPerDay: 6,
+      continuousNoiseDbA: 90,
+      mechanicallyVentilated: true,
+      backupGeneratorAndAlarmTestedWithin30Days: false,
+    })
+    expect(barnBad.compliant).toBe(false)
+    expect(barnBad.verifiedTierEligible).toBe(false)
+    expect(barnBad.violations.some(v => v.includes('Kennnummer'))).toBe(true)
+    expect(barnBad.violations.some(v => v.includes('20 ppm'))).toBe(true)
+    expect(barnBad.violations.some(v => v.includes('80 lux'))).toBe(true)
+
+    const tamgBad = evaluateBiosecurityAndAntimicrobial({
+      speciesGroup: 'fattening_pigs',
+      holdingTherapyFrequency: 18.4,
+      nationalKennzahl1Median: 6.2,
+      nationalKennzahl2Quartile3: 12.0,
+      veterinaryActionPlanSubmitted: false,
+      humanReserveAntimicrobialUsed: true,
+      hpCiaCephalosporinOrFluoroquinoloneUsed: true,
+      tahavAntibiogramOnFile: false,
+      routineProphylacticGroupUsePlanned: true,
+      perimeterFenceAndHygieneLockVerified: false,
+      newStockQuarantinePen21DaysVerified: false,
+      renderingPickupOutsideCleanZone: false,
+      pestControlLogCurrent: false,
+    })
+    expect(tamgBad.compliant).toBe(false)
+    expect(tamgBad.tamgBenchmarkBand).toBe('above_kennzahl2_mandatory_action_plan')
+    expect(tamgBad.violations.some(v => v.includes('Kennzahl 2'))).toBe(true)
+    expect(tamgBad.violations.some(v => v.includes('2022/1255'))).toBe(true)
+    expect(tamgBad.violations.some(v => v.includes('TÄHAV §12c'))).toBe(true)
+  })
+
+  test('TDDDG §25 cookie/Art. 13-14 notice auditor & EU AI Act Art. 5 prohibited / Annex I high-risk interface', () => {
+    const cookieBad = evaluateTdddgAndPrivacyNotice({
+      surfaceName: 'Public Marketing Portal',
+      nonEssentialStorageOrThirdPartyLoadedBeforeConsent: true,
+      onlyStrictlyNecessaryWithoutConsent: false,
+      consentBannerShown: true,
+      layer1EqualRejectButtonPresent: false,
+      controllerIdentityAndDpoDisclosed: false,
+      allPurposesAndArt6BasesDisclosed: true,
+      recipientsAndChapterVTransfersDisclosed: true,
+      retentionPeriodsDisclosed: true,
+      allEightRightsAndArt77ComplaintDisclosed: false,
+      indirectCollectionArt14Present: true,
+      art14NoticeProvidedWithin30Days: false,
+    })
+    expect(cookieBad.compliant).toBe(false)
+    expect(cookieBad.violations.some(v => v.includes('TDDDG §25(1)'))).toBe(true)
+    expect(cookieBad.violations.some(v => v.includes('Reject All'))).toBe(true)
+    expect(cookieBad.violations.some(v => v.includes('Art. 14(3)(a)'))).toBe(true)
+
+    const aiBad = evaluateGdprAiActInterface({
+      systemName: 'Autonomous Field Rover Vision',
+      workplaceEmotionRecognitionUsed: true,
+      untargetedFacialScrapingUsed: false,
+      realTimePublicBiometricIdUsed: false,
+      isSafetyComponentInMachineryOrUas: true,
+      automaticEventLoggingAtLeast6Months: false,
+      humanOversightAndPhysicalStopVerified: false,
+      workersNotifiedPriorToDeploymentArt26_7: false,
+      trainingDataBiasAndQualityAuditedArt10: false,
+      userFacingAiOrSyntheticMedia: true,
+      aiDisclosureLabelVisibleArt50: false,
+    })
+    expect(aiBad.compliant).toBe(false)
+    expect(aiBad.riskTier).toBe('prohibited_art5')
+    expect(aiBad.violations.some(v => v.includes('Art. 5(1)(f)'))).toBe(true)
+    expect(aiBad.violations.some(v => v.includes('Art. 14'))).toBe(true)
+    expect(aiBad.violations.some(v => v.includes('Art. 50'))).toBe(true)
   })
 })
