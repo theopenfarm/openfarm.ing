@@ -100,6 +100,10 @@ Gives the demonstration holdings something to show on every console page:
 - Fields without a surveyed outline are laid out on real farmland
   (`app/Support/content/demo-ground.ts`), so the aerial photo shows fields
   where the outlines are. Their flights, drives and hectares follow.
+- The records of the arable holdings are put in order
+  (`app/Support/demo-records.ts`): each flight under a capability that exists
+  and by daylight, findings that occur in the crop, three harvests per field
+  and a set of paused capabilities.
 - A sample recording for each flight and drive that has none, so it can be
   replayed. Samples are stored as such, and the replay says so above the map.
 
