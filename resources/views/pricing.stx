@@ -41,6 +41,7 @@ const roiAssumptions = [
   strings.fillPlaceholders(copy.pricing.roiAssumeRover, { price: euros(costs.roverEur), running: euros(costs.roverRunningEurYear) }),
   '{t:pricing.roiAssumeLeftOut}',
 ]
+const budgetAnswer = strings.fillPlaceholders(copy.pricing.faq5Answer, { fee: euros(costs.serviceEurHaYear) })
 
 const tiers = [
   {
@@ -124,6 +125,8 @@ const pricingSchemaJson = JSON.stringify([
       { '@type': 'Question', 'name': '{t:pricing.faq2}', 'acceptedAnswer': { '@type': 'Answer', 'text': '{t:pricing.faq2Answer}' } },
       { '@type': 'Question', 'name': '{t:pricing.faq3}', 'acceptedAnswer': { '@type': 'Answer', 'text': '{t:pricing.faq3Answer}' } },
       { '@type': 'Question', 'name': '{t:pricing.faq4}', 'acceptedAnswer': { '@type': 'Answer', 'text': '{t:pricing.faq4Answer}' } },
+      { '@type': 'Question', 'name': '{t:pricing.faq5}', 'acceptedAnswer': { '@type': 'Answer', 'text': budgetAnswer } },
+      { '@type': 'Question', 'name': '{t:pricing.faq6}', 'acceptedAnswer': { '@type': 'Answer', 'text': '{t:pricing.faq6Answer}' } },
     ],
   },
 ]).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
@@ -267,10 +270,12 @@ const pricingSchemaJson = JSON.stringify([
     <div>
       <p><strong class="text-[var(--text)]">{t:pricing.faq1}</strong> {t:pricing.faq1Answer}</p>
       <p><strong class="text-[var(--text)]">{t:pricing.faq2}</strong> {t:pricing.faq2Answer}</p>
+      <p><strong class="text-[var(--text)]">{t:pricing.faq5}</strong> {{ budgetAnswer }}</p>
     </div>
     <div>
       <p><strong class="text-[var(--text)]">{t:pricing.faq3}</strong> {t:pricing.faq3Answer}</p>
       <p><strong class="text-[var(--text)]">{t:pricing.faq4}</strong> {t:pricing.faq4Answer}</p>
+      <p><strong class="text-[var(--text)]">{t:pricing.faq6}</strong> {t:pricing.faq6Answer}</p>
     </div>
   </div>
 </section>
