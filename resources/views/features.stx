@@ -98,7 +98,10 @@ const capabilityCountText = (count: number): string => strings.countText(count, 
         {t:featuresPage.unsureBody}
       </p>
     </div>
-    <a href="/use-cases" class="w-full sm:w-auto btn btn-primary">{t:featuresPage.browseByOp}</a>
+    <div class="w-full sm:w-auto mobile-cta-group">
+      <a href="/use-cases" class="btn btn-primary">{t:featuresPage.browseByOp}</a>
+      <a href="/contact" class="btn btn-ghost">{t:cta.book}</a>
+    </div>
   </div>
 </section>
 
