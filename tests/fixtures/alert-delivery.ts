@@ -16,11 +16,13 @@ import { deliverDueAlerts } from '../../app/Support/notifications/alerts'
 import { runEscalations } from '../../app/Support/notifications/escalation'
 import { waitingDeliveries } from '../../app/Support/notifications/outbox'
 import { recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
-import { fanOutSecurityEvent } from '../../app/Support/security/fanout'
+import { NS_PENDING_DURESS, noteDuress, settlePendingDuress } from '../../app/Support/security/duress-escalation'
+import { announceForgottenIncidents, fanOutSecurityEvent } from '../../app/Support/security/fanout'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { checkSensorHeartbeats, ingestSecurityTriggers, respondToIncident, securityOverviewFor, securitySummaryFor, setIncidentLegalHold, setSecurityMode } from '../../app/Support/security/incidents'
 import { checkInLoneWorkerSession, listLoneWorkerSessions, startLoneWorkerSession } from '../../app/Support/security/lone-worker-safety'
 import { seedSecurityBaselineForFarm } from '../../app/Support/security/seed'
+import { opsKvGet } from '../../app/Support/sqlite-kv'
 import { translationsFor } from '../../app/Support/translations'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -242,6 +244,34 @@ async function burning(farmId: number, zone: string): Promise<number> {
   assert.equal((await securitySummaryFor(farmId)).openIncidents, 0)
   assert(!JSON.stringify(listHoldingAudit(farmId, 50)).includes(`incident:${id}`), 'nothing in the audit list')
   assert.deepEqual(listWebhookReceiptsForFarm(farmId), [], 'nothing in the delivery ledger')
+  CaptureEmailDriver.clear()
+  posts.length = 0
+}
+
+// 7b. An alarm a restart kept from being told is told by the next run, once.
+{
+  const { farmId, userId } = await holding({ deputyEmail: 'deputy@farm.test' })
+  const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000)
+  const incident = async (threat: string, severity: string, minutesAgo: number, status = 'open') => Number((await db.insertInto('security_incidents').values({
+    uuid: crypto.randomUUID(), farm_id: farmId, threat_kind: threat, severity, status, subject: 'someone', confidence: 0.9, summary: 'At the barn', response_log: '[]', created_at: at(minutesAgo).toISOString(), updated_at: at(minutesAgo).toISOString(),
+  } as any).returning(['id']).executeTakeFirst())!.id)
+  const lost = await incident('intruder', 'high', 5)
+  await incident('intruder', 'high', 0)
+  await incident('predator', 'low', 5)
+  await incident('intruder', 'high', 5, 'resolved')
+  await incident('intruder', 'high', 26 * 60)
+  assert.deepEqual(await announceForgottenIncidents({ fetchImpl }), { announced: 1, failed: 0 }, 'only the open, serious one nobody heard of')
+  assert(recentHoldingEvents(farmId).some(event => Number(event.data?.id) === lost))
+  assert.deepEqual(await announceForgottenIncidents({ fetchImpl }), { announced: 0, failed: 0 })
+
+  // A silent coercion alarm is written down before the keypad answers, so it outlives the process.
+  const key = noteDuress(farmId, userId, at(5))
+  noteDuress(farmId, userId)
+  assert.deepEqual(await settlePendingDuress(), { raised: 1, failed: 0 }, 'one the keypad may still be raising is left alone')
+  const raised = await db.selectFrom('security_incidents').select(['id', 'legal_hold']).where('farm_id', '=', farmId).where('subject', '=', 'silent_duress_disarm').execute()
+  assert.deepEqual(raised.map(row => Number(row.legal_hold)), [1])
+  assert.equal(opsKvGet(NS_PENDING_DURESS, key), null)
+  await until('the deputy\'s email', () => mails().some(message => /Call the police/.test(message.text)))
   CaptureEmailDriver.clear()
   posts.length = 0
 }

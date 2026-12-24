@@ -108,7 +108,10 @@ export default new Job({
     let composedCount = 0
     let sentCount = 0
     let failedCount = 0
-    // Failures another run can mend. A missing address is not one of them.
+    // Nobody to send it to. No run can mend that, and it is not this job failing:
+    // counted as a failure, one such holding kept the platform's health degraded.
+    let noAddressCount = 0
+    // Failures another run can mend.
     let retryCount = 0
     /** Accepted by the provider, but the mark could not be written. */
     const unmarked = new Map<string, string>()
@@ -177,7 +180,7 @@ export default new Job({
         composedCount += 1
 
         if (!recipientEmail) {
-          failedCount += 1
+          noAddressCount += 1
           log.warn(`[digest] missing recipient email for farm ${farmId}; not marked as sent`)
           continue
         }
@@ -240,7 +243,7 @@ export default new Job({
     recordScheduledJobHeartbeat(
       'SendWeeklyHoldingDigest',
       failedCount > 0 ? 'failed' : 'ok',
-      `${composedCount} composed, ${sentCount} sent, ${failedCount} failed`,
+      `${composedCount} composed, ${sentCount} sent, ${failedCount} failed${noAddressCount > 0 ? `, ${noAddressCount} without an address` : ''}`,
     )
     if (retryCount > 0)
       throw new Error(`${retryCount} weekly digest(s) are not known to be sent; the queue runs this job again for them.`)

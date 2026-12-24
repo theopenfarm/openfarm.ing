@@ -100,7 +100,8 @@ const second = await run(SendWeeklyHoldingDigest)
 assert.deepEqual(second, { composedCount: 0, sentCount: 0, failedCount: 0 }, 'a rerun in the same week sends nothing')
 assert.equal(CaptureEmailDriver.count(), 2)
 
-// An owner without an address fails that holding and leaves it unmarked.
+// An owner without an address gets none, which no retry can mend: it is noted
+// without failing the job, and the holding stays unmarked in case one is added.
 const owners = new Database(privateDatabase, { readwrite: true })
 owners.exec(`
   INSERT INTO users (id, name, email, password) VALUES (3, 'Dirk', '', 'x');
@@ -108,8 +109,8 @@ owners.exec(`
 `)
 openDetection(owners, 4)
 owners.close()
-assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCount: 0, failedCount: 1 })
-assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCount: 0, failedCount: 1 }, 'the unsent digest is retried')
+assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCount: 0, failedCount: 0 })
+assert.deepEqual(await run(SendWeeklyHoldingDigest), { composedCount: 1, sentCount: 0, failedCount: 0 }, 'the unsent digest is looked at again')
 assert.equal(CaptureEmailDriver.count(), 2)
 
 // 3. A worker killed between claiming a digest and hearing from the provider.

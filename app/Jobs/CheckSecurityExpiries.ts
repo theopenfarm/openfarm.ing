@@ -1,6 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { liveHoldings } from '../Support/holdings'
+import { pauseWebhooksOfFormerMembers } from '../Support/integrations/webhook-creators'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { expiryNotices, tellOwnerOnce } from '../Support/notifications/upkeep'
 import type { SecurityPosture } from '../Support/security/incidents'
@@ -39,6 +40,18 @@ export default new Job({
     let criticalCount = 0
     let emails = 0
     let failed = 0
+    // A grant that ran out ends what its holder set up, as revoking it does.
+    for (const farmId of owned) {
+      try {
+        const paused = await pauseWebhooksOfFormerMembers(farmId)
+        if (paused > 0)
+          log.warn(`[security-expiry] farm ${farmId}: ${paused} webhook(s) paused, whoever set them up may no longer manage webhooks`)
+      }
+      catch (error) {
+        failed++
+        log.error(`[security-expiry] the webhooks of farm ${farmId} could not be checked: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
     for (const [farmId, posture] of postures) {
       const warnings = auditSecurityExpiries(posture)
       totalWarnings += warnings.length

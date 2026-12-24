@@ -1,7 +1,9 @@
 import { join } from 'node:path'
 import process from 'node:process'
+import { log } from '@stacksjs/logging'
 import { alertOnFailure } from '@stacksjs/notifications'
 import { schedule } from '@stacksjs/scheduler'
+import { PLANNED_TIMES, queueMissedJobs } from './Support/notifications/missed-jobs'
 import { bootOpenFarmRuntime } from './Support/runtime-boot'
 
 /**
@@ -20,22 +22,33 @@ import { bootOpenFarmRuntime } from './Support/runtime-boot'
  *
  * Nothing runs between 02:00 and 03:00: that hour does not exist on the night
  * the clocks go forward and comes round twice on the night they go back.
+ *
+ * The daily planning, clean-up and notice jobs run on the queue, whose worker
+ * tries them again after a failure: a job run here runs once. Each of them
+ * looks for what is due, so a second run repeats nothing. One that was missed
+ * because this process was down at its time is made up for when it starts.
  */
 export default function () {
   void bootOpenFarmRuntime()
+    .then(() => process.env.APP_ENV === 'production' ? queueMissedJobs() : undefined)
+    .catch((error) => {
+      log.error(`[scheduler] missed jobs could not be made up for: ${error instanceof Error ? error.message : String(error)}`)
+    })
 
   schedule
     .job('ScheduleCapabilityFlights')
     .daily()
-    .at('05:30')
+    .at(PLANNED_TIMES.ScheduleCapabilityFlights)
     .setTimeZone('Europe/Berlin')
+    .onQueue('default')
     .withoutOverlapping(60)
 
   schedule
     .job('PlanHerdMoves')
     .daily()
-    .at('06:00')
+    .at(PLANNED_TIMES.PlanHerdMoves)
     .setTimeZone('Europe/Berlin')
+    .onQueue('default')
     .withoutOverlapping(60)
 
   schedule
@@ -92,8 +105,9 @@ export default function () {
   schedule
     .job('CheckSecurityExpiries')
     .daily()
-    .at('07:00')
+    .at(PLANNED_TIMES.CheckSecurityExpiries)
     .setTimeZone('Europe/Berlin')
+    .onQueue('default')
     .withoutOverlapping(60)
 
   schedule
@@ -107,38 +121,41 @@ export default function () {
     .job('SendWeeklyHoldingDigest')
     // Monday morning: weekly() runs on Sunday.
     .onDays([1])
-    .at('06:30')
+    .at(PLANNED_TIMES.SendWeeklyHoldingDigest)
     .setTimeZone('Europe/Berlin')
-    // On the queue, whose worker retries it: a job run here runs once.
     .onQueue('emails')
     .withoutOverlapping(60)
 
   schedule
     .job('RunWave9ComplianceWatchdog')
     .daily()
-    .at('06:45')
+    .at(PLANNED_TIMES.RunWave9ComplianceWatchdog)
     .setTimeZone('Europe/Berlin')
+    .onQueue('default')
     .withoutOverlapping(60)
 
   schedule
     .job('RunRetentionSweep')
     .daily()
-    .at('03:30')
+    .at(PLANNED_TIMES.RunRetentionSweep)
     .setTimeZone('Europe/Berlin')
+    .onQueue('default')
     .withoutOverlapping(60)
 
   schedule
     .job('PurgeDetachedHoldings')
     .daily()
-    .at('03:40')
+    .at(PLANNED_TIMES.PurgeDetachedHoldings)
     .setTimeZone('Europe/Berlin')
+    .onQueue('default')
     .withoutOverlapping(60)
 
   schedule
     .job('PurgeUnconfirmedSignups')
     .daily()
-    .at('03:45')
+    .at(PLANNED_TIMES.PurgeUnconfirmedSignups)
     .setTimeZone('Europe/Berlin')
+    .onQueue('default')
     .withoutOverlapping(60)
 
   // An outline somebody imports gets its aerial photo within ten minutes.
@@ -148,14 +165,25 @@ export default function () {
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping(10)
 
+  // The framework would back up at 02:30, which one night a year does not
+  // exist. After the purges above, so a dump holds nothing they deleted.
+  schedule
+    .command(`${join(process.cwd(), 'buddy')} db:backup`)
+    .daily()
+    .at('04:15')
+    .setTimeZone('Europe/Berlin')
+    .environments('production')
+    .withoutOverlapping(60)
+    .onFailure(alertOnFailure('Database backup', { source: 'backup' }))
+
   // Left to itself the framework restores the newest dump once a month. A dump
   // is only known to be good once it has restored, and this database restores
-  // in seconds, so every night's dump is tried. In server time, like the
-  // framework's `db:backup` at 02:30 that it checks.
+  // in seconds, so every night's dump is tried.
   schedule
     .command(`${join(process.cwd(), 'buddy')} db:restore-test`)
     .daily()
     .at('05:00')
+    .setTimeZone('Europe/Berlin')
     .environments('production')
     .withoutOverlapping(60)
     .onFailure(alertOnFailure('Database restore test', { source: 'backup' }))

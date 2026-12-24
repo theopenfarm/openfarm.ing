@@ -175,9 +175,7 @@ export function forgetIncidentAlerts(farmId: number, incidentId: number): void {
 export async function runEscalations(now = new Date()): Promise<{ steps: number, failed: number }> {
   let steps = 0
   let failed = 0
-  for (const { value: escalation } of opsKvList<Escalation>(NS_ESCALATIONS, now.getTime())) {
-    if (escalation.endedAt)
-      continue
+  for (const { value: escalation } of opsKvList<Escalation>(NS_ESCALATIONS, now.getTime(), false, undefined, { lacks: '"endedAt"' })) {
     try {
       steps += await advance(escalation, now)
     }

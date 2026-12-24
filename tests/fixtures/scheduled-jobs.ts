@@ -46,9 +46,9 @@ async function ranDespiteLock(name: string, ageMs: number): Promise<boolean> {
 
 // 1. A crashed run costs a job its next run or two at most, and a lock a
 //    running process has just taken is respected.
-// The restore test is a command: it leaves no heartbeat and reports its own failure.
+// The backup and its restore test are commands: they leave no heartbeat and report their own failure.
 const [commands, appJobs] = [jobs.filter(job => job.name.includes(' ')), jobs.filter(job => !job.name.includes(' '))]
-assert.deepEqual(commands.map(job => job.name.split(' ').pop()), ['db:restore-test'])
+assert.deepEqual(commands.map(job => job.name.split(' ').pop()).sort(), ['db:backup', 'db:restore-test'])
 assert.deepEqual(appJobs.map(job => job.name).sort(), Object.keys(SCHEDULED_JOB_CADENCE_MS).sort())
 for (const [name, cadence] of Object.entries(SCHEDULED_JOB_CADENCE_MS)) {
   assert.equal(await ranDespiteLock(name, minutes(1)), false, `${name} leaves a run in another process alone`)

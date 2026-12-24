@@ -140,9 +140,10 @@ export async function attemptDelivery(
   farmId: number,
   id: string,
   send: (delivery: OutboxDelivery) => Promise<AttemptResult>,
-  now = new Date(),
+  /** Set by tests. Left out, the lease and the outcome each read the clock: a run may take minutes. */
+  now?: Date,
 ): Promise<{ delivery: OutboxDelivery, result: AttemptResult, nextRetrySeconds: number | null } | null> {
-  const delivery = leaseDelivery(farmId, id, now.getTime())
+  const delivery = leaseDelivery(farmId, id, (now ?? new Date()).getTime())
   if (!delivery)
     return null
   let result: AttemptResult
@@ -152,7 +153,7 @@ export async function attemptDelivery(
   catch (error) {
     result = { accepted: false, error: error instanceof Error ? error.message : String(error) }
   }
-  return { delivery, result, ...settleAttempt(delivery, result, now.getTime()) }
+  return { delivery, result, ...settleAttempt(delivery, result, (now ?? new Date()).getTime()) }
 }
 
 /** Settled deliveries whose id starts with `idPrefix`. */

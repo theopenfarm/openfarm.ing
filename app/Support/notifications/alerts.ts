@@ -235,14 +235,14 @@ async function sendAlertEmail(delivery: OutboxDelivery): Promise<{ accepted: boo
  * at a time so one slow receiver does not hold up the rest.
  */
 export async function deliverDueAlerts(options: { farmId?: number, now?: Date, fetchImpl?: typeof fetch } = {}): Promise<{ accepted: number, failed: number, waiting: number }> {
-  const now = options.now ?? new Date()
-  const due = waitingDeliveries(options.farmId).filter(item => item.nextAttemptAtMs <= now.getTime())
+  const startedMs = (options.now ?? new Date()).getTime()
+  const due = waitingDeliveries(options.farmId).filter(item => item.nextAttemptAtMs <= startedMs)
   let accepted = 0
   let failed = 0
   const attempt = async (item: OutboxDelivery) => {
     let ok: boolean | null
     if (item.channel === 'email') {
-      const attempted = await attemptDelivery(item.farmId, item.id, sendAlertEmail, now)
+      const attempted = await attemptDelivery(item.farmId, item.id, sendAlertEmail, options.now)
       ok = attempted ? attempted.result.accepted : null
       if (attempted && !ok)
         log.warn(`[alerts] ${item.event} email to the ${item.target} of farm ${item.farmId} not accepted: ${attempted.result.error ?? 'unknown error'}`)

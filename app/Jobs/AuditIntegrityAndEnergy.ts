@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'node:fs'
 import { log } from '@stacksjs/logging'
 import { sendAlert } from '@stacksjs/notifications'
 import { Job } from '@stacksjs/queue'
+import { checkpointWal } from '../Commands/DbCheckpoint'
 import { auditAllSecurityChains } from '../Commands/SecurityVerifyChain'
 import SecuritySensor from '../Models/SecuritySensor'
 import { backupSpace } from '../Support/backup-space'
@@ -36,7 +37,7 @@ export default new Job({
       throw error
     }
 
-    // An hour before the nightly backup, so there is time to make room.
+    // Well before the nightly backup, so there is time to make room.
     const databasePath = resolveSqliteDbPath()
     const space = existsSync(databasePath) ? backupSpace(databasePath) : null
     if (space && !space.enough) {
@@ -49,14 +50,16 @@ export default new Job({
       })
     }
 
+    // SQLite writes the log back into the database by itself but never makes
+    // the file smaller. One reader in the way leaves it for the next night.
     let walBytes = 0
-    const walPath = resolveSqliteWalPath()
-    if (walPath) {
+    if (resolveSqliteWalPath() && existsSync(databasePath)) {
       try {
-        walBytes = statSync(walPath).size
+        walBytes = checkpointWal(databasePath).walBytesAfter
       }
-      catch {
-        walBytes = 0
+      catch (error) {
+        log.warn(`[integrity] the write-ahead log could not be truncated: ${error instanceof Error ? error.message : String(error)}`)
+        walBytes = statSync(`${databasePath}-wal`, { throwIfNoEntry: false })?.size ?? 0
       }
     }
 
@@ -92,7 +95,7 @@ export default new Job({
     if (chain.brokenLinks > 0)
       log.error(`[integrity] detected ${chain.brokenLinks} broken security chain link(s)`)
     if (walBytes > 64 * 1024 * 1024)
-      log.warn(`[integrity] SQLite WAL exceeds 64 MiB (${Math.round(walBytes / 1024 / 1024)} MiB); run ./buddy db:checkpoint`)
+      log.warn(`[integrity] SQLite WAL still exceeds 64 MiB (${Math.round(walBytes / 1024 / 1024)} MiB) after a checkpoint; a connection keeps an old read open`)
     if (dockForecast?.throttleNonCriticalFlights)
       log.warn(`[dock-energy] ${dockForecast.advisory}`)
 

@@ -1,10 +1,12 @@
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
+import { inBackground } from '../../Support/background'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { auditHoldingAction, holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { currentSecurityMode, ingestSecurityTriggers, setIncidentLegalHold, setSecurityMode } from '../../Support/security/incidents'
+import { escalateDuress, noteDuress } from '../../Support/security/duress-escalation'
+import { currentSecurityMode, setSecurityMode } from '../../Support/security/incidents'
 import { getHoldingDuressPins, verifyArmingCodeAsync } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
 import { opsKvDelete, opsKvGet, opsKvUpdate } from '../../Support/sqlite-kv'
@@ -24,7 +26,8 @@ const ANSWER_MS = 250
  * per-holding PIN hashes (never client-supplied hashes or default `'000000'`).
  * When the duress PIN is entered, returns identically to a normal disarm while
  * asynchronously raising a Tier 3 `duress_coercion` incident under Legal Hold
- * so response latency cannot reveal silent duress activation to a coercer.
+ * so response latency cannot reveal silent duress activation to a coercer. The
+ * duress is written down before the answer, and raised later if this try fails.
  */
 export default new Action({
   name: 'SecurityDuressAction',
@@ -122,27 +125,16 @@ export default new Action({
     })
 
     if (verdict.matched === 'duress') {
-      const userId = Number(farmer.id)
-      // Dispatch escalation asynchronously after identical mode transition.
-      void (async () => {
-        try {
-          const created = await ingestSecurityTriggers(farmId, {
-            signals: [{
-              sensorName: 'Operator keypad / mobile duress',
-              kind: 'dock_tamper',
-              zoneLabel: 'Main residence / yard console',
-              subject: 'silent_duress_disarm',
-              confidence: 1.0,
-            }],
-          })
-          if (created.ok && created.incident?.id) {
-            await setIncidentLegalHold([farmId], Number(created.incident.id), true, `DURESS-${Date.now()}`, userId)
-          }
-        }
-        catch (error) {
-          log.error(`[SecurityDuressAction] async duress escalation failed for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
-        }
-      })()
+      const pending = { farmId, userId: Number(farmer.id), enteredAt: new Date().toISOString() }
+      let key = ''
+      try {
+        key = noteDuress(farmId, pending.userId, new Date(pending.enteredAt))
+      }
+      catch (error) {
+        // The answer may not change, so the try below is all there is.
+        log.error(`[SecurityDuressAction] duress for farm ${farmId} could not be written down: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      inBackground(`duress escalation for farm ${farmId}`, () => escalateDuress(key, pending))
     }
 
     const elapsedMs = Date.now() - startedAt
