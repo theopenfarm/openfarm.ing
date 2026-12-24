@@ -86,7 +86,9 @@ try {
   }
   assert.equal((await post(input, '', true)).status, 401)
   assert.equal((await post(input, first.token, false)).status, 403)
-  assert.equal((await post(input, first.token, false, { Authorization: 'Bearer irrelevant' })).status, 401)
+  // A bearer header does not excuse a request the sign-in cookie could authorize.
+  assert.equal((await post(input, first.token, false, { Authorization: 'Bearer irrelevant' })).status, 403)
+  assert.equal((await post(input, '', false, { Authorization: 'Bearer irrelevant' })).status, 401)
   assert.equal((await post(requestFor(second))).status, 404)
   assert.equal((await post(requestFor({ farmId: first.farmId, fieldId: second.fieldId }))).status, 404)
   assert.equal((await post(`\uFEFF${input}`)).status, 400)
