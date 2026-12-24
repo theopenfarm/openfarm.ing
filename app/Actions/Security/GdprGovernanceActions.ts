@@ -1,21 +1,15 @@
 import { Action } from '@stacksjs/actions'
-import { rateLimit } from '@stacksjs/router'
 import { env } from '@stacksjs/env'
-import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { rateLimit } from '@stacksjs/router'
+import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { OPERATOR } from '../../Support/content/operator'
-import { normalizedAppUrl } from '../../Support/formResponse'
+import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { evaluateGdprAiActInterface } from '../../Support/security/gdpr-ai-act-interface'
 import { evaluateGdprConsentAndArt22 } from '../../Support/security/gdpr-consent-art22'
 import { evaluateEuDataActCompliance } from '../../Support/security/gdpr-eu-data-act'
-import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia } from '../../Support/security/gdpr-extended'
-import { DATASET_PURPOSES, evaluateGdprMinimization } from '../../Support/security/gdpr-minimization'
-import { evaluateNis2AndGdprIncident } from '../../Support/security/gdpr-nis2-incident'
-import { evaluateRetentionAndLegalHold, RETENTION_RECORD_CLASSES } from '../../Support/security/gdpr-retention-legal-hold'
-import { evaluateGdprSubprocessorChain } from '../../Support/security/gdpr-subprocessor-chain'
-import { evaluateTdddgAndPrivacyNotice } from '../../Support/security/gdpr-tdddg-cookies'
-import { evaluateGdprTomsAndArt26 } from '../../Support/security/gdpr-toms-art26'
+import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia, renderBdsgSection4SignageHtml } from '../../Support/security/gdpr-extended'
 import {
   auditGdprProcessorTransfer,
   buildHoldingGdprRopa,
@@ -34,6 +28,13 @@ import {
   summarizeGdprDsars,
   updateGdprDsar,
 } from '../../Support/security/gdpr-governance'
+import { DATASET_PURPOSES, evaluateGdprMinimization } from '../../Support/security/gdpr-minimization'
+import { evaluateNis2AndGdprIncident } from '../../Support/security/gdpr-nis2-incident'
+import { evaluateRetentionAndLegalHold, RETENTION_RECORD_CLASSES } from '../../Support/security/gdpr-retention-legal-hold'
+import { evaluateGdprSubprocessorChain } from '../../Support/security/gdpr-subprocessor-chain'
+import { evaluateTdddgAndPrivacyNotice } from '../../Support/security/gdpr-tdddg-cookies'
+import { evaluateGdprTomsAndArt26 } from '../../Support/security/gdpr-toms-art26'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { requireScopedHolding } from '../../Support/session'
 
@@ -88,19 +89,41 @@ export const GdprBreachManageAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = jsonBodyOf(request)
+    const htmlMode = wantsHtml(request)
+    const rawBody = bodyOrForm(request, {
+      operation: 'operation',
+      title: 'title',
+      discoveredAtIso: 'discovered_at_iso',
+      becameAwareAtIso: 'became_aware_at_iso',
+      affectedDataCategories: 'affected_data_categories',
+      impacts: 'impacts',
+      estimatedAffectedSubjects: 'estimated_affected_subjects',
+      dataEncryptedWithUncompromisedKey: 'data_encrypted_with_uncompromised_key',
+      containmentActions: 'containment_actions',
+      breachId: 'breach_id',
+      authorityReference: 'authority_reference',
+      lateNotificationReason: 'late_notification_reason',
+      subjectsNotified: 'subjects_notified',
+    })
+    const body = {
+      ...rawBody,
+      ...(typeof rawBody.affectedDataCategories === 'string' ? { affectedDataCategories: [rawBody.affectedDataCategories] } : {}),
+      ...(typeof rawBody.impacts === 'string' ? { impacts: [rawBody.impacts] } : {}),
+    }
     const op = parseAssessmentInput({ operation: maybe.oneOf(['record', 'mark_notified']) }, body)
     if (!op.ok)
-      return assessmentRefusal(op, scoped.headers)
+      return htmlMode ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_breach`, request) : assessmentRefusal(op, scoped.headers)
     const actor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
 
     if (op.input.operation === 'mark_notified') {
       const parsed = parseAssessmentInput(breachNotifyFields, body)
       if (!parsed.ok)
-        return assessmentRefusal(parsed, scoped.headers)
+        return htmlMode ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_breach`, request) : assessmentRefusal(parsed, scoped.headers)
       try {
         const updated = markGdprBreachNotified({ ...parsed.input, farmId: scoped.farmId, actor })
         if (!updated) {
+          if (htmlMode)
+            return seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_breach`, request)
           return openFarmProblemResponse({
             status: 404,
             code: 'gdpr_breach_not_found',
@@ -108,22 +131,42 @@ export const GdprBreachManageAction = new Action({
             detail: `No GDPR breach "${parsed.input.breachId}" exists on this holding.`,
           })
         }
-        return Response.json({ ok: true, data: updated }, { headers: scoped.headers })
+        recordHoldingAudit(scoped.farmId, {
+          actor,
+          action: 'security.gdpr_breach.mark_notified',
+          target: `breach:${updated.breachId}`,
+          metadata: { authorityReference: updated.authorityReference, subjectsNotifiedAt: updated.subjectsNotifiedAt },
+        })
+        return htmlMode
+          ? seeOther(`/dashboard/security?farm=${scoped.farmId}&ok=gdpr_breach_updated`, request)
+          : Response.json({ ok: true, data: updated }, { headers: scoped.headers })
       }
       catch (error) {
-        return assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to update GDPR breach.' }, scoped.headers)
+        return htmlMode
+          ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_breach`, request)
+          : assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to update GDPR breach.' }, scoped.headers)
       }
     }
 
     const parsed = parseAssessmentInput(breachCreateFields, body)
     if (!parsed.ok)
-      return assessmentRefusal(parsed, scoped.headers)
+      return htmlMode ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_breach`, request) : assessmentRefusal(parsed, scoped.headers)
     try {
       const record = recordGdprBreach({ ...parsed.input, farmId: scoped.farmId, recordedBy: actor })
-      return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
+      recordHoldingAudit(scoped.farmId, {
+        actor,
+        action: 'security.gdpr_breach.record',
+        target: `breach:${record.breachId}`,
+        metadata: { triageOutcome: record.triageOutcome, authorityDeadlineAt: record.authorityDeadlineAt },
+      })
+      return htmlMode
+        ? seeOther(`/dashboard/security?farm=${scoped.farmId}&ok=gdpr_breach_recorded`, request)
+        : Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
     }
     catch (error) {
-      return assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to record GDPR breach.' }, scoped.headers)
+      return htmlMode
+        ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_breach`, request)
+        : assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to record GDPR breach.' }, scoped.headers)
     }
   },
 })
@@ -244,19 +287,34 @@ export const GdprDsarManageAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = jsonBodyOf(request)
+    const htmlMode = wantsHtml(request)
+    const body = bodyOrForm(request, {
+      operation: 'operation',
+      subjectIdentifier: 'subject_identifier',
+      rightType: 'right_type',
+      receivedAtIso: 'received_at_iso',
+      identityVerified: 'identity_verified',
+      extendedTwoMonths: 'extended_two_months',
+      extensionNoticeReason: 'extension_notice_reason',
+      requestId: 'request_id',
+      status: 'status',
+      processingRestrictedArt18: 'processing_restricted_art18',
+      statutoryOverrideBasis: 'statutory_override_basis',
+    })
     const op = parseAssessmentInput({ operation: maybe.oneOf(['record', 'update']) }, body)
     if (!op.ok)
-      return assessmentRefusal(op, scoped.headers)
+      return htmlMode ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_dsar`, request) : assessmentRefusal(op, scoped.headers)
     const actor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
 
     if (op.input.operation === 'update') {
       const parsed = parseAssessmentInput(dsarUpdateFields, body)
       if (!parsed.ok)
-        return assessmentRefusal(parsed, scoped.headers)
+        return htmlMode ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_dsar`, request) : assessmentRefusal(parsed, scoped.headers)
       try {
         const updated = updateGdprDsar({ ...parsed.input, farmId: scoped.farmId, actor })
         if (!updated) {
+          if (htmlMode)
+            return seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_dsar`, request)
           return openFarmProblemResponse({
             status: 404,
             code: 'gdpr_dsar_not_found',
@@ -264,22 +322,42 @@ export const GdprDsarManageAction = new Action({
             detail: `No DSAR "${parsed.input.requestId}" exists on this holding.`,
           })
         }
-        return Response.json({ ok: true, data: updated }, { headers: scoped.headers })
+        recordHoldingAudit(scoped.farmId, {
+          actor,
+          action: 'security.gdpr_dsar.update',
+          target: `dsar:${updated.requestId}`,
+          metadata: { status: updated.status, processingRestrictedArt18: updated.processingRestrictedArt18 },
+        })
+        return htmlMode
+          ? seeOther(`/dashboard/security?farm=${scoped.farmId}&ok=gdpr_dsar_updated`, request)
+          : Response.json({ ok: true, data: updated }, { headers: scoped.headers })
       }
       catch (error) {
-        return assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to update DSAR.' }, scoped.headers)
+        return htmlMode
+          ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_dsar`, request)
+          : assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to update DSAR.' }, scoped.headers)
       }
     }
 
     const parsed = parseAssessmentInput(dsarCreateFields, body)
     if (!parsed.ok)
-      return assessmentRefusal(parsed, scoped.headers)
+      return htmlMode ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_dsar`, request) : assessmentRefusal(parsed, scoped.headers)
     try {
       const record = recordGdprDsar({ ...parsed.input, farmId: scoped.farmId, recordedBy: actor })
-      return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
+      recordHoldingAudit(scoped.farmId, {
+        actor,
+        action: 'security.gdpr_dsar.record',
+        target: `dsar:${record.requestId}`,
+        metadata: { rightType: record.rightType, dueAt: record.dueAt, processingRestrictedArt18: record.processingRestrictedArt18 },
+      })
+      return htmlMode
+        ? seeOther(`/dashboard/security?farm=${scoped.farmId}&ok=gdpr_dsar_recorded`, request)
+        : Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
     }
     catch (error) {
-      return assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to record DSAR.' }, scoped.headers)
+      return htmlMode
+        ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_dsar`, request)
+        : assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to record DSAR.' }, scoped.headers)
     }
   },
 })
@@ -363,6 +441,17 @@ export const GdprSignageAction = new Action({
       privacyPolicyUrl: `${baseUrl.replace(/\/$/, '')}/${locale === 'en' ? 'privacy' : `${locale}/privacy`}`,
       locale,
     })
+    const format = String(request.get('format') ?? 'json').trim().toLowerCase()
+    if (format === 'html') {
+      return new Response(renderBdsgSection4SignageHtml(signage), {
+        status: 200,
+        headers: {
+          ...scoped.headers,
+          'Content-Type': 'text/html; charset=utf-8',
+          'X-Signage-Sha256': signage.signageSha256,
+        },
+      })
+    }
     return Response.json({ ok: true, data: signage }, { headers: scoped.headers })
   },
 })

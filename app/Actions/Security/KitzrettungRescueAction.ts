@@ -13,7 +13,7 @@ import { RESOLVED_DETECTION_STATES } from '../../Support/dashboard'
 import { defineAssessment, maybe, need } from '../../Support/assessment'
 import { BIRD_SPECIES_GROUPS, DETERRENT_METHODS, evaluateBirdDeterrenceCompliance } from '../../Support/wildlife/bird-deterrence-compliance'
 import type { FawnPinInput } from '../../Support/wildlife/kitzrettung'
-import { confirmFawnRescued, createKitzrettungLink, evaluateKitzrettungCompliance, listKitzrettungLinks, RESCUE_LINK_MAX_PINS, revokeKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
+import { confirmFawnReleased, confirmFawnRescued, createKitzrettungLink, evaluateKitzrettungCompliance, listKitzrettungLinks, RESCUE_LINK_MAX_PINS, revokeKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
 import { evaluateWildlifeMowingCorridor } from '../../Support/wildlife/wildlife-corridor-and-mowing'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -223,18 +223,29 @@ export const KitzrettungConfirmAction = new Action({
     const token = String(request.getParam('token') ?? '').trim()
     const pinId = String(request.get('pin_id') ?? '').trim()
     const volunteer = String(request.get('volunteer') ?? '').trim()
+    const actionKind = String(request.get('action') ?? 'rescue').trim().toLowerCase()
 
-    const result = confirmFawnRescued(token, pinId, volunteer)
+    const result = actionKind === 'release'
+      ? confirmFawnReleased(token, pinId, volunteer)
+      : confirmFawnRescued(token, pinId, volunteer)
     if (wantsHtml(request)) {
-      const outcome = result.ok ? '?ok=rescued' : result.reason === 'already_rescued' ? '?e=already' : '?e=invalid'
+      const outcome = result.ok
+        ? (actionKind === 'release' ? '?ok=released' : '?ok=rescued')
+        : result.reason === 'already_rescued'
+          ? '?e=already'
+          : result.reason === 'already_released'
+            ? '?e=already_released'
+            : '?e=invalid'
       const redirect = seeOther(`/rescue/${encodeURIComponent(token)}${outcome}`, request)
       for (const [k, v] of Object.entries(CAPABILITY_HEADERS))
         redirect.headers.set(k, v)
       return redirect
     }
 
-    if (!result.ok)
-      return Response.json({ ok: false, message: result.reason }, { status: result.reason === 'already_rescued' ? 409 : 400, headers: CAPABILITY_HEADERS })
+    if (!result.ok) {
+      const conflict = result.reason === 'already_rescued' || result.reason === 'already_released' || result.reason === 'not_rescued'
+      return Response.json({ ok: false, message: result.reason }, { status: conflict ? 409 : 400, headers: CAPABILITY_HEADERS })
+    }
 
     return Response.json({ ok: true, data: result.session }, { headers: CAPABILITY_HEADERS })
   },

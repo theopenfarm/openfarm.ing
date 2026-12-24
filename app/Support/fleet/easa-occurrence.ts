@@ -252,3 +252,54 @@ export function summarizeEasaOccurrences(farmId: number, now = new Date()) {
     groundingCount: items.filter(i => i.groundingRequired && !i.groundingReleasedAt).length,
   }
 }
+
+const ADREP_EVENT_MAP: Record<EasaOccurrenceKind, { adrepCode: string, severityClass: string }> = {
+  fatal_or_serious_injury: { adrepCode: 'INJ-SER', severityClass: 'ACCIDENT' },
+  manned_aircraft_collision_or_airprox: { adrepCode: 'MAC-AIRPROX', severityClass: 'SERIOUS_INCIDENT' },
+  ground_impact_populated_area: { adrepCode: 'GCOL-UAS', severityClass: 'SERIOUS_INCIDENT' },
+  flyaway_or_loss_of_containment: { adrepCode: 'LOC-UAS', severityClass: 'INCIDENT' },
+  c2_or_fts_failure: { adrepCode: 'SCF-C2', severityClass: 'INCIDENT' },
+  airspace_incursion: { adrepCode: 'ATM-INCUR', severityClass: 'INCIDENT' },
+  battery_thermal_runaway: { adrepCode: 'F-NI-BATT', severityClass: 'SERIOUS_INCIDENT' },
+  minor_technical_defect: { adrepCode: 'SCF-NP', severityClass: 'OCCURRENCE_WITHOUT_SAFETY_EFFECT' },
+}
+
+/**
+ * Build an ECCAIRS 2 / E5X-structured JSON export for LBA and EU Regulation
+ * (EU) 376/2014 mandatory occurrence reporting portals.
+ */
+export function buildEccairs2OccurrenceExport(farmId: number, now = new Date()) {
+  const occurrences = listEasaOccurrences(farmId, now)
+  const core = {
+    schema: 'ECCAIRS2-E5X-UAS-JSON-v1' as const,
+    regulation: 'Regulation (EU) No 376/2014 & Implementing Regulation (EU) 2019/947 Art. 19(2)',
+    farmId,
+    exportedAt: now.toISOString(),
+    reportingEntities: occurrences.map(occ => ({
+      localOccurrenceId: occ.occurrenceId,
+      eccairsReference: occ.eccairsReference ?? null,
+      aircraftSerial: occ.assetSerial,
+      occurrenceClass: ADREP_EVENT_MAP[occ.kind].severityClass,
+      adrepEventType: ADREP_EVENT_MAP[occ.kind].adrepCode,
+      uasCategoryKind: occ.kind,
+      utcOccurredAt: occ.occurredAt,
+      utcBecameAwareAt: occ.becameAwareAt,
+      statutory72hDeadlineUtc: occ.reportingDeadlineAt,
+      mandatoryReport: occ.mandatory72hReport,
+      reportedToAuthorityAt: occ.reportedToAuthorityAt ?? null,
+      overdue72h: occ.overdue72h,
+      locationNarrative: occ.locationDescription ?? '',
+      narrativeSummary: occ.summary,
+      correctiveAction: occ.correctiveAction ?? '',
+      airframeGroundingRequired: occ.groundingRequired,
+      groundingReleasedAt: occ.groundingReleasedAt ?? null,
+      groundingReleasedBy: occ.groundingReleasedBy ?? null,
+      groundingReleaseEvidence: occ.groundingReleaseEvidence ?? '',
+      recordSha256: occ.recordSha256,
+    })),
+  }
+  return {
+    ...core,
+    exportSha256: sha256Hex(canonicalJson(core)),
+  }
+}

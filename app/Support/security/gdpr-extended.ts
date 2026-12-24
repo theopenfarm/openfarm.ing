@@ -1,3 +1,4 @@
+import { escapeMarkup } from '../markup'
 import { canonicalJson, sha256Hex } from './privacy'
 
 /**
@@ -306,4 +307,68 @@ export function buildBdsgSection4Signage(input: {
     ...core,
     signageSha256: sha256Hex(canonicalJson(core)),
   }
+}
+
+export type BdsgSection4Signage = ReturnType<typeof buildBdsgSection4Signage>
+
+/** Render a print-ready A4 HTML entrance sign conforming to DSK BDSG §4(2) layered transparency rules. */
+export function renderBdsgSection4SignageHtml(sign: BdsgSection4Signage): string {
+  const labels = sign.locale === 'de'
+    ? { controller: 'Verantwortlicher', dpo: 'Datenschutz / Kontakt', purpose: 'Zweck', basis: 'Rechtsgrundlage', retention: 'Speicherdauer', masks: 'Datenschutzmasken', rights: 'Betroffenenrechte', more: 'Vollständige Datenschutzhinweise', print: 'Schild drucken' }
+    : sign.locale === 'nl'
+      ? { controller: 'Verwerkingsverantwoordelijke', dpo: 'Privacycontact / FG', purpose: 'Doel', basis: 'Rechtsgrond', retention: 'Bewaartermijn', masks: 'Privacymaskers', rights: 'Rechten van betrokkenen', more: 'Volledige privacyverklaring', print: 'Bord afdrukken' }
+      : { controller: 'Data Controller', dpo: 'Privacy / DPO Contact', purpose: 'Purpose', basis: 'Lawful Basis', retention: 'Retention Period', masks: 'Privacy Masks', rights: 'Data Subject Rights', more: 'Full Privacy Notice', print: 'Print sign' }
+
+  const e = escapeMarkup
+  return `<!doctype html>
+<html lang="${e(sign.locale)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>${e(sign.headline)}</title>
+<style>
+  @page { size: A4 portrait; margin: 16mm; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #111; background: #fff; margin: 0; padding: 24px; }
+  .sheet { max-width: 720px; margin: 0 auto; border: 4px solid #111; border-radius: 12px; padding: 28px; }
+  .banner { display: flex; align-items: center; gap: 18px; border-bottom: 3px solid #111; padding-bottom: 18px; margin-bottom: 20px; }
+  .icon { width: 64px; height: 64px; flex: 0 0 64px; }
+  h1 { font-size: 22px; line-height: 1.25; margin: 0; }
+  dl { margin: 0; display: grid; gap: 14px; }
+  dt { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #444; font-weight: 700; }
+  dd { margin: 3px 0 0; font-size: 15px; line-height: 1.45; }
+  .foot { margin-top: 22px; padding-top: 14px; border-top: 1px solid #bbb; font-size: 11px; color: #444; font-family: ui-monospace, SFMono-Regular, monospace; word-break: break-all; }
+  .print-btn { margin-bottom: 16px; padding: 8px 14px; font-size: 14px; border: 1px solid #111; background: #fff; border-radius: 6px; cursor: pointer; }
+  @media print { body { padding: 0; } .no-print { display: none; } }
+</style>
+</head>
+<body>
+  <div class="no-print" style="max-width:720px;margin:0 auto;">
+    <button class="print-btn" onclick="window.print()">${e(labels.print)}</button>
+  </div>
+  <main class="sheet">
+    <header class="banner">
+      <svg class="icon" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="4" y="14" width="38" height="36" rx="6" fill="none" stroke="#111" stroke-width="4"/>
+        <polygon points="42,26 60,16 60,48 42,38" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+        <circle cx="23" cy="32" r="8" fill="#111"/>
+      </svg>
+      <h1>${e(sign.headline)}</h1>
+    </header>
+    <dl>
+      <div><dt>${e(labels.controller)}</dt><dd>${e(sign.controllerName)}</dd></div>
+      <div><dt>${e(labels.dpo)}</dt><dd>${e(sign.dpoContactEmail)}</dd></div>
+      <div><dt>${e(labels.purpose)}</dt><dd>${e(sign.purpose)}</dd></div>
+      <div><dt>${e(labels.basis)}</dt><dd>${e(sign.lawfulBasis)}</dd></div>
+      <div><dt>${e(labels.retention)}</dt><dd>${e(sign.retention)}</dd></div>
+      <div><dt>${e(labels.masks)}</dt><dd>${e(sign.masks)}</dd></div>
+      <div><dt>${e(labels.rights)}</dt><dd>${e(sign.rights)}</dd></div>
+      <div><dt>${e(labels.more)}</dt><dd>${e(sign.fullNoticeUrl)}</dd></div>
+    </dl>
+    <footer class="foot">
+      Standard: ${e(sign.standard)} | Generated: ${e(sign.generatedAt)} | Zone SHA-256: ${e(sign.zoneDigestSha256 || 'unverified')} | Sign SHA-256: ${e(sign.signageSha256)}
+    </footer>
+  </main>
+</body>
+</html>`
 }

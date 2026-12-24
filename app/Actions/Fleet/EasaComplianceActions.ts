@@ -1,13 +1,13 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateGermanAirspacePermits } from '../../Support/fleet/easa-airspace-permits'
 import { evaluateBatteryChargingFireSafety } from '../../Support/fleet/easa-battery-charging-fire'
 import { evaluateEasaCrossBorderCompliance } from '../../Support/fleet/easa-crossborder'
 import { evaluateGeoCagingAndGrb } from '../../Support/fleet/easa-geo-caging-grb'
 import { evaluateEasaLucAndOmCompliance } from '../../Support/fleet/easa-luc-om'
 import { evaluateCampMaintenance } from '../../Support/fleet/easa-maintenance-camp'
-import { EASA_OCCURRENCE_KINDS, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../Support/fleet/easa-occurrence'
+import { buildEccairs2OccurrenceExport, EASA_OCCURRENCE_KINDS, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../Support/fleet/easa-occurrence'
 import { EASA_AIRSPACE_CLASSES, EASA_OPERATION_MODES, EASA_PILOT_CERTIFICATES, EASA_POPULATION_DENSITIES, EASA_UAS_CLASSES, evaluateEasaOperation } from '../../Support/fleet/easa-operations'
 import { EASA_PREDEFINED_SCENARIOS, evaluateEasaPdraSts } from '../../Support/fleet/easa-pdra-sts'
 import { evaluateWeatherIcingAndKp } from '../../Support/fleet/easa-weather-icing-notam'
@@ -15,8 +15,10 @@ import { evaluatePilotCurrency } from '../../Support/fleet/pilot-currency'
 import { evaluateRedAndBatteryCompliance, RADIO_BANDS } from '../../Support/fleet/red-battery-compliance'
 import { evaluateSoraOsoReadiness, SORA_ROBUSTNESS_LEVELS, SORA_SAILS } from '../../Support/fleet/sora-oso'
 import { evaluateUspaceConformance } from '../../Support/fleet/uspace-conformance'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { requireScopedHolding } from '../../Support/session'
 
 /**
@@ -93,6 +95,19 @@ export const EasaOccurrenceListAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
     if (!scoped.ok)
       return scoped.response
+    const format = String(request.get('format') ?? 'json').trim().toLowerCase()
+    if (format === 'eccairs') {
+      const payload = buildEccairs2OccurrenceExport(scoped.farmId)
+      return new Response(JSON.stringify(payload, null, 2), {
+        status: 200,
+        headers: {
+          ...scoped.headers,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': `attachment; filename="openfarming-eccairs2-farm-${scoped.farmId}.json"`,
+          'X-Eccairs-Sha256': payload.exportSha256,
+        },
+      })
+    }
     return Response.json({
       ok: true,
       data: {
@@ -121,19 +136,34 @@ export const EasaOccurrenceRecordAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = jsonBodyOf(request)
+    const htmlMode = wantsHtml(request)
+    const body = bodyOrForm(request, {
+      operation: 'operation',
+      assetSerial: 'asset_serial',
+      kind: 'kind',
+      occurredAtIso: 'occurred_at_iso',
+      becameAwareAtIso: 'became_aware_at_iso',
+      summary: 'summary',
+      locationDescription: 'location_description',
+      occurrenceId: 'occurrence_id',
+      eccairsReference: 'eccairs_reference',
+      correctiveAction: 'corrective_action',
+      evidence: 'evidence',
+    })
     const op = parseAssessmentInput({ operation: maybe.oneOf(['record', 'mark_reported', 'release_grounding']) }, body)
     if (!op.ok)
-      return assessmentRefusal(op, scoped.headers)
+      return htmlMode ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request) : assessmentRefusal(op, scoped.headers)
 
     const actor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
     if (op.input.operation === 'release_grounding') {
       const parsed = parseAssessmentInput(occurrenceReleaseFields, body)
       if (!parsed.ok)
-        return assessmentRefusal(parsed, scoped.headers)
+        return htmlMode ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request) : assessmentRefusal(parsed, scoped.headers)
       try {
         const updated = releaseOccurrenceGrounding({ ...parsed.input, farmId: scoped.farmId, inspector: actor })
         if (!updated) {
+          if (htmlMode)
+            return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request)
           return openFarmProblemResponse({
             status: 404,
             code: 'occurrence_not_found',
@@ -141,19 +171,31 @@ export const EasaOccurrenceRecordAction = new Action({
             detail: `No occurrence "${parsed.input.occurrenceId}" exists on this holding.`,
           })
         }
-        return Response.json({ ok: true, data: updated }, { headers: scoped.headers })
+        recordHoldingAudit(scoped.farmId, {
+          actor,
+          action: 'fleet.easa_occurrence.release_grounding',
+          target: `occurrence:${updated.occurrenceId}`,
+          metadata: { assetSerial: updated.assetSerial, recordSha256: updated.recordSha256 },
+        })
+        return htmlMode
+          ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=occurrence_released`, request)
+          : Response.json({ ok: true, data: updated }, { headers: scoped.headers })
       }
       catch (error) {
-        return assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to release occurrence grounding.' }, scoped.headers)
+        return htmlMode
+          ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request)
+          : assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to release occurrence grounding.' }, scoped.headers)
       }
     }
     if (op.input.operation === 'mark_reported') {
       const parsed = parseAssessmentInput(occurrenceReportFields, body)
       if (!parsed.ok)
-        return assessmentRefusal(parsed, scoped.headers)
+        return htmlMode ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request) : assessmentRefusal(parsed, scoped.headers)
       try {
         const updated = markEasaOccurrenceReported({ ...parsed.input, farmId: scoped.farmId, actor })
         if (!updated) {
+          if (htmlMode)
+            return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request)
           return openFarmProblemResponse({
             status: 404,
             code: 'occurrence_not_found',
@@ -161,22 +203,42 @@ export const EasaOccurrenceRecordAction = new Action({
             detail: `No occurrence "${parsed.input.occurrenceId}" exists on this holding.`,
           })
         }
-        return Response.json({ ok: true, data: updated }, { headers: scoped.headers })
+        recordHoldingAudit(scoped.farmId, {
+          actor,
+          action: 'fleet.easa_occurrence.mark_reported',
+          target: `occurrence:${updated.occurrenceId}`,
+          metadata: { assetSerial: updated.assetSerial, eccairsReference: updated.eccairsReference },
+        })
+        return htmlMode
+          ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=occurrence_reported`, request)
+          : Response.json({ ok: true, data: updated }, { headers: scoped.headers })
       }
       catch (error) {
-        return assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to update occurrence.' }, scoped.headers)
+        return htmlMode
+          ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request)
+          : assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to update occurrence.' }, scoped.headers)
       }
     }
 
     const parsed = parseAssessmentInput(occurrenceRecordFields, body)
     if (!parsed.ok)
-      return assessmentRefusal(parsed, scoped.headers)
+      return htmlMode ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request) : assessmentRefusal(parsed, scoped.headers)
     try {
       const record = recordEasaOccurrence({ ...parsed.input, farmId: scoped.farmId, recordedBy: actor })
-      return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
+      recordHoldingAudit(scoped.farmId, {
+        actor,
+        action: 'fleet.easa_occurrence.record',
+        target: `occurrence:${record.occurrenceId}`,
+        metadata: { assetSerial: record.assetSerial, kind: record.kind, groundingRequired: record.groundingRequired, reportingDeadlineAt: record.reportingDeadlineAt },
+      })
+      return htmlMode
+        ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=occurrence_recorded`, request)
+        : Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
     }
     catch (error) {
-      return assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to record occurrence.' }, scoped.headers)
+      return htmlMode
+        ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request)
+        : assessmentRefusal({ error: error instanceof Error ? error.message : 'Unable to record occurrence.' }, scoped.headers)
     }
   },
 })
