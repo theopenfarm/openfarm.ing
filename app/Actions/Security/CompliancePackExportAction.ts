@@ -1,12 +1,15 @@
 import { Action } from '@stacksjs/actions'
 import { holdingReport } from '../../Support/agronomy/holding-report'
 import { dashboardFor } from '../../Support/dashboard'
+import { summarizeEasaOccurrences } from '../../Support/fleet/easa-occurrence'
 import { holdingForAction } from '../../Support/holding-request'
 import { everyMoveFor } from '../../Support/herding/moves'
+import { evaluateHoldingComplianceScorecard } from '../../Support/security/compliance-scorecard'
+import { summarizeGdprBreaches, summarizeGdprDsars } from '../../Support/security/gdpr-governance'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { measuredCertificate } from '../../Support/security/measured-readiness'
 import { canonicalJson, sha256Hex } from '../../Support/security/privacy'
-import { userFromNativeRequest } from '../../Support/session'
+import { requireScopedHolding, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -44,12 +47,18 @@ export default new Action({
       return Response.json({ ok: false, message: 'Check reporting sources and reconcile missing application evidence.' }, { status: 503, headers: PRIVATE_JSON })
     const { ledger: sustainability, activity, nutrient } = report
     const { certificate: insurerCertificate, drill } = measuredCertificate(board.farm!.name, overview)
+    const complianceScorecard = evaluateHoldingComplianceScorecard({
+      farmId: selectedFarmId,
+      farmName: board.farm!.name,
+      overview,
+    })
     const generatedAt = new Date().toISOString()
 
     const pack = {
       version: 1,
       generatedAt,
       holding: { id: selectedFarmId, ...(board.farm ?? {}) },
+      complianceScorecard,
       insurerCertificate,
       readinessDrill: drill,
       sustainability, activity, nutrient,
@@ -67,6 +76,10 @@ export default new Action({
         soraPermitRef: overview.permit.soraPermitRef,
         soraValid: overview.permit.soraValid,
         gdprSignageVerifiedAt: overview.permit.gdprSignageVerifiedAt,
+        dpiaCompletedAt: overview.permit.dpiaCompletedAt,
+        easaOccurrences: summarizeEasaOccurrences(selectedFarmId),
+        gdprBreaches: summarizeGdprBreaches(selectedFarmId),
+        gdprDsars: summarizeGdprDsars(selectedFarmId),
       },
     }
 
@@ -80,5 +93,24 @@ export default new Action({
         },
       },
     )
+  },
+})
+
+export const ComplianceScorecardAction = new Action({
+  name: 'ComplianceScorecardAction',
+  description: 'Evaluate live four-pillar EU aviation, plant-protection, TierSchG, and GDPR/BDSG compliance scorecard for the holding',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+    const overview = await securityOverviewFor(scoped.farmId)
+    const scorecard = evaluateHoldingComplianceScorecard({
+      farmId: scoped.farmId,
+      farmName: scoped.farmName ?? `Holding #${scoped.farmId}`,
+      overview,
+    })
+    return Response.json({ ok: true, data: scorecard }, { headers: scoped.headers })
   },
 })

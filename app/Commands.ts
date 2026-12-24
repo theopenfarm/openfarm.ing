@@ -89,4 +89,6 @@ export default {
   'security:sunset-audit': 'OpsSunsetAudit',
   // Audits documentation completeness across commands, models, jobs, sidebar/internal links, and copy hygiene.
   'docs:audit': 'DocsAudit',
+  // Audits every live holding across EU aviation, plant-protection, TierSchG, and GDPR/BDSG compliance pillars.
+  'compliance:audit': 'ComplianceAudit',
 } satisfies CommandRegistry

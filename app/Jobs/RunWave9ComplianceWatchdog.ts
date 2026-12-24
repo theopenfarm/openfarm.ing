@@ -2,6 +2,7 @@ import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { checkFieldEntryClearance, listFieldSprayLockouts } from '../Support/agronomy/phi-rei-lockout'
 import { listWaterPermits } from '../Support/agronomy/water-permit'
+import { listEasaOccurrences } from '../Support/fleet/easa-occurrence'
 import { listVeterinaryTreatments } from '../Support/herding/veterinary-withdrawal'
 import type { LiveHolding } from '../Support/holdings'
 import { liveHoldings } from '../Support/holdings'
@@ -9,11 +10,12 @@ import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher
 import type { UpkeepNotice } from '../Support/notifications/upkeep'
 import { tellOwnerOnce } from '../Support/notifications/upkeep'
 import { listEdgeDevices } from '../Support/security/edge-enrollment'
+import { listGdprBreaches, listGdprDsars } from '../Support/security/gdpr-governance'
 import { listCspViolationSummary, verifyHoldingAuditChain } from '../Support/security/holding-audit'
 
 export interface HoldingWatchdogFinding {
   farmId: number
-  category: 'phi_rei' | 'tamg_withdrawal' | 'edge_key_age' | 'water_permit' | 'audit_chain' | 'csp_spike'
+  category: 'phi_rei' | 'tamg_withdrawal' | 'edge_key_age' | 'water_permit' | 'audit_chain' | 'csp_spike' | 'easa_occurrence' | 'gdpr_breach' | 'gdpr_dsar'
   severity: 'info' | 'warning' | 'critical'
   message: string
   /** Set when the owner can do something about it, and so is told. */
@@ -112,6 +114,91 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
       message: `Holding security audit hash chain failed at sequence #${chain.brokenAtSeq ?? '?'}.`,
       notice: { keys: [`audit_chain:${chain.brokenAtSeq ?? 'unknown'}`], item: { code: 'audit_chain', entry: chain.brokenAtSeq ?? null } },
     })
+  }
+
+  // 6. Mandatory 72-hour EASA aviation occurrence reporting & open airframe grounding holds (Reg. (EU) 376/2014)
+  const nowDate = new Date(nowMs)
+  for (const occ of listEasaOccurrences(farmId, nowDate)) {
+    if (occ.overdue72h) {
+      findings.push({
+        farmId,
+        category: 'easa_occurrence',
+        severity: 'critical',
+        message: `EASA occurrence ${occ.occurrenceId} (${occ.assetSerial}) passed its 72-hour ECCAIRS 2 reporting deadline (${occ.reportingDeadlineAt}).`,
+      })
+    }
+    else if (occ.mandatory72hReport && !occ.reportedToAuthorityAt && occ.hoursUntilDeadline !== null && occ.hoursUntilDeadline <= 24) {
+      findings.push({
+        farmId,
+        category: 'easa_occurrence',
+        severity: 'critical',
+        message: `EASA occurrence ${occ.occurrenceId} (${occ.assetSerial}) has ${occ.hoursUntilDeadline} h remaining to file with LBA / ECCAIRS 2.`,
+      })
+    }
+    if (occ.groundingRequired && !occ.groundingReleasedAt) {
+      findings.push({
+        farmId,
+        category: 'easa_occurrence',
+        severity: 'warning',
+        message: `Aircraft ${occ.assetSerial} remains grounded under open occurrence ${occ.occurrenceId} pending inspector release.`,
+      })
+    }
+  }
+
+  // 7. GDPR Art. 33/34 72-hour personal data breach reporting deadlines
+  for (const breach of listGdprBreaches(farmId, nowDate)) {
+    if (breach.overdue72h) {
+      findings.push({
+        farmId,
+        category: 'gdpr_breach',
+        severity: 'critical',
+        message: `GDPR breach ${breach.breachId} passed its 72-hour Art. 33 supervisory authority deadline (${breach.authorityDeadlineAt}); file immediately with lateNotificationReason.`,
+      })
+    }
+    else if (breach.notifyAuthorityRequired && !breach.authorityNotifiedAt && breach.hoursUntilDeadline !== null && breach.hoursUntilDeadline <= 24) {
+      findings.push({
+        farmId,
+        category: 'gdpr_breach',
+        severity: 'critical',
+        message: `GDPR breach ${breach.breachId} has ${breach.hoursUntilDeadline} h remaining for Art. 33 supervisory authority notification.`,
+      })
+    }
+    if (breach.notifySubjectsRequired && !breach.subjectsNotifiedAt) {
+      findings.push({
+        farmId,
+        category: 'gdpr_breach',
+        severity: 'critical',
+        message: `High-risk GDPR breach ${breach.breachId} requires Art. 34 notification to affected data subjects without undue delay.`,
+      })
+    }
+  }
+
+  // 8. GDPR Art. 12(3) 1-month DSAR SLA & active Art. 18 processing restrictions
+  for (const dsar of listGdprDsars(farmId, nowDate)) {
+    if (dsar.overdue) {
+      findings.push({
+        farmId,
+        category: 'gdpr_dsar',
+        severity: 'critical',
+        message: `GDPR DSAR ${dsar.requestId} (${dsar.rightType}) passed its Art. 12(3) deadline (${dsar.dueAt}).`,
+      })
+    }
+    else if (dsar.daysUntilDue !== null && dsar.daysUntilDue <= 5) {
+      findings.push({
+        farmId,
+        category: 'gdpr_dsar',
+        severity: 'warning',
+        message: `GDPR DSAR ${dsar.requestId} (${dsar.rightType}) is due in ${dsar.daysUntilDue} day(s).`,
+      })
+    }
+    if (dsar.processingRestrictedArt18) {
+      findings.push({
+        farmId,
+        category: 'gdpr_dsar',
+        severity: 'warning',
+        message: `Active GDPR Art. 18 processing restriction on ${dsar.requestId}; restrict processing beyond storage until resolved.`,
+      })
+    }
   }
 
   return findings
