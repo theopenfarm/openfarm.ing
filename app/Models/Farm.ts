@@ -35,7 +35,7 @@ export default defineModel({
   // shows up on no dashboard.
   belongsTo: ['User'],
 
-  hasMany: ['Field', 'Drone', 'Mission', 'Herd', 'HerdMove'],
+  hasMany: ['Field', 'Drone', 'Mission', 'Herd', 'HerdMove', 'TreeOffering'],
 
   attributes: {
     name: {

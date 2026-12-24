@@ -2429,6 +2429,102 @@ declare module '@stacksjs/database' {
       status: "draft" | "ready" | "applied" | "superseded"
       notes: string
     }
+    tree_adoptions: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      tree_offering_id: number
+      farm_id: number
+      user_id: number
+      subscription_id: number
+      provider_subscription_id: string
+      provider_checkout_session_id: string
+      billing_mode: "stripe" | "local"
+      status: "pending" | "active" | "past_due" | "canceling" | "canceled"
+      tree_nickname: string
+      dedication: string
+      quantity: number
+      unit_price_cents: number
+      currency: "eur" | "usd" | "gbp"
+      billing_interval: "year" | "month"
+      shipments_per_year: number
+      shipping_name: string
+      shipping_address: string
+      current_period_end: string
+      cancel_at_period_end: number
+      started_at: string
+      canceled_at: string
+    }
+    tree_offerings: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      deleted_at: string | null
+      farm_id: number
+      field_id: number
+      slug: string
+      name: string
+      species: "orange" | "olive" | "lemon" | "almond" | "apple" | "cherry" | "fig" | "walnut" | "avocado" | "peach"
+      variety: string
+      tree_code: string
+      region: string
+      story: string
+      planted_year: number
+      latitude: number
+      longitude: number
+      annual_price_cents: number
+      currency: "eur" | "usd" | "gbp"
+      billing_interval: "year" | "month"
+      shipments_per_year: number
+      harvest_months: string
+      box_weight_kg: number
+      box_contents: string
+      capacity: number
+      status: "active" | "paused" | "archived"
+      payment_product_id: number
+      provider_product_id: string
+      provider_price_id: string
+    }
+    tree_shipments: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      tree_adoption_id: number
+      tree_offering_id: number
+      farm_id: number
+      season_label: string
+      status: "scheduled" | "harvested" | "packed" | "shipped" | "delivered"
+      scheduled_for: string
+      harvested_at: string
+      shipped_at: string
+      delivered_at: string
+      weight_kg: number
+      carrier: string
+      tracking_code: string
+      notes: string
+    }
+    tree_updates: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      tree_offering_id: number
+      farm_id: number
+      author_user_id: number
+      stage: "dormant" | "blossom" | "fruit_set" | "growing" | "ripening" | "harvest" | "pruning" | "drone_scan"
+      title: string
+      body: string
+      canopy_health_pct: number
+      rainfall_mm: number
+      recorded_at: string
+    }
     usage_events: {
       // columns
       id: number

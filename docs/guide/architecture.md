@@ -39,7 +39,7 @@ ever disagree, that is a bug rather than a stale copy.
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Thirty-one models: `Feature`, `UseCase`, `DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `DetectionPhoto`, `FlightTrack`, `FlightFrame`, `FarmAerial`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdCount`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
+| `app/Models/` | Thirty-five models: `Feature`, `UseCase`, `DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `DetectionPhoto`, `FlightTrack`, `FlightFrame`, `FarmAerial`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdCount`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), the orchard tree adoption domain (`TreeOffering`, `TreeAdoption`, `TreeUpdate`, `TreeShipment`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
 | `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, `Newsletter/`, and `Leads/` |
 | `app/Commands/` | 26 registered CLI commands: `site:discovery`, `catalog:sync`, `og:generate`, `demo:account`, `demo:fill`, `imagery:attach`, `docs:shots`, `herding:sim`, `herding:precompute`, `surveys:import`, `security:ops`, `db:verify-snapshot`, `db:checkpoint`, `security:verify-chain`, `ops:audit`, `db:stats`, `i18n:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `security:fim-audit`, `ops:sbom`, `security:deps-audit`, `security:sunset-audit`, `compliance:audit`, and `docs:audit`. The framework's own commands, such as `db:backup`, come on top |
 | `app/Jobs/` | Twenty-three background jobs: `ScheduleCapabilityFlights`, `PlanHerdMoves`, `PurgeExpiredSecurityClips`, `MonitorSecurityHeartbeats`, `MonitorLoneWorkerCheckIns`, `DeliverAlerts`, `MonitorHerdDrives`, `CheckSecurityExpiries`, `WarnFrostNights`, `WatchDrones`, `RefreshAerials`, `RunSecurityReadinessDrill`, `RunRetentionSweep`, `PurgeDetachedHoldings`, `RunWave9ComplianceWatchdog`, `AuditIntegrityAndEnergy`, `SendWeeklyHoldingDigest`, `PurgeUnconfirmedSignups`, `SendWelcomeEmail`, `SendSignUpEmail`, `SendPasswordResetLink`, `SendTeamInvitation`, and `SendVisitBookingNotice` |
@@ -51,7 +51,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Thirty-one models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; nineteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
+Thirty-five models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; nineteen describe farm operations and survey evidence; four describe orchard tree adoption subscriptions and harvest shipments; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
@@ -95,6 +95,10 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `SecurityPermit` | SORA aviation, night-flight, GDPR signage, protected-species, and control-room credentials | Checked before aerial verification |
 | `PerimeterZone` | Signed property boundary, privacy masks, and acoustic `Nachtruhe` quiet sectors | Hashed into `zone_digest_sha256` |
 | `AuthorizedPresence` | Allowlisted delivery passes, staff beacons, farm vehicles, and Livestock Guardian Dog collars | Suppresses false alarms cleanly |
+| `TreeOffering` | An adoptable orchard tree (orange, olive, lemon, almond, apple, etc.) listed by a holding with annual/monthly pricing and shipments per year | Backed by native `payment_products` and Stripe Product/Price when configured |
+| `TreeAdoption` | A subscriber's recurring tree rental linked to Stacks `subscriptions`, tree nickname, dedication and shipping details | Enforces tree capacity and supports cancel-at-period-end and resume |
+| `TreeUpdate` | Seasonal orchard journal entry posted by the farmer (blossom, fruit set, drone scan, ripening, harvest) | Displayed on the tree profile so adopters follow their tree year-round |
+| `TreeShipment` | Physical harvest box scheduled, packed and dispatched under a `TreeAdoption` | Tracks carrier, tracking code, box weight and harvest tasting notes |
 
 `Mission.purpose` carries a **feature slug**. That is what connects the
 capability catalog on the marketing site to the flights that actually happened
