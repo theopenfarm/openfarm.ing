@@ -25,6 +25,9 @@ const config: PickierOptions = {
     'eslint/no-var': 'error',
     // Schema changes come from the models; only data migrations are written by hand.
     'pickier/no-handrolled-migrations': ['error', { allow: migrationsAlreadyRun, allowDataMigrations: true }],
+    // `--fix` strips `: RequestInstance` off every handler. Without it the type of
+    // a handler depends on which file is checked first, and tests that call one fail.
+    'pickier/stacks-route-hygiene': ['warn', { stacksOnly: true, noTypedRequestParam: false }],
     // Disable regexp rules that cause false positives on route definitions
     'regexp/no-unused-capturing-group': 'off',
     'regexp/no-super-linear-backtracking': 'off',
