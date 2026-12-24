@@ -8,6 +8,7 @@ import { holdingReport } from '../Support/agronomy/holding-report'
 import type { LiveHolding } from '../Support/holdings'
 import { liveHoldings } from '../Support/holdings'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { isSubjectProcessingRestricted } from '../Support/security/gdpr-governance'
 import type { SecurityPosture } from '../Support/security/incidents'
 import { securityPostures, securitySummaryFor } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
@@ -182,6 +183,10 @@ export default new Job({
         if (!recipientEmail) {
           noAddressCount += 1
           log.warn(`[digest] missing recipient email for farm ${farmId}; not marked as sent`)
+          continue
+        }
+        if (isSubjectProcessingRestricted(farmId, recipientEmail)) {
+          log.info(`[digest] skipping farm ${farmId} weekly digest due to active GDPR Art. 18 processing restriction`)
           continue
         }
         const pagesUrl = locale === 'en' ? baseUrl : `${baseUrl}/${locale}`

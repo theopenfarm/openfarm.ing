@@ -19,6 +19,9 @@ export type UpkeepItem
     | { code: 'drone_silent', drone: string, since: string }
     | { code: 'drone_papers', drone: string, until: string }
     | { code: 'drone_held', drone: string, hold: DroneHold }
+    | { code: 'easa_occurrence', occurrenceId: string, assetSerial: string, overdue: boolean, hoursLeft: number }
+    | { code: 'gdpr_breach', breachId: string, overdue: boolean, hoursLeft: number, subjectsPending: boolean }
+    | { code: 'gdpr_dsar', requestId: string, rightType: string, overdue: boolean, daysLeft: number }
 
 export interface UpkeepNotice {
   /**

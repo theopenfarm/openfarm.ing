@@ -125,6 +125,10 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'easa_occurrence',
         severity: 'critical',
         message: `EASA occurrence ${occ.occurrenceId} (${occ.assetSerial}) passed its 72-hour ECCAIRS 2 reporting deadline (${occ.reportingDeadlineAt}).`,
+        notice: {
+          keys: [`easa_occ:${occ.occurrenceId}:24h`, `easa_occ:${occ.occurrenceId}:overdue`],
+          item: { code: 'easa_occurrence', occurrenceId: occ.occurrenceId, assetSerial: occ.assetSerial, overdue: true, hoursLeft: 0 },
+        },
       })
     }
     else if (occ.mandatory72hReport && !occ.reportedToAuthorityAt && occ.hoursUntilDeadline !== null && occ.hoursUntilDeadline <= 24) {
@@ -133,6 +137,10 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'easa_occurrence',
         severity: 'critical',
         message: `EASA occurrence ${occ.occurrenceId} (${occ.assetSerial}) has ${occ.hoursUntilDeadline} h remaining to file with LBA / ECCAIRS 2.`,
+        notice: {
+          keys: [`easa_occ:${occ.occurrenceId}:24h`],
+          item: { code: 'easa_occurrence', occurrenceId: occ.occurrenceId, assetSerial: occ.assetSerial, overdue: false, hoursLeft: Math.ceil(occ.hoursUntilDeadline) },
+        },
       })
     }
     if (occ.groundingRequired && !occ.groundingReleasedAt) {
@@ -153,6 +161,10 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'gdpr_breach',
         severity: 'critical',
         message: `GDPR breach ${breach.breachId} passed its 72-hour Art. 33 supervisory authority deadline (${breach.authorityDeadlineAt}); file immediately with lateNotificationReason.`,
+        notice: {
+          keys: [`gdpr_breach:${breach.breachId}:24h`, `gdpr_breach:${breach.breachId}:overdue`],
+          item: { code: 'gdpr_breach', breachId: breach.breachId, overdue: true, hoursLeft: 0, subjectsPending: false },
+        },
       })
     }
     else if (breach.notifyAuthorityRequired && !breach.authorityNotifiedAt && breach.hoursUntilDeadline !== null && breach.hoursUntilDeadline <= 24) {
@@ -161,6 +173,10 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'gdpr_breach',
         severity: 'critical',
         message: `GDPR breach ${breach.breachId} has ${breach.hoursUntilDeadline} h remaining for Art. 33 supervisory authority notification.`,
+        notice: {
+          keys: [`gdpr_breach:${breach.breachId}:24h`],
+          item: { code: 'gdpr_breach', breachId: breach.breachId, overdue: false, hoursLeft: Math.ceil(breach.hoursUntilDeadline), subjectsPending: false },
+        },
       })
     }
     if (breach.notifySubjectsRequired && !breach.subjectsNotifiedAt) {
@@ -169,6 +185,10 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'gdpr_breach',
         severity: 'critical',
         message: `High-risk GDPR breach ${breach.breachId} requires Art. 34 notification to affected data subjects without undue delay.`,
+        notice: {
+          keys: [`gdpr_breach:${breach.breachId}:subjects`],
+          item: { code: 'gdpr_breach', breachId: breach.breachId, overdue: false, hoursLeft: 0, subjectsPending: true },
+        },
       })
     }
   }
@@ -181,6 +201,10 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'gdpr_dsar',
         severity: 'critical',
         message: `GDPR DSAR ${dsar.requestId} (${dsar.rightType}) passed its Art. 12(3) deadline (${dsar.dueAt}).`,
+        notice: {
+          keys: [`gdpr_dsar:${dsar.requestId}:5d`, `gdpr_dsar:${dsar.requestId}:overdue`],
+          item: { code: 'gdpr_dsar', requestId: dsar.requestId, rightType: dsar.rightType, overdue: true, daysLeft: 0 },
+        },
       })
     }
     else if (dsar.daysUntilDue !== null && dsar.daysUntilDue <= 5) {
@@ -189,6 +213,10 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
         category: 'gdpr_dsar',
         severity: 'warning',
         message: `GDPR DSAR ${dsar.requestId} (${dsar.rightType}) is due in ${dsar.daysUntilDue} day(s).`,
+        notice: {
+          keys: [`gdpr_dsar:${dsar.requestId}:5d`],
+          item: { code: 'gdpr_dsar', requestId: dsar.requestId, rightType: dsar.rightType, overdue: false, daysLeft: Math.ceil(dsar.daysUntilDue) },
+        },
       })
     }
     if (dsar.processingRestrictedArt18) {

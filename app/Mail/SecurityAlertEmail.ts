@@ -61,6 +61,20 @@ function upkeepRow(item: UpkeepItem, locale: SiteLocale): [string, string] {
       return [plain(item.drone), fill(copy.dronePapers, { day: formatDay(item.until, locale) })]
     case 'drone_held':
       return [plain(item.drone), translationsFor(locale).droneConsole.hold[item.hold]]
+    case 'easa_occurrence':
+      return [copy.easaOccurrence, item.overdue
+        ? fill(copy.easaOccurrenceOverdue, { id: plain(item.occurrenceId), serial: plain(item.assetSerial) })
+        : fill(copy.easaOccurrenceDue, { id: plain(item.occurrenceId), serial: plain(item.assetSerial), hours: Math.max(0, item.hoursLeft) })]
+    case 'gdpr_breach':
+      return [copy.gdprBreach, item.subjectsPending
+        ? fill(copy.gdprBreachSubjects, { id: plain(item.breachId) })
+        : item.overdue
+          ? fill(copy.gdprBreachOverdue, { id: plain(item.breachId) })
+          : fill(copy.gdprBreachDue, { id: plain(item.breachId), hours: Math.max(0, item.hoursLeft) })]
+    case 'gdpr_dsar':
+      return [copy.gdprDsar, item.overdue
+        ? fill(copy.gdprDsarOverdue, { id: plain(item.requestId), right: plain(item.rightType) })
+        : fill(copy.gdprDsarDue, { id: plain(item.requestId), right: plain(item.rightType), days: Math.max(0, item.daysLeft) })]
   }
 }
 
