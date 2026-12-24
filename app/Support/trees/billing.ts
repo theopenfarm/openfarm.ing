@@ -61,10 +61,95 @@ function addBillingPeriod(start: Date, interval: 'year' | 'month'): Date {
   return next
 }
 
+async function optionalTableExists(table: 'payment_products' | 'payment_transactions'): Promise<boolean> {
+  try {
+    const row = await db
+      .selectFrom('sqlite_master' as any)
+      .select(['name'] as any)
+      .where('type' as any, '=', 'table')
+      .where('name' as any, '=', table)
+      .executeTakeFirst()
+    return Boolean(row)
+  }
+  catch {
+    return false
+  }
+}
+
+async function trySyncLocalPaymentProduct(offering: Record<string, unknown>, key: string, paymentProductId: number | null, providerProductId: string | null): Promise<number | null> {
+  if (!await optionalTableExists('payment_products'))
+    return null
+  try {
+    const existingProduct = paymentProductId
+      ? await db.selectFrom('payment_products').select(['id']).where('id', '=', paymentProductId).executeTakeFirst()
+      : await db.selectFrom('payment_products').select(['id']).where('key', '=', key).executeTakeFirst()
+
+    if (existingProduct) {
+      const id = Number(existingProduct.id)
+      await db
+        .updateTable('payment_products')
+        .set({
+          name: String(offering.name),
+          description: String(offering.box_contents ?? ''),
+          unit_price: Number(offering.annual_price_cents),
+          status: String(offering.status ?? 'active'),
+          ...(providerProductId ? { provider_id: providerProductId } : {}),
+        })
+        .where('id', '=', id)
+        .execute()
+      return id
+    }
+
+    const inserted = await db
+      .insertInto('payment_products')
+      .values({
+        name: String(offering.name),
+        description: String(offering.box_contents ?? ''),
+        key,
+        unit_price: Number(offering.annual_price_cents),
+        status: String(offering.status ?? 'active'),
+        provider_id: providerProductId,
+      })
+      .returning('id')
+      .executeTakeFirst()
+    return inserted ? Number(inserted.id) : null
+  }
+  catch (err) {
+    if (/no such table|does not exist/i.test(err instanceof Error ? err.message : String(err)))
+      return null
+    throw err
+  }
+}
+
+async function tryRecordPaymentTransaction(values: {
+  name: string
+  description: string
+  amount: number
+  type: string
+  provider_id: string
+  user_id: number
+}): Promise<void> {
+  if (!await optionalTableExists('payment_transactions'))
+    return
+  try {
+    const existing = await db
+      .selectFrom('payment_transactions')
+      .select(['id'])
+      .where('provider_id', '=', values.provider_id)
+      .executeTakeFirst()
+    if (!existing)
+      await db.insertInto('payment_transactions').values(values).execute()
+  }
+  catch (err) {
+    if (!/no such table|does not exist/i.test(err instanceof Error ? err.message : String(err)))
+      throw err
+  }
+}
+
 /**
- * Keeps a Stacks `payment_products` row in sync with a `TreeOffering` and, when
- * Stripe is configured, provisions a real Stripe Product + recurring Price via
- * `Payment.createProduct`.
+ * Keeps a Stacks `payment_products` row in sync with a `TreeOffering` (when the
+ * commerce bundle's table is migrated) and, when Stripe is configured,
+ * provisions a real Stripe Product + recurring Price via `Payment.createProduct`.
  */
 export async function syncOfferingPaymentProduct(offeringId: number): Promise<{
   paymentProductId: number | null
@@ -84,39 +169,7 @@ export async function syncOfferingPaymentProduct(offeringId: number): Promise<{
   let providerProductId = offering.provider_product_id ? String(offering.provider_product_id) : null
   let providerPriceId = offering.provider_price_id ? String(offering.provider_price_id) : null
 
-  const existingProduct = paymentProductId
-    ? await db.selectFrom('payment_products').select(['id']).where('id', '=', paymentProductId).executeTakeFirst()
-    : await db.selectFrom('payment_products').select(['id']).where('key', '=', key).executeTakeFirst()
-
-  if (existingProduct) {
-    paymentProductId = Number(existingProduct.id)
-    await db
-      .updateTable('payment_products')
-      .set({
-        name: String(offering.name),
-        description: String(offering.box_contents ?? ''),
-        unit_price: Number(offering.annual_price_cents),
-        status: String(offering.status ?? 'active'),
-        ...(providerProductId ? { provider_id: providerProductId } : {}),
-      })
-      .where('id', '=', paymentProductId)
-      .execute()
-  }
-  else {
-    const inserted = await db
-      .insertInto('payment_products')
-      .values({
-        name: String(offering.name),
-        description: String(offering.box_contents ?? ''),
-        key,
-        unit_price: Number(offering.annual_price_cents),
-        status: String(offering.status ?? 'active'),
-        provider_id: providerProductId,
-      })
-      .returning('id')
-      .executeTakeFirst()
-    paymentProductId = inserted ? Number(inserted.id) : null
-  }
+  paymentProductId = await trySyncLocalPaymentProduct(offering, key, paymentProductId, providerProductId)
 
   if (treeBillingStatus().stripeConfigured && (!providerProductId || !providerPriceId)) {
     try {
@@ -134,13 +187,8 @@ export async function syncOfferingPaymentProduct(offeringId: number): Promise<{
       })
       providerProductId = created.product.id
       providerPriceId = created.price.id
-      if (paymentProductId) {
-        await db
-          .updateTable('payment_products')
-          .set({ provider_id: providerProductId })
-          .where('id', '=', paymentProductId)
-          .execute()
-      }
+      if (paymentProductId)
+        await trySyncLocalPaymentProduct(offering, key, paymentProductId, providerProductId)
     }
     catch (err) {
       log.warn(`[trees/billing] Stripe product sync skipped for offering ${offeringId}: ${err instanceof Error ? err.message : String(err)}`)
@@ -339,17 +387,14 @@ export async function startTreeAdoptionSubscription(params: {
     .executeTakeFirst()
   const subscriptionId = Number(subInserted?.id ?? 0)
 
-  await db
-    .insertInto('payment_transactions')
-    .values({
-      name: String(offering.name),
-      description: `Tree adoption subscription (${interval}) - ${String(offering.harvest_months ?? '')}`,
-      amount: unitPriceCents * quantity,
-      type: 'subscription',
-      provider_id: localTxId,
-      user_id: params.user.id,
-    })
-    .execute()
+  await tryRecordPaymentTransaction({
+    name: String(offering.name),
+    description: `Tree adoption subscription (${interval}) - ${String(offering.harvest_months ?? '')}`,
+    amount: unitPriceCents * quantity,
+    type: 'subscription',
+    provider_id: localTxId,
+    user_id: params.user.id,
+  })
 
   await db
     .updateTable('tree_adoptions')
@@ -579,24 +624,14 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
         .execute()
 
       const txProviderId = outcome.paymentIntentId || outcome.sessionId
-      const existingTx = await db
-        .selectFrom('payment_transactions')
-        .select(['id'])
-        .where('provider_id', '=', txProviderId)
-        .executeTakeFirst()
-      if (!existingTx) {
-        await db
-          .insertInto('payment_transactions')
-          .values({
-            name: String(offering?.name ?? `Tree adoption #${adoptionId}`),
-            description: 'Stripe tree adoption checkout',
-            amount: Number(outcome.amountTotal ?? adoption.unit_price_cents ?? 0),
-            type: 'subscription',
-            provider_id: txProviderId,
-            user_id: Number(adoption.user_id),
-          })
-          .execute()
-      }
+      await tryRecordPaymentTransaction({
+        name: String(offering?.name ?? `Tree adoption #${adoptionId}`),
+        description: 'Stripe tree adoption checkout',
+        amount: Number(outcome.amountTotal ?? adoption.unit_price_cents ?? 0),
+        type: 'subscription',
+        provider_id: txProviderId,
+        user_id: Number(adoption.user_id),
+      })
 
       if (offering) {
         await ensureInitialShipmentsForAdoption(adoptionId, {

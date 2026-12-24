@@ -813,19 +813,56 @@ export async function getUserAdoptionForOffering(userId: number, offeringId: num
 
 export async function listUserTreeTransactions(userId: number): Promise<Array<{ id: number, name: string, description: string, amount: number, type: string, providerId: string }>> {
   return safely(async () => {
-    const rows = await db
-      .selectFrom('payment_transactions')
-      .select(['id', 'name', 'description', 'amount', 'type', 'provider_id'])
+    let hasTxTable = false
+    try {
+      const row = await db
+        .selectFrom('sqlite_master' as any)
+        .select(['name'] as any)
+        .where('type' as any, '=', 'table')
+        .where('name' as any, '=', 'payment_transactions')
+        .executeTakeFirst()
+      hasTxTable = Boolean(row)
+    }
+    catch {
+      hasTxTable = false
+    }
+
+    if (hasTxTable) {
+      const rows = await db
+        .selectFrom('payment_transactions')
+        .select(['id', 'name', 'description', 'amount', 'type', 'provider_id'])
+        .where('user_id', '=', userId)
+        .orderBy('id', 'desc')
+        .limit(25)
+        .execute()
+      if (rows.length > 0) {
+        return rows.map(row => ({
+          id: Number(row.id),
+          name: String(row.name ?? ''),
+          description: String(row.description ?? ''),
+          amount: Number(row.amount ?? 0),
+          type: String(row.type ?? ''),
+          providerId: String(row.provider_id ?? ''),
+        }))
+      }
+    }
+
+    // Fall back to Stacks' native `subscriptions` table when commerce's
+    // `payment_transactions` table is not enabled.
+    const subs = await db
+      .selectFrom('subscriptions')
+      .select(['id', 'plan', 'provider_status', 'unit_price', 'quantity', 'provider_type', 'provider_id'])
       .where('user_id', '=', userId)
+      .where('type', '=', 'tree_adoption')
       .orderBy('id', 'desc')
       .limit(25)
       .execute()
-    return rows.map(row => ({
+    return subs.map(row => ({
       id: Number(row.id),
-      name: String(row.name ?? ''),
-      description: String(row.description ?? ''),
-      amount: Number(row.amount ?? 0),
-      type: String(row.type ?? ''),
+      name: String(row.plan ?? 'Tree adoption'),
+      description: `${String(row.provider_type ?? 'local')} (${String(row.provider_status ?? 'active')})`,
+      amount: Number(row.unit_price ?? 0) * Math.max(1, Number(row.quantity ?? 1)),
+      type: 'subscription',
       providerId: String(row.provider_id ?? ''),
     }))
   }, [])
