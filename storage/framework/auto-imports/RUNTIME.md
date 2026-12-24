@@ -148,10 +148,10 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/jobs.ts` | `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `MonitorHerdDrives`, `MonitorLoneWorkerCheckIns` |
 | `auto-imports/jobs.ts` | `MonitorSecurityHeartbeats`, `OptimizeStorageImageJob`, `PlanHerdMoves`, `PruneAnalyticsEventsJob`, `PruneModelsJob` |
 | `auto-imports/jobs.ts` | `PruneQuarantinedFilesJob`, `PruneQueryLogsJob`, `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob` |
-| `auto-imports/jobs.ts` | `PurgeDetachedHoldings`, `PurgeExpiredSecurityClips`, `PurgeUnconfirmedSignups`, `RefreshAerials`, `RelayOutboxJob` |
-| `auto-imports/jobs.ts` | `ReleaseExpiredHoldsJob`, `ResumeSleepingWorkflowsJob`, `RollupDailyAnalyticsJob`, `RunRetentionSweep`, `RunSecurityReadinessDrill` |
-| `auto-imports/jobs.ts` | `RunWave9ComplianceWatchdog`, `ScanStagedUploadJob`, `ScanStorageFileJob`, `ScheduleCapabilityFlights`, `SendCampaignJob` |
-| `auto-imports/jobs.ts` | `SendEmailJob`, `SendNotificationJob`, `SendPasswordResetEmailJob`, `SendPasswordResetLink`, `SendSignUpEmail` |
+| `auto-imports/jobs.ts` | `PurgeDetachedHoldings`, `PurgeExpiredSecurityClips`, `PurgeUnconfirmedSignups`, `ReconcileTreeSubscriptions`, `RefreshAerials` |
+| `auto-imports/jobs.ts` | `RelayOutboxJob`, `ReleaseExpiredHoldsJob`, `ResumeSleepingWorkflowsJob`, `RollupDailyAnalyticsJob`, `RunRetentionSweep` |
+| `auto-imports/jobs.ts` | `RunSecurityReadinessDrill`, `RunWave9ComplianceWatchdog`, `ScanStagedUploadJob`, `ScanStorageFileJob`, `ScheduleCapabilityFlights` |
+| `auto-imports/jobs.ts` | `SendCampaignJob`, `SendEmailJob`, `SendNotificationJob`, `SendPasswordResetEmailJob`, `SendPasswordResetLink`, `SendSignUpEmail` |
 | `auto-imports/jobs.ts` | `SendTeamInvitation`, `SendTreeAdoptionEmail`, `SendVisitBookingNotice`, `SendWeeklyHoldingDigest`, `SendWelcomeEmail` |
 | `auto-imports/jobs.ts` | `SyncSearchIndexJob`, `TagStorageMediaJob`, `TranscodeStorageVideoJob`, `WarnFrostNights`, `WatchDrones` |
 | `auto-imports/controllers.ts` | `ComingSoonController`, `QueryController` |

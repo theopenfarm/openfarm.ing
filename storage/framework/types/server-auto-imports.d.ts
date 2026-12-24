@@ -248,6 +248,7 @@ declare global {
   const PurgeDetachedHoldings: typeof import('../../../app/Jobs/PurgeDetachedHoldings')['default']
   const PurgeExpiredSecurityClips: typeof import('../../../app/Jobs/PurgeExpiredSecurityClips')['default']
   const PurgeUnconfirmedSignups: typeof import('../../../app/Jobs/PurgeUnconfirmedSignups')['default']
+  const ReconcileTreeSubscriptions: typeof import('../../../app/Jobs/ReconcileTreeSubscriptions')['default']
   const RefreshAerials: typeof import('../../../app/Jobs/RefreshAerials')['default']
   const RunRetentionSweep: typeof import('../../../app/Jobs/RunRetentionSweep')['default']
   const RunSecurityReadinessDrill: typeof import('../../../app/Jobs/RunSecurityReadinessDrill')['default']

@@ -9,6 +9,7 @@ import {
   manageCheckout,
   manageSubscription,
   Payment,
+  reconcileStripeSubscriptions,
   stacksIdempotencyKey,
   stripeAvailability,
   subscriptionGrantsAccess,
@@ -965,4 +966,123 @@ export function registerTreeStripeWebhookHandlers(): void {
 export async function processTreeStripeWebhook(rawPayload: string, signature: string, secret: string) {
   registerTreeStripeWebhookHandlers()
   return Payment.processWebhook(rawPayload, signature, { secret })
+}
+
+export interface TreeReconciliationSummary {
+  expiredPending: number
+  finalizedCanceling: number
+  stripeChecked: number
+  stripeRepaired: number
+  adoptionsSynced: number
+}
+
+/**
+ * Daily maintenance and Stripe drift reconciliation for tree adoptions:
+ * 1. Expires abandoned pending checkouts older than STALE_PENDING_CHECKOUT_MS.
+ * 2. Transitions canceling adoptions whose billing period has ended to canceled.
+ * 3. When Stripe is configured, runs `@stacksjs/payments` `reconcileStripeSubscriptions`
+ *    and mirrors repaired subscription states onto matching `tree_adoptions` rows.
+ */
+export async function reconcileTreeSubscriptions(now = new Date()): Promise<TreeReconciliationSummary> {
+  const nowIso = now.toISOString()
+  const staleBeforeIso = new Date(now.getTime() - STALE_PENDING_CHECKOUT_MS).toISOString()
+
+  let expiredPending = 0
+  let finalizedCanceling = 0
+  let stripeChecked = 0
+  let stripeRepaired = 0
+  let adoptionsSynced = 0
+
+  const stalePending = await db
+    .selectFrom('tree_adoptions')
+    .select(['id'])
+    .where('status', '=', 'pending')
+    .where('created_at', '<', staleBeforeIso)
+    .execute()
+
+  for (const row of stalePending) {
+    await db
+      .updateTable('tree_adoptions')
+      .set({ status: 'canceled', canceled_at: nowIso, updated_at: nowIso })
+      .where('id', '=', Number(row.id))
+      .where('status', '=', 'pending')
+      .execute()
+    expiredPending++
+  }
+
+  const endedCanceling = await db
+    .selectFrom('tree_adoptions')
+    .select(['id', 'subscription_id'])
+    .where('status', '=', 'canceling')
+    .where('current_period_end', 'is not', null)
+    .where('current_period_end', '<=', nowIso)
+    .execute()
+
+  for (const row of endedCanceling) {
+    await db
+      .updateTable('tree_adoptions')
+      .set({ status: 'canceled', canceled_at: nowIso, updated_at: nowIso })
+      .where('id', '=', Number(row.id))
+      .where('status', '=', 'canceling')
+      .execute()
+    if (row.subscription_id) {
+      await db
+        .updateTable('subscriptions')
+        .set({ provider_status: 'canceled', ends_at: nowIso })
+        .where('id', '=', Number(row.subscription_id))
+        .execute()
+    }
+    finalizedCanceling++
+  }
+
+  if (treeBillingStatus().stripeConfigured) {
+    const result = await reconcileStripeSubscriptions({ sinceDays: 7 })
+    stripeChecked = result.checked
+    stripeRepaired = result.repaired.length
+
+    for (const repaired of result.repaired) {
+      const adoption = await db
+        .selectFrom('tree_adoptions')
+        .selectAll()
+        .where('provider_subscription_id', '=', repaired.providerId)
+        .executeTakeFirst() as Record<string, unknown> | undefined
+      if (!adoption)
+        continue
+
+      const grantsAccess = subscriptionGrantsAccess(repaired.status)
+      const cancelAtEnd = Boolean(repaired.endsAt) || Boolean(adoption.cancel_at_period_end)
+      let nextStatus: 'active' | 'past_due' | 'canceling' | 'canceled'
+      if (repaired.status === 'canceled' || repaired.status === 'incomplete_expired')
+        nextStatus = 'canceled'
+      else if (repaired.status === 'past_due' || repaired.status === 'unpaid')
+        nextStatus = 'past_due'
+      else if (grantsAccess && cancelAtEnd)
+        nextStatus = 'canceling'
+      else
+        nextStatus = grantsAccess ? 'active' : 'canceled'
+
+      if (adoption.status !== nextStatus) {
+        await db
+          .updateTable('tree_adoptions')
+          .set({
+            status: nextStatus,
+            cancel_at_period_end: cancelAtEnd || nextStatus === 'canceled',
+            current_period_end: repaired.endsAt ? repaired.endsAt.toISOString() : (adoption.current_period_end ? String(adoption.current_period_end) : null),
+            canceled_at: nextStatus === 'canceled' ? nowIso : null,
+            updated_at: nowIso,
+          })
+          .where('id', '=', Number(adoption.id))
+          .execute()
+        adoptionsSynced++
+      }
+    }
+  }
+
+  return {
+    expiredPending,
+    finalizedCanceling,
+    stripeChecked,
+    stripeRepaired,
+    adoptionsSynced,
+  }
 }

@@ -162,6 +162,7 @@
     "QueueWorker": true,
     "RateLimiter": true,
     "Receipt": true,
+    "ReconcileTreeSubscriptions": true,
     "Redirect": true,
     "Referral": true,
     "ReferralCode": true,

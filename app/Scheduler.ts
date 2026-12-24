@@ -158,6 +158,14 @@ export default function () {
     .onQueue('default')
     .withoutOverlapping(60)
 
+  schedule
+    .job('ReconcileTreeSubscriptions')
+    .daily()
+    .at(PLANNED_TIMES.ReconcileTreeSubscriptions)
+    .setTimeZone('Europe/Berlin')
+    .onQueue('default')
+    .withoutOverlapping(60)
+
   // An outline somebody imports gets its aerial photo within ten minutes.
   schedule
     .job('RefreshAerials')
