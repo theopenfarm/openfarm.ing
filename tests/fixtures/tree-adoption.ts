@@ -140,7 +140,7 @@ const foreignUpdate = await updateTreeOfferingForHolding(Number(farmB.id), orang
   field_id: null,
   status: 'paused',
 })
-assert.equal(foreignUpdate, false, 'another holding must not modify Farmer A tree offering')
+assert.equal(foreignUpdate.updated, false, 'another holding must not modify Farmer A tree offering')
 
 const foreignJournal = await createTreeUpdateForHolding(Number(farmB.id), orange.id, farmerBId, {
   stage: 'blossom',

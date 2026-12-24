@@ -1,6 +1,6 @@
 import type { Stripe } from '@stacksjs/payments'
 import { randomUUID } from 'node:crypto'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import {
   checkoutOutcome,
@@ -15,10 +15,14 @@ import {
   subscriptionPeriod,
   syncStripeSubscription,
 } from '@stacksjs/payments'
-import TreeAdoption from '../../Models/TreeAdoption'
 import { normalizedAppUrl } from '../formResponse'
-import { ensureInitialShipmentsForAdoption } from './catalog'
+import { publishHoldingEvent } from '../realtime/stream-hub'
+import { inTransaction } from '../transaction'
+import { ensureInitialShipmentsForAdoption, scheduleRenewalShipmentsForAdoption } from './catalog'
 import type { TreeAdoptionProfileInput } from './catalog'
+
+/** Pending checkout sessions older than this release their reserved spot. */
+export const STALE_PENDING_CHECKOUT_MS = 30 * 60_000
 
 export interface TreeBillingStatus {
   mode: 'stripe' | 'local'
@@ -49,6 +53,39 @@ export function formatTreeAmount(amountCents: number, currency = 'eur'): string 
   catch {
     const code = currency.toUpperCase()
     return `${code} ${(amountCents / 100).toFixed(2)}`
+  }
+}
+
+/**
+ * Formats annualized recurring revenue grouped strictly per currency so
+ * mixed EUR/USD/GBP offerings are never added together into a false sum.
+ */
+export function formatRevenueByCurrency(
+  adoptions: ReadonlyArray<{ status: string, billingInterval: 'year' | 'month', unitPriceCents: number, quantity: number, currency: string }>,
+  defaultCurrency = 'eur',
+): string {
+  const totals = new Map<string, number>()
+  for (const item of adoptions) {
+    if (item.status !== 'active' && item.status !== 'canceling')
+      continue
+    const cur = (item.currency || defaultCurrency).toLowerCase()
+    const annualized = (item.billingInterval === 'month' ? item.unitPriceCents * 12 : item.unitPriceCents) * Math.max(1, item.quantity)
+    totals.set(cur, (totals.get(cur) ?? 0) + annualized)
+  }
+  if (totals.size === 0)
+    return formatTreeAmount(0, defaultCurrency)
+  return [...totals.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([cur, cents]) => formatTreeAmount(cents, cur))
+    .join(' + ')
+}
+
+function safePublishHoldingEvent(farmId: number, event: string, data: Record<string, unknown>): void {
+  try {
+    publishHoldingEvent(farmId, event, data)
+  }
+  catch {
+    // Live SSE hub is best-effort when operational KV is unavailable in isolated unit tests.
   }
 }
 
@@ -151,7 +188,10 @@ async function tryRecordPaymentTransaction(values: {
  * commerce bundle's table is migrated) and, when Stripe is configured,
  * provisions a real Stripe Product + recurring Price via `Payment.createProduct`.
  */
-export async function syncOfferingPaymentProduct(offeringId: number): Promise<{
+export async function syncOfferingPaymentProduct(
+  offeringId: number,
+  options: { rotatePrice?: boolean } = {},
+): Promise<{
   paymentProductId: number | null
   providerProductId: string | null
   providerPriceId: string | null
@@ -171,24 +211,44 @@ export async function syncOfferingPaymentProduct(offeringId: number): Promise<{
 
   paymentProductId = await trySyncLocalPaymentProduct(offering, key, paymentProductId, providerProductId)
 
-  if (treeBillingStatus().stripeConfigured && (!providerProductId || !providerPriceId)) {
+  if (treeBillingStatus().stripeConfigured) {
+    const interval = offering.billing_interval === 'month' ? 'month' : 'year'
+    const currency = String(offering.currency ?? 'eur').toLowerCase()
+    const amountCents = Number(offering.annual_price_cents)
     try {
-      const interval = offering.billing_interval === 'month' ? 'month' : 'year'
-      const created = await Payment.createProduct(String(offering.name), Number(offering.annual_price_cents), {
-        currency: String(offering.currency ?? 'eur'),
-        interval,
-        description: String(offering.box_contents ?? ''),
-        metadata: {
-          farm_id: String(offering.farm_id),
-          tree_offering_id: String(offering.id),
-          species: String(offering.species ?? ''),
-          slug: String(offering.slug ?? ''),
-        },
-      })
-      providerProductId = created.product.id
-      providerPriceId = created.price.id
-      if (paymentProductId)
-        await trySyncLocalPaymentProduct(offering, key, paymentProductId, providerProductId)
+      if (!providerProductId || !providerPriceId) {
+        const created = await Payment.createProduct(String(offering.name), amountCents, {
+          currency,
+          interval,
+          description: String(offering.box_contents ?? ''),
+          metadata: {
+            farm_id: String(offering.farm_id),
+            tree_offering_id: String(offering.id),
+            species: String(offering.species ?? ''),
+            slug: String(offering.slug ?? ''),
+          },
+        })
+        providerProductId = created.product.id
+        providerPriceId = created.price.id
+        if (paymentProductId)
+          await trySyncLocalPaymentProduct(offering, key, paymentProductId, providerProductId)
+      }
+      else if (options.rotatePrice) {
+        // Stripe prices are immutable: mint a new recurring price on the existing product
+        // so existing subscribers keep their original rate while new adopters get the updated price.
+        const rotated = await Payment.price.create({
+          product: providerProductId,
+          unit_amount: amountCents,
+          currency,
+          recurring: { interval },
+          metadata: {
+            farm_id: String(offering.farm_id),
+            tree_offering_id: String(offering.id),
+            slug: String(offering.slug ?? ''),
+          },
+        })
+        providerPriceId = rotated.id
+      }
     }
     catch (err) {
       log.warn(`[trees/billing] Stripe product sync skipped for offering ${offeringId}: ${err instanceof Error ? err.message : String(err)}`)
@@ -230,60 +290,101 @@ export async function startTreeAdoptionSubscription(params: {
   localePrefix?: string
 }): Promise<StartAdoptionOutcome> {
   const cleanSlug = params.slug.trim().toLowerCase()
-  const offering = await db
-    .selectFrom('tree_offerings')
-    .selectAll()
-    .where('slug', '=', cleanSlug)
-    .where('deleted_at', 'is', null)
-    .where('status', '=', 'active')
-    .executeTakeFirst() as Record<string, unknown> | undefined
-
-  if (!offering)
-    return { ok: false, code: 'not_found', message: 'Tree offering not found or not currently open for adoption.' }
-
-  const offeringId = Number(offering.id)
-  const farmId = Number(offering.farm_id)
-  const capacity = Math.max(1, Number(offering.capacity ?? 1))
-  const quantity = Math.max(1, Math.min(capacity, Math.trunc(params.quantity ?? 1)))
-
-  const existingAdoptions = await db
-    .selectFrom('tree_adoptions')
-    .select(['id', 'user_id', 'quantity', 'status'])
-    .where('tree_offering_id', '=', offeringId)
-    .where('status', 'in', ['active', 'canceling', 'past_due', 'pending'])
-    .execute()
-
-  const reserved = existingAdoptions.reduce((sum, row) => sum + Number(row.quantity ?? 1), 0)
-  if (reserved + quantity > capacity)
-    return { ok: false, code: 'sold_out', message: 'All adoption spots for this tree are currently taken.' }
-
-  if (existingAdoptions.some(row => Number(row.user_id) === params.user.id && row.status !== 'pending'))
-    return { ok: false, code: 'already_adopted', message: 'You already have an active adoption for this tree.' }
-
-  const currency = (['eur', 'usd', 'gbp'].includes(String(offering.currency)) ? String(offering.currency) : 'eur') as 'eur' | 'usd' | 'gbp'
-  const interval = offering.billing_interval === 'month' ? 'month' : 'year'
-  const unitPriceCents = Number(offering.annual_price_cents)
-  const shipmentsPerYear = Number(offering.shipments_per_year ?? 2)
-
   const billing = treeBillingStatus()
-  const createdAdoption = await TreeAdoption.create({
-    tree_offering_id: offeringId,
-    farm_id: farmId,
-    user_id: params.user.id,
-    billing_mode: billing.mode,
-    status: 'pending',
-    tree_nickname: params.profile.tree_nickname || null,
-    dedication: params.profile.dedication || null,
-    quantity,
-    unit_price_cents: unitPriceCents,
-    currency,
-    billing_interval: interval,
-    shipments_per_year: shipmentsPerYear,
-    shipping_name: params.profile.shipping_name || params.user.name || null,
-    shipping_address: params.profile.shipping_address || null,
-    cancel_at_period_end: false,
-  })
-  const adoptionId = Number(createdAdoption.id)
+  const nowDate = new Date()
+  const nowIso = nowDate.toISOString()
+  const staleCutoffIso = new Date(nowDate.getTime() - STALE_PENDING_CHECKOUT_MS).toISOString()
+
+  // Atomically check capacity, release stale pending checkouts, and reserve the spot
+  // inside a SQLite immediate write transaction so concurrent buyers cannot oversubscribe.
+  const reservation = await inTransaction(async (trx) => {
+    const offering = await trx
+      .selectFrom('tree_offerings')
+      .selectAll()
+      .where('slug', '=', cleanSlug)
+      .where('deleted_at', 'is', null)
+      .where('status', '=', 'active')
+      .executeTakeFirst() as Record<string, unknown> | undefined
+
+    if (!offering)
+      return { ok: false as const, code: 'not_found' as const, message: 'Tree offering not found or not currently open for adoption.' }
+
+    const offeringId = Number(offering.id)
+    const farmId = Number(offering.farm_id)
+    const capacity = Math.max(1, Number(offering.capacity ?? 1))
+    const quantity = Math.max(1, Math.min(capacity, Math.trunc(params.quantity ?? 1)))
+
+    // Expire abandoned pending checkouts older than 30 minutes so they never permanently hold a spot.
+    await trx
+      .updateTable('tree_adoptions')
+      .set({ status: 'canceled', canceled_at: nowIso, updated_at: nowIso })
+      .where('tree_offering_id', '=', offeringId)
+      .where('status', '=', 'pending')
+      .where('created_at', '<', staleCutoffIso)
+      .execute()
+
+    const existingAdoptions = await trx
+      .selectFrom('tree_adoptions')
+      .select(['id', 'user_id', 'quantity', 'status'])
+      .where('tree_offering_id', '=', offeringId)
+      .where('status', 'in', ['active', 'canceling', 'past_due', 'pending'])
+      .execute()
+
+    if (existingAdoptions.some(row => Number(row.user_id) === params.user.id && row.status !== 'pending'))
+      return { ok: false as const, code: 'already_adopted' as const, message: 'You already have an active adoption for this tree.' }
+
+    const reserved = existingAdoptions.reduce((sum, row) => sum + Number(row.quantity ?? 1), 0)
+    if (reserved + quantity > capacity)
+      return { ok: false as const, code: 'sold_out' as const, message: 'All adoption spots for this tree are currently taken.' }
+
+    const currency = (['eur', 'usd', 'gbp'].includes(String(offering.currency)) ? String(offering.currency) : 'eur') as 'eur' | 'usd' | 'gbp'
+    const interval: 'year' | 'month' = offering.billing_interval === 'month' ? 'month' : 'year'
+    const unitPriceCents = Number(offering.annual_price_cents)
+    const shipmentsPerYear = Number(offering.shipments_per_year ?? 2)
+
+    const inserted = await trx
+      .insertInto('tree_adoptions')
+      .values({
+        uuid: randomUUID(),
+        tree_offering_id: offeringId,
+        farm_id: farmId,
+        user_id: params.user.id,
+        billing_mode: billing.mode,
+        status: 'pending',
+        tree_nickname: params.profile.tree_nickname || null,
+        dedication: params.profile.dedication || null,
+        quantity,
+        unit_price_cents: unitPriceCents,
+        currency,
+        billing_interval: interval,
+        shipments_per_year: shipmentsPerYear,
+        shipping_name: params.profile.shipping_name || params.user.name || null,
+        shipping_address: params.profile.shipping_address || null,
+        cancel_at_period_end: 0,
+        created_at: nowIso,
+        updated_at: nowIso,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+
+    return {
+      ok: true as const,
+      adoptionId: Number(inserted.id),
+      offering,
+      offeringId,
+      farmId,
+      quantity,
+      currency,
+      interval,
+      unitPriceCents,
+      shipmentsPerYear,
+    }
+  }, sqliteWriteOptions())
+
+  if (!reservation.ok)
+    return reservation
+
+  const { adoptionId, offering, offeringId, farmId, quantity, interval, unitPriceCents, shipmentsPerYear } = reservation
 
   if (billing.stripeConfigured) {
     const productInfo = await syncOfferingPaymentProduct(offeringId)
@@ -362,9 +463,9 @@ export async function startTreeAdoptionSubscription(params: {
 
   // Local Stacks ledger activation (used when Stripe keys are not configured).
   await syncOfferingPaymentProduct(offeringId)
-  const now = new Date()
-  const nowIso = now.toISOString()
-  const periodEndIso = addBillingPeriod(now, interval).toISOString()
+  const localNow = new Date()
+  const localNowIso = localNow.toISOString()
+  const periodEndIso = addBillingPeriod(localNow, interval).toISOString()
   const localSubId = `local_sub_${randomUUID().slice(0, 12)}`
   const localTxId = `local_tx_${randomUUID().slice(0, 12)}`
 
@@ -380,7 +481,7 @@ export async function startTreeAdoptionSubscription(params: {
       provider_price_id: `local_price_${offeringId}`,
       quantity,
       ends_at: null,
-      last_used_at: nowIso,
+      last_used_at: localNowIso,
       user_id: params.user.id,
     })
     .returning('id')
@@ -404,8 +505,8 @@ export async function startTreeAdoptionSubscription(params: {
       subscription_id: subscriptionId || null,
       provider_subscription_id: localSubId,
       current_period_end: periodEndIso,
-      started_at: nowIso,
-      updated_at: nowIso,
+      started_at: localNowIso,
+      updated_at: localNowIso,
     })
     .where('id', '=', adoptionId)
     .execute()
@@ -416,6 +517,14 @@ export async function startTreeAdoptionSubscription(params: {
     shipments_per_year: shipmentsPerYear,
     harvest_months: String(offering.harvest_months ?? ''),
     box_weight_kg: offering.box_weight_kg != null ? Number(offering.box_weight_kg) : null,
+  })
+
+  safePublishHoldingEvent(farmId, 'tree.adopted', {
+    adoptionId,
+    offeringId,
+    offeringName: String(offering.name ?? ''),
+    quantity,
+    billingMode: 'local',
   })
 
   return {
@@ -471,6 +580,12 @@ export async function cancelTreeAdoptionForUser(userId: number, adoptionId: numb
       .execute()
   }
 
+  safePublishHoldingEvent(Number(adoption.farm_id), 'tree.adoption_canceled', {
+    adoptionId,
+    offeringId: Number(adoption.tree_offering_id),
+    status: nextStatus,
+  })
+
   return nextStatus
 }
 
@@ -513,6 +628,11 @@ export async function resumeTreeAdoptionForUser(userId: number, adoptionId: numb
       .execute()
   }
 
+  safePublishHoldingEvent(Number(adoption.farm_id), 'tree.adoption_resumed', {
+    adoptionId,
+    offeringId: Number(adoption.tree_offering_id),
+  })
+
   return true
 }
 
@@ -539,6 +659,27 @@ function adoptionIdFromMetadata(metadata?: Record<string, string | undefined> | 
       return fromRef
   }
   return null
+}
+
+function extractCheckoutShipping(session: unknown): { name: string, address: string } | null {
+  const s = session as {
+    collected_information?: { shipping_details?: { name?: string | null, address?: Record<string, string | null | undefined> | null } | null } | null
+    shipping_details?: { name?: string | null, address?: Record<string, string | null | undefined> | null } | null
+    customer_details?: { name?: string | null, address?: Record<string, string | null | undefined> | null } | null
+  } | null
+  const block = s?.collected_information?.shipping_details ?? s?.shipping_details ?? s?.customer_details
+  const addr = block?.address
+  if (!addr)
+    return null
+  const parts = [addr.line1, addr.line2, [addr.postal_code, addr.city].filter(Boolean).join(' '), addr.state, addr.country]
+    .map(part => String(part ?? '').trim())
+    .filter(Boolean)
+  if (parts.length === 0)
+    return null
+  return {
+    name: String(block?.name ?? '').trim().slice(0, 120),
+    address: parts.join(', ').slice(0, 500),
+  }
 }
 
 /**
@@ -608,6 +749,9 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
 
       const interval = offering?.billing_interval === 'month' ? 'month' : 'year'
       const periodEndIso = addBillingPeriod(new Date(), interval).toISOString()
+      const collectedShipping = extractCheckoutShipping(outcome.session)
+      const shippingName = String(adoption.shipping_name ?? '').trim() || collectedShipping?.name || null
+      const shippingAddress = String(adoption.shipping_address ?? '').trim() || collectedShipping?.address || null
 
       await db
         .updateTable('tree_adoptions')
@@ -616,6 +760,8 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
           billing_mode: 'stripe',
           subscription_id: localSubId,
           provider_subscription_id: outcome.subscriptionId ?? (adoption.provider_subscription_id ? String(adoption.provider_subscription_id) : null),
+          shipping_name: shippingName,
+          shipping_address: shippingAddress,
           started_at: String(adoption.started_at || now),
           current_period_end: String(adoption.current_period_end || periodEndIso),
           updated_at: now,
@@ -641,6 +787,12 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
           harvest_months: String(offering.harvest_months ?? ''),
           box_weight_kg: offering.box_weight_kg != null ? Number(offering.box_weight_kg) : null,
         })
+        safePublishHoldingEvent(Number(offering.farm_id), 'tree.adopted', {
+          adoptionId,
+          offeringId: Number(offering.id),
+          offeringName: String(offering.name ?? ''),
+          billingMode: 'stripe',
+        })
       }
       return { handled: true, adoptionId }
     }
@@ -655,6 +807,81 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
       }
       return { handled: true, adoptionId }
     }
+    return { handled: true, adoptionId }
+  }
+
+  if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {
+    const invoice = event.data.object as Stripe.Invoice & { subscription?: string | { id?: string } | null }
+    const subRef = invoice.subscription ?? invoice.parent?.subscription_details?.subscription
+    const subId = typeof subRef === 'string' ? subRef : subRef?.id ?? null
+    if (!subId)
+      return { handled: false }
+
+    const adoption = await db
+      .selectFrom('tree_adoptions')
+      .selectAll()
+      .where('provider_subscription_id', '=', subId)
+      .executeTakeFirst() as Record<string, unknown> | undefined
+    if (!adoption)
+      return { handled: false }
+
+    const adoptionId = Number(adoption.id)
+    const now = new Date().toISOString()
+
+    if (event.type === 'invoice.payment_failed') {
+      await db
+        .updateTable('tree_adoptions')
+        .set({ status: 'past_due', updated_at: now })
+        .where('id', '=', adoptionId)
+        .execute()
+      if (adoption.subscription_id) {
+        await db.updateTable('subscriptions').set({ provider_status: 'past_due' }).where('id', '=', Number(adoption.subscription_id)).execute()
+      }
+      return { handled: true, adoptionId }
+    }
+
+    // `invoice.paid`: restore active status, record transaction, and schedule next cycle's harvest boxes on renewals.
+    const offering = await db
+      .selectFrom('tree_offerings')
+      .select(['id', 'farm_id', 'name', 'shipments_per_year', 'harvest_months', 'box_weight_kg', 'billing_interval'])
+      .where('id', '=', Number(adoption.tree_offering_id))
+      .executeTakeFirst() as Record<string, unknown> | undefined
+
+    const periodEndSec = invoice.lines?.data?.[0]?.period?.end
+    const periodEndIso = typeof periodEndSec === 'number'
+      ? new Date(periodEndSec * 1000).toISOString()
+      : addBillingPeriod(new Date(), offering?.billing_interval === 'month' ? 'month' : 'year').toISOString()
+
+    await db
+      .updateTable('tree_adoptions')
+      .set({
+        status: Boolean(adoption.cancel_at_period_end) ? 'canceling' : 'active',
+        current_period_end: periodEndIso,
+        updated_at: now,
+      })
+      .where('id', '=', adoptionId)
+      .execute()
+
+    await tryRecordPaymentTransaction({
+      name: String(offering?.name ?? `Tree adoption #${adoptionId}`),
+      description: invoice.billing_reason === 'subscription_cycle' ? 'Stripe subscription renewal' : 'Stripe invoice payment',
+      amount: Number(invoice.amount_paid ?? adoption.unit_price_cents ?? 0),
+      type: 'subscription',
+      provider_id: invoice.id,
+      user_id: Number(adoption.user_id),
+    })
+
+    if (offering && invoice.billing_reason === 'subscription_cycle') {
+      const renewalDate = typeof invoice.period_start === 'number' ? new Date(invoice.period_start * 1000) : new Date()
+      await scheduleRenewalShipmentsForAdoption(adoptionId, {
+        id: Number(offering.id),
+        farm_id: Number(offering.farm_id),
+        shipments_per_year: Number(offering.shipments_per_year ?? 2),
+        harvest_months: String(offering.harvest_months ?? ''),
+        box_weight_kg: offering.box_weight_kg != null ? Number(offering.box_weight_kg) : null,
+      }, renewalDate)
+    }
+
     return { handled: true, adoptionId }
   }
 
@@ -723,6 +950,10 @@ export function registerTreeStripeWebhookHandlers(): void {
   Payment.onSubscription({
     updated: async (event) => { await applyTreeStripeEvent(event) },
     deleted: async (event) => { await applyTreeStripeEvent(event) },
+  })
+  Payment.onInvoice({
+    paid: async (event) => { await applyTreeStripeEvent(event) },
+    paymentFailed: async (event) => { await applyTreeStripeEvent(event) },
   })
 }
 

@@ -4,6 +4,7 @@ import TreeOffering from '../../Models/TreeOffering'
 import TreeShipment from '../../Models/TreeShipment'
 import TreeUpdate from '../../Models/TreeUpdate'
 import { holdingId } from '../farmer-ownership'
+import { toSafeCsv } from '../interoperability'
 import { queryFallback } from '../query-fallback'
 
 const safely = queryFallback('trees')
@@ -616,7 +617,11 @@ async function hydrateOfferings(rawOfferings: Record<string, unknown>[]): Promis
   })
 }
 
-export async function listPublicTreeOfferings(filter: { species?: string } = {}): Promise<TreeOfferingRecord[]> {
+export async function listPublicTreeOfferings(filter: {
+  species?: string
+  availableOnly?: boolean
+  sort?: 'newest' | 'price_asc' | 'shipments_desc'
+} = {}): Promise<TreeOfferingRecord[]> {
   return safely(async () => {
     let query = db
       .selectFrom('tree_offerings')
@@ -626,8 +631,29 @@ export async function listPublicTreeOfferings(filter: { species?: string } = {})
     if (filter.species && isTreeSpecies(filter.species))
       query = query.where('species', '=', filter.species)
     const rows = await query.orderBy('id', 'desc').execute() as Record<string, unknown>[]
-    return hydrateOfferings(rows)
+    let items = await hydrateOfferings(rows)
+    if (filter.availableOnly)
+      items = items.filter(item => item.remainingSpots > 0)
+    if (filter.sort === 'price_asc')
+      items.sort((a, b) => a.annualPriceCents - b.annualPriceCents || b.id - a.id)
+    else if (filter.sort === 'shipments_desc')
+      items.sort((a, b) => b.shipmentsPerYear - a.shipmentsPerYear || a.annualPriceCents - b.annualPriceCents)
+    return items
   }, [])
+}
+
+export async function countActiveAdoptionsForUser(userId: number): Promise<number> {
+  if (!userId)
+    return 0
+  return safely(async () => {
+    const rows = await db
+      .selectFrom('tree_adoptions')
+      .select(['id'])
+      .where('user_id', '=', userId)
+      .where('status', 'in', ['active', 'canceling', 'past_due'])
+      .execute()
+    return rows.length
+  }, 0)
 }
 
 export async function getPublicTreeProfile(slug: string): Promise<{ offering: TreeOfferingRecord, updates: TreeUpdateRecord[] } | null> {
@@ -811,8 +837,23 @@ export async function getUserAdoptionForOffering(userId: number, offeringId: num
   }, null)
 }
 
-export async function listUserTreeTransactions(userId: number): Promise<Array<{ id: number, name: string, description: string, amount: number, type: string, providerId: string }>> {
+export async function listUserTreeTransactions(userId: number): Promise<Array<{ id: number, name: string, description: string, amount: number, currency: TreeCurrency, type: string, providerId: string }>> {
   return safely(async () => {
+    const adoptions = await db
+      .selectFrom('tree_adoptions')
+      .select(['subscription_id', 'provider_subscription_id', 'currency'])
+      .where('user_id', '=', userId)
+      .execute()
+    const currencyBySubId = new Map<number, TreeCurrency>()
+    const currencyByProviderSub = new Map<string, TreeCurrency>()
+    for (const row of adoptions) {
+      const cur: TreeCurrency = (TREE_CURRENCIES as readonly string[]).includes(String(row.currency)) ? String(row.currency) as TreeCurrency : 'eur'
+      if (row.subscription_id != null)
+        currencyBySubId.set(Number(row.subscription_id), cur)
+      if (row.provider_subscription_id)
+        currencyByProviderSub.set(String(row.provider_subscription_id), cur)
+    }
+
     let hasTxTable = false
     try {
       const row = await db
@@ -836,11 +877,13 @@ export async function listUserTreeTransactions(userId: number): Promise<Array<{ 
         .limit(25)
         .execute()
       if (rows.length > 0) {
+        const defaultCur = currencyBySubId.values().next().value ?? 'eur'
         return rows.map(row => ({
           id: Number(row.id),
           name: String(row.name ?? ''),
           description: String(row.description ?? ''),
           amount: Number(row.amount ?? 0),
+          currency: defaultCur,
           type: String(row.type ?? ''),
           providerId: String(row.provider_id ?? ''),
         }))
@@ -862,6 +905,7 @@ export async function listUserTreeTransactions(userId: number): Promise<Array<{ 
       name: String(row.plan ?? 'Tree adoption'),
       description: `${String(row.provider_type ?? 'local')} (${String(row.provider_status ?? 'active')})`,
       amount: Number(row.unit_price ?? 0) * Math.max(1, Number(row.quantity ?? 1)),
+      currency: currencyBySubId.get(Number(row.id)) ?? currencyByProviderSub.get(String(row.provider_id ?? '')) ?? 'eur',
       type: 'subscription',
       providerId: String(row.provider_id ?? ''),
     }))
@@ -908,16 +952,16 @@ export async function createTreeOfferingForHolding(farmId: number, input: TreeOf
   return { id: Number(created.id), slug }
 }
 
-export async function updateTreeOfferingForHolding(farmId: number, offeringId: number, input: TreeOfferingInput): Promise<boolean> {
+export async function updateTreeOfferingForHolding(farmId: number, offeringId: number, input: TreeOfferingInput): Promise<{ updated: boolean, priceChanged: boolean }> {
   const existing = await db
     .selectFrom('tree_offerings')
-    .select(['id'])
+    .select(['id', 'annual_price_cents', 'currency', 'billing_interval'])
     .where('id', '=', offeringId)
     .where('farm_id', '=', farmId)
     .where('deleted_at', 'is', null)
     .executeTakeFirst()
   if (!existing)
-    return false
+    return { updated: false, priceChanged: false }
 
   if (input.field_id !== null) {
     const field = await db
@@ -928,8 +972,12 @@ export async function updateTreeOfferingForHolding(farmId: number, offeringId: n
       .where('deleted_at', 'is', null)
       .executeTakeFirst()
     if (!field)
-      return false
+      return { updated: false, priceChanged: false }
   }
+
+  const priceChanged = Number(existing.annual_price_cents) !== input.annual_price_cents
+    || String(existing.currency) !== input.currency
+    || String(existing.billing_interval) !== input.billing_interval
 
   await db
     .updateTable('tree_offerings')
@@ -955,6 +1003,26 @@ export async function updateTreeOfferingForHolding(farmId: number, offeringId: n
       status: input.status,
       updated_at: new Date().toISOString(),
     })
+    .where('id', '=', offeringId)
+    .where('farm_id', '=', farmId)
+    .execute()
+  return { updated: true, priceChanged }
+}
+
+export async function setTreeOfferingStatusForHolding(farmId: number, offeringId: number, status: TreeOfferingStatus): Promise<boolean> {
+  const existing = await db
+    .selectFrom('tree_offerings')
+    .select(['id'])
+    .where('id', '=', offeringId)
+    .where('farm_id', '=', farmId)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst()
+  if (!existing)
+    return false
+
+  await db
+    .updateTable('tree_offerings')
+    .set({ status, updated_at: new Date().toISOString() })
     .where('id', '=', offeringId)
     .where('farm_id', '=', farmId)
     .execute()
@@ -1101,6 +1169,93 @@ export async function ensureInitialShipmentsForAdoption(
     })
   }
   return schedule.length
+}
+
+/**
+ * Schedules the next cycle's harvest boxes on a subscription renewal,
+ * deduplicating by `season_label` so repeated webhook deliveries never
+ * create duplicate shipments.
+ */
+export async function scheduleRenewalShipmentsForAdoption(
+  adoptionId: number,
+  offering: { id: number, farm_id: number, shipments_per_year: number, harvest_months: string, box_weight_kg?: number | null },
+  renewalDate = new Date(),
+): Promise<number> {
+  const existing = await db
+    .selectFrom('tree_shipments')
+    .select(['season_label'])
+    .where('tree_adoption_id', '=', adoptionId)
+    .execute()
+  const existingLabels = new Set(existing.map(row => String(row.season_label ?? '')))
+  const schedule = buildInitialShipmentSchedule(offering, renewalDate)
+  let added = 0
+  for (const box of schedule) {
+    if (existingLabels.has(box.season_label))
+      continue
+    await TreeShipment.create({
+      tree_adoption_id: adoptionId,
+      tree_offering_id: offering.id,
+      farm_id: offering.farm_id,
+      season_label: box.season_label,
+      status: 'scheduled',
+      scheduled_for: box.scheduled_for,
+      weight_kg: box.weight_kg,
+      notes: null,
+    })
+    added++
+  }
+  return added
+}
+
+/**
+ * Builds an RFC 4180, DDE formula-safe CSV harvest shipping manifest for a holding.
+ */
+export async function buildTreeShipmentsCsv(farmId: number, statusFilter = ''): Promise<string> {
+  const adoptions = await listHoldingAdoptionsAndShipments(farmId)
+  const headers = [
+    'shipment_id',
+    'tree_name',
+    'species',
+    'tree_nickname',
+    'adopter_name',
+    'adopter_email',
+    'shipping_name',
+    'shipping_address',
+    'season_label',
+    'status',
+    'scheduled_for',
+    'weight_kg',
+    'carrier',
+    'tracking_code',
+    'notes',
+  ]
+  const rows: unknown[][] = []
+  for (const adoption of adoptions) {
+    for (const box of adoption.shipments) {
+      if (statusFilter === 'open' && box.status === 'delivered')
+        continue
+      if (statusFilter && statusFilter !== 'open' && statusFilter !== 'all' && box.status !== statusFilter)
+        continue
+      rows.push([
+        box.id,
+        adoption.offeringName,
+        adoption.species,
+        adoption.treeNickname,
+        adoption.adopterName,
+        adoption.adopterEmail,
+        adoption.shippingName || adoption.adopterName,
+        adoption.shippingAddress,
+        box.seasonLabel,
+        box.status,
+        box.scheduledFor,
+        box.weightKg ?? '',
+        box.carrier,
+        box.trackingCode,
+        box.notes,
+      ])
+    }
+  }
+  return toSafeCsv(headers, rows)
 }
 
 /** Ensures `TreeAdoption` model is imported and typed for direct queries. */
