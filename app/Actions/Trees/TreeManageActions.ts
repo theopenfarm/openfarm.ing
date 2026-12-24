@@ -7,6 +7,7 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { userFromNativeRequest } from '../../Support/session'
 import { syncOfferingPaymentProduct } from '../../Support/trees/billing'
 import {
+  buildTreeShipmentsCsv,
   createTreeOfferingForHolding,
   createTreeShipmentForHolding,
   createTreeUpdateForHolding,
@@ -14,9 +15,12 @@ import {
   readTreeShipmentInput,
   readTreeShipmentUpdateInput,
   readTreeUpdateInput,
+  setTreeOfferingStatusForHolding,
+  TREE_OFFERING_STATUSES,
   updateTreeOfferingForHolding,
   updateTreeShipmentForHolding,
 } from '../../Support/trees/catalog'
+import type { TreeOfferingStatus } from '../../Support/trees/catalog'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 const PAGE = '/dashboard/trees'
@@ -159,5 +163,59 @@ export const TreeShipmentUpdateAction = new Action({
     return wantsHtml(request)
       ? seeOther(`${PAGE}?farm=${access.farmId}&ok=shipment_saved`, request)
       : Response.json({ ok: true, id: shipmentId }, { headers: PRIVATE_JSON })
+  },
+})
+
+export const TreeOfferingStatusAction = new Action({
+  name: 'TreeOfferingStatusAction',
+  description: 'Pause, reactivate, or archive an orchard tree offering on a holding',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const access = await resolveManager(request)
+    if (access instanceof Response)
+      return access
+    const offeringId = holdingId(request.getParam('id'))
+    const rawStatus = String(request.get('status') ?? '').trim().toLowerCase()
+    if (!offeringId || !(TREE_OFFERING_STATUSES as readonly string[]).includes(rawStatus))
+      return refuse(request, 'invalid', access.farmId)
+    const ok = await setTreeOfferingStatusForHolding(access.farmId, offeringId, rawStatus as TreeOfferingStatus)
+    if (!ok)
+      return refuse(request, 'notfound', access.farmId)
+    await syncOfferingPaymentProduct(offeringId)
+    return wantsHtml(request)
+      ? seeOther(`${PAGE}?farm=${access.farmId}&ok=tree_saved`, request)
+      : Response.json({ ok: true, id: offeringId, status: rawStatus }, { headers: PRIVATE_JSON })
+  },
+})
+
+export const TreeShipmentExportAction = new Action({
+  name: 'TreeShipmentExportAction',
+  description: 'Export holding tree harvest shipments as an RFC 4180 formula-safe CSV manifest',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('tree-shipment-export', 30).per('minute')
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const rawFarm = request.get('farm') ?? request.get('farm_id')
+    const requestedFarmId = rawFarm != null && String(rawFarm).trim() !== '' ? holdingId(rawFarm) : null
+    const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)
+    const farm = holdings.find(holding => (requestedFarmId === null || holding.id === requestedFarmId) && hasHoldingScopePermission(holding, 'fields:read'))
+    if (!farm)
+      return Response.json({ ok: false, message: 'Holding not found.' }, { status: 404, headers: PRIVATE_JSON })
+
+    const statusFilter = String(request.get('status') ?? '').trim().toLowerCase()
+    const csv = await buildTreeShipmentsCsv(farm.id, statusFilter)
+    return new Response(csv, {
+      status: 200,
+      headers: {
+        ...PRIVATE_JSON,
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="tree-shipments-farm-${farm.id}.csv"`,
+      },
+    })
   },
 })

@@ -194,7 +194,7 @@ import { BiosecurityEvaluateAction } from '../app/Actions/Security/FarmHazardAct
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { StripeWebhookAction } from '../app/Actions/Payments/StripeWebhookAction'
 import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeProfileShowAction } from '../app/Actions/Trees/TreeAdoptionActions'
-import { TreeOfferingCreateAction, TreeOfferingUpdateAction, TreeShipmentCreateAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
+import { TreeOfferingCreateAction, TreeOfferingStatusAction, TreeOfferingUpdateAction, TreeShipmentCreateAction, TreeShipmentExportAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
 import { recordSloObservation } from '../app/Support/security/slo-quota'
 import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
@@ -358,8 +358,10 @@ route.post('/dashboard/seasons/{id}/delete', SeasonDeleteAction).skipCsrf()
  * when Stripe keys are not configured) and follow their tree on its profile.
  */
 route.post('/dashboard/trees', TreeOfferingCreateAction).skipCsrf()
+route.get('/dashboard/trees/shipments/export', TreeShipmentExportAction).rateLimit(30, 'minute')
 route.post('/dashboard/trees/shipments', TreeShipmentCreateAction).skipCsrf()
 route.post('/dashboard/trees/shipments/{id}', TreeShipmentUpdateAction).skipCsrf()
+route.post('/dashboard/trees/{id}/status', TreeOfferingStatusAction).skipCsrf()
 route.post('/dashboard/trees/{id}', TreeOfferingUpdateAction).skipCsrf()
 route.post('/dashboard/trees/{id}/updates', TreeUpdateCreateAction).skipCsrf()
 route.get('/trees', TreeCatalogIndexAction).rateLimit(120, 'minute')
