@@ -8,6 +8,9 @@ export const PROJECT_ROOT = resolve(import.meta.dir, '../..')
 /** The installed buddy CLI, run directly so a test gets what an operator gets. */
 export const BUDDY = 'node_modules/@stacksjs/buddy/dist/cli.js'
 
+/** Encrypts what a fixture stores. Its own, so a test means the same with a developer's .env and in CI, which has none. */
+const FIXTURE_APP_KEY = `base64:${Buffer.from('fixture-app-key-not-production!!').toString('base64')}`
+
 /**
  * The environment of a process that works on its own SQLite file in test mode.
  *
@@ -17,7 +20,7 @@ export const BUDDY = 'node_modules/@stacksjs/buddy/dist/cli.js'
  * every production request, passed the whole suite.
  */
 export function testDatabaseEnv(database: string, extra: Record<string, string> = {}): Record<string, string | undefined> {
-  return { ...process.env, OPENFARM_OPS_DB_PATH: database, ...extra, APP_ENV: 'test', NODE_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: database }
+  return { ...process.env, APP_KEY: FIXTURE_APP_KEY, OPENFARM_OPS_DB_PATH: database, ...extra, APP_ENV: 'test', NODE_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: database }
 }
 
 export interface ProjectProcessOptions {
