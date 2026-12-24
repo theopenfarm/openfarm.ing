@@ -26,6 +26,13 @@ describe('bun run check', () => {
       const make = (text: string) => ({ name: 'made', command: ['sh', '-c', `printf ${text} > made.txt`], generates: ['*.txt'] })
       expect((await runCheck(make('new'), directory, directory)).ok).toBe(false)
       expect((await runCheck(make('new'), directory, directory)).ok).toBe(true)
+      // A fresh checkout has no ignored files; making them is not a change to commit.
+      expect(Bun.spawnSync(['git', 'init', '-q'], { cwd: directory }).exitCode).toBe(0)
+      writeFileSync(join(directory, '.gitignore'), 'map.txt\n')
+      const both = { name: 'both', command: ['sh', '-c', 'printf new > made.txt; printf map > map.txt'], generates: ['*.txt'] }
+      expect((await runCheck(both, directory, directory)).ok).toBe(true)
+      writeFileSync(join(directory, 'made.txt'), 'old')
+      expect((await runCheck(both, directory, directory)).ok).toBe(false)
       expect(await runCheck({ name: 'broken', command: ['sh', '-c', 'echo why >&2; exit 3'] }, directory, directory)).toEqual({ ok: false, output: 'why' })
     }
     finally {

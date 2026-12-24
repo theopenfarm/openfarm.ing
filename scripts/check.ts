@@ -38,11 +38,18 @@ export const CHECKS: Check[] = [
 
 const ROOT = resolve(import.meta.dir, '..')
 
-/** One digest over the files a check rewrites. */
+/** The files git ignores among these. A fresh checkout starts without them, so they are never stale. */
+function ignoredFiles(files: string[], directory: string): Set<string> {
+  const { stdout } = Bun.spawnSync(['git', 'check-ignore', '--stdin'], { cwd: directory, stdin: Buffer.from(files.join('\n')), stdout: 'pipe', stderr: 'ignore' })
+  return new Set(stdout.toString().split('\n').filter(Boolean))
+}
+
+/** One digest over the committed files a check rewrites. */
 export function digestOf(patterns: string[], directory = join(ROOT, 'public')): string {
   const hash = createHash('sha256')
   const files = patterns.flatMap(pattern => [...new Bun.Glob(pattern).scanSync(directory)]).sort()
-  for (const file of files)
+  const ignored = ignoredFiles(files, directory)
+  for (const file of files.filter(file => !ignored.has(file)))
     hash.update(`${file}\0`).update(readFileSync(join(directory, file))).update('\0')
   return hash.digest('hex')
 }
