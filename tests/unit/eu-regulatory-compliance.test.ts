@@ -1,6 +1,8 @@
 import type { SecurityOverview } from '../../app/Support/security/security-overview'
 import { describe, expect, test } from 'bun:test'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
+import { composeSecurityAlertEmail } from '../../app/Mail/SecurityAlertEmail'
+import { KitzrettungConfirmAction } from '../../app/Actions/Security/KitzrettungRescueAction'
 import { buildFarmerGdprExport } from '../../app/Support/account-gdpr'
 import { evaluateDriftWaterAndSeedDust } from '../../app/Support/agronomy/drift-water-matrix'
 import { evaluateDuevRedZoneCompliance } from '../../app/Support/agronomy/duev-red-zone-compliance'
@@ -22,7 +24,7 @@ import { evaluateEasaCrossBorderCompliance } from '../../app/Support/fleet/easa-
 import { evaluateGeoCagingAndGrb } from '../../app/Support/fleet/easa-geo-caging-grb'
 import { evaluateEasaLucAndOmCompliance } from '../../app/Support/fleet/easa-luc-om'
 import { evaluateCampMaintenance } from '../../app/Support/fleet/easa-maintenance-camp'
-import { hasOpenGroundingOccurrence, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../app/Support/fleet/easa-occurrence'
+import { buildEccairs2OccurrenceExport, hasOpenGroundingOccurrence, listEasaOccurrences, markEasaOccurrenceReported, recordEasaOccurrence, releaseOccurrenceGrounding, summarizeEasaOccurrences } from '../../app/Support/fleet/easa-occurrence'
 import { evaluateEasaOperation } from '../../app/Support/fleet/easa-operations'
 import { evaluateEasaPdraSts } from '../../app/Support/fleet/easa-pdra-sts'
 import { evaluateWeatherIcingAndKp } from '../../app/Support/fleet/easa-weather-icing-notam'
@@ -50,7 +52,7 @@ import { planNonLethalResponse } from '../../app/Support/security/deterrence'
 import { evaluateGdprAiActInterface } from '../../app/Support/security/gdpr-ai-act-interface'
 import { evaluateGdprConsentAndArt22 } from '../../app/Support/security/gdpr-consent-art22'
 import { evaluateEuDataActCompliance } from '../../app/Support/security/gdpr-eu-data-act'
-import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia } from '../../app/Support/security/gdpr-extended'
+import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia, renderBdsgSection4SignageHtml } from '../../app/Support/security/gdpr-extended'
 import {
   auditGdprProcessorTransfer,
   buildHoldingGdprRopa,
@@ -1875,5 +1877,104 @@ describe('Round 7 Statutory Controls (VdS 3103 LiPo, SORA GRB, Plant Passport, W
     expect(retBad.recommendedAction).toBe('purge_now')
     expect(retBad.violations.some(v => v.includes('case reference'))).toBe(true)
     expect(retBad.violations.some(v => v.includes('closed'))).toBe(true)
+  })
+})
+
+describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signage, Upkeep Emails & Kitzrettung Release Action)', () => {
+  test('ECCAIRS 2 occurrence export emits E5X ADREP codes and SHA-256 digest', () => {
+    const farmId = 980_030
+    recordEasaOccurrence({
+      farmId,
+      assetSerial: 'OF-ECCAIRS-1',
+      kind: 'battery_thermal_runaway',
+      occurredAtIso: '2026-12-22T10:00:00Z',
+      summary: 'Thermal runaway on bench pack during pre-flight test.',
+      recordedBy: 'pilot@example.de',
+      now: new Date('2026-12-22T10:15:00Z'),
+    })
+    const exported = buildEccairs2OccurrenceExport(farmId, new Date('2026-12-23T10:00:00Z'))
+    expect(exported.schema).toBe('ECCAIRS2-E5X-UAS-JSON-v1')
+    expect(exported.exportSha256).toHaveLength(64)
+    expect(exported.reportingEntities[0]?.adrepEventType).toBe('F-NI-BATT')
+    expect(exported.reportingEntities[0]?.occurrenceClass).toBe('SERIOUS_INCIDENT')
+  })
+
+  test('printable BDSG §4(2) HTML signage escapes controller text and renders print-ready A4 sheet in de/en/nl', () => {
+    for (const locale of ['de', 'en', 'nl'] as const) {
+      const sign = buildBdsgSection4Signage({
+        farmId: 42,
+        controllerName: 'Hof <Test> & Co',
+        dpoContactEmail: 'privacy@openfarm.ing',
+        retentionHours: 72,
+        zoneDigestSha256: 'b'.repeat(64),
+        privacyMaskCount: 3,
+        dpiaCompletedAt: '2026-11-01T00:00:00Z',
+        privacyPolicyUrl: 'https://openfarm.ing/privacy',
+        locale,
+      })
+      const html = renderBdsgSection4SignageHtml(sign)
+      expect(html).toContain('<!doctype html>')
+      expect(html).toContain('Hof &lt;Test&gt; &amp; Co')
+      expect(html).not.toContain('<Test>')
+      expect(html).toContain(sign.signageSha256)
+    }
+  })
+
+  test('watchdog attaches UpkeepNotice alerts for overdue EASA/GDPR/DSAR deadlines and renders localized emails cleanly', () => {
+    const findings = evaluateHoldingComplianceWatchdog(980_021, Date.parse('2026-12-20T12:00:00Z'))
+    const notices = findings.flatMap(f => f.notice ? [f.notice] : [])
+    expect(notices.some(n => n.item.code === 'easa_occurrence')).toBe(true)
+    expect(notices.some(n => n.item.code === 'gdpr_breach')).toBe(true)
+    expect(notices.some(n => n.item.code === 'gdpr_dsar')).toBe(true)
+
+    for (const locale of ['en', 'de', 'nl'] as const) {
+      const mail = composeSecurityAlertEmail({
+        facts: {
+          kind: 'upkeep',
+          occurredAt: '2026-12-20T12:00:00Z',
+          items: notices.map(n => n.item),
+        },
+        farmName: 'Gut Lindenbach',
+        recipient: 'owner',
+        locale,
+        consoleUrl: 'https://openfarm.ing/dashboard/security',
+      })
+      expect(mail.text).not.toMatch(/\{\w+\}/)
+      expect(mail.text).not.toContain('\u2014')
+      expect(mail.html).toContain('Gut Lindenbach')
+    }
+  })
+
+  test('KitzrettungConfirmAction supports both rescue and post-mowing release via HTTP POST', async () => {
+    const created = createKitzrettungLink('https://openfarm.ing', {
+      farmId: 980_031,
+      fieldId: 7,
+      fieldName: 'Wiese Ost',
+      mowStartsAt: '2026-05-15T08:00:00Z',
+      pins: [{ id: 'fawn-9', label: 'Fawn #9', lat: 48.12, lon: 11.55, thermalDeltaC: 9.5, confidence: 0.94 }],
+      ttlSeconds: 43_200,
+    })
+
+    const makeReq = (params: Record<string, string>) => ({
+      headers: new Headers({ accept: 'application/json', host: 'openfarm.ing', origin: 'https://openfarm.ing' }),
+      url: `https://openfarm.ing/api/wildlife/rescue/${created.token}/confirm`,
+      getParam: (k: string) => k === 'token' ? created.token : '',
+      get: (k: string) => params[k] ?? '',
+    }) as any
+
+    const rescueRes = await KitzrettungConfirmAction.handle(makeReq({ pin_id: 'fawn-9', volunteer: 'Max', action: 'rescue' })) as Response
+    expect(rescueRes.status).toBe(200)
+    const rescueJson = await rescueRes.json() as { ok: boolean, data: { pins: Array<{ rescued: boolean, released?: boolean }> } }
+    expect(rescueJson.ok).toBe(true)
+    expect(rescueJson.data.pins[0]?.rescued).toBe(true)
+
+    const releaseRes = await KitzrettungConfirmAction.handle(makeReq({ pin_id: 'fawn-9', volunteer: 'Max', action: 'release' })) as Response
+    expect(releaseRes.status).toBe(200)
+    const releaseJson = await releaseRes.json() as { ok: boolean, data: { pins: Array<{ released?: boolean, releasedBy?: string }> } }
+    expect(releaseJson.data.pins[0]?.released).toBe(true)
+    expect(releaseJson.data.pins[0]?.releasedBy).toBe('Max')
+
+    const dupRelease = await KitzrettungConfirmAction.handle(makeReq({ pin_id: 'fawn-9', volunteer: 'Max', action: 'release' })) as Response
+    expect(dupRelease.status).toBe(409)
   })
 })
