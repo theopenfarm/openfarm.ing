@@ -12,6 +12,8 @@ import { evaluateEuDataActCompliance } from '../../Support/security/gdpr-eu-data
 import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia } from '../../Support/security/gdpr-extended'
 import { DATASET_PURPOSES, evaluateGdprMinimization } from '../../Support/security/gdpr-minimization'
 import { evaluateNis2AndGdprIncident } from '../../Support/security/gdpr-nis2-incident'
+import { evaluateRetentionAndLegalHold, RETENTION_RECORD_CLASSES } from '../../Support/security/gdpr-retention-legal-hold'
+import { evaluateGdprSubprocessorChain } from '../../Support/security/gdpr-subprocessor-chain'
 import { evaluateTdddgAndPrivacyNotice } from '../../Support/security/gdpr-tdddg-cookies'
 import { evaluateGdprTomsAndArt26 } from '../../Support/security/gdpr-toms-art26'
 import {
@@ -514,4 +516,43 @@ export const GdprNis2IncidentAction = defineAssessment({
     supplyChainVendorRiskAssessed: need.boolean(),
   },
   evaluate: evaluateNis2AndGdprIncident,
+})
+
+export const GdprSubprocessorChainAction = defineAssessment({
+  name: 'GdprSubprocessorChainAction',
+  description: 'Audit GDPR Art. 28(2)/(3)(g)/(4) multi-tier subprocessor authorisation, change-notice right to object, flow-down AVVs, and Chapter V residency',
+  path: '/api/security/gdpr/subprocessor-chain-audit',
+  limit: 'security-gdpr-subprocessor-chain',
+  fields: {
+    primaryProcessorName: need.string({ maxLength: 120 }),
+    writtenAuthorisationType: need.oneOf(['none', 'specific_prior', 'general_with_objection_right'] as const),
+    changeNoticeWindowDays: need.integer({ min: 0, max: 365 }),
+    primaryProcessorRetainsFullLiabilityArt28_4: need.boolean(),
+    endOfContractDeletionOrReturnCommittedArt28_3g: need.boolean(),
+    subprocessors: need.array(need.object({
+      name: need.string({ maxLength: 100 }),
+      tier: need.integer({ min: 1, max: 10 }),
+      countryIso2: need.string({ maxLength: 8 }),
+      flowDownAvvSignedArt28_4: need.boolean(),
+      chapterVSafeguardValidIfNonEea: need.boolean(),
+    }), { maxItems: 64 }),
+  },
+  evaluate: evaluateGdprSubprocessorChain,
+})
+
+export const GdprRetentionLegalHoldAction = defineAssessment({
+  name: 'GdprRetentionLegalHoldAction',
+  description: 'Resolve GDPR Art. 5(1)(e) / Art. 17(3)(b)/(e) retention & Legal-Hold proportionality conflicts across BDSG §4, PflSchG, DüV, TAMG, and AO §147/GoBD',
+  path: '/api/security/gdpr/retention-legal-hold-audit',
+  limit: 'security-gdpr-retention-legal-hold',
+  fields: {
+    recordClass: need.oneOf(RETENTION_RECORD_CLASSES),
+    configuredRetentionDays: need.integer({ min: 0, max: 36_500 }),
+    legalHoldActive: need.boolean(),
+    legalHoldCaseRef: maybe.string({ maxLength: 120 }),
+    underlyingProceedingClosed: maybe.boolean(),
+    erasureRequestReceived: need.boolean(),
+    restrictedToArchiveOnlyDuringOverride: need.boolean(),
+  },
+  evaluate: evaluateRetentionAndLegalHold,
 })
