@@ -197,7 +197,7 @@ describe('DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, CRCF & D
     expect(crcf.netIssuableTonnesCo2e).toBe(160)
 
     const fleetView = readFileSync(join(process.cwd(), 'resources/views/dashboard/fleet.stx'), 'utf8')
-    expect(fleetView).toContain('DIN SPEC 91434 Agri-PV')
+    expect(fleetView).toContain('{t:fleetConsole.solarTitle}')
     expect(fleetView).toContain('{t:fleetConsole.rtkTitle}')
 
     const sdk = generateTypeScriptSdkSource()
