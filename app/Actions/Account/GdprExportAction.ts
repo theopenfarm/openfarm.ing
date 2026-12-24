@@ -3,6 +3,8 @@ import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import { collectAccountExport } from '../../Support/account-export'
 import { buildFarmerGdprExport } from '../../Support/account-gdpr'
+import { ownedFarmIds } from '../../Support/farmer-ownership'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -37,6 +39,21 @@ export default new Action({
       return Response.json({ ok: false, message: 'The export could not be prepared right now. Try again shortly.' }, { status: 503, headers: PRIVATE_JSON })
     }
     const pkg = buildFarmerGdprExport(Number(farmer.id), categories)
+    try {
+      const farmIds = await ownedFarmIds(farmer)
+      const actor = String(farmer.email ?? `user:${farmer.id}`)
+      for (const farmId of farmIds) {
+        recordHoldingAudit(farmId, {
+          actor,
+          action: 'account.gdpr_export.downloaded',
+          target: `user:${farmer.id}`,
+          metadata: { exportSha256: pkg.exportSha256 },
+        })
+      }
+    }
+    catch {
+      // Never block an Art. 15/20 subject access download if audit logging fails.
+    }
 
     return Response.json(pkg, {
       headers: {

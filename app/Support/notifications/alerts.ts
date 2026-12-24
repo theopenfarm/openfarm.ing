@@ -9,6 +9,7 @@ import { log } from '@stacksjs/logging'
 import { localizedSiteUrl } from '../../Mail/AccountEmails'
 import { composeSecurityAlertEmail } from '../../Mail/SecurityAlertEmail'
 import { attemptWebhookDelivery, listWebhooksForFarm } from '../integrations/webhooks'
+import { isSubjectProcessingRestricted } from '../security/gdpr-governance'
 import { DURESS_THREAT } from '../security/incident-record'
 import { siteLocale } from '../translations'
 import { getAlertRoutingRule, isEmailAddress, quietHoursEnd } from './alert-routing'
@@ -223,6 +224,13 @@ async function sendAlertEmail(delivery: OutboxDelivery): Promise<{ accepted: boo
   const to = recipient === 'owner' ? ownerEmail : getAlertRoutingRule(delivery.farmId).deputyEmail
   if (!isEmailAddress(to))
     return { accepted: false, error: `The ${recipient} has no email address.` }
+  // GDPR Art. 18: suppress routine non-safety alert emails for subjects under an active processing
+  // restriction, while preserving life-safety, duress, and active security incident alerts under Art. 18(2).
+  const routineKind = facts.kind === 'upkeep' || facts.kind === 'frost' || facts.kind === 'animals_missing'
+  if (routineKind && isSubjectProcessingRestricted(delivery.farmId, to)) {
+    log.info(`[alerts] suppressed routine ${facts.kind} email to restricted Art. 18 subject on farm ${delivery.farmId}`)
+    return { accepted: true }
+  }
   const locale = await alertLocale(delivery.farmId, to)
   const email = composeSecurityAlertEmail({ facts, farmName, recipient, locale, consoleUrl: consoleUrl(delivery.farmId, facts, locale) })
   // Throws when the provider refuses or cannot be reached, which puts the delivery back.
