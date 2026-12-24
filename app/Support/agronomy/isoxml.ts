@@ -163,6 +163,14 @@ export function generateSignedIsoxmlBundle(
           .map(([lon, lat]) => `        <PNT A="2" C="${lat.toFixed(7)}" D="${lon.toFixed(7)}" />`)
           .join('\n'),
         `      </LSG>`,
+        // LSG A: 1 is a polygon's outer ring, 2 a hole in it.
+        ...(input.excludedRings ?? []).flatMap(hole => [
+          `      <LSG A="2">`,
+          closeRing(hole)
+            .map(([lon, lat]) => `        <PNT A="2" C="${lat.toFixed(7)}" D="${lon.toFixed(7)}" />`)
+            .join('\n'),
+          `      </LSG>`,
+        ]),
         `    </PLN>`,
         `  </PFD>`,
       ].join('\n')
@@ -175,8 +183,9 @@ export function generateSignedIsoxmlBundle(
     `  <CTP A="CTP1" B="${cropName}" />`,
     `  <PDT A="PDT1" B="${pdtName}" />`,
     pfdBoundaryXml,
-    // TSK D is the farm, E the partfield, G the status (1 planned), H the default zone.
-    `  <TSK A="TSK${input.fieldId}" B="${tskDesignator}" D="FRM${input.farmId}" E="PFD${input.fieldId}" G="1" H="0">`,
+    // TSK D is the farm, E the partfield, G the status (1 planned), H the default zone,
+    // I the zone while the position is lost and J the one outside the field. All three apply nothing.
+    `  <TSK A="TSK${input.fieldId}" B="${tskDesignator}" D="FRM${input.farmId}" E="PFD${input.fieldId}" G="1" H="0" I="0" J="0">`,
     treatmentLines,
     `  </TSK>`,
     `</ISO11783_TaskFile>`,

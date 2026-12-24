@@ -1,3 +1,4 @@
+import { isoToWallDay, wallTimeToIso } from '../local-time'
 import { createHash } from 'node:crypto'
 
 /**
@@ -76,7 +77,11 @@ export function buildAgriculturalDamageClaim(
     throw new RangeError(`The cause must be one of: ${DAMAGE_CAUSES.join(', ')}.`)
   const isWildschaden = input.cause === 'wild_boar_wildschaden' || input.cause === 'deer_wildschaden'
   // BJagdG §34 requires reporting within 1 week (7 days) of discovery; hail insurers typically 4 days.
-  const deadlineMs = discoveredMs + (isWildschaden ? 7 : 4) * 86_400_000
+  // The day itself does not count (BGB §187), and the last day counts whole (BGB §188), on the farm's calendar.
+  // §193 can carry it past a weekend or a holiday; that is not counted on here, so the date shown is never too late.
+  const [year, month, day] = isoToWallDay(new Date(discoveredMs).toISOString()).split('-').map(Number) as [number, number, number]
+  const lastDay = new Date(Date.UTC(year, month - 1, day + (isWildschaden ? 7 : 4))).toISOString().slice(0, 10)
+  const deadlineMs = Date.parse(wallTimeToIso(lastDay, { hour: 23, minute: 59, second: 59 })!)
   const daysRemaining = (deadlineMs - nowMs) / 86_400_000
 
   let totalDamagedHa = 0
@@ -136,7 +141,7 @@ export function buildAgriculturalDamageClaim(
     reportingDeadlineAt: new Date(deadlineMs).toISOString(),
     deadlineBasis: isWildschaden ? 'bjagdg_34' as const : 'typical_policy_term' as const,
     daysRemainingToReport: Number(daysRemaining.toFixed(1)),
-    deadlineUrgent: daysRemaining <= 2,
+    deadlineUrgent: daysRemaining <= 3,
     totalDamagedHectares: Number(totalDamagedHa.toFixed(2)),
     effectiveLostHectares: Number(effectiveLostHa.toFixed(2)),
     estimatedLostTonnes: lostTonnes,

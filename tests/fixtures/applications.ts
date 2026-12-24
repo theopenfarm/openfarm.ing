@@ -4,7 +4,7 @@ import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, sep } from 'node:path'
 import { database } from '@stacksjs/config'
-import { approvePrescription, approvedPrescription, prescriptionChoices, confirmSpray, confirmNitrogen, recordUnmappedSpray, sprayJournal, unconfirmedSprays } from '../../app/Support/agronomy/applications'
+import { approvePrescription, approvedPrescription, recordedNitrogenKgHa, prescriptionChoices, confirmSpray, confirmNitrogen, recordUnmappedSpray, sprayJournal, unconfirmedSprays } from '../../app/Support/agronomy/applications'
 import { scheduleFlight } from '../../app/Support/flight-scheduling'
 import { managedCapabilities } from '../../app/Support/capabilities'
 import { holdingReport } from '../../app/Support/agronomy/holding-report'
@@ -91,12 +91,22 @@ const nitrogen = await approvePrescription(1, 1, 500, 7, { ...data, productKind:
 const nitrogenData = { revision: nitrogen.revision, appliedAt: new Date().toISOString(), unit: 'kg_n_ha', rateKgNHa: 50, treatedHectares: 1 }
 await assert.rejects(confirmNitrogen(1, 1, 500, 8, { ...nitrogenData, unit: 'l_ha' }))
 await confirmNitrogen(1, 1, 500, 8, nitrogenData)
+// The next map cannot be approved on less nitrogen than is on record for the year; what is on record counts per hectare of the field.
+const recordedN = await recordedNitrogenKgHa(1, 1, area)
+assert.equal(recordedN, Math.round(50 / area * 10) / 10)
+assert.equal(await recordedNitrogenKgHa(1, 2, area), 0)
+assert.equal(await recordedNitrogenKgHa(1, 1, area, new Date(Date.now() + 366 * 86_400_000)), 0, 'last year is another season')
+s.exec(`INSERT INTO treatment_maps(id,mission_id,field_id,product,field_hectares,treated_hectares) VALUES(501,1,1,'N2',${area},${area})`)
+const followUp = { ...data, productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.25, nitrogenRequirementKgHa: 180 + recordedN, zones: [{ ...data.zones[0], unit: 'kg_n_ha', ratePerHa: 50 }] }
+await assert.rejects(approvePrescription(1, 1, 501, 7, { ...followUp, seasonNitrogenAppliedKgHa: recordedN - 0.1 }), (error: unknown) => error instanceof RangeError && error.message.includes(`${recordedN} kg N/ha on record`))
+await approvePrescription(1, 1, 501, 7, { ...followUp, seasonNitrogenAppliedKgHa: recordedN })
+s.exec('DELETE FROM treatment_maps WHERE id=501')
 await assert.rejects(confirmNitrogen(1, 1, 500, 8, nitrogenData))
 for (let i = 0; i < 251; i++)
   s.exec("INSERT INTO detections (farm_id,mission_id,field_id,kind,label) VALUES(1,1,1,'weed','A')")
-assert.deepEqual(await updateDetections([{ id: 2, name: '', fieldIds: null }], [1], 'treated'), { updated: 0, matched: 0, skipped: 1 })
-assert.deepEqual(await updateDetections([{ id: 1, name: '', fieldIds: null }], [1, 999], 'treated'), { updated: 1, matched: 1, skipped: 1 })
-assert.deepEqual(await updateDetections([{ id: 1, name: '', fieldIds: null }], [1], 'treated'), { updated: 0, matched: 1, skipped: 1 })
+assert.deepEqual(await updateDetections([{ id: 2, name: '', fieldIds: null, staff: false }], [1], 'treated'), { updated: 0, matched: 0, skipped: 1 })
+assert.deepEqual(await updateDetections([{ id: 1, name: '', fieldIds: null, staff: false }], [1, 999], 'treated'), { updated: 1, matched: 1, skipped: 1 })
+assert.deepEqual(await updateDetections([{ id: 1, name: '', fieldIds: null, staff: false }], [1], 'treated'), { updated: 0, matched: 1, skipped: 1 })
 const report = await holdingReport(1, 'Farm')
 assert.equal(report.activity.detectionsTotal, 251)
 assert.equal(report.activity.detectionsTreated, 1)

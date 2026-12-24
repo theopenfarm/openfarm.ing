@@ -1,6 +1,6 @@
 import type { SlurrySpreadingInput } from '../../app/Support/agronomy/slurry-spreading'
 import { describe, expect, it } from 'bun:test'
-import { SlurrySpreadingAction } from '../../app/Actions/Agronomy/Wave10AgronomyAction'
+import { SlurrySpreadingAction } from '../../app/Actions/Agronomy/NutrientActions'
 import { evaluateSlurrySpreadingGate } from '../../app/Support/agronomy/slurry-spreading'
 import { callAction } from '../support/call-action'
 

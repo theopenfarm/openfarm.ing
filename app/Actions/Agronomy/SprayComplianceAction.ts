@@ -10,11 +10,11 @@ import {
 } from '../../Support/agronomy/spray-compliance'
 import { fetchFieldWeather } from '../../Support/agronomy/weather-provider'
 import { AssessmentRefusal, assessmentRefusal, bodyOrForm, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
-import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { forecastDockEnergyAutonomy } from '../../Support/fleet/dock-energy'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
+import { holdingForAction } from '../../Support/holding-request'
 import { formatActorLabel, requireScopedHolding, resolveHoldingApiActor, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -30,9 +30,10 @@ export const SprayJournalAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
-    if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'prescriptions:read')
+    if (!access.ok)
+      return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const { farm } = access
 
     let journal
     try {
@@ -219,6 +220,8 @@ export const MissionSplitAction = defineAssessment({
     batteryEnduranceMinutes: need.number({ min: 0.1 }),
     coverageRateHaPerMin: need.number({ min: 0.0001 }),
     returnMinutes: need.number({ min: 0.01 }),
+    /** As long as the flight back when not given. */
+    outboundMinutes: maybe.number({ min: 0.01 }),
     // The planner never goes below 25 %, and shows the ground time it counts with.
     minBatteryReservePercent: maybe.number({ min: 0, max: 99 }),
     refillTurnaroundMinutes: maybe.number({ min: 0 }),
@@ -271,9 +274,9 @@ export const PrescriptionEvidenceAction = new Action({
     const mapId = holdingId(data.mapId)
     if (!farmId || !fieldId || !mapId || !['approve', 'confirm', 'confirmNitrogen'].includes(data.intent))
       return Response.json({ ok: false, message: 'Supply holding, field, map and intent.' }, { status: 422, headers: PRIVATE_JSON })
-    const farm = await farmFor(Number(farmer.id), farmId)
-    if (Number(farm?.id) !== farmId)
-      return new Response(null, { status: 403, headers: PRIVATE_JSON })
+    const access = await holdingForAction(request, farmer, 'prescriptions:write')
+    if (!access.ok || access.farm.id !== farmId)
+      return new Response(null, { status: access.ok ? 403 : access.status, headers: PRIVATE_JSON })
     try {
       const perform = data.intent === 'approve' ? approvePrescription : data.intent === 'confirmNitrogen' ? confirmNitrogen : confirmSpray
       const result = await perform(farmId, fieldId, mapId, Number(farmer.id), data)

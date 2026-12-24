@@ -243,9 +243,21 @@ describe('damage claims, BJagdG sec. 34', () => {
   })
 
   it('calls a deadline statutory only where the law sets one', () => {
-    expect(claim('wild_boar_wildschaden', 50)).toMatchObject({ statutoryDeadlineAt: '2026-07-08T00:00:00.000Z', deadlineBasis: 'bjagdg_34' })
-    expect(claim('hail', 50)).toMatchObject({ statutoryDeadlineAt: null, reportingDeadlineAt: '2026-07-05T00:00:00.000Z', deadlineBasis: 'typical_policy_term' })
+    expect(claim('wild_boar_wildschaden', 50)).toMatchObject({ statutoryDeadlineAt: '2026-07-08T21:59:59.000Z', deadlineBasis: 'bjagdg_34' })
+    expect(claim('hail', 50)).toMatchObject({ statutoryDeadlineAt: null, reportingDeadlineAt: '2026-07-05T21:59:59.000Z', deadlineBasis: 'typical_policy_term' })
   })
+})
+
+it('ends the week for reporting damage with its last day on the farm\'s calendar', () => {
+  const deadline = (discoveredAtIso: string) => buildAgriculturalDamageClaim({
+    farmName: 'Hof', fieldName: 'West', crop: 'Weizen', cause: 'deer_wildschaden', discoveredAtIso, expectedYieldTonnesHa: 8, marketPriceEurPerTonne: 200, polygons: [{ areaHectares: 1, severityPct: 50 }],
+  }, '2026-12-01T00:00:00Z').statutoryDeadlineAt
+  // Found at breakfast or after dark, it is the same day (BGB sec. 187, 188).
+  expect(deadline('2026-07-01T05:00:00Z')).toBe('2026-07-08T21:59:59.000Z')
+  expect(deadline('2026-07-01T21:30:00Z')).toBe('2026-07-08T21:59:59.000Z')
+  expect(deadline('2026-07-01T22:30:00Z')).toBe('2026-07-09T21:59:59.000Z')
+  // The clocks go back in between.
+  expect(deadline('2026-10-20T10:00:00Z')).toBe('2026-10-27T22:59:59.000Z')
 })
 
 describe('cold chain, Reg. 853/2004 Annex III', () => {

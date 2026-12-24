@@ -10,6 +10,7 @@ import { injectGlobalAutoImports } from '@stacksjs/server'
 import { checkFieldEntryClearance, listFieldSprayLockouts, PHI_REI_LOCKOUTS_NS } from '../../app/Support/agronomy/phi-rei-lockout'
 import { checkVeterinaryDispatchClearance, listVeterinaryTreatments } from '../../app/Support/herding/veterinary-withdrawal'
 import { isoToWallMinute } from '../../app/Support/local-time'
+import { noteCredentialCheck } from '../../app/Support/step-up'
 import { opsKvGet } from '../../app/Support/sqlite-kv'
 import { listTeamGrants } from '../../app/Support/team/access'
 import { holding, submit, visitor } from '../support/console-visitor'
@@ -94,6 +95,7 @@ assert(checkVeterinaryDispatchClearance(farm.id, herdId, 'milk_delivery').cleare
 assert(!(await page('dashboard/herding')).includes('PenStrep'))
 
 // Ticked fields limit a grant to them; none ticked covers the holding.
+noteCredentialCheck(owner.token, owner.id)
 async function invite(email: string, fields: number[]) {
   const body = new URLSearchParams({ farm_id: String(farm.id), email, display_name: email, role: 'agronomist', valid_days: '14' })
   for (const id of fields)

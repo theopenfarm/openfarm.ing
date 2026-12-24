@@ -3,7 +3,7 @@ import { DEFAULT_BLOSSOM_DAMAGE_C } from './orchard-frost'
 import { SOIL_CARBON_T_CO2E_PER_HA } from './soil-carbon-rates'
 
 /**
- * Precision Agronomy Wave 4 Scientific Engines (#12-#16):
+ * Field science engines:
  * 1. Orchard & vineyard radiation-frost inversion mixing alarm (`frost-protection`)
  * 2. Radiometric Crop Water Stress Index (CWSI) irrigation planner (`irrigation-analysis`)
  * 3. Soil compaction & axle-load trafficability guard (`soil-compaction`)

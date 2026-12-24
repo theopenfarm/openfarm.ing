@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { nutrientTotals, passSummary } from '../../app/Support/agronomy/holding-report'
 import { computeSustainabilityLedger } from '../../app/Support/agronomy/sustainability'
 import { detectionIds, detectionStatus, coordinates } from '../../app/Support/detection-workflow'
-import { fieldSchedule } from '../../app/Support/flight-cadence'
+import { fieldSchedule, surveyStatus } from '../../app/Support/flight-cadence'
 import { measuredCertificate } from '../../app/Support/security/measured-readiness'
 
 test('calendar cadence distinguishes cancelled, postponed, pending and completed missions by field', () => {
@@ -14,6 +14,10 @@ test('calendar cadence distinguishes cancelled, postponed, pending and completed
   expect(due('weather_cancelled').dueNow).toBe(true)
   expect(due('complete').due).toBe('2026-01-08')
   expect(due('complete', 2).dueNow).toBe(true)
+  // A flight that covered less than half the field leaves it due, soon but not the next morning.
+  expect(due('partial')).toMatchObject({ due: '2026-01-04', dueNow: true, flights: 0, lastFlown: '' })
+  expect(['complete', 'failed'].map(status => surveyStatus({ status, hectares_covered: 4, planned_hectares: 10 }))).toEqual(['partial', 'failed'])
+  expect([5, 0, null].map(covered => surveyStatus({ status: 'complete', hectares_covered: covered, planned_hectares: 10 }))).toEqual(['complete', 'complete', 'complete'])
   expect(fieldSchedule('wildlife-rescue', 1, 7, [], now).due).toBe('2026-04-01')
   // History grouped by status: one row stands for every mission it counts.
   const grouped = fieldSchedule('scouting', 1, 7, [

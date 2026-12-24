@@ -3,6 +3,7 @@ import type { SprayJournalEntry, SprayLocation, UnconfirmedSpray } from './spray
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import type { LonLat } from '../geospatial/parcel-import'
 import { ringRelation } from '../geospatial/parcel-import'
+import { isoToWallDay } from '../local-time'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { keptUntilYearEnd, STATUTORY_RETENTION } from '../statutory-retention'
 import { generateSignedIsoxmlBundle } from './isoxml'
@@ -103,6 +104,24 @@ function revisionOf(approval: Omit<Approval, 'revision'>, field: any): string {
   return sha256Hex(canonicalJson({ approval, exclusions: field.exclusions, geometry: field.world_geometry }))
 }
 
+/**
+ * The nitrogen recorded on a field this calendar year, in kg/ha over the whole
+ * field. Passes made before it was kept here are unknown, so it is the least
+ * the field has had, never all of it.
+ */
+export async function recordedNitrogenKgHa(farmId: number, fieldId: number, fieldHectares: number, now = new Date()): Promise<number> {
+  const rows = await db.selectFrom('confirmed_applications').select(['evidence'])
+    .where('farm_id', '=', farmId).where('field_id', '=', fieldId)
+    .where('applied_at', '>=', `${isoToWallDay(now.toISOString()).slice(0, 4)}-01-01`).execute()
+  const kilograms = rows.reduce((sum, row) => {
+    const entry = JSON.parse(String(row.evidence)) as Partial<NitrogenEntry>
+    return entry.unit === 'kg_n_ha' ? sum + Number(entry.rateKgNHa) * Number(entry.treatedHectares) : sum
+  }, 0)
+  if (!Number.isFinite(kilograms) || !(fieldHectares > 0))
+    throw new RangeError('The nitrogen recorded on this field cannot be read.')
+  return Math.round(kilograms / fieldHectares * 10) / 10
+}
+
 export async function approvePrescription(farmId: number, fieldId: number, mapId: number, operatorId: number, data: Record<string, any>) {
   return db.transaction(async () => {
     const { field, map } = await context(farmId, fieldId, mapId)
@@ -110,11 +129,18 @@ export async function approvePrescription(farmId: number, fieldId: number, mapId
       throw new RangeError('Approve a new map version for changes.')
     const geometry = JSON.parse(field.world_geometry)
     const farm = await db.selectFrom('farms').selectAll().where('id', '=', farmId).executeTakeFirst() as any
+    const seasonNitrogen = measure(data.seasonNitrogenAppliedKgHa, 'season nitrogen')
+    if (data.productKind === 'nitrogen_fertiliser') {
+      // The limit is only as good as this figure, and part of it is on record here.
+      const recorded = await recordedNitrogenKgHa(farmId, fieldId, Number(field.hectares))
+      if (seasonNitrogen < recorded)
+        throw new RangeError(`This field has ${recorded} kg N/ha on record this year already. State at least that as the season nitrogen.`)
+    }
     const prescription: IsoxmlPrescriptionRequest = {
       farmId, fieldId, fieldName: field.name, crop: field.crop, farmName: farm.name,
       fieldBoundary: geometry.ring, excludedRings: geometry.holes, fieldHectares: field.hectares,
       productKind: data.productKind, productName: map.product, deliveryMode: 'tractor_isobus',
-      seasonNitrogenAppliedKgHa: measure(data.seasonNitrogenAppliedKgHa, 'season nitrogen'),
+      seasonNitrogenAppliedKgHa: seasonNitrogen,
       ...(data.productKind === 'nitrogen_fertiliser'
         ? { nitrogenRequirementKgHa: measure(data.nitrogenRequirementKgHa, 'the field\'s nitrogen requirement') }
         : {}),

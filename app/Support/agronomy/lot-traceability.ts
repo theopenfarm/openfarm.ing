@@ -80,10 +80,17 @@ export function recordHarvestLotEvent(input: LotInput): HarvestLotEvent {
   return opsKvTransaction(() => appendEvent(input))
 }
 
+/** Why an event was not taken: `code` names the reason for the page, which has it in the visitor's language. */
+export class LotRefusal extends RangeError {
+  constructor(readonly code: string, message: string) {
+    super(message)
+  }
+}
+
 function mass(tonnes: number): number {
   const grams = Math.round(tonnes * 1_000_000)
   if (!Number.isSafeInteger(grams) || grams <= 0 || grams / 1_000_000 !== tonnes)
-    throw new RangeError('Supply positive tonnes to gram precision.')
+    throw new LotRefusal('lot', 'Supply positive tonnes to gram precision.')
   return grams
 }
 
@@ -92,19 +99,19 @@ function appendEvent(input: LotInput, targetLot?: string): HarvestLotEvent {
   if (!lotCode || !Number.isSafeInteger(input.fieldId) || input.fieldId <= 0 || !input.crop?.trim()
     || !LOT_STAGES.includes(input.stage)
     || (input.stage === 'transfer_out' && !targetLot))
-    throw new RangeError('Supply an unambiguous lot identifier, origin, crop and supported stage.')
+    throw new LotRefusal('lot', 'Supply an unambiguous lot identifier, origin, crop and supported stage.')
   const nowMs = Date.now()
   const parsedMs = input.timestampIso == null ? nowMs : Date.parse(input.timestampIso)
   if (!Number.isFinite(parsedMs) || parsedMs > nowMs)
-    throw new RangeError('Provide a valid event time no later than now.')
+    throw new LotRefusal('lot_time', 'Provide a valid event time no later than now.')
   const timestamp = new Date(parsedMs).toISOString()
   const key = keyFor(input.farmId, lotCode)
   const list = opsKvGet<HarvestLotEvent[]>(NS, key, nowMs, true) ?? []
   const prior = list.length ? verifyHarvestLot(input.farmId, lotCode) : null
   if (prior && !prior.valid)
-    throw new RangeError('Lot chain failed verification.')
+    throw new LotRefusal('lot_broken', 'Lot chain failed verification.')
   if (list.length >= MAX_LOT_EVENTS)
-    throw new RangeError('Lot event capacity exceeded.')
+    throw new LotRefusal('lot_full', 'Lot event capacity exceeded.')
   const prev = list.at(-1)
   const first = list[0]
   const origin = list.find(e => e.stage === 'harvest' || e.stage === 'blend')
@@ -112,39 +119,39 @@ function appendEvent(input: LotInput, targetLot?: string): HarvestLotEvent {
   const variety = input.variety?.trim() ?? first?.variety ?? 'Standard'
   if (!variety || crop.length > 64 || variety.length > 64
     || (first && (first.crop !== crop || first.fieldId !== input.fieldId || first.variety !== variety)))
-    throw new RangeError('A lot cannot change field, crop or variety.')
+    throw new LotRefusal('lot_origin', 'A lot cannot change field, crop or variety.')
   if (prev && Date.parse(prev.timestamp) > parsedMs)
-    throw new RangeError('Events must be in chronological order.')
+    throw new LotRefusal('lot_order', 'Events must be in chronological order.')
   if ((input.stage === 'seeding' && first) || (input.stage === 'harvest' && origin)
     || (input.stage === 'blend' && first) || (!origin && !['seeding', 'harvest', 'blend'].includes(input.stage)))
-    throw new RangeError('Record one harvest before processing or delivery.')
+    throw new LotRefusal('lot_harvest', 'Record one harvest before processing or delivery.')
   if (input.stage === 'harvest_review' && (origin?.stage !== 'harvest' || prior?.saleStatus !== 'in_progress'
     || !Number.isSafeInteger(input.reviewedBy) || !(input.reviewedBy! > 0) || !input.evidenceRef?.trim()
     || input.evidenceRef.length > 200 || input.timestampIso != null || input.tonnes != null))
-    throw new RangeError('Review a pending harvest with a signed-in operator and supporting evidence.')
+    throw new LotRefusal('lot_review', 'Review a pending harvest with a signed-in operator and supporting evidence.')
   if (input.stage === 'buyer_delivery' && prior?.saleStatus !== 'cleared_for_sale')
-    throw new RangeError('Resolve outstanding harvest evidence or quarantine before delivery.')
+    throw new LotRefusal('lot_waiting', 'Resolve outstanding harvest evidence or quarantine before delivery.')
   if (input.moisturePct != null && (!Number.isFinite(input.moisturePct) || input.moisturePct < 0 || input.moisturePct > 100))
-    throw new RangeError('Moisture must be between 0 and 100 percent.')
+    throw new LotRefusal('lot', 'Moisture must be between 0 and 100 percent.')
   if (input.tonnes != null)
     mass(input.tonnes)
   if (input.stage === 'harvest' && !input.tonnes)
-    throw new RangeError('Record the harvested tonnage.')
+    throw new LotRefusal('lot_tonnes', 'Record the harvested tonnage.')
   if (input.stage === 'buyer_delivery' && (!input.buyerRef?.trim() || !input.tonnes))
-    throw new RangeError('Record buyer and delivered tonnes.')
+    throw new LotRefusal('lot_buyer', 'Record buyer and delivered tonnes.')
   if (input.stage === 'silo_intake' && !input.siloId?.trim())
-    throw new RangeError('Record the receiving silo.')
+    throw new LotRefusal('lot_silo', 'Record the receiving silo.')
   if (origin && input.tonnes != null) {
     const used = list.filter(e => e.stage === 'buyer_delivery' || e.stage === 'transfer_out')
       .reduce((sum, e) => sum + mass(e.tonnes!), 0)
     if (used + mass(input.tonnes) > mass(origin.tonnes!))
-      throw new RangeError('Transfer exceeds remaining lot mass.')
+      throw new LotRefusal('lot_mass', 'Transfer exceeds remaining lot mass.')
   }
   let sources: LotTransfer[] | undefined
   let tonnes = input.tonnes
   if (input.stage === 'blend') {
     if (!Array.isArray(input.sources) || !input.sources.length)
-      throw new RangeError('Link the source lots and transferred tonnes.')
+      throw new LotRefusal('lot', 'Link the source lots and transferred tonnes.')
     sources = []
     let grams = 0
     for (const source of input.sources) {
@@ -152,14 +159,14 @@ function appendEvent(input: LotInput, targetLot?: string): HarvestLotEvent {
       const verified = verifyHarvestLot(input.farmId, code)
       const parent = verified.events[0]
       if (!parent || code === lotCode || parent.crop !== crop || !verified.valid || verified.saleStatus !== 'cleared_for_sale')
-        throw new RangeError('Only cleared source lots of the same crop can be transferred.')
+        throw new LotRefusal('lot', 'Only cleared source lots of the same crop can be transferred.')
       grams += mass(source.tonnes)
       appendEvent({ farmId: input.farmId, fieldId: parent.fieldId, crop, lotCode: code, stage: 'transfer_out',
         tonnes: source.tonnes, timestampIso: timestamp }, lotCode)
       sources.push({ lotCode: code, tonnes: source.tonnes })
     }
     if (!Number.isSafeInteger(grams) || (tonnes != null && mass(tonnes) !== grams))
-      throw new RangeError('Blend mass does not reconcile.')
+      throw new LotRefusal('lot', 'Blend mass does not reconcile.')
     tonnes = grams / 1_000_000
   }
   const clearance = input.stage === 'harvest'
