@@ -27,8 +27,18 @@ const reqParams = (() => {
     return new URLSearchParams()
   }
 })()
-const okMsg = reqParams.get('ok') === 'rescued' ? '{t:rescuePage.okRescued}' : ''
-const errMsg = reqParams.get('e') === 'already' ? '{t:rescuePage.errAlready}' : reqParams.get('e') ? '{t:rescuePage.errConfirm}' : ''
+const okMsg = reqParams.get('ok') === 'rescued'
+  ? '{t:rescuePage.okRescued}'
+  : reqParams.get('ok') === 'released'
+    ? '{t:rescuePage.okReleased}'
+    : ''
+const errMsg = reqParams.get('e') === 'already'
+  ? '{t:rescuePage.errAlready}'
+  : reqParams.get('e') === 'already_released'
+    ? '{t:rescuePage.errAlreadyReleased}'
+    : reqParams.get('e')
+      ? '{t:rescuePage.errConfirm}'
+      : ''
 const encodedToken = encodeURIComponent(rawToken)
 
 const title = sessionData ? `${strings.fillPlaceholders(copy.rescuePage.sessionTitle, { field: sessionData.fieldName })} - Open Farming` : '{t:rescuePage.expiredTitle} - Open Farming'
@@ -91,8 +101,16 @@ const ogCard = 'features/wildlife-rescue'
               >
                 {t:rescuePage.walkToMap}
               </a>
-              @if (pin.rescued)
+              @if (pin.released)
+                <span class="justify-center min-h-[2.4rem] chip herd-chip-ok">{t:rescuePage.releasedLabel}{{ pin.releasedBy ? ` (${pin.releasedBy})` : '' }}</span>
+              @elseif (pin.rescued)
                 <span class="justify-center min-h-[2.4rem] chip herd-chip-ok">{t:rescuePage.rescuedLabel}{{ pin.rescuedBy ? ` (${pin.rescuedBy})` : '' }}</span>
+                <form method="POST" action="/api/wildlife/rescue/{{ encodedToken }}/confirm" class="flex flex-col gap-2 sm:flex-row sm:items-center w-full sm:w-auto">
+                  <input type="hidden" name="pin_id" value="{{ pin.id }}">
+                  <input type="hidden" name="action" value="release">
+                  <input type="text" name="volunteer" autocomplete="name" aria-label="{t:rescuePage.volunteerAria} {{ pin.label }}" placeholder="{t:rescuePage.yourName}" class="flex-1 min-h-[2.75rem] min-w-0 text-[1rem] sm:text-[0.85rem] flight-input">
+                  <button type="submit" class="min-h-[2.75rem] w-full sm:w-auto capability-button">{t:rescuePage.markReleased}</button>
+                </form>
               @else
                 <form method="POST" action="/api/wildlife/rescue/{{ encodedToken }}/confirm" class="flex flex-col gap-2 sm:flex-row sm:items-center w-full sm:w-auto">
                   <input type="hidden" name="pin_id" value="{{ pin.id }}">
