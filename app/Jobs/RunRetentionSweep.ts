@@ -1,4 +1,5 @@
 import { purgeFlightFrames } from '../Support/flight-recordings'
+import { compactStoredFiles } from '../Support/stored-files'
 import type { StatutoryRetention } from '../Support/statutory-retention'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
@@ -7,12 +8,14 @@ import { Every } from '@stacksjs/types'
 import { PHI_REI_LOCKOUTS_NS } from '../Support/agronomy/phi-rei-lockout'
 import { FLEET_BLACKBOX_NS } from '../Support/fleet/flight-blackbox'
 import { VETERINARY_TREATMENTS_NS } from '../Support/herding/veterinary-withdrawal'
+import { pruneEndedApiKeys } from '../Support/integrations/scoped-keys'
 import { WEBHOOK_RECEIPTS_NS } from '../Support/integrations/webhooks'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { HOLDING_SSE_RING_NS } from '../Support/realtime/stream-hub'
 import { AI_ACT_LEDGER_NS } from '../Support/security/ai-act-ledger'
 import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction, requireOperationalStore } from '../Support/sqlite-kv'
+import { pruneEndedGrants } from '../Support/team/access'
 import { legalMinimumEndsMs, LIVE_HOLDING_CEILING_DAYS, STATUTORY_RETENTION } from '../Support/statutory-retention'
 
 /**
@@ -271,9 +274,12 @@ export default new Job({
       const pictures = await purgeFlightFrames(nowMs)
       const expiredKvRows = opsKvPurgeExpired(nowMs)
       const { scanned, purged, held } = sweepKvSpecs(nowMs)
-      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held} diagnostics=${diagnostics} pictures=${pictures}`)
-      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held, ${diagnostics} old errors and failed jobs, ${pictures} old camera pictures`)
-      return { scanned, purged, expiredKvRows, held, diagnostics, pictures }
+      const ended = pruneEndedGrants(nowMs) + pruneEndedApiKeys(nowMs)
+      // Last: housekeeping must not keep a due record from being purged.
+      await compactStoredFiles()
+      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held} diagnostics=${diagnostics} pictures=${pictures} endedAccess=${ended}`)
+      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held, ${diagnostics} old errors and failed jobs, ${pictures} old camera pictures, ${ended} ended grants and keys`)
+      return { scanned, purged, expiredKvRows, held, diagnostics, pictures, ended }
     }
     catch (err) {
       recordScheduledJobFailure('RunRetentionSweep', 'retention:sweep', err)

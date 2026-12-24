@@ -3,7 +3,7 @@ import { defineCommand, log } from '@stacksjs/cli'
 import Farm from '../Models/Farm'
 import { activeBreakGlassCount } from '../Support/security/breakglass-dlp'
 import { exportHoldingSiemFeed } from '../Support/security/consent-siem'
-import { evaluatePlatformSlo, quotaThrottledTotal } from '../Support/security/slo-quota'
+import { evaluatePlatformSlo } from '../Support/security/slo-quota'
 
 export default defineCommand({
   name: 'ops:slo-siem',
@@ -16,7 +16,7 @@ export default defineCommand({
         `[ops:slo-siem] SLO availability=${slo.observedAvailabilityPct}% (target ${slo.targetAvailabilityPct}%) budgetRemaining=${slo.errorBudgetRemainingPct}% burnRate=${slo.burnRate}x state=${slo.alertState}`,
       )
       log.info(
-        `[ops:slo-siem] Active JIT break-glass grants=${activeBreakGlassCount()} quotaThrottled=${quotaThrottledTotal()}`,
+        `[ops:slo-siem] Active JIT break-glass grants=${activeBreakGlassCount()}`,
       )
       if (slo.alertState === 'exhausted' || slo.alertState === 'fast_burn')
         process.exitCode = 1

@@ -22,7 +22,7 @@ function anonRequest() {
   } as unknown as RequestInstance
 }
 
-describe('Multi-Tenant Holding Isolation Matrix (Wave 5)', () => {
+describe('Multi-Tenant Holding Isolation Matrix', () => {
   it('isolates SSE buffers strictly per holding ID', () => {
     publishHoldingEvent(7001, 'incident.created', { secret: 'farm-7001-only' })
     const farm2Events = recentHoldingEvents(7002)
@@ -56,7 +56,7 @@ describe('Multi-Tenant Holding Isolation Matrix (Wave 5)', () => {
     }
   })
 
-  it('rejects unauthenticated requests with HTTP 401 across all Wave 5 private endpoints', async () => {
+  it('rejects unauthenticated requests with HTTP 401 across all private endpoints', async () => {
     const actions = [
       TeamIndexAction,
       WebhookIndexAction,

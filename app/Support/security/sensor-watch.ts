@@ -120,17 +120,32 @@ export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15)
   let jammingAlerts = 0
   let failedFarms = 0
   for (const farmId of new Set([...droppedByFarm.keys(), ...silentByFarm.keys()])) {
-    try {
-      if (await raisePossibleJamming(farmId, silentByFarm.get(farmId) ?? [], silentSince, now))
-        jammingAlerts++
-      const dropped = droppedByFarm.get(farmId)
-      if (dropped)
-        await fanOutSecurityEvent('sensor.offline', { farm_id: farmId, sensors: dropped.map(({ id, name, kind, zone_label }) => ({ id, name, kind, zone_label })) }, { now })
+    // Two separate things to tell. The sensors are marked offline already, so a
+    // later run does not find them again: a failing jamming check must not cost
+    // the holding that message.
+    const dropped = droppedByFarm.get(farmId)
+    const steps = [
+      async () => {
+        if (dropped)
+          await fanOutSecurityEvent('sensor.offline', { farm_id: farmId, sensors: dropped.map(({ id, name, kind, zone_label }) => ({ id, name, kind, zone_label })) }, { now })
+      },
+      async () => {
+        if (await raisePossibleJamming(farmId, silentByFarm.get(farmId) ?? [], silentSince, now))
+          jammingAlerts++
+      },
+    ]
+    let failed = false
+    for (const step of steps) {
+      try {
+        await step()
+      }
+      catch (error) {
+        failed = true
+        log.error(`[security:watchdog] farm ${farmId} could not be worked through: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
-    catch (error) {
+    if (failed)
       failedFarms++
-      log.error(`[security:watchdog] farm ${farmId} could not be worked through: ${error instanceof Error ? error.message : String(error)}`)
-    }
   }
   return { flaggedOffline: droppedRows.length, jammingAlerts, failedFarms }
 }

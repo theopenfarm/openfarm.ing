@@ -1,6 +1,6 @@
 import type { SecurityMode } from './modes'
-import { dispatch } from '@stacksjs/events'
 import { isUniqueViolation } from '@stacksjs/orm'
+import { announce } from '../background'
 import PerimeterZone from '../../Models/PerimeterZone'
 import { isValidSecurityMode, resolveSecurityMode } from './modes'
 import { computeZoneDigest } from './privacy'
@@ -20,11 +20,11 @@ async function updateZoneMode(zone: any, farmId: number, mode: string, ruralWatc
     return
   const row = typeof fresh.toJSON === 'function' ? fresh.toJSON() : { ...fresh }
   const previous = zone.security_mode === undefined || zone.security_mode === null ? null : String(zone.security_mode)
-  void Promise.resolve(dispatch('perimeterzone:updated', {
+  announce('perimeterzone:updated', {
     ...row,
     previous_security_mode: previous,
     mode_changed: previous !== mode,
-  })).catch(() => {})
+  })
 }
 
 /** The mode a holding is in now. Throws when it cannot be read: nobody should act on a guess. */

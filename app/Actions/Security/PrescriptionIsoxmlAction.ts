@@ -70,7 +70,7 @@ export default new Action({
     if (apiKey.matched) {
       if (!apiKey.valid || !apiKey.farmId)
         return Response.json({ ok: false, message: apiKey.reason ?? 'Unauthorized API key.' }, { status: apiKey.status ?? 401, headers: { ...PRIVATE_HEADERS, ...apiKey.quotaHeaders } })
-      reach = [{ id: apiKey.farmId, name: '', fieldIds: null }]
+      reach = [{ id: apiKey.farmId, name: '', fieldIds: null, staff: false }]
       extraHeaders = apiKey.quotaHeaders
     }
     else {

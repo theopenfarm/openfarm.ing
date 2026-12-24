@@ -148,7 +148,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
     expect(awsv.awsvCompliant).toBe(false)
   })
 
-  it('enforces regulatory & agronomy correctness across Wave 6-20 engines', () => {
+  it('enforces regulatory & agronomy correctness across the calculators', () => {
     // Nozzle calibration rejects NaN & single nozzle
     expect(evaluateNozzleCalibration({
       sprayerId: 'SPR-1',
@@ -364,7 +364,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
     })).not.toThrow()
   })
 
-  it('fixes Wave 6-17 medium edge cases (CTF, separator, DSCR, resistance, tank-mix B1, seeding, spectral, damage, soil-lab, slurry, apiary B1, viticulture, grain drying)', () => {
+  it('fixes medium edge cases (CTF, separator, DSCR, resistance, tank-mix B1, seeding, spectral, damage, soil-lab, slurry, apiary B1, viticulture, grain drying)', () => {
     expect(evaluateCtfTramline({
       baseModuleWidthM: 9,
       combineHeaderWidthM: 9,

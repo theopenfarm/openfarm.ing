@@ -9,12 +9,11 @@ import { activeApiKeyCount } from '../../Support/integrations/scoped-keys'
 import { activeWebhookCount, webhookFailureCounter } from '../../Support/integrations/webhooks'
 import { scheduledJobHealth } from '../../Support/notifications/dispatcher'
 import { holdingSseSubscriberCount } from '../../Support/realtime/stream-hub'
-import { bulkheadRejectedTotal } from '../../Support/security/abac-bulkhead'
 import { activeBreakGlassCount } from '../../Support/security/breakglass-dlp'
 import { totalCanaryTriggers } from '../../Support/security/canary-mtls'
 import { isProductionEnv } from '../../Support/security/key-material'
 import { totalKeyTransparencyEpochs } from '../../Support/security/shamir-key-transparency'
-import { evaluatePlatformSlo, quotaThrottledTotal } from '../../Support/security/slo-quota'
+import { evaluatePlatformSlo } from '../../Support/security/slo-quota'
 import { userFromNativeRequest } from '../../Support/session'
 import { opsKvCount, resolveSqliteWalPath } from '../../Support/sqlite-kv'
 
@@ -83,8 +82,6 @@ export default new Action({
     const slo = evaluatePlatformSlo()
     const canaryTriggers = totalCanaryTriggers()
     const jitActive = activeBreakGlassCount()
-    const quotaThrottled = quotaThrottledTotal()
-    const bulkheadRejected = bulkheadRejectedTotal()
     const ktEpochs = totalKeyTransparencyEpochs()
 
     if (String(request.get('format') ?? '').toLowerCase() === 'json') {
@@ -103,8 +100,6 @@ export default new Action({
         slo,
         canaryTriggersTotal: canaryTriggers,
         jitElevationsActive: jitActive,
-        quotaThrottledTotal: quotaThrottled,
-        bulkheadRejectedTotal: bulkheadRejected,
         keyTransparencyEpochsTotal: ktEpochs,
         jobHeartbeats: heartbeats,
       }, { headers: { 'Cache-Control': 'no-store' } })
@@ -150,12 +145,6 @@ export default new Action({
       '# HELP openfarming_jit_elevations_active Active time-boxed JIT break-glass elevation grants',
       '# TYPE openfarming_jit_elevations_active gauge',
       `openfarming_jit_elevations_active ${jitActive}`,
-      '# HELP openfarming_quota_throttled_total Cumulative tenant quota throttle events',
-      '# TYPE openfarming_quota_throttled_total counter',
-      `openfarming_quota_throttled_total ${quotaThrottled}`,
-      '# HELP openfarming_bulkhead_rejected_total Cumulative upstream bulkhead load-shedding rejections',
-      '# TYPE openfarming_bulkhead_rejected_total counter',
-      `openfarming_bulkhead_rejected_total ${bulkheadRejected}`,
       '# HELP openfarming_key_transparency_epochs Total append-only Key Transparency epochs recorded',
       '# TYPE openfarming_key_transparency_epochs gauge',
       `openfarming_key_transparency_epochs ${ktEpochs}`,

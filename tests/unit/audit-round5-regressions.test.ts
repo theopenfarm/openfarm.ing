@@ -239,7 +239,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
     expect(verifyEasaOperatorIdChecksum('FIN87astrdge12k8')).toBe(false)
     const frame = (operatorRegistrationId: string) => evaluateEasaRemoteId({
       operatorRegistrationId,
-      uasSerialNumber: '1234567890ABCDEF1234',
+      uasSerialNumber: '1234F67890ABCDEF1234',
       latitude: 48.62,
       longitude: 12.18,
       altitudeAglM: 40,
@@ -258,7 +258,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
     expect(publicOnly.checksumVerified).toBe(false)
     const pinLeak = evaluateEasaRemoteId({
       operatorRegistrationId: 'FIN87astrdge12k8-999',
-      uasSerialNumber: '1234567890ABCDEF1234',
+      uasSerialNumber: '1234F67890ABCDEF1234',
       latitude: 48.62,
       longitude: 12.18,
       altitudeAglM: 40,

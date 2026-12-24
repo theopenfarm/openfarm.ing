@@ -1,7 +1,7 @@
 import type { IncidentRow } from './incident-record'
 import { db } from '@stacksjs/database'
-import { dispatch } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
+import { announce } from '../background'
 import SecurityIncident from '../../Models/SecurityIncident'
 import { canEscalateIncident } from '../notifications/escalation'
 import { recordHoldingAudit } from './holding-audit'
@@ -120,7 +120,7 @@ async function announceIncidentUpdate(before: IncidentRow): Promise<void> {
   if (!fresh)
     return
   const row = typeof fresh.toJSON === 'function' ? fresh.toJSON() : { ...fresh }
-  void Promise.resolve(dispatch('securityincident:updated', { ...row, previous_status: before.status })).catch(() => {})
+  announce('securityincident:updated', { ...row, previous_status: before.status })
 }
 
 export async function setIncidentLegalHold(

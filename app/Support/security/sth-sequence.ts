@@ -1,12 +1,11 @@
 import { Buffer } from 'node:buffer'
 import { generateKeyPairSync, sign, verify } from 'node:crypto'
-import { opsKvGet, opsKvSet, opsKvSetIfAbsent, opsKvTransaction, opsKvUpdate } from '../sqlite-kv'
+import { opsKvGet, opsKvSet, opsKvSetIfAbsent, opsKvTransaction } from '../sqlite-kv'
 import { openPrivateKeyPem, sealPrivateKeyPem } from './key-material'
 import { buildHoldingAuditMerkleAnchor } from './merkle-audit'
 
 /**
- * Ed25519 Signed Tree Head (STH) Audit Checkpoints &
- * Per-Device Monotonic Telemetry Sequence Guard.
+ * Ed25519 Signed Tree Head (STH) Audit Checkpoints.
  */
 
 export interface HoldingSignedTreeHead {
@@ -18,31 +17,15 @@ export interface HoldingSignedTreeHead {
   publicKeyPem: string
 }
 
-export interface TelemetrySequenceDecision {
-  accepted: boolean
-  deviceId: string
-  sequence: number
-  highestSequence: number
-  reason?: string
-}
-
 interface StoredKeyPair {
   publicKeyPem: string
   privateKeyPem: string
 }
 
-interface DeviceSeqState {
-  highestSeq: number
-  seen: number[]
-  updatedAt: string
-}
-
 const NS_STH_KEY = 'holding_sth_keypair'
 const NS_STH_LAST = 'holding_sth_latest'
-const NS_TELEMETRY_SEQ = 'holding_telemetry_seq'
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
 const ED25519_SIG_HEX_RE = /^[0-9a-f]{128}$/i
-const MAX_TELEMETRY_FORWARD_JUMP = 1024
 
 function canonicalSthPayload(sth: Omit<HoldingSignedTreeHead, 'signatureHex' | 'publicKeyPem'>): Buffer {
   return Buffer.from(
@@ -201,110 +184,4 @@ export function verifyHoldingSthExtension(
     return { ok: false, reason: 'Split-view equivocation detected (identical treeSize with divergent Merkle root)' }
   }
   return { ok: true }
-}
-
-export function acceptTelemetrySequence(
-  farmId: number,
-  deviceId: string,
-  sequence: number,
-  maxReorderWindow = 16,
-  maxForwardJump = MAX_TELEMETRY_FORWARD_JUMP,
-): TelemetrySequenceDecision {
-  const cleanDevice = String(deviceId ?? '').trim()
-  if (!cleanDevice || !Number.isSafeInteger(sequence) || sequence < 0) {
-    return {
-      accepted: false,
-      deviceId: cleanDevice,
-      sequence,
-      highestSequence: -1,
-      reason: 'Sequence number must be a non-negative safe integer',
-    }
-  }
-  const safeWindow = Number.isFinite(maxReorderWindow) ? Math.max(0, Math.min(256, Math.floor(maxReorderWindow))) : 16
-  const safeJump = Number.isFinite(maxForwardJump) ? Math.max(1, Math.floor(maxForwardJump)) : MAX_TELEMETRY_FORWARD_JUMP
-
-  const key = `farm:${farmId}:device:${cleanDevice}`
-  return opsKvUpdate<DeviceSeqState, TelemetrySequenceDecision>(
-    NS_TELEMETRY_SEQ,
-    key,
-    (existing) => {
-      if (!existing) {
-        const next: DeviceSeqState = {
-          highestSeq: sequence,
-          seen: [sequence],
-          updatedAt: new Date().toISOString(),
-        }
-        return {
-          value: next,
-          ttlSeconds: null,
-          result: {
-            accepted: true,
-            deviceId: cleanDevice,
-            sequence,
-            highestSequence: sequence,
-          },
-        }
-      }
-
-      if (existing.seen.includes(sequence)) {
-        return {
-          value: existing,
-          ttlSeconds: null,
-          result: {
-            accepted: false,
-            deviceId: cleanDevice,
-            sequence,
-            highestSequence: existing.highestSeq,
-            reason: `Duplicate telemetry sequence ${sequence} rejected (replay protection)`,
-          },
-        }
-      }
-
-      if (sequence < existing.highestSeq - safeWindow) {
-        return {
-          value: existing,
-          ttlSeconds: null,
-          result: {
-            accepted: false,
-            deviceId: cleanDevice,
-            sequence,
-            highestSequence: existing.highestSeq,
-            reason: `Stale sequence ${sequence} outside reorder window ${safeWindow} below ${existing.highestSeq}`,
-          },
-        }
-      }
-
-      if (sequence > existing.highestSeq + safeJump) {
-        return {
-          value: existing,
-          ttlSeconds: null,
-          result: {
-            accepted: false,
-            deviceId: cleanDevice,
-            sequence,
-            highestSequence: existing.highestSeq,
-            reason: `Forward sequence jump ${sequence - existing.highestSeq} exceeds maximum allowed jump (${safeJump})`,
-          },
-        }
-      }
-
-      const nextHighest = Math.max(existing.highestSeq, sequence)
-      const pruned = [...existing.seen, sequence].filter(s => s >= nextHighest - safeWindow)
-      const next: DeviceSeqState = {
-        highestSeq: nextHighest,
-        seen: pruned,
-        updatedAt: new Date().toISOString(),
-      }
-      return {
-        value: next,
-        ttlSeconds: null,
-        result: {
-          accepted: true,
-          deviceId: cleanDevice,
-          sequence,
-          highestSequence: nextHighest,
-        },
-      }
-    },
-  )
 }

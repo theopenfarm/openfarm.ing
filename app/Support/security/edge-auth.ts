@@ -3,15 +3,18 @@ import process from 'node:process'
 import { env } from '@stacksjs/env'
 import { holdingId } from '../farmer-ownership'
 import { resolveApiKeyAccess } from '../session'
-import { opsKvSetIfAbsent } from '../sqlite-kv'
+import { readIdempotencyKey } from '../notifications/dispatcher'
+import { opsKvDelete, opsKvGet, opsKvSetIfAbsent } from '../sqlite-kv'
 import { verifySensorIngestSignatureDetailed } from './privacy'
 
 const NS_EDGE_HMAC_REPLAY = 'edge_hmac_replay'
 const EDGE_HMAC_MAX_SKEW_SECONDS = 300
+/** How long a signed request is remembered: a signature may be dated up to the allowed skew ahead. */
+export const EDGE_REPLAY_SECONDS = EDGE_HMAC_MAX_SKEW_SECONDS * 2
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 
 export type EdgeAuthResult =
-  | { kind: 'edge', farmId: number, payload: Record<string, unknown> | null, headers: Record<string, string> }
+  | { kind: 'edge', farmId: number, payload: Record<string, unknown> | null, headers: Record<string, string>, forget: () => void }
   | { kind: 'none' }
   | { kind: 'refused', response: Response }
 
@@ -31,7 +34,7 @@ export async function authenticateEdgeRequest(request: RequestInstance): Promise
   if (apiKey.matched) {
     if (!apiKey.valid || !apiKey.farmId)
       return { kind: 'refused', response: Response.json({ ok: false, message: apiKey.reason ?? 'Unauthorized API key.' }, { status: apiKey.status ?? 401, headers: { ...PRIVATE_JSON, ...apiKey.quotaHeaders } }) }
-    return { kind: 'edge', farmId: apiKey.farmId, payload: null, headers: apiKey.quotaHeaders }
+    return { kind: 'edge', farmId: apiKey.farmId, payload: null, headers: apiKey.quotaHeaders, forget: () => {} }
   }
 
   if (!(sigHeader && tsHeader && edgeSecret))
@@ -65,11 +68,33 @@ export async function authenticateEdgeRequest(request: RequestInstance): Promise
 
   // Remember the signed request for twice the allowed skew, so a replay with
   // the same body and signature, however it is cased or formatted, is refused.
+  // A dock that never got its answer sends the request again as it was, with
+  // the same idempotency key: that one goes on to the receipt, which gives the
+  // first answer. The key is not signed, so any other key is a replay.
   const replayKey = createHash('sha256')
     .update(`${farmId}:${verified.ts}:${verified.sigHex}:${rawBody}`, 'utf8')
     .digest('hex')
-  if (!opsKvSetIfAbsent(NS_EDGE_HMAC_REPLAY, replayKey, 1, EDGE_HMAC_MAX_SKEW_SECONDS * 2))
+  const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null }) ?? ''
+  if (!opsKvSetIfAbsent(NS_EDGE_HMAC_REPLAY, replayKey, idemKey, EDGE_REPLAY_SECONDS) && (!idemKey || opsKvGet(NS_EDGE_HMAC_REPLAY, replayKey) !== idemKey))
     return { kind: 'refused', response: Response.json({ ok: false, message: 'Replayed sensor ingest signature rejected.' }, { status: 409, headers: PRIVATE_JSON }) }
 
-  return { kind: 'edge', farmId, payload, headers: {} }
+  return { kind: 'edge', farmId, payload, headers: {}, forget: () => { opsKvDelete(NS_EDGE_HMAC_REPLAY, replayKey) } }
+}
+
+/** Run a dock's request. One the server failed was not taken, so the dock may send the same signed request again. */
+export async function answerEdge(edge: EdgeAuthResult, work: () => Promise<Response>): Promise<Response> {
+  const forget = () => {
+    if (edge.kind === 'edge')
+      edge.forget()
+  }
+  try {
+    const response = await work()
+    if (response.status >= 500)
+      forget()
+    return response
+  }
+  catch (error) {
+    forget()
+    throw error
+  }
 }

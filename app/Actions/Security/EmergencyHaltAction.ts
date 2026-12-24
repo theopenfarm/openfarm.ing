@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { inBackground } from '../../Support/background'
 import { fanOutSecurityEvent } from '../../Support/security/fanout'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { auditHoldingAction, holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
@@ -54,13 +55,13 @@ export default new Action({
         outcome: 'warn',
         metadata: { reason, abortedMoves, cancelledFlights },
       })
-      void fanOutSecurityEvent('emergency.halt', {
+      inBackground(`telling holding ${farmId} of its emergency halt`, () => fanOutSecurityEvent('emergency.halt', {
         farmId,
         userId: Number(farmer.id),
         reason,
         abortedMoves,
         cancelledFlights,
-      })
+      }))
     }
 
     if (wantsHtml(request))

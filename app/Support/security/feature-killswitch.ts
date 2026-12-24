@@ -165,6 +165,10 @@ export function evaluateOpenFarmProdPosture(envObj: Record<string, string | unde
     findings.push({ severity: 'warning', code: 'default_alert_recipient', message: 'OPS_ALERT_EMAIL is unset; failed backups and restore tests are reported to hello@openfarm.ing only.' })
   if (prod && !(envObj.SECURITY_EDGE_WEBHOOK_SECRET ?? '').trim())
     findings.push({ severity: 'warning', code: 'no_edge_webhook_secret', message: 'SECURITY_EDGE_WEBHOOK_SECRET is unset; signed requests from sensors and gateways are refused.' })
+  if (prod && !(envObj.METRICS_SCRAPE_TOKEN ?? '').trim())
+    findings.push({ severity: 'warning', code: 'no_metrics_token', message: 'METRICS_SCRAPE_TOKEN is unset; GET /api/health/metrics answers a monitoring system 401.' })
+  if (prod && !(envObj.HOLDING_MTLS_CA_CERT_PEM ?? '').trim())
+    findings.push({ severity: 'warning', code: 'no_mtls_ca', message: 'HOLDING_MTLS_CA_CERT_PEM is unset; client certificates of edge devices cannot be checked.' })
   return {
     passed: findings.every(f => f.severity !== 'critical'),
     findings,

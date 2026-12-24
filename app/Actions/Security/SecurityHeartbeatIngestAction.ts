@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
-import { authenticateEdgeRequest } from '../../Support/security/edge-auth'
+import { answerEdge, authenticateEdgeRequest } from '../../Support/security/edge-auth'
 import { recordSensorHeartbeats } from '../../Support/security/incidents'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
@@ -51,7 +51,6 @@ export default new Action({
       })
     }
 
-    const result = await recordSensorHeartbeats(edge.farmId, beats)
-    return Response.json({ ok: true, ...result }, { status: 200, headers: { ...PRIVATE_JSON, ...edge.headers } })
+    return await answerEdge(edge, async () => Response.json({ ok: true, ...await recordSensorHeartbeats(edge.farmId, beats) }, { status: 200, headers: { ...PRIVATE_JSON, ...edge.headers } }))
   },
 })

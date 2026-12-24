@@ -1,6 +1,8 @@
 import type { WebhookEventType } from '../integrations/webhooks'
 import { randomUUID } from 'node:crypto'
+import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
+import { inBackground } from '../background'
 import { queueWebhookEvent } from '../integrations/webhooks'
 import { getAlertRoutingRule } from '../notifications/alert-routing'
 import { deliverDueAlerts, emailAlertFor, eventKeyOf, incidentFacts, incidentNeedsPerson, isDuress, queueAlertEmail } from '../notifications/alerts'
@@ -14,6 +16,13 @@ const STANDING_EVENTS: ReadonlySet<WebhookEventType> = new Set(['herd_move.overd
 /** Standing events the live stream has shown. Kept as long as an unanswered alert is. */
 const NS_STREAMED = 'alerts:streamed'
 const STREAMED_TTL_SECONDS = 30 * 86_400
+
+/** Incidents everyone who has to know was told of, so the sweep below leaves them alone. */
+const NS_ANNOUNCED = 'alerts:announced'
+/** An incident older than this is no longer news; whoever missed it finds it on the console. */
+const ANNOUNCE_WITHIN_MS = 24 * 3_600_000
+/** The listener's own try gets this long before the sweep takes over. */
+const ANNOUNCE_AFTER_MS = 60_000
 
 /**
  * Tells everyone who has to know about an event on a holding:
@@ -36,7 +45,16 @@ const STREAMED_TTL_SECONDS = 30 * 86_400
 export async function fanOutSecurityEvent(
   event: WebhookEventType,
   raw: Record<string, unknown>,
-  options: { now?: Date, fetchImpl?: typeof fetch } = {},
+  options: {
+    now?: Date
+    fetchImpl?: typeof fetch
+    /**
+     * Send on a later turn (`inBackground`) and do not wait for it. Every event
+     * listener sets it: its writes would otherwise run in between the steps of
+     * somebody else's transaction, and wait for a lock that cannot be released.
+     */
+    later?: boolean
+  } = {},
 ): Promise<void> {
   const farmId = Number(raw.farm_id ?? raw.farmId ?? 0)
   if (!Number.isSafeInteger(farmId) || farmId <= 0)
@@ -65,6 +83,10 @@ export async function fanOutSecurityEvent(
       startEscalation(farmId, { event, eventKey, facts: alert.facts, sameAs: alert.sameAs }, now)
   }
 
+  // From here on the outbox and the escalation carry it, whatever happens to this process.
+  if (event === 'incident.created')
+    opsKvSet(NS_ANNOUNCED, `${farmId}:${eventKey}`, true, 2 * ANNOUNCE_WITHIN_MS / 1000, now.getTime())
+
   if (!concealed) {
     try {
       const shownKey = STANDING_EVENTS.has(event) ? `${farmId}:${eventKey}` : null
@@ -79,5 +101,39 @@ export async function fanOutSecurityEvent(
     }
   }
 
-  await deliverDueAlerts({ farmId, now, fetchImpl: options.fetchImpl })
+  // It is in the outbox, so somebody waiting for a page need not wait for a mail server as well.
+  if (options.later)
+    inBackground(`delivering ${event}`, () => deliverDueAlerts({ farmId, now: options.now, fetchImpl: options.fetchImpl }))
+  else
+    await deliverDueAlerts({ farmId, now: options.now, fetchImpl: options.fetchImpl })
+}
+
+/**
+ * Tell people about incidents nobody was told of. The incident is committed
+ * before its listener runs, so a restart or a refused write in between left it
+ * on the console with no alert sent. Telling it again sends nothing twice.
+ */
+export async function announceForgottenIncidents(options: { now?: Date, fetchImpl?: typeof fetch } = {}): Promise<{ announced: number, failed: number }> {
+  const now = options.now ?? new Date()
+  const rows = await db.selectFrom('security_incidents').selectAll()
+    .where('status', '=', 'open').where('purged_at', 'is', null)
+    .where('created_at', '>=', new Date(now.getTime() - ANNOUNCE_WITHIN_MS).toISOString())
+    .where('created_at', '<=', new Date(now.getTime() - ANNOUNCE_AFTER_MS).toISOString())
+    .orderBy('id', 'asc').execute() as Array<Record<string, unknown>>
+  let announced = 0
+  let failed = 0
+  for (const row of rows) {
+    if (!incidentNeedsPerson(row) || opsKvGet(NS_ANNOUNCED, `${Number(row.farm_id)}:${eventKeyOf('incident.created', row)}`, now.getTime()))
+      continue
+    try {
+      await fanOutSecurityEvent('incident.created', row, options)
+      announced++
+      log.warn(`[alerts] incident ${Number(row.id)} had not been announced; it is now`)
+    }
+    catch (error) {
+      failed++
+      log.error(`[alerts] incident ${Number(row.id)} could not be announced: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return { announced, failed }
 }

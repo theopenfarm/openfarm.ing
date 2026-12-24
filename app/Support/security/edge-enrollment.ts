@@ -93,6 +93,8 @@ export function issueEdgeBootstrapToken(input: {
   label: string
   ttlSeconds?: number
   nowMs?: number
+  /** Who asked for it, so it ends when that person leaves the holding. */
+  issuedByUserId?: number | null
 }): EdgeBootstrapToken {
   if (!EDGE_DEVICE_CLASSES.includes(input.deviceClass)) {
     throw new RangeError(`Unsupported edge deviceClass "${String(input.deviceClass)}"`)
@@ -113,8 +115,15 @@ export function issueEdgeBootstrapToken(input: {
     label: input.label.trim().slice(0, 120) || 'Field Edge Node',
     expiresAt,
   }
-  opsKvSet(BOOT_NS, tokenHash, stored, ttl, nowMs)
+  opsKvSet(BOOT_NS, tokenHash, { ...stored, issuedByUserId: input.issuedByUserId ?? null }, ttl, nowMs)
   return { token, ...stored }
+}
+
+/** End the unused bootstrap tokens this person was given for a holding. Answers how many. */
+export function revokeEdgeBootstrapTokens(farmId: number, userId: number, nowMs = Date.now()): number {
+  return opsKvList<{ farmId: number, issuedByUserId?: number | null }>(BOOT_NS, nowMs)
+    .filter(row => row.value.farmId === farmId && row.value.issuedByUserId === userId && opsKvDelete(BOOT_NS, row.key))
+    .length
 }
 
 export function enrollEdgeDevice(

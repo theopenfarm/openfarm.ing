@@ -65,7 +65,7 @@ const page = await renderPage('password/change', { token, query: 'next=/dashboar
 assert.deepEqual(unbalancedTags(page), [])
 assert(page.includes('action="/api/account/password"') && page.includes('value="/dashboard/herding"') && page.includes(colleague.email))
 assert((await renderPage('password/change', { token, query: 'e=password_reused' })).includes('{t:account.errPasswordReused}'))
-assert(!(await renderPage('password/change', { token, query: 'e=constructor' })).includes('role="alert"'))
+assert(!(await renderPage('password/change', { token, query: 'e=constructor' })).includes('data-form-notice'))
 
 async function sentTo(view: string, options: { token: string | null, locale?: 'de' | 'nl', query?: string }): Promise<string | undefined> {
   let location: string | undefined

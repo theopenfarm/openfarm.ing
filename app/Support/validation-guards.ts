@@ -24,10 +24,6 @@ function parseNumericScalar(raw: unknown): number | null {
   return null
 }
 
-export function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
 function clampToBounds(value: number, bounds?: NumericBounds): number {
   let out = value
   if (bounds?.min !== undefined && Number.isFinite(bounds.min) && out < bounds.min)
@@ -35,20 +31,6 @@ function clampToBounds(value: number, bounds?: NumericBounds): number {
   if (bounds?.max !== undefined && Number.isFinite(bounds.max) && out > bounds.max)
     out = bounds.max
   return out
-}
-
-export function coerceFiniteNumber(
-  raw: unknown,
-  fallback: number,
-  bounds?: NumericBounds,
-): number {
-  const safeFallback = clampToBounds(Number.isFinite(fallback) ? fallback : 0, bounds)
-  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === ''))
-    return safeFallback
-  const parsed = parseNumericScalar(raw)
-  if (parsed === null)
-    return safeFallback
-  return clampToBounds(parsed, bounds)
 }
 
 /** More land than any single holding works: a larger figure is a typing error. */
@@ -66,21 +48,6 @@ export function parseStrictFiniteNumber(
   if (bounds?.max !== undefined && parsed > bounds.max)
     return null
   return parsed
-}
-
-export function parseEnumValue<T extends string>(
-  raw: unknown,
-  allowed: readonly T[],
-  fallback?: T,
-): T | null {
-  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === ''))
-    return fallback ?? null
-  if (typeof raw !== 'string')
-    return null
-  const str = raw.trim()
-  if ((allowed as readonly string[]).includes(str))
-    return str as T
-  return null
 }
 
 export function isValidIsoTimestamp(raw: unknown): boolean {

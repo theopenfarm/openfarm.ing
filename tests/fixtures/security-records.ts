@@ -15,6 +15,7 @@ import { recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
 import { fuseSecurityTriggers } from '../../app/Support/security/fusion'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { ingestSecurityTriggers, purgeExpiredIncidents, respondToIncident, securityOverviewFor, setIncidentLegalHold, setSecurityMode, updateSecurityPermit } from '../../app/Support/security/incidents'
+import { noteCredentialCheck } from '../../app/Support/step-up'
 import { opsKvList, opsKvSet } from '../../app/Support/sqlite-kv'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -85,6 +86,8 @@ for (const bad of [{ escalate_minutes: 0 }, { escalate_minutes: 61 }, { quiet_en
 const routingAudit = listHoldingAudit(farmId, 10).filter(entry => entry.action === 'alert_routing.updated')
 assert.deepEqual(routingAudit.map(entry => entry.actor), ['records@farm.test', 'records@farm.test'])
 assert(!JSON.stringify(routingAudit).includes('1234567'), 'the log does not repeat the deputy\'s details')
+assert.equal((await post('/api/integrations/alert-routing', { farm_id: farmId, op: 'control_room_secret' })).body.code, 'step_up_required', 'the signing secret is shown to whoever just proved who they are')
+noteCredentialCheck(String(login!.token), userId)
 const secret = await post('/api/integrations/alert-routing', { farm_id: farmId, op: 'control_room_secret' })
 assert.match(secret.body.secret, /^whsec_/)
 saveAlertRoutingRule({ ...getAlertRoutingRule(farmId), deputyEmail: '' })

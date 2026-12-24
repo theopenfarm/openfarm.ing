@@ -1,14 +1,12 @@
 import { db } from '@stacksjs/database'
-import { dispatch } from '@stacksjs/events'
+import { announce } from '../background'
 import SecurityIncident from '../../Models/SecurityIncident'
 import { forgetIncidentAlerts } from '../notifications/escalation'
-import { queryFallback } from '../query-fallback'
 import { dropHoldingEvents } from '../realtime/stream-hub'
 import { purgedResponseLog } from './incident-record'
 import { INCIDENT_DISMISS_REASONS } from './incident-response'
 import { incidentPurgeReceipt, isIncidentEligibleForPurge } from './privacy'
 
-const safely = queryFallback('security')
 const PURGE_PAGE = 200
 
 /**
@@ -17,17 +15,12 @@ const PURGE_PAGE = 200
  */
 export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged: number, skippedLegalHold: number }> {
   const nowIso = now.toISOString()
-  const skippedLegalHold = await safely(
-    async () => Number(await SecurityIncident.whereNull('purged_at').where('legal_hold', true).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).count()),
-    0,
-  )
+  const skippedLegalHold = Number(await SecurityIncident.whereNull('purged_at').where('legal_hold', true).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).count())
   let purged = 0
   // Every expired incident, a page at a time: what is left over is kept past its date.
   for (let after = 0; ;) {
-    const page = await safely(
-      () => SecurityIncident.where('id', '>', after).whereNull('purged_at').where('legal_hold', false).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).orderBy('id', 'asc').limit(PURGE_PAGE).get() as unknown as Promise<any[]>,
-      [],
-    )
+    // A page that cannot be read fails the job. Read as empty, it would report that nothing was due.
+    const page = await (SecurityIncident.where('id', '>', after).whereNull('purged_at').where('legal_hold', false).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).orderBy('id', 'asc').limit(PURGE_PAGE).get() as unknown as Promise<any[]>)
     purged += await purgePage(page, now)
     if (page.length < PURGE_PAGE)
       return { purged, skippedLegalHold }
@@ -70,7 +63,7 @@ async function purgePage(rows: any[], now: Date): Promise<number> {
       dropHoldingEvents(farmId, event => event.event.startsWith('incident.') && Number(event.data?.id) === id)
       forgetIncidentAlerts(farmId, id)
       // Only that it was purged: the listeners must not pass on what was deleted.
-      void Promise.resolve(dispatch('securityincident:updated', { id, farm_id: farmId, threat_kind: row.threat_kind, purged_at: nowIso, updated_at: nowIso } as any)).catch(() => {})
+      announce('securityincident:updated', { id, farm_id: farmId, threat_kind: row.threat_kind, purged_at: nowIso, updated_at: nowIso } as any)
     }
   }
 

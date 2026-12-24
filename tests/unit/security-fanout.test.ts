@@ -14,6 +14,14 @@ function holdingWithControlRoom(farmId: number): void {
 const run = (action: { handle: unknown }, payload: Record<string, unknown>) => (action.handle as (p: Record<string, unknown>) => Promise<unknown>)(payload)
 const streamed = (farmId: number) => recentHoldingEvents(farmId).map(e => e.event)
 const delivered = (farmId: number) => listWebhookReceiptsForFarm(farmId).filter(r => r.subscriptionId.startsWith('wh_')).map(r => r.event).reverse()
+/** A listener does not wait for the sending it sets off, so this does. */
+async function sent(farmId: number): Promise<string[]> {
+  for (let i = 0; i < 200 && delivered(farmId).length === 0; i++)
+    await Bun.sleep(10)
+  // Long enough for a second, unwanted delivery to show up as well.
+  await Bun.sleep(30)
+  return delivered(farmId)
+}
 
 describe('security incident fan-out', () => {
   it('streams every new incident and calls the control room only for a serious one', async () => {
@@ -22,7 +30,8 @@ describe('security incident fan-out', () => {
     await run(FanOutSecurityIncident, { farm_id: farmId, id: 1, severity: 'low', status: 'open' })
     await run(FanOutSecurityIncident, { farm_id: farmId, id: 2, severity: 'critical', status: 'open' })
     expect(streamed(farmId)).toEqual(['incident.created', 'incident.created'])
-    expect(delivered(farmId)).toEqual(['incident.created'])
+    expect(delivered(farmId), 'nothing is sent, or written, in the turn of whoever raised it').toEqual([])
+    expect(await sent(farmId)).toEqual(['incident.created'])
   })
 
   it('names each status change and escalates to the control room', async () => {
@@ -32,7 +41,7 @@ describe('security incident fan-out', () => {
     for (const [previous_status, status] of changes)
       await run(FanOutSecurityIncidentUpdated, { farm_id: farmId, id: 1, severity: 'medium', status, previous_status })
     expect(streamed(farmId)).toEqual(['incident.updated', 'incident.escalated', 'incident.resolved', 'incident.dismissed'])
-    expect(delivered(farmId)).toEqual(['incident.escalated'])
+    expect(await sent(farmId)).toEqual(['incident.escalated'])
   })
 
   it('does not announce an old status again when something else about the incident changes', async () => {

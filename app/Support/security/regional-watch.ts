@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto'
-import { opsKvGet, opsKvUpdate } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 import { scrubSecretsFromString } from './secret-scrubber'
 import { greatCircleKm } from '../geospatial/great-circle'
 
@@ -15,7 +15,9 @@ import { greatCircleKm } from '../geospatial/great-circle'
  *
  * Each holding keeps at most PER_PUBLISHER_PER_CELL live advisories in a
  * cell, its newest replacing its oldest, so one holding cannot push its
- * neighbours' warnings out.
+ * neighbours' warnings out. What it says is that holding's word and is shown
+ * as such. The holding can take it back, and one that three neighbours report
+ * as wrong is no longer shown.
  */
 
 export type RegionalAdvisoryCategory = 'predator_sighting' | 'rural_theft_pattern' | 'blight_outbreak' | 'herbicide_resistance' | 'biosecurity_zone'
@@ -41,6 +43,20 @@ export const PUBLISH_RADIUS_KM = 10
 /** An advisory as kept: the public fields plus an opaque publisher tag that is never shown. */
 interface StoredAdvisory extends RegionalAdvisory {
   publisher?: string
+  /** Tags of the holdings that reported it. */
+  reports?: string[]
+}
+
+/** Holdings that have to report an advisory before nobody sees it. */
+export const REPORTS_TO_HIDE = 3
+/** A holding younger than this cannot warn others: a made-up account costs nothing. */
+export const PUBLISHER_AGE_DAYS = 3
+
+/** Whether a holding may warn its neighbours or judge their warnings. */
+export function mayUseRegionalWatch(holding: { createdAtMs: number | null, emailConfirmed: boolean }, nowMs = Date.now()): 'ok' | 'email' | 'new' {
+  if (!holding.emailConfirmed)
+    return 'email'
+  return holding.createdAtMs !== null && nowMs - holding.createdAtMs >= PUBLISHER_AGE_DAYS * 86_400_000 ? 'ok' : 'new'
 }
 
 /** A per-deployment tag for a holding, so caps work without storing its id. */
@@ -211,21 +227,55 @@ export function publishRegionalAdvisory(input: {
   return advisory
 }
 
-export function queryRegionalAdvisories(latitude: number, longitude: number, now = new Date()): {
+/** Report a warning from the area around `at` as wrong. Each holding counts once, and never on its own warning. */
+export function reportRegionalAdvisory(farmId: number, at: { latitude: number, longitude: number }, advisoryId: string, now = new Date()): boolean {
+  const tag = publisherTag(farmId)
+  return changeAdvisory(geohash5Neighborhood(encodeGeohash5(at.latitude, at.longitude)), advisoryId, now, item => item.publisher === tag ? null : { ...item, reports: [...new Set([...item.reports ?? [], tag])] })
+}
+
+/** Take back a warning this holding published. */
+export function withdrawRegionalAdvisory(farmId: number, advisoryId: string, now = new Date()): boolean {
+  const tag = publisherTag(farmId)
+  return changeAdvisory(opsKvList<StoredAdvisory[]>(NS_REGIONAL, now.getTime()).map(row => row.key), advisoryId, now, item => item.publisher === tag ? 'remove' : null)
+}
+
+/** Change one advisory in the cells it may be in. `null` from `change` refuses. Answers whether it was changed. */
+function changeAdvisory(cells: string[], advisoryId: string, now: Date, change: (item: StoredAdvisory) => StoredAdvisory | 'remove' | null): boolean {
+  const cell = cells.find(key => (opsKvGet<StoredAdvisory[]>(NS_REGIONAL, key, now.getTime()) ?? []).some(item => item.advisoryId === advisoryId))
+  if (!cell)
+    return false
+  return opsKvUpdate<StoredAdvisory[], boolean>(NS_REGIONAL, cell, (current) => {
+    const list = current ?? []
+    const item = list.find(entry => entry.advisoryId === advisoryId)
+    const next = item ? change(item) : null
+    return {
+      value: next === null ? list : list.flatMap(entry => entry !== item ? [entry] : next === 'remove' ? [] : [next]),
+      preserveExpiry: true,
+      ttlSeconds: SEVEN_DAYS_SEC,
+      result: next !== null,
+    }
+  }, now.getTime())
+}
+
+/** The warnings around a place. With `viewerFarmId`, each says whether it is that holding's own, and those it reported are left out. */
+export function queryRegionalAdvisories(latitude: number, longitude: number, now = new Date(), viewerFarmId?: number): {
   centerGeohash5: string
   cellsQueried: string[]
-  advisories: RegionalAdvisory[]
+  advisories: (RegionalAdvisory & { own?: boolean })[]
 } {
   const centerGeohash5 = encodeGeohash5(latitude, longitude)
   const cells = geohash5Neighborhood(centerGeohash5)
   const nowMs = now.getTime()
-  const advisories: RegionalAdvisory[] = []
+  const advisories: (RegionalAdvisory & { own?: boolean })[] = []
+  const viewer = viewerFarmId === undefined ? null : publisherTag(viewerFarmId)
 
   for (const cell of cells) {
     const list = opsKvGet<StoredAdvisory[]>(NS_REGIONAL, cell, nowMs) ?? []
     for (const item of list) {
-      if (new Date(item.expiresAt).getTime() > nowMs)
-        advisories.push(publicView(item))
+      const reports = item.reports ?? []
+      if (new Date(item.expiresAt).getTime() <= nowMs || reports.length >= REPORTS_TO_HIDE || (viewer && reports.includes(viewer)))
+        continue
+      advisories.push(viewer ? { ...publicView(item), own: item.publisher === viewer } : publicView(item))
     }
   }
 

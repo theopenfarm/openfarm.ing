@@ -39,8 +39,6 @@ const CSP_NS = 'csp_violation_reports'
 const MAX_AUDIT = 250
 const MAX_CSP = 200
 
-export const HOLDING_AUDIT_NS = AUDIT_NS
-
 export function maskClientIp(rawIp?: string | null): string {
   if (!rawIp)
     return 'unknown'
@@ -106,12 +104,6 @@ export function listHoldingAudit(farmId: number, limit = 40): HoldingAuditEntry[
   const list = opsKvGet<HoldingAuditEntry[]>(AUDIT_NS, String(farmId)) ?? []
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(250, Math.floor(limit))) : 40
   return list.slice(-safeLimit).reverse()
-}
-
-export function latestHoldingAuditSeq(farmId: number): number {
-  const list = opsKvGet<HoldingAuditEntry[]>(AUDIT_NS, String(farmId)) ?? []
-  const last = list[list.length - 1]
-  return last ? last.seq : 0
 }
 
 export function verifyHoldingAuditChain(farmId: number): { valid: boolean, count: number, brokenAtSeq?: number } {

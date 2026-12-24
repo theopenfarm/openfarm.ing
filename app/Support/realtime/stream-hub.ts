@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
-import { opsKvDelete, opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
+import { opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 
 /**
  * Holding-scoped Server-Sent Events (SSE) live operations hub.
@@ -141,10 +141,6 @@ export function dropHoldingEvents(farmId: number, matches: (event: HoldingStream
     if (kept.length < list.length)
       opsKvSet(SSE_RING_NS, String(farmId), kept, SSE_RING_TTL_SECONDS)
   })
-}
-
-export function clearHoldingEvents(farmId: number): void {
-  opsKvDelete(SSE_RING_NS, String(farmId))
 }
 
 export function holdingSseSubscriberCount(farmId?: number): number {

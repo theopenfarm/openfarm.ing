@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { database } from '@stacksjs/config'
+import { db } from '@stacksjs/database'
 import { mail, onMailSent } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { createHoldingSseResponse, holdingSseSubscriberCount } from '../../app/Support/realtime/stream-hub'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -63,7 +65,12 @@ assert.equal((await reset({ email, token, password: newPassword, password_confir
 assert.equal((await signIn(oldPassword)).status, 200, 'the old password still works until a reset succeeds')
 
 // 3. The right token sets the new password, once.
+const account = await db.selectFrom('users').select(['id']).where('email', '=', email).executeTakeFirst() as { id: number }
+const live = createHoldingSseResponse(1, { userId: Number(account.id) })
+assert.equal(holdingSseSubscriberCount(1), 1)
 assert.equal((await reset({ email, token, password: newPassword, password_confirmation: newPassword })).status, 200)
+assert.equal(holdingSseSubscriberCount(1), 0, 'a live stream an old session had open ends with the reset')
+await live.body?.cancel().catch(() => {})
 assert.equal((await signIn(oldPassword)).status, 401, 'the old password stops working')
 assert.equal((await signIn(newPassword)).status, 200, 'the new password works')
 assert.equal((await reset({ email, token, password: `${newPassword}!`, password_confirmation: `${newPassword}!` })).status, 400, 'a used token is spent')

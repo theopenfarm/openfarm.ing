@@ -114,35 +114,3 @@ export function validateHoldingRedirect(rawUrl: string | null | undefined, allow
     return { safe: false, sanitizedUrl: '/dashboard', reason: 'malformed_url' }
   }
 }
-
-const activeUpstreamByPartition = new Map<string, number>()
-let totalBulkheadRejected = 0
-const MAX_CONCURRENT_UPSTREAM = 8
-
-export async function runWithUpstreamBulkhead<T>(
-  task: () => Promise<T>,
-  maxConcurrent = MAX_CONCURRENT_UPSTREAM,
-  partitionKey: string | number = 'global',
-): Promise<T> {
-  const key = String(partitionKey)
-  const current = activeUpstreamByPartition.get(key) ?? 0
-  if (current >= maxConcurrent) {
-    totalBulkheadRejected += 1
-    throw new Error('Upstream concurrency bulkhead saturated (HTTP 503).')
-  }
-  activeUpstreamByPartition.set(key, current + 1)
-  try {
-    return await task()
-  }
-  finally {
-    const next = (activeUpstreamByPartition.get(key) ?? 1) - 1
-    if (next <= 0)
-      activeUpstreamByPartition.delete(key)
-    else
-      activeUpstreamByPartition.set(key, next)
-  }
-}
-
-export function bulkheadRejectedTotal(): number {
-  return totalBulkheadRejected
-}

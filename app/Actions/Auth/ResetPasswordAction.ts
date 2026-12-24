@@ -1,8 +1,10 @@
 import { Action } from '@stacksjs/actions'
 import { normalizeAuthEmail, passwordResets, RateLimiter } from '@stacksjs/auth'
+import { db } from '@stacksjs/database/runtime'
 import { rateLimit } from '@stacksjs/router'
 import { lockedForSeconds } from '../../Support/auth-throttle'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 const MIN_PASSWORD_LENGTH = 8
@@ -62,6 +64,11 @@ export default new Action({
       await RateLimiter.recordFailedAttempt(key)
       return refuse('link', 400, 'This reset link is not valid or has expired')
     }
+
+    // The reset ended every session. A live stream one of them had open ends with it.
+    const user = await db.primary.selectFrom('users').where('email', '=', email).select(['id']).executeTakeFirst() as { id?: number } | undefined
+    if (user?.id)
+      closeHoldingStreamsForUser(Number(user.id))
 
     await RateLimiter.resetAttempts(key)
     if (html)

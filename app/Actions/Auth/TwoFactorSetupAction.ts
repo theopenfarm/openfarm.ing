@@ -13,6 +13,7 @@ import { auditHoldingAction } from '../../Support/holding-request'
 import type { CredentialCheck } from '../../Support/reauthenticate'
 import { lockedForSeconds } from '../../Support/auth-throttle'
 import { checkPassword, checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
+import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requestSessionToken, revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
 import { opsKvSet } from '../../Support/sqlite-kv'
@@ -29,8 +30,10 @@ const RECOVERY_REVEAL_SECONDS = 600
 
 /** Sign out every other device, keeping this one; when this one cannot be told apart, sign out every session. */
 async function endOtherSessions(userId: number, request: RequestInstance): Promise<void> {
-  if (!(await revokeOtherSessions(userId, request as unknown as { headers?: Headers })))
+  if (!(await revokeOtherSessions(userId, request as unknown as { headers?: Headers }))) {
     await Auth.revokeAllTokens(userId)
+    closeHoldingStreamsForUser(userId)
+  }
 }
 
 type Refusal = 'invalid_code' | 'password' | 'mismatch' | 'expired' | 'locked' | 'unavailable'

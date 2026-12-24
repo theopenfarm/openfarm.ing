@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { StorageHazardEvaluateAction } from '../../app/Actions/Security/Wave8SecurityAction'
+import { StorageHazardEvaluateAction } from '../../app/Actions/Security/FarmHazardActions'
 import { buildGroundedFarmBriefing } from '../../app/Support/agronomy/farm-copilot'
 import { evaluateStorageHazard } from '../../app/Support/security/storage-hazard'
 import { callAction } from '../support/call-action'

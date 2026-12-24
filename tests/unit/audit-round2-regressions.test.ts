@@ -274,7 +274,7 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
 
     const highRemoteId = evaluateEasaRemoteId({
       operatorRegistrationId: 'DEU87awd3op2k1v',
-      uasSerialNumber: '1234567890ABCDEFGH12',
+      uasSerialNumber: '1234F67890ABCDEFGH12',
       latitude: 48.62,
       longitude: 12.18,
       altitudeAglM: 180,

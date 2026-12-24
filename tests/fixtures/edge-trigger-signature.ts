@@ -5,6 +5,7 @@ import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { answerEdge } from '../../app/Support/security/edge-auth'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -68,5 +69,33 @@ assert.equal(await post(a, holdingKey(a), { signals }), 201)
 assert.equal(await post(a, holdingKey(a), { signals: [{ ...signals[0], sensor_name: 'Second contact' }] }), 200, 'the same alarm again is counted, not raised')
 assert.equal(await post(a, holdingKey(a), { test: true }), 201, 'a test of the alarm chain is asked for')
 assert.equal(await incidents(a), 3)
+
+// A dock that never got its answer sends the very same request again. With the
+// same idempotency key it gets the first answer; anything else is a replay.
+const raw = JSON.stringify({ farm_id: b, signals: [{ ...signals[0], sensor_name: 'Retry contact' }] })
+const stamp = String(Math.floor(Date.now() / 1000))
+const sign = createHmac('sha256', holdingKey(b)).update(`${stamp}.${raw}`, 'utf8').digest('hex')
+async function resend(key?: string): Promise<{ status: number, body: string }> {
+  const response = await serverResponse(new Request('http://localhost/api/security/triggers', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-OpenFarming-Timestamp': stamp, 'X-OpenFarming-Signature': `sha256=${sign}`, ...(key ? { 'Idempotency-Key': key } : {}) }, body: raw }))
+  assert(response instanceof Response)
+  return { status: response.status, body: await response.text() }
+}
+const before = await incidents(b)
+const firstAnswer = await resend('retry-key-0001')
+assert.equal(firstAnswer.status, 201, firstAnswer.body)
+const secondAnswer = await resend('retry-key-0001')
+assert.deepEqual([secondAnswer.status, secondAnswer.body], [firstAnswer.status, firstAnswer.body], 'the retry gets the first answer')
+assert.equal((await resend('retry-key-0002')).status, 409, 'another key is a replay')
+assert.equal((await resend()).status, 409, 'and so is none')
+assert.equal(await incidents(b), before + 1, 'one alarm, however often it was sent')
+
+// A request the server failed was not taken: the same one may come again.
+const edge = (forgotten: string[]) => ({ kind: 'edge' as const, farmId: b, payload: null, headers: {}, forget: () => { forgotten.push('forgotten') } })
+const kept: string[] = []
+await answerEdge(edge(kept), async () => new Response(null, { status: 422 }))
+assert.deepEqual(kept, [])
+await answerEdge(edge(kept), async () => new Response(null, { status: 503 }))
+await assert.rejects(answerEdge(edge(kept), async () => { throw new Error('disk full') }))
+assert.equal(kept.length, 2)
 
 console.log(JSON.stringify({ oracle: 'edge-trigger-signature' }))

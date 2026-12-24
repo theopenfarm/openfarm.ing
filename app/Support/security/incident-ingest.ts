@@ -4,8 +4,8 @@ import type { DeterrenceSpecies, ProtectedSpeciesRule, QuietZoneSector } from '.
 import type { AuthorizedPresenceRecord, SensorTriggerSignal, SiteWeatherSnapshot } from './fusion'
 import type { FenceReading } from './fence-reading'
 import { sqliteWriteOptions } from '@stacksjs/database'
-import { dispatch } from '@stacksjs/events'
 import { randomUUID } from 'node:crypto'
+import { announce } from '../background'
 import PerimeterZone from '../../Models/PerimeterZone'
 import SecurityIncident from '../../Models/SecurityIncident'
 import SecurityPermit from '../../Models/SecurityPermit'
@@ -249,7 +249,7 @@ export async function ingestSecurityTriggers(
   if (!incident)
     throw new Error(`security incident ${inserted.id} was committed but cannot be read back`)
   if (!inserted.repeated)
-    void Promise.resolve(dispatch('securityincident:created', incident)).catch(() => {})
+    announce('securityincident:created', incident)
 
   return {
     ok: true as const,
