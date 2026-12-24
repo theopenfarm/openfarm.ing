@@ -104,6 +104,7 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     expect(at(/ops:readiness/)).toBeGreaterThan(verify)
     expect(at(/ops:readiness/)).toBeLessThan(migrate)
     expect(migrate).toBeLessThan(catalog)
+    expect(catalog).toBeLessThan(at(/ demo:fill$/))
     expect(commands.slice(migrate).some(command => /\bbuild\b|herding:precompute/.test(command))).toBe(false)
   })
 

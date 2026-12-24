@@ -36,6 +36,9 @@ export default {
   // Hands the seeded holdings to the demo login, by name rather than by
   // whichever account the seeder happened to pick.
   'demo:account': 'DemoAccount',
+  // Adds the livestock demonstration holding and sample recordings to replay.
+  // Runs on every deploy after catalog:sync, which clears the demonstration field's.
+  'demo:fill': 'DemoFill',
   // Attaches a flight's stitched orthomosaic, which is what lets the field
   // map show the ground rather than a plan of it.
   'imagery:attach': 'FieldImagery',

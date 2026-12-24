@@ -180,6 +180,8 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         await trx.deleteFrom('herds').where('farm_id', '=', farmId).execute()
         await trx.deleteFrom('farm_capabilities').where('farm_id', '=', farmId).execute()
         await trx.deleteFrom('detection_photos').where('farm_id', '=', farmId).execute()
+        await trx.deleteFrom('flight_frames').where('farm_id', '=', farmId).execute()
+        await trx.deleteFrom('flight_tracks').where('farm_id', '=', farmId).execute()
         if (missionIds.length > 0) {
           await trx.deleteFrom('treatment_maps').where('mission_id', 'in', missionIds).execute()
           await trx.deleteFrom('detections').where('mission_id', 'in', missionIds).execute()

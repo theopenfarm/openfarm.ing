@@ -335,6 +335,7 @@ export const tsCloud: TsCloudConfig = {
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js queue:table`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js catalog:sync`,
+        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js demo:fill`,
       ],
       env: {
         PATH: appRuntimePath,
