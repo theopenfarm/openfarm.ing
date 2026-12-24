@@ -2,7 +2,7 @@ import type { callAction } from './call-action'
 import FieldScienceAction from '../../app/Actions/Agronomy/FieldScienceAction'
 import * as spray from '../../app/Actions/Agronomy/SprayComplianceAction'
 import { BbchForecastAction, DamageClaimAction, OilseedRapeAutumnAction, SeedingPlanAction, SpectralPassAction, StripTrialAction } from '../../app/Actions/Agronomy/CropPlanningActions'
-import { BeeProtectionAction, BufferCheckAction, CopperFungicideCapAction, DiseaseRiskAction, DriftWaterMatrixAction, DuevRedZoneCheckAction, GaecCapAction, IpmComplianceAction, MrlResidueCheckAction, MycotoxinGuardAction, PflSchGGateAction, PppAuthorisationAction, PppDisposalAction, PppStorageCheckAction, ResistanceCheckAction, SeedPotatoVirusAction, SprayerWashpadAction, SubstanceBanCheckAction, TankMixAction, ThermalInversionSprayAction, WeedThresholdAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { BeeProtectionAction, BufferCheckAction, CopperFungicideCapAction, DiseaseRiskAction, DriftWaterMatrixAction, DuevRedZoneCheckAction, GaecCapAction, IpmComplianceAction, MrlResidueCheckAction, MycotoxinGuardAction, PflSchGGateAction, PppAuthorisationAction, PppDisposalAction, PppStorageCheckAction, ResistanceCheckAction, SeedBiocontrolAction, SeedPotatoVirusAction, SprayerWashpadAction, SubstanceBanCheckAction, TankMixAction, ThermalInversionSprayAction, WeedThresholdAction, WsgProtectionAction } from '../../app/Actions/Agronomy/CropProtectionActions'
 import { BiodiversityHedgerowAction, CrcfMrvAction, CsaFarmBoxAction, DecarbonizationScope3Action, FarmSuccessionDscrAction, FarmVendingAction, GapSubsidyAction, GrainHedgingAction, GrossMarginAction, LandValuationAction, ParametricInsuranceAction } from '../../app/Actions/Agronomy/FarmFinanceActions'
 import { DrainageNitrateAction, FertigationAction, ManureSeparatorAction, NutrientBalanceAction, SlurrySpreadingAction, SlurryStorageCapacityAction, TileDrainageAction } from '../../app/Actions/Agronomy/NutrientActions'
 import { CompostBiocharAction, CoverCropBiologyAction, CropRotationAction, CtfTramlineAction, GypsumLimeAction, SoilCompactionAction, SoilErosionAction, SoilLabAction, SoilSensorCalAction } from '../../app/Actions/Agronomy/SoilActions'
@@ -186,5 +186,12 @@ export const AGRONOMY_CALCULATORS: [Calculator, string, Record<string, unknown>]
     bannedOrExpiredUnitsCount: 0, quarantinedSeparatelyFromActiveStock: true, emptyContainersTripleOrPressureRinsed: true,
     emptyContainersDrainedDriedCapsRemoved: true, disposedViaPamiraOrLicensedCollector: true, burnedOrMunicipalWasteUsed: false,
     rinsateHandling: 'in_field_1_to_10_dilution_on_treated_crop',
+  }],
+  [SeedBiocontrolAction, 'seed-biocontrol-check', {
+    lotOrBatchName: 'LOT-1', isRegulatedPlantMaterial: false, quarantinePestSuspected: false, isFarmSavedSeedNachbau: false, releasesBiologicalControlAgent: false,
+  }],
+  [WsgProtectionAction, 'wsg-protection-check', {
+    parcelName: 'North', wsgZone: 'none', agriculturalActivityPlanned: true, slurryManureOrGrazingPlanned: false,
+    pppHasGroundwaterOrWZoneRestriction: false, fieldEdgeManureOrSilageClampPlanned: false,
   }],
 ]
