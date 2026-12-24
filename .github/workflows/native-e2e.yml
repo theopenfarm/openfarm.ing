@@ -38,7 +38,8 @@ jobs:
       - name: Set up Bun and dependencies
         uses: ./.github/actions/setup
         with:
-          packages: 'git-scm.org@2.53.0'
+          # The Mac's own Git: Pantry's cannot fetch over HTTPS here (it does not find libexpat).
+          packages: ''
 
       # The same engine library the release builds and caches (release.yml).
       - name: Cache slim zig-js static library
