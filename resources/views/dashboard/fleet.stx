@@ -469,7 +469,7 @@ onDestroy(() => {
                 <tbody>
                   @foreach (easaOccurrences as occ)
                     <tr>
-                      <td class="telemetry">{{ occ.occurrenceId }}</td>
+                      <td id="easa-occ-{{ occ.occurrenceId }}" class="telemetry">{{ occ.occurrenceId }}</td>
                       <td class="telemetry">{{ occ.assetSerial }}</td>
                       <td>{{ occ.kind }}</td>
                       <td class="telemetry">
@@ -482,14 +482,14 @@ onDestroy(() => {
                         @endif
                         @if (canWriteFleet && occ.mandatory72hReport && !occ.reportedToAuthorityAt)
                           <details class="mt-1.5">
-                            <summary class="cursor-pointer font-semibold text-[0.76rem]">{t:fleetConsole.easaOccMarkReported}</summary>
+                            <summary aria-describedby="easa-occ-{{ occ.occurrenceId }}" class="cursor-pointer font-semibold text-[0.76rem]">{t:fleetConsole.easaOccMarkReported}</summary>
                             <form method="POST" action="/api/fleet/occurrences" class="grid gap-1.5 mt-1.5">
                               <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                               <input type="hidden" name="operation" value="mark_reported">
                               <input type="hidden" name="occurrence_id" value="{{ occ.occurrenceId }}">
                               <input type="text" name="eccairs_reference" required maxlength="120" placeholder="{t:fleetConsole.easaOccEccairsRef}" class="flight-input">
                               <input type="text" name="corrective_action" maxlength="1000" placeholder="{t:fleetConsole.easaOccCorrectiveAction}" class="flight-input">
-                              <button type="submit" class="w-fit capability-button">{t:fleetConsole.easaOccMarkReportedBtn}</button>
+                              <button type="submit" aria-describedby="easa-occ-{{ occ.occurrenceId }}" class="w-fit capability-button">{t:fleetConsole.easaOccMarkReportedBtn}</button>
                             </form>
                           </details>
                         @endif
@@ -503,7 +503,7 @@ onDestroy(() => {
                               <input type="hidden" name="operation" value="release_grounding">
                               <input type="hidden" name="occurrence_id" value="{{ occ.occurrenceId }}">
                               <input type="text" name="evidence" required minlength="12" maxlength="1000" placeholder="{t:fleetConsole.easaOccReleaseEvidence}" class="flight-input">
-                              <button type="submit" class="w-fit capability-button">{t:fleetConsole.easaOccReleaseBtn}</button>
+                              <button type="submit" aria-describedby="easa-occ-{{ occ.occurrenceId }}" class="w-fit capability-button">{t:fleetConsole.easaOccReleaseBtn}</button>
                             </form>
                           @endif
                         @elseif (occ.groundingReleasedAt)
