@@ -2986,7 +2986,22 @@
     "complianceLogDsar": "Record a data subject request",
     "complianceDsarSubject": "Subject email or reference",
     "complianceDsarRight": "Requested GDPR right",
-    "complianceDsarSubmit": "Log request"
+    "complianceDsarSubmit": "Log request",
+    "complianceArchiveExport": "Download full compliance archive",
+    "complianceBreachUpdate": "Log notification",
+    "complianceBreachAuthorityRef": "Supervisory authority reference",
+    "complianceBreachLateReason": "Reason if past 72 h (Art. 33(1))",
+    "complianceBreachSubjectsNotified": "Data subjects notified (Art. 34)",
+    "complianceBreachUpdateSubmit": "Save notification",
+    "complianceBreachNotified": "Authority notified",
+    "complianceDsarRestricted": "Art. 18 restricted",
+    "complianceDsarUpdate": "Update status",
+    "complianceDsarStatus": "Status",
+    "complianceDsarArt18": "Art. 18 processing restriction",
+    "complianceDsarArt18Off": "Not restricted",
+    "complianceDsarArt18On": "Restricted (Art. 18 active)",
+    "complianceDsarStatutoryBasis": "Statutory override basis (optional)",
+    "complianceDsarUpdateSubmit": "Save DSAR update"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
@@ -3370,6 +3385,7 @@
     "rescueLinkHint": "Shares this field's wildlife finds from the last 48 hours",
     "rescueLinksTitle": "Shared rescue links",
     "rescueLinkProgress": "{rescued} of {total} rescued",
+    "rescueLinkReleased": "{released} of {total} released",
     "rescueLinkUntil": "until",
     "rescueLinkEnd": "End link",
     "rescueLinkEndConfirm": "End this link now? Volunteers in the field can no longer open it or mark finds.",
@@ -3651,7 +3667,12 @@
     "easaOccSummary": "What happened",
     "easaOccSubmit": "Log occurrence",
     "easaOccReleaseBtn": "Release hold",
-    "easaOccReleaseEvidence": "Inspection evidence (min 12 chars)"
+    "easaOccReleaseEvidence": "Inspection evidence (min 12 chars)",
+    "easaOccReported": "Filed",
+    "easaOccMarkReported": "Log ECCAIRS filing",
+    "easaOccEccairsRef": "ECCAIRS 2 reference",
+    "easaOccCorrectiveAction": "Corrective action (optional)",
+    "easaOccMarkReportedBtn": "Save filing"
   },
   "weatherConsole": {
     "show": "Show",

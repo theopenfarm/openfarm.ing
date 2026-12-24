@@ -2986,7 +2986,22 @@
     "complianceLogDsar": "Verzoek van betrokkene registreren",
     "complianceDsarSubject": "E-mail of kenmerk betrokkene",
     "complianceDsarRight": "Aangevraagd AVG-recht",
-    "complianceDsarSubmit": "Verzoek opslaan"
+    "complianceDsarSubmit": "Verzoek opslaan",
+    "complianceArchiveExport": "Volledig compliance-archief downloaden",
+    "complianceBreachUpdate": "Melding vastleggen",
+    "complianceBreachAuthorityRef": "Referentie toezichthouder",
+    "complianceBreachLateReason": "Reden indien na 72 u (Art. 33 lid 1)",
+    "complianceBreachSubjectsNotified": "Betrokkenen geïnformeerd (Art. 34)",
+    "complianceBreachUpdateSubmit": "Melding opslaan",
+    "complianceBreachNotified": "Toezichthouder gemeld",
+    "complianceDsarRestricted": "Art. 18 beperkt",
+    "complianceDsarUpdate": "Status bijwerken",
+    "complianceDsarStatus": "Status",
+    "complianceDsarArt18": "Art. 18 verwerkingsbeperking",
+    "complianceDsarArt18Off": "Niet beperkt",
+    "complianceDsarArt18On": "Beperkt (Art. 18 actief)",
+    "complianceDsarStatutoryBasis": "Wettelijke bewaargrond (optioneel)",
+    "complianceDsarUpdateSubmit": "Verzoek bijwerken"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
@@ -3370,6 +3385,7 @@
     "rescueLinkHint": "Deelt de wildvondsten van dit perceel uit de laatste 48 uur",
     "rescueLinksTitle": "Gedeelde reddingslinks",
     "rescueLinkProgress": "{rescued} van {total} gered",
+    "rescueLinkReleased": "{released} van {total} vrijgelaten",
     "rescueLinkUntil": "tot",
     "rescueLinkEnd": "Link beëindigen",
     "rescueLinkEndConfirm": "Deze link nu beëindigen? Vrijwilligers in het veld kunnen hem niet meer openen en geen vondsten meer afvinken.",
@@ -3651,7 +3667,12 @@
     "easaOccSummary": "Wat is er gebeurd",
     "easaOccSubmit": "Voorval opslaan",
     "easaOccReleaseBtn": "Blokkade opheffen",
-    "easaOccReleaseEvidence": "Inspectiebewijs (min. 12 tekens)"
+    "easaOccReleaseEvidence": "Inspectiebewijs (min. 12 tekens)",
+    "easaOccReported": "Gemeld",
+    "easaOccMarkReported": "ECCAIRS-melding vastleggen",
+    "easaOccEccairsRef": "ECCAIRS-2-referentie",
+    "easaOccCorrectiveAction": "Corrigerende maatregel (optioneel)",
+    "easaOccMarkReportedBtn": "Melding opslaan"
   },
   "weatherConsole": {
     "show": "Tonen",

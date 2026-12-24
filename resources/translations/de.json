@@ -2986,7 +2986,22 @@
     "complianceLogDsar": "Betroffenenanfrage erfassen",
     "complianceDsarSubject": "E-Mail oder Kennung der Person",
     "complianceDsarRight": "Angefragtes DSGVO-Recht",
-    "complianceDsarSubmit": "Anfrage speichern"
+    "complianceDsarSubmit": "Anfrage speichern",
+    "complianceArchiveExport": "Vollständiges Compliance-Archiv laden",
+    "complianceBreachUpdate": "Meldung eintragen",
+    "complianceBreachAuthorityRef": "Aktenzeichen Aufsichtsbehörde",
+    "complianceBreachLateReason": "Begründung falls über 72 h (Art. 33 Abs. 1)",
+    "complianceBreachSubjectsNotified": "Betroffene benachrichtigt (Art. 34)",
+    "complianceBreachUpdateSubmit": "Meldung speichern",
+    "complianceBreachNotified": "Behörde gemeldet",
+    "complianceDsarRestricted": "Art. 18 eingeschränkt",
+    "complianceDsarUpdate": "Status aktualisieren",
+    "complianceDsarStatus": "Status",
+    "complianceDsarArt18": "Art. 18 Verarbeitungseinschränkung",
+    "complianceDsarArt18Off": "Nicht eingeschränkt",
+    "complianceDsarArt18On": "Eingeschränkt (Art. 18 aktiv)",
+    "complianceDsarStatutoryBasis": "Gesetzliche Aufbewahrungsgrundlage (optional)",
+    "complianceDsarUpdateSubmit": "Anfrage aktualisieren"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
@@ -3370,6 +3385,7 @@
     "rescueLinkHint": "Teilt die Wildtierfunde dieses Schlags aus den letzten 48 Stunden",
     "rescueLinksTitle": "Geteilte Rettungslinks",
     "rescueLinkProgress": "{rescued} von {total} gerettet",
+    "rescueLinkReleased": "{released} von {total} freigelassen",
     "rescueLinkUntil": "bis",
     "rescueLinkEnd": "Link beenden",
     "rescueLinkEndConfirm": "Diesen Link jetzt beenden? Helfer im Feld können ihn nicht mehr öffnen und keine Funde mehr abhaken.",
@@ -3651,7 +3667,12 @@
     "easaOccSummary": "Was ist passiert",
     "easaOccSubmit": "Ereignis speichern",
     "easaOccReleaseBtn": "Sperre aufheben",
-    "easaOccReleaseEvidence": "Prüfnachweis (mind. 12 Zeichen)"
+    "easaOccReleaseEvidence": "Prüfnachweis (mind. 12 Zeichen)",
+    "easaOccReported": "Gemeldet",
+    "easaOccMarkReported": "ECCAIRS-Meldung eintragen",
+    "easaOccEccairsRef": "ECCAIRS-2-Referenz",
+    "easaOccCorrectiveAction": "Korrekturmaßnahme (optional)",
+    "easaOccMarkReportedBtn": "Meldung speichern"
   },
   "weatherConsole": {
     "show": "Anzeigen",

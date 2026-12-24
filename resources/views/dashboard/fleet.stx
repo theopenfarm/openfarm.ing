@@ -473,10 +473,25 @@ onDestroy(() => {
                       <td class="telemetry">{{ occ.assetSerial }}</td>
                       <td>{{ occ.kind }}</td>
                       <td class="telemetry">
-                        @if (occ.overdue72h)
+                        @if (occ.reportedToAuthorityAt)
+                          <span>{t:fleetConsole.easaOccReported} · {{ occ.eccairsReference }}</span>
+                        @elseif (occ.overdue72h)
                           <strong>{t:fleetConsole.easaOccOverdue}</strong>
                         @else
                           {{ occ.reportingDeadlineAt ? strings.formatDateTime(occ.reportingDeadlineAt) : '-' }}
+                        @endif
+                        @if (canWriteFleet && occ.mandatory72hReport && !occ.reportedToAuthorityAt)
+                          <details class="mt-1.5">
+                            <summary class="cursor-pointer font-semibold text-[0.76rem]">{t:fleetConsole.easaOccMarkReported}</summary>
+                            <form method="POST" action="/api/fleet/occurrences" class="grid gap-1.5 mt-1.5">
+                              <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
+                              <input type="hidden" name="operation" value="mark_reported">
+                              <input type="hidden" name="occurrence_id" value="{{ occ.occurrenceId }}">
+                              <input type="text" name="eccairs_reference" required maxlength="120" placeholder="{t:fleetConsole.easaOccEccairsRef}" class="flight-input">
+                              <input type="text" name="corrective_action" maxlength="1000" placeholder="{t:fleetConsole.easaOccCorrectiveAction}" class="flight-input">
+                              <button type="submit" class="w-fit capability-button">{t:fleetConsole.easaOccMarkReportedBtn}</button>
+                            </form>
+                          </details>
                         @endif
                       </td>
                       <td>

@@ -38,7 +38,11 @@ const parcels = farm ? await board.fieldsFor(farm.id, readableFieldIds) : []
 const canShareFinds = fieldId => board.hasHoldingScopePermission(farm, 'fields:write', fieldId) || board.hasHoldingScopePermission(farm, 'detections:write', fieldId)
 const kitz = await import(nodePath.join(process.cwd(), 'app/Support/wildlife/kitzrettung.ts'))
 const rescueLinks = farm
-  ? kitz.listKitzrettungLinks(farm.id).filter(link => canShareFinds(link.fieldId)).map(link => ({ ...link, rescuedCount: link.pins.filter(pin => pin.rescued).length }))
+  ? kitz.listKitzrettungLinks(farm.id).filter(link => canShareFinds(link.fieldId)).map(link => ({
+      ...link,
+      rescuedCount: link.pins.filter(pin => pin.rescued).length,
+      releasedCount: link.pins.filter(pin => pin.released).length,
+    }))
   : []
 // Drives are planned through recorded gates, and a gate is placed on surveyed outlines.
 const parcelIds = parcels.map(field => field.id)
@@ -266,7 +270,7 @@ onDestroy(() => {
             <ul class="m-0 mt-2 p-0 list-none text-[0.84rem] divide-[var(--line-soft)] divide-y">
               @foreach (rescueLinks as link)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
-                  <span id="rescue-link-{{ link.sessionId }}">{{ link.fieldName }} · {{ strings.fillPlaceholders(copy.fieldsConsole.rescueLinkProgress, { rescued: link.rescuedCount, total: link.pins.length }) }} · {t:fieldsConsole.rescueLinkUntil} <span class="telemetry">{{ strings.formatDateTime(link.expiresAt) }}</span></span>
+                  <span id="rescue-link-{{ link.sessionId }}">{{ link.fieldName }} · {{ strings.fillPlaceholders(copy.fieldsConsole.rescueLinkProgress, { rescued: link.rescuedCount, total: link.pins.length }) }} · {{ strings.fillPlaceholders(copy.fieldsConsole.rescueLinkReleased, { released: link.releasedCount, total: link.pins.length }) }} · {t:fieldsConsole.rescueLinkUntil} <span class="telemetry">{{ strings.formatDateTime(link.expiresAt) }}</span></span>
                   <form method="POST" action="/api/wildlife/rescue-links/{{ link.sessionId }}/revoke" data-confirm="{t:fieldsConsole.rescueLinkEndConfirm}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <button aria-describedby="rescue-link-{{ link.sessionId }}" type="submit" class="console-chip console-chip-link">{t:fieldsConsole.rescueLinkEnd}</button>
