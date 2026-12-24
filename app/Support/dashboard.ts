@@ -32,6 +32,7 @@ export interface DashboardField {
 }
 
 export interface DashboardFlight {
+  id: number
   field: string
   flownOn: string
   /** The day or window the farmer asked for; empty when none was given. */
@@ -59,7 +60,7 @@ const EXPORT_PAGE = 500
 export const RESOLVED_DETECTION_STATES: Array<'treated' | 'dismissed'> = ['treated', 'dismissed']
 
 export interface DashboardFlightRow { id: number, field: string, purpose: string, status: string, flownOn: string, plannedFrom: string, plannedUntil: string, hectares: number, detections: number }
-export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string, /** Added by a person, not by a flight. */ byHand: boolean, /** From 0 to 1; null when the finding came without one. */ confidence: number | null }
+export interface DashboardDetectionRow { id: number, fieldId: number, /** The flight that found it; null when a person added it. */ missionId: number | null, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string, /** Added by a person, not by a flight. */ byHand: boolean, /** From 0 to 1; null when the finding came without one. */ confidence: number | null }
 
 export interface FlightListOptions {
   /** `scheduled` for flights still to fly, `flown` for those that took off, `not_flown` for the rest. */
@@ -739,6 +740,7 @@ export async function detectionsFor(
     status: String(row.status ?? ''),
     field: names.get(Number(row.field_id)) ?? '',
     foundOn: isoDay(row.mission_id === null ? row.created_at : row.flown_at),
+    missionId: row.mission_id === null ? null : Number(row.mission_id),
     byHand: row.mission_id === null,
     // The column defaults to 0, which means nothing was recorded.
     confidence: Number(row.confidence) > 0 ? Number(row.confidence) : null,
@@ -931,6 +933,7 @@ export async function dashboardFor(
   })
 
   const flights: DashboardFlight[] = recentMissions.map(row => ({
+    id: Number(row.id),
     field: fieldNames.get(Number(row.field_id)) ?? '',
     flownOn: isoDay(row.flown_at),
     plannedFrom: isoDay(row.planned_from),

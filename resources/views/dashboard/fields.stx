@@ -51,8 +51,11 @@ catch {
 const surveyedIds = new Set(outlines.filter(row => fieldGates.surveyOf(row)).map(row => Number(row.id)))
 const gates = fieldGates.gatesByField(outlines)
 const activeFields = parcels.filter(field => field.status === 'active')
+const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
+const lastFlights = farm ? await replays.latestReplays(farm.id, board.scopedFieldIds(farm, 'flights:read')) : new Map()
 const fields = parcels.map(field => ({
   ...field,
+  replayHref: lastFlights.has(field.id) ? `/dashboard/replay?flight=${lastFlights.get(field.id)}&farm=${farm.id}` : '',
   prescriptions: choices?.[field.id] ?? [],
   surveyed: surveyedIds.has(field.id),
   gates: (gates.get(field.id) ?? []).map(gate => ({ ...gate, title: gate.label || strings.fillPlaceholders(copy.fieldsConsole.gateTo, { field: gate.otherFieldName }) })),
@@ -320,6 +323,9 @@ onDestroy(() => {
                       <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
+                      @if (field.replayHref)
+                        @include('replay-link.stx', { href: field.replayHref, name: field.name })
+                      @endif
                       @if (canShareFinds(field.id))
                         <form method="POST" action="/api/wildlife/rescue-links">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">

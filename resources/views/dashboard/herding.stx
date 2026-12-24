@@ -195,6 +195,8 @@ const flownCount = all.filter(move => move.startedAt && ['complete', 'aborted'].
 const completedCount = all.filter(move => move.status === 'complete').length
 const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(move.status)).map(move => ({
   ...move,
+  replayHref: move.startedAt && move.route ? `/dashboard/replay?move=${move.id}&farm=${farm.id}` : '',
+  replayName: `${move.herd}, ${move.routeText}`,
   scoreText: move.stockmanshipScore === null ? copy.herdingConsole.notScored : `${move.stockmanshipScore} / 100`,
 }))
 const herdOkCode = qs.queryParam(herdUrl, 'ok')
@@ -729,7 +731,7 @@ onDestroy(() => {
               <table class="console-table">
                 <thead>
                   <tr>
-                    <th scope="col">{t:herdingConsole.mobLabel}</th><th scope="col">{t:herdingConsole.colMove}</th><th scope="col">{t:herdingConsole.colResult}</th><th scope="col">{t:herdingPlayground.deltaScore}</th><th scope="col">{t:herdingConsole.fleetLabel}</th><th scope="col">{t:herdingConsole.colClosest}</th><th scope="col">{t:herdingConsole.colFastest}</th><th scope="col">{t:herdingConsole.colPeakNoise}</th><th scope="col">{t:herdingConsole.colPeakHeight}</th><th scope="col">{t:herdingConsole.colEaseOffs}</th><th scope="col">{t:herdingConsole.colLeftBehind}</th><th scope="col">{t:herdingConsole.colAudit}</th>
+                    <th scope="col">{t:herdingConsole.mobLabel}</th><th scope="col">{t:herdingConsole.colMove}</th><th scope="col">{t:herdingConsole.colResult}</th><th scope="col">{t:replay.button}</th><th scope="col">{t:herdingPlayground.deltaScore}</th><th scope="col">{t:herdingConsole.fleetLabel}</th><th scope="col">{t:herdingConsole.colClosest}</th><th scope="col">{t:herdingConsole.colFastest}</th><th scope="col">{t:herdingConsole.colPeakNoise}</th><th scope="col">{t:herdingConsole.colPeakHeight}</th><th scope="col">{t:herdingConsole.colEaseOffs}</th><th scope="col">{t:herdingConsole.colLeftBehind}</th><th scope="col">{t:herdingConsole.colAudit}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -745,6 +747,7 @@ onDestroy(() => {
                           <span class="block text-[0.78rem] text-[var(--text-3)]">{{ move.abortReason }}</span>
                         @endif
                       </td>
+                      <td>@if (move.replayHref)@include('replay-link.stx', { href: move.replayHref, name: move.replayName })@endif</td>
                       <td class="telemetry"><strong>{{ move.scoreText }}</strong></td>
                       <td class="telemetry">{t:enums.fleetMode.{{ move.fleetMode }}}</td>
                       <td class="telemetry">{{ readingText(move.outcome.closestApproachM, ' m') }}</td>

@@ -1,0 +1,4 @@
+<a href="{{ href }}" class="console-chip console-chip-link replay-link" aria-label="{t:replay.button}: {{ name }}">
+  <i class="i-hugeicons-play" aria-hidden="true"></i>
+  {t:replay.button}
+</a>

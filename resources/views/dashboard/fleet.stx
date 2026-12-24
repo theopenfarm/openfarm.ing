@@ -37,10 +37,16 @@ const primaryFarmId = farm?.id ?? 0
 const canWriteFleet = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fleet:write')
 const canSubscribe = Boolean(farm) && board.hasHoldingScopePermission(farm, 'calendar:read')
 const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
-const blackboxLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10).map(log => ({
+const recentLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10) : []
+const flightOf = log => Number(/^mission-(\d+)$/.exec(log.flightId ?? '')?.[1] ?? 0)
+const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
+const maySeeFlights = Boolean(farm) && board.scopedFieldIds(farm, 'flights:read') === null
+const replayable = maySeeFlights ? await replays.replayableFlights(farm.id, recentLogs.map(flightOf).filter(Boolean)) : new Set()
+const blackboxLogs = recentLogs.map(log => ({
   ...log,
+  replayHref: replayable.has(flightOf(log)) ? `/dashboard/replay?flight=${flightOf(log)}&farm=${farm.id}` : '',
   purposeText: copy.features?.[log.missionPurpose]?.name ?? log.missionPurpose,
-})) : []
+}))
 const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 1', [
   { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, maxRatedCycles: 300, cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
   { packSerial: 'BAT-A-02', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 8.8, cycleCount: 118, maxRatedCycles: 300, cellInternalResistanceMOhm: 6.2, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
@@ -303,7 +309,7 @@ onDestroy(() => {
                   @foreach (blackboxLogs as logItem)
                     <tr>
                       <td class="telemetry">{{ logItem.logId }}</td>
-                      <td>{{ logItem.assetSerial }} ({{ logItem.purposeText }})</td>
+                      <td>{{ logItem.assetSerial }} ({{ logItem.purposeText }})@if (logItem.replayHref)<span class="block mt-1">@include('replay-link.stx', { href: logItem.replayHref, name: logItem.logId })</span>@endif</td>
                       <td class="telemetry">{{ strings.formatFigure(logItem.maxCellVoltageSagV) }} V / {{ strings.formatFigure(logItem.maxMotorTempDeltaC) }} °C</td>
                       <td class="telemetry">{{ strings.formatFigure(logItem.rmsVibrationMs2) }} m/s² / {{ strings.formatFigure(logItem.rtkFixLossPercent) }}%</td>
                       <td class="telemetry">@if (logItem.groundingRequired) {t:fleetConsole.verdictGrounded} @else {t:fleetConsole.verdictAirworthy} @endif</td>

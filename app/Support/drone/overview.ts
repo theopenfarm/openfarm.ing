@@ -22,7 +22,7 @@ export interface ConnectedDrone {
   /** The flight it is on or takes next. */
   next: { field: string, purpose: string } | null
   planned: number
-  last: { field: string, purpose: string, flownAt: string, findings: number } | null
+  last: { id: number, field: string, purpose: string, flownAt: string, findings: number } | null
   surveys: string[]
 }
 
@@ -78,7 +78,7 @@ export async function droneOverview(farmId: number, now = new Date()): Promise<D
       flightHours: Number(row.flight_hours ?? 0),
       next: next ? { field: String(next.field), purpose: String(next.purpose) } : null,
       planned: flights.length,
-      last: last ? { field: String(last.field), purpose: String(last.purpose), flownAt: String(last.flown_at ?? ''), findings } : null,
+      last: last ? { id: Number(last.id), field: String(last.field), purpose: String(last.purpose), flownAt: String(last.flown_at ?? ''), findings } : null,
       surveys: purposes.filter(slug => active.has(slug)),
     })
   }

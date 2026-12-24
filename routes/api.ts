@@ -104,7 +104,8 @@ import ArchiveExportAction from '../app/Actions/Herding/ArchiveExportAction'
 import AuditAction from '../app/Actions/Herding/AuditAction'
 import PlaygroundRobustnessAction from '../app/Actions/Herding/PlaygroundRobustnessAction'
 import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction, VeterinaryTreatmentVoidAction } from '../app/Actions/Herding/Wave9LivestockAction'
-import { DroneCheckInAction, DroneFlightResultsAction } from '../app/Actions/Drone/DroneDeviceActions'
+import { FlightFrameAction, FlightFramesRemoveAction, FlightReplayAction, HerdMoveReplayAction } from '../app/Actions/Dashboard/FlightReplayActions'
+import { DroneCheckInAction, DroneFlightFrameAction, DroneFlightResultsAction, DroneFlightTrackAction } from '../app/Actions/Drone/DroneDeviceActions'
 import { DroneConnectAction, DroneDisconnectAction, DronePapersAction, DroneStatusAction } from '../app/Actions/Drone/DroneSetupActions'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
@@ -472,9 +473,16 @@ route.post('/fleet/blackbox', FlightBlackboxIngestAction).skipCsrf()
 // The operator's own system reports flights here, with a key the holding issued.
 route.get('/operator/flights', OperatorFlightListAction).rateLimit(60, 'minute')
 route.post('/operator/flights/{id}/results', OperatorFlightResultsAction).skipCsrf()
-// A connected drone's own two requests, signed in with the key it made itself.
+// A connected drone's own requests, signed in with the key it made itself.
 route.post('/drones/check-in', DroneCheckInAction).skipCsrf()
 route.post('/drones/flights/{id}/results', DroneFlightResultsAction).skipCsrf()
+route.post('/drones/flights/{id}/track', DroneFlightTrackAction).skipCsrf()
+route.post('/drones/flights/{id}/frames', DroneFlightFrameAction).skipCsrf()
+// What the drone recorded, played back to the people of the holding.
+route.get('/flights/{id}/replay', FlightReplayAction).rateLimit(120, 'minute')
+route.get('/flights/{id}/frames/{sequence}', FlightFrameAction).rateLimit(600, 'minute')
+route.post('/flights/{id}/frames/remove', FlightFramesRemoveAction).skipCsrf()
+route.get('/herding/moves/{id}/replay', HerdMoveReplayAction).rateLimit(120, 'minute')
 route.post('/agronomy/assess', FieldScienceAction).skipCsrf()
 route.post('/agronomy/weather-window', WeatherWindowAction).skipCsrf()
 route.post('/agronomy/mission-split', MissionSplitAction).skipCsrf()

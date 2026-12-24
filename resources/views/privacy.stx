@@ -111,6 +111,7 @@ const cookies = [
 
     <h2 class="mt-10 text-[1.25rem]">{t:legal.holdingsHeading}</h2>
     <p class="mt-3 leading-relaxed">{t:legal.holdingsBody}</p>
+    <p class="mt-3 leading-relaxed">{t:legal.holdingsPictures}</p>
     <p class="mt-3 leading-relaxed">{t:legal.holdingsStaff}</p>
 
     @if (anyProvider)

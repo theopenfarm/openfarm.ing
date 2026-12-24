@@ -128,8 +128,12 @@ const ownTickets = reportsOwnTickets
   : []
 const canStartShift = Boolean(selectedFarm) && ownShifts.length === 0 && board.allowedFieldIdsForScope(selectedFarm, 'lone_worker:self')?.length !== 0
 const soloTaskTypes = [...loneWork.SOLO_TASK_TYPES]
+const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
+const replayable = data?.flights.length && selectedFarm ? await replays.replayableFlights(selectedFarm.id, data.flights.map(flight => flight.id)) : new Set()
 const recentFlights = (data?.flights ?? []).map(flight => ({
   ...flight,
+  replayName: [flight.field, strings.formatDay(flight.flownOn)].filter(Boolean).join(', '),
+  replayHref: replayable.has(flight.id) ? `/dashboard/replay?flight=${flight.id}&farm=${selectedFarm.id}` : '',
   dayText: flight.status === 'scheduled' ? strings.formatDayRange(flight.plannedFrom, flight.plannedUntil) : strings.formatDay(flight.flownOn),
   detectionsText: strings.countText(flight.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther),
 }))
@@ -377,6 +381,9 @@ onDestroy(() => {
                         <p class="console-row-meta">@if (flight.dayText){{ flight.dayText }}@else{t:flights.dateNotSet}@endif</p>
                       </div>
                       <p class="mt-1 console-row-meta">@if (flight.status !== 'scheduled'){{ strings.formatFigure(flight.hectares) }} ha · @if (canSeeDetections){{ flight.detectionsText }} · @endif@endif{t:enums.missionStatus.{{ flight.status }}}</p>
+                      @if (flight.replayHref)
+                        <p class="mt-2">@include('replay-link.stx', { href: flight.replayHref, name: flight.replayName })</p>
+                      @endif
                     </li>
                   @endforeach
                 </ul>

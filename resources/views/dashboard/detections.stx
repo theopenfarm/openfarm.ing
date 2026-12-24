@@ -54,6 +54,7 @@ const resolvedBefore = board.beforeIdFromUrl(detUrl, 'resolved_before')
 // which of 250 "Treated" buttons it is on.
 const withControls = detection => ({
   ...detection,
+  replayHref: replayable.has(detection.missionId) ? `/dashboard/replay?flight=${detection.missionId}&finding=${detection.id}&farm=${farm.id}` : '',
   hasPhoto: photographed.has(detection.id),
   canChange: board.hasHoldingScopePermission(farm, 'detections:write', detection.fieldId),
   name: [detection.label, detection.field].filter(Boolean).join(', '),
@@ -61,6 +62,9 @@ const withControls = detection => ({
 const openRows = farm ? await board.detectionsFor(farm.id, OPEN_PAGE + 1, detectionFieldIds, { state: 'open', worstFirst: true, offset: (openPageNumber - 1) * OPEN_PAGE }) : []
 const resolvedRows = farm ? await board.detectionsFor(farm.id, RESOLVED_PAGE + 1, detectionFieldIds, { state: 'resolved', beforeId: resolvedBefore }) : []
 const photographed = farm ? await photos.findingsWithPhoto(farm.id, [...openRows, ...resolvedRows].map(detection => detection.id)) : new Set()
+const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
+const maySeeFlights = Boolean(farm) && board.scopedFieldIds(farm, 'flights:read')?.length !== 0
+const replayable = maySeeFlights ? await replays.replayableFlights(farm.id, [...new Set([...openRows, ...resolvedRows].map(detection => detection.missionId).filter(Boolean))]) : new Set()
 const open = openRows.slice(0, OPEN_PAGE).map(withControls)
 const resolved = resolvedRows.slice(0, RESOLVED_PAGE).map(withControls)
 const highSeverityOpen = totals.highOpen
@@ -295,6 +299,9 @@ onDestroy(() => {
                     <div class="min-w-0">
                       <p id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}} · {t:enums.detectionSeverity.{{ detection.severity }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif</p>
+                      @if (detection.replayHref)
+                        <p class="mt-2">@include('replay-link.stx', { href: detection.replayHref, name: detection.name })</p>
+                      @endif
                       @if (detection.hasPhoto)
                         @include('finding-photo.stx', { detection: detection, farm: farm })
                       @endif
@@ -349,6 +356,9 @@ onDestroy(() => {
                     <div class="min-w-0">
                       <p id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif</p>
+                      @if (detection.replayHref)
+                        <p class="mt-2">@include('replay-link.stx', { href: detection.replayHref, name: detection.name })</p>
+                      @endif
                       @if (detection.hasPhoto)
                         @include('finding-photo.stx', { detection: detection, farm: farm })
                       @endif

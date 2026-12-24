@@ -56,8 +56,12 @@ const upcoming = (farm ? await board.flightsFor(farm.id, undefined, flightFieldI
   // Nearest day first; the ones without a day follow.
   .sort((a, b) => (a.plannedFrom || '9999').localeCompare(b.plannedFrom || '9999'))
 const flownPage = farm ? await board.flightsFor(farm.id, FLOWN_PAGE + 1, flightFieldIds, { status: 'flown', beforeId }) : []
+const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
+const replayable = farm ? await replays.replayableFlights(farm.id, flownPage.map(flight => flight.id)) : new Set()
 const flown = flownPage.slice(0, FLOWN_PAGE).map(flight => ({
   ...flight,
+  replayName: [flight.field, strings.formatDay(flight.flownOn)].filter(Boolean).join(', '),
+  replayHref: replayable.has(flight.id) ? `/dashboard/replay?flight=${flight.id}&farm=${farm.id}` : '',
   purposeName: purposeName(flight.purpose),
   detectionsText: strings.countText(flight.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther),
 }))
@@ -281,6 +285,9 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
                       <p class="console-row-meta">{{ strings.formatDay(flight.flownOn) }}</p>
                     </div>
                     <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {{ strings.formatFigure(flight.hectares) }} ha · {{ flight.detectionsText }} · {t:enums.missionStatus.{{ flight.status }}}</p>
+                    @if (flight.replayHref)
+                      <p class="mt-2">@include('replay-link.stx', { href: flight.replayHref, name: flight.replayName })</p>
+                    @endif
                   </li>
                 @endforeach
               </ul>

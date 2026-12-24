@@ -561,3 +561,76 @@ button.console-chip {
   }
 }
 
+
+/* -------------------------------------------------------------------------
+ * Replay: a flight or a herd drive played back on a map
+ * ------------------------------------------------------------------------- */
+.replay { display: grid; gap: 0.85rem; min-width: 0; }
+.replay-link { padding-block: 0.3rem; }
+.replay-basis {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  font-size: 0.86rem;
+  color: var(--text-2);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.replay-basis-planned,
+.replay-basis-sample { color: var(--text); background: var(--accent-wash); border-color: var(--accent); }
+.replay-stage { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0.85rem; align-items: start; }
+.replay-map { display: block; width: 100%; max-height: 68vh; background: var(--bg-2); border-radius: 12px; }
+.replay-map polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.replay-field { fill: color-mix(in srgb, var(--crop) 14%, transparent); stroke: var(--crop); stroke-width: 2.5; }
+.replay-exclusion { fill: color-mix(in srgb, var(--danger) 16%, transparent); stroke: var(--danger); stroke-width: 2; }
+.replay-corridor { stroke: color-mix(in srgb, var(--crop) 40%, transparent); stroke-width: 26; }
+.replay-route { stroke: var(--text-3); stroke-width: 1.6; opacity: 0.45; }
+.replay-flown { stroke: var(--accent); stroke-width: 3.5; }
+.replay-shot { fill: var(--text-3); opacity: 0.6; }
+.replay-mark { fill: var(--panel); stroke: var(--text-2); stroke-width: 3.5; }
+.replay-mark-high { stroke: var(--accent); }
+.replay-mob { fill: color-mix(in srgb, var(--crop) 55%, transparent); stroke: var(--crop); stroke-width: 3; }
+.replay-drone polygon { fill: var(--text); }
+.replay-drone-halo { fill: var(--panel); stroke: var(--text); stroke-width: 3; }
+.replay-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0.7rem 0 0; padding: 0; list-style: none; font-size: 0.78rem; color: var(--text-3); }
+.replay-legend li { display: inline-flex; gap: 0.4rem; align-items: center; }
+.replay-key { width: 0.7rem; height: 0.7rem; border-radius: 50%; }
+.replay-key-drone { background: var(--text); }
+.replay-key-route { height: 0.2rem; width: 1.1rem; border-radius: 2px; background: var(--accent); }
+.replay-key-mob { background: var(--crop); }
+.replay-key-mark { border: 2px solid var(--accent); }
+
+.replay-view { position: relative; display: grid; place-items: center; margin-top: 0.7rem; aspect-ratio: 4 / 3; overflow: hidden; background: var(--bg-2); border-radius: 12px; }
+.replay-view img { width: 100%; height: 100%; object-fit: contain; }
+.replay-view img[hidden] { display: none; }
+.replay-view-note { margin: 0; padding: 1rem; font-size: 0.86rem; color: var(--text-3); text-align: center; }
+.replay-view-note[hidden] { display: none; }
+.replay-view-label { position: absolute; right: 0.6rem; bottom: 0.6rem; left: 0.6rem; margin: 0; padding: 0.35rem 0.6rem; font-size: 0.78rem; font-weight: 600; color: #fff; text-align: center; background: rgb(0 0 0 / 0.72); border-radius: 8px; }
+.replay-sample { position: absolute; inset: 0; background-size: 320%; background-position: 0 0; }
+.replay-sample-field { background-image: url("/images/photos/field-aerial.webp"); }
+.replay-sample-pasture { background-image: url("/images/photos/grassland-aerial.webp"); }
+.replay-readings { display: flex; flex-wrap: wrap; gap: 0.6rem 1.6rem; margin: 0.8rem 0 0; }
+.replay-readings dt { font-size: 0.76rem; color: var(--text-3); }
+.replay-readings dd { margin: 0.1rem 0 0; font-weight: 600; }
+
+.replay-controls { display: flex; gap: 0.9rem; align-items: center; margin-top: 0.9rem; }
+.replay-controls[hidden] { display: none; }
+.replay-play { display: grid; flex: 0 0 auto; place-items: center; width: 2.9rem; height: 2.9rem; font-size: 1.25rem; color: var(--accent-ink); cursor: pointer; background: var(--accent); border: 0; border-radius: 50%; }
+.replay-play:hover { background: var(--accent-2); }
+.replay-play[data-playing="true"] .replay-icon-play,
+.replay-play[data-playing="false"] .replay-icon-pause { display: none; }
+.replay-slider { flex: 1 1 auto; min-width: 0; height: 2.75rem; accent-color: var(--accent); }
+.replay-speed { min-width: 3.4rem; min-height: 2.75rem; justify-content: center; }
+
+.replay-findings { max-height: 22rem; margin: 0.6rem 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.replay-findings button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0.7rem; align-items: center; width: 100%; min-height: 2.75rem; padding: 0.4rem 0.3rem; font: inherit; font-size: 0.88rem; color: var(--text-3); text-align: left; cursor: pointer; background: none; border: 0; border-bottom: 1px solid var(--line-soft); }
+.replay-findings .is-reached button { color: var(--text); }
+.replay-findings button:hover { background: var(--bg-2); }
+.replay-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.6rem; margin: 0.7rem 0 0; padding: 0; list-style: none; }
+.replay-pictures button { display: block; width: 100%; padding: 0; cursor: pointer; background: none; border: 0; }
+.replay-pictures img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
+
+@media (max-width: 900px) {
+  .replay-stage { grid-template-columns: minmax(0, 1fr); }
+  .replay-map { max-height: 52vh; }
+}

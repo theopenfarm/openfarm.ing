@@ -58,6 +58,15 @@ const soraExpiryDay = localTime.isoToWallDay(overview?.permit.soraExpiresAt)
 const sensorsOnlineText = overview
   ? strings.countText(overview.metrics.sensorsTotal, copy.securityConsole.sensorsOnlineOne, copy.securityConsole.sensorsOnlineOther, { online: overview.metrics.sensorsOnline, total: overview.metrics.sensorsTotal })
   : ''
+// An alarm that went off while a drone was recording can be watched from that moment.
+const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
+const maySeeFlights = Boolean(farm) && board.scopedFieldIds(farm, 'flights:read') === null
+const incidentReplays = new Map()
+for (const item of maySeeFlights ? overview?.incidents ?? [] : []) {
+  const flight = item.purgedAt ? null : await replays.flightDuring(farm.id, item.createdAt)
+  if (flight)
+    incidentReplays.set(item.id, `/dashboard/replay?flight=${flight.missionId}&at=${flight.seconds}&farm=${farm.id}`)
+}
 const openIncidents = overview
   ? overview.incidents
       .filter(item => !['resolved', 'dismissed', 'suppressed'].includes(item.status))
@@ -715,6 +724,9 @@ onMount(() => {
 
                 <p class="m-0 mt-2 text-[0.85rem] text-[var(--text-2)]">{{ incident.summary }}</p>
 
+                @if (incidentReplays.has(incident.id))
+                  <p class="m-0 mt-2">@include('replay-link.stx', { href: incidentReplays.get(incident.id), name: `#${incident.id}` })</p>
+                @endif
                 @if (incident.repeatedLine)
                   <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{{ incident.repeatedLine }}</p>
                 @endif
@@ -970,7 +982,7 @@ onMount(() => {
                   @foreach (historyIncidents as item)
                     <tr>
                       <td class="telemetry">#{{ item.id }}</td>
-                      <td>{t:enums.threatKind.{{ item.threatKind }}} · {{ item.subject }}</td>
+                      <td>{t:enums.threatKind.{{ item.threatKind }}} · {{ item.subject }}@if (incidentReplays.has(item.id))<span class="block mt-1">@include('replay-link.stx', { href: incidentReplays.get(item.id), name: `#${item.id}` })</span>@endif</td>
                       <td>{{ item.zoneLabel }}</td>
                       <td>{t:enums.incidentStatus.{{ item.status }}}</td>
                       <td>{t:enums.verificationPlatform.{{ item.verificationPlatform }}}</td>

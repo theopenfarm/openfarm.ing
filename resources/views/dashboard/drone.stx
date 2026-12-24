@@ -34,8 +34,12 @@ const FIXES = {
   grounded: { href: '/dashboard/fleet', label: '{t:droneConsole.fixFleet}' },
   stopped: { href: '/dashboard/security', label: '{t:droneConsole.fixSecurity}' },
 }
+const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
+const maySeeFlights = Boolean(farm) && board.scopedFieldIds(farm, 'flights:read') === null
+const replayable = maySeeFlights ? await replays.replayableFlights(farm.id, overview.drones.map(drone => drone.last?.id).filter(Boolean)) : new Set()
 const drones = overview.drones.map(drone => ({
   ...drone,
+  replayHref: drone.last && replayable.has(drone.last.id) ? `/dashboard/replay?flight=${drone.last.id}&farm=${farm.id}` : '',
   stateKey: drone.state === 'held' && !drone.hold ? 'ready' : drone.state,
   fix: drone.state === 'held' ? FIXES[drone.hold] ?? null : null,
   asksPapers: drone.state === 'held' && (drone.hold === 'papers' || drone.hold === 'papers_expired'),
@@ -158,7 +162,7 @@ onDestroy(() => {
               <div><dt class="flight-label">{t:droneConsole.battery}</dt><dd class="m-0 mt-1 telemetry">{{ drone.batteryPercent }} %</dd></div>
               <div><dt class="flight-label">{t:droneConsole.lastSeen}</dt><dd class="m-0 mt-1 telemetry">{{ drone.seenText }}</dd></div>
               <div><dt class="flight-label">@if (drone.stateKey === 'flying'){t:droneConsole.thisFlight}@else{t:droneConsole.nextFlight}@endif</dt><dd class="m-0 mt-1">{{ drone.nextText }}</dd></div>
-              <div><dt class="flight-label">{t:droneConsole.lastFlight}</dt><dd class="m-0 mt-1">{{ drone.lastText }}</dd></div>
+              <div><dt class="flight-label">{t:droneConsole.lastFlight}</dt><dd class="m-0 mt-1">{{ drone.lastText }}@if (drone.replayHref)<span class="block mt-2">@include('replay-link.stx', { href: drone.replayHref, name: drone.lastText })</span>@endif</dd></div>
             </dl>
 
             @if (drone.surveyNames.length)

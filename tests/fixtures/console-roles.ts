@@ -92,7 +92,7 @@ await db.unsafe('INSERT OR IGNORE INTO roles(name, guard_name) VALUES (\'admin\'
 const staff = await visitor('staff@example.test')
 await assignRole({ id: staff.id }, 'admin')
 await holding(await visitor('second-owner@example.test'), 'Valley Farm', [{ name: 'Long Acre', hectares: 4 }])
-for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/drone', 'dashboard/capabilities', 'dashboard/security', 'dashboard/sustainability', 'dashboard/seasons', 'dashboard/weather', 'dashboard/portfolio']) {
+for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/drone', 'dashboard/capabilities', 'dashboard/security', 'dashboard/sustainability', 'dashboard/seasons', 'dashboard/weather', 'dashboard/portfolio', 'dashboard/replay']) {
   const html = await renderPage(page, { token: staff.token, query: `farm=${farm.id}` })
   assert.deepEqual(unbalancedTags(html), [], `staff: ${page} tags`)
   assert(html.includes('{t:staffView.readOnly}') && html.includes('Hillside') && html.includes('Valley Farm'), `staff: ${page} names the holding and the others`)

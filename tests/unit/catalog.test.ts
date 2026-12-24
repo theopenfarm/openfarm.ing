@@ -300,6 +300,9 @@ describe('translations', () => {
         'agronomyCards.dockValue',
         // "Zone" is the same word in all three.
         'securityAlertEmail.rowZone',
+        // So is "Route", and Dutch says "Drone" too.
+        'replay.legendRoute',
+        'replay.legendDrone',
         // Dutch writes "incident", "lynx" and "rover" as English does.
         'securityConsole.openIncidentsOne',
         'securityAlertEmail.rowIncident',

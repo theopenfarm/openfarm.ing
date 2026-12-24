@@ -211,6 +211,12 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/dashboard/drone/{id}/disconnect': { post: { summary: 'Take a drone off the holding, keeping its flights and logbook' } },
       '/api/drones/check-in': { post: { summary: 'A drone reports its state and gets its next flight, or why it waits' } },
       '/api/drones/flights/{id}/results': { post: { summary: 'A drone closes its flight with the outcome, findings and logbook readings' } },
+      '/api/drones/flights/{id}/track': { post: { summary: 'A drone sends where it was during a flight' } },
+      '/api/drones/flights/{id}/frames': { post: { summary: 'A drone sends one picture its onboard camera took during a flight' } },
+      '/api/flights/{id}/replay': { get: { summary: 'A flight ready to play back: track, pictures and findings' } },
+      '/api/flights/{id}/frames/{sequence}': { get: { summary: 'Show one picture from the onboard camera' } },
+      '/api/flights/{id}/frames/remove': { post: { summary: 'Delete the pictures of a flight and keep its track' } },
+      '/api/herding/moves/{id}/replay': { get: { summary: 'A herd drive ready to play back' } },
       '/api/dashboard/flight': { post: { summary: 'Schedule an ad-hoc flight' } },
       '/api/dashboard/flight-cancel': { post: { summary: 'Cancel a scheduled flight' } },
       '/api/dashboard/detection': { post: { summary: 'Resolve, dismiss, or reopen a single detection' } },
@@ -674,9 +680,11 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
   const droneOnlyOps = new Set<string>([
     'POST /api/drones/check-in',
     'POST /api/drones/flights/{id}/results',
+    'POST /api/drones/flights/{id}/track',
+    'POST /api/drones/flights/{id}/frames',
   ])
 
-  const integerPathParams = new Set(['id', 'farmId', 'fieldId', 'incidentId', 'evidenceId', 'fileId'])
+  const integerPathParams = new Set(['id', 'farmId', 'fieldId', 'incidentId', 'evidenceId', 'fileId', 'sequence'])
   const stringIdPaths = new Set([
     '/api/team/grants/{id}/revoke',
     '/api/integrations/webhooks/{id}/action',
