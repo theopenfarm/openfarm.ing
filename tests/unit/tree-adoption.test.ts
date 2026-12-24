@@ -1,4 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+import {
+  composeTreeAdoptionConfirmation,
+  composeTreeJournalUpdateEmail,
+  composeTreeNewSubscriberNotice,
+  composeTreeShipmentDispatchedEmail,
+} from '../../app/Mail/TreeAdoptionEmails'
+import { treeOfferingStructuredData } from '../../app/Support/structured-data'
 import { formatRevenueByCurrency, formatTreeAmount } from '../../app/Support/trees/billing'
 import {
   buildInitialShipmentSchedule,
@@ -133,6 +140,104 @@ describe('orchard tree adoption helpers', () => {
     expect(svg).toContain('Telemetry for Valencia #14')
     expect(svg).not.toContain('—')
     expect(svg).not.toContain('–')
+  })
+
+  test('composes EN/DE/NL transactional tree emails with HTML escaping and zero em-dashes', () => {
+    for (const locale of ['en', 'de', 'nl'] as const) {
+      const confirm = composeTreeAdoptionConfirmation({
+        locale,
+        adopterName: 'Ada <script>alert(1)</script>',
+        treeName: 'Valencia — Orange #14',
+        treeSlug: 'valencia-orange-14',
+        farmName: 'Finca Sol',
+        cultivar: 'Valencia Late',
+        certificateCode: 'OF-TREE-00014',
+        quantity: 2,
+        formattedPrice: 'EUR 89.00',
+        billingInterval: 'year',
+        shipmentsPerYear: 2,
+        harvestMonths: 'Nov, Feb',
+        adoptionNickname: 'Sunny',
+      })
+      expect(confirm.html).not.toContain('<script>')
+      expect(confirm.html).toContain('&lt;script&gt;')
+      expect(confirm.subject).not.toContain('—')
+      expect(confirm.text).not.toContain('—')
+      expect(confirm.html).not.toContain('—')
+      expect(confirm.html).toContain('OF-TREE-00014')
+
+      const notice = composeTreeNewSubscriberNotice({
+        locale,
+        farmId: 4,
+        farmName: 'Finca Sol',
+        treeName: 'Valencia Orange #14',
+        adopterName: 'Ada',
+        adopterEmail: 'ada@example.com',
+        certificateCode: 'OF-TREE-00014',
+        quantity: 1,
+        formattedPrice: 'EUR 89.00',
+        billingInterval: 'year',
+        shippingAddress: 'Orchard Lane 4, Berlin',
+      })
+      expect(notice.html).toContain('/dashboard/trees?farm=4')
+      expect(notice.text).not.toContain('—')
+
+      const shipped = composeTreeShipmentDispatchedEmail({
+        locale,
+        adopterName: 'Ada',
+        treeName: 'Valencia Orange #14',
+        treeSlug: 'valencia-orange-14',
+        farmName: 'Finca Sol',
+        seasonLabel: 'Box 1 of 2 (Nov 2026)',
+        boxWeightKg: 5.5,
+        carrier: 'DHL GoGreen',
+        trackingNumber: 'JJD00991',
+        trackingUrl: 'javascript:alert(1)',
+        tastingNotes: 'Bright citrus – picked at dawn',
+      })
+      // Unsafe javascript: URL is dropped in favor of safe /my-trees link.
+      expect(shipped.html).not.toContain('javascript:')
+      expect(shipped.html).toContain('/my-trees')
+      expect(shipped.text).not.toContain('–')
+      expect(shipped.html).toContain('JJD00991')
+
+      const journal = composeTreeJournalUpdateEmail({
+        locale,
+        adopterName: 'Ada',
+        treeName: 'Valencia Orange #14',
+        treeSlug: 'valencia-orange-14',
+        farmName: 'Finca Sol',
+        seasonLabel: 'blossom',
+        title: 'Spring bloom',
+        body: 'Heavy blossom across all south branches.',
+        canopyHealthPct: 95,
+        rainfallMm: 18,
+      })
+      expect(journal.html).toContain('95%')
+      expect(journal.html).toContain('18 mm')
+      expect(journal.text).not.toContain('—')
+    }
+  })
+
+  test('emits script-safe Product + Offer JSON-LD for tree offerings', () => {
+    const json = treeOfferingStructuredData({
+      slug: 'valencia-orange-14',
+      name: 'Valencia </script> Orange #14',
+      species: 'orange',
+      farmName: 'Finca Sol',
+      boxContents: '5 kg organic oranges',
+      annualPriceCents: 8950,
+      currency: 'eur',
+      remainingSpots: 3,
+    })
+    expect(json).not.toContain('</script>')
+    expect(json).toContain('\\u003c/script>')
+    const parsed = JSON.parse(json) as Array<Record<string, any>>
+    expect(parsed[0]?.['@type']).toBe('Product')
+    expect(parsed[0]?.offers?.price).toBe('89.50')
+    expect(parsed[0]?.offers?.priceCurrency).toBe('EUR')
+    expect(parsed[0]?.offers?.availability).toBe('https://schema.org/InStock')
+    expect(parsed[1]?.['@type']).toBe('BreadcrumbList')
   })
 })
 

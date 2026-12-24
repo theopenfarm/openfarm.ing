@@ -5,17 +5,20 @@ import { Auth, authCookieName } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { StripeWebhookAction } from '../../app/Actions/Payments/StripeWebhookAction'
+import { TreeHarvestCalendarAction } from '../../app/Actions/Trees/TreeAdoptionActions'
 import Farm from '../../app/Models/Farm'
 import TreeAdoption from '../../app/Models/TreeAdoption'
 import {
   applyTreeStripeEvent,
   cancelTreeAdoptionForUser,
+  reconcileTreeSubscriptions,
   resumeTreeAdoptionForUser,
   startTreeAdoptionSubscription,
   syncOfferingPaymentProduct,
 } from '../../app/Support/trees/billing'
 import {
   buildTreeShipmentsCsv,
+  buildUserHarvestCalendarIcs,
   countActiveAdoptionsForUser,
   createTreeOfferingForHolding,
   createTreeShipmentForHolding,
@@ -224,7 +227,8 @@ const foreignShipEdit = await updateTreeShipmentForHolding(Number(farmB.id), fir
   tracking_code: 'BAD',
   notes: '',
 })
-assert.equal(foreignShipEdit, false, 'other holding cannot update shipment')
+assert.equal(foreignShipEdit.updated, false, 'other holding cannot update shipment')
+assert.equal(foreignShipEdit.transitionedToShipped, false)
 
 const shippedOk = await updateTreeShipmentForHolding(Number(farmA.id), firstBox.id, {
   status: 'shipped',
@@ -234,7 +238,8 @@ const shippedOk = await updateTreeShipmentForHolding(Number(farmA.id), firstBox.
   tracking_code: 'JJD14099887766',
   notes: '13.4 Brix sweetness, picked at dawn',
 })
-assert.equal(shippedOk, true)
+assert.equal(shippedOk.updated, true)
+assert.equal(shippedOk.transitionedToShipped, true)
 
 const extraBoxId = await createTreeShipmentForHolding(Number(farmA.id), {
   tree_adoption_id: adopted.adoptionId,
@@ -433,6 +438,65 @@ await applyTreeStripeEvent(deletedEvent)
 const afterDelete = await db.selectFrom('tree_adoptions').select(['status']).where('id', '=', stripeAdoptionId).executeTakeFirst()
 assert.equal(afterDelete?.status, 'canceled')
 
+// Verify daily reconciliation expires stale pending checkouts and finalizes ended canceling adoptions.
+const oldPendingTs = new Date(Date.now() - 45 * 60_000).toISOString()
+const pastEndTs = new Date(Date.now() - 3_600_000).toISOString()
+const stalePendingInserted = await db
+  .insertInto('tree_adoptions')
+  .values({
+    uuid: 'reconcile-stale-pending-test',
+    tree_offering_id: olive.id,
+    farm_id: Number(farmA.id),
+    user_id: secondAdopterId,
+    billing_mode: 'stripe',
+    status: 'pending',
+    quantity: 1,
+    unit_price_cents: 12900,
+    currency: 'eur',
+    billing_interval: 'year',
+    shipments_per_year: 2,
+    cancel_at_period_end: 0,
+    created_at: oldPendingTs,
+    updated_at: oldPendingTs,
+  })
+  .returning('id')
+  .executeTakeFirst()
+const endedCancelingInserted = await db
+  .insertInto('tree_adoptions')
+  .values({
+    uuid: 'reconcile-ended-canceling-test',
+    tree_offering_id: olive.id,
+    farm_id: Number(farmA.id),
+    user_id: secondAdopterId,
+    billing_mode: 'local',
+    status: 'canceling',
+    quantity: 1,
+    unit_price_cents: 12900,
+    currency: 'eur',
+    billing_interval: 'year',
+    shipments_per_year: 2,
+    cancel_at_period_end: 1,
+    current_period_end: pastEndTs,
+  })
+  .returning('id')
+  .executeTakeFirst()
+
+const reconciled = await reconcileTreeSubscriptions()
+assert.equal(reconciled.expiredPending, 1, 'reconciliation expired 1 stale pending checkout')
+assert.equal(reconciled.finalizedCanceling, 1, 'reconciliation finalized 1 ended canceling adoption')
+const staleRowAfter = await db.selectFrom('tree_adoptions').select(['status']).where('id', '=', Number(stalePendingInserted?.id)).executeTakeFirst()
+const endedRowAfter = await db.selectFrom('tree_adoptions').select(['status']).where('id', '=', Number(endedCancelingInserted?.id)).executeTakeFirst()
+assert.equal(staleRowAfter?.status, 'canceled')
+assert.equal(endedRowAfter?.status, 'canceled')
+
+// Verify harvest .ics calendar feed (unauthenticated 401 and authenticated RFC 5545 output).
+const unauthCalRes = await TreeHarvestCalendarAction.handle({ headers: new Headers() } as unknown as RequestInstance)
+assert.equal(unauthCalRes.status, 401, 'harvest calendar requires authentication')
+const icsDirect = await buildUserHarvestCalendarIcs(adopterId, 'Mina Lind')
+assert(icsDirect.includes('BEGIN:VCALENDAR'), 'harvest calendar starts with VCALENDAR')
+assert(icsDirect.includes('BEGIN:VEVENT'), 'harvest calendar includes scheduled harvest box VEVENT')
+assert(icsDirect.includes('Golden Valencia'), 'harvest calendar labels event with tree nickname')
+
 // Verify StripeWebhookAction rejects missing config / missing signature.
 const prevSecret = process.env.STRIPE_WEBHOOK_SECRET
 try {
@@ -503,6 +567,8 @@ try {
   assert(profileHtml.includes('Spring orange blossom in full scent'), 'tree profile shows orchard journal entry')
   assert(profileHtml.includes('<svg viewBox="0 0 640 210"'), 'tree profile renders canopy health and rainfall SVG chart')
   assert(profileHtml.includes('tree-certificate'), 'tree profile renders printable adoption certificate')
+  assert(profileHtml.includes('"@type":"Product"'), 'tree profile renders Schema.org Product JSON-LD')
+  assert(profileHtml.includes('"@type":"Offer"'), 'tree profile renders Schema.org Offer JSON-LD')
   const profileHeader = profileHtml.slice(0, profileHtml.indexOf('</header>'))
   assert(profileHeader.includes('data-signed-in="true"'), 'signed-in adopter header has workspace nav')
   assert(profileHeader.includes('data-workspace-role="adopter"'), 'adopter without holding gets adopter workspace nav')
@@ -510,6 +576,44 @@ try {
   assert(!profileHeader.includes('href="/pricing"'), 'signed-in adopter does not see Pricing in top nav')
   assert(!profileHeader.includes('href="/dashboard/fields"'), 'adopter without holding does not see empty farm links in top nav')
   assert(!profileHtml.includes('—') && !profileHtml.includes('–'), 'zero em-dashes in tree profile')
+
+  // Adopter /my-trees view exposes harvest calendar .ics download
+  ctx.requestContext = {
+    url: () => 'https://openfarm.ing/my-trees',
+    cookie: (name: string) => name === authCookieName() ? adopterToken : null,
+  }
+  const myTreesHtml = await renderTemplate(resolve('resources/views/my-trees.stx'), {
+    context: {},
+    options: stxOptions,
+    processClientScripts: false,
+    templateOnly: true,
+  })
+  assert(myTreesHtml.includes('href="/api/trees/calendar.ics"'), 'my-trees renders harvest calendar .ics download link')
+  assert(!myTreesHtml.includes('—') && !myTreesHtml.includes('–'), 'zero em-dashes in my-trees')
+
+  // Authenticated GET /api/trees/calendar.ics returns valid calendar response
+  const authedCalRes = await TreeHarvestCalendarAction.handle({
+    headers: new Headers({ cookie: `${authCookieName()}=${adopterToken}` }),
+  } as unknown as RequestInstance)
+  assert.equal(authedCalRes.status, 200)
+  assert((authedCalRes.headers.get('content-type') ?? '').includes('text/calendar'))
+  const authedCalBody = await authedCalRes.text()
+  assert(authedCalBody.includes('BEGIN:VCALENDAR') && authedCalBody.includes('Golden Valencia'))
+
+  // Farmer /dashboard overview includes orchard tree subscriptions summary card
+  ctx.requestContext = {
+    url: () => `https://openfarm.ing/dashboard?farm=${Number(farmA.id)}`,
+    cookie: (name: string) => name === authCookieName() ? token : null,
+  }
+  const dashHtml = await renderTemplate(resolve('resources/views/dashboard.stx'), {
+    context: {},
+    options: stxOptions,
+    processClientScripts: false,
+    templateOnly: true,
+  })
+  assert(dashHtml.includes(`href="/dashboard/trees?farm=${Number(farmA.id)}"`), 'dashboard overview links to holding orchard trees')
+  assert(dashHtml.includes('i-hugeicons-tree-02'), 'dashboard overview renders orchard tree summary card')
+  assert(!dashHtml.includes('—') && !dashHtml.includes('–'), 'zero em-dashes in dashboard')
 }
 finally {
   ctx.requestContext = prevCtx
