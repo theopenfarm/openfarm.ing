@@ -44,6 +44,10 @@ export default {
     'chris',
     'aron',
     'akshit',
+    // New mailboxes ask for a password of their own at the first webmail sign-in.
+    { email: 'robert@openfarm.ing', passwordPolicy: 'initial-change' },
+    { email: 'marvin@openfarm.ing', passwordPolicy: 'initial-change' },
+    { email: 'glenn@openfarm.ing', passwordPolicy: 'initial-change' },
   ],
 
   /**

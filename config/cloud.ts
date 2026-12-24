@@ -510,7 +510,7 @@ const config: CloudConfig = {
     'APPLE_IOS_PROVISIONING_PROFILE_BASE64',
     'APPLE_MACOS_PROVISIONING_PROFILE_BASE64',
     'DEVELOPER_ID_CERTIFICATE_BASE64',
-    ...email.mailboxes.map(mailPasswordKey).filter(key => !sendingMailboxKeys.includes(key)),
+    ...email.mailboxes.map(box => mailPasswordKey(typeof box === 'string' ? box : box.email)).filter(key => !sendingMailboxKeys.includes(key)),
   ],
 }
 
