@@ -109,6 +109,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/mail-suppression.test.ts` | The mailer refusing unsubscribed and bounced addresses from `email_suppressions` |
 | `tests/unit/mail-jobs.test.ts` | The welcome and weekly digest jobs send real emails, once, to the right people, and a digest whose worker died is sent after its claim lapses |
 | `tests/unit/hq-and-marketing.test.ts` | HQ services configuration |
+| `tests/unit/tree-adoption.test.ts` | Orchard tree adoption subscriptions, harvest shipments, and Stripe webhook verification |
 
 ### Holdings, the console and tenancy
 
