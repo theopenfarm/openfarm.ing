@@ -145,6 +145,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | File | Covers |
 |---|---|
 | `tests/unit/field-forecast.test.ts` | Spray windows and frost nights from an hourly forecast, and no plan from an unreadable one |
+| `tests/unit/console-charts.test.ts` | The console's charts: good hours by local day through both clock changes, the crop rotation in three languages, findings stacked by severity, and field labels that move off a finding |
 | `tests/unit/field-seasons.test.ts` | Crop seasons: what counts as entered, and no margin while a cost is missing |
 | `tests/unit/farm-security.test.ts` | Farm and property security modes |
 | `tests/unit/alert-delivery.test.ts` | An alert that needs a person: owner, deputy and control room once each, outages, quiet hours, the silent coercion alarm, and a real sender for every webhook event |
