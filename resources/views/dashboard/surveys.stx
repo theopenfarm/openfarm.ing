@@ -229,7 +229,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           <p :if="selection() && !listBusy() && !listError() && !receipts().length" role="status" class="mt-4 text-sm">{t:surveysConsole.emptyList}</p>
           <div :if="receipts().length" class="mt-5">
             <h2 class="console-panel-title">{t:surveysConsole.receiptsTitle}</h2>
-            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:surveysConsole.originalFiles}">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:surveysConsole.receiptsTitle}">
               <table class="mt-2 w-full text-sm console-table">
                 <thead><tr><th scope="col" class="text-left">{t:surveysConsole.colImported}</th><th scope="col" class="text-left">{t:surveysConsole.colOutcome}</th><th scope="col" class="text-right">{t:surveysConsole.colEvidence}</th></tr></thead>
                 <tbody>
