@@ -6,6 +6,7 @@ import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { planningFieldRevision } from '../../app/Support/drone/planning-fields'
+import { surveyEvidenceDigest } from '../../app/Support/drone/survey-evidence'
 import { computeGeodesicHectares } from '../../app/Support/geospatial/parcel-import'
 import { verifySignedComplianceBundle } from '../../app/Support/security/audit-bundle'
 import { securityOverviewFor, setSecurityMode } from '../../app/Support/security/incidents'
@@ -119,9 +120,9 @@ assert.deepEqual([digests.status, digests.body.code], [403, 'admin_role_required
 assert.equal((await call('/api/security/fim-status')).status, 401)
 
 // 5. A survey file is handed out byte for byte, and one that changed in storage is refused.
-const survey = await db.insertInto('survey_evidence').values({ principal_id: owner.id, farm_id: farmId, field_id: fieldId, field_revision: await planningFieldRevision(owner.id, farmId, fieldId), attempt_sha256: 'a', source_sha256: 's', verifier_sha256: 'v', status: 'completed', verification_json: '{}', files_committed_at: new Date().toISOString() } as any).returningAll().executeTakeFirst()
+const survey = await db.insertInto('survey_evidence').values({ principal_id: owner.id, farm_id: farmId, field_id: fieldId, field_revision: surveyEvidenceDigest(String(await planningFieldRevision(owner.id, farmId, fieldId))), attempt_sha256: 'a', source_sha256: 's', verifier_sha256: 'v', status: 'completed', verification_json: '{}', files_committed_at: new Date().toISOString() } as any).returningAll().executeTakeFirst()
 const original = new Uint8Array([0, 255, 16, 128, 7])
-const file = await db.insertInto('survey_evidence_files').values({ evidence_id: Number(survey!.id), relative_path: 'dataset/plane.uint16le', sha256: new Bun.CryptoHasher('sha256').update(original).digest('hex'), byte_length: original.length, ...storedFile(original) } as any).returningAll().executeTakeFirst()
+const file = await db.insertInto('survey_evidence_files').values({ evidence_id: Number(survey!.id), relative_path: 'dataset/plane.uint16le', sha256: surveyEvidenceDigest(original), byte_length: original.length, ...storedFile(original) } as any).returningAll().executeTakeFirst()
 const download = async (token: string) => await serverResponse(new Request(`http://localhost/api/agriculture/survey-evidence/${survey!.id}/files/${file!.id}`, { headers: { Cookie: `${authCookieName()}=${token}` } })) as Response
 const handedOut = await download(owner.token)
 assert.equal(handedOut.status, 200, await handedOut.clone().text())
