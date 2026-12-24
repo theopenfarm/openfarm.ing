@@ -8,8 +8,10 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { evaluateGdprAiActInterface } from '../../Support/security/gdpr-ai-act-interface'
 import { evaluateGdprConsentAndArt22 } from '../../Support/security/gdpr-consent-art22'
+import { evaluateEuDataActCompliance } from '../../Support/security/gdpr-eu-data-act'
 import { buildBdsgSection4Signage, evaluateEmployeePrivacyCompliance, evaluateGdprDpoDuty, evaluateGdprLia } from '../../Support/security/gdpr-extended'
 import { DATASET_PURPOSES, evaluateGdprMinimization } from '../../Support/security/gdpr-minimization'
+import { evaluateNis2AndGdprIncident } from '../../Support/security/gdpr-nis2-incident'
 import { evaluateTdddgAndPrivacyNotice } from '../../Support/security/gdpr-tdddg-cookies'
 import { evaluateGdprTomsAndArt26 } from '../../Support/security/gdpr-toms-art26'
 import {
@@ -469,4 +471,47 @@ export const GdprAiActInterfaceAction = defineAssessment({
     aiDisclosureLabelVisibleArt50: maybe.boolean(),
   },
   evaluate: evaluateGdprAiActInterface,
+})
+
+export const GdprEuDataActAction = defineAssessment({
+  name: 'GdprEuDataActAction',
+  description: 'Audit EU Data Act (Reg. (EU) 2023/2854) connected farm machinery telemetry access by design, third-party portability, GDPR Art. 4(12) primacy, and cloud switching',
+  path: '/api/security/gdpr/eu-data-act-audit',
+  limit: 'security-gdpr-eu-data-act',
+  fields: {
+    deviceOrServiceName: need.string({ maxLength: 120 }),
+    machineReadableAccessByDesign: need.boolean(),
+    freeUserAccessProvided: need.boolean(),
+    containsPersonalData: need.boolean(),
+    gdprArt6BasisVerifiedForMixedData: maybe.boolean(),
+    thirdPartyPortabilityEnabled: need.boolean(),
+    cloudSwitchingNoticeDays: need.number({ min: 0, max: 3650 }),
+    cloudSwitchingTransitionDays: need.number({ min: 0, max: 3650 }),
+    switchingExitFeeCharged: need.boolean(),
+    evaluatedAtIso: maybe.timestamp(),
+  },
+  evaluate: evaluateEuDataActCompliance,
+})
+
+export const GdprNis2IncidentAction = defineAssessment({
+  name: 'GdprNis2IncidentAction',
+  description: 'Audit EU NIS2 (Dir. (EU) 2022/2555) & German BSIG 24 h / 72 h / 30 d food-supply cyber incident reporting and parallel GDPR Art. 33 personal-data breach duties',
+  path: '/api/security/gdpr/nis2-incident-audit',
+  limit: 'security-gdpr-nis2-incident',
+  fields: {
+    entityName: need.string({ maxLength: 120 }),
+    employeeCount: need.integer({ min: 0, max: 1_000_000 }),
+    annualTurnoverEur: need.number({ min: 0, max: 1_000_000_000_000 }),
+    isFoodProductionOrSupplyChainEntity: need.boolean(),
+    significantIncidentActive: need.boolean(),
+    hoursSinceIncidentAwareness: maybe.number({ min: 0, max: 100_000 }),
+    bsi24hEarlyWarningSubmitted: maybe.boolean(),
+    bsi72hIncidentAssessmentSubmitted: maybe.boolean(),
+    bsi30dFinalReportSubmitted: maybe.boolean(),
+    personalDataAlsoCompromised: need.boolean(),
+    gdprArt33SupervisoryNoticeSubmitted: maybe.boolean(),
+    mfaAndImmutableBackupsVerified: need.boolean(),
+    supplyChainVendorRiskAssessed: need.boolean(),
+  },
+  evaluate: evaluateNis2AndGdprIncident,
 })
