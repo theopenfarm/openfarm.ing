@@ -1,16 +1,35 @@
 <script server>
 const navPath = require('node:path')
-const navCatalog = await import(navPath.join(process.cwd(), 'app/Support/catalog.ts'))
-
-// Both menus are built from the catalog, so adding a capability or an
-// operation puts it in the navigation without anyone editing this file.
-const navFeatures = await navCatalog.displayFeatureGroups()
-const navUseCases = await navCatalog.displayUseCaseGroups()
 
 // Who the bar greets. A signed-out visitor sees the marketing navigation;
 // a signed-in user gets a focused workspace top bar without pricing or sales links.
 const navSession = await import(navPath.join(process.cwd(), 'app/Support/session.ts'))
 const navFarmer = await navSession.currentUser()
+
+// Skip marketing catalog queries when signed in so authenticated pages render faster.
+const navCatalog = navFarmer ? null : await import(navPath.join(process.cwd(), 'app/Support/catalog.ts'))
+const navFeatures = navCatalog ? await navCatalog.displayFeatureGroups() : []
+const navUseCases = navCatalog ? await navCatalog.displayUseCaseGroups() : []
+
+let navHasHolding = false
+let navAdoptedCount = 0
+if (navFarmer) {
+  try {
+    const navBoard = await import(navPath.join(process.cwd(), 'app/Support/dashboard.ts'))
+    const navHoldings = await navBoard.accessibleFarmsFor(Number(navFarmer.id), navFarmer.email, navFarmer.emailVerified)
+    navHasHolding = navHoldings.length > 0
+  }
+  catch {
+    navHasHolding = false
+  }
+  try {
+    const navTrees = await import(navPath.join(process.cwd(), 'app/Support/trees/catalog.ts'))
+    navAdoptedCount = await navTrees.countActiveAdoptionsForUser(Number(navFarmer.id))
+  }
+  catch {
+    navAdoptedCount = 0
+  }
+}
 
 const navRawUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const navPathname = (() => {
@@ -34,13 +53,17 @@ const navSignedInSection = navPathname === '/dashboard'
           ? 'my-trees'
           : navPathname.startsWith('/trees')
             ? 'trees'
-            : navPathname.startsWith('/account')
-              ? 'account'
-              : (typeof activeNav === 'string' ? activeNav : '')
-const navBrandHref = navFarmer ? '/dashboard' : '/'
+            : navPathname.startsWith('/field-report')
+              ? 'field-report'
+              : navPathname.startsWith('/account')
+                ? 'account'
+                : (typeof activeNav === 'string' ? activeNav : '')
+
+const navBrandHref = navFarmer ? (navHasHolding ? '/dashboard' : '/my-trees') : '/'
+const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
 </script>
 
-<header class="site-nav" data-mobile-nav-open="false" @if (navFarmer) data-signed-in="true" @endif>
+<header class="site-nav" data-mobile-nav-open="false" @if (navFarmer) data-signed-in="true" data-workspace-role="{{ navWorkspaceRole }}" @endif>
   <div class="nav-inner">
     <a href="{{ navBrandHref }}" class="flex gap-2.5 items-center shrink-0 nav-brand" aria-label="{t:nav.home}">
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -53,31 +76,56 @@ const navBrandHref = navFarmer ? '/dashboard' : '/'
     </a>
 
     @if (navFarmer)
-      <nav class="flex flex-1 gap-5 items-center min-w-0 nav-scroll" aria-label="{t:nav.workspace}">
-        <a href="/dashboard" class="nav-link" @if (navSignedInSection === 'dashboard') aria-current="page" @endif>
-          <i class="text-[0.95rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
-          <span>{t:nav.dashboard}</span>
-        </a>
-        <a href="/dashboard/fields" class="nav-link" @if (navSignedInSection === 'fields') aria-current="page" @endif>
-          <i class="text-[0.95rem] i-hugeicons-location-01" aria-hidden="true"></i>
-          <span>{t:dashboard.fields}</span>
-        </a>
-        <a href="/dashboard/flights" class="nav-link" @if (navSignedInSection === 'flights') aria-current="page" @endif>
-          <i class="text-[0.95rem] i-hugeicons-calendar-03" aria-hidden="true"></i>
-          <span>{t:dashboard.flights}</span>
-        </a>
-        <a href="/dashboard/trees" class="nav-link" @if (navSignedInSection === 'trees-manage') aria-current="page" @endif>
-          <i class="text-[0.95rem] i-hugeicons-tree-01" aria-hidden="true"></i>
-          <span>{t:nav.orchardTrees}</span>
-        </a>
-        <a href="/trees" class="nav-link" @if (navSignedInSection === 'trees') aria-current="page" @endif>
-          <i class="text-[0.95rem] i-hugeicons-orange" aria-hidden="true"></i>
-          <span>{t:nav.trees}</span>
-        </a>
-        <a href="/my-trees" class="nav-link" @if (navSignedInSection === 'my-trees') aria-current="page" @endif>
-          <i class="text-[0.95rem] i-hugeicons-plant-04" aria-hidden="true"></i>
-          <span>{t:nav.myTrees}</span>
-        </a>
+      <nav class="flex flex-1 gap-4 items-center min-w-0 nav-scroll" aria-label="{t:nav.workspace}">
+        @if (navHasHolding)
+          <a href="/dashboard" class="nav-link" @if (navSignedInSection === 'dashboard') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
+            <span>{t:nav.dashboard}</span>
+          </a>
+          <a href="/dashboard/fields" class="nav-link" @if (navSignedInSection === 'fields') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-location-01" aria-hidden="true"></i>
+            <span>{t:dashboard.fields}</span>
+          </a>
+          <a href="/dashboard/flights" class="nav-link" @if (navSignedInSection === 'flights') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-calendar-03" aria-hidden="true"></i>
+            <span>{t:dashboard.flights}</span>
+          </a>
+          <a href="/dashboard/trees" class="nav-link" @if (navSignedInSection === 'trees-manage') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-tree-01" aria-hidden="true"></i>
+            <span>{t:nav.orchardTrees}</span>
+          </a>
+          <a href="/trees" class="nav-link" @if (navSignedInSection === 'trees') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-orange" aria-hidden="true"></i>
+            <span>{t:nav.trees}</span>
+          </a>
+          <a href="/my-trees" class="nav-link" @if (navSignedInSection === 'my-trees') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-plant-04" aria-hidden="true"></i>
+            <span>{t:nav.myTrees}</span>
+            @if (navAdoptedCount > 0)
+              <span class="nav-badge">{{ navAdoptedCount }}</span>
+            @endif
+          </a>
+        @else
+          <a href="/my-trees" class="nav-link" @if (navSignedInSection === 'my-trees') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-plant-04" aria-hidden="true"></i>
+            <span>{t:nav.myTrees}</span>
+            @if (navAdoptedCount > 0)
+              <span class="nav-badge">{{ navAdoptedCount }}</span>
+            @endif
+          </a>
+          <a href="/trees" class="nav-link" @if (navSignedInSection === 'trees') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-orange" aria-hidden="true"></i>
+            <span>{t:nav.trees}</span>
+          </a>
+          <a href="/field-report" class="nav-link" @if (navSignedInSection === 'field-report') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-document-validation" aria-hidden="true"></i>
+            <span>{t:nav.fieldReport}</span>
+          </a>
+          <a href="/dashboard" class="nav-link" @if (navSignedInSection === 'dashboard') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
+            <span>{t:cta.registerFarm}</span>
+          </a>
+        @endif
       </nav>
     @else
       <nav class="flex flex-1 gap-6 items-center min-w-0 nav-scroll" aria-label="{t:nav.main}">
@@ -272,9 +320,9 @@ const navBrandHref = navFarmer ? '/dashboard' : '/'
     <div class="flex gap-2 items-center shrink-0 nav-actions">
       @if (navFarmer)
         <form method="POST" action="/api/auth/sign-out">
-          <button type="submit" class="btn btn-ghost nav-cta">
+          <button type="submit" aria-label="{t:auth.signOut}" class="btn btn-ghost nav-cta nav-signout-btn">
             <i class="text-[0.95rem] i-hugeicons-logout-01" aria-hidden="true"></i>
-            <span>{t:auth.signOut}</span>
+            <span class="nav-signout-label">{t:auth.signOut}</span>
           </button>
         </form>
       @else
