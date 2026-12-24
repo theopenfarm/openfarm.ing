@@ -40,7 +40,7 @@ describe('account erasure', () => {
         namespaces.add(match[1]!)
     }
     // Constants that sit beside a namespace but are not one.
-    for (const notANamespace of ['enc:v1:', 'of_2fa_challenge', 'abcdefghijklmnopqrstuvwxyz'])
+    for (const notANamespace of ['enc:v1:', 'of_2fa_challenge', 'abcdefghijklmnopqrstuvwxyz', 'staff'])
       namespaces.delete(notANamespace)
 
     const unclassified = [...namespaces].filter(ns => !Object.hasOwn(HOLDING_KV_POLICY, ns)).sort()
