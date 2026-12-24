@@ -48,7 +48,7 @@ const deliveredShipments = adoptions.reduce((sum, a) => sum + a.shipments.filter
 
 const transactions = rawTransactions.map(tx => ({
   ...tx,
-  amountText: treeBilling.formatTreeAmount(tx.amount, 'eur'),
+  amountText: treeBilling.formatTreeAmount(tx.amount, tx.currency),
 }))
 </script>
 

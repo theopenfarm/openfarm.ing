@@ -46,11 +46,30 @@ const adoptions = rawAdoptions.map(item => ({
 }))
 
 const activeAdoptionsCount = adoptions.filter(a => a.status === 'active' || a.status === 'canceling').length
-const annualRevenueCents = adoptions
-  .filter(a => a.status === 'active' || a.status === 'canceling')
-  .reduce((sum, a) => sum + (a.billingInterval === 'month' ? a.unitPriceCents * 12 : a.unitPriceCents) * a.quantity, 0)
-const annualRevenueText = treeBilling.formatTreeAmount(annualRevenueCents, 'eur')
+const annualRevenueText = treeBilling.formatRevenueByCurrency(adoptions, 'eur')
 const pendingShipmentsCount = adoptions.reduce((sum, a) => sum + a.shipments.filter(s => s.status !== 'delivered').length, 0)
+const shipmentFilter = qs.queryParam(pageUrl, 'shipments') || 'all'
+const filteredAdoptions = adoptions
+  .map(adoption => ({
+    ...adoption,
+    shipments: adoption.shipments.filter((box) => {
+      if (shipmentFilter === 'open')
+        return box.status !== 'delivered'
+      if (shipmentFilter === 'shipped' || shipmentFilter === 'delivered')
+        return box.status === shipmentFilter
+      return true
+    }),
+  }))
+  .filter(adoption => shipmentFilter === 'all' || adoption.shipments.length > 0)
+const exportCsvHref = farm
+  ? `/api/dashboard/trees/shipments/export?farm=${farm.id}${shipmentFilter !== 'all' ? `&status=${shipmentFilter}` : ''}`
+  : '/api/dashboard/trees/shipments/export'
+const shipmentFilterLinks = [
+  { id: 'all', href: `/dashboard/trees?farm=${farm?.id ?? ''}`, active: shipmentFilter === 'all' },
+  { id: 'open', href: `/dashboard/trees?farm=${farm?.id ?? ''}&shipments=open`, active: shipmentFilter === 'open' },
+  { id: 'shipped', href: `/dashboard/trees?farm=${farm?.id ?? ''}&shipments=shipped`, active: shipmentFilter === 'shipped' },
+  { id: 'delivered', href: `/dashboard/trees?farm=${farm?.id ?? ''}&shipments=delivered`, active: shipmentFilter === 'delivered' },
+]
 
 const speciesList = treeCatalog.TREE_SPECIES
 const stageList = treeCatalog.TREE_STAGES
@@ -155,6 +174,14 @@ const error = qs.queryParam(pageUrl, 'e')
                 <input type="number" inputmode="decimal" name="annual_price_eur" min="5" max="100000" step="0.01" value="89.00" required class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.78rem]">
+                <span>{t:treesConsole.currencyLabel}</span>
+                <select name="currency" class="flight-input">
+                  <option value="eur">EUR</option>
+                  <option value="usd">USD</option>
+                  <option value="gbp">GBP</option>
+                </select>
+              </label>
+              <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:treesConsole.intervalLabel}</span>
                 <select name="billing_interval" class="flight-input">
                   <option value="year">{t:treesConsole.intervalYear}</option>
@@ -180,6 +207,14 @@ const error = qs.queryParam(pageUrl, 'e')
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:treesConsole.plantedYearLabel}</span>
                 <input type="number" name="planted_year" min="1800" max="2100" step="1" placeholder="2016" class="flight-input">
+              </label>
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>{t:treesConsole.latitudeLabel}</span>
+                <input type="number" inputmode="decimal" name="latitude" min="-90" max="90" step="0.0001" placeholder="37.3891" class="flight-input">
+              </label>
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>{t:treesConsole.longitudeLabel}</span>
+                <input type="number" inputmode="decimal" name="longitude" min="-180" max="180" step="0.0001" placeholder="-5.9845" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:treesConsole.fieldLabel}</span>
@@ -234,7 +269,22 @@ const error = qs.queryParam(pageUrl, 'e')
                         - {{ tree.shipmentsPerYear }}x / {{ tree.harvestMonths }} - {{ tree.boxContents }}
                       </p>
                     </div>
-                    <a href="/trees/{{ tree.slug }}" class="console-chip console-chip-link">{t:treesConsole.openProfile}</a>
+                    <div class="flex flex-wrap gap-2 items-center">
+                      @if (canEdit)
+                        <form method="POST" action="/api/dashboard/trees/{{ tree.id }}/status">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="status" value="{{ tree.status === 'active' ? 'paused' : 'active' }}">
+                          <button type="submit" aria-describedby="tree-offering-{{ tree.id }}" class="console-chip">
+                            @if (tree.status === 'active')
+                              {t:treesConsole.pauseTree}
+                            @else
+                              {t:treesConsole.activateTree}
+                            @endif
+                          </button>
+                        </form>
+                      @endif
+                      <a href="/trees/{{ tree.slug }}" class="console-chip console-chip-link">{t:treesConsole.openProfile}</a>
+                    </div>
                   </div>
 
                   @if (canEdit)
@@ -341,11 +391,24 @@ const error = qs.queryParam(pageUrl, 'e')
         <section class="console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:treesConsole.adoptionsTitle} ({{ adoptions.length }})</h2>
+            @if (adoptions.length)
+              <div class="flex flex-wrap gap-2 items-center">
+                @foreach (shipmentFilterLinks as f)
+                  <a href="{{ f.href }}" class="console-chip @if (f.active) console-chip-link @endif" @if (f.active) aria-current="page" @endif>
+                    {t:treesConsole.shipmentFilter.{{ f.id }}}
+                  </a>
+                @endforeach
+                <a href="{{ exportCsvHref }}" class="console-chip console-chip-link">
+                  <i class="text-[0.9rem] i-hugeicons-download-04" aria-hidden="true"></i>
+                  <span>{t:treesConsole.exportCsv}</span>
+                </a>
+              </div>
+            @endif
           </div>
 
-          @if (adoptions.length)
+          @if (filteredAdoptions.length)
             <div class="grid gap-4 mt-3">
-              @foreach (adoptions as adoption)
+              @foreach (filteredAdoptions as adoption)
                 <article class="p-4 bg-[var(--bg-2)] border border-[var(--line)] rounded-[12px]">
                   <div class="flex flex-wrap gap-2 items-center justify-between">
                     <div>
