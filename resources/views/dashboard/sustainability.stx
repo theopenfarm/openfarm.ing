@@ -207,7 +207,7 @@ onDestroy(() => {
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.inputSavings}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ strings.formatFigure(ledger.inputCostSavedEur) }}</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ strings.formatEuros(ledger.inputCostSavedEur) }}</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ co2eAvoidedLine }}</p>
           </div>
           <div class="p-4 console-panel">
@@ -511,12 +511,12 @@ onDestroy(() => {
             <div class="grid gap-3 sm:grid-cols-2 mt-3 text-[0.82rem]">
               <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                 <p class="text-[var(--text-3)]">{t:sustainabilityConsole.ecoSchemeEstimate}</p>
-                <p class="mt-1 font-semibold telemetry">EUR {{ strings.formatFigure(gapEstimate.totalEstimatedAnnualEur) }} {t:sustainabilityConsole.perYear}</p>
+                <p class="mt-1 font-semibold telemetry">{{ strings.formatEuros(gapEstimate.totalEstimatedAnnualEur) }} {t:sustainabilityConsole.perYear}</p>
                 <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ecoAssumptions }}</p>
               </div>
               <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                 <p class="text-[var(--text-3)]">{t:sustainabilityConsole.grossMarginLift}</p>
-                <p class="mt-1 font-semibold telemetry">EUR {{ strings.formatFigure(grossMargin.marginGainEurHa) }} / ha (EUR {{ strings.formatFigure(grossMargin.totalHoldingGainEur) }} {t:sustainabilityConsole.perYear})</p>
+                <p class="mt-1 font-semibold telemetry">EUR {{ strings.formatFigure(grossMargin.marginGainEurHa) }} / ha ({{ strings.formatEuros(grossMargin.totalHoldingGainEur) }} {t:sustainabilityConsole.perYear})</p>
                 <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ marginAssumptions }}@if (breakEvenLine) {{ breakEvenLine }}@endif</p>
               </div>
             </div>

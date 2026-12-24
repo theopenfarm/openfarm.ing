@@ -5,7 +5,6 @@ import { coordinates } from './detection-workflow'
 import { db, sql } from '@stacksjs/database'
 import Farm from '../Models/Farm'
 import Field from '../Models/Field'
-import Mission from '../Models/Mission'
 import { FARM_ROLE_PERMISSIONS, hasFarmPermission, listDelegatedGrantsForEmail } from './team/access'
 import { isoDay, queryFallback } from './query-fallback'
 import { isStaff, noteStaffView, STAFF_PERMISSIONS, STAFF_ROLE } from './staff-access'
@@ -59,7 +58,7 @@ const EXPORT_PAGE = 500
 /** A detection in one of these states needs no more work. */
 export const RESOLVED_DETECTION_STATES: Array<'treated' | 'dismissed'> = ['treated', 'dismissed']
 
-export interface DashboardFlightRow { id: number, field: string, purpose: string, status: string, flownOn: string, plannedFrom: string, plannedUntil: string, hectares: number, detections: number }
+export interface DashboardFlightRow { id: number, fieldId: number, field: string, purpose: string, status: string, flownOn: string, plannedFrom: string, plannedUntil: string, hectares: number, detections: number }
 export interface DashboardDetectionRow { id: number, fieldId: number, /** The flight that found it; null when a person added it. */ missionId: number | null, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string, /** Added by a person, not by a flight. */ byHand: boolean, /** From 0 to 1; null when the finding came without one. */ confidence: number | null }
 
 export interface FlightListOptions {
@@ -499,6 +498,9 @@ export function fieldStatus(value: unknown): FieldStatus {
 /** A flight that took off: a cancelled one never did, and one that failed did only if it has a flight time. */
 const FLOWN = `(status IN ('flying', 'processing', 'complete') OR (status = 'failed' AND flown_at IS NOT NULL))`
 
+/** When a flight took place, or for one that has not, when it was entered. */
+const HAPPENED = 'datetime(COALESCE(flown_at, created_at))'
+
 /**
  * Flights, newest first (capped to prevent unbounded memory loads), with the
  * field they cover and per-mission detection count.
@@ -523,6 +525,12 @@ export async function flightsFor(
         query = query.whereRaw(FLOWN)
       else if (options.status === 'not_flown')
         query = query.where('status', '!=', 'scheduled').whereRaw(`NOT ${FLOWN}`)
+      // A result reported late belongs to the day of its flight, not to the end of the list.
+      if (options.status === 'flown') {
+        if (options.beforeId !== undefined)
+          query = query.whereRaw(`(${HAPPENED}, id) < (SELECT ${HAPPENED}, id FROM missions WHERE id = ${Number(options.beforeId)} AND farm_id = ${Number(farmId)})`)
+        return query.orderByRaw(sql.raw(`${HAPPENED} DESC`)).orderBy('id', 'desc').limit(limit).execute()
+      }
       if (options.beforeId !== undefined)
         query = query.where('id', '<', options.beforeId)
       return query.orderBy('id', 'desc').limit(limit).execute()
@@ -557,6 +565,7 @@ export async function flightsFor(
 
   return rows.map(row => ({
     id: Number(row.id),
+    fieldId: Number(row.field_id),
     field: names.get(Number(row.field_id)) ?? '',
     purpose: String(row.purpose ?? ''),
     status: String(row.status ?? ''),
@@ -808,15 +817,15 @@ export async function dashboardFor(
           : Field.where('farm_id', farmId).orderBy('name').orderBy('id').get()),
         [],
       )
-  // Order by id desc so newly scheduled flights (with NULL flown_at) appear
-  // at the top alongside recently flown missions rather than being pushed off.
+  // A flight just booked sorts by when it was booked, next to the ones flown lately.
   const recentMissions = flightsScope !== null && flightsScope.length === 0
     ? []
     : await safely(
         () => (flightsScope
-          ? Mission.where('farm_id', farmId).whereIn('field_id', flightsScope).orderByDesc('id').limit(8).get()
-          : Mission.where('farm_id', farmId).orderByDesc('id').limit(8).get()),
-        [],
+          ? db.selectFrom('missions').selectAll().where('farm_id', '=', farmId).where('field_id', 'in', flightsScope)
+          : db.selectFrom('missions').selectAll().where('farm_id', '=', farmId))
+          .orderByRaw(sql.raw(`${HAPPENED} DESC`)).orderBy('id', 'desc').limit(8).execute() as Promise<Record<string, unknown>[]>,
+        [] as Record<string, unknown>[],
       )
 
   // Aggregate MAX(flown_at) per field in SQL (`GROUP BY`) instead of loading every completed mission into JS memory.

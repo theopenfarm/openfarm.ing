@@ -563,7 +563,9 @@ onMount(() => {
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardEvidenceVault}</p>
             <p class="m-0 mt-1 font-semibold text-[1.15rem] telemetry">{{ evidenceVaultText }}</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.digestLabel} {{ overview.zone.zoneDigestSha256.slice(0, 12) }}...</p>
+            @if (overview.zone.zoneDigestSha256)
+              <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.digestLabel} {{ overview.zone.zoneDigestSha256.slice(0, 12) }}...</p>
+            @endif
           </div>
         </div>
 
@@ -991,7 +993,7 @@ onMount(() => {
                           {t:securityConsole.legalHoldLabel} ({{ item.legalHoldCaseRef }})
                         @elseif (item.purgedAt)
                           {t:securityConsole.purgedLabel} {{ strings.formatDateTime(item.purgedAt) }}
-                        @else
+                        @elseif (item.retentionExpiresAt)
                           {t:securityConsole.retainedUntilLabel} {{ strings.formatDateTime(item.retentionExpiresAt) }}
                         @endif
                       </td>
@@ -1224,7 +1226,7 @@ onMount(() => {
                 @foreach (holdingAuditEntries as aEntry)
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
                     <span class="min-w-0 break-words"><strong>{{ strings.auditActionText(aEntry.action) }}</strong> · {{ aEntry.target }}</span>
-                    <span class="font-mono text-[var(--text-3)]">{t:enums.auditOutcome.{{ aEntry.outcome }}} · {{ aEntry.ipMasked }}</span>
+                    <span class="font-mono text-[var(--text-3)]">{t:enums.auditOutcome.{{ aEntry.outcome }}}@if (aEntry.ipMasked && aEntry.ipMasked !== 'unknown') · {{ aEntry.ipMasked }}@endif</span>
                   </li>
                 @endforeach
               </ul>

@@ -121,7 +121,7 @@ const fleetErr = qs.queryParam(reqUrl, 'e') === 'ticket'
     ? '{t:fleetConsole.errTicketArea}'
     : ''
 
-const billing = holdings.flatMap(contractor.contractorBilling)
+const billing = holdings.flatMap(contractor.contractorBilling).filter(row => row.status === 'billable')
 
 // Sentences with a value inside, filled for the locale this page renders in.
 const fleetLede = [
@@ -269,22 +269,18 @@ onDestroy(() => {
                   @foreach (billing as row)
                     <tr>
                       <td><a href="/dashboard?farm={{ row.farmId }}" class="underline">{{ row.farmName }}</a></td>
-                      @if (row.status === 'billable')
-                        <td>{{ row.contractorName }}</td>
-                        <td class="telemetry">{{ row.ticketsCompleted }}</td>
-                        <td class="telemetry">{{ strings.formatFigure(row.billableHectares) }} ha</td>
-                        <td class="telemetry">EUR {{ strings.formatFixed(row.rateEurPerHa, 2) }}/ha</td>
-                        <td class="telemetry">EUR {{ strings.formatFixed(row.totalEur, 2) }}</td>
-                      @else
-                        <td colspan="5" class="text-[var(--text-3)]">{t:fleetConsole.noCompletedTickets}</td>
-                      @endif
+                      <td>{{ row.contractorName }}</td>
+                      <td class="telemetry">{{ row.ticketsCompleted }}</td>
+                      <td class="telemetry">{{ strings.formatFigure(row.billableHectares) }} ha</td>
+                      <td class="telemetry">EUR {{ strings.formatFixed(row.rateEurPerHa, 2) }}/ha</td>
+                      <td class="telemetry">EUR {{ strings.formatFixed(row.totalEur, 2) }}</td>
                     </tr>
                   @endforeach
                 </tbody>
               </table>
             </div>
           @else
-            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">{t:fleetConsole.noHoldings}</p>
+            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">{t:fleetConsole.noCompletedTickets}</p>
           @endif
         </section>
 

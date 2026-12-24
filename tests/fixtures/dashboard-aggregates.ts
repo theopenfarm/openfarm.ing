@@ -50,7 +50,7 @@ assert.equal(byName.get('Long acre')?.detections, 5)
 assert.equal(byName.get('Long acre')?.lastFlown, '2026-06-10', 'last flown is the newest completed flight')
 assert.equal(byName.get('Brook meadow')?.detections, 1)
 assert.equal(byName.get('Brook meadow')?.lastFlown, '2026-04-02')
-assert.deepEqual(board.flights.map(flight => flight.detections), [0, 1, 2, 3], 'each recent flight carries its own findings, newest first')
+assert.deepEqual(board.flights.map(flight => flight.detections), [0, 2, 3, 1], 'each recent flight carries its own findings, by the day it was flown')
 
 const flights = await flightsFor(1)
 assert.deepEqual(flights.map(flight => [flight.id, flight.detections]), [[4, 0], [3, 1], [2, 2], [1, 3]])
