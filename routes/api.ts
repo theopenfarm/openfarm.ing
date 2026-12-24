@@ -139,13 +139,13 @@ import { FuelTankAwsvAction } from '../app/Actions/Fleet/FarmEnergyActions'
 import { TransitionCowDcadAction } from '../app/Actions/Herding/LivestockWelfareActions'
 import { DetachedJwsManifestAction, FpeAttestationAction } from '../app/Actions/Security/AuditEvidenceActions'
 import { PolicySunsetStatusAction } from '../app/Actions/Security/PlatformTrustActions'
-import { CopperFungicideCapAction, DriftWaterMatrixAction, IpmComplianceAction, PflSchGGateAction, PppAuthorisationAction, PppStorageCheckAction, SprayerWashpadAction, SubstanceBanCheckAction } from '../app/Actions/Agronomy/CropProtectionActions'
+import { CopperFungicideCapAction, DriftWaterMatrixAction, DuevRedZoneCheckAction, IpmComplianceAction, MrlResidueCheckAction, PflSchGGateAction, PppAuthorisationAction, PppStorageCheckAction, SprayerWashpadAction, SubstanceBanCheckAction } from '../app/Actions/Agronomy/CropProtectionActions'
 import { SiloCo2AerationAction } from '../app/Actions/Agronomy/StorageActions'
 import { RoadTransportStvzoAction } from '../app/Actions/Fleet/MachineryActions'
 import { SilageFermentationAction } from '../app/Actions/Herding/LivestockFeedActions'
-import { CattleWelfareAction, EmergencySlaughterAction, LiverFlukeForecastAction, LivestockTransportFitnessAction, MutilationTraceabilityAction, SowWelfareAction, TierSchGAuditAction } from '../app/Actions/Herding/LivestockWelfareActions'
-import { EasaCrossBorderAction, EasaLucOmAuditAction, EasaOccurrenceListAction, EasaOccurrenceRecordAction, EasaOperationCheckAction, PilotCurrencyAction, RedBatteryCheckAction, SoraOsoCheckAction, UspaceConformanceAction } from '../app/Actions/Fleet/EasaComplianceActions'
-import { GdprBreachListAction, GdprBreachManageAction, GdprConsentArt22Action, GdprDpiaAction, GdprDpoCheckAction, GdprDsarListAction, GdprDsarManageAction, GdprEmployeePrivacyAction, GdprLiaAction, GdprMinimizationAction, GdprRopaAction, GdprSignageAction, GdprTomsArt26Action, GdprTransferAuditAction } from '../app/Actions/Security/GdprGovernanceActions'
+import { BiosecurityAntimicrobialAction, CattleWelfareAction, EmergencySlaughterAction, LiverFlukeForecastAction, LivestockTransportFitnessAction, MutilationTraceabilityAction, SowWelfareAction, TierHaltKennzGAction, TierSchGAuditAction } from '../app/Actions/Herding/LivestockWelfareActions'
+import { EasaAirspacePermitsAction, EasaCrossBorderAction, EasaLucOmAuditAction, EasaOccurrenceListAction, EasaOccurrenceRecordAction, EasaOperationCheckAction, EasaPdraStsAction, PilotCurrencyAction, RedBatteryCheckAction, SoraOsoCheckAction, UspaceConformanceAction } from '../app/Actions/Fleet/EasaComplianceActions'
+import { GdprAiActInterfaceAction, GdprBreachListAction, GdprBreachManageAction, GdprConsentArt22Action, GdprDpiaAction, GdprDpoCheckAction, GdprDsarListAction, GdprDsarManageAction, GdprEmployeePrivacyAction, GdprLiaAction, GdprMinimizationAction, GdprRopaAction, GdprSignageAction, GdprTdddgCookieAuditAction, GdprTomsArt26Action, GdprTransferAuditAction } from '../app/Actions/Security/GdprGovernanceActions'
 import { EnvelopeKmsAction } from '../app/Actions/Security/AccessControlActions'
 import { SignedReceiptAction } from '../app/Actions/Security/AuditEvidenceActions'
 import { ClockCertGuardAction } from '../app/Actions/Security/EdgeDeviceActions'
@@ -735,15 +735,23 @@ route.get('/compliance/scorecard', ComplianceScorecardAction)
 route.post('/fleet/uspace-conformance', UspaceConformanceAction).skipCsrf()
 route.post('/fleet/luc-om-audit', EasaLucOmAuditAction).skipCsrf()
 route.post('/fleet/crossborder-check', EasaCrossBorderAction).skipCsrf()
+route.post('/fleet/pdra-sts-check', EasaPdraStsAction).skipCsrf()
+route.post('/fleet/airspace-permit-check', EasaAirspacePermitsAction).skipCsrf()
 route.post('/agronomy/drift-water-matrix', DriftWaterMatrixAction).skipCsrf()
 route.post('/agronomy/ipm-check', IpmComplianceAction).skipCsrf()
 route.post('/agronomy/ppp-authorisation-check', PppAuthorisationAction).skipCsrf()
+route.post('/agronomy/mrl-residue-check', MrlResidueCheckAction).skipCsrf()
+route.post('/agronomy/duev-red-zone-check', DuevRedZoneCheckAction).skipCsrf()
 route.post('/herding/sow-welfare', SowWelfareAction).skipCsrf()
 route.post('/herding/mutilation-traceability-check', MutilationTraceabilityAction).skipCsrf()
 route.post('/herding/transport-fitness-check', LivestockTransportFitnessAction).skipCsrf()
+route.post('/herding/tierhaltkennzg-check', TierHaltKennzGAction).skipCsrf()
+route.post('/herding/biosecurity-antimicrobial-check', BiosecurityAntimicrobialAction).skipCsrf()
 route.post('/security/gdpr/minimization-audit', GdprMinimizationAction).skipCsrf()
 route.post('/security/gdpr/consent-art22-audit', GdprConsentArt22Action).skipCsrf()
 route.post('/security/gdpr/toms-art26-audit', GdprTomsArt26Action).skipCsrf()
+route.post('/security/gdpr/tdddg-cookie-audit', GdprTdddgCookieAuditAction).skipCsrf()
+route.post('/security/gdpr/ai-act-interface-audit', GdprAiActInterfaceAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

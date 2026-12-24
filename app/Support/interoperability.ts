@@ -526,15 +526,23 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/fleet/uspace-conformance': { post: { summary: 'Evaluate EU U-Space Reg. (EU) 2021/664 Art. 4 DAR evacuation, Art. 8 NetRID heartbeat, Art. 10 4D conformance, and Art. 11 traffic link' } },
       '/api/fleet/luc-om-audit': { post: { summary: 'Audit EASA Reg. (EU) 2019/947 Part C LUC SMS, Operations Manual currency, annual ERP drill, site survey, EU DoC, and 3-year logbook retention' } },
       '/api/fleet/crossborder-check': { post: { summary: 'Verify EU cross-border Specific-category Art. 13/12(4) host NAA confirmations, Art. 41 third-country registration, and Reg. (EC) 785/2004 liability insurance' } },
+      '/api/fleet/pdra-sts-check': { post: { summary: 'Verify EASA Reg. (EU) 2019/947 Appendix 1 STS-01/STS-02 & PDRA-S01/S02/G01/G02/G03 Specific-category scenario eligibility and mitigations' } },
+      '/api/fleet/airspace-permit-check': { post: { summary: 'Evaluate German LuftVO §§ 21/21h(3), LuftVG §25 & BGB §905 CTR clearances, landowner takeoff/overflight consent, emergency-scene lockouts, and corridor setbacks' } },
       '/api/agronomy/drift-water-matrix': { post: { summary: 'Evaluate BVL NW605-642 surface-water buffer & JKI nozzle matrix, NW701/NW706 slope runoff, and NH677-NH681 treated-seed Heubach dust limits' } },
       '/api/agronomy/ipm-check': { post: { summary: 'Audit Integrated Pest Management (PflSchG §3 / Dir. 2009/128/EC Annex III 8 principles), FRAC/IRAC/HRAC MoA rotation, PPE, EN 15695 Cat. 4 cab, and worker re-entry notice' } },
       '/api/agronomy/ppp-authorisation-check': { post: { summary: 'Verify PflSchG §12 Indikationszulassung, Reg. (EC) 1107/2009 Art. 46 Aufbrauchfrist & Art. 53 emergency derogation, PflSchG §46 GP-number, and EU 2018/848 organic compatibility' } },
+      '/api/agronomy/mrl-residue-check': { post: { summary: 'Evaluate EU Reg. (EC) 396/2005 Maximum Residue Levels, baby-food 0.01 mg/kg cap, ARfD/RASFF Art. 19 withdrawal triggers, and Art. 18 lot traceability' } },
+      '/api/agronomy/duev-red-zone-check': { post: { summary: 'Audit German DüV §§ 4, 5, 6, 13a Nitrate Red-Zone -20% N reduction, parcel 170 kg organic N cap, winter Sperrfristen, soil state, and waterway slope buffers' } },
       '/api/herding/sow-welfare': { post: { summary: 'Audit sow farrowing pens, 5-day crate limit, 5.0 m^2 mating groups, weaning age, and non-routine tail-docking under TierSchNutztV §30 & Dir. 2008/120/EC' } },
       '/api/herding/mutilation-traceability-check': { post: { summary: 'Audit TierSchG §§ 4c/5/6 anaesthesia & non-therapeutic mutilation bans, TierSchNutztV §11 calf water/roughage/iron, and ViehVerkV / EU 2016/429 7-day HIT-Datenbank traceability' } },
       '/api/herding/transport-fitness-check': { post: { summary: 'Evaluate Reg. (EC) 1/2005 fitness to travel, German TierSchTrV §10a 28-day calf age & §12 8-hour slaughter cap, thermal limits, and driver competency' } },
+      '/api/herding/tierhaltkennzg-check': { post: { summary: 'Audit German TierHaltKennzG Levels 1-5 animal husbandry labelling, authority Kennnummer, and TierSchNutztV barn NH3/CO2/H2S/daylight/noise limits' } },
+      '/api/herding/biosecurity-antimicrobial-check': { post: { summary: 'Audit German TAMG §58 antimicrobial therapy frequency Kennzahl 1/2, Reg. (EU) 2022/1255 reserve-antibiotic & prophylaxis bans, TÄHAV §12c antibiogram, and SchwHaltHygV biosecurity' } },
       '/api/security/gdpr/minimization-audit': { post: { summary: 'Audit dataset fields, optical imagery redaction, Art. 9 exclusion, WP216 k-anonymity/pseudonymization, and Art. 5(1)(e) retention limits' } },
       '/api/security/gdpr/consent-art22-audit': { post: { summary: 'Audit GDPR Art. 7/8 consent validity (granular, unbundled, withdrawal parity, age >= 16) and Art. 22 automated decision-making human-in-the-loop safeguards' } },
       '/api/security/gdpr/toms-art26-audit': { post: { summary: 'Audit GDPR Art. 32 Technical & Organisational Measures (encryption, MFA, RBAC, 90-day restore drill, patch SLA) and Art. 26 joint-controllership arrangements' } },
+      '/api/security/gdpr/tdddg-cookie-audit': { post: { summary: 'Audit German TDDDG §25 / ePrivacy cookie & terminal-storage consent plus GDPR Art. 13/14 privacy notice completeness' } },
+      '/api/security/gdpr/ai-act-interface-audit': { post: { summary: 'Audit EU AI Act (Reg. (EU) 2024/1689) Art. 5 prohibited practices, Annex I safety-component high-risk duties, Art. 12/14/26(7) safeguards, and Art. 50 transparency' } },
     }
 
   const scopedApiKeyOps = new Set<string>([
