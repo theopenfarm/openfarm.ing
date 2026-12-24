@@ -3,11 +3,13 @@ import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { summarizeEasaOccurrences } from '../../Support/fleet/easa-occurrence'
 import { launchHold } from '../../Support/fleet/flight-blackbox'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { launchWeather, parseWeatherFromRequest, startMove } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { securityOverviewFor } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
@@ -65,9 +67,22 @@ export default new Action({
       payload: { moveId, missionId: missionId ?? null, aircraftSerial, ...(weather ? { weather } : {}) },
       execute: async () => {
         const move = await db.selectFrom('herd_moves').select(['farm_id']).where('id', '=', moveId).where('farm_id', 'in', ownedIds).executeTakeFirst()
-        const hold = move ? launchHold(Number(move.farm_id), aircraftSerial) : null
+        const moveFarmId = move ? Number(move.farm_id) : null
+        const hold = moveFarmId !== null ? launchHold(moveFarmId, aircraftSerial) : null
         if (hold)
           return wantsHtml(request) ? back(hold.status === 422 ? 'e=start_serial' : 'e=start_grounded') : Response.json({ success: false, message: hold.message }, { status: hold.status, headers: PRIVATE_JSON })
+        if (moveFarmId !== null) {
+          const occ = summarizeEasaOccurrences(moveFarmId)
+          if (occ.overdue72hCount > 0) {
+            const msg = `Reg. (EU) 376/2014: ${occ.overdue72hCount} mandatory aviation occurrence(s) overdue past 72-hour ECCAIRS 2 deadline.`
+            return wantsHtml(request) ? back('e=start_grounded') : Response.json({ success: false, message: msg }, { status: 409, headers: PRIVATE_JSON })
+          }
+          const overview = await securityOverviewFor(moveFarmId)
+          if (overview.permit.soraPermitRef && !overview.permit.soraValid) {
+            const msg = 'EASA Specific Category SORA permit has expired; aerial herding dispatch is blocked until renewed.'
+            return wantsHtml(request) ? back('e=start_grounded') : Response.json({ success: false, message: msg }, { status: 409, headers: PRIVATE_JSON })
+          }
+        }
 
         const result = await startMove(ownedIds, moveId, missionId, new Date(), weather, reading)
         if (wantsHtml(request))
