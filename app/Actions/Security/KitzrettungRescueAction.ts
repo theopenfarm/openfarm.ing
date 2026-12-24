@@ -14,6 +14,7 @@ import { defineAssessment, maybe, need } from '../../Support/assessment'
 import { BIRD_SPECIES_GROUPS, DETERRENT_METHODS, evaluateBirdDeterrenceCompliance } from '../../Support/wildlife/bird-deterrence-compliance'
 import type { FawnPinInput } from '../../Support/wildlife/kitzrettung'
 import { confirmFawnRescued, createKitzrettungLink, evaluateKitzrettungCompliance, listKitzrettungLinks, RESCUE_LINK_MAX_PINS, revokeKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
+import { evaluateWildlifeMowingCorridor } from '../../Support/wildlife/wildlife-corridor-and-mowing'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 /** How recent a wildlife find must be to go on a rescue link: fawns do not stay put for long. */
@@ -280,6 +281,25 @@ export const BirdDeterrenceCheckAction = defineAssessment({
     standoffDistanceM: need.number({ min: 0, max: 10_000 }),
   },
   evaluate: evaluateBirdDeterrenceCompliance,
+})
+
+export const WildlifeMowingCorridorAction = defineAssessment({
+  name: 'WildlifeMowingCorridorAction',
+  description: 'Evaluate BNatSchG §§ 39/44, BJagdG & TierSchG §§ 1/17 wildlife-safe mowing pattern, cutting height, night-mowing ban, refuge strips, and ASF/boar harvest notice',
+  path: '/api/wildlife/mowing-corridor-check',
+  limit: 'wildlife-mowing-corridor',
+  fields: {
+    parcelName: need.string({ maxLength: 120 }),
+    mowingPattern: need.oneOf(['inside_out_or_strip', 'outside_in_spiral'] as const),
+    cuttingHeightCm: need.number({ min: 0, max: 50 }),
+    conditionerOrMulcherActive: need.boolean(),
+    isHighBiodiversityOrWetMeadow: need.boolean(),
+    isNightMowing: need.boolean(),
+    unmownRefugeStripPct: need.number({ min: 0, max: 100 }),
+    inWildBoarOrAsfHuntingZone: need.boolean(),
+    huntingTenantNotifiedBeforeHarvest: maybe.boolean(),
+  },
+  evaluate: evaluateWildlifeMowingCorridor,
 })
 
 export default KitzrettungCreateLinkAction

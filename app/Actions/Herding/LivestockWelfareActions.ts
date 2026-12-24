@@ -10,6 +10,7 @@ import { evaluateMutilationAndTraceability } from '../../Support/herding/livesto
 import { evaluateLivestockTransport, TRANSPORT_PURPOSES, TRANSPORT_SPECIES } from '../../Support/herding/livestock-transport'
 import { evaluateLivestockTransportFitness } from '../../Support/herding/livestock-transport-fitness'
 import { evaluateMilkingRobot } from '../../Support/herding/milking-robot'
+import { evaluatePastureOutdoorWelfare } from '../../Support/herding/pasture-and-outdoor-welfare'
 import { evaluatePoultryWelfare, POULTRY_TYPES } from '../../Support/herding/poultry-welfare'
 import { evaluateSmallRuminant } from '../../Support/herding/small-ruminant'
 import { evaluateSowFarrowingWelfare } from '../../Support/herding/sow-farrowing-welfare'
@@ -446,4 +447,24 @@ export const BiosecurityAntimicrobialAction = defineAssessment({
     pestControlLogCurrent: need.boolean(),
   },
   evaluate: evaluateBiosecurityAndAntimicrobial,
+})
+
+export const PastureOutdoorWelfareAction = defineAssessment({
+  name: 'PastureOutdoorWelfareAction',
+  description: 'Audit TierSchG §2 & BMEL year-round outdoor pasture keeping (Witterungsschutz, dry lying area, frost-free water, toxic plants, equine fencing, mud depth)',
+  path: '/api/herding/pasture-welfare-check',
+  limit: 'herding-pasture-welfare',
+  fields: {
+    species: need.oneOf(['cattle', 'sheep_goat', 'equine', 'outdoor_swine'] as const),
+    ambientTempC: need.number({ min: -50, max: 60 }),
+    heavyRainOrWindChillActive: need.boolean(),
+    weatherShelterAndDryLyingAreaForAll: need.boolean(),
+    shadeAvailableInHeat: need.boolean(),
+    frostFreePotableWaterVerified: need.boolean(),
+    dailyPhysicalInspectionLogged: need.boolean(),
+    toxicPlantSweepCompleted: need.boolean(),
+    barbedWireUsedOnPerimeter: need.boolean(),
+    mudDepthAtFeedOrWaterCm: need.number({ min: 0, max: 200 }),
+  },
+  evaluate: evaluatePastureOutdoorWelfare,
 })
