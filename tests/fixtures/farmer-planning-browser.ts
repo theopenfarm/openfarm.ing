@@ -156,7 +156,11 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
         const cookie = await cdp.send('Network.setCookie', { name: authCookieName(), value: tenant.token, url: base.href, httpOnly: true, sameSite: 'Lax' })
         assert.equal(cookie.success, true)
         await openPlanner()
-        await waitFor(() => text(selector), 10000, { label: 'owned field choices' })
+        // Until the page's script has run, the list still holds its unfilled template.
+        await waitFor(async () => {
+          const choices = await text(selector)
+          return choices !== '' && !choices.includes('{{')
+        }, 10000, { label: 'owned field choices' })
       }
       const selectField = async (tenant: BrowserTenant) => {
         const value = `${tenant.farmId}:${tenant.fieldId}`
