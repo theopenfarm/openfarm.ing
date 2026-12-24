@@ -4,6 +4,7 @@ import { evaluateCalfColostrum } from '../../Support/herding/calf-colostrum'
 import { evaluateCattleWelfare } from '../../Support/herding/cattle-welfare'
 import { evaluateEmergencySlaughterCompliance, KILLING_PROCEDURES } from '../../Support/herding/emergency-slaughter'
 import { evaluateEquineWelfare } from '../../Support/herding/equine-welfare'
+import { evaluateBiosecurityAndAntimicrobial } from '../../Support/herding/herd-biosecurity-and-antimicrobial'
 import { evaluateLiverFlukeForecast, LIVER_FLUKE_SPECIES } from '../../Support/herding/liver-fluke-forecast'
 import { evaluateMutilationAndTraceability } from '../../Support/herding/livestock-mutilation-and-traceability'
 import { evaluateLivestockTransport, TRANSPORT_PURPOSES, TRANSPORT_SPECIES } from '../../Support/herding/livestock-transport'
@@ -14,6 +15,7 @@ import { evaluateSmallRuminant } from '../../Support/herding/small-ruminant'
 import { evaluateSowFarrowingWelfare } from '../../Support/herding/sow-farrowing-welfare'
 import { evaluateSwineWelfare, PIG_OUTDOOR_ACCESS } from '../../Support/herding/swine-welfare'
 import { evaluateLivestockThermalWelfare, HERD_TEMPERAMENTS, LIVESTOCK_SPECIES, SOLAR_LOADS } from '../../Support/herding/thermal-welfare'
+import { evaluateTierHaltKennzGAndBarnClimate, TIERHALTKENNZG_TIERS } from '../../Support/herding/tierhaltkennzg-and-barn-climate'
 import { evaluateTierSchGCompliance, TIERSCHG_SPECIES } from '../../Support/herding/tierschg-compliance'
 import { evaluateTransitionCowDcad } from '../../Support/herding/transition-cow-dcad'
 import { evaluateFenceEnergizer } from '../../Support/security/fence-energizer'
@@ -395,4 +397,53 @@ export const LivestockTransportFitnessAction = defineAssessment({
     journeyLogApprovedIfOver8h: maybe.boolean(),
   },
   evaluate: evaluateLivestockTransportFitness,
+})
+
+export const TierHaltKennzGAction = defineAssessment({
+  name: 'TierHaltKennzGAction',
+  description: 'Audit German TierHaltKennzG Levels 1-5 animal husbandry labelling, authority Kennnummer, and TierSchNutztV barn NH3/CO2/H2S/daylight/noise limits',
+  path: '/api/herding/tierhaltkennzg-check',
+  limit: 'herding-tierhaltkennzg',
+  fields: {
+    barnName: need.string({ maxLength: 120 }),
+    declaredTier: need.oneOf(TIERHALTKENNZG_TIERS),
+    authorityRegistrationKennnummer: maybe.string({ maxLength: 80 }),
+    extraSpacePercentAboveMinimum: need.number({ min: 0, max: 500 }),
+    structuredRoughageAndFunctionalAreasProvided: need.boolean(),
+    outdoorClimateContactVerified: need.boolean(),
+    permanentOutdoorRunOrPastureVerified: need.boolean(),
+    euOrganicCertified: need.boolean(),
+    ammoniaPpm: need.number({ min: 0, max: 500 }),
+    co2Ppm: need.number({ min: 0, max: 50_000 }),
+    h2sPpm: need.number({ min: 0, max: 500 }),
+    daylightLux: need.number({ min: 0, max: 100_000 }),
+    daylightHoursPerDay: need.number({ min: 0, max: 24 }),
+    continuousNoiseDbA: need.number({ min: 0, max: 150 }),
+    mechanicallyVentilated: need.boolean(),
+    backupGeneratorAndAlarmTestedWithin30Days: maybe.boolean(),
+  },
+  evaluate: evaluateTierHaltKennzGAndBarnClimate,
+})
+
+export const BiosecurityAntimicrobialAction = defineAssessment({
+  name: 'BiosecurityAntimicrobialAction',
+  description: 'Audit German TAMG §58 antimicrobial therapy frequency Kennzahl 1/2, Reg. (EU) 2022/1255 reserve-antibiotic & prophylaxis bans, TÄHAV §12c antibiogram, and SchwHaltHygV biosecurity',
+  path: '/api/herding/biosecurity-antimicrobial-check',
+  limit: 'herding-biosecurity-antimicrobial',
+  fields: {
+    speciesGroup: need.oneOf(['fattening_pigs', 'piglets', 'beef_cattle', 'dairy_calves', 'broilers', 'turkeys'] as const),
+    holdingTherapyFrequency: need.number({ min: 0, max: 500 }),
+    nationalKennzahl1Median: need.number({ min: 0, max: 500 }),
+    nationalKennzahl2Quartile3: need.number({ min: 0, max: 500 }),
+    veterinaryActionPlanSubmitted: maybe.boolean(),
+    humanReserveAntimicrobialUsed: need.boolean(),
+    hpCiaCephalosporinOrFluoroquinoloneUsed: need.boolean(),
+    tahavAntibiogramOnFile: maybe.boolean(),
+    routineProphylacticGroupUsePlanned: need.boolean(),
+    perimeterFenceAndHygieneLockVerified: need.boolean(),
+    newStockQuarantinePen21DaysVerified: need.boolean(),
+    renderingPickupOutsideCleanZone: need.boolean(),
+    pestControlLogCurrent: need.boolean(),
+  },
+  evaluate: evaluateBiosecurityAndAntimicrobial,
 })
