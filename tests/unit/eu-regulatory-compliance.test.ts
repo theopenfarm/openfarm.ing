@@ -2097,4 +2097,31 @@ describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signa
     expect(report.entries[0]?.auditChainValid).toBe(true)
     expect(report.entries[0]?.scorecardSha256).toHaveLength(64)
   })
+
+  test('EU 2023/564 spray journal surfaces incomplete entries and >30-day electronic lag for console banners', () => {
+    const journal = buildSprayJournal('Hof Test', [
+      {
+        entryId: 'sp-2026-1',
+        appliedAt: '2026-04-01T06:00:00Z',
+        recordedAt: '2026-05-15T10:00:00Z',
+        fieldName: 'Nordfeld',
+        crop: 'Winter Wheat',
+        eppoCode: 'TRZAW',
+        treatedHectares: 12,
+        productName: 'Fungicide X',
+        bvlRegistrationNo: '008123-00',
+        rateLPerHa: 0.8,
+        beeClass: 'B2',
+        operatorName: 'Max',
+        operatorCertificateId: 'SKN-1',
+        windSpeedMs: 2.5,
+        deltaTC: 5,
+        waterwayBufferM: 10,
+        retainUntil: '2029-12-31',
+      },
+    ])
+    expect(journal.incomplete.length).toBe(1)
+    expect(journal.lateElectronicEntries.length).toBe(1)
+    expect(journal.lateElectronicEntries[0]?.lagDays).toBeGreaterThan(30)
+  })
 })

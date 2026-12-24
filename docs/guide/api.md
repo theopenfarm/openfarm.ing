@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **410 documented HTTP operations across 390 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **413 documented HTTP operations across 393 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -573,8 +573,8 @@ See the [Regulatory compliance matrix](/guide/regulatory-compliance) for full st
 
 ## Orchard Tree Adoption & Payments Endpoints
 
-- `GET /api/trees`, `GET /api/trees/{slug}`, `GET /api/trees/calendar.ics`, `POST /api/trees/{slug}/adopt`, `POST /api/trees/adoptions/{id}/cancel`, `POST /api/trees/adoptions/{id}/resume`, `POST /api/trees/adoptions/{id}/profile`, `POST /api/trees/billing-portal` (public orchard offerings, adoption calendar feed, subscription checkout, sponsor profile, and billing portal).
-- `POST /api/dashboard/trees`, `POST /api/dashboard/trees/{id}`, `POST /api/dashboard/trees/{id}/status`, `POST /api/dashboard/trees/{id}/updates`, `POST /api/dashboard/trees/shipments`, `GET /api/dashboard/trees/shipments/export`, `POST /api/dashboard/trees/shipments/{id}` (grower tree management, seasonal orchard updates, and harvest box shipment fulfilment).
+- `GET /api/trees`, `GET /api/trees/{slug}`, `GET /api/trees/{slug}/updates.xml`, `GET /api/trees/calendar.ics`, `POST /api/trees/{slug}/adopt`, `POST /api/trees/adoptions/{id}/cancel`, `POST /api/trees/adoptions/{id}/resume`, `POST /api/trees/adoptions/{id}/profile`, `POST /api/trees/shipments/{id}/delivered`, `POST /api/trees/billing-portal` (public orchard offerings, Atom update feed, adoption calendar feed, subscription checkout, sponsor profile, delivery confirmation, and billing portal).
+- `POST /api/dashboard/trees`, `POST /api/dashboard/trees/{id}`, `POST /api/dashboard/trees/{id}/status`, `POST /api/dashboard/trees/{id}/updates`, `POST /api/dashboard/trees/shipments`, `POST /api/dashboard/trees/shipments/bulk`, `GET /api/dashboard/trees/shipments/export`, `POST /api/dashboard/trees/shipments/{id}` (grower tree management, seasonal orchard updates, and harvest box shipment fulfilment).
 - `POST /api/payments/webhooks/stripe` (signed Stripe billing webhook listener).
 
 
