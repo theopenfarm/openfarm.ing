@@ -21,6 +21,7 @@ const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farm
 const benchmarkPolicy = { minK: 5, epsilon: 1.0 }
 
 const property = await import(nodePath.join(process.cwd(), 'app/Support/aerial/property.ts'))
+const insights = await import(nodePath.join(process.cwd(), 'app/Support/insights.ts'))
 const portfolioRows = []
 for (const h of holdings) {
   // Each figure follows the permission it needs, so a team member sees
@@ -28,11 +29,12 @@ for (const h of holdings) {
   const canSeeSecurity = board.hasHoldingScopePermission(h, 'security:read')
   const fieldIds = board.scopedFieldIds(h, 'fields:read')
   const detectionIds = board.scopedFieldIds(h, 'detections:read')
-  const [fields, detections, overview, fromAbove] = await Promise.all([
+  const [fields, detections, overview, fromAbove, counts] = await Promise.all([
     board.fieldsFor(h.id, fieldIds),
     board.detectionTotals(h.id, detectionIds),
     canSeeSecurity ? sec.securityOverviewFor(h.id) : Promise.resolve(null),
     property.propertyFromAbove(h.id, { fields: fieldIds, detections: [], herds: false }),
+    insights.openCounts(h.id, detectionIds),
   ])
   portfolioRows.push({
     id: h.id,
@@ -46,6 +48,7 @@ for (const h of holdings) {
     canSeeDetections: detectionIds?.length !== 0,
     fieldCount: fields.length,
     openDetections: detections.open,
+    counts,
     canSeeSecurity,
     securityMode: overview?.mode ?? '',
     openIncidents: overview?.metrics.openIncidents ?? 0,
@@ -59,6 +62,12 @@ for (const h of holdings) {
 
 const totalHa = Math.round(portfolioRows.reduce((a, r) => a + Number(r.hectares ?? 0), 0) * 10) / 10
 const totalOpenIncidents = portfolioRows.reduce((a, r) => a + r.openIncidents, 0)
+// The bars under each other share one scale, so the farm with most to do stands out.
+const mostOpen = Math.max(1, ...portfolioRows.map(row => row.openDetections))
+for (const row of portfolioRows) {
+  row.tally = insights.severityTally(row.counts, mostOpen)
+  row.tallyLabel = row.tally.parts.map(part => `${copy.enums.detectionSeverity[part.severity]}: ${part.count}`).join(', ')
+}
 const totalOpenDetections = portfolioRows.reduce((a, r) => a + r.openDetections, 0)
 
 const holdingsText = strings.countText(portfolioRows.length, copy.portfolioConsole.holdingsOne, copy.portfolioConsole.holdingsOther)
@@ -141,7 +150,7 @@ onDestroy(() => {
                         <div class="aerial-row">
                           @if (row.thumb && row.thumb.photo)
                             <a href="/dashboard/fields?farm={{ row.id }}" class="aerial-thumb">
-                              <img src="{{ row.thumb.photo.url }}&amp;size=small" width="120" height="90" alt="{{ row.thumb.alt }}" loading="lazy">
+                              <img src="{{ row.thumb.photo.url }}&amp;size=small" width="120" height="90" alt="{{ row.thumb.alt }}">
                               <svg viewBox="0 0 {{ row.thumb.width }} {{ row.thumb.height }}" aria-hidden="true">
                                 @foreach (row.thumb.outlines as outline)
                                   <path d="{{ outline }}"></path>
@@ -157,7 +166,16 @@ onDestroy(() => {
                       </td>
                       <td>{t:enums.teamRole.{{ row.role }}} ({t:enums.accessVia.{{ row.accessVia }}})</td>
                       <td class="telemetry">@if (row.canSeeFields){{ row.fieldCount }}@else - @endif / {{ strings.formatFigure(row.hectares) }} ha</td>
-                      <td class="telemetry">@if (row.canSeeDetections){{ row.openDetections }}@else - @endif</td>
+                      <td>
+                        @if (row.canSeeDetections)
+                          <a href="/dashboard/detections?farm={{ row.id }}" class="grid gap-1 no-underline min-w-24">
+                            <strong class="telemetry">{{ row.openDetections }}</strong>
+                            @if (row.tally.total)
+                              @include('severity-bar.stx', { tally: row.tally, label: row.tallyLabel })
+                            @endif
+                          </a>
+                        @else - @endif
+                      </td>
                       @if (row.canSeeSecurity)
                         <td>{t:enums.securityMode.{{ row.securityMode }}}</td>
                         <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>

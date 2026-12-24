@@ -186,8 +186,8 @@ describe('Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Coppe
 
   it('verifies Detections and Capabilities live UI upgrades and OpenAPI/SDK sync', () => {
     const detView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/detections.stx'), 'utf8')
-    expect(detView).toContain('{t:detections.complianceTitle}')
-    expect(detView).toContain('{t:detections.activeLocks}')
+    expect(detView).toContain('{t:detections.foundTitle}')
+    expect(detView).toContain('activeSprayLocks.length')
 
     const capView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/capabilities.stx'), 'utf8')
     expect(capView).toContain('{t:capabilities.summaryTitle}')

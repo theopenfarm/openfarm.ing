@@ -10,11 +10,24 @@ const footUseCases = (await footCatalog.displayUseCases()).slice(0, 6)
 
 const footSession = await import(footPath.join(process.cwd(), 'app/Support/session.ts'))
 const footFarmer = await footSession.currentUser()
+// Somebody at work in the console needs the legal links, not the site's whole index.
+const footWorking = Boolean(footFarmer) && /^\/(?:dashboard|account)(?:\/|$)/.test(typeof pagePath === 'string' ? pagePath : '')
 const footYear = new Date().getFullYear()
 // Which form a signup came from, recorded on the subscriber row.
 const subscribeSource = 'footer'
 </script>
 
+@if (footWorking)
+<footer class="mt-10 border-[var(--line)] border-t">
+  <div class="flex flex-wrap gap-x-5 gap-y-2 items-center mx-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-5 max-w-[1500px] text-[0.8rem] text-[var(--text-3)]">
+    <span>Open Farming, {{ footYear }}</span>
+    <a href="/docs/" data-stx-no-router class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.docs}</a>
+    <a href="/contact" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.contact}</a>
+    <a href="/impressum" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:legal.impressumTitle}</a>
+    <a href="/privacy" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.privacy}</a>
+  </div>
+</footer>
+@else
 <footer class="mt-20 sm:mt-24 bg-[var(--bg-2)] border-[var(--line)] border-t">
   <div class="mx-auto pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pt-12 px-5 sm:pt-14 max-w-[1240px]">
     <div class="grid gap-x-6 gap-y-8 grid-cols-2 md:gap-10 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1.15fr_1fr]">
@@ -95,3 +108,4 @@ const subscribeSource = 'footer'
     </div>
   </div>
 </footer>
+@endif

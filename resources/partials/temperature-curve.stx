@@ -1,0 +1,23 @@
+<div class="curve" role="img" aria-label="{{ curve.label }}">
+  <div class="curve-plot">
+    @foreach (curve.ticks as tick)
+      <span class="curve-tick" style="top:{{ tick.top }}%"><small>{{ tick.value }}°</small></span>
+    @endforeach
+    @foreach (curve.days as day)
+      <span class="curve-day" style="left:{{ day.left }}%"><small>{{ day.name }}</small></span>
+    @endforeach
+    <svg viewBox="0 0 {{ curve.width }} {{ curve.height }}" preserveAspectRatio="none" aria-hidden="true">
+      <path d="{{ curve.area }}" class="curve-area"></path>
+      <path d="{{ curve.line }}" class="curve-line"></path>
+    </svg>
+    @if (curve.frost !== null)
+      <span class="curve-frost" style="top:{{ curve.frost }}%"><small>{t:weatherConsole.freezing}</small></span>
+    @endif
+    <span class="curve-low" style="left:{{ curve.lowest.left }}%;top:{{ curve.lowest.top }}%" title="{{ curve.lowest.text }}"></span>
+    <div class="curve-hours">
+      @foreach (curve.hours as hour)
+        <span title="{{ hour }}"></span>
+      @endforeach
+    </div>
+  </div>
+</div>

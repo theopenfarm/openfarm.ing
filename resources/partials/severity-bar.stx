@@ -1,0 +1,5 @@
+<span class="sev-bar" role="img" aria-label="{{ label }}" title="{{ label }}">
+  @foreach (tally.parts as part)
+    <span class="sev-part severity-{{ part.severity }}" style="width:{{ part.width }}%"></span>
+  @endforeach
+</span>

@@ -52,6 +52,8 @@ const capErr = qs.queryParam(capUrl, 'e') === 'field'
 // A count inside a sentence is filled here, in the request's locale.
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
+const STATE_ORDER = ['active', 'requested', 'paused', 'off']
+const inOrder = list => [...list].sort((a, b) => STATE_ORDER.indexOf(a.status) - STATE_ORDER.indexOf(b.status))
 const runningOverLine = strings.countText(fields.length, copy.capabilities.runningOverParcelsOne, copy.capabilities.runningOverParcelsOther)
 const runningOfOfferedText = strings.fillPlaceholders(copy.capabilities.runningOfOffered, { running, offered })
 const cadenceText = (days: number): string => strings.countText(days, copy.capabilities.cadenceOne, copy.capabilities.cadenceOther)
@@ -127,12 +129,12 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
             </div>
 
             <ul class="capability-list">
-              @foreach (group.capabilities as capability)
+              @foreach (inOrder(group.capabilities) as capability)
                 <li class="capability-row">
                   <div class="min-w-0">
-                    <p id="capability-{{ capability.slug }}-name" class="console-row-title">{t:features.{{ capability.slug }}.name}</p>
+                    <p id="capability-{{ capability.slug }}-name" class="console-row-title">{t:features.{{ capability.slug }}.name} <span class="state-tag state-{{ capability.status }}">{t:enums.capabilityStatus.{{ capability.status }}}</span></p>
                     <p class="console-row-meta">{t:features.{{ capability.slug }}.tagline}</p>
-                    <p class="console-row-meta">@if (capability.fieldNames[0]){{ capability.fieldNames[0] }}@else{t:capabilities.wholeHolding}@endif · {t:enums.capabilityStatus.{{ capability.status }}}</p>
+                    <p class="console-row-meta">@if (capability.fieldNames[0]){{ capability.fieldNames[0] }}@else{t:capabilities.wholeHolding}@endif</p>
                     @foreach (capability.dueByField as dueField)
                       <p class="console-row-meta">{{ dueField.name }} · {{ dueField.pending ? '{t:capabilities.flightPending}' : '{t:capabilities.dueLabel} ' + strings.formatDay(dueField.due) }}</p>
                     @endforeach

@@ -238,7 +238,13 @@ onDestroy(() => {
                       @endif
                     </td>
                     <td class="telemetry">{{ strings.formatFigure(item.flightOrDriveHours) }} h</td>
-                    <td class="telemetry">{{ strings.formatFigure(item.hoursSinceLastInspection) }} / {{ strings.formatFigure(item.inspectionIntervalHours) }} h</td>
+                    <td class="telemetry min-w-36">
+                      {{ strings.formatFigure(item.hoursSinceLastInspection) }} / {{ strings.formatFigure(item.inspectionIntervalHours) }} h
+                      <span class="mt-1 meter @if (item.hoursSinceLastInspection > item.inspectionIntervalHours) meter-over @endif" aria-hidden="true"><span style="width:{{ Math.min(100, item.hoursSinceLastInspection / item.inspectionIntervalHours * 100) }}%"></span></span>
+                      @if (item.hoursSinceLastInspection > item.inspectionIntervalHours)
+                        <strong class="block mt-1 text-[0.76rem]">{t:fleetConsole.inspectionDue}</strong>
+                      @endif
+                    </td>
                     <td class="telemetry">{{ Number.isFinite(item.batteryCycles) ? item.batteryCycles : '-' }} / {{ item.maxBatteryCycles }}</td>
                   </tr>
                 @endforeach
@@ -248,11 +254,11 @@ onDestroy(() => {
           @endif
         </section>
 
+        @if (billing.length > 0)
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fleetConsole.billingTitle}</h2>
           </div>
-          @if (billing.length > 0)
             <div class="console-table-wrap">
               <table class="console-table">
                 <thead>
@@ -279,17 +285,15 @@ onDestroy(() => {
                 </tbody>
               </table>
             </div>
-          @else
-            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">{t:fleetConsole.noCompletedTickets}</p>
-          @endif
         </section>
+        @endif
 
+        @if (blackboxLogs.length > 0)
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fleetConsole.blackboxTitle}</h2>
             <span class="console-panel-meta">{{ blackboxLogs.length }}</span>
           </div>
-          @if (blackboxLogs.length > 0)
             <div class="console-table-wrap">
               <table class="console-table">
                 <thead>
@@ -314,10 +318,8 @@ onDestroy(() => {
                 </tbody>
               </table>
             </div>
-          @else
-            <p class="p-4 text-[0.86rem] text-[var(--text-3)]">{t:fleetConsole.noBlackbox}</p>
-          @endif
         </section>
+        @endif
 
         <div class="grid gap-4 md:grid-cols-2 mt-4">
           <section class="p-4 console-panel">

@@ -72,7 +72,6 @@ const aerial = await import(nodePath.join(process.cwd(), 'app/Support/aerial/pag
 const land = open.length > 0
   ? await aerial.landFromAbove(farm.id, { fields: detectionFieldIds, detections: detectionFieldIds, herds: false, findingIds: open.map(detection => detection.id) }, { findingHref: id => `#detection-${id}-name` })
   : { photos: [], demonstration: false }
-const highSeverityOpen = totals.highOpen
 // Each list's links keep the other list where it is.
 const detPage = (openPage: number, before: number | undefined) => farm
   ? `/dashboard/detections?farm=${farm.id}${openPage > 1 ? `&open_page=${openPage}` : ''}${before !== undefined ? `&resolved_before=${before}` : ''}`
@@ -127,7 +126,15 @@ const detErr = {
 // A sentence with the holding's name inside is translated whole and filled here.
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
-const totalOpenNoteText = farm ? strings.fillPlaceholders(copy.detections.totalOpenNote, { farm: farm.name }) : ''
+const insights = await import(nodePath.join(process.cwd(), 'app/Support/insights.ts'))
+const openFindings = farm ? await insights.openCounts(farm.id, detectionFieldIds) : []
+const byKind = insights.severityRows(openFindings, 'kind')
+  .map(row => ({ ...row, label: row.parts.map(part => `${copy.enums.detectionSeverity[part.severity]}: ${part.count}`).join(', ') }))
+const allOpen = insights.severityTally(openFindings)
+const everyFinding = totals.open + totals.resolved
+const donePercent = everyFinding ? Math.round(totals.resolved / everyFinding * 100) : 0
+const progressText = strings.fillPlaceholders(copy.detections.progress, { done: totals.resolved, total: everyFinding })
+const locksText = strings.countText(activeSprayLocks.length, copy.detections.locksOne, copy.detections.locksOther)
 const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: totals.open })
 const confirmAllText = strings.countText(totals.open, copy.detections.confirmAllTreatedOne, copy.detections.confirmAllTreatedOther)
 const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount, { count: totals.resolved })
@@ -270,39 +277,30 @@ onDestroy(() => {
         </section>
         @endif
 
-        <section class="mt-4 console-panel">
+        <section class="mt-4 console-panel" aria-labelledby="found-title">
           <div class="console-panel-head">
-            <div>
-              <h2 class="console-panel-title">{t:detections.complianceTitle}</h2>
-              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:detections.complianceBody}</p>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              <a href="/playground/agronomy" class="console-chip console-chip-link">{t:nav.agronomyLab}</a>
-              <a href="/api-docs" class="console-chip console-chip-link">{t:detections.beeCopperApi}</a>
-            </div>
+            <h2 id="found-title" class="console-panel-title">{t:detections.foundTitle}</h2>
+            <a href="/playground/agronomy" class="console-chip console-chip-link">{t:nav.agronomyLab}</a>
           </div>
-          <div class="mt-3 console-grid">
-            <article class="console-card">
-              <p class="console-card-label">{t:detections.activeLocks}</p>
-              <p class="console-metric">{{ activeSprayLocks.length }}</p>
-              <p class="console-note">{t:detections.activeLocksNote}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:detections.highSeverity}</p>
-              <p class="console-metric">{{ highSeverityOpen }}</p>
-              <p class="console-note">{t:detections.highSeverityNote}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:detections.totalOpen}</p>
-              <p class="console-metric">{{ totals.open }}</p>
-              <p class="console-note">{{ totalOpenNoteText }}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:detections.resolvedDismissed}</p>
-              <p class="console-metric">{{ totals.resolved }}</p>
-              <p class="console-note">{t:detections.resolvedNote}</p>
-            </article>
-          </div>
+          @if (totals.open + totals.resolved > 0)
+            <p class="m-0 mt-1 text-[0.9rem]">{{ progressText }}</p>
+            <span class="mt-2 meter" aria-hidden="true"><span style="width:{{ donePercent }}%"></span></span>
+          @endif
+          @if (byKind.length)
+            <ul class="m-0 mt-4 p-0 list-none">
+              @foreach (byKind as row)
+                <li class="sev-row">
+                  <strong>{t:enums.detectionKind.{{ row.key }}}</strong>
+                  @include('severity-bar.stx', { tally: row, label: row.label })
+                  <span>{{ row.total }}</span>
+                </li>
+              @endforeach
+            </ul>
+            @include('severity-legend.stx', { tally: allOpen })
+          @endif
+          @if (activeSprayLocks.length)
+            <p role="status" class="mt-4 console-banner">{{ locksText }}</p>
+          @endif
         </section>
 
         <div class="mt-4 console-panels console-panels-two">

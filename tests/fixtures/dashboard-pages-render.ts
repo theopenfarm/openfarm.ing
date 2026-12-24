@@ -117,7 +117,7 @@ await db.deleteFrom('drones').where('farm_id', '=', Number(ownHolding.id)).execu
 const fleetEmpty = await render('dashboard/fleet', 'en')
 assert(fleetEmpty.includes('{t:fleetConsole.noDronesYet}'), 'fleet: no drone, so the logbook says none is registered')
 assert(!fleetEmpty.includes('OF-CLASSB-01') && !fleetEmpty.includes('OFR1-ROVER-01'), 'fleet: no reference drones are listed')
-assert(fleetEmpty.includes('{t:fleetConsole.noCompletedTickets}'), 'fleet: with no completed ticket there is nothing to bill')
+assert(!fleetEmpty.includes('{t:fleetConsole.billingTitle}'), 'fleet: with no completed ticket there is nothing to bill, so no panel for it')
 assert(fleetEmpty.includes('{t:dashboard.workedExample}'), 'fleet: sample-input panels are labelled')
 await db.insertInto('drones').values({ farm_id: Number(ownHolding.id), callsign: 'HS-01', model: 'Survey Class B', payload: 'rgb', status: 'docked', station: 'Barn', battery_percent: 80, flight_hours: 12 }).execute()
 const fleetOne = await render('dashboard/fleet', 'en')
@@ -154,7 +154,9 @@ try {
   assert(failedForecast.includes('{t:weatherConsole.unavailable}') && !failedForecast.includes('{t:weatherConsole.frostTitle}'), 'weather: no plan without a forecast')
   forecastStatus = 200
   const frostPage = await render('dashboard/weather', 'en')
-  assert(frostPage.includes('<strong>{t:weatherConsole.frost}</strong>') && frostPage.includes('{t:weatherConsole.noSpray}'), 'weather: a frozen, damp day has frost and no spray window')
+  assert(frostPage.includes('<strong>{t:weatherConsole.frost}</strong>') && frostPage.includes(en.weatherConsole.noSpray), 'weather: a frozen, damp day has frost and no spray window')
+  assert(frostPage.includes('spray-hour spray-blocked') && !frostPage.includes('spray-hour spray-open'), 'weather: and its calendar shows no good hour')
+  assert(frostPage.includes('curve-frost'), 'weather: freezing is drawn on the temperature curve')
   assert.match(visibleText(frostPage), /-3 °C/)
   const { fieldOutlook } = await import('../../app/Support/agronomy/field-outlook')
   const options = { timeZone: 'Europe/Berlin' }

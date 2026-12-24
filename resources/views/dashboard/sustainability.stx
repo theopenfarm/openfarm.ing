@@ -210,17 +210,24 @@ onDestroy(() => {
             <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ strings.formatEuros(ledger.inputCostSavedEur) }}</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ co2eAvoidedLine }}</p>
           </div>
+          @if (report.nutrient.mineralNitrogenKg != null)
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.mineralNitrogen}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">@if (report.nutrient.mineralNitrogenKg != null){{ strings.formatFigure(report.nutrient.mineralNitrogenKg) }} kg N@else{t:sustainabilityConsole.unknown}@endif</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ strings.formatFigure(report.nutrient.mineralNitrogenKg) }} kg N</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:sustainabilityConsole.annualBalanceNote}</p>
           </div>
+          @endif
+          @if (cert)
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.insurerRiskScore}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ cert ? cert.riskMitigationScore + ' / 100' : '{t:sustainabilityConsole.unknown}' }}</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">@if (cert){t:enums.certificateTier.{{ cert.tier }}}@else{t:dashboard.missingControlEvidence}@endif</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ cert.riskMitigationScore }} / 100</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:enums.certificateTier.{{ cert.tier }}}</p>
           </div>
+          @endif
         </div>
+        @if (report.nutrient.mineralNitrogenKg == null || !cert)
+          <p class="mt-3 console-note">{t:sustainabilityConsole.notYet} @if (report.nutrient.mineralNitrogenKg == null){t:sustainabilityConsole.notYetNitrogen}@endif @if (!cert){t:sustainabilityConsole.notYetInsurer}@endif</p>
+        @endif
 
         @if (summary.totals.treatmentPeriod)
           <p class="mt-4 text-sm">{{ treatmentLine }}</p>

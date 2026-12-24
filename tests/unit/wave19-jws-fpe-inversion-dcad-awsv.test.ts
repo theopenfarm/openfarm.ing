@@ -234,7 +234,7 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
     expect(herdingView).toContain('{t:herdingConsole.readinessTitle}')
 
     const flightsView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/flights.stx'), 'utf8')
-    expect(flightsView).toContain('{t:flights.readinessTitle}')
+    expect(flightsView).toContain('{t:flights.yearTitle}')
 
     const teamView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/team.stx'), 'utf8')
     expect(teamView).toContain('{t:teamConsole.zeroTrustTitle}')

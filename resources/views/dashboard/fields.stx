@@ -485,7 +485,7 @@ onDestroy(() => {
           @endif
         </section>
 
-        @if (canSeeHerds)
+        @if (canSeeHerds && (canWriteFields || herds.length))
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fieldsConsole.herdsTitle}</h2>

@@ -1,0 +1,45 @@
+<div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:seasonsConsole.rotationTitle}">
+  <table class="rotation">
+    <thead>
+      <tr>
+        <th scope="col">{t:dashboard.field}</th>
+        @foreach (rotation.years as year)
+          <th scope="col">{{ year }}</th>
+        @endforeach
+      </tr>
+    </thead>
+    <tbody>
+      @foreach (rotation.rows as row)
+        <tr>
+          <th scope="row">{{ row.name }}</th>
+          @foreach (row.years as crops)
+            <td>
+              @foreach (crops as item)
+                <div class="rotation-crop crop-{{ item.family }}">
+                  <strong>{{ item.crop }}</strong>
+                  @if (item.yieldText)
+                    <span class="rotation-yield">{{ item.yieldText }}</span>
+                  @endif
+                  @if (item.share !== null)
+                    <span class="rotation-bar" title="{{ item.shareText }}"><span style="width:{{ item.share }}%"></span></span>
+                  @endif
+                  @if (item.repeated)
+                    <span class="rotation-again"><i class="i-hugeicons-repeat" aria-hidden="true"></i>{t:seasonsConsole.again}</span>
+                  @endif
+                </div>
+              @endforeach
+              @if (!crops.length)
+                <span class="rotation-none">{t:seasonsConsole.nothingEntered}</span>
+              @endif
+            </td>
+          @endforeach
+        </tr>
+      @endforeach
+    </tbody>
+  </table>
+</div>
+<ul class="chart-legend">
+  @foreach (rotation.families as family)
+    <li><span class="crop-key crop-{{ family }}" aria-hidden="true"></span>{t:seasonsConsole.family.{{ family }}}</li>
+  @endforeach
+</ul>

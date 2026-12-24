@@ -108,6 +108,18 @@ const treatedShare = data?.totals?.hectares
 // each language can put the number where its grammar wants it.
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
+const insights = await import(nodePath.join(process.cwd(), 'app/Support/insights.ts'))
+const detectionScope = selectedFarm ? board.scopedFieldIds(selectedFarm, 'detections:read') : []
+const findings = selectedFarm && canSeeDetections ? await board.detectionTotals(selectedFarm.id, detectionScope) : { open: 0, highOpen: 0 }
+const openFindingsNote = !findings.open
+  ? copy.dashboard.nothingOpen
+  : findings.highOpen ? strings.countText(findings.highOpen, copy.dashboard.highFirstOne, copy.dashboard.highFirstOther) : copy.dashboard.noneHigh
+const severityText = tally => tally.parts.map(part => `${copy.enums.detectionSeverity[part.severity]}: ${part.count}`).join(', ')
+const findingsByField = new Map((selectedFarm && canSeeDetections ? insights.severityRows(await insights.openCounts(selectedFarm.id, detectionScope), 'fieldId') : [])
+  .map(row => [row.key, { ...row, text: strings.countText(row.total, copy.dashboard.openCountOne, copy.dashboard.openCountOther), label: severityText(row) }]))
+const findingsOf = id => findingsByField.get(id) ?? { total: 0, parts: [], text: copy.dashboard.nothingOpenShort, label: '' }
+const fieldsCountText = strings.countText(data?.totals?.fields ?? 0, copy.dashboard.inFieldsOne, copy.dashboard.inFieldsOther)
+const lastFlight = data?.flights.find(flight => flight.flownOn) ?? null
 const herdingWaitingText = strings.countText(herdingWaiting, copy.dashboard.movesAwaitingOne, copy.dashboard.movesAwaitingOther)
 const actuarialNoteText = actuarialPosture
   ? strings.fillPlaceholders(copy.dashboard.actuarialNote, { score: actuarialPosture.resilienceScore })
@@ -150,7 +162,6 @@ const recentFlights = (data?.flights ?? []).map(flight => ({
   dayText: flight.status === 'scheduled' ? strings.formatDayRange(flight.plannedFrom, flight.plannedUntil) : strings.formatDay(flight.flownOn),
   detectionsText: strings.countText(flight.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther),
 }))
-const detectionsCountText = data ? strings.countText(data.totals.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther) : ''
 </script>
 
 <script client>
@@ -218,12 +229,6 @@ onDestroy(() => {
               <a href="/dashboard/fields?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
                 {t:dashboard.fieldPrescriptions}
               </a>
-            @endif
-            @if (data.totals.detections)
-              <span class="console-chip">
-                <span class="console-dot" aria-hidden="true"></span>
-                {{ detectionsCountText }}
-              </span>
             @endif
             @if (!selectedFarm || selectedFarm.accessVia !== 'staff')
             <a href="/contact" class="console-chip console-chip-link">{t:cta.book}</a>
@@ -297,33 +302,35 @@ onDestroy(() => {
         @if (data.farm)
           @if (canSeeFields || canSeeDetections)
           <div class="console-grid">
-            @if (canSeeFields)
-            <!-- The accent card: the one number that says whether any of this
-                paid for itself. -->
-            <article class="console-card console-card-accent">
-              <p class="console-card-label"><i class="console-card-icon i-hugeicons-plant-01" aria-hidden="true"></i>{t:dashboard.treated}</p>
-              <p class="console-metric">{{ strings.formatFigure(data.totals.treatedHectares) }}<span class="console-unit">ha</span></p>
-              <p class="console-note">{{ treatedShare }}{t:dashboard.ofBlockHectares}</p>
-            </article>
-
-            <article class="console-card">
-              <p class="console-card-label"><i class="console-card-icon i-hugeicons-maps-square-01" aria-hidden="true"></i>{t:dashboard.fields}</p>
-              <p class="console-metric">{{ data.totals.fields }}</p>
-              <p class="console-note">{t:dashboard.fieldsNote}</p>
-            </article>
-
-            <article class="console-card">
-              <p class="console-card-label"><i class="console-card-icon i-hugeicons-drone" aria-hidden="true"></i>{t:dashboard.hectares}</p>
-              <p class="console-metric">{{ strings.formatFigure(data.totals.hectares) }}<span class="console-unit">ha</span></p>
-              <p class="console-note">{t:dashboard.hectaresNote}</p>
+            @if (canSeeDetections)
+            <!-- The accent card: what is waiting for somebody. -->
+            <article class="console-card @if (findings.open) console-card-accent @endif">
+              <p class="console-card-label"><i class="console-card-icon i-hugeicons-search-area" aria-hidden="true"></i>{t:dashboard.openFindings}</p>
+              <p class="console-metric">{{ findings.open }}</p>
+              <p class="console-note">{{ openFindingsNote }}</p>
             </article>
             @endif
 
-            @if (canSeeDetections)
+            @if (canSeeFields)
             <article class="console-card">
-              <p class="console-card-label"><i class="console-card-icon i-hugeicons-search-area" aria-hidden="true"></i>{t:dashboard.detections}</p>
-              <p class="console-metric">{{ data.totals.detections }}</p>
-              <p class="console-note">{t:dashboard.detectionsNote}</p>
+              <p class="console-card-label"><i class="console-card-icon i-hugeicons-maps-square-01" aria-hidden="true"></i>{t:dashboard.land}</p>
+              <p class="console-metric">{{ strings.formatFigure(data.totals.hectares) }}<span class="console-unit">ha</span></p>
+              <p class="console-note">{{ fieldsCountText }}</p>
+            </article>
+
+            <article class="console-card">
+              <p class="console-card-label"><i class="console-card-icon i-hugeicons-plant-01" aria-hidden="true"></i>{t:dashboard.treated}</p>
+              <p class="console-metric">{{ strings.formatFigure(data.totals.treatedHectares) }}<span class="console-unit">ha</span></p>
+              <span class="mt-2 meter" aria-hidden="true"><span style="width:{{ Math.min(100, treatedShare) }}%"></span></span>
+              <p class="console-note">{{ treatedShare }}{t:dashboard.ofBlockHectares}</p>
+            </article>
+            @endif
+
+            @if (canSeeFlights)
+            <article class="console-card">
+              <p class="console-card-label"><i class="console-card-icon i-hugeicons-drone" aria-hidden="true"></i>{t:dashboard.lastFlight}</p>
+              <p class="console-metric console-metric-text">@if (lastFlight){{ strings.formatDay(lastFlight.flownOn) }}@else{t:dashboard.noFlightYet}@endif</p>
+              <p class="console-note">@if (lastFlight){{ lastFlight.field }}@else{t:dashboard.noFlightYetNote}@endif</p>
             </article>
             @endif
           </div>
@@ -392,10 +399,20 @@ onDestroy(() => {
                         <p class="console-row-title">{{ field.name }}</p>
                         <p class="console-row-meta">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha@if (field.lastFlown) · {{ strings.formatDay(field.lastFlown) }}@endif</p>
                       </div>
-                      @if (canSeeDetections)<span class="console-count">{{ field.detections }}</span>@endif
+                      @if (canSeeDetections)
+                        <a href="/dashboard/detections?farm={{ selectedFarm.id }}" class="no-underline row-findings">
+                          <span>{{ findingsOf(field.id).text }}</span>
+                          @if (findingsOf(field.id).total)
+                            @include('severity-bar.stx', { tally: findingsOf(field.id), label: findingsOf(field.id).label })
+                          @endif
+                        </a>
+                      @endif
                     </li>
                   @endforeach
                 </ul>
+                @if (canSeeDetections && findings.open)
+                  @include('severity-legend.stx', { tally: null })
+                @endif
               @else
                 <p class="console-empty">{t:dashboard.noFields}</p>
               @endif

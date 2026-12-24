@@ -5,6 +5,7 @@ const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const outlook = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/field-outlook.ts'))
+const calendar = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/forecast-days.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 
@@ -42,6 +43,38 @@ const frostRows = (forecast?.frostNights ?? []).map(night => ({
   hours: night.hoursBelowZero,
   frost: night.level === 'frost',
 }))
+const nowMs = Date.now()
+const timeZone = config.app.timezone || 'Europe/Berlin'
+const amount = (value, unit) => `${strings.formatNumber(value, strings.pageLocale(), 1)} ${unit}`
+const whole = value => `${strings.formatNumber(value, strings.pageLocale(), 0)}°`
+const hourText = hour => `${strings.formatDay(iso(hour.atMs))}, ${time(hour.atMs)}: ${[
+  degrees(hour.airTempC),
+  amount(hour.rainMm, 'mm'),
+  amount(hour.gustSpeedMs, 'm/s'),
+  hour.blockers.length ? hour.blockers.map(name => copy.weatherConsole.blocker[name]).join(', ') : copy.weatherConsole.legendOpen,
+].join(' · ')}`
+const forecastDays = forecast ? calendar.forecastDays(forecast.hours, nowMs, timeZone) : []
+const days = forecastDays.map(day => ({
+  name: strings.formatDay(day.day),
+  weather: `${whole(day.lowestC)} / ${whole(day.highestC)} · ${amount(day.rainMm, 'mm')}`,
+  openHours: day.openHours,
+  openText: day.openHours ? strings.countText(day.openHours, copy.weatherConsole.openHoursOne, copy.weatherConsole.openHoursOther) : copy.weatherConsole.openHoursNone,
+  cells: day.cells.map(cell => ({ state: cell.state, title: cell.at && cell.state !== 'past' ? hourText(cell.at) : '' })),
+}))
+const blockedBy = calendar.blockedHours(forecastDays)
+const temperature = forecast ? calendar.temperatureCurve(forecast.hours, nowMs, timeZone) : null
+const hoursAhead = (forecast?.hours ?? []).filter(hour => hour.atMs + 3_600_000 > nowMs)
+const lowestText = temperature ? strings.fillPlaceholders(copy.weatherConsole.lowest, { value: degrees(temperature.lowest.value), day: strings.formatDay(iso(temperature.lowest.atMs)), time: time(temperature.lowest.atMs) }) : ''
+const curve = temperature
+  ? { ...temperature, label: lowestText, lowest: { ...temperature.lowest, text: lowestText }, days: temperature.days.map(day => ({ ...day, name: strings.formatDay(day.day).replace(/\s*\d{4}$/, '') })), hours: hoursAhead.map(hourText) }
+  : { ticks: [], days: [], hours: [], lowest: {} }
+const next = forecast?.sprayWindows[0]
+// What a farmer opens this page to find out, in one line.
+const nextText = !next
+  ? copy.weatherConsole.noSpray
+  : next.fromMs <= nowMs
+    ? strings.fillPlaceholders(copy.weatherConsole.openNow, { until: `${strings.formatDay(iso(next.untilMs))}, ${time(next.untilMs)}` })
+    : strings.fillPlaceholders(copy.weatherConsole.nextWindow, { day: strings.formatDay(iso(next.fromMs)), hours: span(next.fromMs, next.untilMs) })
 const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.updated, { time: strings.formatDateTime(forecast.fetchedAt), until: strings.formatDateTime(iso(forecast.untilMs)) }) : ''
 </script>
 
@@ -86,9 +119,67 @@ const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.upda
         @else
           <section class="mt-4 console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:weatherConsole.frostTitle}</h2>
-              <span class="console-panel-meta">{{ frostRows.length }}</span>
+              <h2 class="console-panel-title">{t:weatherConsole.sprayTitle}</h2>
             </div>
+            <p class="m-0 mt-1 text-[0.9rem]">{{ nextText }}</p>
+            @include('spray-calendar.stx', { days })
+            @if (sprayRows.length)
+              <div class="mt-4 console-table-wrap">
+                <table class="console-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t:weatherConsole.colDay}</th>
+                      <th scope="col">{t:weatherConsole.colHours}</th>
+                      <th scope="col">{t:weatherConsole.colGust}</th>
+                      <th scope="col">{t:weatherConsole.colDry}</th>
+                      <th scope="col">{t:weatherConsole.colBees}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @foreach (sprayRows as slot)
+                      <tr>
+                        <td>{{ slot.day }}</td>
+                        <td class="telemetry"><strong>{{ slot.hours }}</strong></td>
+                        <td class="telemetry">{{ slot.gust }}</td>
+                        <td>{{ slot.dry }}</td>
+                        <td class="telemetry">{{ slot.bees }}</td>
+                      </tr>
+                    @endforeach
+                  </tbody>
+                </table>
+              </div>
+            @endif
+            @if (blockedBy.length)
+              <p class="mt-3 text-[0.85rem]">{t:weatherConsole.blockedBy}</p>
+              <ul class="flex flex-wrap gap-2 m-0 mt-2 p-0 list-none">
+                @foreach (blockedBy as item)
+                  <li class="chip">{t:weatherConsole.blocker.{{ item.blocker }}} · {{ item.hours }} h</li>
+                @endforeach
+              </ul>
+            @endif
+            <details class="mt-3 chart-more">
+              <summary>{t:weatherConsole.rulesTitle}</summary>
+              <p>{t:weatherConsole.sprayNote}</p>
+              <p>{t:weatherConsole.beeNote}</p>
+            </details>
+            <details class="mt-2 chart-more">
+              <summary>{t:weatherConsole.everyHour}</summary>
+              <ul>
+                @foreach (hoursAhead as hour)
+                  <li>{{ hourText(hour) }}</li>
+                @endforeach
+              </ul>
+            </details>
+          </section>
+
+          <section class="mt-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">{t:weatherConsole.frostTitle}</h2>
+            </div>
+            <p class="m-0 mt-1 text-[0.9rem]">@if (frostRows.length){{ lowestText }}@else{t:weatherConsole.noFrost}@endif</p>
+            @if (curve.ticks.length)
+              @include('temperature-curve.stx', { curve })
+            @endif
             @if (frostRows.length)
               <div class="console-table-wrap">
                 <table class="console-table">
@@ -114,55 +205,8 @@ const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.upda
                   </tbody>
                 </table>
               </div>
-            @else
-              <p class="console-empty">{t:weatherConsole.noFrost}</p>
             @endif
             <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:weatherConsole.frostNote}</p>
-          </section>
-
-          <section class="mt-4 console-panel">
-            <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:weatherConsole.sprayTitle}</h2>
-              <span class="console-panel-meta">{{ sprayRows.length }}</span>
-            </div>
-            @if (sprayRows.length)
-              <div class="console-table-wrap">
-                <table class="console-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t:weatherConsole.colDay}</th>
-                      <th scope="col">{t:weatherConsole.colHours}</th>
-                      <th scope="col">{t:weatherConsole.colGust}</th>
-                      <th scope="col">{t:weatherConsole.colDry}</th>
-                      <th scope="col">{t:weatherConsole.colBees}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach (sprayRows as slot)
-                      <tr>
-                        <td>{{ slot.day }}</td>
-                        <td class="telemetry"><strong>{{ slot.hours }}</strong></td>
-                        <td class="telemetry">{{ slot.gust }}</td>
-                        <td>{{ slot.dry }}</td>
-                        <td class="telemetry">{{ slot.bees }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-              </div>
-            @else
-              <p class="console-empty">{t:weatherConsole.noSpray}</p>
-            @endif
-            @if (forecast.blockers.length)
-              <p class="mt-3 text-[0.85rem]">{t:weatherConsole.blockedBy}</p>
-              <ul class="flex flex-wrap gap-2 m-0 mt-2 p-0 list-none">
-                @foreach (forecast.blockers as blocker)
-                  <li class="chip">{t:weatherConsole.blocker.{{ blocker }}}</li>
-                @endforeach
-              </ul>
-            @endif
-            <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:weatherConsole.sprayNote}</p>
-            <p class="mt-2 text-[0.8rem] text-[var(--text-3)]">{t:weatherConsole.beeNote}</p>
           </section>
 
           <p class="mt-4 text-[0.8rem] text-[var(--text-3)]">{{ updatedText }} {t:weatherConsole.source} <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="underline">Open-Meteo</a>.</p>

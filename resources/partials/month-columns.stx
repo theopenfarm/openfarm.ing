@@ -1,0 +1,10 @@
+<ol class="months">
+  @foreach (months as month)
+    <li title="{{ month.text }}">
+      <span class="month-value" aria-hidden="true">{{ month.flights || '' }}</span>
+      <span class="month-slot" aria-hidden="true"><span class="month-bar" style="height:{{ month.height }}%"></span></span>
+      <span class="month-name" aria-hidden="true">{{ month.short }}</span>
+      <span class="sr-only">{{ month.text }}</span>
+    </li>
+  @endforeach
+</ol>

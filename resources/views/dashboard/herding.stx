@@ -312,6 +312,7 @@ onDestroy(() => {
           @endforeach
         @endif
 
+        @if (mobs.length || completedCount || activeGrazingLocks.length || activeVetWithdrawals.length)
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <div>
@@ -319,7 +320,6 @@ onDestroy(() => {
               <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:herdingConsole.readinessLede}</p>
             </div>
             <div class="flex flex-wrap gap-1.5">
-              <a href="/api-docs" class="console-chip console-chip-link">{t:herdingConsole.chipDcadApi}</a>
               <a href="/dashboard/security?farm={{ farm.id }}" class="console-chip console-chip-link">{t:herdingConsole.chipFenceGuard}</a>
             </div>
           </div>
@@ -346,6 +346,7 @@ onDestroy(() => {
             </article>
           </div>
         </section>
+        @endif
 
         @if (canAuthorise && uncounted.length > 0)
           <section class="mt-4 console-panel">

@@ -1,0 +1,5 @@
+<ul class="chart-legend">
+  @foreach (['high', 'medium', 'low'] as severity)
+    <li><span class="chart-key sev-part severity-{{ severity }}" aria-hidden="true"></span>{t:enums.detectionSeverity.{{ severity }}}@if (tally) <strong>{{ tally.parts.find(part => part.severity === severity)?.count ?? 0 }}</strong>@endif</li>
+  @endforeach
+</ul>
