@@ -101,6 +101,22 @@ export const OPENFARMING_REGULATORY_SUNSETS: readonly RegulatorySunsetRule[] = [
     sunsetAt: '2027-02-18T00:00:00Z',
     successorUrl: 'https://openfarm.ing/docs/guide/regulatory-compliance',
   },
+  {
+    policyId: 'eu-data-act-2023-2854-switching',
+    title: 'EU Data Act (Reg. (EU) 2023/2854) Art. 29 Zero Cloud-Switching & Egress Fees',
+    deprecationAt: '2025-09-12T00:00:00Z',
+    enforceAt: '2027-01-12T00:00:00Z',
+    sunsetAt: '2027-01-12T00:00:00Z',
+    successorUrl: 'https://openfarm.ing/docs/guide/regulatory-compliance',
+  },
+  {
+    policyId: 'de-tierschnutztv-sow-mating-crate',
+    title: 'German TierSchNutztV §45(11a) End of Individual Mating-Center Sow Crate Transition',
+    deprecationAt: '2028-02-09T00:00:00Z',
+    enforceAt: '2029-02-09T00:00:00Z',
+    sunsetAt: '2029-02-09T00:00:00Z',
+    successorUrl: 'https://openfarm.ing/docs/guide/regulatory-compliance',
+  },
 ]
 
 export function auditRegulatoryPolicySunsets(
