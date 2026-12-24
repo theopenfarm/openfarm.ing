@@ -8,6 +8,7 @@ import { injectGlobalAutoImports } from '@stacksjs/server'
 import { verifyFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { listCspViolationSummary } from '../../app/Support/security/holding-audit'
 import { hashSecurityPin, setHoldingDuressPins } from '../../app/Support/security/resilience'
+import { noteCredentialCheck } from '../../app/Support/step-up'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -22,7 +23,7 @@ async function farmer(email: string) {
   assert(user?.id)
   const session = await Auth.loginUsingId(Number(user.id))
   assert(session)
-  return { id: Number(user.id), cookie: `${authCookieName()}=${String(session.token)}` }
+  return { id: Number(user.id), token: String(session.token), cookie: `${authCookieName()}=${String(session.token)}` }
 }
 
 async function send(path: string, cookie: string, body?: Record<string, unknown>, extra: Record<string, string> = {}): Promise<Response> {
@@ -88,6 +89,10 @@ assert.equal((await db.selectFrom('farms').select(['name']).where('id', '=', the
 
 // 2. API keys: created with a lifetime of 1 to 365 days, rotated, revoked, and
 // confined to the holding that issued them.
+const unconfirmed = await send('/api/account/api-keys', owner.cookie, { farm_id: farmId, label: 'FMIS', scopes: 'fmis:read', expires_days: 30 })
+assert.equal(unconfirmed.status, 403, 'a new key asks who is at the keyboard')
+assert.equal(((await unconfirmed.json()) as { code?: string }).code, 'step_up_required')
+noteCredentialCheck(owner.token, owner.id)
 assert.equal((await send('/api/account/api-keys', owner.cookie, { farm_id: farmId, expires_days: 0 })).status, 422, 'a key that expires at once is refused')
 assert.equal((await send('/api/account/api-keys', owner.cookie, { farm_id: farmId, op: 'explode' })).status, 422, 'an unknown operation is refused')
 const created = await send('/api/account/api-keys', owner.cookie, { farm_id: farmId, label: 'FMIS', scopes: 'fmis:read', expires_days: 30 })

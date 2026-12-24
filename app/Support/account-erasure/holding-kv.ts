@@ -57,6 +57,8 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'alerts:escalations': byIdPrefix,
   'alerts:streamed': byIdPrefix,
   'alerts:told': byIdPrefix,
+  'alerts:announced': byIdPrefix,
+  'security_duress_pending': byIdPrefix,
   // Which of our staff looked today, keyed by holding and person.
   'staff_views': byIdPrefix,
   'api_keys:farm': byId,
@@ -73,7 +75,6 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'holding_sth_keypair': byFarmTag,
   'holding_sth_latest': byFarmTag,
   'security_duress_pin_attempts': byFarmTag,
-  'holding_tenant_quota': byIdPrefix,
   'security_emergency_passes': byIdPrefix,
   'wildlife:kitzrettung_sessions': byIdPrefix,
   // Links the person made on someone else's holding go too.
@@ -91,7 +92,6 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'edge_enroll_dev': { kind: 'key', shapes: ['farm:id:'] },
   'holding_canary_tokens': { kind: 'key', shapes: ['farm:id:'] },
   'holding_macaroon_revoked': byFarmTagPrefix,
-  'holding_telemetry_seq': byFarmTagPrefix,
   'holding_feature_killswitch_override': { kind: 'key', shapes: [':id'] },
   'digest:sent': { kind: 'key', shapes: [':id'] },
   'api_keys:prefix_idx': { kind: 'value' },

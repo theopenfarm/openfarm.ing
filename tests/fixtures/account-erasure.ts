@@ -10,7 +10,7 @@ import { makeHash } from '@stacksjs/security'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { auditAllSecurityChains } from '../../app/Commands/SecurityVerifyChain'
-import { eraseAccount, receiptDigest } from '../../app/Support/account-erasure/erase'
+import { eraseAccount, mentions, receiptDigest } from '../../app/Support/account-erasure/erase'
 import { collectAccountExport, EXPORT_EXCLUDED_NAMESPACES } from '../../app/Support/account-export'
 import { createContractorTicket, listContractorTickets } from '../../app/Support/fleet/contractor-tickets'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
@@ -144,6 +144,13 @@ assert.equal((await auditAllSecurityChains()).brokenLinks, 0, 'every chain holds
 await application(bHolding.farm, bHolding.field, bHolding.flown, b.id, 'spray', '2026-06-01T08:00:00.000Z')
 await insert('demo_requests', { name: 'Farmer a', email: a.email })
 const bVisit = await insert('demo_requests', { name: 'Farmer b', email: b.email })
+
+// The queue holds mail for A that never went out, and one for a person whose
+// address only ends like A's.
+const queued = (to: string) => JSON.stringify({ job: 'SendWelcomeEmail', payload: { to } })
+await insert('jobs', { queue: 'emails', payload: queued(a.email.toUpperCase()), attempts: 0, available_at: 0 })
+await insert('failed_jobs', { connection: 'database', queue: 'emails', payload: queued('someone@example.test'), exception: `Error: no route to <${a.email}>`, failed_at: '2026-06-01 00:00:00' })
+const otherJob = await insert('jobs', { queue: 'emails', payload: queued(`anna.${a.email}`), attempts: 0, available_at: 0 })
 
 // Operational records on every holding, through the modules that write them.
 for (const [farm, owner] of [[aClean.farm, a.id], [aKept.farm, a.id], [bHolding.farm, b.id]] as const) {
@@ -343,6 +350,12 @@ assert.equal(receipt.erased.operation_receipts, 2, 'the receipt counts them')
 assert((await userRow(b.id)).name === 'Farmer b', 'B\'s account is untouched')
 assert(await userFromNativeRequest({ headers: new Headers({ cookie: `${authCookieName()}=${b.token}` }) }), 'B is still signed in')
 assert(await db.selectFrom('demo_requests').selectAll().where('id', '=', bVisit).executeTakeFirst(), 'B\'s visit request stays')
+
+for (const table of ['jobs', 'failed_jobs']) {
+  const rows = await db.selectFrom(table).selectAll().execute() as { id: number, payload: string, exception?: string }[]
+  assert(!rows.some(row => mentions(`${row.payload} ${row.exception ?? ''}`, a.email)), `no ${table} row names A`)
+}
+assert(await db.selectFrom('jobs').selectAll().where('id', '=', otherJob).executeTakeFirst(), 'mail to a longer address stays')
 
 // A's account: anonymized, disabled, signed out everywhere, recorded in the ledger.
 const aRow = await userRow(a.id)

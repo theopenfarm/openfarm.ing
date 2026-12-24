@@ -264,6 +264,36 @@ export async function eraseHolding(farmId: number, keptApplications: Set<number>
   return 'detached'
 }
 
+/**
+ * Work the queue still holds, or keeps because it failed, and errors recorded
+ * along the way can carry the person's address. The rows are read back and
+ * compared here: an address may contain the wildcards of a search.
+ */
+async function eraseQueuedMentions(address: string, tally: Tally): Promise<void> {
+  const sources = { jobs: ['payload'], failed_jobs: ['payload', 'exception'], errors: ['message', 'stack', 'additional_info'] } as const
+  for (const [table, columns] of Object.entries(sources)) {
+    const found = new Set<number>()
+    for (const column of columns) {
+      const rows = await db.selectFrom(table).select(['id', column]).where(column, 'like', `%${address}%`).execute() as Record<string, unknown>[]
+      for (const row of rows) {
+        if (mentions(String(row[column] ?? ''), address))
+          found.add(Number(row.id))
+      }
+    }
+    await deleteIds(table, [...found], tally)
+  }
+}
+
+/** Whether `text` names this very address, not one it is only a part of (`anna@hof.de` in `joanna@hof.de`). */
+export function mentions(text: string, address: string): boolean {
+  const lower = text.toLowerCase()
+  for (let at = lower.indexOf(address); at >= 0; at = lower.indexOf(address, at + 1)) {
+    if (!/[\w.+-]/.test(lower[at - 1] ?? '') && !/^(?:[\w-]|\.[a-z\d])/.test(lower.slice(at + address.length)))
+      return true
+  }
+  return false
+}
+
 /** Rows of the account's own sign-in that `disableUser` and `eraseSubject` leave behind. */
 async function eraseSignInRecords(userId: number, tally: Tally): Promise<void> {
   const tokenIds = [...new Set([
@@ -335,6 +365,9 @@ export async function eraseAccount(subject: ErasureSubject, options: { now?: Dat
       await deleteIds('operation_receipts', await ids(db.selectFrom('operation_receipts').select(['id']).where('owner_user_id', '=', userId)), erased)
       for (const holding of plan.holdings)
         await deleteIds('operation_receipts', await ids(db.selectFrom('operation_receipts').select(['id']).where('owner_farm_id', '=', holding.farmId)), erased)
+
+      if (address)
+        await eraseQueuedMentions(address, erased)
 
       // Visit requests are matched by address, so only a verified address
       // proves they are this person's.

@@ -61,6 +61,8 @@ export const EXPORT_EXCLUDED_NAMESPACES: Readonly<Record<string, string>> = {
   'alerts:outcomes': 'markers that an alert was sent, kept so none is sent twice',
   'alerts:escalations': 'markers of which alerts are still waiting for an answer',
   'alerts:told': 'markers of which upkeep warnings the owner already got by email',
+  'alerts:announced': 'markers of which incidents people were told of',
+  'security_duress_pending': 'a silent coercion alarm on its way, which must not show',
   'alerts:streamed': 'markers of which standing alerts the live feed has shown',
   'holding_sse_ring': 'the last live events, each of which is also in the record it announced',
   'holding_sse_seq': 'a sequence counter',
