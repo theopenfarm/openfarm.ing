@@ -31,6 +31,18 @@ export interface PrescriptionSafetyInput {
   /** Whether a Pflanzenschutzgesetz §18 aerial exemption is on file (for aerial spraying). */
   deliveryMode: 'tractor_isobus' | 'aerial_drone'
   aerialSprayExemptionRef?: string | null
+  /** Optional expiry date (ISO 8601) for the PflSchG §18 aerial spraying exemption. */
+  aerialSprayExemptionExpiresAt?: string | null
+  /** Optional qualifying terrain under PflSchG §18(2): steep_vineyard or forestry_crown. */
+  aerialTerrainCategory?: 'steep_vineyard' | 'forestry_crown' | 'other'
+  /** Optional advance public/authority notification lead time in hours (PflSchG §18(3) requires >= 48 h). */
+  aerialAdvanceNoticeHours?: number
+  /** True if any zone lies on a sealed/non-agricultural surface (yard, road, gravel - prohibited under PflSchG §12(2)). */
+  sealedOrNonAgriculturalSurface?: boolean
+  nonAgriculturalExemptionRef?: string | null
+  /** True if any zone lies in a PflSchAnwV §4 protected area (NSG, Nationalpark, WSG Zone I/II, FFH). */
+  inPflSchAnwVProtectedArea?: boolean
+  protectedAreaExemptionRef?: string | null
   hopperPayloadKg?: number
   zones: PrescriptionZone[]
   /** Cumulative nitrogen already applied to this field this season (kg N/ha). */
@@ -84,8 +96,30 @@ export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): P
     violations.push(`Prescription exceeds maximum ${MAX_PRESCRIPTION_ZONES} zones (${input.zones.length} supplied).`)
   }
 
-  if (input.deliveryMode === 'aerial_drone' && input.productKind === 'plant_protection' && !String(input.aerialSprayExemptionRef ?? '').trim())
-    violations.push('Aerial application of plant protection products is prohibited under Pflanzenschutzgesetz sec. 18 without a recorded exemption reference.')
+  if (input.productKind === 'plant_protection' && input.sealedOrNonAgriculturalSurface && !String(input.nonAgriculturalExemptionRef ?? '').trim()) {
+    violations.push('Plant protection on sealed or non-agricultural surfaces is prohibited under Pflanzenschutzgesetz sec. 12(2) without an explicit exemption reference.')
+  }
+
+  if (input.productKind === 'plant_protection' && input.inPflSchAnwVProtectedArea && !String(input.protectedAreaExemptionRef ?? '').trim()) {
+    violations.push('Plant protection inside a designated protected area (NSG, Nationalpark, FFH, WSG Zone I/II) is prohibited under PflSchAnwV sec. 4 without written exemption.')
+  }
+
+  if (input.deliveryMode === 'aerial_drone' && input.productKind === 'plant_protection') {
+    if (!String(input.aerialSprayExemptionRef ?? '').trim()) {
+      violations.push('Aerial application of plant protection products is prohibited under Pflanzenschutzgesetz sec. 18 without a recorded exemption reference.')
+    }
+    if (input.aerialSprayExemptionExpiresAt !== undefined && input.aerialSprayExemptionExpiresAt !== null) {
+      const expMs = Date.parse(input.aerialSprayExemptionExpiresAt)
+      if (!Number.isFinite(expMs) || expMs <= Date.now())
+        violations.push('Pflanzenschutzgesetz sec. 18 aerial spraying exemption has expired or has an unreadable expiry date.')
+    }
+    if (input.aerialTerrainCategory !== undefined && input.aerialTerrainCategory !== 'steep_vineyard' && input.aerialTerrainCategory !== 'forestry_crown') {
+      violations.push('Pflanzenschutzgesetz sec. 18(2) restricts aerial PPP exemptions to steep-slope vineyards or forestry crowns.')
+    }
+    if (input.aerialAdvanceNoticeHours !== undefined && (!Number.isFinite(input.aerialAdvanceNoticeHours) || input.aerialAdvanceNoticeHours < 48)) {
+      violations.push('Pflanzenschutzgesetz sec. 18(3) requires at least 48 hours advance notification before aerial PPP application.')
+    }
+  }
 
   if (input.deliveryMode === 'aerial_drone' && input.hopperPayloadKg !== undefined) {
     if (!Number.isFinite(input.hopperPayloadKg) || input.hopperPayloadKg < 0) {

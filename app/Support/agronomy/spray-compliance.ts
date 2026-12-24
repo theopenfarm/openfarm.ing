@@ -134,6 +134,15 @@ export interface SprayLocation {
  */
 export const RECORD_CONTENT_FROM = '2026-01-01'
 
+/** Reg. (EU) 2023/564 Art. 1(3): from 1 January 2027, records must be transferred into electronic machine-readable format within 30 days. */
+export const ELECTRONIC_MANDATORY_FROM = '2027-01-01'
+export const ELECTRONIC_TRANSFER_MAX_DAYS = 30
+
+/** Standard German BVL plant-protection product authorisation format (e.g. 006543-00). */
+export const BVL_REG_NO_RE = /^\d{6}-\d{2}$/
+
+export type SprayTypeOfUse = 'surface_treatment' | 'seed_treatment' | 'indoor_storage'
+
 /** A recorded spray whose details nobody has confirmed yet. */
 export interface UnconfirmedSpray {
   lockoutId: string
@@ -149,6 +158,8 @@ export interface SprayJournalEntry {
   revision?: string
   operatorId?: number
   appliedAt: string
+  /** When the entry was recorded electronically; checked against the 30-day Reg. (EU) 2023/564 Art. 1(3) transfer window. */
+  recordedAt?: string
   fieldName: string
   crop: string
   treatedHectares: number
@@ -164,10 +175,14 @@ export interface SprayJournalEntry {
   windSpeedMs?: number
   deltaTC?: number
   waterwayBufferM?: number
-  /** Annex to Reg. (EU) 2023/564. A field is always the first of its three types of use. */
-  typeOfUse?: 'surface_treatment'
+  /** Annex to Reg. (EU) 2023/564: surface treatment (land area), seed treatment, or indoor/storage treatment. */
+  typeOfUse?: SprayTypeOfUse
   eppoCode?: string
+  /** Optional EPPO code of the target pest/weed/disease (IPM / SUD Art. 14). */
+  targetOrganismEppo?: string
   growthStageBbch?: number
+  /** Application start time (HH:MM or ISO timestamp), mandatory under Reg. (EU) 2023/564 when time-of-day conditions (e.g. B2) apply. */
+  applicationStartTime?: string
   location?: SprayLocation
   retainUntil: string
 }
@@ -176,12 +191,26 @@ export interface SprayJournalEntry {
 export function missingRecordContent(entry: SprayJournalEntry): string[] {
   if (entry.appliedAt < RECORD_CONTENT_FROM)
     return []
+  const hasStartTime = Boolean(entry.applicationStartTime?.trim())
+    || (typeof entry.appliedAt === 'string' && /T\d{2}:\d{2}/.test(entry.appliedAt))
   return [
     ...(entry.eppoCode ? [] : ['eppo_code']),
     ...(entry.typeOfUse ? [] : ['type_of_use']),
     ...(entry.location ? [] : ['location']),
     ...(entry.operatorName ? [] : ['operator_name']),
+    ...(entry.beeClass === 'B2' && !hasStartTime ? ['application_start_time'] : []),
   ]
+}
+
+/** Entries whose electronic recording lagged more than 30 days after application (Reg. (EU) 2023/564 Art. 1(3)). */
+export function electronicRecordingLagDays(entry: SprayJournalEntry): number | null {
+  if (!entry.recordedAt)
+    return null
+  const appliedMs = Date.parse(entry.appliedAt)
+  const recordedMs = Date.parse(entry.recordedAt)
+  if (!Number.isFinite(appliedMs) || !Number.isFinite(recordedMs))
+    return null
+  return Number(((recordedMs - appliedMs) / 86_400_000).toFixed(1))
 }
 
 export function buildSprayJournal(
@@ -192,6 +221,13 @@ export function buildSprayJournal(
   /** Sprays on record that are not in the journal yet. They are listed, never left out in silence. */
   unconfirmed: readonly UnconfirmedSpray[] = [],
 ) {
+  const lateElectronicEntries = entries.flatMap((e) => {
+    const lagDays = electronicRecordingLagDays(e)
+    return lagDays !== null && lagDays > ELECTRONIC_TRANSFER_MAX_DAYS
+      ? [{ entryId: e.entryId, appliedAt: e.appliedAt, recordedAt: e.recordedAt!, lagDays }]
+      : []
+  })
+
   const core = {
     standard: 'PflSchG §11 / EU 1107/2009 Art. 67 / EU 2023/564',
     retentionYears: 3,
@@ -205,6 +241,7 @@ export function buildSprayJournal(
       const missing = missingRecordContent(e)
       return missing.length > 0 ? [{ entryId: e.entryId, missing }] : []
     }),
+    lateElectronicEntries,
     unconfirmedCount: unconfirmed.length,
     unconfirmed,
   }
@@ -226,27 +263,36 @@ export function buildSprayJournal(
       'waterway_buffer_m',
       'statutory_retain_until', 'map_id', 'revision', 'operator_id',
       'rate_kg_per_ha', 'operator_name', 'type_of_use', 'eppo_code', 'bbch_stage', 'location_kind', 'location', 'record_status',
+      'application_start_time', 'target_organism_eppo', 'total_product_quantity', 'total_quantity_unit', 'recorded_at', 'electronic_lag_days',
     ],
-    [...entries.map(e => [
-      e.entryId,
-      e.appliedAt,
-      e.fieldName,
-      e.crop,
-      e.treatedHectares,
-      e.productName,
-      e.bvlRegistrationNo,
-      e.rateLPerHa ?? '',
-      e.beeClass,
-      e.operatorCertificateId,
-      e.windSpeedMs ?? '',
-      e.deltaTC ?? '',
-      e.waterwayBufferM ?? '',
-      e.retainUntil, e.mapId ?? '', e.revision ?? '', e.operatorId ?? '',
-      e.rateKgPerHa ?? '', e.operatorName ?? '', e.typeOfUse ?? '', e.eppoCode ?? '', e.growthStageBbch ?? '',
-      e.location?.kind ?? '', e.location?.value ?? '',
-      missingRecordContent(e).length > 0 ? `missing ${missingRecordContent(e).join(' ')}` : 'complete',
-    ]), ...unconfirmed.map(u => [
+    [...entries.map((e) => {
+      const rate = e.rateLPerHa ?? e.rateKgPerHa
+      const totalQty = typeof rate === 'number' && Number.isFinite(rate) ? Number((rate * e.treatedHectares).toFixed(3)) : ''
+      const totalUnit = e.rateLPerHa !== undefined ? 'L' : e.rateKgPerHa !== undefined ? 'kg' : ''
+      const lagDays = electronicRecordingLagDays(e)
+      return [
+        e.entryId,
+        e.appliedAt,
+        e.fieldName,
+        e.crop,
+        e.treatedHectares,
+        e.productName,
+        e.bvlRegistrationNo,
+        e.rateLPerHa ?? '',
+        e.beeClass,
+        e.operatorCertificateId,
+        e.windSpeedMs ?? '',
+        e.deltaTC ?? '',
+        e.waterwayBufferM ?? '',
+        e.retainUntil, e.mapId ?? '', e.revision ?? '', e.operatorId ?? '',
+        e.rateKgPerHa ?? '', e.operatorName ?? '', e.typeOfUse ?? '', e.eppoCode ?? '', e.growthStageBbch ?? '',
+        e.location?.kind ?? '', e.location?.value ?? '',
+        missingRecordContent(e).length > 0 ? `missing ${missingRecordContent(e).join(' ')}` : 'complete',
+        e.applicationStartTime ?? '', e.targetOrganismEppo ?? '', totalQty, totalUnit, e.recordedAt ?? '', lagDays ?? '',
+      ]
+    }), ...unconfirmed.map(u => [
       u.lockoutId, u.appliedAt, u.fieldName, '', '', u.productName, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'details not confirmed',
+      '', '', '', '', '', '',
     ])],
   )
 

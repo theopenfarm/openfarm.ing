@@ -73,14 +73,25 @@ function recordDetails(data: Record<string, any>, field: any) {
     throw new RangeError('Give the amount per hectare, in litres or in kilograms.')
   if (!BEE_HAZARD_CLASSES.includes(data.beeClass))
     throw new RangeError('Verify the bee class.')
+  const rawUse = typeof data.typeOfUse === 'string' && ['surface_treatment', 'seed_treatment', 'indoor_storage'].includes(data.typeOfUse)
+    ? data.typeOfUse as SprayJournalEntry['typeOfUse']
+    : 'surface_treatment' as const
+  const targetEppo = typeof data.targetOrganismEppo === 'string' && /^[A-Z0-9]{5,6}$/i.test(data.targetOrganismEppo.trim())
+    ? data.targetOrganismEppo.trim().toUpperCase()
+    : undefined
+  const startTime = typeof data.applicationStartTime === 'string' && data.applicationStartTime.trim()
+    ? data.applicationStartTime.trim().slice(0, 32)
+    : undefined
   return {
     ...(litres ? { rateLPerHa: litres } : { rateKgPerHa: kilograms! }),
     bvlRegistrationNo: required(data.bvlRegistrationNo, 'product registration'),
     operatorName: required(data.operatorName, 'the name of the person who sprayed'),
     operatorCertificateId: required(data.operatorCertificateId, 'operator certificate'),
     beeClass: data.beeClass as SprayJournalEntry['beeClass'],
-    typeOfUse: 'surface_treatment' as const,
+    typeOfUse: rawUse,
     eppoCode,
+    ...(targetEppo ? { targetOrganismEppo: targetEppo } : {}),
+    ...(startTime ? { applicationStartTime: startTime } : {}),
     ...(typeof stage === 'number' ? { growthStageBbch: stage } : {}),
     location: sprayLocation(data.iacsParcel, field),
   }
@@ -415,7 +426,7 @@ export async function applicationHistory(farmId: number, name: string, from?: st
             || !BEE_HAZARD_CLASSES.includes(entry.beeClass) || !((entry.rateLPerHa ?? entry.rateKgPerHa ?? 0) > 0) || !entry.retainUntil)
             throw new Error('Incomplete spray application.')
           // Entries recorded before the period was counted from the year's end say too early a day.
-          entries.push({ ...entry, retainUntil: sprayKeptUntil(entry.appliedAt) })
+          entries.push({ ...entry, recordedAt: entry.recordedAt ?? (typeof row.recorded_at === 'string' ? row.recorded_at : undefined), retainUntil: sprayKeptUntil(entry.appliedAt) })
           passes.push({ fieldId: row.field_id, hectares: entry.treatedHectares, nitrogenKg: null })
         }
         cursor = row.id

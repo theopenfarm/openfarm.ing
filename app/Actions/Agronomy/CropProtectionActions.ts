@@ -6,8 +6,14 @@ import { rateLimit } from '@stacksjs/router'
 import { BEE_HAZARD_CLASSES, evaluateBeeProtectionB1B4, PYRETHROID_MIX_NOTES } from '../../Support/agronomy/bee-protection-b1b4'
 import { evaluateCopperFungicideCap } from '../../Support/agronomy/copper-fungicide-cap'
 import { DISEASE_MODEL_CROPS, evaluateCropDiseaseRisk } from '../../Support/agronomy/disease-models'
+import { BVL_NW_CODES, evaluateDriftWaterAndSeedDust } from '../../Support/agronomy/drift-water-matrix'
+import { evaluateIpmCompliance } from '../../Support/agronomy/ipm-compliance'
 import { evaluateMycotoxinGuard } from '../../Support/agronomy/mycotoxin-guard'
 import { checkFieldEntryClearance, FIELD_ENTRY_ACTIVITIES, listFieldSprayLockouts, LOCKOUT_LIMITS, recordFieldSprayLockout, voidFieldSprayLockout } from '../../Support/agronomy/phi-rei-lockout'
+import { AERIAL_TERRAINS, APPLICATION_PLATFORMS, evaluatePflSchGGate, JKI_DRIFT_CLASSES } from '../../Support/agronomy/pflschg-gate'
+import { evaluateSubstanceBanAndNtMatrix, GLYPHOSATE_PURPOSES, NT_CONDITION_CODES } from '../../Support/agronomy/pflschanwv-substance'
+import { evaluatePppAuthorisation } from '../../Support/agronomy/ppp-authorisation'
+import { evaluatePppStorageCompliance } from '../../Support/agronomy/ppp-storage'
 import { evaluateHerbicideResistanceRisk, HRAC_GROUPS } from '../../Support/agronomy/resistance-guard'
 import { evaluateSeedPotatoVirus } from '../../Support/agronomy/seed-potato-virus'
 import { evaluateSprayerWashpadPhytobac } from '../../Support/agronomy/sprayer-washpad-phytobac'
@@ -389,4 +395,163 @@ export const SprayerWashpadAction = defineAssessment({
     inFieldTripleRinsePerformed: need.boolean(),
   },
   evaluate: ({ facilityName = '', ...input }) => evaluateSprayerWashpadPhytobac({ facilityName, ...input }),
+})
+
+export const PflSchGGateAction = defineAssessment({
+  name: 'PflSchGGateAction',
+  description: 'Evaluate PflSchG (§3/§9/§11/§12/§16/§18), PflSchAnwV, PflSchGerätV, Reg. (EC) 1107/2009, Dir. 2009/128/EC IPM, and Reg. (EU) 2023/564 pre-spray compliance',
+  path: '/api/agronomy/pflschg-gate',
+  limit: 'agronomy-pflschg-gate',
+  fields: {
+    operatorSachkundeId: need.string({ maxLength: 80 }),
+    lastFortbildungDateIso: need.timestamp(),
+    sprayerInspectionExpiresAtIso: need.timestamp(),
+    applicationPlatform: need.oneOf(APPLICATION_PLATFORMS),
+    bvlRegistrationNo: need.string({ maxLength: 32 }),
+    productName: need.string({ maxLength: 160 }),
+    productAuthorisationExpiresAtIso: need.timestamp(),
+    revokedImmediateBan: maybe.boolean(),
+    useUpDeadlineIso: maybe.timestamp(),
+    requiredJkiDriftClassPct: need.oneOf(JKI_DRIFT_CLASSES),
+    installedJkiDriftClassPct: need.oneOf(JKI_DRIFT_CLASSES),
+    requiredWaterwayBufferM: need.number({ min: 0, max: 500 }),
+    actualWaterwayDistanceM: need.number({ min: 0, max: 100_000 }),
+    permanentGreenStripAlongWater: maybe.boolean(),
+    slopeTowardWaterPercent: need.number({ min: 0, max: 100 }),
+    vegetatedRunoffStripM: maybe.number({ min: 0, max: 500 }),
+    parcelTileDrained: maybe.boolean(),
+    productCarriesNw800DrainageBan: maybe.boolean(),
+    productCarriesNgGroundwaterBan: maybe.boolean(),
+    inGroundwaterSensitivityZone: maybe.boolean(),
+    operatorPpeVerified: need.boolean(),
+    ipmThresholdVerified: need.boolean(),
+    nonChemicalAlternativesEvaluated: need.boolean(),
+    sealedOrNonAgriculturalSurface: need.boolean(),
+    nonAgriculturalExemptionRef: maybe.string({ maxLength: 120 }),
+    inPflSchAnwVProtectedArea: need.boolean(),
+    protectedAreaExemptionRef: maybe.string({ maxLength: 120 }),
+    aerialExemptionRef: maybe.string({ maxLength: 120 }),
+    aerialExemptionExpiresAtIso: maybe.timestamp(),
+    aerialTerrain: maybe.oneOf(AERIAL_TERRAINS),
+    aerialAdvanceNoticeHours: maybe.number({ min: 0, max: 1000 }),
+    cropEppoCode: need.string({ maxLength: 12 }),
+    iacsParcelOrCoords: need.string({ maxLength: 120 }),
+    bbchStage: maybe.integer({ min: 0, max: 99 }),
+    evaluatedAtIso: maybe.timestamp(),
+  },
+  evaluate: evaluatePflSchGGate,
+})
+
+export const PppStorageCheckAction = defineAssessment({
+  name: 'PppStorageCheckAction',
+  description: 'Audit plant-protection chemical store against TRGS 510, GefStoffV §8, WHG bunding, PflSchG §12(5) disposal, EN 1717 air gap, and PAMIRA',
+  path: '/api/agronomy/ppp-storage-check',
+  limit: 'agronomy-ppp-storage-check',
+  fields: {
+    storeName: maybe.string({ maxLength: 120 }),
+    lockedSachkundeOnlyAccess: need.boolean(),
+    originalLabelledContainersOnly: need.boolean(),
+    separatedFromFoodAndFeed: need.boolean(),
+    totalLiquidVolumeLiters: need.number({ min: 0, max: 1_000_000 }),
+    largestContainerLiters: need.number({ min: 0, max: 100_000 }),
+    containmentBundCapacityLiters: need.number({ min: 0, max: 1_000_000 }),
+    inWaterProtectionZone: need.boolean(),
+    floorDrainsSealedOrAbsent: need.boolean(),
+    storeTempC: need.number({ min: -40, max: 70 }),
+    safetyDataSheetsAndInventoryCurrent: need.boolean(),
+    emergencySpillAndEyewashKitReady: need.boolean(),
+    expiredPastUseUpProductsInActiveStock: need.integer({ min: 0, max: 10_000 }),
+    fillStationEn1717AirGapVerified: need.boolean(),
+    emptyContainersTripleRinsedPamira: need.boolean(),
+  },
+  evaluate: evaluatePppStorageCompliance,
+})
+
+export const SubstanceBanCheckAction = defineAssessment({
+  name: 'SubstanceBanCheckAction',
+  description: 'Check EU/German PflSchAnwV active-substance bans, glyphosate §3b restrictions, and BVL NT101-NT109 terrestrial drift buffer matrix',
+  path: '/api/agronomy/substance-ban-check',
+  limit: 'agronomy-substance-ban-check',
+  fields: {
+    activeSubstance: need.string({ maxLength: 80 }),
+    glyphosatePurpose: maybe.oneOf(GLYPHOSATE_PURPOSES),
+    inWaterOrSpringProtectionArea: need.boolean(),
+    inCoreNatureProtectedArea: need.boolean(),
+    ntConditionCode: need.oneOf(NT_CONDITION_CODES),
+    distanceToTerrestrialEdgeStructureM: need.number({ min: 0, max: 100_000 }),
+    installedJkiDriftClassPct: need.oneOf(JKI_DRIFT_CLASSES),
+    municipalityMeetsKleinstrukturenThreshold: maybe.boolean(),
+  },
+  evaluate: evaluateSubstanceBanAndNtMatrix,
+})
+
+export const DriftWaterMatrixAction = defineAssessment({
+  name: 'DriftWaterMatrixAction',
+  description: 'Evaluate BVL NW605-642 surface-water buffer & JKI nozzle matrix, NW701/NW706 slope runoff, and NH677-NH681 treated-seed Heubach dust limits',
+  path: '/api/agronomy/drift-water-matrix',
+  limit: 'agronomy-drift-water-matrix',
+  fields: {
+    nwConditionCode: need.oneOf(BVL_NW_CODES),
+    installedJkiDriftClassPct: need.oneOf(JKI_DRIFT_CLASSES),
+    labelBaseDistanceM: need.number({ min: 0, max: 500 }),
+    labelDistanceAt50PctM: maybe.number({ min: 0, max: 500 }),
+    labelDistanceAt75PctM: maybe.number({ min: 0, max: 500 }),
+    labelDistanceAt90PctM: maybe.number({ min: 0, max: 500 }),
+    actualWaterwayDistanceM: need.number({ min: 0, max: 100_000 }),
+    permanentGreenStripAlongWater: need.boolean(),
+    slopeTowardWaterPercent: need.number({ min: 0, max: 100 }),
+    vegetatedRunoffStripM: maybe.number({ min: 0, max: 500 }),
+    sowingTreatedSeed: need.boolean(),
+    pneumaticPlanterDeflectorInstalled: maybe.boolean(),
+    seedHeubachDustGPer100kSeeds: maybe.number({ min: 0, max: 100 }),
+    windSpeedAtSowingMs: maybe.number({ min: 0, max: 60 }),
+  },
+  evaluate: evaluateDriftWaterAndSeedDust,
+})
+
+export const IpmComplianceAction = defineAssessment({
+  name: 'IpmComplianceAction',
+  description: 'Audit Integrated Pest Management (PflSchG §3 / Dir. 2009/128/EC Annex III 8 principles), FRAC/IRAC/HRAC MoA rotation, PPE, EN 15695 Cat. 4 cab, and worker re-entry notice',
+  path: '/api/agronomy/ipm-check',
+  limit: 'agronomy-ipm-check',
+  fields: {
+    parcelName: need.string({ maxLength: 120 }),
+    targetPestOrWeed: need.string({ maxLength: 120 }),
+    preventiveCulturalMeasuresDocumented: need.boolean(),
+    fieldMonitoringCompleted: need.boolean(),
+    economicDamageThresholdExceeded: need.boolean(),
+    nonChemicalAlternativeEvaluated: need.boolean(),
+    doseMinimizedOrSpotTreated: need.boolean(),
+    plannedMoaGroup: need.string({ maxLength: 40 }),
+    priorSeasonMoaGroups: need.array(need.string({ maxLength: 40 }), { maxItems: 64 }),
+    operatorPpeVerified: need.boolean(),
+    cabCat4FilterRequired: need.boolean(),
+    cabCat4FilterVerified: maybe.boolean(),
+    reentryNoticePostedForWorkers: need.boolean(),
+  },
+  evaluate: evaluateIpmCompliance,
+})
+
+export const PppAuthorisationAction = defineAssessment({
+  name: 'PppAuthorisationAction',
+  description: 'Verify PflSchG §12 Indikationszulassung, Reg. (EC) 1107/2009 Art. 46 Aufbrauchfrist & Art. 53 emergency derogation, PflSchG §46 GP-number, and EU 2018/848 organic compatibility',
+  path: '/api/agronomy/ppp-authorisation-check',
+  limit: 'agronomy-ppp-authorisation-check',
+  fields: {
+    productName: need.string({ maxLength: 120 }),
+    bvlRegistrationNumber: need.string({ maxLength: 40 }),
+    isParallelImport: need.boolean(),
+    parallelImportGpNumber: maybe.string({ maxLength: 40 }),
+    indicationMatchesCropAndPest: need.boolean(),
+    section22PermitRef: maybe.string({ maxLength: 80 }),
+    art53EmergencyPermitRef: maybe.string({ maxLength: 80 }),
+    art53ExpiresAtIso: maybe.timestamp(),
+    authorisationStatus: need.oneOf(['active', 'grace_period_aufbrauchfrist', 'revoked_immediate_hazard', 'expired'] as const),
+    useUpGraceEndsAtIso: maybe.timestamp(),
+    organicCertifiedParcel: need.boolean(),
+    listedInEuOrganicAnnexI: maybe.boolean(),
+    distanceToAdjacentOrganicParcelM: maybe.number({ min: 0, max: 100_000 }),
+    plannedApplicationDateIso: need.timestamp(),
+  },
+  evaluate: evaluatePppAuthorisation,
 })
