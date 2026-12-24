@@ -155,7 +155,7 @@ const marginAssumptions = grossMargin
     })
   : ''
 const breakEvenLine = grossMargin?.breakEvenHectaresForOwnDock
-  ? strings.fillPlaceholders(copy.sustainabilityConsole.breakEvenDock, { hectares: grossMargin.breakEvenHectaresForOwnDock, cost: grossMargin.annualDockCostEur })
+  ? strings.fillPlaceholders(copy.sustainabilityConsole.breakEvenDock, { hectares: grossMargin.breakEvenHectaresForOwnDock, cost: strings.formatEuros(grossMargin.annualDockCostEur).replace('EUR ', '') })
   : ''
 </script>
 
@@ -286,22 +286,35 @@ onDestroy(() => {
 
         @endif
         <div class="grid gap-4 md:grid-cols-2 mt-4">
-          <section class="p-4 console-panel">
+          <section class="console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:sustainabilityConsole.lotTraceability}</h2>
-              <span class="console-panel-meta">{{ harvestLots.length }}</span>
+              <h2 class="console-panel-title">{t:sustainabilityConsole.lotTraceability} ({{ harvestLots.length }})</h2>
             </div>
+            @if (harvestLots.length > 0)
+              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                @foreach (harvestLots as lot)
+                  <li class="flex justify-between py-1.5">
+                    <span><strong>{{ lot.lotCode }}</strong> · {{ lot.crop }} ({t:enums.lotStage.{{ lot.latestStage }}})</span>
+                    <span class="telemetry">{t:enums.lotSaleStatus.{{ lot.saleStatus }}}</span>
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLots}</p>
+            @endif
             @if (canRecord)
-            <form method="POST" action="/api/agronomy/lots" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
+            <details class="mt-3 console-fold no-print">
+            <summary class="font-semibold text-[0.88rem]">{t:sustainabilityConsole.addLot}</summary>
+            <form method="POST" action="/api/agronomy/lots" class="grid gap-2 items-end sm:grid-cols-2 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.lotCode}</span>
-                <input type="text" name="lot_code" required placeholder="LOT-2026-WW-01" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="lot_code" required placeholder="LOT-2026-WW-01" class="flight-input">
               </label>
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.stage}</span>
-                <select name="stage" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <select name="stage" class="flight-input">
                   <option value="seeding">{t:sustainabilityConsole.stageSeed}</option>
                   <option value="harvest" selected>{t:enums.lotStage.harvest}</option>
                   <option value="silo_intake">{t:enums.lotStage.silo_intake}</option>
@@ -313,7 +326,7 @@ onDestroy(() => {
               @if (holdingFields.length > 0)
                 <label class="grid gap-1 min-w-0 text-[0.78rem]">
                   <span>{t:sustainabilityConsole.parcel}</span>
-                  <select name="field_id" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <select name="field_id" class="flight-input">
                     @foreach (holdingFields as f)
                       <option value="{{ f.id }}">{{ f.name }} ({{ f.crop }})</option>
                     @endforeach
@@ -327,93 +340,37 @@ onDestroy(() => {
               @endif
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.crop}</span>
-                <input type="text" name="crop" placeholder="{t:sustainabilityConsole.cropFromField}" maxlength="64" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="crop" placeholder="{t:sustainabilityConsole.cropFromField}" maxlength="64" class="flight-input">
               </label>
               <label class="grid gap-1 min-w-0 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.tonnes}</span>
-                <input type="number" inputmode="decimal" min="0.000001" step="0.000001" name="tonnes" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="number" inputmode="decimal" min="0.000001" step="0.000001" name="tonnes" class="flight-input">
               </label>
               <label class="grid gap-1 min-w-0 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.eventTime}</span>
-                <input type="datetime-local" name="occurred_at" max="{{ latestLotTime }}" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="datetime-local" name="occurred_at" max="{{ latestLotTime }}" class="flight-input">
               </label>
               <label class="grid gap-1 min-w-0 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.receivingSilo}</span>
-                <input type="text" name="silo_id" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="silo_id" class="flight-input">
               </label>
               <label class="grid gap-1 min-w-0 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.buyerReference}</span>
-                <input type="text" name="buyer_ref" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="buyer_ref" class="flight-input">
               </label>
               <label class="grid gap-1 min-w-0 text-[0.78rem]">
                 <span>{t:sustainabilityConsole.evidenceReference}</span>
-                <input type="text" maxlength="200" name="evidence_ref" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" maxlength="200" name="evidence_ref" class="flight-input">
               </label>
               <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-fit flight-submit">{t:sustainabilityConsole.recordLotEvent}</button>
             </form>
-            @endif
-            @if (harvestLots.length > 0)
-              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
-                @foreach (harvestLots as lot)
-                  <li class="flex justify-between py-1.5">
-                    <span><strong>{{ lot.lotCode }}</strong> · {{ lot.crop }} ({t:enums.lotStage.{{ lot.latestStage }}})</span>
-                    <span class="telemetry">{t:enums.lotSaleStatus.{{ lot.saleStatus }}}</span>
-                  </li>
-                @endforeach
-              </ul>
-            @else
-              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLots}</p>
+            </details>
             @endif
           </section>
-          <section class="p-4 console-panel">
+          <section class="console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:sustainabilityConsole.lockoutsTitle}</h2>
-              <span class="console-panel-meta">{{ activeLockouts.length }}</span>
+              <h2 class="console-panel-title">{t:sustainabilityConsole.lockoutsTitle} ({{ activeLockouts.length }})</h2>
             </div>
-            @if (canRecord)
-            <form method="POST" action="/api/agronomy/phi-rei" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
-              @include('form-refusal.stx')
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              @if (holdingFields.length > 0)
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.parcel}</span>
-                  <select name="field_id" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    @foreach (holdingFields as f)
-                      <option value="{{ f.id }}">{{ f.name }}</option>
-                    @endforeach
-                  </select>
-                </label>
-              @else
-                <div class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.parcel}</span>
-                  <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">{t:sustainabilityConsole.addParcelFirst}</a>
-                </div>
-              @endif
-              <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                <span>{t:sustainabilityConsole.productName}</span>
-                <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-              </label>
-              <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                <span>{t:sustainabilityConsole.sprayedAt}</span>
-                <input type="datetime-local" name="sprayed_at" max="{{ latestLotTime }}" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-              </label>
-              <div class="grid gap-2 grid-cols-1 sm:col-span-2 sm:grid-cols-3">
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.rei} (h)</span>
-                  <input type="number" inputmode="numeric" min="0" max="720" name="rei_hours" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.grazingBan} (d)</span>
-                  <input type="number" inputmode="numeric" min="0" max="400" name="grazing_ban_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                  <span>{t:sustainabilityConsole.phi} (d)</span>
-                  <input type="number" inputmode="numeric" min="0" max="400" name="phi_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-              </div>
-              <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sustainabilityConsole.recordLockout}</button>
-            </form>
-            @endif
             @if (activeLockouts.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (activeLockouts as lk)
@@ -427,7 +384,7 @@ onDestroy(() => {
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:enteredWrong.reason}</span>
-                            <input type="text" name="reason" required maxlength="200" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="reason" required maxlength="200" class="flight-input">
                           </label>
                           <button aria-describedby="lockout-{{ lk.id }}-name" type="submit" class="console-chip console-chip-link">{t:enteredWrong.button}</button>
                         </form>
@@ -438,6 +395,53 @@ onDestroy(() => {
               </ul>
             @else
               <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLockouts}</p>
+            @endif
+            @if (canRecord)
+            <details class="mt-3 console-fold no-print">
+            <summary class="font-semibold text-[0.88rem]">{t:sustainabilityConsole.addLockout}</summary>
+            <form method="POST" action="/api/agronomy/phi-rei" class="grid gap-2 items-end sm:grid-cols-2 mt-3">
+              @include('form-refusal.stx')
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              @if (holdingFields.length > 0)
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.parcel}</span>
+                  <select name="field_id" class="flight-input">
+                    @foreach (holdingFields as f)
+                      <option value="{{ f.id }}">{{ f.name }}</option>
+                    @endforeach
+                  </select>
+                </label>
+              @else
+                <div class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.parcel}</span>
+                  <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">{t:sustainabilityConsole.addParcelFirst}</a>
+                </div>
+              @endif
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.productName}</span>
+                <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="flight-input">
+              </label>
+              <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                <span>{t:sustainabilityConsole.sprayedAt}</span>
+                <input type="datetime-local" name="sprayed_at" max="{{ latestLotTime }}" class="flight-input">
+              </label>
+              <div class="grid gap-2 grid-cols-1 sm:col-span-2 sm:grid-cols-3">
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.rei}</span>
+                  <input type="number" inputmode="numeric" min="0" max="720" name="rei_hours" required class="flight-input">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.grazingBan}</span>
+                  <input type="number" inputmode="numeric" min="0" max="400" name="grazing_ban_days" required class="flight-input">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>{t:sustainabilityConsole.phi}</span>
+                  <input type="number" inputmode="numeric" min="0" max="400" name="phi_days" required class="flight-input">
+                </label>
+              </div>
+              <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sustainabilityConsole.recordLockout}</button>
+            </form>
+            </details>
             @endif
             @if (sprayBacklog.length > 0)
               <h3 class="m-0 mt-4 font-semibold text-[0.88rem]">{{ backlogHeading }}</h3>
@@ -455,34 +459,34 @@ onDestroy(() => {
                           <input type="hidden" name="lockout_id" value="{{ spray.lockoutId }}">
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.crop}</span>
-                            <input type="text" name="crop" required maxlength="80" value="{{ spray.crop }}" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="crop" required maxlength="80" value="{{ spray.crop }}" class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.eppo}</span>
-                            <input type="text" name="eppo_code" required minlength="5" maxlength="6" pattern="[A-Za-z0-9]{5,6}" placeholder="TRZAW" autocapitalize="characters" spellcheck="false" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="eppo_code" required minlength="5" maxlength="6" pattern="[A-Za-z0-9]{5,6}" placeholder="TRZAW" autocapitalize="characters" spellcheck="false" class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.hectares}</span>
-                            <input type="number" inputmode="decimal" step="any" min="0" max="{{ spray.hectares }}" name="treated_hectares" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="number" inputmode="decimal" step="any" min="0" max="{{ spray.hectares }}" name="treated_hectares" required class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.rate}</span>
-                            <input type="number" inputmode="decimal" step="any" min="0" name="rate" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="number" inputmode="decimal" step="any" min="0" name="rate" required class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.unit}</span>
-                            <select name="rate_unit" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <select name="rate_unit" class="flight-input">
                               <option value="l_ha">l/ha</option>
                               <option value="kg_ha">kg/ha</option>
                             </select>
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.registration}</span>
-                            <input type="text" name="bvl_registration_no" required maxlength="60" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="bvl_registration_no" required maxlength="60" class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.beeClass}</span>
-                            <select name="bee_class" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <select name="bee_class" required class="flight-input">
                               <option value="">{t:sprayRecord.choose}</option>
                               <option value="B1">B1</option>
                               <option value="B2">B2</option>
@@ -492,31 +496,31 @@ onDestroy(() => {
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.operator}</span>
-                            <input type="text" name="operator_name" required maxlength="120" autocomplete="name" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="operator_name" required maxlength="120" autocomplete="name" class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.certificate}</span>
-                            <input type="text" name="operator_certificate_id" required maxlength="80" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="operator_certificate_id" required maxlength="80" class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.parcel}</span>
-                            <input type="text" name="iacs_parcel" maxlength="40" @if (spray.needsParcel) required @endif class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="iacs_parcel" maxlength="40" @if (spray.needsParcel) required @endif class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.stage}</span>
-                            <input type="number" inputmode="numeric" min="0" max="99" name="growth_stage_bbch" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="number" inputmode="numeric" min="0" max="99" name="growth_stage_bbch" class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.wind}</span>
-                            <input type="number" inputmode="decimal" step="any" min="0" max="60" name="wind_speed_ms" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="number" inputmode="decimal" step="any" min="0" max="60" name="wind_speed_ms" class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.deltaT}</span>
-                            <input type="number" inputmode="decimal" step="any" min="0" max="40" name="delta_t_c" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="number" inputmode="decimal" step="any" min="0" max="40" name="delta_t_c" class="flight-input">
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:sprayRecord.buffer}</span>
-                            <input type="number" inputmode="decimal" step="any" min="0" max="10000" name="waterway_buffer_m" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="number" inputmode="decimal" step="any" min="0" max="10000" name="waterway_buffer_m" class="flight-input">
                           </label>
                           <p class="sm:col-span-2 m-0 text-[0.75rem] text-[var(--text-3)]">{t:sprayRecord.help} <a href="https://gd.eppo.int/" rel="noopener noreferrer" class="underline">gd.eppo.int</a></p>
                           <button aria-describedby="spray-{{ spray.lockoutId }}-name" type="submit" class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sprayRecord.save}</button>
@@ -531,7 +535,7 @@ onDestroy(() => {
         </div>
 
         @if (gapEstimate && grossMargin)
-          <section class="mt-4 p-4 console-panel" aria-labelledby="worked-example-title">
+          <section class="mt-4 console-panel" aria-labelledby="worked-example-title">
             <div class="console-panel-head">
               <h2 id="worked-example-title" class="console-panel-title">{t:sustainabilityConsole.exampleTitle}</h2>
               <span class="console-panel-meta">{t:dashboard.workedExample}</span>

@@ -198,7 +198,7 @@ const ended = fillPlaceholders(translationsFor('en').teamConsole.expiredOn, { da
 assert(row.includes(ended), 'the grant says when access ended')
 assert(!row.includes('/revoke'), 'and offers nothing to revoke')
 assert.equal((team.match(/\/api\/team\/grants\/[^/"]+\/revoke/g) ?? []).length, 5, 'the live grants can be revoked')
-assert.match(visibleText(team).replace(/\s+/g, ' '), /activeGrantsLabel\} 5 /, 'and the count is of live access')
+assert.match(visibleText(team).replace(/\s+/g, ' '), /grantsTitle\} \(5\)/, 'and the count is of live access')
 
 // The account page: the owner's activity log and holding profile are the owner's alone.
 recordHoldingAudit(farm.id, { actor: owner.email, action: 'team.access_granted', target: 'secret-target' })

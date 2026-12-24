@@ -266,6 +266,8 @@ describe('translations', () => {
         // German writes "Name" and "Scopes" as English does, and Dutch
         // "Scopes" and "Label".
         'teamConsole.nameLabel',
+        'securityConsole.passLabel',
+        'securityConsole.nodeLabel',
         'integrationsConsole.scopesLabel',
         'integrationsConsole.labelField',
         // Dutch keeps the loanwords

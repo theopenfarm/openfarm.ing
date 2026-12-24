@@ -266,12 +266,12 @@ await db.insertInto('field_seasons').values([
   { farm_id: Number(farm.id), field_id: seasonField, year: 2024, crop: 'Durum', yield_t_ha: 6, price_eur_t: 333 },
 ]).execute()
 const ownSeasons = await render('dashboard/seasons', 'en')
-assert.match(visibleText(ownSeasons), /Rapeseed[\s\S]*\b1123\b/, 'seasons: 2000 of income less 877 of costs')
+assert.match(visibleText(ownSeasons), /Rapeseed[\s\S]*\b1,123\b/, 'seasons: 2000 of income less 877 of costs')
 assert(ownSeasons.includes('Still needed: Seed, €/ha, Fertiliser, €/ha, Crop protection, €/ha, Machinery and fuel, €/ha'), 'seasons: says what a margin still needs')
 assert(grantFarmTeamAccess({ farmId: Number(farm.id), email: 'night-watch@example.test', displayName: 'Contractor', role: 'contractor', invitedByUserId: Number(user.id) }).ok)
 const contractorSeasons = await render('dashboard/seasons', 'en', watcherToken)
 assert(contractorSeasons.includes('Rapeseed'), 'seasons: a contractor sees what grew')
-assert(!/1123|2000|877|1998|Still needed|seasonsConsole\.(?:margin|income|costs|edit|add)/.test(contractorSeasons), 'seasons: but no money and no form')
+assert(!/1,123|2,000|877|1,998|Still needed|seasonsConsole\.(?:margin|income|costs|edit|add)/.test(contractorSeasons), 'seasons: but no money and no form')
 
 // What a spray did: the survey it was planned from against the next flight of
 // the same kind, per hectare flown, and nothing claimed when that is unclear.

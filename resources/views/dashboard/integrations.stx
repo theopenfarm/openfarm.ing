@@ -241,8 +241,6 @@ async function copyRevealedSecret() {
             </p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
-            <a href="/api-docs" class="console-chip console-chip-link">{t:integrationsConsole.openApiExplorer}</a>
-            <a href="/api/stream/holding?farm={{ farm.id }}" data-stx-no-router class="console-chip console-chip-link">{t:integrationsConsole.liveSseEndpoint}</a>
           </div>
         </header>
 
@@ -278,150 +276,9 @@ async function copyRevealedSecret() {
           </div>
         @endif
 
-        <div class="grid gap-4 lg:grid-cols-2 mt-4">
-          <section class="p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.webhookTitle}</h2>
-            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
-              {t:integrationsConsole.webhookBody}
-            </p>
-            <form method="POST" action="/api/integrations/webhooks" class="grid gap-3 mt-3" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhook}')">
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:integrationsConsole.labelField}</span>
-                <input type="text" name="label" required placeholder="{t:integrationsConsole.labelPlaceholder}" class="flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:integrationsConsole.httpsUrl}</span>
-                <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="flight-input">
-              </label>
-              <fieldset class="grid gap-1.5 sm:grid-cols-2 m-0 p-0 text-[0.82rem] border-0">
-                <legend class="mb-1 p-0">{t:integrationsConsole.eventsLabel}</legend>
-                @foreach (webhookEvents as item)
-                  <label class="flex gap-2 items-start">
-                    <input type="checkbox" name="events" value="{{ item.event }}" class="mt-0.5" @if (item.checked) checked @endif>
-                    <span>{t:enums.webhookEvent.{{ item.key }}} <code class="text-[0.72rem] text-[var(--text-3)]">{{ item.event }}</code></span>
-                  </label>
-                @endforeach
-              </fieldset>
-              <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.addWebhook}</button>
-            </form>
-
-            @if (webhooks.length > 0)
-              <ul class="m-0 mt-4 p-0 list-none divide-[var(--line-soft)] divide-y">
-                @foreach (webhooks as hook)
-                  <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
-                    <div class="min-w-0">
-                      <p id="hook-{{ hook.id }}-name" class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? '{t:integrationsConsole.hookActive}' : '{t:integrationsConsole.hookPaused}' }})</p>
-                      <p class="m-0 break-all font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
-                      <p class="m-0 break-words text-[0.76rem] text-[var(--text-3)]">{{ hook.events.join(', ') }}</p>
-                      @if (!hook.active)
-                        <p class="m-0 text-[0.76rem]">@if (hook.pausedReason === 'creator_left'){t:integrationsConsole.hookPausedCreator}@else{t:integrationsConsole.hookPausedHelp}@endif</p>
-                      @endif
-                      @if (!hook.secretPreview)
-                        <p class="m-0 text-[0.76rem]">{t:integrationsConsole.hookSecretUnreadable}</p>
-                      @endif
-                    </div>
-                    <div class="flex flex-wrap gap-1.5">
-                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
-                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="op" value="ping">
-                        <input type="hidden" name="live" value="1">
-                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.test}</button>
-                      </form>
-                      @if (!hook.active)
-                        <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
-                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                          <input type="hidden" name="op" value="resume">
-                          <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.resume}</button>
-                        </form>
-                      @endif
-                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmRotateWebhook}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhookRotated}')">
-                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="op" value="rotate">
-                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotateSecret}</button>
-                      </form>
-                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmDeleteWebhook}">
-                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="op" value="delete">
-                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.delete}</button>
-                      </form>
-                    </div>
-                  </li>
-                @endforeach
-              </ul>
-            @endif
-          </section>
-
-          @if (isOwner)
-          <section class="p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.keysTitle}</h2>
-            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
-              {!! keysBodyHtml !!}
-            </p>
-            <form method="POST" action="/api/account/api-keys" class="grid gap-3 mt-3" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelNewKey}')">
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <input type="hidden" name="op" value="create">
-              <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:integrationsConsole.keyLabel}</span>
-                <input type="text" name="label" required placeholder="{t:integrationsConsole.keyLabelPlaceholder}" class="flight-input">
-              </label>
-              <fieldset class="grid gap-1.5 m-0 p-0 text-[0.82rem] border-0">
-                <legend class="mb-1 p-0">{t:integrationsConsole.scopesLabel}</legend>
-                @foreach (keyScopes as scope)
-                  <label class="flex gap-2 items-start">
-                    <input type="checkbox" name="scopes" value="{{ scope.value }}" class="mt-0.5">
-                    <span>{{ scope.label }} <code class="text-[0.74rem] text-[var(--text-3)]">{{ scope.value }}</code></span>
-                  </label>
-                @endforeach
-              </fieldset>
-              <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:integrationsConsole.keyLifetime}</span>
-                <select name="expires_days" class="flight-input">
-                  @foreach (keyDays as option)
-                    <option value="{{ option.days }}" @if (option.days === 180) selected @endif>{{ option.label }}</option>
-                  @endforeach
-                </select>
-              </label>
-              <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.mintKey}</button>
-            </form>
-
-            @if (apiKeys.length > 0)
-              <ul class="m-0 mt-4 p-0 list-none divide-[var(--line-soft)] divide-y">
-                @foreach (apiKeys as k)
-                  <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
-                    <div>
-                      <p id="key-{{ k.id }}-name" class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
-                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopesText }} · @if (k.revokedAt){t:integrationsConsole.keyRevoked}@else{{ k.endsText }}@endif</p>
-                    </div>
-                    @if (!k.revokedAt)
-                      <div class="flex gap-1.5">
-                        @if (!k.expired)
-                        <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRotateApiKey}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelRotatedKey}')">
-                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                          <input type="hidden" name="op" value="rotate">
-                          <input type="hidden" name="key_id" value="{{ k.id }}">
-                          <button aria-describedby="key-{{ k.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotate}</button>
-                        </form>
-                        @endif
-                        <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRevokeApiKey}">
-                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                          <input type="hidden" name="op" value="revoke">
-                          <input type="hidden" name="key_id" value="{{ k.id }}">
-                          <button aria-describedby="key-{{ k.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.revoke}</button>
-                        </form>
-                      </div>
-                    @endif
-                  </li>
-                @endforeach
-              </ul>
-            @endif
-          </section>
-          @endif
-        </div>
-
         @if (routing)
-          <section class="mt-4 p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.routingTitle}</h2>
+          <section class="mt-4 console-panel">
+            <h2 class="console-panel-title">{t:integrationsConsole.routingTitle}</h2>
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
               {t:integrationsConsole.routingBody}
             </p>
@@ -477,9 +334,154 @@ async function copyRevealedSecret() {
           </section>
         @endif
 
+        <div class="grid gap-4 lg:grid-cols-2 mt-4">
+          <section class="console-panel">
+            <h2 class="console-panel-title">{t:integrationsConsole.webhookTitle}</h2>
+            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+              {t:integrationsConsole.webhookBody}
+            </p>
+            @if (webhooks.length > 0)
+              <ul class="m-0 mt-4 p-0 list-none divide-[var(--line-soft)] divide-y">
+                @foreach (webhooks as hook)
+                  <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
+                    <div class="min-w-0">
+                      <p id="hook-{{ hook.id }}-name" class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? '{t:integrationsConsole.hookActive}' : '{t:integrationsConsole.hookPaused}' }})</p>
+                      <p class="m-0 break-all font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
+                      <p class="m-0 break-words text-[0.76rem] text-[var(--text-3)]">{{ hook.events.join(', ') }}</p>
+                      @if (!hook.active)
+                        <p class="m-0 text-[0.76rem]">@if (hook.pausedReason === 'creator_left'){t:integrationsConsole.hookPausedCreator}@else{t:integrationsConsole.hookPausedHelp}@endif</p>
+                      @endif
+                      @if (!hook.secretPreview)
+                        <p class="m-0 text-[0.76rem]">{t:integrationsConsole.hookSecretUnreadable}</p>
+                      @endif
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="op" value="ping">
+                        <input type="hidden" name="live" value="1">
+                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.test}</button>
+                      </form>
+                      @if (!hook.active)
+                        <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="op" value="resume">
+                          <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.resume}</button>
+                        </form>
+                      @endif
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmRotateWebhook}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhookRotated}')">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="op" value="rotate">
+                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotateSecret}</button>
+                      </form>
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmDeleteWebhook}">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="op" value="delete">
+                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.delete}</button>
+                      </form>
+                    </div>
+                  </li>
+                @endforeach
+              </ul>
+            @endif
+            <details class="mt-3 console-fold">
+              <summary class="font-semibold text-[0.88rem]">{t:integrationsConsole.addWebhook}</summary>
+            <form method="POST" action="/api/integrations/webhooks" class="grid gap-3 mt-3" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhook}')">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:integrationsConsole.labelField}</span>
+                <input type="text" name="label" required placeholder="{t:integrationsConsole.labelPlaceholder}" class="flight-input">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:integrationsConsole.httpsUrl}</span>
+                <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="flight-input">
+              </label>
+              <fieldset class="grid gap-1.5 sm:grid-cols-2 m-0 p-0 text-[0.82rem] border-0">
+                <legend class="mb-1 p-0">{t:integrationsConsole.eventsLabel}</legend>
+                @foreach (webhookEvents as item)
+                  <label class="flex gap-2 items-start">
+                    <input type="checkbox" name="events" value="{{ item.event }}" class="mt-0.5" @if (item.checked) checked @endif>
+                    <span>{t:enums.webhookEvent.{{ item.key }}} <code class="text-[0.72rem] text-[var(--text-3)]">{{ item.event }}</code></span>
+                  </label>
+                @endforeach
+              </fieldset>
+              <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.addWebhook}</button>
+            </form>
+            </details>
+          </section>
+
+          @if (isOwner)
+          <section class="console-panel">
+            <h2 class="console-panel-title">{t:integrationsConsole.keysTitle}</h2>
+            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+              {!! keysBodyHtml !!}
+            </p>
+            @if (apiKeys.length > 0)
+              <ul class="m-0 mt-4 p-0 list-none divide-[var(--line-soft)] divide-y">
+                @foreach (apiKeys as k)
+                  <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
+                    <div>
+                      <p id="key-{{ k.id }}-name" class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
+                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopesText }} · @if (k.revokedAt){t:integrationsConsole.keyRevoked}@else{{ k.endsText }}@endif</p>
+                    </div>
+                    @if (!k.revokedAt)
+                      <div class="flex gap-1.5">
+                        @if (!k.expired)
+                        <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRotateApiKey}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelRotatedKey}')">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="op" value="rotate">
+                          <input type="hidden" name="key_id" value="{{ k.id }}">
+                          <button aria-describedby="key-{{ k.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotate}</button>
+                        </form>
+                        @endif
+                        <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRevokeApiKey}">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="op" value="revoke">
+                          <input type="hidden" name="key_id" value="{{ k.id }}">
+                          <button aria-describedby="key-{{ k.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.revoke}</button>
+                        </form>
+                      </div>
+                    @endif
+                  </li>
+                @endforeach
+              </ul>
+            @endif
+            <details class="mt-3 console-fold">
+              <summary class="font-semibold text-[0.88rem]">{t:integrationsConsole.mintKey}</summary>
+            <form method="POST" action="/api/account/api-keys" class="grid gap-3 mt-3" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelNewKey}')">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <input type="hidden" name="op" value="create">
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:integrationsConsole.keyLabel}</span>
+                <input type="text" name="label" required placeholder="{t:integrationsConsole.keyLabelPlaceholder}" class="flight-input">
+              </label>
+              <fieldset class="grid gap-1.5 m-0 p-0 text-[0.82rem] border-0">
+                <legend class="mb-1 p-0">{t:integrationsConsole.scopesLabel}</legend>
+                @foreach (keyScopes as scope)
+                  <label class="flex gap-2 items-start">
+                    <input type="checkbox" name="scopes" value="{{ scope.value }}" class="mt-0.5">
+                    <span>{{ scope.label }} <code class="text-[0.74rem] text-[var(--text-3)]">{{ scope.value }}</code></span>
+                  </label>
+                @endforeach
+              </fieldset>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:integrationsConsole.keyLifetime}</span>
+                <select name="expires_days" class="flight-input">
+                  @foreach (keyDays as option)
+                    <option value="{{ option.days }}" @if (option.days === 180) selected @endif>{{ option.label }}</option>
+                  @endforeach
+                </select>
+              </label>
+              <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.mintKey}</button>
+            </form>
+            </details>
+          </section>
+          @endif
+        </div>
+
         @if (receipts.length > 0)
-          <section class="mt-4 p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.ledgerTitle}</h2>
+          <section class="mt-4 console-panel">
+            <h2 class="console-panel-title">{t:integrationsConsole.ledgerTitle}</h2>
             <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (receipts as rec)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
@@ -491,39 +493,17 @@ async function copyRevealedSecret() {
           </section>
         @endif
 
-        <section class="mt-4 p-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:integrationsConsole.protocolTitle}</h2>
-            <span class="console-panel-meta">RFC 9421 · RFC 9449 · CycloneDX 1.5</span>
-          </div>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">{t:integrationsConsole.outboundWebhooks}</p>
-              <p class="mt-1 font-semibold telemetry">RFC 9421 + Content-Digest</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:integrationsConsole.ssrfGuarded}</p>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">{t:integrationsConsole.senderTokens}</p>
-              <p class="mt-1 font-semibold telemetry">RFC 9449 Ed25519 DPoP</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:integrationsConsole.replayGuard}</p>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">{t:integrationsConsole.supplyChain}</p>
-              <p class="mt-1 font-semibold telemetry">CycloneDX 1.5 + SLSA v1.0</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:integrationsConsole.provenance}</p>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">{t:integrationsConsole.typedSdk}</p>
-              <p class="mt-1 font-semibold telemetry">{t:integrationsConsole.sdkParity}</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:integrationsConsole.zeroDepClient}</p>
-            </div>
-          </div>
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:integrationsConsole.protocolTitle}</h2></summary>
+          <p class="mt-2 console-note">{t:integrationsConsole.developerBody}</p>
           <div class="flex flex-wrap gap-2 mt-3">
+            <a href="/api-docs" class="capability-button">{t:integrationsConsole.openApiExplorer}</a>
+            <a href="/api/openapi.json" data-stx-no-router class="capability-button">{t:integrationsConsole.openApiFile}</a>
             <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">{t:integrationsConsole.downloadSdk}</a>
-            <a href="/api/openapi.json" data-stx-no-router class="capability-button">OpenAPI 3.1 JSON</a>
-            <a href="/api/security/sbom" data-stx-no-router class="capability-button">CycloneDX 1.5 SBOM</a>
+            <a href="/api/stream/holding?farm={{ farm.id }}" data-stx-no-router class="capability-button">{t:integrationsConsole.liveSseEndpoint}</a>
+            <a href="/api/security/sbom" data-stx-no-router class="capability-button">{t:integrationsConsole.partsList}</a>
           </div>
-        </section>
+        </details>
       </div>
     </div>
   </section>

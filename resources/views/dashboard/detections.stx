@@ -44,8 +44,8 @@ const activeSprayLocks = farm
 // date buries the one patch that needed spraying yesterday. Both lists are
 // read a page at a time, so an old untreated patch is never cut off the
 // queue by newer ones; the counts cover every detection, not the page.
-const OPEN_PAGE = 250
-const RESOLVED_PAGE = 100
+const OPEN_PAGE = 50
+const RESOLVED_PAGE = 50
 const lists = await import(nodePath.join(process.cwd(), 'app/Support/detection-list.ts'))
 const here = lists.detectionListState(new URL(detUrl || '/', 'https://openfarm.ing').searchParams)
 const filtered = lists.isFiltered(here.filter)
@@ -196,14 +196,6 @@ onDestroy(() => {
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ openCountText }} · {{ resolvedCountText }}</p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
-            @if (canChangeAll && totals.open > 0)
-              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{{ confirmAllText }}">
-                <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <input type="hidden" name="all_open_through" value="{{ totals.newestOpenId }}">
-                <input type="hidden" name="list" value="{{ listQuery }}">
-                <button type="submit" name="intent" value="treated" class="flight-submit">@if (filtered){t:detections.markShownTreated}@else{t:detections.markAllTreated}@endif</button>
-              </form>
-            @endif
             @if (canExport)
               <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:detections.exportCsv}</a>
               <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=geojson" data-stx-no-router download class="capability-button">{t:detections.exportGeojson}</a>
@@ -224,8 +216,8 @@ onDestroy(() => {
         @endif
 
         @if (addableFields.length > 0)
-          <details class="mt-4 console-panel">
-            <summary class="cursor-pointer console-panel-title">{t:detections.addTitle}</summary>
+          <details class="mt-4 console-panel console-fold">
+            <summary><h2 class="console-panel-title">{t:detections.addTitle}</h2></summary>
             <form method="POST" action="/api/dashboard/detections" class="grid gap-3 items-end sm:grid-cols-3 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -289,7 +281,7 @@ onDestroy(() => {
           @if (land.demonstration)
             <p class="mb-3 console-note">{t:aerial.demo}</p>
           @endif
-          <div class="aerial-parts">
+          <div class="mt-3 aerial-parts">
             @foreach (land.photos as marked)
               @include('property-photo.stx', { marked, farmId: farm.id })
             @endforeach
@@ -323,7 +315,19 @@ onDestroy(() => {
           @endif
         </section>
 
-        <form method="GET" action="/{t:og.localePrefix}dashboard/detections" class="flex flex-wrap gap-3 items-end mt-4 console-panel" aria-label="{t:detections.filterLabel}">
+          <section class="mt-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">{t:detections.needsAction} ({{ totals.open }})</h2>
+            @if (canChangeAll && totals.open > 0)
+              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{{ confirmAllText }}">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <input type="hidden" name="all_open_through" value="{{ totals.newestOpenId }}">
+                <input type="hidden" name="list" value="{{ listQuery }}">
+                <button type="submit" name="intent" value="treated" class="capability-button">@if (filtered){t:detections.markShownTreated}@else{t:detections.markAllTreated}@endif</button>
+              </form>
+            @endif
+            </div>
+        <form method="GET" action="/{t:og.localePrefix}dashboard/detections" class="list-filter" aria-label="{t:detections.filterLabel}">
           <input type="hidden" name="farm" value="{{ farm.id }}">
           <label class="grid gap-1 text-[0.82rem]">
             <span>{t:detections.addField}</span>
@@ -352,18 +356,11 @@ onDestroy(() => {
               @endforeach
             </select>
           </label>
-          <button type="submit" class="flight-submit">{t:detections.filterApply}</button>
+          <button type="submit" class="capability-button">{t:detections.filterApply}</button>
           @if (filtered)
             <a href="/dashboard/detections?farm={{ farm.id }}" class="console-chip console-chip-link">{t:detections.filterClear}</a>
           @endif
         </form>
-
-        <div class="mt-4 console-panels console-panels-two">
-          <section class="console-panel">
-            <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:detections.needsAction}</h2>
-              <span class="console-panel-meta">{{ totals.open }}</span>
-            </div>
 
             @if (open.length)
               <ul class="console-list">
@@ -373,7 +370,7 @@ onDestroy(() => {
                       <div class="row-split">
                       <div>
                       <p class="flex flex-wrap gap-x-2 gap-y-1 items-center"><span id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</span> @include('severity-tag.stx', { severity: detection.severity })</p>
-                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif</p>
+                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif@if (walking.walkingDirectionsUrl(detection.coordinates)) · <a href="{{ walking.walkingDirectionsUrl(detection.coordinates) }}" target="_blank" rel="noopener noreferrer" class="underline" aria-label="{t:detections.walkThere}: {{ detection.label }}, {{ detection.field }}">{t:detections.walkThere}</a>@endif</p>
                       </div>
                       @if (detection.replayHref)
                         @include('replay-link.stx', { href: detection.replayHref, name: detection.name })
@@ -381,9 +378,6 @@ onDestroy(() => {
                       </div>
                       @if (detection.hasPhoto)
                         @include('finding-photo.stx', { detection: detection, farm: farm, list: listQuery })
-                      @endif
-                      @if (walking.walkingDirectionsUrl(detection.coordinates))
-                        <p class="mt-1 text-[0.8rem]"><a href="{{ walking.walkingDirectionsUrl(detection.coordinates) }}" target="_blank" rel="noopener noreferrer" class="underline" aria-label="{t:detections.walkThere}: {{ detection.label }}, {{ detection.field }}">{t:detections.walkThere}</a></p>
                       @endif
                       @if (detection.status === 'review' && detection.canChange)
                         <form method="POST" action="/api/dashboard/detection" class="flex flex-wrap gap-2 items-center mt-2">
@@ -426,11 +420,8 @@ onDestroy(() => {
             @endif
           </section>
 
-          <section class="console-panel">
-            <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:detections.resolved}</h2>
-              <span class="console-panel-meta">{{ totals.resolved }}</span>
-            </div>
+          <details class="mt-4 console-panel console-fold" @if (filtered || newestResolvedHref || !open.length) open @endif>
+            <summary><h2 class="console-panel-title">{t:detections.resolved} ({{ totals.resolved }})</h2></summary>
 
             @if (resolved.length)
               <ul class="console-list">
@@ -474,8 +465,7 @@ onDestroy(() => {
                 @endif
               </nav>
             @endif
-          </section>
-        </div>
+          </details>
       </div>
     </div>
   </section>

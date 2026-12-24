@@ -55,6 +55,18 @@ const repeatedLine = repeats => repeats
   ? strings.fillPlaceholders(copy.securityConsole.repeatedLine, { count: repeats.count, time: localTime.isoToWallMinute(repeats.lastAt).replace('T', ' ') })
   : ''
 const soraExpiryDay = localTime.isoToWallDay(overview?.permit.soraExpiresAt)
+const permit = overview?.permit
+// The first four decide whether night flights are ready; the last two are kept beside them.
+const permitChecks = permit
+  ? [
+      { label: copy.securityConsole.soraPermitRef, done: permit.soraValid, state: permit.soraValid ? strings.fillPlaceholders(copy.securityConsole.permitUntil, { date: strings.formatDay(permit.soraExpiresAt) }) : copy.securityConsole.permitNone },
+      { label: copy.securityConsole.nightStrobe, done: permit.nightStrobeVerified, state: permit.nightStrobeVerified ? copy.securityConsole.nightStrobeYes : copy.securityConsole.notYet },
+      { label: copy.securityConsole.gdprSignage, done: Boolean(permit.gdprSignageVerifiedAt), state: permit.gdprSignageVerifiedAt ? copy.securityConsole.signageVerified : copy.securityConsole.notVerified },
+      { label: copy.securityConsole.zoneCheck, done: Boolean(overview.zone.zoneDigestSha256), state: overview.zone.zoneDigestSha256 ? copy.securityConsole.completed : copy.securityConsole.zoneCheckNone },
+      { label: copy.securityConsole.dpiaCompleted, done: Boolean(permit.dpiaCompletedAt), state: permit.dpiaCompletedAt ? copy.securityConsole.completed : copy.securityConsole.notYet },
+      { label: copy.securityConsole.controlRoomLabel, done: permit.controlRoomConfigured, optional: true, state: permit.controlRoomConfigured ? copy.securityConsole.controlRoomSet : copy.securityConsole.controlRoomOptional },
+    ]
+  : []
 
 const sensorsOnlineText = overview
   ? strings.countText(overview.metrics.sensorsTotal, copy.securityConsole.sensorsOnlineOne, copy.securityConsole.sensorsOnlineOther, { online: overview.metrics.sensorsOnline, total: overview.metrics.sensorsTotal })
@@ -497,7 +509,7 @@ onMount(() => {
           </div>
         </header>
 
-        <ul role="alert" aria-label="{t:securityConsole.liveAlertsLabel}" class="grid gap-2 m-0 p-0 list-none">
+        <ul role="alert" aria-label="{t:securityConsole.liveAlertsLabel}" class="grid gap-2 m-0 p-0 list-none live-alerts">
           <li :for="alert in liveAlerts()" :key="alert.key" :class="alert.urgent ? 'console-banner console-banner-error' : 'console-banner'" class="flex flex-wrap gap-2 items-center justify-between">
             <span class="min-w-0 break-words"><strong :text="alert.text"></strong> <span class="telemetry" :text="alert.time"></span></span>
             <span class="flex flex-wrap gap-2">
@@ -527,7 +539,7 @@ onMount(() => {
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardNightGdpr}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.15rem]">@if (overview.metrics.complianceReady) {t:securityConsole.complianceVerified} @else {t:securityConsole.complianceActionNeeded} @endif</p>
+            <p class="m-0 mt-1 font-semibold text-[1.15rem]">@if (overview.metrics.complianceReady) {t:securityConsole.complianceVerified} @elseif (canWriteSecurity) <a href="#permits" class="underline">{t:securityConsole.complianceActionNeeded}</a> @else {t:securityConsole.complianceActionNeeded} @endif</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ privacyLine }}</p>
           </div>
           <div class="p-4 console-panel">
@@ -581,60 +593,6 @@ onMount(() => {
             </ul>
           </section>
         @endif
-
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.modeSectionTitle}</h2>
-          </div>
-          @if (canWriteSecurity)
-          <form method="POST" action="/api/security/mode" class="flight-form">
-            @include('form-refusal.stx')
-            <input type="hidden" name="farm_id" value="{{ farm.id }}">
-            <label class="flight-field">
-              <span class="flight-label">{t:securityConsole.armedProfileLabel}</span>
-              <select name="mode" class="flight-input" required>
-                @foreach (overview.modes as preset)
-                  <option value="{{ preset.id }}" @if (preset.id === overview.mode) selected @endif>
-                    {t:enums.securityMode.{{ preset.id }}} - {t:securityConsole.modeSummaries.{{ preset.id }}}
-                  </option>
-                @endforeach
-              </select>
-            </label>
-            <button type="submit" class="flight-submit">{t:securityConsole.applyMode}</button>
-          </form>
-          @if (hasDisarmPin)
-            <form method="POST" action="/api/security/duress-check" class="flight-form">
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="flight-field">
-                <span class="flight-label">{t:securityConsole.pinDisarmLabel}</span>
-                <input type="password" name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" required class="flight-input">
-              </label>
-              <button type="submit" class="flight-submit">{t:securityConsole.pinDisarm}</button>
-            </form>
-          @endif
-          @if (isOwner)
-            <details class="mt-3 text-[0.85rem]">
-              <summary class="font-semibold cursor-pointer">@if (hasDisarmPin) {t:securityConsole.pinsChange} @else {t:securityConsole.pinsSet} @endif</summary>
-              <p class="mt-2 max-w-[68ch] text-[var(--text-2)]">{t:securityConsole.pinsIntro}</p>
-              <form method="POST" action="/api/security/pins" autocomplete="off" class="flight-form">
-                @include('form-refusal.stx')
-                <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <label class="flight-field">
-                  <span class="flight-label">{t:securityConsole.pinDisarmNew}</span>
-                  <input type="text" name="disarm_pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" required class="flight-input">
-                </label>
-                <label class="flight-field">
-                  <span class="flight-label">{t:securityConsole.pinDuressNew}</span>
-                  <input type="text" name="duress_pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" class="flight-input">
-                </label>
-                <button type="submit" class="flight-submit">{t:securityConsole.pinsSave}</button>
-              </form>
-            </details>
-          @endif
-          @else
-            <p class="mt-2 max-w-[68ch] text-[0.9rem] text-[var(--text-2)]"><strong>{t:enums.securityMode.{{ overview.mode }}}.</strong> {t:securityConsole.modeSummaries.{{ overview.mode }}}</p>
-          @endif
-        </section>
 
         @if (openIncidents.length > 0)
           <section class="mt-4 console-panel">
@@ -724,6 +682,98 @@ onMount(() => {
           </section>
         @endif
 
+        @if (canWriteSecurity)
+          <details class="mt-4 console-panel console-fold">
+            <summary><h2 class="console-panel-title"><i class="mr-2 i-hugeicons-user-shield-01" aria-hidden="true"></i>{t:securityConsole.loneTitle}</h2></summary>
+            <p class="mt-1 console-note">{t:securityConsole.loneBody}</p>
+            <form method="POST" action="/api/security/lone-worker" class="grid gap-3 items-end sm:grid-cols-3 mt-3">
+              @include('form-refusal.stx')
+              <input type="hidden" name="page" value="security">
+              <input type="hidden" name="operation" value="start">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:securityConsole.loneTask}</span>
+                <select name="taskType" required class="flight-input">
+                  <option value="">{t:securityConsole.loneTaskPick}</option>
+                  @foreach (soloTaskTypes as task)
+                    <option value="{{ task }}">{t:enums.soloTask.{{ task }}}</option>
+                  @endforeach
+                </select>
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:securityConsole.loneLocation}</span>
+                <input type="text" name="locationLabel" required maxlength="120" class="flight-input">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:securityConsole.loneInterval}</span>
+                <input type="number" inputmode="numeric" name="checkInIntervalMinutes" min="10" max="60" step="5" value="20" required class="flight-input">
+              </label>
+              <label class="flex gap-2 items-start sm:col-span-3 text-[0.82rem]">
+                <input type="checkbox" name="ropsAndPtoChecked" value="true" required class="mt-0.5">
+                <span>{t:securityConsole.loneRopsPto}</span>
+              </label>
+              <label class="flex gap-2 items-start sm:col-span-3 text-[0.82rem]">
+                <input type="checkbox" name="gasMonitorActive" value="true" class="mt-0.5">
+                <span>{t:securityConsole.loneGasMonitor}</span>
+              </label>
+              <button type="submit" class="w-fit flight-submit">{t:securityConsole.loneStart}</button>
+            </form>
+          </details>
+        @endif
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">{t:securityConsole.modeSectionTitle}</h2>
+          </div>
+          @if (canWriteSecurity)
+          <form method="POST" action="/api/security/mode" class="flight-form">
+            @include('form-refusal.stx')
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
+            <fieldset class="w-full choice-cards">
+              <legend class="sr-only">{t:securityConsole.modeSectionTitle}</legend>
+              @foreach (overview.modes as preset)
+                <label class="choice-card">
+                  <input type="radio" name="mode" value="{{ preset.id }}" required @if (preset.id === overview.mode) checked @endif>
+                  <span><strong>{t:enums.securityMode.{{ preset.id }}}</strong>{t:securityConsole.modeSummaries.{{ preset.id }}}</span>
+                </label>
+              @endforeach
+            </fieldset>
+            <button type="submit" class="flight-submit">{t:securityConsole.applyMode}</button>
+          </form>
+          @if (hasDisarmPin)
+            <form method="POST" action="/api/security/duress-check" class="flight-form">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="flight-field">
+                <span class="flight-label">{t:securityConsole.pinDisarmLabel}</span>
+                <input type="password" name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" required class="flight-input">
+              </label>
+              <button type="submit" class="flight-submit">{t:securityConsole.pinDisarm}</button>
+            </form>
+          @endif
+          @if (isOwner)
+            <details class="mt-3 text-[0.85rem]">
+              <summary class="font-semibold cursor-pointer">@if (hasDisarmPin) {t:securityConsole.pinsChange} @else {t:securityConsole.pinsSet} @endif</summary>
+              <p class="mt-2 max-w-[68ch] text-[var(--text-2)]">{t:securityConsole.pinsIntro}</p>
+              <form method="POST" action="/api/security/pins" autocomplete="off" class="flight-form">
+                @include('form-refusal.stx')
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <label class="flight-field">
+                  <span class="flight-label">{t:securityConsole.pinDisarmNew}</span>
+                  <input type="text" name="disarm_pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" required class="flight-input">
+                </label>
+                <label class="flight-field">
+                  <span class="flight-label">{t:securityConsole.pinDuressNew}</span>
+                  <input type="text" name="duress_pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" maxlength="12" class="flight-input">
+                </label>
+                <button type="submit" class="flight-submit">{t:securityConsole.pinsSave}</button>
+              </form>
+            </details>
+          @endif
+          @else
+            <p class="mt-2 max-w-[68ch] text-[0.9rem] text-[var(--text-2)]"><strong>{t:enums.securityMode.{{ overview.mode }}}.</strong> {t:securityConsole.modeSummaries.{{ overview.mode }}}</p>
+          @endif
+        </section>
+
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:securityConsole.sensorsTitle}</h2>
@@ -794,40 +844,6 @@ onMount(() => {
             <h2 class="console-panel-title">{t:securityConsole.passesTitle}</h2>
           </div>
 
-          @if (canWriteSecurity)
-          <form method="POST" action="/api/security/passes" class="flight-form">
-            @include('form-refusal.stx')
-            <input type="hidden" name="farm_id" value="{{ farm.id }}">
-            <label class="flight-field">
-              <span class="flight-label">{t:securityConsole.passLabel}</span>
-              <input type="text" name="label" class="flight-input" placeholder="{t:securityConsole.passLabelPlaceholder}" required>
-            </label>
-            <label class="flight-field">
-              <span class="flight-label">{t:securityConsole.passType}</span>
-              <select name="kind" class="flight-input">
-                <option value="delivery_pass">{t:enums.presenceKind.delivery_pass}</option>
-                <option value="staff_fob">{t:securityConsole.optStaffBeacon}</option>
-                <option value="farm_vehicle">{t:securityConsole.optFarmVehiclePlate}</option>
-                <option value="guardian_dog">{t:securityConsole.optGuardianDogCollar}</option>
-                <option value="contractor_pass">{t:securityConsole.optContractorWindow}</option>
-              </select>
-            </label>
-            <label class="flight-field">
-              <span class="flight-label">{t:securityConsole.passIdentifierCode}</span>
-              <input type="text" name="identifier" class="flight-input" placeholder="{t:securityConsole.passIdentifierPlaceholder}" required>
-            </label>
-            <label class="flight-field">
-              <span class="flight-label">{t:securityConsole.gateScope}</span>
-              <input type="text" name="gate_scope" class="flight-input" value="{t:securityConsole.gateScopeDefault}">
-            </label>
-            <label class="flight-field">
-              <span class="flight-label">{t:securityConsole.validHours}</span>
-              <input type="number" inputmode="numeric" name="valid_hours" class="flight-input" value="12" min="1" max="8760">
-            </label>
-            <button type="submit" class="flight-submit">{t:securityConsole.addPass}</button>
-          </form>
-          @endif
-
           @if (activePresences.length > 0)
             <div class="mt-3 console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.passesTitle}">
               <table class="console-table">
@@ -867,13 +883,57 @@ onMount(() => {
           @else
             <p class="console-empty">{t:securityConsole.passesEmpty}</p>
           @endif
+          @if (canWriteSecurity)
+          <details class="mt-3 console-fold">
+          <summary class="font-semibold text-[0.88rem]">{t:securityConsole.addPass}</summary>
+          <form method="POST" action="/api/security/passes" class="flight-form">
+            @include('form-refusal.stx')
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
+            <label class="flight-field">
+              <span class="flight-label">{t:securityConsole.passLabel}</span>
+              <input type="text" name="label" class="flight-input" placeholder="{t:securityConsole.passLabelPlaceholder}" required>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">{t:securityConsole.passType}</span>
+              <select name="kind" class="flight-input">
+                <option value="delivery_pass">{t:enums.presenceKind.delivery_pass}</option>
+                <option value="staff_fob">{t:securityConsole.optStaffBeacon}</option>
+                <option value="farm_vehicle">{t:securityConsole.optFarmVehiclePlate}</option>
+                <option value="guardian_dog">{t:securityConsole.optGuardianDogCollar}</option>
+                <option value="contractor_pass">{t:securityConsole.optContractorWindow}</option>
+              </select>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">{t:securityConsole.passIdentifierCode}</span>
+              <input type="text" name="identifier" class="flight-input" placeholder="{t:securityConsole.passIdentifierPlaceholder}" required>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">{t:securityConsole.gateScope}</span>
+              <input type="text" name="gate_scope" class="flight-input" value="{t:securityConsole.gateScopeDefault}">
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">{t:securityConsole.validHours}</span>
+              <input type="number" inputmode="numeric" name="valid_hours" class="flight-input" value="12" min="1" max="8760">
+            </label>
+            <button type="submit" class="flight-submit">{t:securityConsole.addPass}</button>
+          </form>
+          </details>
+          @endif
         </section>
 
         @if (canWriteSecurity)
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.permitsTitle}</h2>
-          </div>
+        <section id="permits" class="mt-4 console-panel">
+          <h2 class="console-panel-title">{t:securityConsole.permitsTitle}</h2>
+          <ul class="mt-3 check-list">
+            @foreach (permitChecks as check)
+              <li class="{{ check.done ? 'is-done' : check.optional ? 'is-optional' : 'is-open' }}">
+                <i class="{{ check.done ? 'i-hugeicons-checkmark-circle-02' : check.optional ? 'i-hugeicons-circle' : 'i-hugeicons-alert-circle' }}" aria-hidden="true"></i>
+                <span><strong>{{ check.label }}</strong> {{ check.state }}</span>
+              </li>
+            @endforeach
+          </ul>
+          <details class="mt-3 console-fold">
+          <summary class="font-semibold text-[0.88rem]">{t:securityConsole.permitsChange}</summary>
 
           <form method="POST" action="/api/security/permits" class="flight-form">
             @include('form-refusal.stx')
@@ -931,6 +991,7 @@ onMount(() => {
             @endif
             <button type="submit" class="flight-submit">{t:securityConsole.saveCompliance}</button>
           </form>
+          </details>
         </section>
         @endif
 
@@ -985,19 +1046,30 @@ onMount(() => {
               </table>
             </div>
           @else
-            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">
-              {t:securityConsole.historyEmpty}
-            </p>
+            <p class="console-empty">{t:securityConsole.historyEmpty}</p>
           @endif
         </section>
 
         @if (canWriteSecurity)
-        <section id="emergency-pass" class="mt-4 p-4 console-panel" aria-labelledby="emergency-pass-title">
-          <div class="console-panel-head">
-            <h2 id="emergency-pass-title" class="console-panel-title">{t:securityConsole.emergencyPassTitle}</h2>
-            <span class="console-panel-meta">{{ emergencyPasses.length }}</span>
-          </div>
+        <section class="mt-4 console-panel" aria-labelledby="emergency-pass-title">
+          <h2 id="emergency-pass-title" class="console-panel-title">{t:securityConsole.emergencyPassTitle}</h2>
           <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">{t:securityConsole.emergencyPassIntro}</p>
+          @if (emergencyPasses.length > 0)
+            <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+              @foreach (emergencyPasses as activePass)
+                <li class="flex flex-wrap gap-2 items-center justify-between py-2">
+                  <span id="emergency-pass-{{ activePass.id }}-name">{t:enums.responderKind.{{ activePass.payload.responderKind }}} · {{ activePass.payload.gateLabel }} · {t:securityConsole.emergencyPassUntil} <span class="telemetry">{{ strings.formatDateTime(activePass.expiresAt) }}</span></span>
+                  <form method="POST" action="/api/security/emergency-pass/{{ activePass.id }}/revoke" data-confirm="{t:securityConsole.confirmEndEmergencyPass}">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    <button aria-describedby="emergency-pass-{{ activePass.id }}-name" type="submit" class="console-chip console-chip-link">{t:securityConsole.emergencyPassEnd}</button>
+                  </form>
+                </li>
+              @endforeach
+            </ul>
+          @endif
+          <details class="mt-3 console-fold">
+          <summary class="font-semibold text-[0.88rem]">{t:securityConsole.emergencyPassIssue}</summary>
+          <div id="emergency-pass">
           <form method="POST" action="/api/security/emergency-pass" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
             @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -1015,11 +1087,11 @@ onMount(() => {
             </label>
             <label class="grid gap-1 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassGateLat}</span>
-              <input type="text" name="gate_lat" required inputmode="decimal" pattern="-?[0-9]{1,2}([.,][0-9]+)?" placeholder="52.12345" class="px-3 py-2 font-mono bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="gate_lat" required inputmode="decimal" pattern="-?[0-9]{1,2}([.,][0-9]+)?" placeholder="52.12345" class="flight-input">
             </label>
             <label class="grid gap-1 text-[0.8rem]">
               <span>{t:securityConsole.emergencyPassGateLon}</span>
-              <input type="text" name="gate_lon" required inputmode="decimal" pattern="-?[0-9]{1,3}([.,][0-9]+)?" placeholder="5.12345" class="px-3 py-2 font-mono bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="gate_lon" required inputmode="decimal" pattern="-?[0-9]{1,3}([.,][0-9]+)?" placeholder="5.12345" class="flight-input">
             </label>
             @include('use-position.stx', { into: 'gate_lat gate_lon' })
             <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
@@ -1053,52 +1125,20 @@ onMount(() => {
             </label>
             <button type="submit" class="btn btn-primary">{t:securityConsole.emergencyPassIssue}</button>
           </form>
-          @if (emergencyPasses.length > 0)
-            <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
-              @foreach (emergencyPasses as activePass)
-                <li class="flex flex-wrap gap-2 items-center justify-between py-2">
-                  <span id="emergency-pass-{{ activePass.id }}-name">{t:enums.responderKind.{{ activePass.payload.responderKind }}} · {{ activePass.payload.gateLabel }} · {t:securityConsole.emergencyPassUntil} <span class="telemetry">{{ strings.formatDateTime(activePass.expiresAt) }}</span></span>
-                  <form method="POST" action="/api/security/emergency-pass/{{ activePass.id }}/revoke" data-confirm="{t:securityConsole.confirmEndEmergencyPass}">
-                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                    <button aria-describedby="emergency-pass-{{ activePass.id }}-name" type="submit" class="console-chip console-chip-link">{t:securityConsole.emergencyPassEnd}</button>
-                  </form>
-                </li>
-              @endforeach
-            </ul>
-          @endif
+          </div>
+          </details>
         </section>
         @endif
 
-        <section class="mt-4 p-4 console-panel">
+        <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:securityConsole.regionalTitlePlain}</h2>
-            <span class="console-panel-meta">{{ regionalFeed.advisories.length }}</span>
-          </div>
+                      </div>
           <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
             {t:securityConsole.regionalBody}
           </p>
           @if (!watchLocated)
             <p class="mt-3 text-[0.82rem] text-[var(--text-2)]">{t:securityConsole.regionalNeedsField}</p>
-          @elseif (canWriteSecurity)
-          <form method="POST" action="/api/security/regional-advisory" class="grid gap-3 items-end sm:grid-cols-4 mt-3">
-            @include('form-refusal.stx')
-            <input type="hidden" name="farm_id" value="{{ farm.id }}">
-            <label class="grid gap-1 text-[0.8rem]">
-              <span>{t:securityConsole.categoryLabel}</span>
-              <select name="category" class="flight-input">
-                <option value="predator_sighting">{t:enums.advisoryCategory.predator_sighting}</option>
-                <option value="rural_theft_pattern">{t:enums.advisoryCategory.rural_theft_pattern}</option>
-                <option value="blight_outbreak">{t:enums.advisoryCategory.blight_outbreak}</option>
-                <option value="herbicide_resistance">{t:enums.advisoryCategory.herbicide_resistance}</option>
-                <option value="biosecurity_zone">{t:enums.advisoryCategory.biosecurity_zone}</option>
-              </select>
-            </label>
-            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
-              <span>{t:securityConsole.anonSummary}</span>
-              <input type="text" name="summary" required placeholder="{t:securityConsole.anonSummaryPlaceholder}" class="flight-input">
-            </label>
-            <button type="submit" class="btn btn-primary">{t:securityConsole.publishAdvisory}</button>
-          </form>
           @endif
           @if (regionalFeed.advisories.length > 0)
             <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
@@ -1119,13 +1159,36 @@ onMount(() => {
               @endforeach
             </ul>
           @endif
+          @if (watchLocated && canWriteSecurity)
+          <details class="mt-3 console-fold">
+          <summary class="font-semibold text-[0.88rem]">{t:securityConsole.warnNeighbours}</summary>
+          <form method="POST" action="/api/security/regional-advisory" class="grid gap-3 items-end sm:grid-cols-4 mt-3">
+            @include('form-refusal.stx')
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
+            <label class="grid gap-1 text-[0.8rem]">
+              <span>{t:securityConsole.categoryLabel}</span>
+              <select name="category" class="flight-input">
+                <option value="predator_sighting">{t:enums.advisoryCategory.predator_sighting}</option>
+                <option value="rural_theft_pattern">{t:enums.advisoryCategory.rural_theft_pattern}</option>
+                <option value="blight_outbreak">{t:enums.advisoryCategory.blight_outbreak}</option>
+                <option value="herbicide_resistance">{t:enums.advisoryCategory.herbicide_resistance}</option>
+                <option value="biosecurity_zone">{t:enums.advisoryCategory.biosecurity_zone}</option>
+              </select>
+            </label>
+            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+              <span>{t:securityConsole.anonSummary}</span>
+              <input type="text" name="summary" required placeholder="{t:securityConsole.anonSummaryPlaceholder}" class="flight-input">
+            </label>
+            <button type="submit" class="btn btn-primary">{t:securityConsole.publishAdvisory}</button>
+          </form>
+          </details>
+          @endif
         </section>
 
-        <section class="mt-4 p-4 console-panel">
+        <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:securityConsole.killSwitchTitle}</h2>
-            <span class="console-panel-meta">{{ holdingKillSwitches.length }}</span>
-          </div>
+                      </div>
           <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
             {{ killSwitchIntro }}
           </p>
@@ -1152,31 +1215,10 @@ onMount(() => {
         </section>
 
         <div class="grid gap-4 md:grid-cols-2 mt-4">
-          <section class="p-4 console-panel">
+          <section class="console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:securityConsole.edgeTitle}</h2>
-              <span class="console-panel-meta">{{ enrolledDevices.length }}</span>
+              <h2 class="console-panel-title">{t:securityConsole.edgeTitle} ({{ enrolledDevices.length }})</h2>
             </div>
-            @if (canWriteSecurity)
-            <form @submit="issueBootstrapToken($event)" class="grid gap-2 items-end sm:grid-cols-3 mt-3 pb-3 border-[var(--line-soft)] border-b">
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.78rem]">
-                <span>{t:securityConsole.nodeLabel}</span>
-                <input type="text" name="label" required value="{t:securityConsole.edgeNodeDefaultLabel}" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-              </label>
-              <label class="grid gap-1 text-[0.78rem]">
-                <span>{t:securityConsole.hardwareClass}</span>
-                <select name="device_class" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                  <option value="dock_v2">{t:enums.edgeDeviceClass.dock_v2}</option>
-                  <option value="ofr1_rover">{t:enums.edgeDeviceClass.ofr1_rover}</option>
-                  <option value="thermal_cam">{t:enums.edgeDeviceClass.thermal_cam}</option>
-                  <option value="weather_station">{t:enums.edgeDeviceClass.weather_station}</option>
-                  <option value="silo_sensor">{t:enums.edgeDeviceClass.silo_sensor}</option>
-                </select>
-              </label>
-              <button type="submit" :disabled="bootstrapBusy()" class="flight-submit">{t:securityConsole.issueToken}</button>
-            </form>
-            @endif
             <p :if="bootstrapError()" role="alert" class="mt-2 console-banner console-banner-error">{{ bootstrapError() }}</p>
             <p :if="bootstrapTokenValue()" role="status" class="sr-only">{t:securityConsole.bootstrapTokenIssued} {{ bootstrapExpiresAt() }}</p>
             <div :if="bootstrapTokenValue()" class="mt-2 p-3 bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[var(--r-sm)]">
@@ -1208,9 +1250,32 @@ onMount(() => {
             @else
               <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:securityConsole.edgeEmpty}</p>
             @endif
+            @if (canWriteSecurity)
+            <details class="mt-3 console-fold">
+            <summary class="font-semibold text-[0.88rem]">{t:securityConsole.connectDevice}</summary>
+            <form @submit="issueBootstrapToken($event)" class="grid gap-2 items-end sm:grid-cols-3 mt-3">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>{t:securityConsole.nodeLabel}</span>
+                <input type="text" name="label" required value="{t:securityConsole.edgeNodeDefaultLabel}" class="flight-input">
+              </label>
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>{t:securityConsole.hardwareClass}</span>
+                <select name="device_class" class="flight-input">
+                  <option value="dock_v2">{t:enums.edgeDeviceClass.dock_v2}</option>
+                  <option value="ofr1_rover">{t:enums.edgeDeviceClass.ofr1_rover}</option>
+                  <option value="thermal_cam">{t:enums.edgeDeviceClass.thermal_cam}</option>
+                  <option value="weather_station">{t:enums.edgeDeviceClass.weather_station}</option>
+                  <option value="silo_sensor">{t:enums.edgeDeviceClass.silo_sensor}</option>
+                </select>
+              </label>
+              <button type="submit" :disabled="bootstrapBusy()" class="flight-submit">{t:securityConsole.issueToken}</button>
+            </form>
+            </details>
+            @endif
           </section>
 
-          <section class="p-4 console-panel">
+          <section class="console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:securityConsole.auditTitle}</h2>
               <span class="console-panel-meta">{{ holdingAuditEntries.length }}</span>
@@ -1230,7 +1295,7 @@ onMount(() => {
           </section>
         </div>
 
-        <section class="mt-4 p-4 console-panel">
+        <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:securityConsole.governanceTitle}</h2>
             @if (insuranceReport)
@@ -1272,7 +1337,10 @@ onMount(() => {
           </div>
           </details>
           @if (canWriteSecurity)
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
+          <details class="mt-3 text-[0.85rem]">
+          <summary class="cursor-pointer">{t:securityConsole.expertTitle}</summary>
+          <p class="mt-2 console-note">{t:securityConsole.expertBody}</p>
+          <div class="flex flex-wrap gap-2 mt-3 no-print">
             <button
               type="button"
               :disabled="opsActionBusy()"
@@ -1306,40 +1374,8 @@ onMount(() => {
               {t:securityConsole.runGnssFailoverDrill}
             </button>
           </div>
-          <div class="grid gap-3 lg:grid-cols-2 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
-            <form method="POST" action="/api/security/lone-worker" class="grid gap-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              @include('form-refusal.stx')
-              <input type="hidden" name="page" value="security">
-              <input type="hidden" name="operation" value="start">
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <p class="m-0 font-semibold text-[0.86rem]">{t:securityConsole.loneTitle}</p>
-              <label class="grid gap-1 text-[0.78rem]">
-                <span>{t:securityConsole.loneTask}</span>
-                <select name="taskType" required class="flight-input">
-                  <option value="">{t:securityConsole.loneTaskPick}</option>
-                  @foreach (soloTaskTypes as task)
-                    <option value="{{ task }}">{t:enums.soloTask.{{ task }}}</option>
-                  @endforeach
-                </select>
-              </label>
-              <label class="grid gap-1 text-[0.78rem]">
-                <span>{t:securityConsole.loneLocation}</span>
-                <input type="text" name="locationLabel" required maxlength="120" class="flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.78rem]">
-                <span>{t:securityConsole.loneInterval}</span>
-                <input type="number" inputmode="numeric" name="checkInIntervalMinutes" min="10" max="60" step="5" value="20" required class="flight-input">
-              </label>
-              <label class="flex gap-2 items-start text-[0.78rem]">
-                <input type="checkbox" name="ropsAndPtoChecked" value="true" required class="mt-0.5">
-                <span>{t:securityConsole.loneRopsPto}</span>
-              </label>
-              <label class="flex gap-2 items-start text-[0.78rem]">
-                <input type="checkbox" name="gasMonitorActive" value="true" class="mt-0.5">
-                <span>{t:securityConsole.loneGasMonitor}</span>
-              </label>
-              <button type="submit" class="w-fit flight-submit">{t:securityConsole.loneStart}</button>
-            </form>
+          </details>
+          <div class="grid gap-3 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
             @if (canWriteSecurity)
               <div id="break-glass" class="grid content-start gap-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                 <p class="m-0 font-semibold text-[0.86rem]">{t:securityConsole.bgTitle}</p>

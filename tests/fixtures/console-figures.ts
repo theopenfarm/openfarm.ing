@@ -41,7 +41,7 @@ for (const [page, id] of [[own, farm.id], [noArea, bare.id]] as const)
 assert(!noArea.includes('{t:sustainabilityConsole.exampleTitle}'), 'no area, no example')
 // The records come first and are not under the example's label; the example lists what it assumed.
 assert(own.indexOf(`LOT-${farm.id}`) < own.indexOf('{t:sustainabilityConsole.exampleTitle}'))
-for (const assumed of ['19.5 ha', '4%', '20%', '8.2 t/ha', 'EUR 215/t', 'EUR 95', 'EUR 240', 'EUR 165', 'EUR 140', 'EUR 28', '25%', '2.5%', 'EUR 12000'])
+for (const assumed of ['19.5 ha', '4%', '20%', '8.2 t/ha', 'EUR 215/t', 'EUR 95', 'EUR 240', 'EUR 165', 'EUR 140', 'EUR 28', '25%', '2.5%', 'EUR 12,000'])
   assert(own.includes(assumed), `the example names its assumption ${assumed}`)
 for (const claim of ['QU.A.L.ITY', 'CRCF', 'durable', 'kg CO2e/t', 'cistern'])
   assert(!translateTokens(own, 'en').includes(claim), `nothing on the page claims "${claim}"`)

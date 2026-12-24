@@ -95,7 +95,6 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
               <h2 class="console-panel-title">{t:capabilities.summaryTitle}</h2>
               <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:capabilities.summaryBody}</p>
             </div>
-            <a href="/docs/guide/dashboard" data-stx-no-router class="console-chip console-chip-link">{t:capabilities.guideLink}</a>
           </div>
           <div class="mt-3 console-grid">
             <article class="console-card">
@@ -124,66 +123,24 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
         @foreach (groups as group)
           <section class="mt-4 console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">@if (group.key === 'detect'){t:groups.features.detect.label}@elseif (group.key === 'act'){t:groups.features.act.label}@else{t:groups.features.operate.label}@endif</h2>
-              <span class="console-panel-meta">{{ group.capabilities.length }}</span>
+              <h2 id="group-{{ group.key }}" class="console-panel-title">@if (group.key === 'detect'){t:groups.features.detect.label}@elseif (group.key === 'act'){t:groups.features.act.label}@else{t:groups.features.operate.label}@endif</h2>
             </div>
 
             <ul class="capability-list">
-              @foreach (inOrder(group.capabilities) as capability)
-                <li class="capability-row">
-                  <div class="min-w-0">
-                    <p id="capability-{{ capability.slug }}-name" class="console-row-title">{t:features.{{ capability.slug }}.name} <span class="state-tag state-{{ capability.status }}">{t:enums.capabilityStatus.{{ capability.status }}}</span></p>
-                    <p class="console-row-meta">{t:features.{{ capability.slug }}.tagline}</p>
-                    <p class="console-row-meta">@if (capability.fieldNames[0]){{ capability.fieldNames[0] }}@else{t:capabilities.wholeHolding}@endif</p>
-                    @foreach (capability.dueByField as dueField)
-                      <p class="console-row-meta">{{ dueField.name }} · {{ dueField.pending ? '{t:capabilities.flightPending}' : '{t:capabilities.dueLabel} ' + strings.formatDay(dueField.due) }}</p>
-                    @endforeach
-
-                    @if (capability.status === 'active')
-                      <p class="mt-1 console-row-meta">{{ cadenceText(capability.cadenceDays) }}@if (capability.lastFlown) · {t:capabilities.lastFlown} {{ strings.formatDay(capability.lastFlown) }}@endif@if (capability.flights) · {{ flightsText(capability.flights) }}@endif</p>
-                    @endif
-
-                    @if (capability.status === 'requested')
-                      <p class="mt-1 capability-note console-row-meta">{t:capabilities.needsVisit}</p>
-                    @endif
-                  </div>
-
-                  @if (canChange)
-                  <form method="POST" action="/api/dashboard/capability" class="capability-controls">
-                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                    <input type="hidden" name="slug" value="{{ capability.slug }}">
-                    <input type="hidden" name="field_id" value="{{ capability.fieldIds[0] || 'all' }}">
-
-                    @if (capability.status === 'off')
-                      <label class="capability-cadence">
-                        <span class="sr-only">{t:capabilities.cadence}, {t:features.{{ capability.slug }}.name}</span>
-                        <input type="number" inputmode="numeric" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
-                        <span class="text-[0.76rem] text-[var(--text-3)]">{t:capabilities.days}</span>
-                      </label>
-                      <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.enable}</button>
-                    @else
-                      <label class="capability-cadence">
-                        <span class="sr-only">{t:capabilities.cadence}, {t:features.{{ capability.slug }}.name}</span>
-                        <input type="number" inputmode="numeric" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
-                        <span class="text-[0.76rem] text-[var(--text-3)]">{t:capabilities.days}</span>
-                      </label>
-
-                      @if (capability.status === 'paused')
-                        <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.resume}</button>
-                      @else
-                        <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.save}</button>
-                        @if (capability.status === 'active')
-                          <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="pause" class="capability-button">{t:capabilities.pause}</button>
-                        @endif
-                      @endif
-
-                      <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="disable" class="capability-button capability-button-off">{t:capabilities.turnOff}</button>
-                    @endif
-                  </form>
-                  @endif
-                </li>
+              @foreach (inOrder(group.capabilities).filter(item => item.status !== 'off') as capability)
+                @include('capability-row.stx', { capability, farm, canChange, strings, cadenceText, flightsText })
               @endforeach
             </ul>
+            @if (group.capabilities.some(item => item.status === 'off'))
+              <details class="mt-2 console-fold" @if (group.capabilities.every(item => item.status === 'off')) open @endif>
+                <summary aria-describedby="group-{{ group.key }}" class="font-semibold text-[0.88rem]">{t:capabilities.notOn} ({{ group.capabilities.filter(item => item.status === 'off').length }})</summary>
+                <ul class="capability-list">
+                  @foreach (group.capabilities.filter(item => item.status === 'off') as capability)
+                    @include('capability-row.stx', { capability, farm, canChange, strings, cadenceText, flightsText })
+                  @endforeach
+                </ul>
+              </details>
+            @endif
           </section>
         @endforeach
 

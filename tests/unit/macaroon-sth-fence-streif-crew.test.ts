@@ -203,7 +203,7 @@ describe('Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety & Live UI
 
     const dashboardView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard.stx'), 'utf8')
     expect(dashboardView).toContain('{t:dashboard.postureTitle}')
-    expect(dashboardView).toContain('{t:account.merkleAuditLabel}')
+    expect(dashboardView).toContain('{t:account.hashChainLabel}')
 
     const accountView = readFileSync(resolve(process.cwd(), 'resources/views/account.stx'), 'utf8')
     expect(accountView).toContain('{t:account.cryptoTitle}')

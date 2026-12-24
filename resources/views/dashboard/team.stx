@@ -43,6 +43,26 @@ const activeGrantsCount = grants.filter(g => !g.ended).length
 const endedGrantsCount = grants.length - activeGrantsCount
 const activeBreakGlass = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g => g.status === 'active') : []
 
+// Read from the permissions the app enforces, so the table cannot promise something else.
+const roleNames = ['co_manager', 'agronomist', 'contractor', 'night_watch']
+const roleAreas = [
+  { key: 'fields', see: 'fields:read', act: 'fields:write' },
+  { key: 'findings', see: 'detections:read', act: 'detections:write' },
+  { key: 'flights', see: 'flights:read', act: 'flights:write' },
+  { key: 'herds', see: 'herding:read', act: 'herding:authorise' },
+  { key: 'machines', see: 'fleet:read', act: 'fleet:write' },
+  { key: 'security', see: 'security:read', act: 'security:respond' },
+  { key: 'halt', use: 'emergency:halt' },
+].map(area => ({
+  key: area.key,
+  levels: roleNames.map((role) => {
+    const held = team.FARM_ROLE_PERMISSIONS[role]
+    if (area.use)
+      return held.includes(area.use) ? 'use' : 'none'
+    return held.includes(area.act) ? 'act' : held.includes(area.see) ? 'see' : 'none'
+  }),
+}))
+
 const bannerOk = qs.queryParam(reqUrl, 'ok') === 'granted'
   ? '{t:teamConsole.bannerGranted}'
   : qs.queryParam(reqUrl, 'ok') === 'invited'
@@ -100,13 +120,42 @@ onDestroy(() => {
         @if (bannerOk)
           <p role="status" class="console-banner">{{ bannerOk }}</p>
         @endif
+        @if (activeBreakGlass.length)
+          <p role="status" class="console-banner">{t:teamConsole.breakGlassOn} <a href="/dashboard/security?farm={{ farm.id }}#break-glass" class="underline">{t:dashboard.security}</a></p>
+        @endif
         @if (bannerErr)
           <p data-form-notice role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
         @endif
 
-        <section class="mt-4 p-4 console-panel">
-          <h2 class="m-0 font-semibold text-[1rem]">{t:teamConsole.grantTitle}</h2>
-          <form method="POST" action="/api/team/grants" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">{t:teamConsole.grantsTitle} ({{ activeGrantsCount }})</h2>
+          </div>
+          @if (activeGrantsCount > 0)
+            <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (grants.filter(item => !item.ended) as grant)
+                @include('team-grant.stx', { grant, farm })
+              @endforeach
+            </ul>
+          @else
+            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">{t:teamConsole.emptyGrants}</p>
+          @endif
+          @if (endedGrantsCount > 0)
+            <details class="mt-3 pt-3 console-fold border-[var(--line-soft)] border-t">
+              <summary class="font-semibold text-[0.88rem]">{t:teamConsole.revokedGrantsLabel} ({{ endedGrantsCount }})</summary>
+              <p class="m-0 mt-1 console-note">{t:teamConsole.revokedGrantsNote}</p>
+              <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
+                @foreach (grants.filter(item => item.ended) as grant)
+                  @include('team-grant.stx', { grant, farm })
+                @endforeach
+              </ul>
+            </details>
+          @endif
+        </section>
+
+        <section class="mt-4 console-panel">
+          <h2 class="console-panel-title">{t:teamConsole.grantTitle}</h2>
+          <form method="POST" action="/api/team/grants" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
             @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 min-w-0 text-[0.82rem]">
@@ -140,73 +189,44 @@ onDestroy(() => {
                 </div>
               </fieldset>
             @endif
-            <button type="submit" class="btn btn-primary">{t:teamConsole.grantAccess}</button>
+            <button type="submit" class="w-fit btn btn-primary">{t:teamConsole.grantAccess}</button>
           </form>
         </section>
 
-        <section class="mt-4 p-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:teamConsole.grantsTitle}</h2>
-            <span class="console-panel-meta">{{ activeGrantsCount }}</span>
-          </div>
-          @if (grants.length > 0)
-            <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
-              @foreach (grants as grant)
-                <li class="flex flex-wrap gap-3 items-center justify-between py-3">
-                  <div>
-                    <p id="grant-{{ grant.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
-                    <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
-                      {t:teamConsole.roleLabel}: {t:enums.teamRole.{{ grant.role }}} · {{ grant.fieldsText }}
-                      @if (grant.revokedAt) · {t:teamConsole.grantRevoked} @elseif (grant.expiresAt) · {{ grant.expiresText }} @endif
-                    </p>
-                  </div>
-                  @if (!grant.ended)
-                    <div class="flex flex-wrap gap-1.5">
-                      <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeGrant}">
-                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <button aria-describedby="grant-{{ grant.id }}-name" type="submit" class="console-chip console-chip-link">{t:teamConsole.revoke}</button>
-                      </form>
-                      @if (grant.holdsSeveral)
-                        <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeAll}">
-                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                          <input type="hidden" name="all" value="1">
-                          <button aria-describedby="grant-{{ grant.id }}-name" type="submit" class="console-chip console-chip-link">{t:teamConsole.revokeAll}</button>
-                        </form>
-                      @endif
-                    </div>
-                  @endif
-                </li>
-              @endforeach
-            </ul>
-          @else
-            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">{t:teamConsole.emptyGrants}</p>
-          @endif
-        </section>
-
-        <section class="mt-4 p-4 console-panel">
-          <div class="console-panel-head">
-            <div>
-              <h2 class="console-panel-title">{t:teamConsole.zeroTrustTitle}</h2>
-              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:teamConsole.zeroTrustBody}</p>
-            </div>
-            <a href="/api-docs" class="console-chip console-chip-link">{t:teamConsole.macaroonApi}</a>
-          </div>
-          <div class="grid gap-4 md:grid-cols-3 mt-3">
-            <article class="console-card">
-              <p class="console-card-label">{t:teamConsole.breakGlassLabel}</p>
-              <p class="console-metric">{{ activeBreakGlass.length }}</p>
-              <p class="console-note">{t:teamConsole.breakGlassNote}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:teamConsole.activeGrantsLabel}</p>
-              <p class="console-metric">{{ activeGrantsCount }}</p>
-              <p class="console-note">{t:teamConsole.activeGrantsNote}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:teamConsole.revokedGrantsLabel}</p>
-              <p class="console-metric">{{ endedGrantsCount }}</p>
-              <p class="console-note">{t:teamConsole.revokedGrantsNote}</p>
-            </article>
+        <section class="mt-4 console-panel">
+          <h2 class="console-panel-title">{t:teamConsole.rolesTitle}</h2>
+          <p class="m-0 mt-1 console-note">{t:teamConsole.rolesNote}</p>
+          <div class="mt-3 console-table-wrap" role="region" tabindex="0" aria-label="{t:teamConsole.rolesTitle}">
+            <table class="console-table role-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t:teamConsole.rolesArea}</th>
+                  @foreach (roleNames as role)
+                    <th scope="col">{t:enums.teamRole.{{ role }}}</th>
+                  @endforeach
+                </tr>
+              </thead>
+              <tbody>
+                @foreach (roleAreas as area)
+                  <tr>
+                    <th scope="row">{t:teamConsole.area.{{ area.key }}}</th>
+                    @foreach (area.levels as level)
+                      <td>
+                        @if (level === 'use')
+                          <span class="role-may"><i class="i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>{t:teamConsole.mayUse}</span>
+                        @elseif (level === 'act')
+                          <span class="role-may"><i class="i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>{t:teamConsole.mayAct}</span>
+                        @elseif (level === 'see')
+                          <span class="role-may"><i class="i-hugeicons-view" aria-hidden="true"></i>{t:teamConsole.maySee}</span>
+                        @else
+                          <span class="role-none">{t:teamConsole.mayNot}</span>
+                        @endif
+                      </td>
+                    @endforeach
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
           </div>
         </section>
       </div>

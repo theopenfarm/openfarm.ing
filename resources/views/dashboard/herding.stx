@@ -542,7 +542,7 @@ onDestroy(() => {
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <label class="grid gap-1 min-w-0 text-[0.78rem]">
                           <span>{t:enteredWrong.reason}</span>
-                          <input type="text" name="reason" required maxlength="200" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                          <input type="text" name="reason" required maxlength="200" class="flight-input">
                         </label>
                         <button aria-describedby="treatment-{{ treatment.id }}-name" type="submit" class="console-chip console-chip-link">{t:enteredWrong.button}</button>
                       </form>

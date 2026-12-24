@@ -112,6 +112,9 @@ const report = farmer ? await catalog.fieldReport() : null
 // The profile, the activity log and its proofs are the owner's. Someone who only
 // works on the holding reads and changes none of them here.
 const ownFarm = farm?.accessVia === 'owner' ? farm : null
+// Open Farming staff look after other people's farms; an empty visit list and an invitation to book one say nothing to them.
+// Asking for a visit is the first step for someone without a farm; with one, only real visits show.
+const showVisits = visits.length > 0 || !farm
 const securityAuditEntries = ownFarm ? auditFeed.listHoldingAudit(ownFarm.id, 6) : []
 const securityAuditChain = ownFarm ? auditFeed.verifyHoldingAuditChain(ownFarm.id) : { valid: true, count: 0 }
 const keyTransparency = ownFarm ? ktMod.verifyHoldingKeyTransparency(ownFarm.id) : { valid: true, epochCount: 0, latestEpoch: 0, equivocationDetected: false }
@@ -180,28 +183,27 @@ onDestroy(() => {
     <div class="console-shell">
       @include('dashboard-rail.stx')
       <div class="console-body">
-        <div class="flex flex-wrap gap-6 items-end justify-between">
+        <header class="console-head">
           <div>
-            <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
-            <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{{ farmer.name }}</h1>
-            <p class="mt-3 text-[1rem] text-[var(--text-2)]">{{ farmer.email }}</p>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{{ farmer.name }}</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farmer.email }}</p>
           </div>
 
-          <div class="flex flex-wrap gap-3 items-center">
-            <a href="/dashboard/integrations{{ farm ? `?farm=${farm.id}` : '' }}" class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <div class="flex flex-wrap gap-2 items-center">
+            <a href="/dashboard/integrations{{ farm ? `?farm=${farm.id}` : '' }}" class="capability-button">
               {t:account.apiKeysBtn}
             </a>
-            <a href="/api/account/gdpr-export" data-stx-no-router download class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <a href="/api/account/gdpr-export" data-stx-no-router download class="capability-button">
               {t:account.gdprExportBtn}
             </a>
-            <a href="#delete-account" class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <a href="#delete-account" class="capability-button">
               {t:account.deleteNavBtn}
             </a>
             <form method="post" action="/api/auth/sign-out">
-              <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--text)] bg-transparent border border-[var(--line)] rounded-[10px] cursor-pointer">{t:auth.signOut}</button>
+              <button type="submit" class="capability-button">{t:auth.signOut}</button>
             </form>
           </div>
-        </div>
+        </header>
 
         @if (acctOk)
           <p role="status" class="mt-4 console-banner">{{ acctOk }}</p>
@@ -211,8 +213,8 @@ onDestroy(() => {
         @endif
 
         @if (!farmer.emailVerified)
-          <section class="mt-6 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" aria-labelledby="verify-email-title">
-            <h2 id="verify-email-title" class="m-0 text-[1.1rem]">{t:account.verifyTitle}</h2>
+          <section class="mt-4 console-panel" aria-labelledby="verify-email-title">
+            <h2 id="verify-email-title" class="console-panel-title">{t:account.verifyTitle}</h2>
             <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{t:account.verifyBody}</p>
             <form method="post" action="/api/auth/verification-notification" class="mt-4">
               <button type="submit" class="btn btn-primary">{t:account.verifyResend}</button>
@@ -220,8 +222,8 @@ onDestroy(() => {
           </section>
         @endif
 
-        <section id="your-details" class="mt-6 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" aria-labelledby="your-details-title">
-          <h2 id="your-details-title" class="m-0 text-[1.1rem]">{t:account.detailsTitle}</h2>
+        <section id="your-details" class="mt-4 console-panel" aria-labelledby="your-details-title">
+          <h2 id="your-details-title" class="console-panel-title">{t:account.detailsTitle}</h2>
           <div class="grid gap-x-10 gap-y-8 lg:grid-cols-2 mt-5">
             <form method="POST" action="/api/account/name" class="grid content-start gap-3">
               <h3 class="m-0 text-[0.95rem]">{t:auth.name}</h3>
@@ -257,8 +259,9 @@ onDestroy(() => {
               @endif
             </form>
 
-            <form method="POST" action="/api/account/email" class="grid content-start gap-3">
-              <h3 class="m-0 text-[0.95rem]">{t:auth.email}</h3>
+            <details class="console-fold" @if (errKey.startsWith('email')) open @endif>
+              <summary><h3 class="m-0 text-[0.95rem]">{t:account.changeEmail}</h3></summary>
+            <form method="POST" action="/api/account/email" class="grid content-start gap-3 mt-3">
               <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
                 {t:account.emailChangeBody} {t:account.noPasswordYet}
                 <a href="/forgot-password" class="font-semibold text-[var(--accent)]">{t:account.setPasswordLink}</a>
@@ -278,9 +281,11 @@ onDestroy(() => {
               </label>
               <button type="submit" class="w-fit btn btn-primary">{t:account.sendEmailLink}</button>
             </form>
+            </details>
 
-            <form method="POST" action="/api/account/password" class="grid content-start gap-3">
-              <h3 class="m-0 text-[0.95rem]">{t:auth.password}</h3>
+            <details class="console-fold" @if (errKey.startsWith('password')) open @endif>
+              <summary><h3 class="m-0 text-[0.95rem]">{t:account.changePassword}</h3></summary>
+            <form method="POST" action="/api/account/password" class="grid content-start gap-3 mt-3">
               <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
                 {t:account.passwordChangeBody} {t:account.noPasswordYet}
                 <a href="/forgot-password" class="font-semibold text-[var(--accent)]">{t:account.setPasswordLink}</a>
@@ -306,12 +311,13 @@ onDestroy(() => {
               </label>
               <button type="submit" class="w-fit btn btn-primary">{t:account.changePassword}</button>
             </form>
+            </details>
           </div>
         </section>
 
         @if (ownFarm)
-          <section class="mt-6 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-            <h2 class="m-0 text-[1.1rem]">{t:account.holdingProfileTitle}</h2>
+          <section class="mt-4 console-panel">
+            <h2 class="console-panel-title">{t:account.holdingProfileTitle}</h2>
             <form method="POST" action="/api/account/farm" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -330,7 +336,7 @@ onDestroy(() => {
                     <option value="" selected>{t:contact.chooseOperation}</option>
                   @endif
                   @if (segmentRecorded)
-                    <option value="{{ segmentRecorded }}" selected>{{ segmentRecorded }}</option>
+                    <option value="{{ segmentRecorded }}" selected>{{ segmentRecorded.replaceAll('-', ' ') }}</option>
                   @endif
                   @foreach (segmentOptions as option)
                     <option value="{{ option.value }}" @if (option.value === farmSegment) selected @endif>{{ option.label }}</option>
@@ -346,9 +352,11 @@ onDestroy(() => {
           </section>
         @endif
 
-        <div class="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] mt-10">
-          <div class="p-7 md:p-9 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-            <h2 class="text-[1.3rem]">{t:account.visitsTitle}</h2>
+        @if (showVisits || !farm)
+        <div class="grid gap-4 {{ showVisits && !farm ? 'lg:grid-cols-[1.1fr_0.9fr]' : '' }} mt-4">
+          @if (showVisits)
+          <div class="console-panel">
+            <h2 class="console-panel-title">{t:account.visitsTitle}</h2>
 
             @if (visits.length)
               <ul class="mt-6 p-0 list-none">
@@ -368,9 +376,11 @@ onDestroy(() => {
               <a href="/contact" class="mt-6 btn btn-primary">{t:cta.book}</a>
             @endif
           </div>
+          @endif
 
-          <div class="p-7 md:p-9 h-fit bg-[var(--bg-2)] border border-[var(--line)] rounded-[10px]">
-            <h2 class="text-[1.2rem]">{t:account.reportTitle}</h2>
+          @if (!farm)
+          <div class="h-fit console-panel">
+            <h2 class="console-panel-title">{t:account.reportTitle}</h2>
             <p class="mt-3 max-w-[40ch] leading-relaxed text-[0.93rem] text-[var(--text-2)]">{t:account.reportBody}</p>
 
             @if (report)
@@ -388,12 +398,14 @@ onDestroy(() => {
 
             <a href="/field-report" class="inline-flex items-center mt-6 font-semibold no-underline text-[0.92rem] text-[var(--accent)]">{t:account.openReport}</a>
           </div>
+          @endif
         </div>
+        @endif
 
-        <section class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <section class="mt-4 console-panel">
           <div class="flex flex-wrap gap-3 items-center justify-between">
             <div>
-              <h2 class="m-0 text-[1.1rem]">{t:account.cryptoTitle}</h2>
+              <h2 class="console-panel-title">{t:account.cryptoTitle}</h2>
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
                 {t:account.cryptoDesc}
               </p>
@@ -427,10 +439,10 @@ onDestroy(() => {
           @endif
         </section>
 
-        <section class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <section class="mt-4 console-panel">
           <div class="flex flex-wrap gap-3 items-center justify-between">
             <div>
-              <h2 class="m-0 text-[1.1rem]">{t:account.sessionTitle}</h2>
+              <h2 class="console-panel-title">{t:account.sessionTitle}</h2>
               @if (ownFarm)
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
                 {t:account.hashChainLabel}: @if (securityAuditChain.valid) {t:account.hashChainVerified} ({{ strings.countText(securityAuditChain.count, copy.account.hashChainEntriesOne, copy.account.hashChainEntriesOther) }}) @else {t:account.hashChainCheckRequired} @endif
@@ -447,16 +459,17 @@ onDestroy(() => {
             <ul class="m-0 mt-4 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (securityAuditEntries as aRow)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
-                  <span><strong>{{ strings.auditActionText(aRow.action) }}</strong> · {{ aRow.target }}</span>
-                  <span class="font-mono text-[var(--text-3)]">{t:enums.auditOutcome.{{ aRow.outcome }}} · {{ aRow.ipMasked }}</span>
+                  <span><strong>{{ strings.auditActionText(aRow.action) }}</strong>@if (aRow.target !== `holding:${ownFarm?.id}`) · {{ aRow.target }}@endif</span>
+                  <span class="text-[var(--text-3)]">{t:enums.auditOutcome.{{ aRow.outcome }}}@if (aRow.ipMasked !== 'unknown') · {{ aRow.ipMasked }}@endif</span>
                 </li>
               @endforeach
             </ul>
           @endif
         </section>
 
-        <section id="delete-account" class="mt-8 p-6 bg-[var(--panel)] border border-[var(--danger)] rounded-[10px]" aria-labelledby="delete-account-title">
-          <h2 id="delete-account-title" class="m-0 text-[1.1rem]">{t:account.deleteTitle}</h2>
+        <details class="mt-4 console-panel console-fold" @if (deleteErr) open @endif>
+          <summary><h2 id="delete-account-title" class="console-panel-title">{t:account.deleteTitle}</h2></summary>
+          <div id="delete-account">
           <p class="mt-2 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:account.deleteLede}</p>
 
           <h3 class="mb-0 mt-5 text-[0.95rem]">{t:account.deleteKeptTitle}</h3>
@@ -509,7 +522,8 @@ onDestroy(() => {
               </div>
             </form>
           @endif
-        </section>
+          </div>
+        </details>
       </div>
     </div>
   </section>

@@ -39,7 +39,7 @@ function treatForm(html: string, id: number): Record<string, string> {
 
 // Narrowed by field, kind and severity, on both lists.
 const all = openIds(await show(''))
-assert.equal(all.length, 250)
+assert.equal(all.length, 50)
 const sick = await show(`&field=${low}&kind=disease&severity=high`)
 assert.deepEqual(unbalancedTags(sick), [])
 assert.equal(openIds(sick).length, 2)
@@ -47,12 +47,12 @@ assert.equal((sick.match(/value="reopen"/g) ?? []).length, 1)
 assert(new RegExp(`<option value="${low}"[^>]*selected`).test(sick) && /<option value="disease"[^>]*selected/.test(sick), 'the filter shows what it is set to')
 assert(sick.includes('{t:detections.filterClear}'))
 assert((await show(`&field=${top}&kind=disease`)).includes('{t:detections.noneMatch}'), 'an empty filter result is not "all dealt with"')
-assert.equal(openIds(await show('&severity=%27%20OR%201%3D1&kind=x%27--')).length, 250, 'an unknown value filters nothing')
+assert.equal(openIds(await show('&severity=%27%20OR%201%3D1&kind=x%27--')).length, 50, 'an unknown value filters nothing')
 
 // Treating one on page two of a filtered list comes back to page two, at the next finding.
 const second = await show(`&field=${top}&open_page=2`)
 const ids = openIds(second)
-assert.equal(ids.length, 20)
+assert.equal(ids.length, 50)
 const sent = await submit('/api/dashboard/detection', { ...treatForm(second, ids[4]!), intent: 'treated' }, { token: owner.token })
 assert.equal(sent.status, 303)
 const back = new URL(sent.headers.get('Location')!, 'http://localhost')

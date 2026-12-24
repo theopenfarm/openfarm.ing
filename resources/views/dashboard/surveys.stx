@@ -213,7 +213,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
       </div>
       <p :if="fieldState() === 'ready' && !fields().length" class="console-empty">@if (staffOnly){t:staffView.closedBody}@else{t:surveysConsole.noFields}@endif</p>
       <div :if="fieldState() === 'ready' && fields().length">
-        <section class="mt-4 p-5 console-panel">
+        <section class="mt-4 console-panel">
           <label class="max-w-2xl flight-field">
             <span class="flight-label">{t:surveysConsole.fieldLabel}</span>
             <select name="survey_field" :value="selection()" class="max-w-full min-w-0 flight-input" @change="loadReceipts(surveyControlValue($event))">
@@ -248,7 +248,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           <p role="alert" class="text-sm">{{ detailError() }}</p>
           <button type="button" class="mt-3 flight-submit" @click="openReceipt(receiptId() ?? 0)">{t:surveysConsole.tryAgain}</button>
         </div>
-        <section :if="evidence()" aria-labelledby="survey-review-title" class="mt-4 p-5 console-panel">
+        <section :if="evidence()" aria-labelledby="survey-review-title" class="mt-4 console-panel">
           <h2 id="survey-review-title" class="console-panel-title">{t:surveysConsole.reviewTitle}</h2>
           <p class="mt-2 text-sm">{{ statusLabel(evidence()?.status) }} · {{ surveyImportDate(evidence()?.createdAt ?? '', pageLocale) }}</p>
           <dl class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-5 text-sm">

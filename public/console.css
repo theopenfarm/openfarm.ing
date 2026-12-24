@@ -60,9 +60,11 @@
 .console-body {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 1rem;
   min-width: 0;
 }
+/* The gap already spaces the panels; a margin on top doubled it. */
+.console-body > .mt-4 { margin-top: 0; }
 
 .console-head {
   display: flex;
@@ -104,6 +106,7 @@ button.console-chip {
   gap: 0.85rem;
 }
 
+.console-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .console-grid-tight { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0.85rem; }
 
 .console-card {
@@ -925,3 +928,60 @@ button.console-chip {
 .herd-facts dt { color: var(--text-2); }
 .herd-facts dd { margin: 0; font-weight: 600; white-space: nowrap; }
 .console-panel-head + .sev-bar { margin-top: 0.75rem; }
+
+/* A panel or block that opens on request. The whole title line is the button. */
+.console-fold > summary { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
+.console-fold > summary::-webkit-details-marker { display: none; }
+.console-fold > summary::after { content: ''; flex: 0 0 auto; width: 0.5rem; height: 0.5rem; margin-right: 0.2rem; border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); transform: translateY(-0.12rem) rotate(45deg); transition: transform 0.15s; }
+.console-fold[open] > summary::after { transform: translateY(0.12rem) rotate(-135deg); }
+.console-fold > summary:hover::after { border-color: var(--text); }
+.console-fold > summary > :is(.console-panel-meta, .chip) { margin-left: auto; }
+.console-fold.console-panel:not([open]) { padding-block: 0.95rem; }
+@media (max-width: 720px) { .console-grid-three { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .console-fold > summary::after { transition: none; } }
+
+/* A field is never wider than its column: number boxes and long options would
+  otherwise touch their neighbour or run out of the panel. */
+.console label.grid { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.console label.grid > :is(input, select, textarea) { width: 100%; min-width: 0; max-width: 100%; }
+
+.list-filter { display: grid; grid-template-columns: repeat(3, minmax(0, 12rem)) auto auto; gap: 0.6rem; align-items: end; justify-content: start; margin-top: 0.9rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--line-soft); }
+@media (max-width: 767px) { .list-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* What each role may do. */
+.role-table th[scope='row'] { font-weight: 600; text-align: left; }
+.role-may { display: inline-flex; gap: 0.35rem; align-items: center; white-space: nowrap; }
+.role-may i { color: var(--crop); }
+.role-none { color: var(--text-3); }
+.role-table tbody th { font-size: inherit; letter-spacing: 0; text-transform: none; color: var(--text); }
+#import, #emergency-pass, #break-glass, #delete-account { scroll-margin-top: 9rem; }
+
+/* Small things to do with one row, side by side until one is opened. */
+.row-tools { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin-top: 0.35rem; }
+.row-tools > details { margin-top: 0; }
+.row-tools > details[open] { flex: 1 1 100%; }
+
+/* An edit line belongs to the row above it. */
+.console-table tr:has(+ .console-table-edit) td { padding-bottom: 0.15rem; border-bottom: 0; }
+.console-table .console-table-edit td { padding-top: 0; }
+
+/* One choice out of a few, each with a line that explains it. */
+.choice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.6rem; margin: 0.8rem 0; padding: 0; border: 0; }
+.choice-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; align-items: start; padding: 0.8rem 0.9rem; font-size: 0.82rem; line-height: 1.45; color: var(--text-2); background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.choice-card strong { display: block; margin-bottom: 0.15rem; font-size: 0.9rem; color: var(--text); }
+.choice-card input { margin-top: 0.2rem; accent-color: var(--accent); }
+.choice-card:hover { border-color: var(--text-3); }
+.choice-card:has(input:checked) { background: var(--accent-wash); border-color: var(--accent); }
+.choice-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.check-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.6rem 1.25rem; margin: 0.8rem 0 0; padding: 0; font-size: 0.82rem; line-height: 1.4; color: var(--text-2); list-style: none; }
+.check-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem; align-items: start; }
+.check-list strong { display: block; color: var(--text); }
+.check-list i { margin-top: 0.1rem; font-size: 1.1rem; }
+.check-list .is-done i { color: var(--crop); }
+.check-list .is-open i { color: var(--accent); }
+.check-list .is-optional i { color: var(--text-3); }
+#permits { scroll-margin-top: 6rem; }
+/* Announced as it fills; while it is empty it takes no room. */
+.live-alerts:not(:has(> li)) { position: absolute; }
+.console-panel-head + :is(.aerial, .aerial-photo, figure) { margin-top: 0.75rem; }

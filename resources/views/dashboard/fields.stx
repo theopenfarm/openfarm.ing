@@ -247,7 +247,7 @@ onDestroy(() => {
             @if (isDemonstration)
               <p class="mb-3 console-note">{t:aerial.demo}</p>
             @endif
-            <div class="aerial-parts">
+            <div class="mt-3 aerial-parts">
               @foreach (fromAbove as marked)
                 @include('property-photo.stx', { marked, farmId: farm.id })
               @endforeach
@@ -257,76 +257,8 @@ onDestroy(() => {
           @endif
         </section>
 
-        @if (canWriteFields)
-        <div id="import" class="grid gap-4 lg:grid-cols-2 mt-4">
-          <section class="p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">{t:fieldsConsole.addFieldTitle}</h2>
-            <form method="POST" action="/api/dashboard/fields" class="grid gap-3 mt-3">
-              @include('form-refusal.stx')
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <div class="grid gap-3 sm:grid-cols-2">
-                <label class="grid gap-1 text-[0.82rem]">
-                  <span>{t:fieldsConsole.parcelName}</span>
-                  <input type="text" name="name" required placeholder="{t:fieldsConsole.parcelNamePlaceholder}" class="flight-input">
-                </label>
-                <label class="grid gap-1 text-[0.82rem]">
-                  <span>{t:fieldsConsole.cropLabel}</span>
-                  <input type="text" name="crop" maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" required class="flight-input">
-                </label>
-              </div>
-              <div class="grid gap-3 sm:grid-cols-3">
-                <label class="grid gap-1 text-[0.82rem]">
-                  <span>{t:dashboard.hectares}</span>
-                  <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" required class="flight-input">
-                </label>
-                <label class="grid gap-1 text-[0.82rem]">
-                  <span>{t:fieldsConsole.latitude}</span>
-                  <input type="number" step="any" inputmode="decimal" min="-90" max="90" name="latitude" placeholder="48.6210" class="flight-input">
-                </label>
-                <label class="grid gap-1 text-[0.82rem]">
-                  <span>{t:fieldsConsole.longitude}</span>
-                  <input type="number" step="any" inputmode="decimal" min="-180" max="180" name="longitude" placeholder="12.1840" class="flight-input">
-                </label>
-              </div>
-              @include('use-position.stx', { into: 'latitude longitude' })
-              <button type="submit" class="w-fit btn btn-primary">{t:fieldsConsole.createField}</button>
-            </form>
-          </section>
-
-          <section class="p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">{t:fieldsConsole.importTitle}</h2>
-            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
-              {t:fieldsConsole.importBody}
-            </p>
-            <form method="POST" action="/api/dashboard/fields/import-geo" class="grid gap-3 mt-2">
-              @include('form-refusal.stx')
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <div class="grid gap-3 sm:grid-cols-2">
-                <label class="grid gap-1 text-[0.82rem]">
-                  <span>{t:fieldsConsole.defaultParcelName}</span>
-                  <input type="text" name="name" required maxlength="160" placeholder="{t:fieldsConsole.defaultParcelValue}" class="flight-input">
-                </label>
-                <label class="grid gap-1 text-[0.82rem]">
-                  <span>{t:fieldsConsole.cropLabel}</span>
-                  <input type="text" name="crop" required maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" class="flight-input">
-                </label>
-              </div>
-              <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:fieldsConsole.boundaryFile}</span>
-                <input type="file" data-file-into="geometry" accept=".geojson,.json,.kml" class="max-w-full min-w-0 w-full flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.82rem]">
-                <span>{t:fieldsConsole.geometryLabel}</span>
-                <textarea name="geometry" rows="3" required placeholder='{"type":"Polygon","coordinates":[[[10.0,52.6],[10.004,52.6],[10.004,52.603],[10.0,52.603],[10.0,52.6]]]}' class="px-3 py-2 font-mono text-[0.78rem] bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]"></textarea>
-              </label>
-              <button type="submit" class="w-fit btn btn-primary">{t:fieldsConsole.importBoundary}</button>
-            </form>
-          </section>
-        </div>
-        @endif
-
         @if (rescueLinks.length > 0)
-          <section class="mt-4 p-4 console-panel" aria-labelledby="rescue-links-title">
+          <section class="mt-4 console-panel" aria-labelledby="rescue-links-title">
             <div class="console-panel-head">
               <h2 id="rescue-links-title" class="console-panel-title">{t:fieldsConsole.rescueLinksTitle}</h2>
               <span class="console-panel-meta">{{ rescueLinks.length }}</span>
@@ -345,10 +277,9 @@ onDestroy(() => {
           </section>
         @endif
 
-        <section class="mt-4 p-4 console-panel">
+        <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:fieldsConsole.activeParcels}</h2>
-            <span class="console-panel-meta">{{ fields.length }}</span>
+            <h2 class="console-panel-title">{t:fieldsConsole.activeParcels} ({{ fields.length }})</h2>
           </div>
           @if (fields.length > 0)
             <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
@@ -392,6 +323,7 @@ onDestroy(() => {
                     </div>
                   </div>
                   @if (canWriteFields)
+                  <div class="row-tools">
                   <details class="mt-2">
                     <summary aria-describedby="parcel-{{ field.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editParcel}</summary>
                     <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 items-end sm:grid-cols-5 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
@@ -399,19 +331,19 @@ onDestroy(() => {
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:fieldsConsole.nameLabel}</span>
-                        <input type="text" name="name" value="{{ field.name }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        <input type="text" name="name" value="{{ field.name }}" required class="flight-input">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:fieldsConsole.cropLabel}</span>
-                        <input type="text" name="crop" value="{{ field.crop }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        <input type="text" name="crop" value="{{ field.crop }}" required class="flight-input">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:dashboard.hectares}</span>
-                        <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" value="{{ field.hectares }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" value="{{ field.hectares }}" required class="flight-input">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:dashboard.statusLabel}</span>
-                        <select name="status" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                        <select name="status" class="flight-input">
                           <option value="active" @if (field.status === 'active') selected @endif>{t:enums.fieldStatus.active}</option>
                           <option value="fallow" @if (field.status === 'fallow') selected @endif>{t:enums.fieldStatus.fallow}</option>
                           <option value="archived" @if (field.status === 'archived') selected @endif>{t:enums.fieldStatus.archived}</option>
@@ -432,7 +364,7 @@ onDestroy(() => {
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>{t:fieldsConsole.geometryLabel}</span>
-                        <textarea name="geometry" rows="3" required class="px-2.5 py-1.5 font-mono bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]"></textarea>
+                        <textarea name="geometry" rows="3" required class="font-mono text-[0.78rem] flight-input"></textarea>
                       </label>
                       <button aria-describedby="parcel-{{ field.id }}-name" type="submit" class="px-3 py-1.5 w-fit text-[0.8rem] flight-submit">{t:fieldsConsole.replaceBoundary}</button>
                     </form>
@@ -461,7 +393,7 @@ onDestroy(() => {
                           <p class="col-span-full m-0 text-[0.76rem] text-[var(--text-2)]">{t:fieldsConsole.gatesBody}</p>
                           <label class="grid gap-1 text-[0.76rem]">
                             <span>{t:fieldsConsole.gateOther}</span>
-                            <select name="to_field_id" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <select name="to_field_id" required class="flight-input">
                               <option value="">{t:herdingConsole.recountPick}</option>
                               @foreach (field.neighbours as other)
                                 <option value="{{ other.id }}">{{ other.name }}</option>
@@ -470,16 +402,16 @@ onDestroy(() => {
                           </label>
                           <label class="grid gap-1 text-[0.76rem]">
                             <span>{t:fieldsConsole.gatePosition}</span>
-                            <input type="text" name="position" required placeholder="52.60050, 10.00200" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="position" required placeholder="52.60050, 10.00200" class="flight-input">
                           </label>
                           <label class="grid gap-1 text-[0.76rem]">
                             <span>{t:fieldsConsole.gateWidth}</span>
-                            <input type="number" inputmode="decimal" name="width_m" min="0.1" max="200" step="any" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="number" inputmode="decimal" name="width_m" min="0.1" max="200" step="any" class="flight-input">
                           </label>
                           @include('use-position.stx', { into: 'position' })
                           <label class="grid gap-1 text-[0.76rem]">
                             <span>{t:fieldsConsole.gateLabel}</span>
-                            <input type="text" name="label" maxlength="80" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                            <input type="text" name="label" maxlength="80" class="flight-input">
                           </label>
                           <button aria-describedby="parcel-{{ field.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.gateAdd}</button>
                         </form>
@@ -488,6 +420,7 @@ onDestroy(() => {
                       @endif
                     </div>
                   </details>
+                  </div>
                   @endif
                 </li>
               @endforeach
@@ -497,15 +430,201 @@ onDestroy(() => {
           @endif
         </section>
 
+        @if (canWriteFields)
+        <details class="mt-4 console-panel console-fold" @if (!fields.length) open @endif>
+          <summary><h2 class="console-panel-title">{t:fieldsConsole.addOrImport}</h2></summary>
+          <div id="import" class="grid gap-6 lg:grid-cols-2 mt-4">
+          <section>
+            <h3 class="m-0 font-semibold text-[0.95rem]">{t:fieldsConsole.importTitle}</h3>
+            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+              {t:fieldsConsole.importBody}
+            </p>
+            <form method="POST" action="/api/dashboard/fields/import-geo" class="grid gap-3 mt-2">
+              @include('form-refusal.stx')
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:fieldsConsole.defaultParcelName}</span>
+                  <input type="text" name="name" required maxlength="160" placeholder="{t:fieldsConsole.defaultParcelValue}" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:fieldsConsole.cropLabel}</span>
+                  <input type="text" name="crop" required maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" class="flight-input">
+                </label>
+              </div>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:fieldsConsole.boundaryFile}</span>
+                <input type="file" data-file-into="geometry" accept=".geojson,.json,.kml" class="max-w-full min-w-0 w-full flight-input">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:fieldsConsole.geometryLabel}</span>
+                <textarea name="geometry" rows="3" required placeholder='{"type":"Polygon","coordinates":[[[10.0,52.6],[10.004,52.6],[10.004,52.603],[10.0,52.603],[10.0,52.6]]]}' class="font-mono text-[0.78rem] flight-input"></textarea>
+              </label>
+              <button type="submit" class="w-fit btn btn-primary">{t:fieldsConsole.importBoundary}</button>
+            </form>
+          </section>
+
+          <section>
+            <h3 class="m-0 font-semibold text-[0.95rem]">{t:fieldsConsole.addFieldTitle}</h3>
+            <form method="POST" action="/api/dashboard/fields" class="grid gap-3 mt-3">
+              @include('form-refusal.stx')
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:fieldsConsole.parcelName}</span>
+                  <input type="text" name="name" required placeholder="{t:fieldsConsole.parcelNamePlaceholder}" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:fieldsConsole.cropLabel}</span>
+                  <input type="text" name="crop" maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" required class="flight-input">
+                </label>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-3">
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:dashboard.hectares}</span>
+                  <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" required class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:fieldsConsole.latitude}</span>
+                  <input type="number" step="any" inputmode="decimal" min="-90" max="90" name="latitude" placeholder="48.6210" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:fieldsConsole.longitude}</span>
+                  <input type="number" step="any" inputmode="decimal" min="-180" max="180" name="longitude" placeholder="12.1840" class="flight-input">
+                </label>
+              </div>
+              @include('use-position.stx', { into: 'latitude longitude' })
+              <button type="submit" class="w-fit btn btn-primary">{t:fieldsConsole.createField}</button>
+            </form>
+          </section>
+          </div>
+        </details>
+        @endif
+
         @if (canSeeHerds && (canWriteFields || herds.length))
-        <section class="mt-4 p-4 console-panel">
+        <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:fieldsConsole.herdsTitle}</h2>
-            <span class="console-panel-meta">{{ herds.length }}</span>
+            <h2 class="console-panel-title">{t:fieldsConsole.herdsTitle} ({{ herds.length }})</h2>
           </div>
 
+          @if (herds.length > 0)
+            <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (herds as herd)
+                <li class="py-3">
+                  <div class="flex flex-wrap gap-3 items-center justify-between">
+                  <div>
+                    <p id="herd-{{ herd.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
+                    <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
+                      {t:enums.herdSpecies.{{ herd.species }}} · {{ strings.countText(herd.headCount, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:enums.herdStatus.{{ herd.status }}} · {{ herd.fieldName }} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
+                      @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
+                    </p>
+                    @if (herd.missing > 0 && herd.status !== 'archived')
+                      <p class="m-0 mt-1 font-semibold text-[0.82rem] text-[var(--accent)]">{{ strings.countText(herd.missing, copy.fieldsConsole.missingOne, copy.fieldsConsole.missingOther) }} ({{ strings.fillPlaceholders(copy.fieldsConsole.countedOf, { counted: herd.headCount, expected: herd.expected }) }})</p>
+                    @endif
+                  </div>
+                  @if (canWriteFields)
+                  <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" data-confirm="{{ herd.birthing ? '{t:fieldsConsole.clearBirthingConfirm}' : '' }}">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    <input type="hidden" name="birthing_active" value="{{ herd.birthing ? '0' : '1' }}">
+                    <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="console-chip console-chip-link">
+                      {{ herd.birthing ? '{t:fieldsConsole.clearBirthingLock}' : '{t:fieldsConsole.enableBirthingLock}' }}
+                    </button>
+                  </form>
+                  @endif
+                  </div>
+                  <div class="row-tools">
+                  @if (canWriteFields)
+                  <details class="mt-2">
+                    <summary aria-describedby="herd-{{ herd.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editHerd}</summary>
+                    <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" class="grid gap-2 items-end sm:grid-cols-4 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                      @include('form-refusal.stx')
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.herdName}</span>
+                        <input type="text" name="name" value="{{ herd.name }}" minlength="2" maxlength="120" required class="flight-input">
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.herdField}</span>
+                        <select name="field_id" class="flight-input" @if (herd.moving) disabled @endif>
+                          <option value="" @if (!herd.fieldId) selected @endif>{t:fieldsConsole.herdNoField}</option>
+                          @foreach (herd.fieldOptions as field)
+                            <option value="{{ field.id }}" @if (herd.fieldId === field.id) selected @endif>{{ field.name }}</option>
+                          @endforeach
+                        </select>
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:dashboard.statusLabel}</span>
+                        <select name="status" class="flight-input" @if (herd.moving) disabled @endif>
+                          @if (herd.moving)
+                            <option value="" selected>{t:enums.herdStatus.moving}</option>
+                          @endif
+                          <option value="grazing" @if (herd.status === 'grazing') selected @endif>{t:enums.herdStatus.grazing}</option>
+                          <option value="housed" @if (herd.status === 'housed') selected @endif>{t:enums.herdStatus.housed}</option>
+                          <option value="archived" @if (herd.status === 'archived') selected @endif>{t:enums.herdStatus.archived}</option>
+                        </select>
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.headCount}</span>
+                        <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" value="{{ herd.headCount || '' }}" class="flight-input">
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:herdingConsole.profileLabel}</span>
+                        <select name="pressure_profile" class="flight-input">
+                          @foreach (profiles as profile)
+                            <option value="{{ profile }}" @if (herd.profile === profile) selected @endif>{t:enums.pressureProfile.{{ profile }}}</option>
+                          @endforeach
+                        </select>
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>{t:fieldsConsole.breedingMale}</span>
+                        <select name="has_breeding_male" class="flight-input">
+                          <option value="0" @if (!herd.breedingMale) selected @endif>{t:fieldsConsole.breedingMaleNo}</option>
+                          <option value="1" @if (herd.breedingMale) selected @endif>{t:fieldsConsole.breedingMaleYes}</option>
+                        </select>
+                      </label>
+                      <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveHerd}</button>
+                    </form>
+                  </details>
+                  @endif
+                  @if (herd.status !== 'archived')
+                  <details class="mt-2">
+                    <summary aria-describedby="herd-{{ herd.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.countHerd}</summary>
+                    @if (canWriteFields && !herd.moving)
+                      <form method="POST" action="/api/dashboard/herds/{{ herd.id }}/count" class="flex flex-wrap gap-3 items-end mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                        @include('form-refusal.stx')
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <label class="grid gap-1 text-[0.76rem]">
+                          <span>{t:fieldsConsole.countHead}</span>
+                          <input type="number" inputmode="numeric" min="0" max="100000" step="1" name="head" required class="flight-input">
+                        </label>
+                        <label class="flex gap-2 items-center text-[0.8rem]">
+                          <input type="checkbox" name="settled" value="1">
+                          <span>{t:fieldsConsole.countSettled}</span>
+                        </label>
+                        <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.countSave}</button>
+                        <p class="m-0 w-full text-[0.76rem] text-[var(--text-3)]">{t:fieldsConsole.countNote}</p>
+                      </form>
+                    @endif
+                    @if (herd.counts.length)
+                      <ul class="m-0 mt-2 p-0 list-none text-[0.8rem] text-[var(--text-2)]">
+                        @foreach (herd.counts as count)
+                          <li class="py-1">{{ count.when }} · {{ count.found }} · {t:enums.herdCountSource.{{ count.source }}}</li>
+                        @endforeach
+                      </ul>
+                    @else
+                      <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-3)]">{t:fieldsConsole.countNone}</p>
+                    @endif
+                  </details>
+                  @endif
+                  </div>
+                </li>
+              @endforeach
+            </ul>
+          @endif
           @if (canWriteFields)
-          <form method="POST" action="/api/dashboard/herds" class="grid gap-3 items-end sm:grid-cols-5 mt-3 pb-3 border-[var(--line-soft)] border-b">
+          <details class="mt-3 console-fold" @if (!herds.length) open @endif>
+          <summary class="font-semibold text-[0.88rem]">{t:fieldsConsole.addHerd}</summary>
+          <form method="POST" action="/api/dashboard/herds" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
             @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.82rem]">
@@ -536,124 +655,12 @@ onDestroy(() => {
             </label>
             <button type="submit" class="btn btn-primary">{t:fieldsConsole.registerHerd}</button>
           </form>
-          @endif
-
-          @if (herds.length > 0)
-            <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
-              @foreach (herds as herd)
-                <li class="py-3">
-                  <div class="flex flex-wrap gap-3 items-center justify-between">
-                  <div>
-                    <p id="herd-{{ herd.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
-                    <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
-                      {t:enums.herdSpecies.{{ herd.species }}} · {{ strings.countText(herd.headCount, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:enums.herdStatus.{{ herd.status }}} · {{ herd.fieldName }} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
-                      @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
-                    </p>
-                    @if (herd.missing > 0 && herd.status !== 'archived')
-                      <p class="m-0 mt-1 font-semibold text-[0.82rem] text-[var(--accent)]">{{ strings.countText(herd.missing, copy.fieldsConsole.missingOne, copy.fieldsConsole.missingOther) }} ({{ strings.fillPlaceholders(copy.fieldsConsole.countedOf, { counted: herd.headCount, expected: herd.expected }) }})</p>
-                    @endif
-                  </div>
-                  @if (canWriteFields)
-                  <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" data-confirm="{{ herd.birthing ? '{t:fieldsConsole.clearBirthingConfirm}' : '' }}">
-                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                    <input type="hidden" name="birthing_active" value="{{ herd.birthing ? '0' : '1' }}">
-                    <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="console-chip console-chip-link">
-                      {{ herd.birthing ? '{t:fieldsConsole.clearBirthingLock}' : '{t:fieldsConsole.enableBirthingLock}' }}
-                    </button>
-                  </form>
-                  @endif
-                  </div>
-                  @if (canWriteFields)
-                  <details class="mt-2">
-                    <summary aria-describedby="herd-{{ herd.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editHerd}</summary>
-                    <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" class="grid gap-2 items-end sm:grid-cols-4 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                      @include('form-refusal.stx')
-                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <label class="grid gap-1 text-[0.76rem]">
-                        <span>{t:fieldsConsole.herdName}</span>
-                        <input type="text" name="name" value="{{ herd.name }}" minlength="2" maxlength="120" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                      </label>
-                      <label class="grid gap-1 text-[0.76rem]">
-                        <span>{t:fieldsConsole.herdField}</span>
-                        <select name="field_id" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]" @if (herd.moving) disabled @endif>
-                          <option value="" @if (!herd.fieldId) selected @endif>{t:fieldsConsole.herdNoField}</option>
-                          @foreach (herd.fieldOptions as field)
-                            <option value="{{ field.id }}" @if (herd.fieldId === field.id) selected @endif>{{ field.name }}</option>
-                          @endforeach
-                        </select>
-                      </label>
-                      <label class="grid gap-1 text-[0.76rem]">
-                        <span>{t:dashboard.statusLabel}</span>
-                        <select name="status" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]" @if (herd.moving) disabled @endif>
-                          @if (herd.moving)
-                            <option value="" selected>{t:enums.herdStatus.moving}</option>
-                          @endif
-                          <option value="grazing" @if (herd.status === 'grazing') selected @endif>{t:enums.herdStatus.grazing}</option>
-                          <option value="housed" @if (herd.status === 'housed') selected @endif>{t:enums.herdStatus.housed}</option>
-                          <option value="archived" @if (herd.status === 'archived') selected @endif>{t:enums.herdStatus.archived}</option>
-                        </select>
-                      </label>
-                      <label class="grid gap-1 text-[0.76rem]">
-                        <span>{t:fieldsConsole.headCount}</span>
-                        <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" value="{{ herd.headCount || '' }}" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                      </label>
-                      <label class="grid gap-1 text-[0.76rem]">
-                        <span>{t:herdingConsole.profileLabel}</span>
-                        <select name="pressure_profile" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                          @foreach (profiles as profile)
-                            <option value="{{ profile }}" @if (herd.profile === profile) selected @endif>{t:enums.pressureProfile.{{ profile }}}</option>
-                          @endforeach
-                        </select>
-                      </label>
-                      <label class="grid gap-1 text-[0.76rem]">
-                        <span>{t:fieldsConsole.breedingMale}</span>
-                        <select name="has_breeding_male" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                          <option value="0" @if (!herd.breedingMale) selected @endif>{t:fieldsConsole.breedingMaleNo}</option>
-                          <option value="1" @if (herd.breedingMale) selected @endif>{t:fieldsConsole.breedingMaleYes}</option>
-                        </select>
-                      </label>
-                      <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveHerd}</button>
-                    </form>
-                  </details>
-                  @endif
-                  @if (herd.status !== 'archived')
-                  <details class="mt-2">
-                    <summary aria-describedby="herd-{{ herd.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.countHerd}</summary>
-                    @if (canWriteFields && !herd.moving)
-                      <form method="POST" action="/api/dashboard/herds/{{ herd.id }}/count" class="flex flex-wrap gap-3 items-end mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                        @include('form-refusal.stx')
-                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <label class="grid gap-1 text-[0.76rem]">
-                          <span>{t:fieldsConsole.countHead}</span>
-                          <input type="number" inputmode="numeric" min="0" max="100000" step="1" name="head" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                        </label>
-                        <label class="flex gap-2 items-center text-[0.8rem]">
-                          <input type="checkbox" name="settled" value="1">
-                          <span>{t:fieldsConsole.countSettled}</span>
-                        </label>
-                        <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.countSave}</button>
-                        <p class="m-0 w-full text-[0.76rem] text-[var(--text-3)]">{t:fieldsConsole.countNote}</p>
-                      </form>
-                    @endif
-                    @if (herd.counts.length)
-                      <ul class="m-0 mt-2 p-0 list-none text-[0.8rem] text-[var(--text-2)]">
-                        @foreach (herd.counts as count)
-                          <li class="py-1">{{ count.when }} · {{ count.found }} · {t:enums.herdCountSource.{{ count.source }}}</li>
-                        @endforeach
-                      </ul>
-                    @else
-                      <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-3)]">{t:fieldsConsole.countNone}</p>
-                    @endif
-                  </details>
-                  @endif
-                </li>
-              @endforeach
-            </ul>
+          </details>
           @endif
         </section>
         @endif
 
-        <section class="mt-4 p-4 console-panel">
+        <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fieldsConsole.hedgeTitle}</h2>
             <span class="console-panel-meta">{{ hedgeCutAllowed ? '{t:fieldsConsole.pruningOpen}' : '{t:fieldsConsole.pruningBan}' }}</span>

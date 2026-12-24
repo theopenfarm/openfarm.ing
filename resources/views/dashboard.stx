@@ -11,7 +11,7 @@ const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/inci
 const herding = await import(nodePath.join(process.cwd(), 'app/Support/herding/moves.ts'))
 const actuarialMod = await import(nodePath.join(process.cwd(), 'app/Support/security/insurance-actuarial.ts'))
 const aiActMod = await import(nodePath.join(process.cwd(), 'app/Support/security/ai-act-ledger.ts'))
-const merkleMod = await import(nodePath.join(process.cwd(), 'app/Support/security/merkle-audit.ts'))
+const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
 
 const title = '{t:pageMeta.dashboardTitle}'
 const description = '{t:pageMeta.dashboardDesc}'
@@ -59,7 +59,7 @@ const actuarialPosture = isOwner && securityOverview
   ? actuarialMod.evaluateInsuranceActuarialPosture(actuarialMod.holdingActuarialInput(selectedFarm.id, securityOverview))
   : null
 const aiActSummary = isOwner ? aiActMod.summarizeAiActGovernance(selectedFarm.id) : null
-const merkleAnchor = isOwner ? merkleMod.buildHoldingAuditMerkleAnchor(selectedFarm.id, 100) : null
+const auditChain = isOwner ? auditFeed.verifyHoldingAuditChain(selectedFarm.id) : null
 
 // A farmer whose first flight has not happened yet still gets a dashboard:
 // their booked visits, and the demonstration field as the worked example of
@@ -129,8 +129,8 @@ const actuarialNoteText = actuarialPosture
 const aiActDecisionsText = aiActSummary
   ? strings.countText(aiActSummary.totalDecisions, copy.dashboard.aiActDecisionsOne, copy.dashboard.aiActDecisionsOther)
   : ''
-const anchoredLeavesText = merkleAnchor
-  ? strings.countText(merkleAnchor.leafCount, copy.dashboard.anchoredLeavesOne, copy.dashboard.anchoredLeavesOther)
+const logEntriesText = auditChain
+  ? strings.countText(auditChain.count, copy.dashboard.anchoredLeavesOne, copy.dashboard.anchoredLeavesOther)
   : ''
 const openIncidentsText = securityOverview ? strings.fillPlaceholders(copy.detections.openCount, { count: securityOverview.metrics.openIncidents }) : ''
 // Whoever works on the holding can run the safety timer for their own shift
@@ -457,8 +457,8 @@ onDestroy(() => {
           @endif
 
           @if (canStartShift)
-            <details class="mt-4 console-panel">
-              <summary class="font-semibold cursor-pointer">{t:securityConsole.loneTitle}</summary>
+            <details class="mt-4 console-panel console-fold">
+              <summary><h2 class="console-panel-title">{t:securityConsole.loneTitle}</h2></summary>
               <p class="mt-2 max-w-[68ch] text-[0.85rem] text-[var(--text-2)]">{t:dashboard.soloIntro}</p>
               <form method="POST" action="/api/security/lone-worker" class="flight-form">
                 @include('form-refusal.stx')
@@ -494,22 +494,15 @@ onDestroy(() => {
             </details>
           @endif
 
-          @if (selectedFarm && actuarialPosture && aiActSummary && merkleAnchor)
-            <section class="mt-6 console-panel">
+          @if (selectedFarm && actuarialPosture && aiActSummary && auditChain)
+            <section class="mt-4 console-panel">
               <div class="console-panel-head">
                 <div>
                   <h2 class="console-panel-title">{t:dashboard.postureTitle}</h2>
                   <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:dashboard.postureBody}</p>
                 </div>
-                <div class="flex flex-wrap gap-1.5">
-                  <a href="/dashboard/security?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:nav.security}</a>
-                  <a href="/dashboard/fleet?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:dashboard.chipFleet}</a>
-                  <a href="/dashboard/sustainability?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:dashboard.chipSustainability}</a>
-                  <a href="/dashboard/fields?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:dashboard.fields}</a>
-                  <a href="/dashboard/integrations?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:dashboard.chipIntegrations}</a>
-                </div>
               </div>
-              <div class="mt-3 console-grid">
+              <div class="mt-3 console-grid console-grid-three">
                 <article class="console-card">
                   <p class="console-card-label"><i class="console-card-icon i-hugeicons-shield-01" aria-hidden="true"></i>{t:dashboard.actuarialTitle}</p>
                   <p class="console-metric">{{ actuarialPosture.grade }}</p>
@@ -521,9 +514,9 @@ onDestroy(() => {
                   <p class="console-note">{{ aiActDecisionsText }} · @if (aiActSummary.compliant) {t:dashboard.aiActCompliant} @else {t:dashboard.aiActReviewRequired} @endif</p>
                 </article>
                 <article class="console-card">
-                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-lock-key" aria-hidden="true"></i>{t:account.merkleAuditLabel}</p>
-                  <p class="font-mono text-[1.05rem] console-metric">{{ merkleAnchor.root.slice(0, 12) }}</p>
-                  <p class="console-note">{{ anchoredLeavesText }}</p>
+                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-lock-key" aria-hidden="true"></i>{t:account.hashChainLabel}</p>
+                  <p class="console-metric console-metric-text">@if (auditChain.valid){t:account.gdprIntegrityValid}@else{t:account.gdprIntegrityReview}@endif</p>
+                  <p class="console-note">{{ logEntriesText }}</p>
                 </article>
               </div>
             </section>

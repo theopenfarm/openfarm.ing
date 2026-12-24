@@ -325,75 +325,8 @@ onDestroy(() => {
         </section>
         @endif
 
-        <div class="grid gap-4 md:grid-cols-2 mt-4">
-          <section class="p-4 console-panel">
-            <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:fleetConsole.batteryTitle}</h2>
-              <span class="chip">{t:dashboard.workedExample}</span>
-            </div>
-            <p class="mt-2 text-[0.78rem] text-[var(--text-3)]">{t:fleetConsole.batteryExampleNote}</p>
-            <p class="mt-2 text-[0.82rem] text-[var(--text-2)]">
-              {{ adrSummary }}
-            </p>
-            <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ adrNote }}</p>
-          </section>
-
-          <section class="p-4 console-panel">
-            <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:fleetConsole.ticketsTitle}</h2>
-              <span class="console-panel-meta">{{ contractorTickets.length }}</span>
-            </div>
-            @if (canWriteFleet)
-              <form method="POST" action="/api/fleet/contractor-tickets" class="grid gap-2 items-start sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b">
-                @include('form-refusal.stx')
-                <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>{t:fleetConsole.labelContractor}</span>
-                  <input type="text" name="contractor_name" required placeholder="MR Bayern Nord" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                </label>
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>{t:fleetConsole.contractorEmail}</span>
-                  <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="contractor_email" maxlength="254" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                  <span class="text-[0.72rem] text-[var(--text-3)]">{t:fleetConsole.contractorEmailHint}</span>
-                </label>
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>{t:dashboard.field}</span>
-                  @if (holdingFields.length > 0)
-                    <select name="field_name" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                      @if (holdingFields.length > 1)
-                        <option value="">{t:fleetConsole.select}</option>
-                      @endif
-                      @foreach (holdingFields as field)
-                        <option value="{{ field.name }}">{{ field.name }}</option>
-                      @endforeach
-                    </select>
-                  @else
-                    <input type="text" name="field_name" maxlength="160" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                  @endif
-                </label>
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>{t:fleetConsole.labelTask}</span>
-                  <select name="task_kind" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    <option value="spot_spraying">{t:enums.contractorTask.spot_spraying}</option>
-                    <option value="slurry_spreading">{t:enums.contractorTask.slurry_spreading}</option>
-                    <option value="fertilizing">{t:enums.contractorTask.fertilizing}</option>
-                    <option value="harvesting">{t:enums.contractorTask.harvesting}</option>
-                    <option value="drone_scouting">{t:enums.contractorTask.drone_scouting}</option>
-                  </select>
-                </label>
-                <div class="grid gap-2 grid-cols-2">
-                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:dashboard.hectares}</span>
-                    <input type="number" inputmode="decimal" step="any" min="0.01" name="planned_hectares" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                  </label>
-                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>{t:fleetConsole.ratePerHa}</span>
-                    <input type="number" inputmode="decimal" step="0.01" min="0.01" name="rate_eur_per_ha" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                  </label>
-                </div>
-                <button type="submit" class="sm:col-span-2 w-fit flight-submit">{t:fleetConsole.dispatchTicket}</button>
-              </form>
-            @endif
+        <section class="mt-4 console-panel">
+              <h2 class="console-panel-title">{t:fleetConsole.ticketsTitle} ({{ contractorTickets.length }})</h2>
             @if (contractorTickets.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (contractorTickets as tk)
@@ -444,14 +377,71 @@ onDestroy(() => {
             @else
               <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:fleetConsole.noTickets}</p>
             @endif
-          </section>
-        </div>
+            @if (canWriteFleet)
+              <details class="mt-3 console-fold">
+              <summary class="font-semibold text-[0.88rem]">{t:fleetConsole.newTicket}</summary>
+              <form method="POST" action="/api/fleet/contractor-tickets" class="grid gap-2 items-start sm:grid-cols-2 lg:grid-cols-3 mt-3">
+                @include('form-refusal.stx')
+                <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>{t:fleetConsole.labelContractor}</span>
+                  <input type="text" name="contractor_name" required placeholder="MR Bayern Nord" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>{t:fleetConsole.contractorEmail}</span>
+                  <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="contractor_email" maxlength="254" class="flight-input">
+                  <span class="text-[0.72rem] text-[var(--text-3)]">{t:fleetConsole.contractorEmailHint}</span>
+                </label>
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>{t:dashboard.field}</span>
+                  @if (holdingFields.length > 0)
+                    <select name="field_name" required class="flight-input">
+                      @if (holdingFields.length > 1)
+                        <option value="">{t:fleetConsole.select}</option>
+                      @endif
+                      @foreach (holdingFields as field)
+                        <option value="{{ field.name }}">{{ field.name }}</option>
+                      @endforeach
+                    </select>
+                  @else
+                    <input type="text" name="field_name" maxlength="160" required class="flight-input">
+                  @endif
+                </label>
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>{t:fleetConsole.labelTask}</span>
+                  <select name="task_kind" class="flight-input">
+                    <option value="spot_spraying">{t:enums.contractorTask.spot_spraying}</option>
+                    <option value="slurry_spreading">{t:enums.contractorTask.slurry_spreading}</option>
+                    <option value="fertilizing">{t:enums.contractorTask.fertilizing}</option>
+                    <option value="harvesting">{t:enums.contractorTask.harvesting}</option>
+                    <option value="drone_scouting">{t:enums.contractorTask.drone_scouting}</option>
+                  </select>
+                </label>
+                <div class="grid gap-2 grid-cols-2">
+                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                    <span>{t:dashboard.hectares}</span>
+                    <input type="number" inputmode="decimal" step="any" min="0.01" name="planned_hectares" required class="flight-input">
+                  </label>
+                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                    <span>{t:fleetConsole.ratePerHa}</span>
+                    <input type="number" inputmode="decimal" step="0.01" min="0.01" name="rate_eur_per_ha" required class="flight-input">
+                  </label>
+                </div>
+                <button type="submit" class="col-span-full w-fit flight-submit">{t:fleetConsole.dispatchTicket}</button>
+              </form>
+              </details>
+            @endif
+        </section>
 
-        <section class="mt-4 p-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:fleetConsole.energyTitle}</h2>
-            <span class="chip">{t:dashboard.workedExample}</span>
-          </div>
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:fleetConsole.examplesTitle}</h2><span class="chip">{t:dashboard.workedExample}</span></summary>
+          <h3 class="m-0 mt-4 font-semibold text-[0.95rem]">{t:fleetConsole.batteryTitle}</h3>
+            <p class="mt-2 text-[0.78rem] text-[var(--text-3)]">{t:fleetConsole.batteryExampleNote}</p>
+            <p class="mt-2 text-[0.82rem] text-[var(--text-2)]">
+              {{ adrSummary }}
+            </p>
+            <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ adrNote }}</p>
+          <h3 class="m-0 mt-5 font-semibold text-[0.95rem]">{t:fleetConsole.energyTitle}</h3>
           <p class="mt-2 text-[0.78rem] text-[var(--text-3)]">{t:fleetConsole.energyExampleNote}</p>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
@@ -475,7 +465,7 @@ onDestroy(() => {
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:dashboard.statusLabel}: {t:enums.ballastStatus.{{ ballastSnap.status }}}</p>
             </div>
           </div>
-        </section>
+        </details>
       </div>
     </div>
   </section>

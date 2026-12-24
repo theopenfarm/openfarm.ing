@@ -213,7 +213,7 @@ onDestroy(() => {
           @endif
         </section>
 
-        <section class="mt-4 p-4 console-panel">
+        <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:portfolioConsole.addHolding}</h2>
           </div>
@@ -223,7 +223,7 @@ onDestroy(() => {
           </details>
         </section>
 
-        <section class="mt-4 p-4 console-panel">
+        <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{{ benchmarkTitleText }}</h2>
           </div>

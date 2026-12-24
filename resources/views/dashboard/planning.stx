@@ -131,7 +131,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
           <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:planningConsole.title}</h1>
           <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{t:planningConsole.subtitle}</p>
         </div>
-        <a :if="fieldState() === 'ready'" href="{{ surveysHref }}" class="text-sm underline underline-offset-2">{t:planningConsole.savedSurveys}</a>
+        <a :if="fieldState() === 'ready'" href="{{ surveysHref }}" class="console-chip console-chip-link">{t:planningConsole.savedSurveys}</a>
       </header>
 
       <noscript>
@@ -148,7 +148,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
       </div>
       <p :if="fieldState() === 'ready' && !planningFields().length" class="console-empty">@if (staffOnly){t:staffView.closedBody}@else{t:planningConsole.noFields}@endif</p>
       <div :if="fieldState() === 'ready' && planningFields().length">
-        <section class="mt-4 p-5 console-panel">
+        <section class="mt-4 console-panel">
           <form method="post" class="grid gap-4 max-w-2xl min-w-0" @submit.prevent="showPreview($event)">
             <label class="flight-field">
               <span class="flight-label">{t:planningConsole.fieldLabel}</span>
@@ -168,7 +168,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
           <p :if="error()" role="alert" class="mt-4 text-sm">{{ error() }}</p>
         </section>
 
-        <section :if="preview()" aria-labelledby="planning-result-title" class="mt-4 p-5 console-panel">
+        <section :if="preview()" aria-labelledby="planning-result-title" class="mt-4 console-panel">
           <h2 id="planning-result-title" class="console-panel-title">{t:planningConsole.resultTitle}</h2>
           <p class="mt-2 text-[var(--text-3)] text-sm">{t:planningConsole.resultNote}</p>
           <dl class="grid gap-4 grid-cols-2 lg:grid-cols-3 mt-5 text-sm">

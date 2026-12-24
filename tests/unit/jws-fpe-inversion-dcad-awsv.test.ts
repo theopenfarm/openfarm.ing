@@ -237,7 +237,7 @@ describe('Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Transition Co
     expect(flightsView).toContain('{t:flights.yearTitle}')
 
     const teamView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/team.stx'), 'utf8')
-    expect(teamView).toContain('{t:teamConsole.zeroTrustTitle}')
+    expect(teamView).toContain('{t:teamConsole.rolesTitle}')
 
     const spec = buildOpenApi31Spec('https://openfarm.ing') as { paths: Record<string, unknown> }
     expect(spec.paths['/api/agronomy/thermal-inversion']).toBeDefined()
