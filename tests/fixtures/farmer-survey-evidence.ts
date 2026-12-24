@@ -84,13 +84,14 @@ export async function verifyFarmerSurveyEvidence(api: URL, first: TestGrower, se
   try {
     for (const table of ['missions', 'detections', 'treatment_maps'])
       assert.equal((stored.query(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 0)
-    const row = stored.query('SELECT content_base64 FROM survey_evidence_files WHERE id = ?').get(plane.id) as { content_base64: string }
+    const row = stored.query('SELECT content FROM survey_evidence_files WHERE id = ?').get(plane.id) as { content: Uint8Array }
+    assert(row.content.length > 0, 'the file is kept as bytes')
     try {
-      stored.run('UPDATE survey_evidence_files SET content_base64 = ? WHERE id = ?', ['AAAA', plane.id])
+      stored.run('UPDATE survey_evidence_files SET content = ? WHERE id = ?', [new Uint8Array(3), plane.id])
       assert.equal((await requestAs(download, first.token)).status, 503)
     }
     finally {
-      stored.run('UPDATE survey_evidence_files SET content_base64 = ? WHERE id = ?', [row.content_base64, plane.id])
+      stored.run('UPDATE survey_evidence_files SET content = ? WHERE id = ?', [row.content, plane.id])
     }
   }
   finally { stored.close() }

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
-import { Auth } from '@stacksjs/auth'
+import { Auth, authCookieName } from '@stacksjs/auth'
 import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { planningFieldRevision } from '../../app/Support/drone/planning-fields'
 import { computeGeodesicHectares } from '../../app/Support/geospatial/parcel-import'
 import { verifySignedComplianceBundle } from '../../app/Support/security/audit-bundle'
 import { securityOverviewFor, setSecurityMode } from '../../app/Support/security/incidents'
+import { storedFile } from '../../app/Support/stored-files'
 import { READY_FOR_LAUNCH } from '../support/launch-readings'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -115,4 +117,16 @@ assert.equal((await call(`/api/compliance/signed-bundle?farm=${farmId}`, { token
 const digests = await call(`/api/security/fim-status?farm=${farmId}`, { token: owner.token })
 assert.deepEqual([digests.status, digests.body.code], [403, 'admin_role_required'])
 assert.equal((await call('/api/security/fim-status')).status, 401)
+
+// 5. A survey file is handed out byte for byte, and one that changed in storage is refused.
+const survey = await db.insertInto('survey_evidence').values({ principal_id: owner.id, farm_id: farmId, field_id: fieldId, field_revision: await planningFieldRevision(owner.id, farmId, fieldId), attempt_sha256: 'a', source_sha256: 's', verifier_sha256: 'v', status: 'completed', verification_json: '{}', files_committed_at: new Date().toISOString() } as any).returningAll().executeTakeFirst()
+const original = new Uint8Array([0, 255, 16, 128, 7])
+const file = await db.insertInto('survey_evidence_files').values({ evidence_id: Number(survey!.id), relative_path: 'dataset/plane.uint16le', sha256: new Bun.CryptoHasher('sha256').update(original).digest('hex'), byte_length: original.length, ...storedFile(original) } as any).returningAll().executeTakeFirst()
+const download = async (token: string) => await serverResponse(new Request(`http://localhost/api/agriculture/survey-evidence/${survey!.id}/files/${file!.id}`, { headers: { Cookie: `${authCookieName()}=${token}` } })) as Response
+const handedOut = await download(owner.token)
+assert.equal(handedOut.status, 200, await handedOut.clone().text())
+assert.deepEqual(new Uint8Array(await handedOut.arrayBuffer()), original)
+assert.equal((await download(stranger.token)).status, 404)
+await db.updateTable('survey_evidence_files').set({ content: new Uint8Array([0, 255, 16, 128, 8]) } as any).where('id', '=', Number(file!.id)).execute()
+assert.equal((await download(owner.token)).status, 503, 'a file that changed in storage is not handed out')
 console.log(JSON.stringify({ oracle: 'safety-endpoints' }))
