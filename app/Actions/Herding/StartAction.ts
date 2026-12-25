@@ -8,6 +8,7 @@ import { launchHold } from '../../Support/fleet/flight-blackbox'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { launchWeather, parseWeatherFromRequest, startMove } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
+import { buildHerdMoveActivityState, publishLiveActivityUpdate } from '../../Support/notifications/live-activity'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
@@ -85,6 +86,28 @@ export default new Action({
         }
 
         const result = await startMove(ownedIds, moveId, missionId, new Date(), weather, reading)
+        if (result.ok && result.move && moveFarmId !== null) {
+          const mv = result.move as unknown as Record<string, unknown>
+          const state = buildHerdMoveActivityState({
+            farmId: moveFarmId,
+            moveId,
+            herdName: String(mv.herdName ?? mv.herd_name ?? `Herd #${mv.herdId ?? mv.herd_id ?? moveId}`),
+            fromField: String(mv.fromFieldName ?? mv.from_field_name ?? 'origin'),
+            toField: String(mv.toFieldName ?? mv.to_field_name ?? 'destination'),
+            headCount: Number(mv.headBefore ?? mv.head_before ?? 0),
+            status: 'flying',
+            startedAt: typeof mv.startedAt === 'string' ? mv.startedAt : new Date().toISOString(),
+          })
+          void publishLiveActivityUpdate({
+            farmId: moveFarmId,
+            kind: 'herd_move',
+            entityId: String(moveId),
+            title: `Herding drive #${moveId}`,
+            href: `/dashboard/herding?farm=${moveFarmId}`,
+            event: 'update',
+            state,
+          }).catch(() => {})
+        }
         if (wantsHtml(request))
           return back(result.ok ? 'ok=started' : /wind|temperature|humidity|heat|light|icy/i.test(result.error ?? '') ? 'e=welfare' : 'e=start')
         if (!result.ok)

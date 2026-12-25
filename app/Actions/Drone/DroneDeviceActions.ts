@@ -103,6 +103,37 @@ export const DroneCheckInAction = new Action({
     if (report.state === 'in_flight') {
       const returnHome = await mustReturn(current, report.missionId, now)
       await db.updateTable('drones').set({ hold_reason: null }).where('id', '=', current.id).where('device_key_hash', '=', keyHash).execute()
+      if (report.missionId) {
+        void (async () => {
+          const { buildFlightActivityState, publishLiveActivityUpdate } = await import('../../Support/notifications/live-activity')
+          const mRow = await Promise.resolve(
+            db.selectFrom('missions')
+              .leftJoin('fields', 'fields.id', 'missions.field_id')
+              .select(['missions.purpose as purpose', 'fields.name as field_name'] as never)
+              .where('missions.id' as never, '=', report.missionId)
+              .where('missions.farm_id' as never, '=', current.farm_id)
+              .executeTakeFirst() as Promise<{ purpose?: unknown, field_name?: unknown } | undefined>,
+          ).catch(() => undefined)
+          const fieldName = String(mRow?.field_name ?? `Field`)
+          const purposeLabel = String(mRow?.purpose ?? 'scouting').replace(/-/g, ' ')
+          const state = buildFlightActivityState({
+            farmId: current.farm_id,
+            flightId: report.missionId!,
+            fieldName,
+            purposeLabel,
+            status: 'in_progress',
+          })
+          await publishLiveActivityUpdate({
+            farmId: current.farm_id,
+            kind: 'flight',
+            entityId: String(report.missionId!),
+            title: `${current.callsign} · ${fieldName}`,
+            href: `/dashboard/flights?farm=${current.farm_id}`,
+            event: 'update',
+            state,
+          })
+        })().catch(() => {})
+      }
       return answer({ ...connected, returnHome, flight: null, hold: null, nextCheckInSeconds: CHECK_IN_SECONDS.flying })
     }
 

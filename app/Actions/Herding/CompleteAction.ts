@@ -5,6 +5,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { completeMove, reconcileMove } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
+import { buildHerdMoveActivityState, publishLiveActivityUpdate } from '../../Support/notifications/live-activity'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -98,6 +99,31 @@ export default new Action({
       payload: { moveId, ...payload },
       execute: async () => {
         const result = await completeMove(ownedIds, moveId, payload)
+        if (result.ok && result.move) {
+          const mv = result.move as unknown as Record<string, unknown>
+          const mvFarmId = Number(mv.farmId ?? mv.farm_id ?? 0)
+          if (mvFarmId > 0) {
+            const state = buildHerdMoveActivityState({
+              farmId: mvFarmId,
+              moveId,
+              herdName: String(mv.herdName ?? mv.herd_name ?? `Herd #${mv.herdId ?? mv.herd_id ?? moveId}`),
+              fromField: String(mv.fromFieldName ?? mv.from_field_name ?? 'origin'),
+              toField: String(mv.toFieldName ?? mv.to_field_name ?? 'destination'),
+              headCount: Number(mv.headAfter ?? mv.head_after ?? payload.headAfter ?? 0),
+              status: 'complete',
+              startedAt: typeof mv.startedAt === 'string' ? mv.startedAt : null,
+            })
+            void publishLiveActivityUpdate({
+              farmId: mvFarmId,
+              kind: 'herd_move',
+              entityId: String(moveId),
+              title: `Herding drive #${moveId}`,
+              href: `/dashboard/replay?move=${moveId}&farm=${mvFarmId}`,
+              event: 'end',
+              state,
+            }).catch(() => {})
+          }
+        }
 
         if (wantsHtml(request))
           return back(!result.ok ? 'e=finish' : payload.stragglers > 0 ? 'ok=finished_missing' : 'ok=finished')
