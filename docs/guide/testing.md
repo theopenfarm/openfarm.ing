@@ -307,6 +307,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/ci-security-txt.test.ts` | The monthly `security.txt` renewal |
 | `tests/unit/ci-fim-review.test.ts` | Flagging integrity-watched files a pull request changes |
 | `tests/unit/native-desktop.test.ts` | Native client normalization, and the Mac app's agent: it answers only its own window and scans no project folder until asked |
+| `tests/unit/slim-zig-js.test.ts` | The Mac host is built from the source saved next to its zig-js engine, never from another revision |
 | `tests/unit/native-client-storage.test.ts` | Native sign-in tokens kept in the keychain, renewed and ended on removal, writes that name their holding, and queued herding aborts never lost silently |
 | `tests/unit/native-writes.test.ts` | The native apps change their own findings, flights and capabilities over the real routes, and never another holding's |
 | `tests/unit/native-screens.test.ts` | Every native desktop and mobile screen bundles, and an abort that did not get through says the flight was not stopped |

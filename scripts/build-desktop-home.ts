@@ -51,6 +51,7 @@ import {
   resolveHomeAppRuntime,
   resolveLauncher,
 } from './home-app-bundle'
+import { resolveSlimZigJs } from './slim-zig-js'
 
 const root = process.cwd()
 
@@ -85,24 +86,6 @@ function resolveCraftMacosEntry(): string {
       return 'craft-native/macos'
     }
   }
-}
-
-function resolveSlimZigJs(minimumSystemVersion: string): { source: string, library: string } | undefined {
-  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
-  const defaultLib = join(
-    homedir(),
-    '.cache/craft/toolchain',
-    `zig-js-slim-${arch}-macos.${minimumSystemVersion}`,
-    'lib/libzig-js.a',
-  )
-  const envSrc = process.env.CRAFT_ZIG_JS_SOURCE?.trim()
-  const envLib = process.env.CRAFT_ZIG_JS_LIB?.trim()
-  const source = envSrc ? resolve(envSrc) : join(homedir(), 'Code/Libraries/zig-js')
-  const library = envLib ? resolve(envLib) : defaultLib
-
-  if (existsSync(library) && existsSync(join(source, 'include/module.modulemap')))
-    return { source, library }
-  return undefined
 }
 
 function hostCacheKey(entry: string, minimumSystemVersion: string, updater: boolean, testDriver: boolean, slimLib?: string): string {
