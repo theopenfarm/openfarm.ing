@@ -8,8 +8,8 @@ description: "A drone walks a mob from one grazing block to another on a route y
 
 > Move the mob without the quad and the gate
 
-A drone walks a mob from one grazing block to another on a route you approved,
-inside limits you set, and stops if it cannot do it calmly.
+A drone walks a mob between grazing blocks on your approved route, inside your
+limits, and stops if pressure climbs.
 
 | | |
 |---|---|
@@ -60,6 +60,31 @@ they get checked least.
 [Dairy and grazing](/use-cases/livestock#dairy-and-grazing-livestock),
 [grassland](/use-cases/livestock#grassland-and-silage),
 [cooperatives](/use-cases/operators#cooperatives-and-large-estates).
+
+## Worked example (modelled holding)
+
+On `Weidehof Sonnenau` (`app/Support/content/demo-livestock.ts`), three mobs
+rotate across four surveyed paddocks (`Hausweide`, `Bachwiese`, `Hangkoppel`,
+`Kuppe`):
+
+- **Calm completion:** On 27 October 2026, `Schafherde` (118 ewes, `shy`
+  profile, 31 m flight zone) moved from `Bachwiese` to `Kuppe` in 9 minutes
+  with 0 ease-offs, peak distress `0.02`, and `78%` battery remaining.
+- **Controlled safety stop:** On 24 November 2026, `Mutterkühe` (28 suckler
+  cows with calves at foot) started from `Hangkoppel` to `Hausweide`, triggered
+  4 ease-offs and `0.11` peak distress at minute 6, and **stopped cleanly**
+  rather than forcing the cows through the gate.
+
+### Live app and API surface
+
+The complete herding lifecycle runs in the app today: `GET /api/herding`,
+`POST /api/herding/preflight`, `POST /api/herding/plan`,
+`POST /api/herding/{id}/{authorise,start,complete,reject,abort}`,
+`GET /api/herding/{id}/{audit,welfare-report}`,
+`GET /api/herding/moves/{id}/replay`, `GET /api/herding/{export,register-export}`,
+and `POST /api/herding/{grazing-plan,thermal-welfare,tierschg-audit}`. See
+[HTTP API](/guide/api#dashboard-amp-herding) and
+[Regulatory compliance matrix](/guide/regulatory-compliance#3-strict-german-tierschg-amp-eu-animal-welfare-compliance).
 
 ## Build it
 

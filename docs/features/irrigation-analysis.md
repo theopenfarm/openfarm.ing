@@ -57,6 +57,15 @@ the meter keeps counting.
 [glasshouses](/use-cases/protected#glasshouses-and-protected-crops),
 [vineyards](/use-cases/permanent#vineyards).
 
+### Live app and API surface
+
+Today the platform runs FAO-56 water balance, CWSI, salinity, rainwater, soil
+sensor calibration, flood hydrology, and water-abstraction permit tracking at
+`POST /api/agronomy/{assess,water-balance,irrigation-salinity,rainwater-harvest,soil-sensor-cal,flood-hydrology}`
+and `GET/POST /api/agronomy/water-permits`. See
+[Agronomy & EU compliance](/guide/agronomy-compliance) and
+[HTTP API](/guide/api).
+
 ## Build it
 
 The opposite flight to [wildlife detection](/features/wildlife-rescue): same
@@ -98,6 +107,12 @@ Either put physical references in the field (a wet cloth panel and a dry one)
 or derive them statistically from the coldest and hottest canopy percentiles in
 the block, which is cheaper and good enough for finding anomalies rather than
 scheduling irrigation.
+
+**Worked CWSI check (potato block at 13:30 solar):** With `T_wet = 21.0 C` and
+`T_dry = 33.0 C`, a well-watered ridge at `23.4 C` scores `CWSI = 0.20` (no
+stress), whereas a dry arc behind a clogged pivot nozzle at `28.2 C` scores
+`CWSI = (28.2 - 21.0) / (33.0 - 21.0) = 0.60` and is flagged as a `moisture`
+detection.
 
 ### Hardware
 

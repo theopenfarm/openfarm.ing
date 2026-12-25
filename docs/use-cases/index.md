@@ -26,22 +26,22 @@ Ordered as the content declares them: most load bearing first.
 
 | Operation | Leans on |
 |---|---|
-| Winter wheat and barley | Disease, fertilisation, weed control, yield, compaction, field mapping |
-| Maize | Weed control, yield, pest, bird deterrence, fertilisation, network |
+| Winter wheat and barley | Disease, fertilisation, weed control, yield, compaction, field mapping, intruder detection, seeding, reporting, service, network, assistant |
+| Maize | Weed control, yield, pest, bird deterrence, fertilisation, network, non-lethal protection, service, assistant |
 | Oilseed rape | Pest, fertilisation, disease, yield, assistant |
-| Sugar beet | Weed control, compaction, field mapping, fertilisation, disease |
-| Potatoes | Disease, irrigation, yield, fertilisation, compaction, assistant |
+| Sugar beet | Weed control, compaction, field mapping, fertilisation, disease, reporting |
+| Potatoes | Disease, irrigation, yield, fertilisation, compaction, assistant, pest, non-lethal protection, intruder detection, reporting |
 | Organic farms | Weed control, seeding, fertilisation, reporting, yield |
-| Vineyards | Disease, frost, irrigation, field mapping, weed control, assistant |
-| Orchards | Frost, yield, disease, irrigation, bird deterrence, pollination |
-| Soft fruit and berries | Yield, irrigation, bird deterrence, frost, pollination, pest |
-| Hops | Disease, pest, fertilisation, yield, assistant |
-| Glasshouses | Pollination, irrigation, disease, yield, assistant |
+| Vineyards | Disease, frost, irrigation, field mapping, weed control, assistant, intruder detection, bird deterrence, non-lethal protection, service, reporting |
+| Orchards | Frost, yield, disease, irrigation, bird deterrence, pollination, intruder detection, non-lethal protection, service, reporting |
+| Soft fruit and berries | Yield, irrigation, bird deterrence, frost, pollination, pest, non-lethal protection, intruder detection |
+| Hops | Disease, pest, fertilisation, yield, assistant, intruder detection |
+| Glasshouses | Pollination, irrigation, disease, yield, assistant, intruder detection |
 | Grassland and silage | Wildlife, field mapping, seeding, yield, livestock, herding, non-lethal protection |
-| Dairy and grazing | Livestock, herding, non-lethal protection, intruder detection, wildlife, field mapping, network, seeding |
-| Contractors | Service, wildlife, weed control, fertilisation, network, reporting, intruder detection |
-| Cooperatives | Network, service, reporting, assistant, fertilisation, yield, intruder detection, non-lethal protection |
-| Reforestation | Seeding, field mapping, yield, reporting |
+| Dairy and grazing | Livestock, herding, non-lethal protection, intruder detection, wildlife, field mapping, network, seeding, reporting |
+| Contractors | Service, wildlife, weed control, fertilisation, network, reporting, intruder detection, seeding |
+| Cooperatives | Network, service, reporting, assistant, fertilisation, weed control, yield, intruder detection, pest, field mapping, wildlife, livestock, herding, non-lethal protection, compaction |
+| Reforestation | Seeding, field mapping, yield, reporting, non-lethal protection |
 
 Each operation's page carries its full season calendar, the challenge in the
 grower's own terms, and the outcomes stated as measurements.

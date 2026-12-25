@@ -58,7 +58,22 @@ on gaps.
 [Cooperatives](/use-cases/operators#cooperatives-and-large-estates),
 [organic farms](/use-cases/arable#organic-farms),
 [contractors](/use-cases/operators#agricultural-contractors),
-[winter wheat](/use-cases/arable#winter-wheat-and-barley).
+[winter wheat](/use-cases/arable#winter-wheat-and-barley),
+[sugar beet](/use-cases/arable#sugar-beet),
+[potatoes](/use-cases/arable#potatoes),
+[vineyards](/use-cases/permanent#vineyards),
+[orchards](/use-cases/permanent#orchards),
+[dairy and grazing](/use-cases/livestock#dairy-and-grazing-livestock),
+[reforestation](/use-cases/operators#reforestation-and-land-restoration).
+
+### Live app and API surface
+
+Today the platform ships `/dashboard/sustainability`, `GET /api/sustainability`
+(JSON & CSV), `GET /api/compliance/{export,signed-bundle,scorecard}`, and
+deterministic calculators at
+`POST /api/agronomy/{decarbonization-scope3,eudr-carbon,crcf-mrv,organic-audit,gap-subsidy,gaec-cap-check,biodiversity}`.
+See [Agronomy & EU compliance](/guide/agronomy-compliance) and
+[Regulatory compliance matrix](/guide/regulatory-compliance).
 
 ## Build it
 

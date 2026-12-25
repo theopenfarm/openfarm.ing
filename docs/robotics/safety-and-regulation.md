@@ -40,11 +40,15 @@ directive:
   Safety-related control systems must be protected against accidental or
   malicious corruption (signed firmware, locked boot/SSH, segmented internal
   network, no unauthenticated remote drive commands over LTE).
-- **Self-evolving / AI safety functions (Annex I)**: Never place an opaque
-  machine-learning model inside the primary safety-stop loop. If an AI vision
-  model is used only as an *advisory* slow-down/avoidance layer while a
+- **Self-evolving / AI safety functions (Annex I & EU AI Act `(EU) 2024/1689`)**:
+  Never place an opaque machine-learning model inside the primary safety-stop
+  loop. Under the EU AI Act, AI safety components covered by Machinery
+  Regulation Annex I are classified as **high-risk AI** (requiring 6-month
+  automated decision logs, human oversight, and bias/risk governance; see
+  [Regulatory compliance matrix](/guide/regulatory-compliance#4-strict-gdpr-eu-2016-679-amp-german-bdsg-compliance)).
+  Keeping AI vision strictly as an *advisory* slow-down/avoidance layer while a
   deterministic LiDAR safety zone and hardwired ISO 13849-1 PL d bumper/E-stop
-  chain guarantee the physical safety function, conformity stays tractable and
+  chain guarantee the physical safety function keeps conformity tractable and
   auditable.
 - **Technical File & CE Marking**: Before commercial placement, compile the
   complete Technical File: `ISO 12100` risk assessment, `SISTEMA` / PL d
@@ -120,7 +124,7 @@ When any safety input opens:
 
 1. **Main 48V traction contactor opens** (mechanically disconnecting battery
    power from traction bus, with welded-contact mirror-contact monitoring back
-   into the Pilz feedback loop `S33/S34`).
+   into the Pilz PNOZ s4 monitored reset feedback loop `S34`).
 2. **Dual-channel Safe Torque Off (STO)** drops on every motor drive within
    < 20 ms.
 3. **24V brake release coils de-energise**, causing the spring-applied
@@ -150,9 +154,9 @@ When any safety input opens:
 |---|---|
 | **EMC Directive `2014/30/EU`** | 4 kW PWM motor drives radiate heavy broadband noise. Use shielded twisted motor phase cables terminated 360 degrees at EMC cable glands, common-mode ferrite chokes on every motor/battery feed, star grounding to the aluminium spine, and budget for an EMC pre-compliance scan before field deployment |
 | **Radio Equipment Directive `2014/53/EU` (RED / BNetzA)** | All radios (Teltonika LTE, ExpressLRS 2.4 GHz / 868 MHz, wireless safety E-stop 868 MHz) must be CE-marked and locked to EU LBT / ERP power limits. Never operate US 915 MHz bands in the EU |
-| **EU Battery Regulation `(EU) 2023/1542` & `UN 38.3`** | Source LiFePO4 cells or assembled packs with valid `UN 38.3` transport test summaries, maintain full BMS traceability, affix required capacity/disposal markings, and prepare for digital battery passport requirements on industrial packs > 2 kWh |
+| **EU Battery Regulation `(EU) 2023/1542` & `UN 38.3`** | Source LiFePO4 cells or assembled packs with valid `UN 38.3` transport test summaries, maintain full BMS traceability, affix required capacity/disposal markings, and prepare for the **Digital Battery Passport** mandatory from **18 February 2027** for industrial packs > 2 kWh (both `OFR-1`'s 3.07 kWh and 5.12 kWh packs exceed this threshold) |
 | **Occupational safety (`ArbSchG` / `DGUV` / `SVLFG`)** | Maintain a written farm workplace risk assessment (`Gefährdungsbeurteilung`), instruct every worker on the four E-stop locations and safe approach rules, post field-entrance signage during autonomous trials, and charge LiFePO4 packs in a ventilated, fire-segregated area |
-| **Data protection (`GDPR` / `BDSG`)** | Apply the same privacy discipline as aerial scouting: record imagery inside parcel boundaries only, blur or discard incidental people/vehicles on farm lanes, and state retention periods in customer contracts |
+| **Data protection (`GDPR` / `BDSG §4`)** | Apply the same privacy discipline as aerial scouting: record imagery inside parcel boundaries only, strip EXIF GPS metadata, auto-purge routine security clips at 72 hours (unless frozen under Legal Hold), blur or discard incidental people/vehicles on farm lanes, and post `BDSG §4(2)` entrance signage whenever `TH-UTIL` runs thermal/RGB patrols. See [Regulatory compliance matrix](/guide/regulatory-compliance) |
 
 ## Compliance records to keep from day one
 

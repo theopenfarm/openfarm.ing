@@ -32,8 +32,8 @@ control is illegal for protected species and unwanted on working farms.
 |---|---|
 | Detect | Thermal perimeter cameras or scheduled night patrols spot warm intrusions at the fence line or crop edge |
 | Verify | On-board classification and optional operator confirmation separate predators or raiding wildlife from livestock and passers-by |
-| Deter | The aircraft approaches along a varied path and uses directional sound and spotlight cues inside a strict standoff boundary, with zero physical contact |
-| Log | Every alert, flight path, acoustic cue and outcome is recorded for welfare, wildlife law and insurance audits |
+| Deter | The aircraft approaches along a varied path and uses directional sound and spotlight cues inside a strict standoff boundary, with zero physical contact. Wildlife deterrence never operates against people |
+| Log | Every alert, flight path, acoustic cue and outcome is recorded for EASA Specific-category night BVLOS, BNatSchG section 44 species-protection limits, and insurance audits |
 
 ## Non-negotiable boundaries
 
@@ -67,9 +67,12 @@ projectiles, no chemical deterrents and no contact hardware.
 [Dairy and grazing](/use-cases/livestock#dairy-and-grazing-livestock),
 [grassland](/use-cases/livestock#grassland-and-silage),
 [maize](/use-cases/arable#maize),
+[potatoes](/use-cases/arable#potatoes),
 [vineyards](/use-cases/permanent#vineyards),
 [orchards](/use-cases/permanent#orchards),
-[cooperatives](/use-cases/operators#cooperatives-and-large-estates).
+[soft fruit and berries](/use-cases/permanent#soft-fruit-and-berries),
+[cooperatives](/use-cases/operators#cooperatives-and-large-estates),
+[reforestation](/use-cases/operators#reforestation-and-land-restoration).
 
 ## Build it
 
@@ -88,7 +91,7 @@ and perimeter trigger cameras.
 | Directional acoustic speaker | Projects varied deterrent audio toward the perimeter without waking the whole valley | Horn driver plus amplifier, built in house | | €150 to €600 |
 | High-output spotlight | Visual deterrent and visual confirmation alongside thermal | Gimbal-mounted LED spot | | €120 to €450 |
 | Perimeter thermal or IR cameras | Trigger flights only when an intrusion is actually present | [Reolink](https://reolink.com), [Axis](https://www.axis.com) | [B&H](https://www.bhphotovideo.com) | €150 to €600 each |
-| Dock with weather station | Required for unattended dusk-to-dawn response | See [docks](/build/docks) | | €2,000 DIY to €35,000 |
+| Dock with weather station | Required for unattended dusk-to-dawn response | See [docks](/build/docks) | | €2,000 to €6,000 DIY; €15,000 to €40,000 turnkey |
 
 ### In-house software (implemented in OpenFarming)
 
@@ -99,7 +102,7 @@ and perimeter trigger cameras.
 | Closed-loop anti-habituation planner (`app/Support/security/deterrence.ts`) | Rotates approach bearing and sensory cues (modulated spotlight, directional acoustic burst, varied presence) based on logged departure outcomes while enforcing hard standoff floors |
 | Lambing & Nachtruhe acoustic shaping | Mutes loud acoustics in `lambing_calving` mode, steers directional cones away from neighbour quiet-zone sectors, and applies wind-aware dB reductions between 22:00 and 06:00 |
 | Protected-species & seasonal guardrails | Blocks active deterrence on strictly protected species (such as wolves under `BNatSchG`) unless an explicit written regional permit is recorded, and applies spring breeding-season caps |
-| Security Console & Playground | Inspect and simulate wolf, wild boar, hay-barn fire, fog rover fallback, and delivery-pass scenarios at [/playground/security](/playground/security) and manage live holding rules at [/dashboard/security](/dashboard/security) |
+| Security Console & Playground | Inspect and simulate wolf, wild boar, hay-barn fire, fog rover fallback, and delivery-pass scenarios at [openfarm.ing/playground/security](https://openfarm.ing/playground/security) and manage live holding rules at [openfarm.ing/dashboard/security](https://openfarm.ing/dashboard/security) |
 
 ### Legal constraints
 
@@ -124,3 +127,10 @@ and perimeter trigger cameras.
 - **Perimeter sensing pays for itself first.** Even before an aircraft launches,
   thermal perimeter alerts with timestamps tell a grazier which fence corner and
   which hour carry the risk.
+
+## Related guides
+
+- [Farm and property security](/guide/farm-security)
+- [Regulatory compliance matrix](/guide/regulatory-compliance)
+- [HTTP API (`/api/security/*` & predator dossier)](/guide/api#farm-and-property-security)
+- [Ground robotics (`OFR-1` + `TH-UTIL`)](/robotics/toolheads)

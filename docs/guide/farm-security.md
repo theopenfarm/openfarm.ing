@@ -75,7 +75,8 @@ correlates independent sensor modalities with noisy-OR fusion:
 | Yard & perimeter | `thermal_camera`, `gate_contact`, `seismic_radar`, `acoustic_node`, `camera_tamper` | `intruder`, `vandalism`, `gate_stuck_open` | Drone (30 m standoff) or `OFR-1` in fog/wind |
 | Rural asset theft | `fuel_ultrasonic`, `rtk_tamper`, `copper_loop`, `machinery_tracker`, `chemical_store` | `theft_fuel`, `theft_rtk`, `theft_machinery`, `chemical_breach` | Dual air+ground or drone standoff |
 | Predators & stock | `fence_energiser`, `guardian_collar`, `thermal_camera`, `acoustic_node` | `predator`, `fence_fault`, `theft_livestock` | Drone non-lethal cues + herd containment suggestion |
-| Fire & barn life-support | `fire_thermal`, `barn_life_support`, `silo_thermal`, `slurry_gas`, `water_trough` | `fire_hotspot`, `barn_life_support` | Dual air+ground (`OFR-1` inside barn aisle + drone roof watch) |
+| Fire hazards | `fire_thermal`, `silo_thermal` | `fire_hotspot` | Dual air+ground (`OFR-1` inside barn aisle + drone roof watch) |
+| Barn life-support | `barn_life_support`, `slurry_gas`, `water_trough` | `barn_life_support` | `OFR-1` ground rover inside barn aisle (`ofr1_rover`) |
 | Biosecurity & irrigation | `wash_bay`, `irrigation_valve` | `biosecurity`, `irrigation_sabotage` | Fixed + drone span inspection |
 | Cyber-physical & airspace | `battery_bms`, `dock_tamper`, `ups_power`, `rf_spectrum`, `adsb_flarm` | `battery_thermal_runaway`, `jamming`, `gnss_spoof`, `power_cut`, `rogue_drone`, `duress_coercion` | Aerial held (`fixed_only` + out-of-band alert) |
 
@@ -104,7 +105,7 @@ hard-locked in software:
 
 - **Zero physical contact:** No projectiles, chemical agents, or dive maneuvers.
 - **Closed-loop anti-habituation:** Rotates sensory cues (`modulated_spotlight_sweep`, `directional_bioacoustic`, `varied_bearing_presence`, `low_freq_rotor_pulse`) and approach bearings based on historical departure times so predators and wild boar do not habituate.
-- **Protected-species gate:** Strictly protected species (`wolf` and `raptor` under German `BNatSchG §44` and EU Habitats Directive Annex IV) default to `standoff_observation_only` (0 dB, zero spotlight, zero pursuit) even when no custom rules list is supplied, unless an explicit written regional permit is recorded in `SecurityPermit`.
+- **Protected-species gate:** Strictly protected species under German `BNatSchG §44` and EU Habitats Directive Annex IV are hard-bounded in `deterrence.ts`: `raptor` is always locked to `standoff_observation_only` (0 dB, zero spotlight, zero pursuit) unconditionally, while `wolf` defaults to `standoff_observation_only` unless an explicit written regional permit is recorded in `SecurityPermit`.
 - **Neighbour acoustic shaping (`Nachtruhe`):** Between 22:00 and 06:00, directional speaker headings avoid registered residential `quiet_zones` sectors and apply wind-aware dB reductions.
 
 ### 3. Privacy-by-design and GDPR (`Art. 6(1)(f)` & `BDSG §4`)
@@ -124,20 +125,51 @@ hard-locked in software:
 
 ## Who is told
 
-An alert that needs a person is emailed to the owner of the holding, in the language chosen under Alerts & connections or, without one, the language they signed up in. That covers critical and high incidents, power cuts, sensors that went offline, an emergency halt, an overdue lone worker, and a herd move that was aborted or never reported back.
+An alert that needs a person is delivered to the owner of the holding (in-app inbox, email, and any registered browser Web Push or mobile push devices, subject to per-category channel preferences), in the language chosen under Alerts & connections or, without one, the language they signed up in. That covers critical and high incidents, power cuts, sensors that went offline, an emergency halt, an overdue lone worker, a head count finding fewer animals than expected (`herd.animals_missing`, unless the owner recorded the count themselves), and a herd move that was aborted or never reported back.
 
 | Step | When | Channel |
 |---|---|---|
-| Owner | At once. During quiet hours only urgent alerts are sent: critical incidents, intruders, power cuts, emergency halts, overdue lone workers and herd drives. The rest waits until quiet hours end | Email |
+| Owner | At once. During quiet hours or a temporary snooze only urgent alerts are sent: critical incidents, intruders, power cuts, emergency halts, overdue lone workers, missing animals (`herd.animals_missing`), and herd drives. The rest waits until quiet hours or snooze ends | In-app inbox, email, and Web/mobile push (configurable per category on `/dashboard/notifications`) |
 | Deputy | When nobody has answered a critical incident, an overdue lone worker or a silent herd drive within the delay you set (1 to 60 minutes, 5 by default) | Email |
 | Control room | After a further 30 to 600 seconds (90 by default), or at the deputy's turn when there is no deputy | Signed HTTPS webhook |
 
-Two more emails go to the owner only, with no deputy and no webhook. A daily one lists what runs out or stopped adding up: the night flight permit (30 days ahead, 7 days ahead and on expiry), a weak sensor battery, a water allowance at 80, 95 and 100 %, an old device key, unreadable treatment dates and a broken audit trail. Each point is told once per stage. The other warns in the afternoon when the coming night may freeze, from March to May, on fields with frost protection on or requested; it is sent during quiet hours too.
+Three more operational email families go to the owner only, with no deputy and no webhook:
 
-- **No SMS, calls or push messages.** Open Farming has no provider for them. A deputy's phone number is stored for people to call and is never contacted by the system, so the deputy needs an email address to be alerted.
+- **Daily compliance and upkeep summary (`RunWave9ComplianceWatchdog` & `CheckSecurityExpiries`):** Lists expiring night flight permits (30 days ahead, 7 days ahead, and on expiry), weak sensor batteries, water allowances at 80, 95, and 100%, old device keys, unreadable treatment dates, broken audit trails, overdue or <= 24 h 72-hour EASA occurrence reports, overdue or <= 24 h GDPR Art. 33/34 breach deadlines, and overdue or <= 5-day GDPR Art. 12(3) DSAR deadlines. Each item is emailed once per escalation stage.
+- **Hourly drone watch (`WatchDrones`):** Emails the owner when a connected drone goes offline, waits on a human action, or has aviation papers expiring within 14 days.
+- **Afternoon frost warnings (`WarnFrostNights`):** Sent from March to May on fields with frost protection on or requested when the coming night may freeze; sent during quiet hours too.
+
+## Example: signed edge trigger ingest (`POST /api/security/triggers`)
+
+Edge hubs sign multi-sensor payloads using a per-holding key derived from
+`SECURITY_EDGE_WEBHOOK_SECRET` via
+`HMAC-SHA256(secret, "openfarm.ing:edge:farm:<farm_id>")` and sign
+`${timestamp}.${rawBody}` (or authenticate with an `edge:ingest` scoped API key):
+
+```bash
+TS=$(date +%s)
+BODY='{"farm_id":1,"triggers":[{"sensor_id":"gate-north-01","kind":"gate_contact","threat_kind":"intruder","subject":"human","confidence":0.86,"zone":"yard-north"},{"sensor_id":"therm-yard-02","kind":"thermal_camera","threat_kind":"intruder","subject":"human","confidence":0.91,"zone":"yard-north"}]}'
+FARM_KEY=$(printf 'openfarm.ing:edge:farm:1' | openssl dgst -sha256 -hmac "$SECURITY_EDGE_WEBHOOK_SECRET" -hex | awk '{print $2}')
+SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$FARM_KEY" -hex | awk '{print $2}')
+
+curl -X POST https://openfarm.ing/api/security/triggers \
+  -H "Content-Type: application/json" \
+  -H "X-OpenFarming-Timestamp: $TS" \
+  -H "X-OpenFarming-Signature: v1=$SIG" \
+  -H "Idempotency-Key: trig-yard-20260418-0215" \
+  -d "$BODY"
+```
+
+Because two independent sensor modalities corroborate (`gate_contact` +
+`thermal_camera`), `fuseSecurityTriggers()` adds the multi-modality bonus,
+raises a Tier 3 incident, locks human standoff to `>= 30 m` horizontal /
+`>= 35 m` AGL (`observationOnly: true`, `0 dB`), and replays the same response
+safely if the hub retries with the same `Idempotency-Key`.
+
+- **No SMS or voice calls.** Open Farming has no telephony provider. A deputy's phone number is stored for people to call and is never contacted by the system, so the deputy needs an email address to be alerted. Signed-in holding members can opt into browser Web Push (RFC 8292 VAPID) and native mobile push (Expo, FCM, APNs) alongside the in-app inbox on `/dashboard/notifications`.
 - **Answering stops it.** Any response to the incident, a check-in by the worker or a report from the drive ends the escalation. Placing a legal hold does not. Each step is taken once and logged on the incident.
 - **Nothing is lost in an outage.** Alerts wait in a stored outbox. `DeliverAlerts` sends them every minute and repeats a refused one up to nine more times over about nine hours. An alert counts as delivered only once the mail provider or the receiver has accepted it.
-- **Silent coercion alarm.** A duress code alerts the deputy, the control room and the holding's webhooks. It is never shown on the console, its live stream or the audit list, and it is not emailed to the owner, whose mailbox may be watched. A holding with none of the three has nobody to alert, and the integrations page says so.
+- **Silent coercion alarm.** A duress code alerts the deputy, the control room and the holding's webhooks. It is never shown on the console, its live stream, the in-app inbox, push devices or the audit list, and it is not emailed to the owner, whose mailbox may be watched. A holding with none of the three has nobody to alert, and the integrations page says so.
 
 `/dashboard/integrations` lists which of these channels a holding really has.
 

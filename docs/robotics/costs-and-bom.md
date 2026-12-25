@@ -34,14 +34,14 @@ LiFePO4 pack + Pilz PL d safety chain + Jetson Orin NX + Pixhawk 6X + dual-RTK
 | **Dual-antenna RTK GNSS** | 2x u-blox ZED-F9P heading kit + 2x IP67 L1/L2 antennas + ground planes | [ArduSimple simpleRTK2B Heading](https://www.ardusimple.com) | [ArduSimple](https://www.ardusimple.com) (ES) | [SparkFun](https://www.sparkfun.com) | €550 to €750 |
 | **3D LiDAR** | [Livox Mid-360](https://www.livoxtech.com/mid-360) (IP67, 360 x 59 deg) | Primary obstacle & SLAM sensor | [Drone Parts Center](https://www.drone-parts-center.com) | [RobotShop](https://www.robotshop.com) | €750 to €900 |
 | **Stereo RGB-D cameras (x2)** | 2x [Luxonis OAK-D Pro W PoE](https://shop.luxonis.com) (IP67, active IR) | Front and rear semantic perception | [Luxonis](https://shop.luxonis.com) / [Antratek](https://www.antratek.de) | [Luxonis](https://shop.luxonis.com) | €700 to €900 |
-| **Networking & DC-DC power** | [Teltonika RUTX11](https://teltonika-networks.com), 5-port industrial PoE+ switch, MeanWell DDR-240C-24 & DDR-120C-12, antenna | Dual-SIM LTE + isolated rails | [Antratek](https://www.antratek.de), [Reichelt](https://www.reichelt.de) | [DigiKey](https://www.digikey.com), [SparkFun](https://www.sparkfun.com) | €650 to €950 |
+| **Networking & DC-DC power** | [Teltonika RUTX11](https://teltonika-networks.com), 8-port industrial PoE+ switch (48V), MeanWell DDR-240C-24, DDR-120C-48 & DDR-120C-12, antenna | Dual-SIM LTE + isolated 48V/24V/12V rails | [Antratek](https://www.antratek.de), [Reichelt](https://www.reichelt.de) | [DigiKey](https://www.digikey.com), [SparkFun](https://www.sparkfun.com) | €700 to €1,050 |
 | **Harness, Deutsch/M12 & `OFR-Mount`** | Deutsch DTP/DT bulkheads, M12 A/X-coded connectors, shielded phase/CAN cables, ferrites, CNC `OFR-Mount` plates | IP67/IP68 complete harness | [Mouser EU](https://eu.mouser.com), [Conrad](https://www.conrad.de) | [DigiKey](https://www.digikey.com), [McMaster-Carr](https://www.mcmaster.com) | €600 to €1,000 |
-| **`OFR-1 Core` Total** | **Base commercial-pilot autonomous rover** | | | | **€13,700 to €21,050** |
+| **`OFR-1 Core` Total (Option A)** | **Base commercial-pilot autonomous rover (gearmotors + Roboteq STO)** | | | | **€13,750 to €21,150** |
 
-> Choosing **Option B** geared hub motors + VESC 75/100 controllers (behind the
-> same Pilz dual-contactor safety chain) trims roughly €1,500 to €2,500 off the
-> core total, bringing a lean commercial-pilot core to roughly **€11,800 to
-> €16,400**.
+> Choosing **Option B** geared hub motors (€1,400 to €2,400) + 4x VESC 75/100
+> controllers (€900 to €1,500, behind the same Pilz dual-contactor safety chain)
+> trims **€1,500 to €2,300** off the core total, bringing a lean commercial-pilot
+> core to **€12,250 to €18,850**.
 
 ## Bolt-on track kit and toolhead budgets
 
@@ -56,12 +56,16 @@ LiFePO4 pack + Pilz PL d safety chain + Jetson Orin NX + Pixhawk 6X + dual-RTK
 
 ### Complete pilot package examples
 
-| Pilot package | Target customer | Core + toolhead hardware total |
-|---|---|---|
-| Package 1: Ground-Truth Scout (`OFR-1W` + `TH-SCOUT`) | Arable, mixed farms, pilot validation | **€13,600 to €20,200** |
-| Package 2: Greenhouse & Vineyard Bot (`OFR-1N` + `TH-CANOPY`) | Glasshouses, polytunnels, vineyards, orchards | **€13,300 to €19,900** |
-| Package 3: Zero-Herbicide Spot Weeder (`OFR-1W` + `TH-WEED`) | Organic arable, sugar beet, maize, vegetables | **€16,000 to €24,200** |
-| Package 4: Mobile Drone-Rover Team (`OFR-1W` + `TH-DOCK`) | Contractors, cooperatives, grazing holdings | **€14,200 to €21,600** (excl. drone) |
+Every row sums the exact core BOM above plus the toolhead BOM, shown for both
+**Standard Option A** (planetary gearmotors + Roboteq STO) and **Lean Option B**
+(geared hub motors + VESC 75/100):
+
+| Pilot package | Target customer | Option A (Standard Core + Toolhead) | Option B (Lean Core + Toolhead) |
+|---|---|---|---|
+| Package 1: Ground-Truth Scout (`OFR-1W` + `TH-SCOUT`) | Arable, mixed farms, pilot validation | **€15,550 to €24,950** | **€14,050 to €22,650** |
+| Package 2: Greenhouse & Vineyard Bot (`OFR-1N` + `TH-CANOPY`) | Glasshouses, polytunnels, vineyards, orchards | **€15,250 to €24,650** | **€13,750 to €22,350** |
+| Package 3: Zero-Herbicide Spot Weeder (`OFR-1W` + `TH-WEED`) | Organic arable, sugar beet, maize, vegetables | **€17,950 to €28,950** | **€16,450 to €26,650** |
+| Package 4: Mobile Drone-Rover Team (`OFR-1W` + `TH-DOCK`) | Contractors, cooperatives, grazing holdings | **€16,150 to €26,350** (excl. drone) | **€14,650 to €24,050** (excl. drone) |
 
 ## Non-BOM pilot budget lines (do not leave these out)
 
@@ -83,13 +87,13 @@ a ground rover has dramatically lower battery depreciation (LiFePO4 lasts
 
 | Annual running line (operating ~800 hr / season) | Indicative annual cost |
 |---|---|
-| Electricity (~2,400 kWh/yr at €0.30/kWh) | €720 |
+| Electricity (~470 to 635 kWh/yr at 0.50-0.675 kW avg draw, 85% charger eff., €0.30/kWh) | €140 to €190 |
 | LiFePO4 battery amortisation (8-year life) | €250 |
 | Wear parts: tyres, mud scrapers, weeding tines, bearings, seals | €600 to €1,400 |
 | RTK corrections (SAPOS / Centipede) + dual-SIM LTE | €300 to €900 |
 | Machinery third-party liability insurance | €600 to €1,500 |
 | Software licences (ROS 2, Nav2, `Fields2Cover`, Open Farming stack) | **€0** |
-| Total annual running cost (excl. operator labour) | **€2,470 to €4,770** |
+| Total annual running cost (excl. operator labour) | **€1,890 to €4,240** |
 
 ### Why targeted weeding pays back first
 
@@ -98,14 +102,14 @@ hectare** for seasonal hand hoeing:
 
 - Amortised capital on a **€22,000** `OFR-1W + TH-WEED` rig over 4 years:
   `€5,500/yr`.
-- Annual running cost: `~€3,800/yr`.
+- Annual running cost (midpoint): `~€3,100/yr`.
 - Supervision fraction (one farmhand tending 2 rovers across loading, battery
   swaps and checks, ~25% FTE): `~€12,000/yr`.
-- **Total annual cost**: `~€21,300/yr`.
+- **Total annual cost**: `~€20,600/yr`.
 
 At 60 to 120 treated hectares per season (which, paired with Open Farming's
 aerial maps isolating weeds to ~20% of total farm area, services
 **300 to 600 gross farm hectares**), direct weeding cost lands at
-**€180 to €355 per treated hectare** (or **€35 to €70 per gross farmed hectare**),
+**€172 to €343 per treated hectare** (or **€34 to €69 per gross farmed hectare**),
 paying back the hardware in one to two seasons while eliminating herbicide and manual labour
 bottlenecks.

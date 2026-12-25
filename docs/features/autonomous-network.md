@@ -57,6 +57,18 @@ the schedule collapses the moment the weather closes a window.
 [dairy and grazing](/use-cases/livestock#dairy-and-grazing-livestock), where
 the daily patrol is the product.
 
+### Live app, API & mobile dock rover
+
+Today the platform ships 8-character drone pairing (`/dashboard/drone`,
+`/api/drones/*`), 7-gate cyber-physical preflight (`POST /api/security/preflight`),
+Fleet Emergency Halt (`POST /api/emergency/halt`), and fleet/dock planning APIs
+at `POST /api/fleet/{dock-energy,battery-adr,battery-swap,remote-id,rtk-gnss,noise-budget,uspace-conformance,weather-icing-check,battery-charging-safety}`.
+For a mobile ground rover charging deck across scattered blocks, see
+[`OFR-1W` + `TH-DOCK`](/robotics/toolheads#4-th-dock-mobile-drone-carrier-and-field-charging-deck).
+See [Cyber-physical security](/guide/cyber-physical-security),
+[Integrations](/guide/integrations#connecting-a-drone), and
+[Docks](/build/docks).
+
 ## Build it
 
 The regulatory work is larger than the engineering work. Read

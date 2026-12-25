@@ -59,9 +59,18 @@ which puts the flight in the Specific category. See
 
 [Winter wheat](/use-cases/arable#winter-wheat-and-barley) cover crops,
 [grassland](/use-cases/livestock#grassland-and-silage),
+[dairy and grazing](/use-cases/livestock#dairy-and-grazing-livestock),
 [reforestation](/use-cases/operators#reforestation-and-land-restoration),
 [organic farms](/use-cases/arable#organic-farms),
 [contractors](/use-cases/operators#agricultural-contractors).
+
+### Live app and API surface
+
+Today the platform computes variable-rate `TKG` seeding plans, cover-crop
+biology, `GAEC 7` crop rotation, and EU Plant Passport checks at
+`POST /api/agronomy/{seeding-plan,cover-crop,crop-rotation,seed-passport}`. See
+[Agronomy & EU compliance](/guide/agronomy-compliance) and
+[Regulation](/build/regulation).
 
 ## Build it
 

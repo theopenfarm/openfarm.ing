@@ -67,10 +67,25 @@ which is 19.1%.
 [maize](/use-cases/arable#maize),
 [sugar beet](/use-cases/arable#sugar-beet),
 [organic farms](/use-cases/arable#organic-farms),
-[contractors](/use-cases/operators#agricultural-contractors).
+[vineyards](/use-cases/permanent#vineyards),
+[contractors](/use-cases/operators#agricultural-contractors),
+[cooperatives](/use-cases/operators#cooperatives-and-large-estates).
 
 Sugar beet is where it pays first: wide rows, slow early growth, an expensive
 repeated herbicide programme, and weeks of exposed soil.
+
+### Live app, API & ground robotics
+
+Today the platform exports safety-clamped, Ed25519-signed ISOXML and 5-file
+zipped ESRI Shapefiles via `GET /api/prescriptions/{fieldId}/isoxml?format=xml|shp`
+(`fieldId=demo` serves Hofgut Lindenbach), validates `PflSchG`/`DüV` clamps at
+`POST /api/security/prescriptions/verify`, keeps the 3-year spray journal at
+`GET/POST /api/compliance/spray-journal`, and runs `POST /api/agronomy/{weed-threshold,pflschg-gate,drift-water-matrix,buffer-check,resistance-check,tank-mix,weather-window,thermal-inversion,bee-protection,phi-rei}`.
+For zero-herbicide mechanical execution of those exact polygons, see
+[`OFR-1W` + `TH-WEED`](/robotics/toolheads#2-th-weed-vision-guided-mechanical-and-spot-actuation-weeder).
+See also [Agronomy & EU compliance](/guide/agronomy-compliance),
+[Regulatory compliance matrix](/guide/regulatory-compliance),
+[Prescriptions](/build/software/prescriptions), and [The field map](/guide/field-map).
 
 ## Build it
 
@@ -100,7 +115,7 @@ call comes from leaf shape, and leaf shape needs pixels.
 | Budget camera | 1 cm/px at 15 m instead of 40 m | [Raspberry Pi GS camera](https://www.raspberrypi.com/products/raspberry-pi-global-shutter-camera/) at [BerryBase](https://www.berrybase.de) | [Adafruit](https://www.adafruit.com) | €55 plus lens |
 | RTK GNSS | Puts a detection on the right square metre, which is the whole point | [ArduSimple simpleRTK2B](https://www.ardusimple.com/product/simplertk2b/) | [SparkFun](https://www.sparkfun.com/products/16481) | €200 to €300 |
 | Height-hold rangefinder | Constant AGL over rolling ground keeps the scale constant | [LightWare SF000/B](https://lightwarelidar.com) or [Benewake TFmini-S](https://en.benewake.com) | [RobotShop](https://www.robotshop.com) | €40 to €300 |
-| Canopy LiDAR, optional | Canopy height separates crop from weed where colour cannot | [Livox Mid-360](https://www.livoxtech.com/mid-360) | [RobotShop](https://www.robotshop.com) | €700 to €900 |
+| Canopy LiDAR, optional | Canopy height separates crop from weed where colour cannot | [Livox Mid-360](https://www.livoxtech.com/mid-360) | [RobotShop](https://www.robotshop.com) | €750 to €900 |
 | On-board compute, optional | Only needed for real-time spot spraying, not for mapping | [Jetson Orin Nano Super](https://developer.nvidia.com/embedded/jetson-orin-nano-super-developer-kit) via [Antratek](https://www.antratek.de) | [Seeed Studio](https://www.seeedstudio.com/reComputer-J4012-p-5586.html) | €250 to €900 |
 
 ### In-house software

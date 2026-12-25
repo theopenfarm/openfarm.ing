@@ -39,7 +39,13 @@ prescribed from measured biomass rather than a target applied evenly.
 [weed control](/features/targeted-weed-control),
 [yield](/features/yield-forecasting),
 [compaction](/features/soil-compaction),
-[field mapping](/features/field-mapping).
+[field mapping](/features/field-mapping),
+[intruder detection](/features/intruder-detection),
+[seeding](/features/drone-seeding),
+[reporting](/features/sustainability-dashboard),
+[service](/features/drone-service),
+[network](/features/autonomous-network),
+[assistant](/features/field-assistant).
 
 **Outcomes.** Treated area recorded against total area for every herbicide
 pass. Nitrogen prescribed per zone with the measured shortfall behind it.
@@ -83,7 +89,10 @@ deterrence responds to flocks rather than running on a timer.
 [pest](/features/pest-monitoring),
 [bird deterrence](/features/bird-deterrence),
 [fertilisation](/features/precision-fertilisation),
-[network](/features/autonomous-network).
+[network](/features/autonomous-network),
+[non-lethal protection](/features/non-lethal-protection),
+[service](/features/drone-service),
+[assistant](/features/field-assistant).
 
 **Outcomes.** Establishment counted rather than estimated from a pacing walk.
 Weed treatment confined to mapped zones before canopy closure. Pest and bird
@@ -168,7 +177,8 @@ elevation map handles the standing water that beet punishes hardest.
 [compaction](/features/soil-compaction),
 [field mapping](/features/field-mapping),
 [fertilisation](/features/precision-fertilisation),
-[disease](/features/plant-disease-detection).
+[disease](/features/plant-disease-detection),
+[reporting](/features/sustainability-dashboard).
 
 **Outcomes.** A prescription per herbicide pass rather than one blanket rate.
 Treated area recorded pass by pass across the programme. Compaction located
@@ -211,7 +221,11 @@ estimate that the storage and haulage booking depends on.
 [yield](/features/yield-forecasting),
 [fertilisation](/features/precision-fertilisation),
 [compaction](/features/soil-compaction),
-[assistant](/features/field-assistant).
+[assistant](/features/field-assistant),
+[pest](/features/pest-monitoring),
+[non-lethal protection](/features/non-lethal-protection),
+[intruder detection](/features/intruder-detection),
+[reporting](/features/sustainability-dashboard).
 
 **Outcomes.** Blight flags dated and located, with the change since the last
 flight attached. Irrigation anomalies given coordinates instead of a general
@@ -263,3 +277,11 @@ establishment counted, not assumed. Certification evidence assembled from
 flight records.
 
 **Scale.** Blocks of 5 to 100 hectares.
+
+## Related guides
+
+- [Capability implementation status](/features/#implementation-status)
+- [Agronomy & EU compliance (`DüV`, `PflSchG`, `GAEC`, `HRAC`)](/guide/agronomy-compliance)
+- [Regulatory compliance matrix](/guide/regulatory-compliance)
+- [Prescriptions (ISOXML & ESRI Shapefile)](/build/software/prescriptions)
+- [Ground robotics (`OFR-1W` + `TH-WEED` / `TH-SCOUT`)](/robotics/toolheads)

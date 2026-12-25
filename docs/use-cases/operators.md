@@ -39,7 +39,9 @@ reports carry the contractor's name and become the record the customer keeps.
 [weed control](/features/targeted-weed-control),
 [fertilisation](/features/precision-fertilisation),
 [network](/features/autonomous-network),
-[reporting](/features/sustainability-dashboard).
+[reporting](/features/sustainability-dashboard),
+[intruder detection](/features/intruder-detection),
+[seeding](/features/drone-seeding).
 
 **Outcomes.** Search and treatment records held per customer and per field.
 Prescriptions delivered in the format the customer's terminal expects. Hectares
@@ -71,16 +73,18 @@ scattered, which makes a pilot in a van an expensive way to cover them.
 
 **The approach.** Docked aircraft placed to cover clusters of blocks, flying a
 schedule instead of a route driven by travel time. Every holding is measured
-the same way, so member comparison and benchmarking are meaningful. Reporting
-rolls up from field to holding to enterprise with the source flight still
-attached to each figure.
+the same way, so member comparison and benchmarking are meaningful. The same
+docked fleet adds targeted weed prescriptions, non-lethal wildlife deterrence
+on vulnerable blocks, human-authorised rotational herding, and privacy-masked
+night yard verification across shared depots. Reporting rolls up from field to
+holding to enterprise with the source flight still attached to each figure.
 
 | Window | Focus |
 |---|---|
 | Planning | Base mapping across every member block and a shared field register |
 | Growing season | Scheduled coverage from docks, with a published weekly calendar |
-| Treatment windows | Prescriptions distributed to each holding's machines |
-| Pre harvest | Yield estimates aggregated for the marketing and logistics plan |
+| Treatment windows | Weed and fertiliser prescriptions distributed to each holding's machines |
+| Pre harvest | Yield estimates aggregated for logistics, plus night wild-boar deterrence and depot perimeter watch |
 | Year end | Input, water and treated area reporting rolled up with evidence |
 
 **Capabilities:** [network](/features/autonomous-network),
@@ -88,7 +92,16 @@ attached to each figure.
 [reporting](/features/sustainability-dashboard),
 [assistant](/features/field-assistant),
 [fertilisation](/features/precision-fertilisation),
-[yield](/features/yield-forecasting).
+[weed control](/features/targeted-weed-control),
+[yield](/features/yield-forecasting),
+[intruder detection](/features/intruder-detection),
+[pest](/features/pest-monitoring),
+[field mapping](/features/field-mapping),
+[wildlife](/features/wildlife-rescue),
+[livestock](/features/livestock-and-fences),
+[herding](/features/automated-herding),
+[non-lethal protection](/features/non-lethal-protection),
+[compaction](/features/soil-compaction).
 
 **Outcomes.** Every holding measured the same way, so comparison means
 something. Coverage set by schedule rather than by driving distance. Aggregate
@@ -134,7 +147,8 @@ target area.
 **Capabilities:** [seeding](/features/drone-seeding),
 [field mapping](/features/field-mapping),
 [yield](/features/yield-forecasting),
-[reporting](/features/sustainability-dashboard).
+[reporting](/features/sustainability-dashboard),
+[non-lethal protection](/features/non-lethal-protection).
 
 **Outcomes.** Planting planned against measured slope, aspect and drainage.
 As-applied coverage recorded for every broadcast. Establishment and survival
@@ -158,3 +172,10 @@ customer needs: **evidence** that the specified area was treated at the
 specified rate and that establishment reached the specified threshold. The
 as-applied coverage map and the counted establishment flight are the product.
 The flying is how you produce them.
+
+## Related guides
+
+- [Capability implementation status](/features/#implementation-status)
+- [Integrations & team access (operator flights, contractor tickets, portfolio)](/guide/integrations)
+- [Regulatory compliance matrix](/guide/regulatory-compliance)
+- [Ground robotics (`OFR-1W` + `TH-DOCK`)](/robotics/toolheads)

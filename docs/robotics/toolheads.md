@@ -29,9 +29,9 @@ interface specification.
    |                           | 4x captive M10 stainless fasteners    |
    |                           | Static load rating: 120 kg / 400 Nm   |
    +---------------------------+---------------------------------------+
-   | Power & Safety Interlock  | 1x Deutsch DTP04-4P (IP68)            |
-   |                           |   Pin 1: +48V Switched (40 A max)     |
-   |                           |   Pin 2: 48V Return (GND)             |
+   | Power & Safety Interlock  | 1x Deutsch DTP04-4P (IP68, Size 12)   |
+   |                           |   Pin 1: +48V Switched (25 A max)     |
+   |                           |   Pin 2: 48V Return (GND, 4 mm^2)     |
    |                           |   Pin 3: Hardware STO Channel 1       |
    |                           |   Pin 4: Hardware STO Channel 2       |
    +---------------------------+---------------------------------------+

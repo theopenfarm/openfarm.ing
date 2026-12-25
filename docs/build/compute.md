@@ -60,7 +60,7 @@ Kit, which is more than a wildlife search needs.
 | LTE router | Corrections in, findings out | €150 to €250 |
 | Power | Enough for a full morning | €100 |
 
-Software: [QGroundControl](http://qgroundcontrol.com) or Mission Planner will
+Software: [QGroundControl](https://qgroundcontrol.com) or Mission Planner will
 do everything at the start. Write your own planner when the mission patterns
 become capability-specific, which happens around the point you are flying the
 same three route templates every week.

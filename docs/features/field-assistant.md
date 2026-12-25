@@ -53,9 +53,22 @@ before Thursday.
 
 [Winter wheat](/use-cases/arable#winter-wheat-and-barley),
 [maize](/use-cases/arable#maize),
+[oilseed rape](/use-cases/arable#oilseed-rape),
 [potatoes](/use-cases/arable#potatoes),
 [vineyards](/use-cases/permanent#vineyards),
+[hops](/use-cases/permanent#hops),
+[glasshouses](/use-cases/protected#glasshouses-and-protected-crops),
 [cooperatives](/use-cases/operators#cooperatives-and-large-estates).
+
+### Live app and API surface
+
+Today `POST /api/agronomy/briefing` (`GroundedBriefingAction`) synthesizes
+cited, deterministic morning briefings directly from live spray, THI, disease,
+irrigation, and storage engines (and `POST /api/agronomy/assess` evaluates the
+combined field-science bundle in one call), always marking missing readings as
+not assessed rather than guessing. See
+[Agronomy & EU compliance](/guide/agronomy-compliance) and
+[HTTP API](/guide/api).
 
 ## Build it
 

@@ -57,9 +57,24 @@ range credible.
 
 [Winter wheat](/use-cases/arable#winter-wheat-and-barley),
 [maize](/use-cases/arable#maize),
+[oilseed rape](/use-cases/arable#oilseed-rape),
+[potatoes](/use-cases/arable#potatoes),
+[organic farms](/use-cases/arable#organic-farms),
 [orchards](/use-cases/permanent#orchards),
 [berries](/use-cases/permanent#soft-fruit-and-berries),
-[cooperatives](/use-cases/operators#cooperatives-and-large-estates).
+[hops](/use-cases/permanent#hops),
+[glasshouses](/use-cases/protected#glasshouses-and-protected-crops),
+[grassland and silage](/use-cases/livestock#grassland-and-silage),
+[cooperatives](/use-cases/operators#cooperatives-and-large-estates),
+[reforestation](/use-cases/operators#reforestation-and-land-restoration).
+
+### Live app and API surface
+
+Today the platform tracks harvest seasons and margins on `/dashboard/seasons`,
+EU 178/2002 harvest lot traceability at `GET/POST /api/agronomy/lots`, and
+milling-wheat baking-grade lot valuation at `POST /api/agronomy/grain-quality`.
+See [Agronomy & EU compliance](/guide/agronomy-compliance) and
+[The farmer console](/guide/dashboard).
 
 ## Build it
 

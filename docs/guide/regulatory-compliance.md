@@ -110,7 +110,7 @@ Veterinary Medicinal Products Act (`TAMG` / `(EU) 2019/6`).
 | Commercial third-party animal-handling permit | `TierSchG §11` | `tierschg-compliance.ts` | `POST /api/herding/tierschg-audit` | Blocks commercial third-party herding/handling without a valid, unexpired `Veterinäramt` §11 permit |
 | Calf housing & permanent tethering bans | `TierSchNutztV §§ 6, 10, 11`, `TierSchG §2` | `tierschg-compliance.ts`, `calf-colostrum.ts` | `POST /api/herding/tierschg-audit`, `POST /api/herding/calf-colostrum` | Blocks individual pens > 8 weeks, floor below 1.5/1.7/1.8 m^2, lack of visual/tactile contact, missing roughage/iron from day 8, and year-round permanent tethering |
 | Pre-mowing fawn rescue (`Kitzrettung`) due diligence & release | `TierSchG §§ 1, 17`, `BJagdG §§ 1, 23` | `kitzrettung.ts` | `POST /api/wildlife/kitzrettung-audit`, `POST /api/wildlife/rescue-links` | Enforces <= 4-hour thermal-search-to-mowing freshness window (`reSearchRequired` if stale), >= 95% coverage, 0 unresolved hotspots, `Jagdpächter` notification, scent-free handling, inside-out mowing guidance, and post-mowing basket release <= 4 h; emits SHA-256 `TierSchG-Kitzrettung-Proof-v1` |
-| Strictly protected predators & wildlife deterrence | `BNatSchG §44(1) Nr. 2`, Habitats Dir. Annex IV | `deterrence.ts` | `POST /api/security/triggers` | Locks `wolf` and `raptor` to `standoff_observation_only` (0 dB, no spotlight, no pursuit) by default unless an explicit written regional permit is recorded; enforces breeding-season locks and `Nachtruhe` acoustic shaping |
+| Strictly protected predators & wildlife deterrence | `BNatSchG §44(1) Nr. 2`, Habitats Dir. Annex IV | `deterrence.ts` | `POST /api/security/triggers` | Locks `raptor` to `standoff_observation_only` (0 dB, no spotlight, no pursuit) unconditionally, and locks `wolf` to `standoff_observation_only` unless an explicit written regional permit is recorded; enforces breeding-season locks and `Nachtruhe` acoustic shaping |
 | Species-specific barn & transport welfare | `EU Reg. 1/2005`, `TierSchTrV`, `2007/43/EC`, `2008/120/EC`, `TAMG` | `livestock-transport.ts`, `poultry-welfare.ts`, `swine-welfare.ts`, `veterinary-withdrawal.ts` | `POST /api/herding/transport-check`, `/poultry-welfare`, `/swine-welfare`, `GET/POST /api/herding/veterinary` | Enforces floor density, heat/cold bans, 28-day DE calf transport minimum, 4.5 h slaughter heat cap, NH3/CO2/H2S limits, ASF locks, and 5-year TAMG withdrawal records |
 | Dairy & beef cattle barn/pasture welfare & `Kuhtrainer` ban | `TierSchG §§ 2, 3 Nr. 11`, `BMEL Leitlinien Rinderhaltung` | `cattle-welfare.ts` | `POST /api/herding/cattle-welfare` | Enforces >= 1:1 cubicle-to-cow ratio, deep-straw calving boxes >= 10 m^2, <= 20 cows/trough, mandatory pasture shade (>= 25 C) / winter shelter (<= 0 C), hard ban on `Kuhtrainer` electric cow trainers, and > 10% lameness intervention |
 | Non-ambulatory transport ban, emergency slaughter & euthanasia | `Reg. (EC) 1099/2009`, `Reg. 1/2005`, `Reg. 853/2004`, `TierSchG §§ 4, 4a` | `emergency-slaughter.ts` | `POST /api/herding/emergency-slaughter-check` | Hard-blocks live transport of non-ambulatory ("downer") animals; enforces `Sachkundenachweis Schlachten/Töten`, effective stunning + immediate backup stunner, unconsciousness check before bleeding, and food-chain emergency slaughter ante-mortem vet cert + TAMG clearance + <= 2 h transit |
@@ -178,8 +178,10 @@ account erasure (`app/Support/account-erasure/holding-kv.ts`):
 | GDPR personal data breach register | **5 years** (1827 days) | From awareness date | `GDPR Art. 33(5)` & `Art. 5(2)` accountability |
 | Fertiliser application records (`DüV`) | **7 years after year-end** (31 Dec + 7 yr) | End of fertilising year | `DüV §10(4)` |
 
-On an active holding, statutory records remain accessible as historical farm
-records up to the 10-year live holding ceiling (`LIVE_HOLDING_CEILING_DAYS`).
+On an active holding, statutory farm and regulatory records remain accessible
+as historical records up to the 10-year live holding ceiling
+(`LIVE_HOLDING_CEILING_DAYS`, 3,653 days), except the automated AI decision
+ledger (`ai_decision`), which enforces a 5-year (`1,825`-day) live ceiling.
 Once an account is erased under GDPR Art. 17, direct personal identifiers are
 scrubbed and detached statutory records are automatically purged as soon as
 their legal minimum expires.
@@ -201,12 +203,46 @@ their legal minimum expires.
 
 ## Automated CI & Runtime Regulatory Monitoring
 
-- **`bun buddy compliance:audit [--json]` / `bun buddy ops:readiness` / `GET /api/compliance/scorecard`:** Evaluates every live holding across all four pillars (EU Aviation, Plant Protection, `TierSchG`, GDPR/`BDSG`), including pending EU AI Act Art. 14 high-risk reviews, active Kitzrettung rescue and post-mowing release progress, stale DPIAs (`> 3 years`, GDPR Art. 35(11)), and tamper-evident audit-chain verification (`verifyHoldingAuditChain`). Produces a 0-100 score, blocking findings, warnings, and a SHA-256 sealed `OpenFarming-Compliance-Scorecard-v1` digest; `compliance:audit --json` emits machine-readable CI output and exits non-zero on any `non_compliant` pillar or broken audit chain, while `ops:readiness` reports holding compliance and alerts immediately on any broken `holding-audit` hash chain during deploy checks.
+- **`./buddy compliance:audit [--json]` / `./buddy ops:readiness` / `GET /api/compliance/scorecard`:** Evaluates every live holding across all four pillars (EU Aviation, Plant Protection, `TierSchG`, GDPR/`BDSG`), including pending EU AI Act Art. 14 high-risk reviews, active Kitzrettung rescue and post-mowing release progress, stale DPIAs (`> 3 years`, GDPR Art. 35(11)), and tamper-evident audit-chain verification (`verifyHoldingAuditChain`). Produces a 0-100 score, blocking findings, warnings, and a SHA-256 sealed `OpenFarming-Compliance-Scorecard-v1` digest; `compliance:audit --json` emits machine-readable CI output and exits non-zero on any `non_compliant` pillar or broken audit chain, while `ops:readiness` reports holding compliance and alerts immediately on any broken `holding-audit` hash chain during deploy checks.
 - **Hard Runtime Dispatch & Preflight Enforcement:** `POST /api/security/preflight` (`CyberPhysicalPreflightAction`), `POST /api/herding/preflight` (`HerdingPreflightAction`), `POST /api/herding/{id}/start` (`HerdingStartAction`), and autonomous drone check-in (`app/Support/drone/dispatch.ts`) fail closed on active EASA occurrence aircraft groundings (`launchHold`), expired Specific-category SORA permits, and overdue mandatory 72-hour ECCAIRS 2 occurrence filings. `ScheduleCapabilityFlights` pauses automated capability flight scheduling for any holding with an expired SORA permit or overdue 72-hour EASA occurrence report. `POST /api/security/prescriptions/verify` writes a tamper-evident `holding-audit` entry on every cleared or refused variable-rate spray prescription.
 - **Daily Statutory Deadline Watchdog (`RunWave9ComplianceWatchdog`):** Runs daily across all live holdings to escalate overdue or <= 24 h 72-hour EASA occurrences (`Reg. (EU) 376/2014`), overdue or <= 24 h 72-hour GDPR Art. 33/34 personal data breaches, overdue or <= 5-day 1-month GDPR Art. 12(3) DSARs, active Art. 18 processing restrictions, pending EU AI Act Art. 14 high-risk reviews, unreleased Kitzrettung fawns, PHI/REI lockouts, TAMG vet withdrawals, water quotas, edge key ages, and audit chain integrity, emailing the holding owner once per reached escalation stage via `tellOwnerOnce()`.
 - **Farmer Console, Volunteer UI & GDPR Art. 18 Runtime Guards:** `/dashboard/security` displays the live four-pillar Compliance Scorecard, one-click full Compliance Archive export (`/api/compliance/export`), Art. 30 RoPA JSON export, printable A4 `BDSG §4(2)` entrance signage (`?format=html`), and Art. 33/34 breach + Art. 15-22 DSAR ledgers with inline authority-filing, subject-notification, DSAR status, and GDPR Art. 18 restriction controls (each write hash-chained to `holding-audit`). `/dashboard/fleet` displays the EASA 72-hour occurrence log, ECCAIRS 2 JSON export (`?format=eccairs`), inline ECCAIRS filing form (`mark_reported`), and inspector grounding-release form. `/dashboard/sustainability` offers both CSV and machine-readable JSON (`Reg. (EU) 2023/564`) spray-journal downloads and flags incomplete entries or entries recorded past the 30-day electronic transfer limit. `/dashboard/fields` shows both rescued and post-mowing released fawn counts on active Kitzrettung links, while `/rescue/{token}` lets volunteers confirm both pre-mowing rescue and post-mowing basket release (`action=release`). Both `SendWeeklyHoldingDigest` and routine non-safety alert emails in `app/Support/notifications/alerts.ts` enforce active GDPR Art. 18 processing restrictions (preserving emergency life-safety and duress alerts under GDPR Art. 18(2)), and `GET /api/account/gdpr-export` logs an accountability audit entry on every download.
-- **`bun buddy security:sunset-audit` / `GET /api/security/policy-sunsets`:** Continuously tracks EU regulatory enforcement milestones including EASA `(EU) 2019/947` class marks, Implementing Reg. `(EU) 2023/564` PPP content (2026) and electronic format (2027), EU Machinery Regulation `(EU) 2023/1230` (20 Jan 2027), EU Battery Regulation `(EU) 2023/1542` Digital Battery Passport (18 Feb 2027), EU AI Act `(EU) 2024/1689`, EU CRA, F-Gas `2024/573`, and `TierSchG §5(3)`.
+- **`./buddy security:sunset-audit` / `GET /api/security/policy-sunsets`:** Continuously tracks 12 EU and German regulatory enforcement milestones including EASA `(EU) 2019/947` class marks, Implementing Reg. `(EU) 2023/564` PPP content (2026) and electronic format (2027), EU Data Act `(EU) 2023/2854` cloud switching (12 Jan 2027), EU Machinery Regulation `(EU) 2023/1230` (20 Jan 2027), EU Battery Regulation `(EU) 2023/1542` Digital Battery Passport (18 Feb 2027), EU AI Act `(EU) 2024/1689`, EU CRA, F-Gas `2024/573`, `TierSchG §5(3)`, `TierSchNutztV §45(11a)` sow mating-crate transition (9 Feb 2029), and legacy TLS 1.1 removal.
 - **`GET /api/compliance/export` (Archive v2):** Compiles a single SHA-256 sealed Regulator & Insurer Compliance Archive uniting the four-pillar `complianceScorecard`, `DüV` totals, `TierSchG §3` herding audits, Kitzrettung rescue and release progress, SORA/DPIA/BDSG §4 status, weekly readiness drill, audit-chain integrity proof (`verifyHoldingAuditChain`), EU AI Act governance summary, full GDPR Art. 30 RoPA, structured `BDSG §4(2)` signage metadata, ECCAIRS 2 ADREP occurrence export, and full GDPR Art. 33/34 breach and Art. 15-22 DSAR SLA registers, while recording an audit entry on every export.
+
+### Example: live compliance scorecard & fail-closed gate
+
+Fetching `GET /api/compliance/scorecard` returns the four-pillar summary and
+its SHA-256 seal:
+
+```json
+{
+  "schema": "OpenFarming-Compliance-Scorecard-v1",
+  "overallScore": 92,
+  "status": "compliant_with_warnings",
+  "pillars": {
+    "aviation": { "score": 100, "blocking": 0, "warnings": 0 },
+    "plantProtection": { "score": 90, "blocking": 0, "warnings": 1 },
+    "animalWelfare": { "score": 100, "blocking": 0, "warnings": 0 },
+    "gdpr": { "score": 80, "blocking": 0, "warnings": 2 }
+  },
+  "blockingFindings": [],
+  "scorecardSha256": "a4f9..."
+}
+```
+
+When a statutory requirement is missing or violated (for example an aerial
+plant-protection pass without a `PflSchG §18` derogation), `POST /api/agronomy/pflschg-gate`
+fails closed and names every blocking citation in `blockingFindings`:
+
+```json
+{
+  "allowed": false,
+  "blockingFindings": [
+    "PflSchG §18(1)-(3): aerial plant-protection application is prohibited without an unexpired state derogation and >= 48 h advance notification."
+  ]
+}
+```
 
 ## Related pages
 

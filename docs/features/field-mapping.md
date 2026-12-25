@@ -18,7 +18,7 @@ it can support drainage decisions.
 | Slug | `field-mapping` |
 | Cadence | Once per field, then refreshed after drainage work or a boundary change |
 | Payload | High resolution RGB, RTK, LiDAR on wooded or tall canopy blocks |
-| Needs a visit first | Site assessment, permissions and checkpoint planning are required |
+| Needs a visit first | No (in-app), though site assessment, permissions and checkpoint planning are required before a real survey |
 
 ## The problem
 
@@ -56,11 +56,22 @@ guaranteed financial return or a legal boundary correction.
 
 ## Where it matters most
 
-[Winter wheat](/use-cases/arable#winter-wheat-and-barley),
+[Winter wheat and barley](/use-cases/arable#winter-wheat-and-barley),
 [sugar beet](/use-cases/arable#sugar-beet),
+[vineyards](/use-cases/permanent#vineyards),
 [grassland and silage](/use-cases/livestock#grassland-and-silage),
+[dairy and grazing](/use-cases/livestock#dairy-and-grazing-livestock),
 [cooperatives](/use-cases/operators#cooperatives-and-large-estates),
 [reforestation](/use-cases/operators#reforestation-and-land-restoration).
+
+### Live app and API surface
+
+Today the platform provides `GET /api/agriculture/planning-fields`,
+`POST /api/agriculture/planning-preview` (digest-pinned Drone worker),
+`GET /api/agriculture/survey-evidence/*`, `POST /api/dashboard/fields/import-geo`
+(IACS/InVeKoS GeoJSON/KML import), `GET /api/aerials/{id}[/marked]`, and
+`./buddy imagery:attach`. See [The field map](/guide/field-map),
+[Integrations](/guide/integrations), and [HTTP API](/guide/api#field-planning-amp-survey-evidence).
 
 ## Build it
 

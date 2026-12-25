@@ -129,7 +129,7 @@ not happen" is not.
 ## Cyber-physical dock security (`app/Support/security/dock-safety.ts`)
 
 Unattended rural docks hold high-value aircraft, lithium packs, LTE SIMs, and
-local compute. OpenFarming checks the reported state of four dock security layers before arming:
+local compute. Open Farming checks the reported state of four dock security layers before arming:
 
 - **Physical tamper & credential zeroization:** Cabinet reed switches and a 3-axis shock sensor lock out launch, purge ephemeral local keys, and alert over the out-of-band link whenever opened without an active NFC/FIDO2 maintenance ticket.
 - **Battery thermal-runaway early warning:** BMS monitors per-cell voltage delta (`>= 180 mV`), charging `dT/dt` (`>= 2.0 C/min`), and cabinet VOC/H2 gas (`>= 150 ppm`), opening the high-current charging contactor and quarantining the battery serial before ignition.

@@ -26,19 +26,24 @@ release directories, so the catalog and any enquiries survive a deploy.
 
 ## Pushing to main deploys production
 
-The CI workflow gates the deploy on lint, typecheck, tests and a cold boot. A
-red build means no deploy.
+The CI workflow gates the `deploy` job on six prerequisite jobs: `lint`
+(lockfile/dependency checks, `bun run check`, FIM review, and `bun audit`),
+`docs` (`./buddy build:docs` + HTML checks), `test` (4-way sharded `bun test`),
+`planning-worker` (native Drone worker qualification + browser preview test),
+`boot`, and `deployment-target`. A red build means no deploy.
 
-The boot job builds `serve.js` and `api.js` exactly as `preStart` does, runs
-`migrate` and `catalog:sync` against a throwaway SQLite file, starts both
-processes with production posture, and fails unless both listen within 30
-seconds and `.github/scripts/smoke.ts` passes: the home page renders, every
-capability is published at `/api/features`, and `/api/health/ready` answers.
-It then signs in as an account seeded into that file and opens the dashboard,
-and starts the scheduler and the queue worker as the server does: the scheduler
-has to load `app/Scheduler.ts` and the worker has to finish a job on each queue.
-After a production deploy the same smoke test runs against
-`https://openfarm.ing`, with `/docs/` added.
+The `boot` job builds `serve.js` and `api.js` exactly as `preStart` does, runs
+`site:discovery`, `herding:precompute`, `migrate`, `queue:table`, and
+`catalog:sync` against a throwaway SQLite file plus
+`tests/fixtures/migration-rehearsal.ts --all-features`, starts both processes
+with production posture, and fails unless both listen within 30 seconds and
+`.github/scripts/smoke.ts` passes: the home page renders, every capability is
+published at `/api/features`, and `/api/health/ready` answers. It then signs in
+as an account seeded into that file and opens the dashboard, and starts the
+scheduler and the queue worker as the server does: the scheduler has to load
+`app/Scheduler.ts` and the worker has to finish a job on each queue. After a
+production deploy the same smoke test runs against `https://openfarm.ing`, with
+`/docs/` added.
 
 The credentials it needs are repository secrets:
 
@@ -46,9 +51,9 @@ The credentials it needs are repository secrets:
 |---|---|
 | `DEPLOY_SSH_KEY` | SSH to the box |
 | `HCLOUD_TOKEN` | Hetzner API |
-| `PORKBUN_API_KEY`, `PORKBUN_SECRET_KEY` | DNS |
+| `PORKBUN_API_KEY`, `PORKBUN_SECRET_KEY` | Optional wildcard TLS certificates (must be configured as a pair or omitted) |
 | `APP_KEY` | Application key, at least 32 characters (the server refuses to boot with less) |
-| `DOTENV_PRIVATE_KEY_PRODUCTION` | Decrypting `.env.production` |
+| `DOTENV_PRIVATE_KEY_PRODUCTION` | Decrypting `.env.production` (which also holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for DNS and cache purges) |
 
 ## Production keys
 
@@ -60,6 +65,7 @@ uses it will, and a key that is set but does not parse counts as missing.
 
 | Key | Missing or invalid |
 |---|---|
+| `DEBUG` / `APP_DEBUG` (`true`) | Stops the deploy: debug mode must be disabled in production |
 | `OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM` | Stops the deploy: edge firmware cannot be verified |
 | `OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Stops the deploy: audit bundles cannot be signed |
 | `OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM` (Ed25519) | Stops the deploy: edge entitlements cannot be signed |
@@ -69,7 +75,14 @@ uses it will, and a key that is set but does not parse counts as missing.
 | `DB_BACKUP_DESTINATION` | Warning, on the CI run too: every backup is on the server's own disk. [Set it up](/guide/operations#offsite-backups) |
 | `DB_BACKUP_KEY` | Stops the deploy when `DB_BACKUP_DESTINATION` is set |
 | `SECURITY_EDGE_WEBHOOK_SECRET` | Warning: signed requests from sensors and gateways are refused |
+| `METRICS_SCRAPE_TOKEN` | Warning: `GET /api/health/metrics` answers 401 to external Prometheus scrapers |
+| `HOLDING_MTLS_CA_CERT_PEM` | Warning: edge client mTLS certificates cannot be validated |
 | `OPS_ALERT_EMAIL` | Warning: [alerts](/guide/operations#who-is-told) go to `hello@openfarm.ing` only |
+
+Optional browser Web Push keys (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and
+`VAPID_SUBJECT`) can also be pinned in `.env.production`; when omitted, Open
+Farming lazily generates and AES-256-GCM seals a persistent per-installation
+keypair in SQLite so Web Push works out of the box.
 
 `TRUSTED_PROXY_IPS` is set in `config/cloud.ts` to the server's own address, which
 is where the gateway and the `/api` proxy connect from. The visitor's address in the
@@ -113,20 +126,25 @@ ssh root@<server-host> 'sh /etc/rpx/renew-certs-openfarming.sh'
 
 ### Public discovery
 
-`buddy site:discovery` uses the installed stx generators to write `public/robots.txt`,
-`public/sitemap.xml` and `public/sitemap-pages.xml`. The production `preStart` hook runs
-it before the server starts, and stx serves these files through its native static-file
-handler. A generation error stops the release startup.
+`./buddy site:discovery` writes nine files into `public/` using stx's native
+serialization helpers, and the production `preStart` hook runs it before the
+server starts (any generation error aborts startup):
 
-The root sitemap is an index linking the marketing sitemap and `/docs/sitemap.xml`,
-which the separate docs build generates. Marketing URLs come from an explicit public
-page list, the capability and use-case catalogs, and the herding scenarios, in English,
-German and Dutch. Account, dashboard, API, login, registration and form-result pages
-are excluded. Regenerate the files after changing these catalogs during local development.
+- **Gitignored build outputs:** `public/robots.txt`, `public/sitemap.xml`, and
+  `public/sitemap-pages.xml`.
+- **Committed discovery and PWA files** (kept in git and verified for freshness
+  by `bun run check discovery`): `public/llms.txt`, `public/llms-full.txt`, and
+  the four manifests (`manifest.webmanifest`, `manifest-en.webmanifest`,
+  `manifest-de.webmanifest`, `manifest-nl.webmanifest`).
 
-The deployment hook generates these files through the native stx serialization APIs.
-The explicit public-page policy keeps private and account routes out of the published
-sitemaps. Generated discovery files are ignored build output.
+The root sitemap links the marketing sitemap and `/docs/sitemap.xml` (generated
+by the docs build). Marketing URLs come from an explicit public page list
+(including `/trees`, `/playground/agronomy`, `/api-docs`, `/impressum`, and
+`/privacy`), the capability and use-case catalogs, the herding scenarios, and
+the security scenarios (`/playground/security/<slug>`), in English, German, and
+Dutch. Account, dashboard, API, login, registration, and form-result routes are
+excluded. Regenerate with `./buddy site:discovery` after changing public routes
+or catalogs.
 
 ### Serving the docs
 
@@ -147,31 +165,16 @@ Build with `./buddy build docs` or `bun run buddy build:docs`. Stacks resolves
 the project's installed BunPress CLI and propagates a failed build. The deploy
 also checks that `dist/docs/.bunpress` exists before packaging the output.
 
-### Theming
+### Theming & search under `/docs`
 
-The docs carry Open Farming's palette rather than the theme's default indigo,
-which mattered once the pages filled up with
-[screenshots](/guide/interface) of an orange product. The values in
-`config/docs.ts` are the tokens from `public/site.css`, so the documentation
-and the thing it documents are the same colour.
+The docs carry Open Farming's palette rather than the default indigo so the
+pages match the product [screenshots](/guide/interface). Every token in
+`config/docs.ts` (`markdown.css`) mirrors `public/site.css`, including light
+and dark palettes, local Satoshi font declarations, and screenshot borders.
 
-The palette, light and dark variants, local font declarations and screenshot
-styles live together in the application's `markdown.css`. This is ordinary
-application styling. The pinned BunPress 0.2.43 also supports `themeConfig`
-colors, fonts, CSS variables and raw CSS in static builds. Both top-level
-`themeConfig` and `markdown.themeConfig` reach the shared layout renderer;
-when a key appears in both, the top-level value wins.
-
-### Search under `/docs`
-
-The native docs build uses BunPress 0.2.43, which includes the
-[source fix](https://github.com/stacksjs/bunpress/commit/096004cc6e7b4800bfd1e90993866c9011ca706d)
-for deployment paths in search results. Selecting a page or section stays under
-`/docs`, preserving section anchors, locale fallback and explicit root deployments.
-Dependencies are consumed as released packages. Make shared engine changes in
-BunPress's source repository, release them, then upgrade this app and rerun the
-public search regressions, native docs build and browser checks. This changes
-documentation navigation, not the flight pipeline.
+The pinned BunPress 0.2.43 build preserves the `/docs` base path across static
+search results, section anchors, and locale fallbacks. Keep `tests/unit/docs-search.test.ts`
+green after any BunPress upgrade.
 
 ## Application runtime
 
@@ -215,19 +218,24 @@ it does not dispatch aircraft or mark a physical mission complete.
 
 ## preStart
 
-`catalog:sync` publishes content from `app/Support/content/` on every deploy.
-It refreshes the capability and use-case tables, retains the reserved demo farm,
-field and aircraft IDs, and restores soft-deleted demo farm and field records.
-Derived demo missions, detections and treatments are rebuilt. Existing published
-orthomosaic metadata is copied to the new demo mission; customer records remain
-outside the refresh.
+Each release runs an ordered `preStart` pipeline defined in `config/cloud.ts`
+so any build, posture, backup, or migration failure stops the release before
+traffic switches over.
 
-The command refuses a reserved demo farm owned by an account, or a reserved
-field or aircraft attached to another farm, before changing business rows.
-[Stacks 0.75.301](https://github.com/stacksjs/stacks/releases/tag/v0.75.301)
-repairs missing owner columns on empty legacy trait pivots during native
-migration. A populated ambiguous pivot fails migration without assigning an
-owner. Migration failures stop startup before catalog publication.
+**`main` site (`preStart`):**
+1. Install frozen JS dependencies (`bun install --frozen-lockfile`) and install/verify release-local Bun 1.4.5 into `./pantry/.bin/bun`.
+2. Run `cloud/check-production-posture.ts` (refuses missing `APP_KEY`, `DEBUG=true`, or invalid signing keys before touching SQLite).
+3. Run `./buddy site:discovery` to regenerate robots, sitemaps, `llms*.txt`, and web manifests.
+4. Build the production `serve.js` bundle and preflight-build `api.js`.
+5. Precompute herding playground runs into the release directory (`./buddy herding:precompute`).
+6. Verify disk headroom (`cloud/check-backup-space.ts`), capture a `pre-deploy-*.sqlite` snapshot with SHA-256 sidecar (pruning to 14 copies / 30 days), and verify it via `./buddy db:verify-snapshot`.
+7. Run `./buddy ops:readiness` across `security.txt`, SLOs, Key Transparency, compliance scorecards, and posture warnings.
+8. Run `./buddy migrate` and `./buddy queue:table` (migration failures stop startup before catalog publication).
+9. Run `./buddy catalog:sync` (atomically refreshes `features`, `use_cases`, and the unowned demonstration field while preserving customer holdings and attached orthomosaic metadata) followed by `./buddy demo:fill`.
+
+**`api` site (`preStart`):** builds `api.js`, qualifies the pinned Drone planning
+worker (`cloud/qualify-planning-worker.ts`), and precomputes herding robustness
+proofs (`./buddy herding:precompute --robustness`).
 
 ## Where the flight pipeline would run
 

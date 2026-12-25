@@ -110,7 +110,14 @@ per battery is swath times speed, so it roughly doubles too.
 |---|---|---|---|
 | 160 x 120 | 5.7 mm | ~24 m | 8 m |
 | 320 x 256 | 9 mm | ~38 m | 16 m |
-| 640 x 512 | 13 mm | ~55 m | 32 m |
+| 640 x 512 | 13 mm | ~54 m (54.2 m) | 32 m |
+
+**Worked thermal swath check (`640 x 512`, 12 µm pitch, 13 mm lens):**
+`GSD = (altitude * pixel_pitch) / focal_length`, so for `5 cm/px` (`0.05 m`):
+`altitude = (0.05 * 0.013) / 0.000012 = 54.2 m`, giving a horizontal swath of
+`640 * 0.05 m = 32 m`. At `6 m/s` forward speed with 30% side overlap (22.4 m
+lane spacing), one flight covers ~`0.81 ha/min` (~`16 ha` per 20-minute
+battery).
 
 That table is the whole argument for the 640 sensor on a
 [wildlife search](/features/wildlife-rescue), where the operating window is two
@@ -134,7 +141,7 @@ Photogrammetry cannot see under trees; LiDAR can.
 |---|---|---|---|---|
 | Height hold only | [Benewake TFmini-S](https://en.benewake.com) or [TF-Luna](https://en.benewake.com) | [Antratek](https://www.antratek.de), [Eckstein](https://eckstein-shop.de) | [RobotShop](https://www.robotshop.com) | €25 to €50 |
 | Precision AGL | [LightWare SF000/B](https://lightwarelidar.com) | [Antratek](https://www.antratek.de) | [RobotShop](https://www.robotshop.com) | €200 to €300 |
-| Mapping | [Livox Mid-360](https://www.livoxtech.com/mid-360) | [Drone Parts Center](https://www.drone-parts-center.com) | [RobotShop](https://www.robotshop.com) | €700 to €900 |
+| Mapping | [Livox Mid-360](https://www.livoxtech.com/mid-360) | [Drone Parts Center](https://www.drone-parts-center.com) | [RobotShop](https://www.robotshop.com) | €750 to €900 |
 | Survey grade | [Livox Avia](https://www.livoxtech.com/avia) with an IMU and post-processed trajectory | [Livox distributors](https://www.livoxtech.com) | [Livox distributors](https://www.livoxtech.com) | €1,500 to €4,000 |
 
 A cheap LiDAR gives you points. **Survey-grade LiDAR is an IMU problem, not a

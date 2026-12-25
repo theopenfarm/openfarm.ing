@@ -149,7 +149,7 @@ Then attach it to the flight record, with the footprint in the field's
 normalised space:
 
 ```bash
-buddy imagery:attach ./ortho-web.webp --bounds="-0.04,-0.03,1.05,1.02" --resolution 4
+./buddy imagery:attach ./ortho-web.webp --bounds="-0.04,-0.03,1.05,1.02" --resolution 4
 ```
 
 The footprint comes out of the GeoTIFF rather than being guessed: read the

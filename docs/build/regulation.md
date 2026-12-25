@@ -51,7 +51,10 @@ aircraft and an additional A2 certificate of competency.
 - Maximum 120 m above the surface, with terrain-following adjustments.
 - Operator registration and the registration number displayed on the aircraft
   and loaded into the remote identification system.
-- Remote identification, where required by class.
+- Direct Remote ID: mandatory since **1 January 2024** for C1, C2, C3, C5, and
+  C6 class-marked aircraft and for **all Specific-category operations**. Only
+  the 16-character public operator ID is broadcast; the 3-character private
+  suffix (`-xxx`) must never be transmitted (`AMC1 Art. 14(6)`).
 - No flying over assemblies of people.
 - Airspace restrictions and geographical zones respected. In Germany these are
   published as UAS geographical zones and are the practical daily constraint
@@ -207,18 +210,19 @@ are identifiable in it.
 Because an authority, an insurer or a customer's auditor will ask, and because
 it is far cheaper to record than to reconstruct.
 
-| Record | Kept per |
-|---|---|
-| Operator registration and pilot competences | Operator, pilot |
-| Insurance certificate | Operator |
-| Airspace and zone check, with the result | Flight |
-| Landowner and neighbour consent | Site |
-| Preflight checklist, timestamped | Flight |
-| Flight log, including aborts and weather calls | Flight |
-| Maintenance log, hours, battery cycles | Airframe, battery |
-| Incident reports | Incident |
-| Search coverage proof | Wildlife flight |
-| Prescription and as-applied record | Field, pass |
+| Record | Kept per | Statutory retention floor |
+|---|---|---|
+| Operator registration and pilot competences | Operator, pilot | Validity period (5 yr EASA competency) |
+| Insurance certificate | Operator | Active policy + claims window |
+| Airspace and zone check, with the result | Flight | 3 years (with flight log) |
+| Landowner and neighbour consent | Site | Active consent period |
+| Preflight checklist, timestamped | Flight | 3 years (with flight log) |
+| Flight log, including aborts and weather calls | Flight | **3 years** (`UAS.SPEC.050(1)(g)`) |
+| Maintenance log, hours, battery cycles | Airframe, battery | **3 years** (life of airframe) |
+| Incident / occurrence reports | Incident | **3 years** (`Reg. (EU) 376/2014`) |
+| Search coverage proof (`Kitzrettung`) | Wildlife flight | **3 years after year-end** (`TierSchG` / `BGB §195`) |
+| Plant-protection spray journal | Field, pass | **3 years after year-end** (`PflSchG §11` / `(EU) 2023/564`) |
+| Fertiliser prescription and as-applied record | Field, pass | **7 years after year-end** (`DüV §10(4)`) |
 
 Most of that already has a home in this repository's
 [flight record](/guide/architecture#the-domain-model). Extending it is

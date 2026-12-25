@@ -54,6 +54,24 @@ delay between the fence going down and somebody noticing is the whole problem.
 [grassland](/use-cases/livestock#grassland-and-silage),
 [cooperatives](/use-cases/operators#cooperatives-and-large-estates).
 
+## Worked example (modelled holding) & live API
+
+On `Weidehof Sonnenau` (`app/Support/content/demo-livestock.ts`), a 12-minute
+morning patrol over `Bachwiese` counted all 46 `Jungrinder` heifers and flagged
+one downed fence post (confidence `0.88`), while a follow-up patrol over
+`Hangkoppel` counted all 28 `Mutterkühe` cows and flagged one cow lying apart
+from the mob (high severity, confidence `0.79`) for human review.
+
+Today the platform provides herd registers and missing-animal alerts
+(`POST /api/dashboard/herds`, `POST /api/dashboard/herds/{id}/count`),
+`Wolfschutz` electric-fence audits (`POST /api/security/fence-energizer`), and
+livestock welfare & `TAMG` veterinary endpoints
+(`POST /api/herding/{cattle-welfare,pasture-welfare-check,small-ruminant,small-ruminant-welfare-audit,feed-ration,forage-balance}`,
+`GET/POST /api/herding/veterinary`). For ground-level fence-line voltage
+logging, see [`OFR-1W` + `TH-UTIL`](/robotics/toolheads#5-th-util-grassland-fence-patrol-and-farmyard-utility-carrier).
+See [Regulatory compliance matrix](/guide/regulatory-compliance#3-strict-german-tierschg-amp-eu-animal-welfare-compliance)
+and [HTTP API](/guide/api#dashboard-amp-herding).
+
 ## Build it
 
 This is the capability that most wants a
@@ -82,7 +100,7 @@ certificate, and it still removes the drive.
 | Zoom RGB camera | Reading a fence at 40 m and a tag at 15 m are different jobs | [Sony FCB block camera](https://pro.sony) modules | [B&H](https://www.bhphotovideo.com) | €600 to €2,500 |
 | Thermal | Separates an animal ruminating from an animal in trouble, and finds one in a hedge | [InfiRay](https://www.infiray.com) module | [FLIR Boson](https://www.flir.com/products/boson/) | €900 to €4,000 |
 | LTE link | The report has to leave the field | [Teltonika RUTX11](https://teltonika-networks.com/products/routers/rutx11) | [SparkFun](https://www.sparkfun.com) | €150 to €250 |
-| Dock, if unattended | The whole point | See [docks](/build/docks) | | €3,000 DIY to €35,000 turnkey |
+| Dock, if unattended | The whole point | See [docks](/build/docks) | | €2,000 to €6,000 DIY; €15,000 to €40,000 turnkey |
 | Integrated alternative | Zoom, thermal, RTK, dock support, out of the box | [DJI Matrice 4T](https://enterprise.dji.com) via [Solectric](https://www.solectric.de) | [Advexure](https://advexure.com) | €9,000 to €15,000 |
 
 ### In-house software

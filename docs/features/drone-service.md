@@ -111,20 +111,19 @@ capability list as the contract. The console lists all 21 whether or
 not the farm has switched them on, so the upgrade path is visible without a
 sales call.
 
-### The service software you have to build
+### The service software (live in this repo vs. remaining)
 
 | Piece | Why | Where it lives |
 |---|---|---|
 | Capability subscriptions with a cadence | The standing instruction | `FarmCapability` in this repo |
 | Scheduler | Turns cadence into planned flights | `app/Jobs/ScheduleCapabilityFlights.ts` |
 | Weather gating | A connected drone waits for daylight and dry weather | `app/Support/drone/dispatch.ts` |
-| Route planning across customers | The travel problem, as an optimisation | To build |
-| Pilot app | Checklists, logs, the flight record | To build |
-| Report generation | One document per flight, generated not written | Extend the catalog layer |
+| Multi-field swarm routing & contractor billing | TSP + 2-opt route planning (`<= 40` fields), conflict detection, and contractor tickets | `POST /api/fleet/swarm-route`, `GET/POST /api/fleet/{contractor-tickets,conflicts,summary}` |
+| Operator & drone flight ingest + EASA logbook | Open flights, atomic result submission, replay tracks/frames, EASA/SORA/pilot checks, and black-box logs | `/api/operator/flights*`, `/api/drones/*`, `/api/fleet/{blackbox,easa-operation-check,sora-oso-check,pilot-currency}`, `/dashboard/replay` |
 | Customer console | What the farm sees | `/dashboard` in this repo |
+| Dedicated field pilot app & automated stitch pipeline | Offline mobile checklists and automated GPU processing-to-report delivery | Roadmap ([#7](https://github.com/theopenfarm/openfarm.ing/issues/7)) |
 
-The first three and the last already exist in this repository. See
-[The farmer console](/guide/dashboard).
+See [The farmer console](/guide/dashboard), [Integrations & team access](/guide/integrations#reporting-a-flights-results), and [HTTP API](/guide/api).
 
 ### Cost efficiency
 

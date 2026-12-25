@@ -38,7 +38,7 @@ which is the base layer everything else needs.
 | Class B airframe, complete | €2,200 | €2,200 |
 | Sensor | 640 x 512 radiometric thermal, €2,500 to €6,000 | 24 MP APS-C used plus lens, €500 to €900 |
 | RTK receiver | not needed | €250 |
-| Corrections | not needed | €0 to €500/yr |
+| Corrections, first year | not needed | €0 to €500 |
 | Green anti-collision light | €60 | not needed |
 | LTE link for live finds | €200 | not needed |
 | On-board compute | €150 | not needed |
@@ -75,7 +75,7 @@ This covers 13 of the 21 capabilities. The eight it does not are
 [seeding](/features/drone-seeding),
 [pollination](/features/pollination-support),
 [bird deterrence](/features/bird-deterrence),
-[frost protection](/features/frost-protection),
+[frost protection](/features/frost-protection) (which requires a distributed ground temperature logger network beyond a single probe; see [Sensors](/build/sensors)),
 [herding](/features/automated-herding),
 [non-lethal protection](/features/non-lethal-protection),
 [perimeter and intruder detection](/features/intruder-detection), and unattended dock operation.
@@ -86,12 +86,12 @@ Per station, on top of Tier 2.
 
 | Item | Turnkey | DIY |
 |---|---|---|
-| Dock | €15,000 to €35,000 with aircraft | €2,000 to €6,000 |
+| Dock | €15,000 to €40,000 with aircraft | €2,000 to €6,000 |
 | Dedicated aircraft | included | €4,000 to €8,000 |
 | Site works: power, mounting, groundwork | €500 to €3,000 | €500 to €3,000 |
 | Connectivity, first year | €300 | €300 |
 | Specific category authorisation, prepared | €500 to €5,000 in time | €2,000 to €10,000 in time |
-| **Total per station** | **€16,300 to €43,300** | **€8,800 to €27,300** |
+| **Total per station** | **€16,300 to €48,300** | **€8,800 to €27,300** |
 
 The authorisation is the line that varies most, and the one people leave out.
 See [Regulation](/build/regulation).
@@ -141,12 +141,12 @@ The number that decides the business. Take a Tier 2 operator:
 
 | Hectares flown per year | Indicative cost per hectare per flight |
 |---|---|
-| 3,000 | €22 to €28 |
-| 8,000 | €8.50 to €11.50 |
-| 15,000 | €4.80 to €6.30 |
-| 30,000 | €2.60 to €3.50 |
+| 3,000 | €21.70 to €28.30 |
+| 8,000 | €8.25 to €10.75 |
+| 15,000 | €4.60 to €5.90 |
+| 30,000 | €2.50 to €3.15 |
 
-Above 6,000 hectares a year, battery replacement and vehicle fuel rise with flight hours; the table above includes an extra ~€0.40/ha of variable consumables above the baseline.
+Above 6,000 hectares a year, battery replacement and vehicle fuel rise with flight hours; the table above adds `€0.40/ha` of variable consumables for hectares above 6,000 (`(annual_fixed + max(0, ha - 6000) * 0.40) / ha`).
 
 Two things fall out of that table immediately.
 

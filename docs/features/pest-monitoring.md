@@ -55,11 +55,20 @@ actual extent was never mapped.
 [oilseed rape](/use-cases/arable#oilseed-rape),
 [potatoes](/use-cases/arable#potatoes),
 [berries](/use-cases/permanent#soft-fruit-and-berries),
+[hops](/use-cases/permanent#hops),
 [cooperatives](/use-cases/operators#cooperatives-and-large-estates).
 
 Oilseed rape in a German autumn is the clearest case: flea beetle damage is
 concentrated, easy to miss, and the keep-or-redrill decision that follows is
 one of the more expensive calls of the year.
+
+### Live app and API surface
+
+Today the platform runs pest-pressure and vector risk models at
+`POST /api/agronomy/{disease-risk,oilseed-rape,seed-potato,forestry}` alongside
+detection triage on `/dashboard/detections`. See
+[Agronomy & EU compliance](/guide/agronomy-compliance) and
+[HTTP API](/guide/api).
 
 ## Build it
 

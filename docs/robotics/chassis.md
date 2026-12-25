@@ -40,11 +40,11 @@ identical `OFR-1 Core Spine` (680 mm long x 420 mm wide x 320 mm high).
 | Specification | `OFR-1N` (Narrow / Alley) | `OFR-1W` (Wide / Straddle) |
 |---|---|---|
 | **Target segments** | Protected crops, vineyards, orchards, berry tunnels | Arable row crops, grassland, livestock, contractors (`TH-DOCK`) |
-| **Overall width** | 780 mm (fits 900 mm greenhouse doors and 1.2 m vine alleys) | Adjustable 1,250 to 1,500 mm (straddles 45, 50 and 75 cm rows) |
-| **Overall length** | 1,180 mm (excluding front bumper and toolhead) | 1,380 mm (excluding front bumper and toolhead) |
+| **Overall width** | 780 mm (615 mm track + 165 mm tyres; fits 900 mm greenhouse doors and 1.2 m vine alleys) | Adjustable 1,250 to 1,500 mm (nominal 1,285 mm track + 215 mm tyres = 1,500 mm; straddles 45, 50 and 75 cm rows) |
+| **Overall length** | 1,230 mm tyre-to-tyre (820 mm wheelbase + 406 mm OD tyres, excl. bumpers) | 1,440 mm tyre-to-tyre (980 mm wheelbase + 457 mm OD tyres, excl. bumpers) |
 | **Under-belly ground clearance** | 380 mm (portal drop hubs or elevated spine) | 550 mm (straddles young maize, sugar beet, potatoes and cereals) |
 | **Wheelbase** | 820 mm | 980 mm |
-| **Curb mass (with 3.07 kWh pack)** | ~135 kg | ~175 kg |
+| **Curb mass (with 3.07 kWh pack)** | ~151 kg (95 kg spine + 4x 14 kg pods) | ~171 kg (115 kg spine + 4x 14 kg pods) |
 | **Rated payload (incl. toolhead)** | 60 kg | 120 kg |
 | **Max autonomous speed (ODD)** | 1.0 m/s (0.5 m/s in alleys / weeding) | 1.5 m/s (0.5 m/s in precision weeding) |
 | **Continuous slope rating** | 20 deg dry / 15 deg wet (with 4-wheel fail-safe brakes) | 25 deg dry / 18 deg wet (derate CG when carrying `TH-DOCK`) |
@@ -98,12 +98,12 @@ Two proven commercial-pilot drive architectures fit the `OFR-1` envelope:
 
 | Option | Architecture | Pros | Cons | Indicative (set of 4) |
 |---|---|---|---|---|
-| **Option A (Recommended)** | 48V 750 W to 1,000 W IP65 BLDC servo/gearmotor with 20:1 to 30:1 planetary gearbox, optical/magnetic encoder and integrated 24V spring-applied brake (e.g. [Oriental Motor BLV-R](https://www.orientalmotor.com), [Nanotec](https://www.nanotec.com), [Dunkermotoren BG75](https://www.dunkermotoren.com) or industrial AGV wheel drive pods) | High low-speed torque in mud and on 20 deg slopes; integrated fail-safe brake; clean IP65 washdown; standard shaft mount for agricultural hubs | Higher unit cost than bare hub motors; requires gearbox grease inspection | €2,400 to €4,200 |
+| **Option A (Recommended)** | 48V 750 W to 1,000 W IP65 BLDC servo/gearmotor with 20:1 to 30:1 planetary gearbox, optical/magnetic encoder and integrated 24V spring-applied brake (e.g. [Oriental Motor BLV-R](https://www.orientalmotor.com), [Nanotec](https://www.nanotec.com), [Dunkermotoren BG75](https://www.dunkermotoren.com) or industrial AGV wheel drive pods) | High low-speed torque in mud and on 20 deg slopes; integrated fail-safe brake; clean IP65 washdown; standard shaft mount for agricultural hubs | Higher unit cost than bare hub motors; requires gearbox grease inspection | €2,400 to €4,000 |
 | **Option B (Budget alternative)** | 48V 800 W to 1,000 W IP65 geared brushless hub motors (10-inch / 12-inch agricultural tyre hubs) paired with external electromagnetic axle brakes | Compact, fewer parts in the drop-leg | External brake packaging is harder to seal against mud; hub bearings wear faster in clay | €1,400 to €2,400 |
 
 Target wheel torque at the tyre patch: **80 to 120 Nm peak per wheel** (320 to
 480 Nm combined across 4WD), with a continuous cruising speed of **1.5 m/s**
-(5.4 km/h) on 400 to 460 mm outer-diameter tyres (65 to 75 RPM at the wheel hub).
+(5.4 km/h) on 406 to 457 mm outer-diameter tyres (**63 to 71 RPM** at the wheel hub).
 
 ### Motor controllers (CANopen + STO)
 
@@ -131,6 +131,13 @@ Target wheel torque at the tyre patch: **80 to 120 Nm peak per wheel** (320 to
 - **Mud scrapers**: Bolt replaceable 6 mm UHMW-PE scraper blades 10 mm behind
   each tyre. Wet German loam will double tyre weight and jam drop-legs in
   100 metres without scrapers.
+
+**Worked ground-pressure check (`OFR-1W` at maximum payload):**
+`171 kg` curb + `120 kg` rated payload = `291 kg` (`2,855 N`). On four
+`18x8.50-8` tyres inflated to 0.9 bar, each tyre puts roughly `0.022 m²`
+(`215 mm x ~105 mm` flattened patch) on loam (`0.088 m²` total). Static ground
+pressure is `2,855 N / 0.088 m² = 32.4 kPa`, well under the `45 kPa` topsoil
+compaction ceiling (compare against 120 to 200 kPa under a loaded tractor axle).
 
 ## 48V LiFePO4 battery system
 

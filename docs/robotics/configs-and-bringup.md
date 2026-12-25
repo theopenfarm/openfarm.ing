@@ -18,7 +18,7 @@ Mission Planner / QGroundControl:
 |---|---|---|
 | `ofr1_ardurover.param` | ArduRover 4.6 parameter profile (4WD skid-steer, dual-antenna RTK yaw, geofence, failsafes) | [/robotics/configs/ofr1_ardurover.param](/robotics/configs/ofr1_ardurover.param) |
 | `ekf_dual_navsat.yaml` | ROS 2 Jazzy `robot_localization` dual-EKF + `navsat_transform_node` sensor fusion | [/robotics/configs/ekf_dual_navsat.yaml](/robotics/configs/ekf_dual_navsat.yaml) |
-| `nav2_params.yaml` | ROS 2 Jazzy Nav2 planner, MPPI/RPP controller, Livox Mid-360 3D voxel costmap and ODD limits | [/robotics/configs/nav2_params.yaml](/robotics/configs/nav2_params.yaml) |
+| `nav2_params.yaml` | ROS 2 Jazzy Nav2 planner, `RegulatedPurePursuitController`, Livox Mid-360 3D voxel costmap and ODD limits | [/robotics/configs/nav2_params.yaml](/robotics/configs/nav2_params.yaml) |
 | `canopen_bus.yaml` | `ros2_canopen` master manifest for 4x wheel drives, 48V BMS, safety I/O and toolheads | [/robotics/configs/canopen_bus.yaml](/robotics/configs/canopen_bus.yaml) |
 | `ofr1.urdf.xacro` | Parameterised TF tree supporting `narrow` / `wide` track kits and all five `OFR-Mount` toolheads | [/robotics/configs/ofr1.urdf.xacro](/robotics/configs/ofr1.urdf.xacro) |
 
@@ -42,7 +42,21 @@ Key highlights of the reference parameter file:
   `ATC_SPEED_MAX=1.5` (enforce `1.0` on `OFR-1N`).
 - **Independent geofence and failsafes**: Polygon inclusion fence enabled
   (`FENCE_ENABLE=1`, `FENCE_ACTION=1` Hold), battery failsafe at 46.4V (low)
-  and 44.8V (critical), GCS heartbeat timeout after 5 seconds.
+  and 44.8V (critical), GCS heartbeat timeout after **3.0 seconds** (`FS_TIMEOUT=3.0`).
+- **Command authority mux (Pixhawk vs. Jetson CANopen)**: During Stage 1 and 2
+  commissioning (Manual/RC position on chassis key-switch `DI1`), Pixhawk
+  mixes RC throttle/steering (`SERVO1_FUNCTION=73`, `SERVO3_FUNCTION=74`) and
+  relays velocity targets to the drives while `ros2_canopen` holds autonomous
+  torque commands off. In Autonomous mode, Jetson `CAN0` commands the four
+  Roboteq CiA 402 nodes (`0x11` to `0x14`) directly while Pixhawk remains the
+  independent geofence, EKF/RTK, and manual RC override supervisor (flipping
+  RC out of neutral or switching `DI1` to Manual revokes Jetson velocity
+  commands immediately).
+
+Excerpt of key parameters (download the complete file at
+[/robotics/configs/ofr1_ardurover.param](/robotics/configs/ofr1_ardurover.param)
+for `MOT_SLEWRATE`, `ATC_STR_RAT_*`, `COMPASS_USE*`, `EK3_IMU_MASK`,
+`BATT_MONITOR`, `BATT_CAPACITY`, `BRD_SAFETY_DEFLT`, and `ARMING_CHECK`):
 
 ```ini
 # OFR-1 Commercial Pilot - ArduRover 4.6 Reference Parameters
@@ -71,10 +85,10 @@ GPS_RATE_MS,100
 GPS_RATE_MS2,100
 GPS_POS1_X,-0.45
 GPS_POS1_Y,0.00
-GPS_POS1_Z,-0.95
+GPS_POS1_Z,-0.46
 GPS_POS2_X,0.45
 GPS_POS2_Y,0.00
-GPS_POS2_Z,-0.95
+GPS_POS2_Z,-0.46
 
 # EKF3: Fuse dual-GPS yaw instead of compass
 EK3_ENABLE,1
@@ -122,20 +136,68 @@ FS_TIMEOUT,3.0
 
 ## 2. Dual-EKF localisation (`ekf_dual_navsat.yaml`)
 
-Separates continuous local odometry (`odom -> base_link`) from global RTK
+Separates continuous local odometry (`odom -> base_footprint`) from global RTK
 alignment (`map -> odom`) so brief GNSS drops under trees never inject steps
 into the local obstacle controller. See the full file at
 [/robotics/configs/ekf_dual_navsat.yaml](/robotics/configs/ekf_dual_navsat.yaml).
 
 Key design points:
 
-- `ekf_filter_node_odom` runs at 50 Hz on `/wheel_odom` (`vx`, `vyaw`) plus
-  `/imu/data` (`roll`, `pitch`, `vyaw`, `ax`).
+- `ekf_filter_node_odom` runs at 50 Hz on `/wheel_odom` (`vx`, zero-lateral
+  `vy` clamp, `vyaw`) plus `/imu/data` (`roll`, `pitch`, `vroll`, `vpitch`,
+  `vyaw`, `ax`, `ay`).
 - `ekf_filter_node_map` runs at 20 Hz adding `/odometry/gps` from
   `navsat_transform_node` (which converts dual-antenna RTK fixes + true heading
-  into UTM local coordinates matching Open Farming's `TreatmentMap` CRS).
+  into UTM local coordinates matching Open Farming's `TreatmentMap` CRS) and
+  `/imu/data_rtk_yaw` (dual-antenna moving-baseline true heading fused onto
+  IMU yaw).
 - `use_odometry_yaw: false` in `navsat_transform_node` so true North comes from
   the dual-antenna RTK heading topic rather than wheel drift.
+
+### Required ROS 2 launch remappings
+
+`robot_localization` publishes on `/odometry/filtered` by default for both EKF
+instances, whereas `nav2_params.yaml` subscribes to `/odometry/local`. Remap
+each node in `ofr1.launch.py` and invoke `xacro` with your active `variant` and
+`toolhead`:
+
+```python
+from launch import LaunchDescription
+from launch.substitutions import Command, LaunchConfiguration
+from launch_ros.actions import Node
+
+def generate_launch_description():
+    variant = LaunchConfiguration('variant', default='wide')
+    toolhead = LaunchConfiguration('toolhead', default='none')
+    return LaunchDescription([
+        Node(
+            package='robot_state_publisher',
+            executable='robot_state_publisher',
+            parameters=[{'robot_description': Command(['xacro ', '/opt/ofr/configs/ofr1.urdf.xacro', ' variant:=', variant, ' toolhead:=', toolhead])}],
+        ),
+        Node(
+            package='robot_localization',
+            executable='ekf_node',
+            name='ekf_filter_node_odom',
+            parameters=['/opt/ofr/configs/ekf_dual_navsat.yaml'],
+            remappings=[('odometry/filtered', '/odometry/local')],
+        ),
+        Node(
+            package='robot_localization',
+            executable='ekf_node',
+            name='ekf_filter_node_map',
+            parameters=['/opt/ofr/configs/ekf_dual_navsat.yaml'],
+            remappings=[('odometry/filtered', '/odometry/global')],
+        ),
+        Node(
+            package='robot_localization',
+            executable='navsat_transform_node',
+            name='navsat_transform_node',
+            parameters=['/opt/ofr/configs/ekf_dual_navsat.yaml'],
+            remappings=[('odometry/filtered', '/odometry/global'), ('imu', '/imu/data_rtk_yaw'), ('gps/fix', '/gps/fix')],
+        ),
+    ])
+```
 
 ---
 
@@ -147,16 +209,18 @@ Key differences from indoor warehouse Nav2 defaults:
 
 - **Footprint switching**: `ofr_toolhead_manager` publishes the active polygon
   to `/local_costmap/footprint` and `/global_costmap/footprint` on boot
-  (`0.78 x 1.18 m` for `OFR-1N`, `1.50 x 1.38 m` for `OFR-1W`, expanded when
-  `TH-WEED` or front hitch implements are attached).
+  (`0.80 x 1.25 m` padded for `OFR-1N`, `1.46 x 1.54 m` default padded for
+  `OFR-1W` to clear its `1.44 x 1.50 m` tyres, expanded when `TH-WEED` or front
+  hitch implements are attached).
 - **3D Voxel Layer for Livox Mid-360**: Filters out ground returns below
   `min_obstacle_height: 0.18 m` (adjusted per crop stage) while flagging any
   solid person, post, tree trunk or boulder up to `2.2 m`.
 - **No blind spin recovery**: Removes `Spin` recovery behaviours over standing
   crops so a blocked rover pauses and alerts the supervisor rather than tearing
   out crop rows trying to turn in place.
-- **Conservative velocities**: `max_vel_x: 1.5` (`OFR-1W`) / `1.0` (`OFR-1N`),
-  `max_vel_theta: 0.6 rad/s`, `acc_lim_x: 0.5 m/s^2`.
+- **Conservative velocities (`velocity_smoother`)**: `max_velocity: [1.5, 0.0, 0.6]`
+  (`OFR-1W`; override to `[1.0, 0.0, 0.6]` for `OFR-1N`) and
+  `max_accel: [0.5, 0.0, 0.6]`, paired with `RegulatedPurePursuitController`.
 
 ---
 
@@ -170,8 +234,10 @@ Key differences from indoor warehouse Nav2 defaults:
 - **`ofr1.urdf.xacro`** ([download](/robotics/configs/ofr1.urdf.xacro)):
   Generates the full TF tree (`base_footprint -> base_link -> lidar_link /
   gps_rear_link / gps_front_link / oak_front_link / oak_rear_link /
-  toolhead_mount_link`) parameterised by `variant:=narrow|wide` and
-  `toolhead:=none|scout|weed|canopy|dock|util`.
+  toolhead_front_hitch_link / toolhead_belly_mount_link /
+  toolhead_top_mount_link`) parameterised by `variant:=narrow|wide` and
+  `toolhead:=none|scout|weed|canopy|dock|util` (conditionally attaching the
+  selected toolhead's collision box and inertial mass).
 
 ---
 
@@ -280,7 +346,7 @@ is signed off and logged against the rover's serial number.
       RTCM3 corrections and achieves `RTK_FIXED` (< 2 cm horizontal accuracy).
 - [ ] Verify dual-antenna moving-baseline yaw converges within 30 seconds and
       agrees with a surveyed two-point line within **< 0.5 degrees**.
-- [ ] Drive a 50 m figure-eight loop; verify `ekf_map` trajectory closes within
+- [ ] Drive a 50 m figure-eight loop; verify `ekf_filter_node_map` trajectory closes within
       5 cm and shows no jumps when toggling RTK corrections off for 30 seconds.
 - [ ] Drive from open yard into a covered barn or glasshouse bay and verify
       smooth automatic handoff from `navsat_transform_node` to Livox Mid-360

@@ -38,7 +38,8 @@ after a problem appears.
 [irrigation](/features/irrigation-analysis),
 [disease](/features/plant-disease-detection),
 [yield](/features/yield-forecasting),
-[assistant](/features/field-assistant).
+[assistant](/features/field-assistant),
+[intruder detection](/features/intruder-detection).
 
 **Outcomes.** Pollination covered on the days natural activity would not be.
 Fruit set counted against untreated reference rows. Row level divergence caught
@@ -76,3 +77,9 @@ Fly indoors when the job needs to be **airborne**, which realistically means
 pollination assist and reaching a canopy the rails do not serve. Everything
 else in this segment is a fixed or rail-mounted sensor problem, and pretending
 otherwise makes the quote worse and the product weaker.
+
+## Related guides
+
+- [Capability implementation status](/features/#implementation-status)
+- [Agronomy & EU compliance (greenhouse VPD & soft-fruit tunnels)](/guide/agronomy-compliance)
+- [Ground robotics (`OFR-1N` narrow alley rover + `TH-CANOPY`)](/robotics/toolheads)

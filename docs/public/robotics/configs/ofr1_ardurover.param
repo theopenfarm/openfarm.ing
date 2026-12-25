@@ -29,6 +29,7 @@ WP_OVERSHOOT,0.50
 # ------------------------------------------------------------------------------
 # Dual-Antenna RTK GNSS Moving-Baseline Yaw (Zero Magnetometer Dependency)
 # Baseline: 0.90 m longitudinal (GPS1 rear moving base, GPS2 front rover)
+# Z offset: -0.46 m NED (0.46 m above imu_link, matching ofr1.urdf.xacro)
 # ------------------------------------------------------------------------------
 COMPASS_ENABLE,0
 COMPASS_USE,0
@@ -42,10 +43,10 @@ GPS_RATE_MS,100
 GPS_RATE_MS2,100
 GPS_POS1_X,-0.45
 GPS_POS1_Y,0.00
-GPS_POS1_Z,-0.95
+GPS_POS1_Z,-0.46
 GPS_POS2_X,0.45
 GPS_POS2_Y,0.00
-GPS_POS2_Z,-0.95
+GPS_POS2_Z,-0.46
 
 # ------------------------------------------------------------------------------
 # EKF3 Sensor Fusion (Dual-GPS Yaw + Triple-IMU)

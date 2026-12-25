@@ -65,7 +65,7 @@ farm records.**
 |---|---|---|
 | **Operating system & middleware** | Ubuntu 24.04 LTS + ROS 2 Jazzy Jalisco (LTS to 2029) | Deterministic Docker/systemd deployment image, read-only rootfs / overlayfs option, signed OTA updates |
 | **Coverage & headland planning** | [Fields2Cover](https://github.com/Fields2Cover/Fields2Cover) (BSD-3-Clause) | `TreatmentMap` polygon-to-patch router: transit fast across clean ground, slow to 0.4 m/s inside flagged weed/scout zones |
-| **Navigation & obstacle avoidance** | [Nav2](https://github.com/ros-navigation/navigation2) (`SmacPlannerHybrid`, `RegulatedPurePursuit` / MPPI) | Agricultural behaviour tree (pause-and-wait on livestock/humans, crop-row soft costmap tuning, no blind spin-in-place recovery over crops) |
+| **Navigation & obstacle avoidance** | [Nav2](https://github.com/ros-navigation/navigation2) (`SmacPlannerHybrid`, `RegulatedPurePursuitController` default in `nav2_params.yaml`, optional MPPI) | Agricultural behaviour tree (pause-and-wait on livestock/humans, crop-row soft costmap tuning, no blind spin-in-place recovery over crops) |
 | **Localisation & SLAM** | `robot_localization` (dual-EKF + `navsat_transform_node`), `FAST-LIO2` / `SLAM Toolbox` | Seamless RTK-to-LiDAR-SLAM handoff manager when driving from open field into a glasshouse or dense orchard |
 | **Low-level motion & RC bridge** | [ArduPilot Rover 4.6](https://ardupilot.org/rover/) + `MAVROS2` / `micro-XRCE-DDS` + `ros2_canopen` | `ofr_safety_watchdog` (10 Hz hardware heartbeat + BMS/tilt/geofence aggregator) |
 | **Perception** | ONNX Runtime / TensorRT, OpenCV, `depthai-ros`, `livox_ros_driver2`, Apache-2.0 RF-DETR | Shared crop/weed/disease training sets linking aerial detections and under-canopy rover ground truth |
@@ -75,10 +75,10 @@ farm records.**
 
 `OFR-1` runs a **dual-EKF architecture** via `robot_localization`:
 
-1. **Local EKF (`odom -> base_link`)**: Runs at 50 Hz fusing
+1. **Local EKF (`odom -> base_footprint`)**: Runs at 50 Hz fusing
    **4-wheel encoder odometry** and the **calibrated IMU** (angular velocity and linear
    acceleration). It is strictly continuous (never jumps when satellites drop)
-   and feeds Nav2's local obstacle controller.
+   and feeds Nav2's local obstacle controller via `/odometry/local`.
 2. **Global EKF (`map -> odom`)**: Runs at 20 Hz fusing local odometry with
    `navsat_transform_node` (consuming **dual-antenna RTK GNSS** lat/lon/heading)
    so global waypoints align to 2 cm with aerial orthomosaics and `TreatmentMap`

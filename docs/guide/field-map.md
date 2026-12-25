@@ -37,17 +37,49 @@ the home page.
 ```ts
 renderFieldMap(report: FieldReport, options: FieldMapOptions): string
 renderFieldMapSwitch(report: FieldReport, options: MapSwitchOptions): string
-renderTreatedBar(report: FieldReport): string
+renderTreatedBar(report: FieldReport, locale?: SiteLocale): string
+fieldFigures(report: FieldReport, locale?: SiteLocale): FieldFigures
+renderConfidenceHistogram(report: FieldReport, title?: string): string
+renderSeverityBar(report: FieldReport): string
 ```
+
+### `FieldMapOptions`
 
 | Option | Default | Effect |
 |---|---|---|
 | `title` | required | Accessible label, and the seed for the map's unique ids |
+| `id` | hashed from `title` | Explicit SVG id prefix when two maps share a title |
 | `showDetections` | `true` | The circles |
 | `showZones` | `true` | The prescription cells |
-| `showTramlines` | `true` | The four sprayer corridors |
-| `showImagery` | `false` | The stitched orthomosaic under the vectors |
+| `showTramlines` | `report.sample === true` | The four sprayer corridors (defaults off on real customer holdings so fictional demo tramlines are never drawn over real fields) |
+| `showImagery` | `false` (`true` in `renderFieldMapSwitch`) | The stitched orthomosaic under the vectors |
 | `markerScale` | `1` | Multiplies detection radius |
+
+`MapSwitchOptions` extends `FieldMapOptions` with optional `planLabel`,
+`imageryLabel`, and `groupLabel` strings (defaulting to translation tokens).
+`renderConfidenceHistogram` and `renderSeverityBar` emit companion SVG charts
+with colour-blind-safe diagonal hatch overlays, and `fieldFigures` computes
+locale-formatted headline stats (`treatedHa`, `untreatedHa`, `treatedShare`,
+`meanConfidence`).
+
+```ts
+import { renderFieldMap, renderFieldMapSwitch, renderTreatedBar } from '../app/Support/fieldmap'
+
+// Single-layer map showing detections only (as on /how-it-works)
+const detectionsOnlySvg = renderFieldMap(report, {
+  title: 'Lindenbach Nord detections',
+  showZones: false,
+  showDetections: true,
+})
+
+// Plan / Imagery CSS-only switcher (defaults showImagery to true when imagery is attached)
+const interactiveSvg = renderFieldMapSwitch(report, {
+  title: 'Lindenbach Nord prescription',
+  markerScale: 1.1,
+})
+
+const treatedRatioBar = renderTreatedBar(report, 'en')
+```
 
 `title` is required because the map carries real information, so it always
 needs a description. It is also hashed into the `clipPath` id and the radio
@@ -99,10 +131,12 @@ With no imagery attached, `renderFieldMapSwitch` returns exactly
 `renderFieldMap`. No tabs, no empty state, no control that switches to a blank
 frame.
 
-The imagery layer starts hidden and is revealed by CSS. A map that emits the
-layer without a switch over it would download an orthomosaic nobody can ever
-see, which is the whole page weight of the feature for none of its value. That
-is why `showImagery` defaults to `false`.
+The imagery layer starts hidden and is revealed by CSS inside a
+`<fieldset class="mapswitch"><legend class="sr-only">` wrapper. A plain
+`renderFieldMap` call defaults `showImagery` to `false` so a page without a
+switch does not ship an orthomosaic nobody can reveal; `renderFieldMapSwitch`
+defaults `showImagery` to `true` (`mapOptions.showImagery !== false`) so the
+orthomosaic layer is emitted whenever imagery is attached.
 
 Default tab labels are translation tokens (`{t:fieldReport.viewPlan}`) rather
 than English, because the translation pass runs over the finished HTML and a
@@ -117,15 +151,15 @@ the map from a plan **of** the ground into the ground, with the same detections
 over it.
 
 ```bash
-buddy imagery:attach ./lindenbach-2026-04-18.webp
+./buddy imagery:attach ./lindenbach-2026-04-18.webp
 ```
 
 ```bash
-buddy imagery:attach ./ortho.webp --bounds="-0.04,-0.03,1.05,1.02" --resolution 4
+./buddy imagery:attach ./ortho.webp --bounds="-0.04,-0.03,1.05,1.02" --resolution 4
 ```
 
 ```bash
-buddy imagery:attach https://cdn.example/ortho.webp --field lindenbach-nord
+./buddy imagery:attach https://cdn.example/ortho.webp --field lindenbach-nord
 ```
 
 | Option | Meaning |
@@ -141,7 +175,14 @@ included, so the value has to be attached to the option.
 Omitting `--bounds` assumes the image covers the field exactly, which is almost
 never true of a real stitch.
 
-A local file is copied into `public/imagery/`. A URL is stored as given.
+Validation rules (`app/Commands/FieldImagery.ts`):
+
+- Local files must be `.webp`, `.jpg`, `.jpeg`, `.png`, or `.avif`. They are
+  copied into `public/imagery/<field-slug>.<ext>`, replacing any prior sibling
+  extension for that field. Existing `/imagery/<slug>.<ext>` paths are also
+  accepted.
+- Remote URLs must use `https://` with no embedded credentials (`http://` is
+  rejected).
 
 ### Serve a derivative, not the master
 

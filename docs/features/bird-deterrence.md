@@ -56,6 +56,13 @@ few weeks and a few blocks.
 [maize](/use-cases/arable#maize),
 [vineyards](/use-cases/permanent#vineyards).
 
+### Live app and API surface
+
+Today the platform enforces `BNatSchG §§ 39, 44, 45(7)`, EU Birds Directive
+`2009/147/EC`, breeding-window pyrotechnic bans, and `Nachtruhe` setbacks via
+`POST /api/wildlife/bird-deterrence-check`. See
+[Regulatory compliance matrix](/guide/regulatory-compliance#3-strict-german-tierschg-amp-eu-animal-welfare-compliance).
+
 ## Build it
 
 Habituation is the enemy of every deterrent ever invented, and it is the design
@@ -82,7 +89,7 @@ day is a bandwidth bill with no upside.
 | Fixed cameras, PoE or solar | The trigger | [Reolink](https://reolink.com), [Axis](https://www.axis.com) for the durable option | [B&H](https://www.bhphotovideo.com) | €80 to €400 each |
 | Edge compute | Detection without a video uplink | [Raspberry Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) plus [AI Kit](https://www.raspberrypi.com/products/ai-kit/) at [BerryBase](https://www.berrybase.de) | [The Pi Hut](https://thepihut.com) | €120 to €200 |
 | Small fast airframe | Response time matters more than endurance | 5 inch or 7 inch class, [Globe Flight](https://www.globe-flight.de) | [GetFPV](https://www.getfpv.com) | €300 to €800 |
-| Dock per block | Nobody is going to launch it by hand for six weeks | See [docks](/build/docks) | | €2,000 DIY to €35,000 |
+| Dock per block | Nobody is going to launch it by hand for six weeks | See [docks](/build/docks) | | €2,000 to €6,000 DIY; €15,000 to €40,000 turnkey |
 | Deterrent payload | Sound, light, or a silhouette. Vary all of them | speaker plus amplifier, or a kite silhouette | same | €50 to €300 |
 | Solar and battery | Blocks rarely have power where you need it | [Victron](https://www.victronenergy.com) via [Antratek](https://www.antratek.de) | [RobotShop](https://www.robotshop.com) | €300 to €900 |
 

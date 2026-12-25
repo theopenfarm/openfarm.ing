@@ -55,6 +55,22 @@ either the whole block is protected at great cost or the wrong part of it is.
 [orchards](/use-cases/permanent#orchards),
 [berries](/use-cases/permanent#soft-fruit-and-berries).
 
+### Worked cold-pocket check & live API
+
+On a clear April night when the reference station forecasts `+1.5 C` at 2 m
+with a `-4.0 C` dew point, a surveyed lower hollow with a `-3.2 C` site offset
+crosses `-1.7 C` (below the `-1.0 C` green-shoot threshold), while the dry dew
+point flags that overhead water sprinkling risks evaporative cooling if started
+late.
+
+In the app today, `POST /api/agronomy/orchard-frost` sizes chill hours and
+countermeasures (inversion mixing, sprinkler `mm/h` and `m^3`, candles/ha),
+`POST /api/agronomy/assess` models radiation-frost inversion,
+`POST /api/agronomy/sugar-beet` monitors clamp frost, and `WarnFrostNights`
+emails holding owners each afternoon from March to May when a freeze threatens.
+See [Agronomy & EU compliance](/guide/agronomy-compliance) and
+[The farmer console (`/dashboard/weather`)](/guide/dashboard).
+
 ## Build it
 
 The insight that makes this capability cheap: **cold air drainage is

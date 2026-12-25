@@ -43,7 +43,12 @@ On steep parcels where the exemption applies, application follows the same maps.
 [irrigation](/features/irrigation-analysis),
 [field mapping](/features/field-mapping),
 [weed control](/features/targeted-weed-control),
-[assistant](/features/field-assistant).
+[assistant](/features/field-assistant),
+[intruder detection](/features/intruder-detection),
+[bird deterrence](/features/bird-deterrence),
+[non-lethal protection](/features/non-lethal-protection),
+[service](/features/drone-service),
+[reporting](/features/sustainability-dashboard).
 
 **Outcomes.** Vigour reported per row and per panel, not as a block average.
 Mildew surveillance tied to infection periods with dated evidence. Cold pockets
@@ -95,7 +100,11 @@ discovery.
 [disease](/features/plant-disease-detection),
 [irrigation](/features/irrigation-analysis),
 [bird deterrence](/features/bird-deterrence),
-[pollination](/features/pollination-support).
+[pollination](/features/pollination-support),
+[intruder detection](/features/intruder-detection),
+[non-lethal protection](/features/non-lethal-protection),
+[service](/features/drone-service),
+[reporting](/features/sustainability-dashboard).
 
 **Outcomes.** Frost protection deployed to mapped cold pockets. Pack house and
 labour booked against counted fruit. Individual trees tracked across seasons
@@ -141,7 +150,9 @@ deterrence rather than a permanent noise source next to a public road.
 [bird deterrence](/features/bird-deterrence),
 [frost](/features/frost-protection),
 [pollination](/features/pollination-support),
-[pest](/features/pest-monitoring).
+[pest](/features/pest-monitoring),
+[non-lethal protection](/features/non-lethal-protection),
+[intruder detection](/features/intruder-detection).
 
 **Outcomes.** Picking crews booked against a forecast that updates through
 ripening. Irrigation faults under tunnels found in days rather than weeks. Bird
@@ -190,7 +201,8 @@ than sampling.
 [pest](/features/pest-monitoring),
 [fertilisation](/features/precision-fertilisation),
 [yield](/features/yield-forecasting),
-[assistant](/features/field-assistant).
+[assistant](/features/field-assistant),
+[intruder detection](/features/intruder-detection).
 
 **Outcomes.** The middle of the block surveyed as often as the edge rows.
 Scouting routed to ranked areas rather than sampled at random. Nitrogen zoned
@@ -201,3 +213,10 @@ to measured vigour by row. Contract volumes estimated from counted cones.
 **Build note.** A hop trellis is a seven metre obstacle field with wires
 overhead. Fly well above the trellis, never between rows, and treat the wire as
 uncharted: it is close to invisible to both a pilot and an obstacle sensor.
+
+## Related guides
+
+- [Capability implementation status](/features/#implementation-status)
+- [Agronomy & EU compliance (orchard frost, copper caps, viticulture, hops)](/guide/agronomy-compliance)
+- [Regulatory compliance matrix (`PflSchG §18` steep-slope derogations)](/guide/regulatory-compliance)
+- [Ground robotics (`OFR-1N` + `TH-CANOPY`)](/robotics/toolheads)

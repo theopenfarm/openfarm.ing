@@ -22,10 +22,10 @@ repeatable. Separately, sward quality drifts: patches go back to weed grasses
 and nobody maps it until the analysis comes back poor.
 
 **The approach.** A thermal search flown in the cool hours before the mower
-starts, with finds pushed live to the phone of whoever is on the ground, and a
-coverage record kept per field. Sward composition is mapped between cuts so
-reseeding is targeted. Drone broadcast handles the wet hollows and steep banks
-a machine should not be on.
+starts, with every find on a map that whoever is on the ground opens on their
+phone (`/rescue/{token}` with GPX/KML export), and a coverage record kept per
+field. Sward composition is mapped between cuts so reseeding is targeted. Drone
+broadcast handles the wet hollows and steep banks a machine should not be on.
 
 | Window | Focus |
 |---|---|
@@ -72,15 +72,17 @@ corner since the previous evening.
 
 **The approach.** A scheduled patrol per block, flown from a dock rather than
 driven to. Head count against expected, fence line imagery, and thermal
-signatures that separate an animal lying and ruminating from an animal lying
-and not. Anything ambiguous goes to a person before it becomes an alert.
+signatures separate a cow lying and ruminating from an animal in trouble.
+Human-authorised herding moves rotate mobs between blocks inside a fixed
+welfare envelope, night patrols deter predators non-lethally at the fence, and
+privacy-masked perimeter flights check yard gates and fuel stores after hours.
 
 | Window | Focus |
 |---|---|
 | Turnout | Fence line survey of every block before stock go out |
-| Grazing season | Daily patrols with head counts and flagged animal reports |
+| Grazing season | Daily patrols, human-authorised rotational herding moves, and night predator deterrence on outlying pasture |
 | Peak growth | Grass cover mapping for the grazing rotation |
-| Autumn | Poaching and damage mapping for the reseeding plan |
+| Autumn | Poaching and damage mapping for the reseeding plan, plus after-hours yard and fuel-bay security |
 | Housing | Fence and water point condition survey for the winter works list |
 
 **Capabilities:** [livestock](/features/livestock-and-fences),
@@ -90,11 +92,13 @@ and not. Anything ambiguous goes to a person before it becomes an alert.
 [wildlife](/features/wildlife-rescue),
 [field mapping](/features/field-mapping),
 [network](/features/autonomous-network),
-[seeding](/features/drone-seeding).
+[seeding](/features/drone-seeding),
+[reporting](/features/sustainability-dashboard).
 
 **Outcomes.** Head count per block recorded daily against expected. Fence
-faults reported the morning they appear. Flagged animals delivered with imagery
-for a human decision. Grazing rotation planned from mapped cover.
+faults reported the morning they appear. Rotational block moves flown inside a
+logged welfare envelope. Night perimeter and predator alerts logged with
+thermal clips.
 
 **Scale.** Grazing platforms of 20 to 300 hectares, docks placed by battery
 range.
@@ -112,3 +116,17 @@ The thermal payload that searches for fawns in May patrols the herd in
 February. Same airframe, same camera, same time of day, opposite ends of the
 calendar. For a livestock farm or a contractor, that is one purchase covering
 both peaks, which is the single best hardware economics in the whole platform.
+
+## Worked example & related guides
+
+The seeded `Weidehof Sonnenau` holding (`app/Support/content/demo-livestock.ts`)
+demonstrates this entire segment in the local console (`./buddy demo:fill`):
+four surveyed paddocks, three mobs (`46` heifers, `28` suckler cows, `118`
+ewes), a dawn fawn rescue locating 2 roe deer fawns at `03:50 UTC`, five
+logged herding drives (including one controlled safety stop), and a night yard
+gate check.
+
+- [Capability implementation status](/features/#implementation-status)
+- [Farm and property security](/guide/farm-security)
+- [Regulatory compliance matrix (`TierSchG`, `Kitzrettung`, `TAMG`)](/guide/regulatory-compliance#3-strict-german-tierschg-amp-eu-animal-welfare-compliance)
+- [Ground robotics (`OFR-1W` + `TH-UTIL` / `TH-DOCK`)](/robotics/toolheads)

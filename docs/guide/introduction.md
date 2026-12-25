@@ -104,13 +104,14 @@ for the same reason.
 | Section | Contents |
 |---|---|
 | [Guide](/guide/quickstart) | Running, extending, testing, and deploying this repository |
+| [The farmer console](/guide/dashboard) | Multi-holding dashboard, field map, flight replay, interactive playgrounds (`/playground/*`), orchard tree adoption (`/trees`), and native macOS/iOS apps |
 | [Capabilities](/features/) | All 21 (`8 Detect`, `8 Act`, `5 Operate`), each with sensors, cadence, readings, parts list, and software |
 | [Use cases](/use-cases/) | All 16, grouped across 5 segments, with the seasonal workflow each one supports |
 | [Build](/build/) | Airframes, sensors, positioning, compute, docks, payloads, software stack, costs, suppliers, and EU regulation |
 | [Robotics (`OFR-1`)](/robotics/) | Modular ground rover chassis, toolheads, wiring, safety, ROS/ArduRover configs, and BOM |
 | [Security](/guide/farm-security) | [Farm and property security](/guide/farm-security) and [Cyber-physical security](/guide/cyber-physical-security) |
-| [Agronomy & EU compliance](/guide/agronomy-compliance) | Statutory `DueV`, `PflSchG`, `BienenschutzV`, `TAMG`, `EU CRCF`, and specialty crop compliance engines |
-| [HTTP API & SDK](/guide/api) | 260+ OpenAPI 3.1 endpoints, auto-generated TypeScript SDK, webhooks, and scoped machine keys |
+| [Agronomy & EU compliance](/guide/agronomy-compliance) | Statutory `DueV`, `PflSchG`, `BienenschutzV`, `TAMG`, `EU CRCF`, and specialty crop compliance engines, plus the [Regulatory compliance matrix](/guide/regulatory-compliance) |
+| [HTTP API & SDK](/guide/api) | 432 documented OpenAPI 3.1 operations across 412 paths, auto-generated TypeScript SDK, signed webhooks, SSE stream, and scoped machine keys |
 
 The build section exists because the interesting part of this business is not
 the aircraft. Anyone can buy an aircraft. The interesting part is that the

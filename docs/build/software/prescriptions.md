@@ -46,20 +46,51 @@ Too small and you miss the plants at the edge of a patch. Too large and the
 saving disappears. Make it a per-farm, per-machine setting with a sensible
 default, and show its effect on treated area before the file is exported.
 
+## What Open Farming ships today
+
+This repository already implements both safety-clamped ISOXML and ESRI
+Shapefile exports directly in TypeScript (zero external GDAL/C++ runtime
+required):
+
+- **`GET /api/prescriptions/{fieldId}/isoxml?format=json|xml|shp`**: Emits an
+  Ed25519-signed ISO 11783-10 v4.2 `TASKDATA.XML` + GeoJSON bundle
+  (`app/Support/agronomy/isoxml.ts`), or a 5-file zipped ESRI Shapefile
+  (`app/Support/agronomy/shapefile.ts`, carrying `ZONE`, `RATE`, `UNIT`,
+  `AREA_HA`, and `PRODUCT`) after running non-bypassable `Düngeverordnung` and
+  `Pflanzenschutzgesetz` safety clamps. Use `fieldId=demo` to inspect the
+  demonstration field without signing in:
+
+```bash
+# Download the signed ISOXML TASKDATA.XML for the demonstration field
+curl -s "https://openfarm.ing/api/prescriptions/demo/isoxml?format=xml" -o TASKDATA.XML
+
+# Download a zipped 5-file ESRI shapefile for an owned field (authenticated)
+curl -s "https://openfarm.ing/api/prescriptions/1/isoxml?format=shp" \
+  -H "Authorization: Bearer of_live_..." -o prescription.zip
+```
+
+- **`POST /api/security/prescriptions/verify`**: Independently validates
+  agronomic safety clamps (`DüV`, `PflSchG §12/§18`, `PflSchAnwV §4/§4a`),
+  Ed25519 prescription signatures, and hardware read-only CAN/ISOBUS diode
+  compliance before terminal import.
+
 ## Export formats
 
 | Format | Reads it | Notes |
 |---|---|---|
-| ESRI Shapefile | Nearly every terminal | The pragmatic default. Ugly, universal |
-| ISOXML (ISO 11783-10) | ISOBUS task controllers | The standard answer, more work to produce |
-| GeoJSON | Your own software, web maps | Not a terminal format |
+| ESRI Shapefile | Nearly every terminal | Shipped via `?format=shp` (`app/Support/agronomy/shapefile.ts`); universal |
+| ISOXML (ISO 11783-10) | ISOBUS task controllers | Shipped via `?format=xml` (`app/Support/agronomy/isoxml.ts`, Ed25519-signed) |
+| GeoJSON | Your own software, web maps | Included in default `?format=json` bundle |
 | Vendor formats | Specific brands | Only when a customer's terminal demands it |
 
-Ship **shapefile first**. It is a `ogr2ogr` call away and it gets a customer
-treating a mapped area this season. Add ISOXML when a customer's task
-controller needs it.
-
 ### Shapefile, done properly
+
+Open Farming's built-in pure-TypeScript shapefile generator
+(`app/Support/agronomy/shapefile.ts`) outputs WGS84 geographic coordinates
+(`GCS_WGS_1984`, `EPSG:4326`), which modern terminals accept directly. If a
+specific terminal requires a projected national grid (such as ETRS89 / UTM zone
+32N, `EPSG:25832`, for Germany), reproject the GeoJSON or shapefile with
+`ogr2ogr`:
 
 ```bash
 ogr2ogr -f "ESRI Shapefile" prescription.shp zones.geojson \
@@ -68,9 +99,9 @@ ogr2ogr -f "ESRI Shapefile" prescription.shp zones.geojson \
 
 | Trap | Fix |
 |---|---|
-| Field names truncated to 10 characters | Name them `RATE`, `PRODUCT`, `ZONE` from the start |
+| Field names truncated to 10 characters | Name them `ZONE`, `RATE`, `UNIT`, `AREA_HA`, `PRODUCT` from the start |
 | Attribute types | The rate must be numeric, not text. Terminals silently ignore text |
-| Projection | Ship a `.prj`. Use the customer's national grid, ETRS89 / UTM zone 32N (EPSG:25832) for most of Germany |
+| Projection | Always ship a `.prj`. Open Farming exports `EPSG:4326`; reproject to `EPSG:25832` when a terminal demands local UTM |
 | All five files | `.shp`, `.shx`, `.dbf`, `.prj`, `.cpg`. A missing `.prj` puts the field in the sea |
 | Geometry validity | No self-intersections, no zero-area slivers |
 

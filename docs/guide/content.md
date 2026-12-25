@@ -1,11 +1,24 @@
 ---
-description: "All authored content lives in app/Support/content/. Three modules, each with a documented shape, published into the database by buddy catalog:sync."
+description: "Authored content in app/Support/content/: three catalog modules synced by buddy catalog:sync plus five modules for demos, legal copy, and manifests."
 ---
 
 # Content model
 
-All authored content lives in `app/Support/content/`. Three modules, each with
-a documented shape, published into the database by `buddy catalog:sync`.
+All authored content lives in `app/Support/content/`. Eight modules live there:
+three are published into the database by `./buddy catalog:sync`, three populate
+the richer demonstration holdings through `./buddy demo:fill`, and two are read
+directly by legal views and native app configs.
+
+| Module | Consumer | Purpose |
+|---|---|---|
+| `features.ts` | `buddy catalog:sync` | 21 capabilities (`detect`, `act`, `operate`) |
+| `use-cases.ts` | `buddy catalog:sync` | 16 operational use cases across 5 segments |
+| `demo-field.ts` | `buddy catalog:sync` | Deterministic PRNG generator for Hofgut Lindenbach (24.6 ha) |
+| `demo-livestock.ts` | `buddy demo:fill` | Weidehof Sonnenau livestock holding, paddocks, mobs, and drives |
+| `demo-ground.ts` | `buddy demo:fill` | Arable parcel polygons and ground geometry for demo holdings |
+| `demo-records.ts` | `buddy demo:fill` | Sample flight tracks, frames, and replay records |
+| `operator.ts` | `/impressum`, `/privacy` | Operator legal identity and `PRIVACY_NOTICE_DATE` |
+| `native-privacy.ts` | `config/desktop.ts`, `config/mobile.ts` | Apple privacy manifest declarations |
 
 ## features.ts
 
@@ -59,8 +72,9 @@ declare that they carry none:
 its own", because they consume other capabilities' output. Do not invent a
 payload for a capability that does not fly.
 
-Helpers: `featureBySlug(slug)`, `featuresByCategory(category)`, and the
-`featureCategories` record that supplies each group's label and blurb.
+Exports: `features`, `featureBySlug(slug)`, and the `featureCategories` record
+that supplies each group's label and blurb. Category grouping is provided by
+`featureGroups()` in `app/Support/catalog.ts`.
 
 ## use-cases.ts
 
@@ -94,6 +108,8 @@ export interface UseCaseContent {
 
 `features` is ordered: most load bearing first. `UseCaseShowAction` resolves
 them in exactly that order, so the ordering is visible to every consumer.
+Exports: `useCases`, `useCaseBySlug(slug)`, `USE_CASE_SEGMENTS`, and
+`useCaseSegments`.
 
 ### The cross-reference rule
 
@@ -162,12 +178,16 @@ by a copse.
 ## Making a content edit
 
 1. Edit the module in `app/Support/content/`.
-2. Run `./buddy catalog:sync`.
+2. Run `./buddy catalog:sync` (and `./buddy demo:fill` if you edited a demo holding module).
 3. If you added a feature or a use case, add the cross-references on **both**
-   sides, or the sync will refuse.
-4. If you added a capability, add a page under `docs/features/` too. The
-   dashboard lists every marketed capability whether or not a farm has switched
-   it on, so an undocumented one becomes visible immediately.
+   sides (`features[].useCases` and `useCases[].features`), or the sync will refuse.
+4. If you added a capability, add its page under `docs/features/<slug>.md`,
+   register it in `config/docs.ts`, and update the catalog count statements
+   checked by `./buddy docs:audit`.
+5. If you added or changed user-visible copy keys, update
+   `resources/translations/{en,de,nl}.json` so `./buddy i18n:audit` passes.
+6. Run `bun run check` to verify docs, translations, types, lint, and generated
+   discovery files (`public/llms.txt`, `public/llms-full.txt`).
 
-A deploy runs `catalog:sync` automatically, so content edits ship with the
-code and need no separate step.
+A deploy runs `catalog:sync` and `demo:fill` automatically, so content edits
+ship with the code and need no separate step.

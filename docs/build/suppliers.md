@@ -89,7 +89,7 @@ change; check before you order.
 | Vendor | Region | Sells |
 |---|---|---|
 | [RFDesign](https://store.rfdesign.com.au) | Worldwide | RFD868x (EU) and RFD900x (US) telemetry |
-| [Teltonika Networks](https://teltonika-networks.com) | Worldwide | RUTX routers, dual SIM failover |
+| [Teltonika Networks](https://teltonika-networks.com) | Worldwide | RUTX routers, dual SIM failover, TSW200 / TSW212 8-port industrial PoE+ switches |
 | [Dragino](https://www.dragino.com) | Worldwide | LoRaWAN sensors and gateways |
 | [The Things Network](https://www.thethingsnetwork.org) | Worldwide | LoRaWAN gateways and community network |
 
@@ -140,7 +140,7 @@ and planning allowances.
 | [REC BMS](https://www.rec-bms.com) | SI, EU | Industrial CAN LiFePO4 battery management systems |
 | [NKON](https://www.nkon.nl) | NL, EU | Grade-A EVE prismatic LiFePO4 cells |
 | [TE Connectivity / Deutsch](https://www.te.com) | Worldwide via Mouser/DigiKey | IP68 Deutsch DT/DTP connectors and Kilovac 48V contactors |
-| [MeanWell](https://www.meanwell.com) | Worldwide via Reichelt/DigiKey | DIN-rail isolated 48V-to-24V and 48V-to-12V DC-DC converters |
+| [MeanWell](https://www.meanwell.com) | Worldwide via Reichelt/DigiKey | DIN-rail isolated 48V-to-48V (PoE+ `DDR-120C-48`), 48V-to-24V, and 48V-to-12V DC-DC converters |
 
 ## Cases, transport, workshop
 

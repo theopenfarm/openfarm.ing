@@ -21,7 +21,7 @@ structural ceilings that aircraft hit on working farms:
 |---|---|---|
 | **Plant protection law (`Pflanzenschutzgesetz §18`)** | Aerial spraying of plant protection products is prohibited by default in Germany and most of the EU | Mechanical and thermal spot weeding on the ground avoids aerial application law entirely |
 | **Aviation rules (EU 2019/947)** | Unattended launch and BVLOS require Specific-category SORA authorisations taking weeks to months | Ground vehicles sit under EU Machinery Regulation `(EU) 2023/1230` and `ISO 18497`, not EASA airspace law |
-| **Endurance, weather and canopy** | Multirotors fly 20 to 40 minutes, ground in wind or rain, and cannot see beneath a closed canopy | 48V LiFePO4 delivers 4.5 to 9 hours in wind and rain, with under-canopy cameras and soil probes |
+| **Endurance, weather and canopy** | Multirotors fly 20 to 40 minutes, ground in wind or rain, and cannot see beneath a closed canopy | 48V-class LiFePO4 delivers 3.5 to 6.6 hours (3.07 kWh) or 5.8 to 11.0 hours (5.12 kWh) in wind and rain, with under-canopy cameras and soil probes |
 | **Route density and battery logistics** | Travel time and LiPo cycling dominate [cost per hectare](/build/costs#cost-per-hectare) | A mobile drone-carrier deck (`TH-DOCK`) recharges and launches scouting aircraft directly in the field |
 
 The platform loop stays identical to the rest of Open Farming: **detect, map,
@@ -82,20 +82,31 @@ mounted on one standardised mechanical, power, data and safety interface
 | [Grassland and livestock](/use-cases/livestock) | `OFR-1W` | `TH-UTIL`, `TH-DOCK`, `TH-SCOUT` | Fence-line patrol, electric-fence voltage checks, mobile drone base for dawn wildlife and herd checks |
 | [Operators](/use-cases/operators) | `OFR-1W` / `OFR-1N` | `TH-DOCK`, `TH-WEED`, `TH-SCOUT` | Multi-farm drone recharging and relay, high-margin organic weeding service, ground-truth validation |
 
+## Which configuration should I choose?
+
+| Primary farm goal | Start with | Why |
+|---|---|---|
+| Prove aerial-to-ground workflow with lowest mechanical risk | `OFR-1W` + `TH-SCOUT` | Ground-truth under-canopy cameras and soil penetrometer without actuated hoeing |
+| Eliminate herbicides on organic arable, sugar beet, maize, or vegetables | `OFR-1W` + `TH-WEED` | Follows aerial `TreatmentMap` polygons and mechanically weeds only affected patches |
+| Scout glasshouses, polytunnels, or narrow vineyards year round | `OFR-1N` + `TH-CANOPY` | 780 mm alley fit with LiDAR corridor SLAM and ducted pollination airflow |
+| Run multi-parcel drone scouting or daily pasture/fence patrols | `OFR-1W` + `TH-DOCK` / `TH-UTIL` | Recharges scouting batteries in the field and patrols fences and electric kV |
+
 ## Why commercial pilot grade from day one
 
-The `OFR-1` target hardware budget is **€10,000 to €25,000** depending on
-selected toolheads. Building a €2,000 hobby rover first looks cheaper on paper,
-but hobby frames, unsealed connectors, consumer LiPo packs and software-only
-emergency stops fail on the first wet morning in clay soil and cannot legally be
-operated around farm staff.
+The `OFR-1` target hardware budget is **€10,000 to €25,000** for lean pilot
+builds (and up to ~€29,000 for fully loaded industrial `OFR-1W + TH-WEED`; see
+[Costs and BOM](/robotics/costs-and-bom)). Building a €2,000 hobby rover first
+looks cheaper on paper, but hobby frames, unsealed connectors, consumer LiPo
+packs and software-only emergency stops fail on the first wet morning in clay
+soil and cannot legally be operated around farm staff.
 
 Designing to commercial pilot standards from the first rolling chassis means:
 
 - **IP65 ingress protection** on the core electronics spine, motor drives,
   connectors (Deutsch DT/DTP and M12) and external sensors.
-- **48V LiFePO4 battery chemistry** with CAN BMS instead of volatile LiPo packs
-  (3,000+ cycle life, thermal stability, 4.5 to 9 hours field runtime).
+- **48V-class (51.2V nominal) LiFePO4 battery chemistry** with CAN BMS instead
+  of volatile LiPo packs (3,000+ cycle life, thermal stability, 3.5 to 11 hours
+  field runtime depending on pack size and load).
 - **Hardwired ISO 13849-1 PL d / Category 3 safety chain** (four corner E-stops,
   EU 868 MHz wireless safety E-stop, tactile bumpers, Pilz/SICK safety relay,
   dual-channel Safe Torque Off, spring-applied fail-safe brakes). Software is

@@ -60,6 +60,16 @@ map.
 Sugar beet is the clearest case: a heavy crop moved by heavy machines, so last
 year's lifting shows up in this year's stand.
 
+### Live app, API & ground confirmation
+
+Today the platform models Terranimo-style topsoil and 35 cm subsoil stress,
+CTF tramline alignment, ABAG erosion, and 4WD axle ballast via
+`POST /api/agronomy/{soil-compaction,ctf-tramline,soil-erosion,assess}` and
+`POST /api/fleet/tractor-ballast`. For automated 0 to 30 cm cone penetrometer
+ground confirmation without creating new compaction (`< 45 kPa` static ground
+pressure), see [`OFR-1W` + `TH-SCOUT`](/robotics/toolheads#1-th-scout-under-canopy-scouting-and-ground-truth-pod).
+See [Agronomy & EU compliance](/guide/agronomy-compliance).
+
 ## Build it
 
 **No new hardware at all.** This capability is a data integration and a

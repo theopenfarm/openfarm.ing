@@ -56,7 +56,20 @@ cost yield.
 [maize](/use-cases/arable#maize),
 [oilseed rape](/use-cases/arable#oilseed-rape),
 [sugar beet](/use-cases/arable#sugar-beet),
+[potatoes](/use-cases/arable#potatoes),
+[organic farms](/use-cases/arable#organic-farms),
+[hops](/use-cases/permanent#hops),
+[contractors](/use-cases/operators#agricultural-contractors),
 [cooperatives](/use-cases/operators#cooperatives-and-large-estates).
+
+### Live app and API surface
+
+Today the platform exports `DüV`-clamped ISOXML/Shapefile prescriptions at
+`GET /api/prescriptions/{fieldId}/isoxml` and enforces statutory nutrient
+rules at `POST /api/agronomy/{nutrient-balance,duev-red-zone-check,slurry-gate,soil-lab,fertigation,gypsum-lime,compost-biochar,drainage-nitrate}`.
+See [Agronomy & EU compliance](/guide/agronomy-compliance),
+[Regulatory compliance matrix](/guide/regulatory-compliance), and
+[Prescriptions](/build/software/prescriptions).
 
 ## Build it
 
@@ -107,6 +120,14 @@ it, with tighter limits in nitrate-designated red areas. Variable rate moves
 nitrogen **within** a field's total; it does not raise the total. Build the cap
 in as a hard constraint on the optimiser, and make the prescription's total the
 number the farm has already planned.
+
+**Worked 3-zone N split example (24 ha winter wheat, 2nd split budget = 60 kg N/ha average = 1,440 kg N total):**
+- Low-biomass zone (8 ha): `75 kg N/ha` = `600 kg N`
+- Average zone (10 ha): `60 kg N/ha` = `600 kg N`
+- High-biomass / manure-rich zone (6 ha): `40 kg N/ha` = `240 kg N`
+- Total prescribed: `1,440 kg N` (`60.0 kg N/ha` field mean, respecting the
+  `DüV` field demand cap and clamping every zone well under the `120 kg N/ha`
+  single-pass safety ceiling).
 
 ### In-house software
 

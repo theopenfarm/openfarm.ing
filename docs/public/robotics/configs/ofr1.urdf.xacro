@@ -14,8 +14,12 @@
 
   <xacro:property name="is_wide" value="${'$(arg variant)' == 'wide'}"/>
 
-  <!-- Track kit dimensions (metres) -->
-  <xacro:property name="track_width" value="${1.35 if is_wide else 0.62}"/>
+  <!-- Track kit dimensions (metres):
+       wide:   track 1.285 + wheel_width 0.215 = 1.500 m overall width;
+               wheelbase 0.98 + 2*0.228 = 1.436 m tyre-to-tyre length
+       narrow: track 0.615 + wheel_width 0.165 = 0.780 m overall width;
+               wheelbase 0.82 + 2*0.203 = 1.226 m tyre-to-tyre length -->
+  <xacro:property name="track_width" value="${1.285 if is_wide else 0.615}"/>
   <xacro:property name="wheelbase" value="${0.98 if is_wide else 0.82}"/>
   <xacro:property name="wheel_radius" value="${0.228 if is_wide else 0.203}"/>
   <xacro:property name="wheel_width" value="${0.215 if is_wide else 0.165}"/>
@@ -110,7 +114,7 @@
     <origin xyz="0.0 0.0 0.05" rpy="0 0 0"/>
   </joint>
 
-  <!-- Dual-antenna RTK GNSS (0.90 m longitudinal moving-baseline) -->
+  <!-- Dual-antenna RTK GNSS (0.90 m longitudinal moving-baseline, 0.46 m above imu_link -> GPS_POS*_Z = -0.46 m in NED) -->
   <link name="gps_rear_link"/>
   <joint name="base_to_gps_rear" type="fixed">
     <parent link="base_link"/>
@@ -125,12 +129,12 @@
     <origin xyz="0.45 0.0 ${spine_height / 2.0 + 0.35}" rpy="0 0 0"/>
   </joint>
 
-  <!-- Livox Mid-360 3D LiDAR (elevated unobstructed scan plane) -->
+  <!-- Livox Mid-360 3D LiDAR (mounted above GPS mast plane at +0.42 m so the forward antenna never shadows the 360-deg scan) -->
   <link name="lidar_link"/>
   <joint name="base_to_lidar" type="fixed">
     <parent link="base_link"/>
     <child link="lidar_link"/>
-    <origin xyz="0.32 0.0 ${spine_height / 2.0 + 0.28}" rpy="0 0 0"/>
+    <origin xyz="0.28 0.0 ${spine_height / 2.0 + 0.42}" rpy="0 0 0"/>
   </joint>
 
   <!-- Front and Rear Luxonis OAK-D Pro W PoE stereo RGB-D cameras -->
@@ -148,7 +152,14 @@
     <origin xyz="${-spine_length / 2.0 - 0.04} 0.0 0.08" rpy="0 0.1745 3.14159"/>
   </joint>
 
-  <!-- OFR-Mount universal quick-change toolhead bays -->
+  <!-- OFR-Mount universal quick-change toolhead bays (front hitch, under-belly, top deck) -->
+  <link name="toolhead_front_hitch_link"/>
+  <joint name="base_to_toolhead_front_hitch" type="fixed">
+    <parent link="base_link"/>
+    <child link="toolhead_front_hitch_link"/>
+    <origin xyz="${spine_length / 2.0} 0.0 0.0" rpy="0 0 0"/>
+  </joint>
+
   <link name="toolhead_belly_mount_link"/>
   <joint name="base_to_toolhead_belly" type="fixed">
     <parent link="base_link"/>
@@ -162,5 +173,63 @@
     <child link="toolhead_top_mount_link"/>
     <origin xyz="0.0 0.0 ${spine_height / 2.0}" rpy="0 0 0"/>
   </joint>
+
+  <!-- Optional modular toolhead bounding geometry & mass selected via toolhead:=<name> -->
+  <xacro:property name="th" value="$(arg toolhead)"/>
+
+  <xacro:if value="${th == 'scout'}">
+    <link name="th_scout_link">
+      <visual><origin xyz="0 0 -0.14"/><geometry><box size="0.45 0.38 0.28"/></geometry><material name="openfarming_orange"/></visual>
+      <collision><origin xyz="0 0 -0.14"/><geometry><box size="0.45 0.38 0.28"/></geometry></collision>
+      <inertial><mass value="18.0"/><inertia ixx="0.35" ixy="0" ixz="0" iyy="0.42" iyz="0" izz="0.45"/></inertial>
+    </link>
+    <joint name="mount_to_th_scout" type="fixed">
+      <parent link="toolhead_belly_mount_link"/><child link="th_scout_link"/><origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+  <xacro:if value="${th == 'weed'}">
+    <link name="th_weed_link">
+      <visual><origin xyz="0 0 -0.18"/><geometry><box size="0.65 1.00 0.36"/></geometry><material name="openfarming_orange"/></visual>
+      <collision><origin xyz="0 0 -0.18"/><geometry><box size="0.65 1.00 0.36"/></geometry></collision>
+      <inertial><mass value="42.0"/><inertia ixx="3.95" ixy="0" ixz="0" iyy="1.93" iyz="0" izz="4.98"/></inertial>
+    </link>
+    <joint name="mount_to_th_weed" type="fixed">
+      <parent link="toolhead_belly_mount_link"/><child link="th_weed_link"/><origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+  <xacro:if value="${th == 'canopy'}">
+    <link name="th_canopy_link">
+      <visual><origin xyz="0 0 0.90"/><geometry><box size="0.35 0.35 1.80"/></geometry><material name="openfarming_orange"/></visual>
+      <collision><origin xyz="0 0 0.90"/><geometry><box size="0.35 0.35 1.80"/></geometry></collision>
+      <inertial><mass value="22.0"/><inertia ixx="6.16" ixy="0" ixz="0" iyy="6.16" iyz="0" izz="0.45"/></inertial>
+    </link>
+    <joint name="mount_to_th_canopy" type="fixed">
+      <parent link="toolhead_top_mount_link"/><child link="th_canopy_link"/><origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+  <xacro:if value="${th == 'dock'}">
+    <link name="th_dock_link">
+      <visual><origin xyz="0 0 0.14"/><geometry><box size="0.90 0.90 0.28"/></geometry><material name="openfarming_orange"/></visual>
+      <collision><origin xyz="0 0 0.14"/><geometry><box size="0.90 0.90 0.28"/></geometry></collision>
+      <inertial><mass value="32.0"/><inertia ixx="2.37" ixy="0" ixz="0" iyy="2.37" iyz="0" izz="4.32"/></inertial>
+    </link>
+    <joint name="mount_to_th_dock" type="fixed">
+      <parent link="toolhead_top_mount_link"/><child link="th_dock_link"/><origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+  <xacro:if value="${th == 'util'}">
+    <link name="th_util_link">
+      <visual><origin xyz="0 0 0.15"/><geometry><box size="1.10 0.85 0.30"/></geometry><material name="openfarming_orange"/></visual>
+      <collision><origin xyz="0 0 0.15"/><geometry><box size="1.10 0.85 0.30"/></geometry></collision>
+      <inertial><mass value="25.0"/><inertia ixx="1.69" ixy="0" ixz="0" iyy="2.71" iyz="0" izz="4.03"/></inertial>
+    </link>
+    <joint name="mount_to_th_util" type="fixed">
+      <parent link="toolhead_top_mount_link"/><child link="th_util_link"/><origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
 
 </robot>

@@ -51,7 +51,7 @@ Implemented in `app/Support/agronomy/prescriptions.ts` and exposed at
 
 - **Hard Regulatory Agronomic Safety Clamps (`validateAgronomicSafetyClamps`):** Non-bypassable validation before any prescription export or heavy-lift flight:
   - `Düngeverordnung` nitrogen: the season's total may not exceed the field's determined nitrogen requirement (`nitrogenRequirementKgHa`, sec. 3 and 4), which in a `Rotes Gebiet` must already carry the sec. 13a reduction. A nitrogen prescription without that requirement is refused. Any single pass is also clamped to `120 kg N/ha` as a safety limit. The `170 kg N/ha` limit of sec. 6 applies to organic fertiliser nitrogen and is checked by the nutrient balance, not here.
-  - `Pflanzenschutzgesetz` waterway buffer strips (`>= 10 m` plant protection, `>= 4 m` nitrogen) and strict sec. 18 prohibition on aerial plant-protection spraying without a recorded exemption reference.
+  - `Pflanzenschutzgesetz` & `PflSchAnwV`: waterway buffer strips (`>= 10 m` plant protection, or `>= 5 m` when a permanent green strip is recorded under `PflSchAnwV §4a`; `>= 4 m` nitrogen), plant-protection single-pass safety clamp (`<= 8.0 L/ha`), hard ban on sealed/non-agricultural surfaces (`PflSchG §12(2)`) and protected areas such as NSG, Nationalparke, FFH, and WSG Zone I/II (`PflSchAnwV §4`), and strict `PflSchG §18(2)-(3)` prohibition on aerial plant-protection spraying except on qualifying steep-vineyard or forestry-crown terrain with an unexpired derogation reference and `>= 48 h` advance notice.
   - Class C heavy-lift hopper mass cap (`<= 40 kg`).
 - **Signed `ISOXML` (`TASKDATA.XML`) Prescriptions (`signIsoxmlPrescription` / `verifyIsoxmlPrescription`):** Detached Ed25519 signature + SHA-256 digest prevents dosage tampering between cloud export, USB transfer, and tractor terminal import.
 - **Hardware Read-Only CAN/ISOBUS Diode (`validateCanTelemetryDiode`):** Passive machinery and RTK theft telemetry gateways must have CAN TX hardware-disabled and galvanically/opto-isolated (`allowClass3Write: false`) so cloud compromise can never inject steering, PTO, or boom frames onto a tractor bus.
@@ -64,25 +64,48 @@ Implemented in `app/Support/security/rover-safety.ts` and
 `app/Support/security/airspace.ts`:
 
 - **3D Air-Ground Deconfliction (`checkAirGroundDeconfliction`):** Maintains a dynamic `15 m` horizontal / `12 m` vertical exclusion cylinder around `OFR-1` during dual barn/yard responses so drones neither collide with the rover nor blind LiDAR optics with downwash dust.
-- **Airspace Pre-Flight & Cooperative DAA (`evaluateAirspaceGate`):** Fails closed when DIPUL/NOTAM geo-zone caches exceed 60 minutes, blocks active TFR overlaps, immediately yields airspace to ADS-B/FLARM manned traffic within `3 km` / `< 300 m AGL` (rescue helicopters, gliders), verifies EASA Direct Remote ID broadcast while blocking any leaked 3-character private operator suffix (`AMC1 Art. 14(6)`), enforces verified green flashing anti-collision lights for night operations (`UAS.OPEN.060(2)(g)`), enforces 120 m AGL ceilings and 1500 m VLOS visibility floors, and auto-grounds + isolates dock AC surge relays when lightning strikes within `15 km`.
+- **Airspace Pre-Flight & Cooperative DAA (`evaluateAirspaceGate`):** Fails closed when DIPUL/NOTAM geo-zone caches exceed 60 minutes, blocks active TFR overlaps, immediately yields airspace to ADS-B/FLARM manned traffic within `3 km` / `< 300 m AGL` (rescue helicopters, gliders), verifies EASA Direct Remote ID broadcast while blocking any leaked 3-character private operator suffix (`AMC1 Art. 14(6)`), enforces verified green flashing anti-collision lights for night operations (`UAS.OPEN.060(2)(g)`), enforces 120 m AGL ceilings and 1500 m VLOS visibility floors, grounds aerial launches with rover fallback on severe wind-shear gust spikes (`|windShearGustDeltaMs| >= 8.0 m/s`), and auto-grounds + isolates dock AC surge relays when lightning strikes within `15 km`.
 - **EUROCAE ED-269 Temporal Zones & Full EASA Operation, SORA OSO, Pilot Currency, RED/ADR & Occurrence Compliance:** `POST /api/security/uspace-check` parses ED-269 `applicability` (`startDateTime`/`endDateTime`) windows fail-closed; `POST /api/fleet/easa-operation-check` enforces `(EU) 2019/947` & `2019/945` Open/Specific/STS/SORA 2.5 categories, pilot competency & 5-year expiry, `LuftVO §21h` setbacks, and `LuftVG §37` 750,000 SDR liability cover; `POST /api/fleet/sora-oso-check` audits SORA OSO #01-#24 robustness & Step #9 FTS; `POST /api/fleet/pilot-currency` verifies 90-day recency, zero-tolerance alcohol (`LuftVO §4a`), and `ArbZG` rest; `POST /api/fleet/red-battery-check` audits EU RED `2014/53/EU` radio limits and ADR / `(EU) 2023/1542` lithium battery safety; `GET/POST /api/fleet/occurrences` tracks mandatory 72-hour `Reg. (EU) 376/2014` ECCAIRS 2 occurrence filings and automatically holds autonomous drone dispatch (`dispatch.ts`) until inspector evidence release.
 - **Passive Rogue-Drone Classification (`classifyPassiveDroneSighting`, a library function no receiver is connected to yet):** Strictly passive legal detection of unauthorized third-party scout/poacher drones via Remote ID, RF spectrum, and rotor acoustics (zero illegal RF jamming).
 
 ## 6. Unified Cyber-Physical Pre-Flight API
 
 `POST /api/security/preflight` (`CyberPhysicalPreflightAction`) evaluates all
-seven gates together (GNSS/RTK, NTRIP anchor, dual-plane geofence, RF/C2/FTS,
-dock BMS/tamper/TPM/radar/icing, airspace/NOTAM/ADS-B/lightning, and `OFR-1`
-deconfliction) and returns either `200 OK` (`launchPermitted: true`) or
-`422 Unprocessable Entity` with explicit `blockingReasons` and `fallbackToRover`.
+seven telemetry gates together (GNSS/RTK, NTRIP anchor, dual-plane geofence,
+RF/C2/FTS, dock BMS/tamper/TPM/radar/icing, airspace/NOTAM/ADS-B/wind-shear/lightning,
+and `OFR-1` deconfliction) alongside holding-level EASA regulatory blocks
+(active EASA occurrence aircraft groundings `launchHold`, expired Specific-category
+SORA permits, and overdue 72-hour ECCAIRS 2 filings). It returns either `200 OK`
+(`launchPermitted: true`) or `422 Unprocessable Entity` with explicit
+`blockingReasons` and `fallbackToRover`.
 
 A reading that is not reported never counts as clear. Each one the gates decide
 on has to be in the request with the right type, or the launch is blocked and
 `blockingReasons` names it (`"dock.batteryTempC"`). Send `null` for
 `airspace.nearestMannedTrafficDistanceKm` and `airspace.nearestLightningKm` when
 the receiver works and sees none; a close aircraft without an altitude counts as
-a low one. `airspace.operatorRegistrationId` is the drone's own operator number,
-and a flight permit does not stand in for it.
+a low one. Set `ntripInUse: false` when flying from a local RTK base without
+NTRIP, and `roverOnSite: false` when no `OFR-1` rover is operating in the
+mission zone. `airspace.operatorRegistrationId` is the drone's own operator
+number, and a flight permit does not stand in for it.
+
+Example fail-closed `422 Unprocessable Entity` response when lightning is
+detected inside 15 km or a required dock reading is omitted:
+
+```json
+{
+  "launchPermitted": false,
+  "fallbackToRover": true,
+  "blockingReasons": [
+    "airspace.lightning_within_15km",
+    "dock.batteryTempC"
+  ],
+  "gates": {
+    "airspace": { "ok": false, "isolateDockAcSurge": true },
+    "dock": { "ok": false, "missingFields": ["dock.batteryTempC"] }
+  }
+}
+```
 
 ## 7. Application and platform security hardening
 
@@ -93,7 +116,7 @@ desktop, and mobile control plane:
 - **Fail-closed CSRF and Fetch Metadata:** Production `isSameOriginRequest()` rejects cross-site `Sec-Fetch-Site`, refuses cookie-bearing state changes without a verified same-origin signal, and never trusts incoming `Host` headers.
 - **Holding-scoped ownership and atomic transitions:** All dashboard, herding, native, and security endpoints enforce holding ownership (`ownedFarmIds`), capability/visit-gate invariants, and atomic SQL `WHERE status = ? RETURNING id` state transitions.
 - **Desktop and native client confinement:** Local discovery (`app/Desktop/local-discovery.ts`) enforces loopback `Host`, rejects `Origin: null` and runs behind the launcher's session check, so only the app's own window gets an answer. Scanning project folders for `.env` sign-ins is off until somebody turns it on in Settings, and turning it off again forgets the sign-ins it found. The scan confines `scanRoots` and symlinks to `$HOME` and caps `.env` reads at 64 KiB. Remote farm URLs use HTTPS only. The native apps keep sign-in tokens in the platform's keychain, and signing out of a holding ends its session on the server.
-- **Transport, storage, and disclosure:** SQLite runs with `PRAGMA secure_delete = ON`, private console routes send `Cache-Control: private, no-store`, CSP runs in report-only mode, realtime defaults to `127.0.0.1` / `wss`, and responsible disclosure metadata is served at `/.well-known/security.txt`.
+- **Transport, storage, and disclosure:** SQLite runs with `PRAGMA secure_delete = ON`, private console routes send `Cache-Control: private, no-store`, CSP is enforced (`reportOnly: false` in `config/server.ts`) and reports violations to `/api/security/csp-report`, realtime defaults to `127.0.0.1` / `wss`, and responsible disclosure metadata is served at `/.well-known/security.txt`.
 
 ## 8. Cryptographic trust, zero-trust edge, envelope KMS, and non-repudiation
 
@@ -101,7 +124,7 @@ Backed by reusable primitives in `@stacksjs/security` and holding-scoped support
 
 - **Zero-trust edge onboarding & hardware attestation:** Single-use 15-minute `of_boot_...` bootstrap tokens (`POST /api/security/devices/enroll`), Ed25519 proof-of-possession, X.509 mTLS certificate pinning & chain/expiry validation (`POST /api/security/mtls-verify`, `POST /api/security/clock-cert-guard`), and declarative firmware semver / PCR allowlist / secure-boot / JTAG-lock attestation (`POST /api/security/fpe-attestation`).
 - **Sender-constrained credentials & offline revocation:** RFC 9449 Ed25519 DPoP proofs with `jti` replay protection (`POST /api/security/dpop-verify`), compact Island-Mode Bloom revocation filters (`POST /api/security/bloom-revocation`), offline-attenuable HMAC-chained contractor Macaroons (`POST /api/security/macaroon`), and prefix-revocable ephemeral secret leases (`POST /api/security/secret-leases`).
-- **Append-only audit integrity & non-repudiation:** Domain-separated SHA-256 Merkle inclusion proofs (`GET /api/security/merkle-anchor`), Ed25519 Signed Tree Heads preventing log rollback or split-view equivocation (`GET /api/security/signed-tree-head`), GF(256) Shamir secret-sharing escrow & Key Transparency log (`POST /api/security/shamir-escrow`, `/api/security/key-transparency`), RFC 7797 detached-payload Ed25519 JWS chunked manifests (`POST /api/security/detached-jws`), AES-256-GCM KEK/DEK envelope encryption (`POST /api/security/envelope-kms`), and chained Ed25519 non-repudiation receipts (`POST /api/security/signed-receipt`).
+- **Append-only audit integrity & non-repudiation:** Domain-separated SHA-256 Merkle inclusion proofs (`GET /api/security/merkle-anchor`), Ed25519 Signed Tree Heads preventing log rollback or split-view equivocation (`GET/POST /api/security/signed-tree-head`), GF(256) Shamir secret-sharing escrow & Key Transparency log (`POST /api/security/shamir-escrow`, `/api/security/key-transparency`), RFC 7797 detached-payload Ed25519 JWS chunked manifests (`POST /api/security/detached-jws`), AES-256-GCM KEK/DEK envelope encryption (`POST /api/security/envelope-kms`), and chained Ed25519 non-repudiation receipts (`POST /api/security/signed-receipt`).
 - **Edge telemetry freshness & file integrity:** Per-device monotonic telemetry sequence guard, RTC clock-skew checks (`<= 5 s`), SHA-256 File-Integrity Monitoring over security configs and gates (`GET /api/security/fim-status`, `./buddy security:fim-audit`), and canary honey-token tripwires (`GET/POST /api/security/canaries`).
 
 ## 9. Supply-chain, EU AI Act governance, privacy, and chaos readiness

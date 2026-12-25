@@ -4,16 +4,15 @@ description: "Screenshots of the site, the farmer console and the playgrounds, c
 
 # The interface
 
-These screenshots document an earlier interface with seeded/modelled records,
-not evidence of customer flights. See [implementation status](/features/#implementation-status)
-for current software and the remaining operation gates.
+Every image on this page is captured directly from the running application by
+`./buddy docs:shots`, not drawn in a design tool. The screenshots show the live
+interface populated with seeded and modelled development data (not customer
+flights). See [implementation status](/features/#implementation-status) for
+what runs in software today versus the remaining physical flight and
+hardware gates.
 
-What the product actually looks like. Every image on this page is captured
-from the running application by `buddy docs:shots`, not drawn, so it
-shows the real interface with real records behind it.
-
-The public pages render the demonstration field. The console pages render a
-development holding, Landgut Ellwangen, with seeded flights.
+The public pages render the demonstration field (Hofgut Lindenbach). The console
+pages render a seeded development holding, Landgut Ellwangen.
 
 ## The public site
 
@@ -116,14 +115,16 @@ fields map one to one onto the
 email, holding, segment (unchosen until the farmer picks one), hectares
 (decimals allowed), message.
 
-### Herding playground
+### Interactive playgrounds & public tools
 
 ![The herding playground: "Watch the herding controller work", a four-stop briefing tour, and the scenario library grouped into core pasture moves and weather, terrain and fleet](/screenshots/playground-herding.webp)
 
-`/playground/herding` and `/playground/herding/<scenario>` run the deterministic
-herding controller (`app/Support/herding/pilot.ts` and the `pilot-*.ts` files beside it) across 27 modelled
-scenarios, including ones that cannot finish within welfare limits and abort
-cleanly.
+- **`/playground/herding`**, **`/playground/herding/<scenario>`**, and **`/playground/herding/compare`** run the deterministic herding controller (`app/Support/herding/pilot.ts` and the `pilot-*.ts` files beside it) across 27 modelled scenarios, including ones that cannot finish within welfare limits and abort cleanly.
+- **`/playground/security`** and **`/playground/security/<scenario>`** run 12 deterministic farm-security scenarios through the live fusion, observation-only standoff, non-lethal wildlife deterrence, and GDPR privacy engines.
+- **`/playground/agronomy`** lets any visitor adjust weather, crop stage, axle load, and dock charge to inspect 18 live agronomy and EU compliance calculators on an example farm.
+- **`/trees`**, **`/trees/<slug>`**, and **`/my-trees`** publish the orchard tree adoption catalog, individual tree journals, and the adopter subscription and harvest-box portal.
+- **`/api-docs`** serves the interactive OpenAPI 3.1 explorer covering all 432 documented operations across 412 paths.
+- **`/rescue/<token>`** and **`/emergency/<token>`** serve expiring zero-login views for Kitzrettung fawn-rescue volunteers and first responders (`Feuerwehr`, vets, police).
 
 ## The field report
 
@@ -202,8 +203,9 @@ The cadence puts most flights on the calendar by itself, overnight. This page
 is for the one that is out of cycle: pick a field, pick what to look for, and
 the picker offers exactly the capabilities the content module defines, so a
 form cannot offer something that does not exist. A scheduled flight can be
-called off, which records `weather_cancelled` rather than deleting the row,
-because a missed flight with a reason is a better record than a gap.
+called off, which records `status: 'cancelled'` (with a `cancellation_reason`)
+rather than deleting the row, because a missed flight with a reason is a better
+record than a gap.
 
 ### Detections
 
@@ -236,6 +238,26 @@ The herding console is shown as a holding first sees it. A move needs a mob on
 record and two blocks to move between, and the route survey on the first field
 visit sets up both, so until then it says so rather than offering a form that
 cannot be completed.
+
+### Additional console views
+
+The dashboard rail also links to thirteen newer operational views documented in
+[The farmer console](/guide/dashboard): `/dashboard/notifications`
+(multi-channel inbox, browser Web Push, snooze, and Live Activities),
+`/dashboard/drone` (8-character drone pairing), `/dashboard/weather` (5-day
+spray windows and frost risk), `/dashboard/replay` (flight and herd-drive
+track/camera playback), `/dashboard/security` (armed modes, Legal Hold,
+four-pillar compliance hub, emergency halt), `/dashboard/sustainability`
+(savings, `DueV` headroom, spray journal, insurer score), `/dashboard/fleet`
+(aircraft readiness, EASA 72-hour occurrences, contractor tickets),
+`/dashboard/fields` (GeoJSON/KML import, herds, `BNatSchG §39`),
+`/dashboard/seasons` (crop rotation and margins), `/dashboard/trees` (orchard
+tree adoption offerings and harvest shipments), `/dashboard/team` (RBAC
+delegation), `/dashboard/integrations` (alert routing, webhooks, API keys, SSE,
+SBOM), and `/dashboard/portfolio` (multi-holding overview, signed audit bundle,
+and `#support-view` audited impersonation for platform super-admins). Every
+console screen also shares a tenant-scoped command palette backed by
+`GET /api/workspace/search`.
 
 ### Account
 

@@ -1,7 +1,7 @@
 # OFR-1 Commercial Pilot - ROS 2 Jazzy Nav2 Agricultural Navigation Profile
 # Open Farming (https://openfarm.ing/docs/robotics/configs-and-bringup)
 #
-# Defaults below match OFR-1W (wide straddle, 1.50 m x 1.38 m).
+# Defaults below match OFR-1W (wide straddle, 1.44 m long x 1.50 m wide tyre envelope, padded to 1.46 m x 1.54 m).
 # ofr_toolhead_manager dynamically updates /local_costmap/footprint and
 # /global_costmap/footprint when OFR-1N or a toolhead is attached.
 
@@ -121,8 +121,8 @@ local_costmap:
       width: 12
       height: 12
       resolution: 0.05
-      # OFR-1W wide straddle default footprint (1.38 m long x 1.50 m wide)
-      footprint: "[[0.69, 0.75], [0.69, -0.75], [-0.69, -0.75], [-0.69, 0.75]]"
+      # OFR-1W wide straddle default footprint (1.46 m long x 1.54 m wide, clearing 1.44 m x 1.50 m tyres)
+      footprint: "[[0.73, 0.77], [0.73, -0.77], [-0.73, -0.77], [-0.73, 0.77]]"
       plugins: ["voxel_layer", "inflation_layer"]
       voxel_layer:
         plugin: "nav2_costmap_2d::VoxelLayer"
@@ -177,7 +177,7 @@ global_costmap:
       width: 120
       height: 120
       resolution: 0.10
-      footprint: "[[0.69, 0.75], [0.69, -0.75], [-0.69, -0.75], [-0.69, 0.75]]"
+      footprint: "[[0.73, 0.77], [0.73, -0.77], [-0.73, -0.77], [-0.73, 0.77]]"
       plugins: ["obstacle_layer", "inflation_layer"]
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"

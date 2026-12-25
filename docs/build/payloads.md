@@ -54,7 +54,7 @@ arithmetic that decides whether it makes sense at all.
 | Metering hopper, 10 to 25 L | Rate control is the capability | [Foxtech](https://www.foxtechfpv.com) | [Foxtech](https://www.foxtechfpv.com) | €600 to €3,000 |
 | Turnkey spreading system | Already characterised and supported | [DJI Agras](https://ag.dji.com/t50) via [Solectric](https://www.solectric.de) | [Advexure](https://advexure.com) | €12,000 to €30,000 |
 | Load cell plus [HX711](https://eu.mouser.com) | Turns "as planned" into "as applied" | [Mouser EU](https://eu.mouser.com) | [SparkFun](https://www.sparkfun.com) | €20 |
-| Stepper or brushless auger drive | Rate proportional to ground speed | [Igus](https://www.igus.eu), [Nanotec](https://en.nanotec.com) | [ServoCity](https://www.servocity.com) | €80 to €300 |
+| Stepper or brushless auger drive | Rate proportional to ground speed | [Igus](https://www.igus.eu), [Nanotec](https://www.nanotec.com) | [ServoCity](https://www.servocity.com) | €80 to €300 |
 | Radar altimeter | Constant release height over a slope holds the rate | [Ainstein US-D1](https://ainstein.ai) | [RobotShop](https://www.robotshop.com) | €200 to €600 |
 
 ### Calibrating the spread pattern
@@ -127,7 +127,7 @@ breeding seasons and permitted deterrent methods vary by German state.
 | RTK receiver and antenna | 60 to 120 g |
 | Rangefinder | 20 to 100 g |
 | Cabling | 50 to 150 g |
-| **Total** | **630 g to 1.8 kg** |
+| **Total** | **630 g to 1.82 kg** |
 
 Every 500 g of payload costs roughly 10 to 15% of endurance on a 6 kg
 multirotor. Weigh the payload before you promise a flight time.

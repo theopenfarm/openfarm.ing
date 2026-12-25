@@ -35,11 +35,13 @@ domains:
    |
    +--- (6 mm^2, 30A Fuse) ---> [Isolated DC-DC Converters (Always-On Logic)]
    |                               |
+   |                               +--> [48V -> 48V 120W Isolated (MeanWell DDR-120C-48)]
+   |                               |       +--> 3A Fuse  -> 8-Port Industrial PoE+ Switch (48V IEEE 802.3af/at)
+   |                               |
    |                               +--> [48V -> 24V 240W Isolated (MeanWell DDR-240C-24)]
    |                               |       +--> 2A Fuse  -> Pilz PNOZ s4 Safety Relay
    |                               |       +--> 2A Fuse  -> 868 MHz Wireless Safety E-Stop Rx
    |                               |       +--> 5A Fuse  -> Seeed reComputer J4012 (Jetson)
-   |                               |       +--> 5A Fuse  -> Industrial PoE+ Switch (OAK-D x2)
    |                               |       +--> 3A Fuse  -> Livox Mid-360 + Teltonika RUTX11
    |                               |       +--> 5A Fuse  -> Safety-Switched Brake Coils (via K2)
    |                               |       +--> 3A Fuse  -> OFR-Mount M12 24V Logic Feed
@@ -58,7 +60,7 @@ domains:
    |
    +--- (10 mm^2, 60A MIDI Fuse) ---> [Motor Controller Left Pair (FL + RL)]
    +--- (10 mm^2, 60A MIDI Fuse) ---> [Motor Controller Right Pair (FR + RR)]
-   +--- (10 mm^2, 50A MIDI Fuse) ---> [Toolhead Contactor K3] ---> [OFR-Mount DTP04-4P +48V]
+   +--- (4 mm^2, 25A MIDI Fuse)  ---> [Toolhead Contactor K3] ---> [OFR-Mount DTP04-4P +48V]
 ```
 
 > **Pre-charge is non-negotiable**: Closing a 51.2V LiFePO4 battery directly
@@ -66,8 +68,11 @@ domains:
 > welds contactor contacts shut in under 20 cycles. Always pre-charge through a
 > 50 ohm / 50 W wirewound resistor for 1.5 seconds before closing `K1A`/`K1B`,
 > and wire both contactors' normally-closed auxiliary mirror contacts in series
-> with the Pilz `S33/S34` reset feedback loop so a welded contactor physically
-> prevents reset.
+> with the Pilz `S34` monitored reset feedback loop so a welded contactor
+> physically prevents reset. Feeding the 8-port PoE+ switch from its own
+> isolated 48V DC-DC (`DDR-120C-48`) satisfies the 44-57 V DC IEEE 802.3at
+> requirement and keeps the 24V logic converter comfortably within its 240 W
+> rating.
 
 ## Hardwired safety relay schematic (Pilz PNOZ s4 / Category 3 PL d)
 
@@ -101,7 +106,7 @@ routing from 48V motor phase leads.
   [13] ---+24V---> [14] ---> Main Traction Contactor Coils K1A + K1B (with flyback diodes)
   [23] ---+24V---> [24] ---> Motor Drive STO Ch1/Ch2 Enable + Brake Release Relay K2
   [33] ---+24V---> [34] ---> Toolhead Contactor K3 Coil + OFR-Mount DTP04-4P STO Ch1/Ch2
-  [Y32] ------------------> Jetson Digital Input DI0 & Pixhawk AUX_IN (HIGH = Safety OK)
+  [Y32] ------------------> Jetson Digital Input DI0 & Pixhawk AUX1 (via 24V->3.3V opto; HIGH = Safety OK)
 ```
 
 ### Hardware compute watchdog (autonomous enable gate)
@@ -139,7 +144,7 @@ connectors so no cable can ever be mis-mated in the dark or in mud.
 
 | Connector | Spec | Pin | Signal | Wire gauge |
 |---|---|---|---|---|
-| **Deutsch DTP04-4P (IP68)** | Motor Phase + Brake | 1 | BLDC Phase U | 6 mm^2 (10 AWG) |
+| **Deutsch DTP04-4P (IP68)** | Motor Phase + PE | 1 | BLDC Phase U | 6 mm^2 (10 AWG) |
 | | | 2 | BLDC Phase V | 6 mm^2 (10 AWG) |
 | | | 3 | BLDC Phase W | 6 mm^2 (10 AWG) |
 | | | 4 | Shield Drain / Motor Case PE | 4 mm^2 Green/Yellow |
@@ -156,8 +161,8 @@ connectors so no cable can ever be mis-mated in the dark or in mud.
 
 | Connector | Spec | Pin | Signal | Notes |
 |---|---|---|---|---|
-| **Deutsch DTP04-4P (IP68)** | Switched 48V + STO | 1 | +48V Switched (40 A max) | Cut by `K3` when E-stop trips or unrecognised ID |
-| | | 2 | 48V Power Return (GND) | 10 mm^2 (8 AWG) |
+| **Deutsch DTP04-4P (IP68, Size 12)** | Switched 48V + STO | 1 | +48V Switched (25 A max, fused 25 A) | Cut by `K3` when E-stop trips or unrecognised ID (covers `TH-DOCK` 12.5 A / `TH-WEED` 9.4 A peak; payloads > 25 A require a separate Anderson SB50 or Deutsch DTHD Size 8 feed) |
+| | | 2 | 48V Power Return (GND) | 4 mm^2 (12 AWG, Size 12 contact rating) |
 | | | 3 | Hardware STO Channel 1 (+24V) | Drops to 0V on any Pilz trip |
 | | | 4 | Hardware STO Channel 2 (+24V) | Dual-channel redundant STO |
 | **M12 A-coded 5-pin Female (IP67)** | CANopen + Auto-ID | 1 | CAN Shield | Connected to spine earth at one end only |
@@ -165,7 +170,7 @@ connectors so no cable can ever be mis-mated in the dark or in mud.
 | | | 3 | 0V Logic GND | |
 | | | 4 | CAN_H (500 kbps) | Twisted pair, 120 ohm bus |
 | | | 5 | CAN_L (500 kbps) | Twisted pair |
-| **M12 X-coded 8-pin Female (IP67)** | Gigabit Ethernet + PoE+ | 1-8 | Standard TIA-568B GbE / 802.3at PoE+ | Connects directly to Port 5 of the internal PoE+ switch |
+| **M12 X-coded 8-pin Female (IP67)** | Gigabit Ethernet + PoE+ | 1-8 | Standard TIA-568B GbE / 802.3at PoE+ | Connects directly to Port 6 of the 8-port internal PoE+ switch |
 
 ## CANopen bus topology and node ID allocation
 
@@ -188,20 +193,24 @@ M12 termination plug fitted whenever no toolhead is attached).
 | `0x34` | Toolhead: `TH-DOCK` | 250 ms | Loads stationary-launch brake interlock & 48V-to-6S charger |
 | `0x35` | Toolhead: `TH-UTIL` | 250 ms | Loads utility flatbed & electric-fence voltage reader |
 
-## Internal Ethernet and PoE+ network plan (`10.42.0.0/24`)
+## Internal Ethernet and PoE+ network plan (`10.42.0.0/24` & `10.42.1.0/24`)
 
-Use static IPv4 reservations on the internal subnet so sensors never shift IP
-addresses during field reboots.
+Use static IPv4 reservations on two non-overlapping subnets: `10.42.0.0/24` on
+the 8-port industrial PoE+ switch (Ports 1 to 6 used, Ports 7 to 8 spare) and a
+dedicated point-to-point `10.42.1.0/24` subnet on Jetson `eth1` for the Livox
+Mid-360 so dual NICs on Linux never share the same `/24` prefix or suffer ARP
+flux.
 
-| IP Address | Device | Switch port | PoE | Purpose |
+| IP Address | Device | Switch port / NIC | PoE | Purpose |
 |---|---|---|---|---|
-| `10.42.0.1` | Teltonika RUTX11 Router | Uplink / Port 1 | No (24V DC) | Dual-SIM LTE WAN, NTRIP RTK corrections, local Wi-Fi AP, WireGuard VPN |
-| `10.42.0.10` | Seeed reComputer J4012 (`eth0`) | Port 2 | No (24V DC) | Primary ROS 2 Jazzy autonomy & perception host |
-| `10.42.0.11` | Holybro Pixhawk 6X (`ETH`) | Port 3 | No (5V PM) | MAVROS2 / micro-XRCE-DDS low-latency Ethernet link |
-| `10.42.0.20` | Livox Mid-360 3D LiDAR | Direct `eth1` on J4012 (or Port 4) | No (12/24V) | Dedicated 3D point-cloud UDP stream (avoids switch contention) |
-| `10.42.0.21` | Front Luxonis OAK-D Pro W PoE | Port 4 (PoE+) | 802.3af | Forward stereo depth & obstacle/crop-row perception |
-| `10.42.0.22` | Rear Luxonis OAK-D Pro W PoE | Port 5 (PoE+) | 802.3af | Rear obstacle protection during headland reversing |
-| `10.42.0.30` | Active `OFR-Mount` Toolhead | External M12 X-coded | 802.3at | Downward weed camera (`TH-WEED`), canopy cameras, or dock computer |
+| `10.42.0.1/24` | Teltonika RUTX11 Router | Switch Port 1 | No (24V DC) | Dual-SIM LTE WAN, NTRIP RTK corrections, local Wi-Fi AP, WireGuard VPN |
+| `10.42.0.10/24` | Seeed reComputer J4012 (`eth0`) | Switch Port 2 | No (24V DC) | Primary ROS 2 Jazzy autonomy & perception host |
+| `10.42.0.11/24` | Holybro Pixhawk 6X (`ETH`) | Switch Port 3 | No (5V PM) | MAVROS2 / micro-XRCE-DDS low-latency Ethernet link |
+| `10.42.0.21/24` | Front Luxonis OAK-D Pro W PoE | Switch Port 4 (PoE+) | 802.3af | Forward stereo depth & obstacle/crop-row perception |
+| `10.42.0.22/24` | Rear Luxonis OAK-D Pro W PoE | Switch Port 5 (PoE+) | 802.3af | Rear obstacle protection during headland reversing |
+| `10.42.0.30/24` | Active `OFR-Mount` Toolhead | Switch Port 6 -> External M12 X-coded | 802.3at | Downward weed camera (`TH-WEED`), canopy cameras, or dock computer |
+| `10.42.1.1/24` | Seeed reComputer J4012 (`eth1`) | Direct NIC (`GbE LAN 1`) | No | Dedicated LiDAR interface on separate subnet |
+| `10.42.1.20/24` | Livox Mid-360 3D LiDAR | Direct to J4012 `eth1` | No (24V DC) | Dedicated 3D point-cloud UDP stream (zero switch contention) |
 
 ## Controller port and pinout maps
 
@@ -224,8 +233,8 @@ addresses during field reboots.
 | J4012 Port | Connected device | Signal | Notes |
 |---|---|---|---|
 | `DC IN (12-24V)` | Fused 24V always-on logic rail (5 A) | 24V DC | Screw terminal with strain relief |
-| `GbE LAN 0` | Internal PoE+ Switch (`10.42.0.10`) | 1000BASE-T | Pixhawk MAVLink, OAK-D cameras, LTE router, Toolhead Ethernet |
-| `GbE LAN 1` | Livox Mid-360 (`10.42.0.20`, static `10.42.0.9/24` or VLAN) | 1000BASE-T | Dedicated direct link for zero-drop LiDAR packets |
+| `GbE LAN 0` | Internal 8-port PoE+ Switch (`10.42.0.10/24`) | 1000BASE-T | Pixhawk MAVLink, OAK-D cameras, LTE router, Toolhead Ethernet |
+| `GbE LAN 1` | Livox Mid-360 (`10.42.1.20/24`, host `10.42.1.1/24`) | 1000BASE-T | Dedicated point-to-point subnet for zero-drop LiDAR packets |
 | `CAN0` | `OFR-1` CANopen Backbone | 500 kbps isolated CAN | Motor drives (`0x11-14`), BMS (`0x01`), Safety I/O (`0x20`), Toolheads (`0x31-35`) |
 | `DI0` | Pilz PNOZ `Y32` Safety-OK (24V opto-isolated input) | 24V Digital IN | HIGH = safety loop closed; LOW = E-stop active (triggers Nav2 cancel) |
 | `DI1` | Manual / Autonomous Key-Switch selector | 24V Digital IN | Hardware mode switch on chassis panel |

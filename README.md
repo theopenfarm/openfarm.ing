@@ -8,8 +8,10 @@ ground by canopy temperature), and the findings become a prescription the
 machine you already own can load. On the demonstration field that means the
 boom opens over **4.71 of 24.6 hectares** instead of all of it.
 
-This repository is the marketing site and the public API behind it, built on
-[Stacks](https://github.com/stacksjs/stacks).
+This repository is the Open Farming platform: the marketing site, the
+multi-holding farmer console, the interactive herding/security/agronomy
+playgrounds, orchard tree adoption, the native desktop and mobile apps, and the
+HTTP API behind them, built on [Stacks](https://github.com/stacksjs/stacks).
 
 The documentation lives in `docs/` and is published at
 [openfarm.ing/docs](https://openfarm.ing/docs): how the platform works, all 21
@@ -23,15 +25,15 @@ locally with `./buddy build:docs`.
 
 | Path | What lives there |
 |---|---|
-| `app/Support/content/` | The source of truth for all site content: 21 capabilities, 16 use cases, and the demonstration field's generator |
+| `app/Support/content/` | Source of truth for site content: 21 capabilities, 16 use cases, the deterministic demo field, demo livestock/records, legal notice, and native privacy manifest |
 | `app/Support/catalog.ts` | The shared read layer. Every page and every endpoint goes through it |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
 | `app/Models/` | Thirty-five models: the public catalog (`Feature`, `UseCase`), lead intake and mail (`DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`), the GDPR request ledger (`GdprRequest`), farm operations, orchard tree adoption, and farm security. [Architecture](docs/guide/architecture.md) explains each one |
-| `app/Actions/Catalog/` | The public read API |
-| `app/Actions/Leads/` | The field-visit booking endpoint, the only public write of its own |
-| `app/Actions/SubscriberEmailAction.ts` | The framework's subscribe handler, published into userland |
-| `app/Commands/CatalogSync.ts` | `buddy catalog:sync`, which publishes the content into the database |
-| `resources/views/` | The site. `features/[slug].stx` and `use-cases/[slug].stx` render every detail page |
+| `app/Actions/` | Domain HTTP actions across 17 namespaces (catalog, dashboard, agronomy, herding, drone, fleet, security, integrations, team, account, auth, native, trees, payments, health, leads, newsletter) |
+| `app/Commands/` | 26 registered Buddy CLI commands (`catalog:sync`, `demo:fill`, `compliance:audit`, `docs:audit`, and more) |
+| `app/Jobs/` & `app/Scheduler.ts` | 25 background jobs and 17 scheduled tasks covering flight scheduling, herding, security watchdogs, retention sweeps, and alerts |
+| `app/Desktop/` & `resources/native/` | Native macOS Craft AppKit desktop app and iOS/Android mobile apps |
+| `resources/views/` | Server-rendered stx views for the marketing site, farmer console, playgrounds, and orchard tree adoption |
 | `public/site.css` | The design tokens, and the CSS that utilities cannot express |
 | `config/cloud.ts` | Deploy configuration: a tenant on the shared Stacks box |
 
@@ -56,6 +58,7 @@ Requires Bun 1.4.5, the version CI and production run (`engines` in `package.jso
 asks for `^1.4.5`), and SQLite 3.47.2 or newer.
 
 ```bash
+cp .env.example .env
 bun install
 ```
 
@@ -67,8 +70,12 @@ bun install
 ./buddy dev
 ```
 
-The site is then on `http://localhost:3100`. This project owns :3100/:3108/:3106
-so it can run alongside another Stacks app. For pretty HTTPS URLs
+With `.env` copied from `.env.example`, the site listens on
+`http://localhost:3100` (ports `:3100`, `:3108`, and `:3106` so it can run
+alongside another Stacks app; without `.env`, `config/ports.ts` defaults to
+`:3000`). To populate a local dashboard with seeded holdings, parcel polygons,
+and sample flight recordings, run `./buddy seed && ./buddy demo:fill` and
+attach a holding with `./buddy demo:account`. For pretty HTTPS URLs
 (`https://openfarming.localhost`) run `./buddy setup:ssl` once; it needs sudo to
 bind :443 and to trust the local certificate authority.
 
@@ -106,7 +113,7 @@ them, and `GET /api/openapi.json` describes the whole surface.
 | `GET /api/use-cases/{slug}` | One operation with its capabilities in priority order |
 | `GET /api/field-report` | The whole flight record: every detection and the prescription geometry |
 | `POST /api/demo-requests` | Records a field-visit enquiry. Rate limited |
-| `POST /api/email/subscribe` | Records a subscriber. Rate limited, deduplicated |
+| `POST /api/email/subscribe` | Starts double opt-in waitlist signup and emails a confirmation link for `POST /api/email/subscribe/confirm`. Rate limited, deduplicated |
 
 `/api/field-report` carries `sample: true` in the payload so no consumer can
 present those figures as a customer's results by accident.
@@ -129,10 +136,14 @@ fragment. SQLite lives at
 so the catalog and any enquiries survive a deploy.
 
 **Pushing to `main` deploys production.** The CI workflow gates the deploy on
-lint, typecheck and tests, so a red build means no deploy. The credentials it
-needs are repository secrets: `DEPLOY_SSH_KEY`, `HCLOUD_TOKEN`,
-`PORKBUN_API_KEY`, `PORKBUN_SECRET_KEY`, `APP_KEY` and
-`DOTENV_PRIVATE_KEY_PRODUCTION`.
+`bun run check` (types, lint, i18n, docs, migrations, FIM integrity,
+dependencies, sunsets, and discovery), the docs build, cold-boot smoke and
+migration rehearsal, the 4-shard test suite, and the planning-worker
+qualification job, so a red build means no deploy. Repository secrets supply
+`DEPLOY_SSH_KEY`, `HCLOUD_TOKEN`, `APP_KEY`, `DOTENV_PRIVATE_KEY_PRODUCTION`,
+and optional `PORKBUN_API_KEY` / `PORKBUN_SECRET_KEY` (wildcard TLS);
+Cloudflare DNS and cache-purge credentials live encrypted inside
+`.env.production`.
 
 To deploy by hand:
 

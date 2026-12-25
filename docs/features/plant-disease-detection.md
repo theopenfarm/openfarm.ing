@@ -56,10 +56,20 @@ same field's own previous flight produces a map of what changed.
 ## Where it matters most
 
 [Winter wheat](/use-cases/arable#winter-wheat-and-barley),
+[oilseed rape](/use-cases/arable#oilseed-rape),
+[sugar beet](/use-cases/arable#sugar-beet),
 [potatoes](/use-cases/arable#potatoes),
 [vineyards](/use-cases/permanent#vineyards),
 [orchards](/use-cases/permanent#orchards),
-[hops](/use-cases/permanent#hops).
+[hops](/use-cases/permanent#hops),
+[glasshouses](/use-cases/protected#glasshouses-and-protected-crops).
+
+### Live app and API surface
+
+Today the platform runs deterministic infection and spectral models at
+`POST /api/agronomy/{disease-risk,spectral,bbch-forecast,pome-fruit,viticulture,seed-potato,copper-cap,mycotoxin}`.
+See [Agronomy & EU compliance](/guide/agronomy-compliance) and
+[HTTP API](/guide/api).
 
 ## Build it
 

@@ -38,6 +38,16 @@ it is the one this guide is mostly about.
 | [Regulation](/build/regulation) | EU and German rules that change what you can build |
 | [Ground robotics (`OFR-1`)](/robotics/) | Modular commercial-pilot rover core, swappable toolheads, wiring, bring-up configs and EU Machinery Regulation safety |
 
+## Which hardware path fits your operation?
+
+| Starting goal | Recommended path | Read next |
+|---|---|---|
+| Prove stitching & prescription export before buying an aircraft | **Tier 0** processing workstation (`€1,600 to €3,700`) | [Costs](/build/costs#tier-0-prove-the-pipeline), [Prescriptions](/build/software/prescriptions) |
+| Paid dawn fawn searches or baseline field mapping | **Tier 1** Class B airframe + thermal or APS-C RGB | [Airframes](/build/airframes), [Sensors](/build/sensors) |
+| Multi-farm scouting & variable-rate maps | **Tier 2** two-aircraft operator kit | [Costs](/build/costs#tier-2-full-survey-operator), [Regulation](/build/regulation) |
+| Zero-herbicide spot weeding, glasshouses, or mobile field charging | **Ground robotics (`OFR-1`)** modular rover | [Robotics (`/robotics/`)](/robotics/), [Toolheads](/robotics/toolheads) |
+| Daily unattended patrols on one holding | **Tier 3** dock station + Specific-category SORA | [Docks](/build/docks), [Regulation](/build/regulation#when-you-leave-the-open-category) |
+
 ## The build order that works
 
 Do not start with the aircraft. Start with the thing that produces a

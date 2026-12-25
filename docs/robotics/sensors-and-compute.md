@@ -100,10 +100,10 @@ across a yard.
 | **Autonomy computer** | [Seeed reComputer Industrial J4012](https://www.seeedstudio.com/reComputer-Industrial-J4012-p-5684.html) (Jetson Orin NX 16 GB, fanless, -20 to 60 C, 2x GbE, 1x CAN, DIO, 12-24V input) | [Antratek](https://www.antratek.de), [Mouser EU](https://eu.mouser.com) | [Seeed Studio](https://www.seeedstudio.com), [DigiKey](https://www.digikey.com) | €1,050 to €1,350 |
 | **NVMe storage** | 1 TB industrial TLC M.2 2280 NVMe (-40 to 85 C, e.g. Swissbit / ATP / Transcend industrial) | [Mouser EU](https://eu.mouser.com), [Reichelt](https://www.reichelt.de) | [DigiKey](https://www.digikey.com) | €120 to €200 |
 | **Real-time controller** | [Holybro Pixhawk 6X](https://holybro.com/products/pixhawk-6x) (with Ethernet base) or [Cube Orange+](https://www.cubepilot.com) | [Drone Parts Center](https://www.drone-parts-center.com) | [GetFPV](https://www.getfpv.com) | €300 to €450 |
-| **Industrial PoE+ switch** | 5-port unmanaged/managed industrial GbE PoE+ switch (24-48V DC input, DIN-rail, -40 to 75 C, e.g. Teltonika TSW202 or Moxa EDS) | [Antratek](https://www.antratek.de), [Reichelt](https://www.reichelt.de) | [DigiKey](https://www.digikey.com) | €180 to €320 |
+| **Industrial PoE+ switch** | 8-port unmanaged/managed industrial GbE PoE+ switch (44-57V DC input via dedicated isolated 48V DC-DC, DIN-rail, -40 to 75 C, e.g. Teltonika TSW200/TSW212 or Moxa EDS-P206A/P510) | [Antratek](https://www.antratek.de), [Reichelt](https://www.reichelt.de) | [DigiKey](https://www.digikey.com) | €220 to €380 |
 | **Cellular / Wi-Fi router** | [Teltonika RUTX11](https://teltonika-networks.com/products/routers/rutx11) (dual-SIM LTE Cat 6 failover, external MIMO puck antenna on roof, WireGuard VPN) | [Teltonika EU resellers](https://teltonika-networks.com) | [SparkFun](https://www.sparkfun.com), [Teltonika US](https://teltonika-networks.com) | €220 to €320 |
 | **Manual RC link (commissioning & loading)** | EU-compliant 2.4 GHz or 868 MHz ExpressLRS / FrSky industrial RC transmitter (CE/RED LBT firmware) | [Globe Flight](https://www.globe-flight.de) | [GetFPV](https://www.getfpv.com) | €150 to €280 |
-| **Wireless safety E-stop** | Certified PL d / Cat. 3 EU 868 MHz safety remote (e.g. [Tyro Indus/Gemini](https://www.tyroremotes.com), [Tele Radio Tiger](https://www.tele-radio.com) or [Gross-Funk](https://www.gross-funk.de)) | Direct EU manufacturer | US regional 915 MHz variant | €650 to €1,200 |
+| **Wireless safety E-stop** | Certified PL d / Cat. 3 EU 868 MHz safety remote (e.g. [Tyro Indus/Gemini](https://www.tyroremotes.com), [Tele Radio Tiger](https://www.tele-radio.com) or [Gross-Funk](https://www.gross-funk.de)) | Direct EU manufacturer | US regional 915 MHz variant | €650 to €1,100 |
 
 > Do **not** confuse the manual RC driving transmitter with the wireless safety
 > E-stop. A hobby RC receiver has no safety certification and fails silently.
@@ -113,17 +113,19 @@ across a yard.
 
 ## Power budget and expected field runtime
 
-Measured against the standard **3.07 kWh** (48V 60 Ah) LiFePO4 pack assuming
-85% usable energy (2,610 Wh to keep a 15% return-to-headland reserve) and 90%
-powertrain/DC-DC conversion efficiency:
+Measured against the standard **3.07 kWh** 48V-class 16S LiFePO4 pack (51.2 V
+nominal x 60 Ah = 3,072 Wh; extended pack 51.2 V x 100 Ah = 5,120 Wh) assuming
+**85% usable battery energy** (keeping a 15% return-to-headland reserve) and
+**90% powertrain/DC-DC conversion efficiency**, which delivers **2,349 Wh** net
+at the load on the 3.07 kWh pack and **3,917 Wh** net on the 5.12 kWh pack:
 
 | Operating profile | Compute & sensors | Traction motors | Toolhead | Total draw | Usable runtime (3.07 kWh) | Usable runtime (5.12 kWh) |
 |---|---|---|---|---|---|---|
 | Idle / parked / uploading | 85 W | 0 W (brakes locked) | 0 W | ~85 W | > 24 hr | > 40 hr |
-| Flat scouting (`TH-SCOUT` / `TH-CANOPY`) | 85 W | 220 W | 50 W | ~355 W | ~7.3 hr | ~12.2 hr |
-| Rolling pasture patrol (`TH-UTIL`) | 85 W | 340 W | 25 W | ~450 W | ~5.8 hr | ~9.6 hr |
-| Active mechanical weeding (`TH-WEED`, 0.4 m/s) | 95 W | 260 W | 320 W | ~675 W | ~3.9 hr | ~6.4 hr |
-| Mobile drone recharging (`TH-DOCK`, parked) | 85 W | 0 W | 500 W | ~585 W | 4 to 5 drone packs | 7 to 8 drone packs |
+| Flat scouting (`TH-SCOUT` / `TH-CANOPY`) | 85 W | 220 W | 50 W | ~355 W | ~6.6 hr | ~11.0 hr |
+| Rolling pasture patrol (`TH-UTIL`) | 85 W | 340 W | 25 W | ~450 W | ~5.2 hr | ~8.7 hr |
+| Active mechanical weeding (`TH-WEED`, 0.4 m/s) | 95 W | 260 W | 320 W | ~675 W | ~3.5 hr | ~5.8 hr |
+| Mobile drone recharging (`TH-DOCK`, parked) | 85 W | 0 W | 500 W | ~585 W | 4 drone packs | 6 to 7 drone packs |
 
 ## Where this repository and processing box fit
 

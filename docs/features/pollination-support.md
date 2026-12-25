@@ -55,6 +55,15 @@ and a missed window shows up directly in fruit set.
 [orchards](/use-cases/permanent#orchards),
 [berries](/use-cases/permanent#soft-fruit-and-berries).
 
+### Live app, API & ground robotics
+
+Today the platform coordinates pollinator safety and protected-crop climate via
+`POST /api/agronomy/{apiary,greenhouse-vpd,bee-protection,soft-fruit-tunnel}`
+and `POST /api/herding/beekeeping-compliance-check`. For propeller-free indoor
+airflow pollination inside glasshouses, see
+[`OFR-1N` + `TH-CANOPY`](/robotics/toolheads#3-th-canopy-protected-crop-orchard-and-vineyard-rig).
+See [Agronomy & EU compliance](/guide/agronomy-compliance).
+
 ## Build it
 
 Be honest about the state of the evidence here. Airflow-assisted pollination

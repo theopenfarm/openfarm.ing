@@ -22,8 +22,10 @@ page. See [Deployment](/guide/deployment#where-the-flight-pipeline-would-run).
 
 ## The record model
 
-This repository already carries it. See
-[Architecture](/guide/architecture#the-domain-model) for the full table.
+This repository already carries the full 35-model domain schema (scouting,
+herding, security, and orchard tree adoption). The core scouting subset is
+shown below; see [Architecture](/guide/architecture#the-domain-model) for all
+35 models.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
@@ -113,14 +115,17 @@ passed their [quality gates](/build/software/ingest#quality-gates).
 
 Get this right before the second customer, not after.
 
-This repository's approach, worth copying: the console **never accepts a farm
-id from the request**. Every read re-derives the holding from the signed-in
-user, and every write does the same and ignores any farm the request names. The
-generated REST reads use native model ownership to resolve the caller's
-current holdings. [`FarmScope`](/guide/architecture#multi-tenancy) checks
-holding eligibility and selectors; the model scope confines both lists and
-individual rows. Generic mutations on the eight farm resources are withheld;
-domain Actions own those workflows.
+This repository's approach, worth copying: console reads and domain writes
+validate every holding selector (`?farm=` / `farm_id`) through
+`accessibleFarmFor()` and `holdingsForAction()` against owned holdings,
+delegated RBAC roles, and field-level scope (`reachCovers()`), returning `422`
+on malformed selectors and `403` on out-of-scope holdings. The generated REST
+reads use native model ownership (`ownedFarmIds`) across all **fourteen**
+`useApi` farm resources (9 operational + 5 security).
+[`FarmScope`](/guide/architecture#multi-tenancy) checks holding eligibility and
+selectors; the model scope confines both lists and individual rows. Generic
+mutations on all fourteen farm resources are withheld; domain Actions own those
+workflows.
 
 The processing pipeline needs the same discipline: object storage keys and
 processing jobs scoped by farm, and no path that takes a farm id from anywhere

@@ -61,6 +61,22 @@ reasonable precautions were taken.
 [contractors](/use-cases/operators#agricultural-contractors),
 [cooperatives](/use-cases/operators#cooperatives-and-large-estates).
 
+## Worked example (modelled holding) & live API
+
+On `Weidehof Sonnenau` (`app/Support/content/demo-livestock.ts`), a 14-minute
+pre-mowing thermal search over `Hausweide` at `03:50 UTC` on 2 June 2026
+located two roe deer fawns (confidences `0.94` and `0.91`), both carried out
+before mowing.
+
+In the app today, farmers issue expiring zero-login volunteer links via
+`POST /api/wildlife/rescue-links` (opened at `/rescue/{token}` with `?format=gpx`
+and `?format=kml` handheld GPS downloads), volunteers confirm both rescue and
+post-mowing basket release via `POST /api/wildlife/rescue/{token}/confirm`, and
+holdings audit the 4-hour freshness and mowing-corridor rules via
+`POST /api/wildlife/kitzrettung-audit` and `POST /api/wildlife/mowing-corridor-check`.
+See [Regulatory compliance matrix](/guide/regulatory-compliance#3-strict-german-tierschg-amp-eu-animal-welfare-compliance)
+and [HTTP API](/guide/api#prescriptions-sustainability-wildlife-rescue-amp-observability).
+
 ## Build it
 
 The best first capability to build: the cheapest payload, the clearest legal

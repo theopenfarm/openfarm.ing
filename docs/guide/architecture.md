@@ -34,18 +34,22 @@ ever disagree, that is a bug rather than a stale copy.
 
 | Path | What lives there |
 |---|---|
-| `app/Support/content/` | Authored content: 21 capabilities, 16 use cases, and the demonstration field's generator |
+| `app/Support/content/` | Authored content (8 modules): 21 capabilities, 16 use cases, the demonstration field generator, seeded demo livestock/ground/records, legal operator details, and the native privacy manifest |
 | `app/Support/catalog.ts` | The shared read layer. Every page and every endpoint goes through it |
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
-| `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
+| `app/Support/dashboard.ts` | Holding loader (`accessibleFarmFor`, `accessibleFarmsFor`, `farmFor`) and `?farm=` selector parsing |
+| `app/Support/holding-request.ts` | Authorizes write requests (`holdingsForAction`, `ownedHoldingForAction`) against holding ownership, RBAC roles, and field-level scope |
+| `app/Support/interoperability.ts` | Generates the OpenAPI 3.1 specification (432 operations across 412 paths) and the typed TypeScript SDK |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
 | `app/Models/` | Thirty-five models: `Feature`, `UseCase`, `DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `DetectionPhoto`, `FlightTrack`, `FlightFrame`, `FarmAerial`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdCount`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), the orchard tree adoption domain (`TreeOffering`, `TreeAdoption`, `TreeUpdate`, `TreeShipment`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
 | `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, `Newsletter/`, `Payments/`, `Trees/`, and `Leads/` |
+| `app/Events.ts` | Domain event map wiring herd moves, security incidents, perimeter updates, visit bookings, and sign-ups to listener actions |
 | `app/Commands/` | 26 registered CLI commands: `site:discovery`, `catalog:sync`, `og:generate`, `demo:account`, `demo:fill`, `imagery:attach`, `docs:shots`, `herding:sim`, `herding:precompute`, `surveys:import`, `security:ops`, `db:verify-snapshot`, `db:checkpoint`, `security:verify-chain`, `ops:audit`, `db:stats`, `i18n:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `security:fim-audit`, `ops:sbom`, `security:deps-audit`, `security:sunset-audit`, `compliance:audit`, and `docs:audit`. The framework's own commands, such as `db:backup`, come on top |
 | `app/Jobs/` | Twenty-five background jobs: `ScheduleCapabilityFlights`, `PlanHerdMoves`, `PurgeExpiredSecurityClips`, `MonitorSecurityHeartbeats`, `MonitorLoneWorkerCheckIns`, `DeliverAlerts`, `MonitorHerdDrives`, `CheckSecurityExpiries`, `WarnFrostNights`, `WatchDrones`, `RefreshAerials`, `RunSecurityReadinessDrill`, `RunRetentionSweep`, `PurgeDetachedHoldings`, `RunWave9ComplianceWatchdog`, `AuditIntegrityAndEnergy`, `SendWeeklyHoldingDigest`, `PurgeUnconfirmedSignups`, `SendWelcomeEmail`, `SendSignUpEmail`, `SendPasswordResetLink`, `SendTeamInvitation`, `SendVisitBookingNotice`, `SendTreeAdoptionEmail`, and `ReconcileTreeSubscriptions` |
 | `app/Middleware/FarmScope.ts` | Checks holding eligibility and requested selectors before generated REST handlers |
-| `app/Support/farmer-ownership.ts` | Resolves native model ownership from current holdings and missions |
-| `resources/views/` | The site. `features/[slug].stx` and `use-cases/[slug].stx` render every detail page |
+| `app/Support/farmer-ownership.ts` | Resolves native model ownership (`ownedFarmIds`, `ownedUserIds`) across owned holdings and unrestricted `owner`/`co_manager` grants |
+| `app/Desktop/` & `resources/native/` | Native Craft AppKit macOS app, local discovery agent, and iOS/Android mobile targets |
+| `resources/views/` | Server-rendered stx templates for the marketing site, farmer console, playgrounds, orchard tree adoption, and zero-login responder/rescue views |
 | `public/site.css` | Design tokens, and the CSS that utilities cannot express |
 | `config/cloud.ts` | Deploy configuration: a tenant on the shared Stacks box |
 
@@ -54,12 +58,17 @@ ever disagree, that is a bug rather than a stale copy.
 Thirty-five models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; nineteen describe farm operations and survey evidence; four describe orchard tree adoption subscriptions and harvest shipments; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
 
 ```
-Farm ──┬── Field ──┬── Mission ──┬── Detection
-       │           │             └── TreatmentMap
+Farm ──┬── Field ──┬── Mission ──┬── Detection ── DetectionPhoto
+       │           │             ├── TreatmentMap
+       │           │             └── FlightTrack / FlightFrame
+       │           ├── FieldSeason / ConfirmedApplication
        │           ├── SurveyEvidence ── SurveyEvidenceFile
-       │           └── Herd ── HerdMove
+       │           └── Herd ── HerdCount / HerdMove
+       ├── FarmAerial
        ├── Drone ──┘
        ├── FarmCapability
+       ├── TreeOffering ──┬── TreeAdoption ── TreeShipment
+       │                  └── TreeUpdate
        └── Security (SecuritySensor, SecurityIncident, SecurityPermit,
                      PerimeterZone, AuthorizedPresence)
 ```
@@ -71,23 +80,25 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `DemoRequest` | Inbound farm field-visit request | Only unauthenticated public write (rate-limited); each one mails the team |
 | `AccountPreference` | The language of an account's mail and whether the Monday digest comes | One row per account, set at sign-up or on `/account`; no API routes |
 | `EmailSuppression` | An address mail must not go to, and why: `bounce`, `complaint`, `unsubscribe` or `manual` | Checked by the mailer before every send; no API routes |
+| `NewsletterConsent` | Double opt-in confirmation timestamp, locale, and token hash for waitlist subscribers | Created when a subscriber confirms via `POST /api/email/subscribe/confirm`; no API routes |
 | `GdprRequest` | One row per data-subject request acted on: the type (`erasure` here), the account id, who asked and per-table counts, never values | The framework's ledger, written by `eraseSubject` inside the account deletion's transaction; no API routes |
 | `Farm` | The holding: name, region, hectares, segment, `user_id` | The demonstration farm's `user_id` is null on purpose, so it appears on no dashboard |
 | `Field` | The parcel: crop, hectares, boundary ring, latitude and longitude | `boundary` is a normalised 0..1 ring, not a projected polygon |
 | `Drone` | The aircraft in the fleet | Which drone flies is decided at dispatch, not at planning |
 | `Mission` | One flight: `purpose` (a feature slug), `status`, `flown_at`, `resolution_cm`, `duration_minutes`, and the orthomosaic fields | `status` is one of `scheduled`, `flying`, `processing`, `complete`, `weather_cancelled`, `cancelled`, `failed` |
-| `Detection` | One finding: `kind`, `label`, `x`, `y`, `area_m2`, `severity`, `confidence`, `status` | `kind` is one of `weed`, `disease`, `pest`, `nutrient`, `moisture`, `compaction`, `wildlife`, `gap`, `livestock`, `fence`, `intruder`, `perimeter` |
+| `Detection` | One finding: `kind`, `label`, `x`, `y`, `area_m2`, `severity`, `confidence`, `status` | `kind`: `weed`, `disease`, `pest`, `nutrient`, `moisture`, `compaction`, `wildlife`, `gap`, `livestock`, `fence`, `intruder`, `perimeter`. `status`: `open`, `review`, `confirmed`, `treated`, `dismissed` |
 | `FieldSeason` | One crop on one field in one harvest year, with its yield, price and costs per hectare | A figure nobody entered is null, never zero, so no margin is made up |
 | `ConfirmedApplication` | Immutable operator evidence for an applied map revision, or for a spray made without a map | Supplies spray journals and measured nitrogen mass |
 | `OperationReceipt` | Scoped request hash and response committed with the mutation | Replays retries without repeating database work |
 | `DetectionPhoto` | The photo of a finding added by hand, as a cleaned JPEG | In the database, so backups, export and deletion cover it |
 | `FlightTrack` | Where the drone was during one flight, and on a herd drive where the mob was | One per flight. `source` says whether a drone sent it or it is a sample on a demonstration holding |
 | `FlightFrame` | One picture from the onboard camera, with the second and place it was taken | A cleaned JPEG in the database, deleted after 60 days |
+| `FarmAerial` | Cached official survey-authority orthophoto tile metadata and bounds for a holding | Refreshed by `RefreshAerials` from 13 German states plus NL, Flanders, CH, FR, and ES |
 | `TreatmentMap` | The prescription: zone geometry and `treated_hectares` | The thing a sprayer actually loads |
-| `FarmCapability` | A standing instruction: feature slug, `status`, `cadence_days`, optional `field_id` | `status` is `active`, `paused` or `requested` |
+| `FarmCapability` | A standing instruction: feature slug, `status`, `cadence_days`, optional `field_id` | `status` is `active`, `paused`, `requested`, or `disabled` |
 | `Herd` | A livestock mob: species, head count, current `field_id`, and `pressure_profile` | Moves update `field_id` on completion |
 | `HerdCount` | One line of a herd's head-count history: `head`, `expected` and whether it came from a size change, a count or a drive | Kept as counted; the herd row holds the current numbers |
-| `HerdMove` | A proposed, authorised, flying, completed, rejected, expired, or aborted mob move | Freezes the welfare envelope at authorisation time |
+| `HerdMove` | A `planned`, `authorised`, `flying`, `complete`, `rejected`, `expired`, or `aborted` mob move | Freezes the welfare envelope at authorisation time |
 | `SurveyEvidence` | Verified synthetic survey receipt bound to a live field revision and SHA-256 digests | Never creates operational flights or prescriptions |
 | `SurveyEvidenceFile` | Retained original evidence files verified against stored SHA-256 on download | Private to the owning grower |
 | `SecuritySensor` | Registered perimeter, asset, barn, fence, BMS, and RF sensors per holding | Feeds multi-sensor noisy-OR fusion |
@@ -115,17 +126,29 @@ points at.
 
 Two separate mechanisms, because there are two separate surfaces.
 
-**The console** never accepts a farm id from the request. Every dashboard read
-re-derives the holding from the signed-in user through `farmFor(userId)`, and
-every dashboard write does the same and ignores any farm the request names.
-A request cannot name a holding, therefore it cannot name somebody else's.
+**The console and domain actions** allow a user who owns multiple holdings or
+holds delegated team access (`co_manager`, `agronomist`, `contractor`,
+`night_watch`) to select a holding via `?farm=<id>` / `farm_id`, while never
+trusting that selector unverified. Dashboard reads resolve the active holding
+through `accessibleFarmFor()` (`app/Support/dashboard.ts`), and dashboard
+writes validate the selector through `holdingsForAction(request, farmer, permission)`
+(`app/Support/holding-request.ts`) against `accessibleFarmsFor()`, RBAC role
+permissions, and field-level scope (`reachCovers()`). Malformed or conflicting
+selectors fail with `422`; foreign or out-of-scope selectors fail with `403`.
+Owner-only actions (such as team grants or account-level holding changes) use
+`ownedHoldingForAction()`. Support staff with an admin role can open read-only
+views through `app/Support/staff-access.ts`.
 
 **The generated REST endpoints** use native model `ownership` declarations.
-Fields, drones, capabilities, herds, herd moves and missions resolve their
-`farm_id` against all holdings currently owned by the authenticated caller.
-Detections and treatment maps resolve `mission_id` through those holdings.
-The resolver queries the app models on each request, so deleted or reassigned
-holdings stop granting access. Both lists and individual rows use this scope.
+All fourteen `useApi` farm resources (`Farm`, `Field`, `Drone`,
+`FarmCapability`, `Herd`, `HerdMove`, `Mission`, `Detection`, `TreatmentMap`,
+`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, and
+`AuthorizedPresence`) resolve `farm_id` (or `id` on `Farm`) through
+`ownedFarmIds()` (`app/Support/farmer-ownership.ts`), which merges directly
+owned holdings (`farms.user_id`) with unrestricted holding-wide `owner` and
+`co_manager` grants for verified emails. `TreeAdoption` uses `ownedUserIds()`.
+Because the resolver queries live holdings on every request, deleted or revoked
+access stops immediately for both list and single-row queries.
 
 `FarmScope` checks holding eligibility and rejects foreign, malformed or
 repeated holding selectors. An account with no holding gets a 403. It does
@@ -133,7 +156,7 @@ not rewrite request URLs or supply the row scope. A caller with several
 holdings can read all of their holdings without exposing another account's
 rows.
 
-These eight generated resource APIs publish `index` and `show` only. Domain
+These fourteen generated resource APIs publish `index` and `show` only. Domain
 Actions own customer mutations and workflow transitions. Declaring ownership
 does not enable generic mission completion, herd movement or prescription
 writes.
@@ -148,14 +171,29 @@ of somebody's real numbers.
 
 ## Scheduling
 
-`app/Scheduler.ts` runs `ScheduleCapabilityFlights` at 05:30 Europe/Berlin and
-`PlanHerdMoves` at 06:00 Europe/Berlin daily. `ScheduleCapabilityFlights`
-converts active flight-eligible `FarmCapability` rows into `Mission` rows when
-their cadence has come round; `PlanHerdMoves` proposes `planned` `HerdMove`
-records that still wait for human authorisation, and lapses unanswered
-proposals and unused authorisations.
+`app/Scheduler.ts` runs **17 background jobs** plus two production backup
+commands (`db:backup` at 04:15 and `db:restore-test` at 05:00) on
+`Europe/Berlin` time. Nothing is scheduled in the 02:00 to 03:00 DST dead zone,
+and `queueMissedJobs()` (`app/Support/notifications/missed-jobs.ts`) catches up
+any daily or weekly run missed during a restart.
 
-Three things it deliberately does not do:
+| Cadence | Jobs |
+|---|---|
+| Every minute | `DeliverAlerts` |
+| Every 5 minutes | `MonitorSecurityHeartbeats`, `MonitorLoneWorkerCheckIns`, `MonitorHerdDrives` |
+| Every 10 minutes | `RefreshAerials` |
+| Hourly | `PurgeExpiredSecurityClips`, `WarnFrostNights`, `WatchDrones` |
+| Daily | `AuditIntegrityAndEnergy` (01:30), `RunRetentionSweep` (03:30), `PurgeDetachedHoldings` (03:40), `PurgeUnconfirmedSignups` (03:45), `ReconcileTreeSubscriptions` (03:55), `ScheduleCapabilityFlights` (05:30), `PlanHerdMoves` (06:00), `RunWave9ComplianceWatchdog` (06:45), `CheckSecurityExpiries` (07:00) |
+| Weekly | `RunSecurityReadinessDrill` (03:00 Sun), `SendWeeklyHoldingDigest` (06:30 Mon) |
+
+See [Operations & backups](/guide/operations#scheduled-jobs-app-scheduler-ts) for lock TTLs,
+heartbeat files, and alerting rules.
+
+`ScheduleCapabilityFlights` converts active flight-eligible `FarmCapability`
+rows into `Mission` rows when their cadence has come round; `PlanHerdMoves`
+proposes `planned` `HerdMove` records that still wait for human authorisation,
+and lapses unanswered proposals and unused authorisations. Three things
+`ScheduleCapabilityFlights` deliberately does not do:
 
 - It does not schedule `requested` capabilities. Those need equipment on site
   or a licence check first, so a planned flight would be a promise the schedule
@@ -164,12 +202,13 @@ Three things it deliberately does not do:
   same capability is skipped, so a retry does not fill the calendar.
 - It does not decide the aircraft.
 
-Daily rather than hourly because cadences are measured in days.
-
 ## Failure posture
 
 Every dashboard query is guarded individually with a `safely()` wrapper that
 falls back rather than throwing. A dashboard that 500s because one panel's
 table has not been migrated is worse than a dashboard with one empty panel.
-The same reasoning applies in `catalog.ts`: an unseeded instance serves an
-empty catalog rather than an error page.
+The same reasoning applies in `catalog.ts`: if the catalog tables are empty or
+unmigrated, `allFeatures()` and `allUseCases()` fall back directly to the
+authored modules in `app/Support/content/` rather than throwing an error page,
+while `fieldReport()` returns `null` until `./buddy catalog:sync` seeds the
+demonstration flight.
