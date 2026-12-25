@@ -1,7 +1,13 @@
 import type { ApiKeyScope } from './integrations/scoped-keys'
+import type { ActiveImpersonation } from './impersonation'
 import { Auth, authCookieName, findToken } from '@stacksjs/auth'
 import { passwordChangePending } from '@stacksjs/auth/password-change'
 import { log } from '@stacksjs/logging'
+import {
+  currentPageImpersonationCredential,
+  readImpersonationCredential,
+  resolveSupportView,
+} from './impersonation'
 import { verifyFarmApiKey } from './integrations/scoped-keys'
 import { closeHoldingStreamsForUser } from './realtime/stream-hub'
 import { checkCanaryTripwire } from './security/canary-mtls'
@@ -19,6 +25,69 @@ export interface SignedInFarmer {
   name: string
   email: string
   emailVerified: boolean
+  /** Populated when a verified platform admin is actively support-viewing this user. */
+  impersonation?: ActiveImpersonation
+}
+
+/** Per-request memoization so multiple partials on one SSR render audit once. Never shared across requests. */
+const requestUserMemo = new WeakMap<object, Promise<SignedInFarmer | null>>()
+
+function requestPathFrom(rawUrl: string | undefined): string {
+  if (!rawUrl)
+    return '/'
+  try {
+    return new URL(rawUrl, 'https://openfarm.ing').pathname || '/'
+  }
+  catch {
+    return '/'
+  }
+}
+
+/**
+ * Resolves the underlying signed-in account directly from the primary auth token,
+ * ignoring any support-view credential. Used by platform administration endpoints
+ * and impersonation start/stop flows.
+ */
+export async function resolveRawParentUser(request: { headers?: Headers | null } | null | undefined): Promise<SignedInFarmer | null> {
+  const token = requestSessionToken(request)
+  return token ? resolve(token) : null
+}
+
+async function resolveWithSupportView(params: {
+  parentToken: string
+  credential: string | null
+  method: string
+  path: string
+}): Promise<SignedInFarmer | null> {
+  if (!params.credential)
+    return resolve(params.parentToken)
+
+  const viewed = await resolveSupportView({
+    parentAuthToken: params.parentToken,
+    credential: params.credential,
+    method: params.method,
+    path: params.path,
+  })
+  if (!viewed)
+    return null
+
+  return {
+    id: viewed.subject.id,
+    name: viewed.subject.name,
+    email: viewed.subject.email,
+    emailVerified: viewed.subject.emailVerified,
+    impersonation: {
+      sessionId: viewed.session.id,
+      actorId: viewed.actor.id,
+      actorName: viewed.actor.name,
+      actorEmail: viewed.actor.email,
+      subjectId: viewed.subject.id,
+      subjectName: viewed.subject.name,
+      subjectEmail: viewed.subject.email,
+      reason: viewed.session.reason,
+      expiresAt: viewed.session.expiresAt,
+    },
+  }
 }
 
 /**
@@ -27,28 +96,60 @@ export interface SignedInFarmer {
  * Never falls back to ambient `globalThis.requestContext` when a request object
  * is passed, preventing stale render context from leaking across requests.
  */
-export async function userFromRequest(request: { headers?: Headers } | null | undefined): Promise<SignedInFarmer | null> {
+export async function userFromRequest(request: { headers?: Headers, method?: string, url?: string } | null | undefined): Promise<SignedInFarmer | null> {
   if (!request)
     return currentUser()
 
   const token = readCookie(request.headers?.get?.('cookie') ?? '', authCookieName())
-  return token ? resolve(token) : null
+  if (!token)
+    return null
+  const credential = readImpersonationCredential(request)
+  if (!credential)
+    return resolve(token)
+
+  const cached = requestUserMemo.get(request)
+  if (cached)
+    return cached
+  const promise = resolveWithSupportView({
+    parentToken: token,
+    credential,
+    method: String(request.method || 'GET'),
+    path: requestPathFrom(request.url),
+  })
+  requestUserMemo.set(request, promise)
+  return promise
 }
 
 /**
  * The signed-in farmer for native desktop/mobile JSON endpoints, accepting
  * either an `Authorization: Bearer <token>` header or the standard session cookie.
  */
-export async function userFromNativeRequest(request: { headers?: Headers } | null | undefined): Promise<SignedInFarmer | null> {
+export async function userFromNativeRequest(request: { headers?: Headers, method?: string, url?: string } | null | undefined): Promise<SignedInFarmer | null> {
   if (!request)
     return currentUser()
 
   const token = requestSessionToken(request)
-  return token ? resolve(token) : null
+  if (!token)
+    return null
+  const credential = readImpersonationCredential(request)
+  if (!credential)
+    return resolve(token)
+
+  const cached = requestUserMemo.get(request)
+  if (cached)
+    return cached
+  const promise = resolveWithSupportView({
+    parentToken: token,
+    credential,
+    method: String(request.method || 'GET'),
+    path: requestPathFrom(request.url),
+  })
+  requestUserMemo.set(request, promise)
+  return promise
 }
 
 /** The token `userFromNativeRequest` signs this request in with. */
-export function requestSessionToken(request: { headers?: Headers } | null | undefined): string | null {
+export function requestSessionToken(request: { headers?: Headers | null } | null | undefined): string | null {
   const authHeader = request?.headers?.get?.('authorization')?.trim() ?? ''
   // Fail closed when an explicit Authorization: Bearer header is sent; never fall back to cookies.
   if (/^bearer\s+/i.test(authHeader))
@@ -203,7 +304,47 @@ export async function passwordHolder(request: { headers?: Headers }): Promise<Si
 
 export async function currentUser(): Promise<SignedInFarmer | null> {
   const token = currentSessionToken()
-  return token ? resolve(token) : null
+  if (!token)
+    return null
+  const credential = currentPageImpersonationCredential()
+  if (!credential)
+    return resolve(token)
+
+  const context = (globalThis as { requestContext?: { url?: () => string, method?: () => string } }).requestContext
+  if (context && typeof context === 'object') {
+    const cached = requestUserMemo.get(context)
+    if (cached)
+      return cached
+    const promise = resolveWithSupportView({
+      parentToken: token,
+      credential,
+      method: typeof context.method === 'function' ? context.method() : 'GET',
+      path: requestPathFrom(typeof context.url === 'function' ? context.url() : '/'),
+    })
+    requestUserMemo.set(context, promise)
+    return promise
+  }
+
+  return resolveWithSupportView({
+    parentToken: token,
+    credential,
+    method: 'GET',
+    path: '/',
+  })
+}
+
+/** True when a browser page carries an expired/revoked support-view cookie while the admin's own session is still live. */
+export async function hasExpiredSupportViewCookie(): Promise<boolean> {
+  const credential = currentPageImpersonationCredential()
+  if (!credential)
+    return false
+  const token = currentSessionToken()
+  if (!token)
+    return false
+  const effective = await currentUser()
+  if (effective?.impersonation)
+    return false
+  return Boolean(await resolve(token))
 }
 
 const API_KEY_QUOTA_NS = 'api_key_quota_hits'

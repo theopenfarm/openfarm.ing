@@ -8,38 +8,69 @@
  */
 const staffPath = require('node:path')
 const staffMod = await import(staffPath.join(process.cwd(), 'app/Support/staff-access.ts'))
+const staffImp = await import(staffPath.join(process.cwd(), 'app/Support/impersonation.ts'))
 const staffSession = await import(staffPath.join(process.cwd(), 'app/Support/session.ts'))
 const staffBoard = await import(staffPath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const staffStrings = await import(staffPath.join(process.cwd(), 'app/Support/translations.ts'))
+const staffCopy = staffStrings.pageTranslations()
 const staffUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const staffUser = await staffSession.currentUser()
 const staffHoldings = staffUser && await staffMod.isStaff(staffUser.id)
   ? await staffBoard.accessibleFarmsFor(Number(staffUser.id), staffUser.email, staffUser.emailVerified)
   : []
+const staffCanImpersonate = Boolean(staffUser?.emailVerified)
+  && !staffUser?.impersonation
+  && await staffImp.canImpersonateUsers(staffUser.id)
 const staffNamed = staffBoard.requestedFarmIdFromUrl(staffUrl)
-const staffShown = staffHoldings.find(holding => staffNamed === null || holding.id === staffNamed) ?? null
+const staffShown = staffUser && staffHoldings.length > 0
+  ? await staffBoard.accessibleFarmFor(Number(staffUser.id), staffUser.email, staffUser.emailVerified, staffNamed)
+  : null
 const staffReadsOnly = staffShown?.accessVia === 'staff'
 const staffPage = staffUrl ? new URL(staffUrl, 'https://openfarm.ing').pathname : '/dashboard'
+const staffCountText = staffHoldings.length > 0
+  ? staffStrings.countText(staffHoldings.length, staffCopy.staffView.holdingsCountOne, staffCopy.staffView.holdingsCountOther)
+  : ''
+const staffOptionLabel = (holding: { name: string, region?: string, hectares?: number }) => {
+  const size = holding.hectares ? `${staffStrings.formatFigure(holding.hectares)} ha` : ''
+  return size ? `${holding.name} · ${size}` : holding.name
+}
 </script>
 
 @if (staffHoldings.length > 0)
   <div class="console-staff" role="note">
-    <p class="m-0 text-[0.85rem]">
-      <i class="i-hugeicons-view" aria-hidden="true"></i>
-      <strong>{t:staffView.title}</strong>
-      @if (staffReadsOnly)
-        {t:staffView.readOnly}
-      @else
-        {t:staffView.own}
+    <div class="console-staff-info">
+      <span class="console-staff-badge">
+        <i class="i-hugeicons-view" aria-hidden="true"></i>
+        <span>{t:staffView.title}</span>
+      </span>
+      <span class="console-staff-count telemetry">{{ staffCountText }}</span>
+      <p class="m-0 text-[0.83rem]">
+        @if (staffReadsOnly)
+          {t:staffView.readOnly}
+        @else
+          {t:staffView.own}
+        @endif
+      </p>
+    </div>
+    <div class="console-staff-controls">
+      <form method="GET" action="{{ staffPage }}" class="flex flex-wrap gap-1.5 items-center">
+        <select name="farm" aria-label="{t:staffView.choose}" class="text-[0.8rem] flight-input console-staff-select">
+          @foreach (staffHoldings as holding)
+            <option value="{{ holding.id }}" @if (staffShown && holding.id === staffShown.id) selected @endif>{{ staffOptionLabel(holding) }}</option>
+          @endforeach
+        </select>
+        <button type="submit" class="console-chip console-chip-link">{t:staffView.show}</button>
+      </form>
+      <a href="/dashboard/portfolio" class="console-chip console-chip-link">
+        <i class="i-hugeicons-building-03" aria-hidden="true"></i>
+        <span>{t:staffView.all}</span>
+      </a>
+      @if (staffCanImpersonate)
+        <a href="/dashboard/portfolio#support-view" class="console-chip console-chip-link">
+          <i class="i-hugeicons-user" aria-hidden="true"></i>
+          <span>{t:impersonation.jumpLink}</span>
+        </a>
       @endif
-    </p>
-    <form method="GET" action="{{ staffPage }}" class="flex flex-wrap gap-1.5 items-center">
-      <select name="farm" aria-label="{t:staffView.choose}" class="text-[0.8rem] flight-input">
-        @foreach (staffHoldings as holding)
-          <option value="{{ holding.id }}" @if (staffShown && holding.id === staffShown.id) selected @endif>{{ holding.name }}</option>
-        @endforeach
-      </select>
-      <button type="submit" class="console-chip console-chip-link">{t:staffView.show}</button>
-      <a href="/dashboard/portfolio" class="console-chip console-chip-link">{t:staffView.all}</a>
-    </form>
+    </div>
   </div>
 @endif

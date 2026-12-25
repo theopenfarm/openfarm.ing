@@ -1,0 +1,50 @@
+<script server>
+/*
+ * Persistent disclosure banner shown across every page while an administrator
+ * is viewing the app through Stacks' native audited support view.
+ *
+ * Uses `session.currentUser()` (per-request memoized), so including this
+ * partial never performs a duplicate database lookup or audit log write.
+ */
+const impPath = require('node:path')
+const impSession = await import(impPath.join(process.cwd(), 'app/Support/session.ts'))
+const impStrings = await import(impPath.join(process.cwd(), 'app/Support/translations.ts'))
+const impCopy = impStrings.pageTranslations()
+const impUser = await impSession.currentUser()
+const imp = impUser?.impersonation ?? null
+const impViewingText = imp
+  ? impStrings.fillPlaceholders(impCopy.impersonation.viewingAs, {
+      subject: imp.subjectName || imp.subjectEmail,
+      email: imp.subjectEmail,
+    })
+  : ''
+const impMetaText = imp
+  ? impStrings.fillPlaceholders(impCopy.impersonation.bannerMeta, {
+      actor: imp.actorName || imp.actorEmail,
+      expires: impStrings.formatTime(new Date(imp.expiresAt).toISOString()),
+    })
+  : ''
+</script>
+
+@if (imp)
+  <aside class="impersonation-banner" role="status" aria-label="{t:impersonation.bannerAria}">
+    <div class="impersonation-banner-inner">
+      <div class="impersonation-banner-copy">
+        <span class="impersonation-badge">
+          <i class="i-hugeicons-view" aria-hidden="true"></i>
+          <span>{t:impersonation.badge}</span>
+        </span>
+        <p class="impersonation-banner-text">
+          <strong>{{ impViewingText }}</strong>
+          <span class="impersonation-banner-meta">{{ impMetaText }}</span>
+        </p>
+      </div>
+      <form method="POST" action="/api/admin/impersonation/stop" class="impersonation-banner-form">
+        <button type="submit" class="impersonation-exit-btn">
+          <i class="i-hugeicons-logout-01" aria-hidden="true"></i>
+          <span>{t:impersonation.exitBtn}</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+@endif

@@ -20,7 +20,7 @@ async function schemaKey(): Promise<string> {
   const migrations = (await readdir(join(PROJECT_ROOT, 'database/migrations'))).sort()
   for (const name of migrations)
     hash.update(`migration:${name}\0`).update(await readFile(join(PROJECT_ROOT, 'database/migrations', name))).update('\0')
-  for (const file of ['config/database.ts', 'bun.lock'])
+  for (const file of ['config/auth.ts', 'config/database.ts', 'bun.lock'])
     hash.update(`file:${file}\0`).update(await readFile(join(PROJECT_ROOT, file))).update('\0')
   return hash.digest('hex').slice(0, 24)
 }

@@ -1,5 +1,6 @@
 import type { AuthConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
+import { isImpersonationAccountEligible, resolveImpersonationWorkspaceId } from '../app/Support/impersonation'
 
 /**
  * **Authentication Configuration**
@@ -154,5 +155,19 @@ export default {
   emailChange: {
     expire: 24 * 60,
     url: '/api/account/email/confirm/{token}',
+  },
+
+  /**
+   * Stacks native audited support viewing ("View as user").
+   *
+   * Lets verified platform administrators (`super-admin` in guard `platform`)
+   * inspect any eligible farmer, adopter, or demo farm account in strictly
+   * read-only mode (`GET`-only, 15-minute revocable credential, hash-chained
+   * audit log in `auth_privileged_audits`) without sharing passwords.
+   */
+  impersonation: {
+    enabled: true,
+    eligible: isImpersonationAccountEligible,
+    workspaceId: resolveImpersonationWorkspaceId,
   },
 } satisfies AuthConfig

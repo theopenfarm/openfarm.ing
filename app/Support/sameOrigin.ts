@@ -94,6 +94,14 @@ function allowedOrigins(request: { headers?: Headers, url?: string }): Set<strin
       origins.add(`https://${host}`)
       origins.add(`http://${host}`)
     }
+    // In local dev the stx frontend server proxies /api/* to the loopback API
+    // port, so the browser's Origin carries the frontend port while the API
+    // sees its own port in request.url and Host.
+    const frontendPort = Number(env.PORT || config.ports?.frontend || 3000)
+    if (Number.isSafeInteger(frontendPort) && frontendPort > 0) {
+      origins.add(`http://localhost:${frontendPort}`)
+      origins.add(`http://127.0.0.1:${frontendPort}`)
+    }
   }
 
   return origins

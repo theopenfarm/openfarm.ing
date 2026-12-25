@@ -3,9 +3,10 @@ import { clearAuthCookie, revokeToken } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { localizedLocation, wantsHtml } from '../../Support/formResponse'
+import { clearImpersonationCookie, endSupportViewForToken, readImpersonationCredential } from '../../Support/impersonation'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { allSessionTokensFromRequest, userFromNativeRequest } from '../../Support/session'
+import { allSessionTokensFromRequest, requestSessionToken, userFromNativeRequest } from '../../Support/session'
 
 /**
  * Sign out.
@@ -30,7 +31,13 @@ export default new Action({
     if (farmer?.id)
       closeHoldingStreamsForUser(Number(farmer.id))
 
-    const tokens = allSessionTokensFromRequest(request as unknown as { headers?: Headers })
+    const reqWithHeaders = request as unknown as { headers?: Headers }
+    const impCredential = readImpersonationCredential(reqWithHeaders)
+    const parentToken = requestSessionToken(reqWithHeaders)
+    if (impCredential && parentToken)
+      await endSupportViewForToken(parentToken, impCredential)
+
+    const tokens = allSessionTokensFromRequest(reqWithHeaders)
     for (const token of tokens) {
       try {
         await revokeToken(token)
@@ -41,6 +48,7 @@ export default new Action({
     }
 
     const cleared = clearAuthCookie()
+    const clearedImp = clearImpersonationCookie()
     const rotatedCsrf = createCsrfCookie(request as unknown as Request)
 
     if (wantsHtml(request)) {
@@ -49,6 +57,7 @@ export default new Action({
         'Cache-Control': 'private, no-store',
       })
       headers.append('Set-Cookie', cleared)
+      headers.append('Set-Cookie', clearedImp)
       headers.append('Set-Cookie', rotatedCsrf)
       return new Response(null, { status: 303, headers })
     }
@@ -58,6 +67,7 @@ export default new Action({
       'Cache-Control': 'private, no-store',
     })
     headers.append('Set-Cookie', cleared)
+    headers.append('Set-Cookie', clearedImp)
     headers.append('Set-Cookie', rotatedCsrf)
     return new Response(JSON.stringify({ success: true }), { status: 200, headers })
   },
