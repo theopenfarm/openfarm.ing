@@ -80,6 +80,10 @@ export const DetectionAddAction = new Action({
     const added = await addHandFinding(farmId, { fieldId, kind, severity, label, position }, photo)
     if (!added.ok)
       return refuse(request, added.reason, farmId)
+    if (severity === 'high') {
+      const { notifyHighSeverityFinding } = await import('../../Support/notifications/alerts')
+      await notifyHighSeverityFinding({ farmId, findingId: added.id, fieldId, kind, severity, label, later: true })
+    }
     return wantsHtml(request)
       ? seeOther(withFarmQuery(`${PAGE}?ok=added`, farmId), request)
       : Response.json({ ok: true, id: added.id }, { status: 201, headers: PRIVATE_JSON })

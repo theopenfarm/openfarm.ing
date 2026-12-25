@@ -8,26 +8,29 @@ import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { localizedSiteUrl } from '../../Mail/AccountEmails'
 import { composeSecurityAlertEmail } from '../../Mail/SecurityAlertEmail'
+import { inBackground } from '../background'
 import { attemptWebhookDelivery, listWebhooksForFarm } from '../integrations/webhooks'
 import { isSubjectProcessingRestricted } from '../security/gdpr-governance'
 import { DURESS_THREAT } from '../security/incident-record'
 import { siteLocale } from '../translations'
 import { getAlertRoutingRule, isEmailAddress, quietHoursEnd } from './alert-routing'
+import { categoryForAlertFacts, fanOutInboxAndPushForHolding, getNotificationSnoozeUntil, isChannelEnabledForUser } from './inbox'
 import { attemptDelivery, enqueueDelivery, waitingDeliveries } from './outbox'
+import { countPushDevices, sendPushToUser } from './push'
 
 /**
  * How an event that needs a person reaches one.
  *
- * The owner gets an email, held back during quiet hours unless a life may
- * depend on it. An alert that escalates and stays unanswered then goes to the
- * deputy and to the control room (see `escalation.ts`). There is no SMS, call
- * or push provider, so none of those is offered or claimed anywhere.
+ * The owner gets an in-app inbox item, an email, and browser/device push
+ * notifications (held back during quiet hours unless a life may depend on it).
+ * An alert that escalates and stays unanswered then goes to the deputy and to
+ * the control room (see `escalation.ts`).
  */
 
 type Payload = Record<string, unknown>
 
-/** Emails about the holding itself. No webhook carries them, so none can subscribe to them. */
-export type OwnerNoticeType = 'holding.upkeep' | 'holding.frost'
+/** Notices about the holding itself. No webhook carries them, so none can subscribe to them. */
+export type OwnerNoticeType = 'holding.upkeep' | 'holding.frost' | 'detection.high_severity'
 
 const text = (value: unknown) => String(value ?? '').trim()
 const id = (value: unknown) => {
@@ -176,15 +179,19 @@ export function queueAlertEmail(
   }, { now, notBefore: alert.bypassQuietHours ? null : quietHoursEnd(getAlertRoutingRule(farmId), now) })
 }
 
-/** The holding's name and its owner's address, as they are now. */
-async function holdingContacts(farmId: number): Promise<{ farmName: string, ownerEmail: string }> {
+/** The holding's name and its owner's id and address, as they are now. */
+async function holdingContacts(farmId: number): Promise<{ farmName: string, ownerId: number, ownerEmail: string }> {
   const row = await db.selectFrom('farms')
     .innerJoin('users', 'users.id', '=', 'farms.user_id')
-    .select(['farms.name as farm_name', 'users.email as email'])
+    .select(['farms.name as farm_name', 'users.id as user_id', 'users.email as email'])
     .where('farms.id', '=', farmId)
     .where('farms.deleted_at', 'is', null)
-    .executeTakeFirst() as { farm_name?: unknown, email?: unknown } | undefined
-  return { farmName: text(row?.farm_name) || `#${farmId}`, ownerEmail: text(row?.email).toLowerCase() }
+    .executeTakeFirst() as { farm_name?: unknown, user_id?: unknown, email?: unknown } | undefined
+  return {
+    farmName: text(row?.farm_name) || `#${farmId}`,
+    ownerId: id(row?.user_id),
+    ownerEmail: text(row?.email).toLowerCase(),
+  }
 }
 
 export async function controlRoomUrl(farmId: number): Promise<string> {
@@ -211,22 +218,45 @@ function consoleUrl(farmId: number, facts: AlertFacts, locale: SiteLocale): stri
     return null
   const configured = String(config.app.url || 'https://openfarm.ing')
   const site = configured.startsWith('http') ? configured : `https://${configured}`
-  const page = kind === 'move_aborted' || kind === 'move_overdue' ? '/herding' : kind === 'frost' ? '/weather' : kind === 'upkeep' ? (facts.items.every(item => item.code.startsWith('drone_')) ? '/drone' : '') : kind === 'animals_missing' ? '/fields' : '/security'
+  const page = kind === 'finding'
+    ? '/detections'
+    : kind === 'move_aborted' || kind === 'move_overdue'
+      ? '/herding'
+      : kind === 'frost'
+        ? '/weather'
+        : kind === 'upkeep'
+          ? (facts.items.every(item => item.code.startsWith('drone_')) ? '/drone' : '')
+          : kind === 'animals_missing'
+            ? '/fields'
+            : '/security'
   const url = new URL(`/dashboard${page}`, site)
   url.searchParams.set('farm', String(farmId))
+  if (kind === 'finding' && facts.findingId)
+    url.hash = `detection-${facts.findingId}-name`
   return localizedSiteUrl(url.href, locale)
 }
 
 async function sendAlertEmail(delivery: OutboxDelivery): Promise<{ accepted: boolean, error?: string }> {
   const recipient = delivery.target as AlertRecipient
   const facts = delivery.payload as unknown as AlertFacts
-  const { farmName, ownerEmail } = await holdingContacts(delivery.farmId)
+  const { farmName, ownerId, ownerEmail } = await holdingContacts(delivery.farmId)
   const to = recipient === 'owner' ? ownerEmail : getAlertRoutingRule(delivery.farmId).deputyEmail
   if (!isEmailAddress(to))
     return { accepted: false, error: `The ${recipient} has no email address.` }
+  // Respect owner email preference for non-life-safety notices while always keeping safety alerts enabled.
+  const isLifeSafety = facts.kind === 'duress' || facts.kind === 'halt' || facts.kind === 'lone_worker'
+    || facts.kind === 'move_overdue' || facts.kind === 'animals_missing'
+    || (facts.kind === 'incident' && (facts.severity === 'critical' || facts.threatKind === 'intruder' || facts.threatKind === 'power_cut'))
+  if (recipient === 'owner' && ownerId > 0 && !isLifeSafety) {
+    const allowed = await isChannelEnabledForUser(ownerId, 'email', categoryForAlertFacts(facts), false)
+    if (!allowed)
+      return { accepted: true }
+    if (getNotificationSnoozeUntil(ownerId))
+      return { accepted: true }
+  }
   // GDPR Art. 18: suppress routine non-safety alert emails for subjects under an active processing
   // restriction, while preserving life-safety, duress, and active security incident alerts under Art. 18(2).
-  const routineKind = facts.kind === 'upkeep' || facts.kind === 'frost' || facts.kind === 'animals_missing'
+  const routineKind = facts.kind === 'upkeep' || facts.kind === 'frost' || facts.kind === 'animals_missing' || facts.kind === 'finding'
   if (routineKind && isSubjectProcessingRestricted(delivery.farmId, to)) {
     log.info(`[alerts] suppressed routine ${facts.kind} email to restricted Art. 18 subject on farm ${delivery.farmId}`)
     return { accepted: true }
@@ -236,6 +266,37 @@ async function sendAlertEmail(delivery: OutboxDelivery): Promise<{ accepted: boo
   // Throws when the provider refuses or cannot be reached, which puts the delivery back.
   await mail.sendOrFail({ tag: 'transactional', to, subject: email.subject, text: email.text, html: email.html })
   return { accepted: true }
+}
+
+async function sendAlertPush(delivery: OutboxDelivery): Promise<{ accepted: boolean, error?: string, final?: boolean }> {
+  const userId = id(delivery.target)
+  if (!userId)
+    return { accepted: false, final: true, error: 'Missing target user id for push delivery.' }
+  const payload = delivery.payload as {
+    title?: string
+    body?: string
+    url?: string
+    tag?: string
+    severity?: 'critical' | 'high' | 'medium' | 'info'
+    category?: string
+    farmId?: number
+  }
+  const result = await sendPushToUser(userId, {
+    title: text(payload.title) || 'Open Farming alert',
+    body: text(payload.body),
+    url: text(payload.url) || '/dashboard/notifications',
+    tag: text(payload.tag) || delivery.event,
+    severity: payload.severity ?? 'info',
+    category: payload.category ?? 'operations',
+    farmId: delivery.farmId,
+  })
+  if (result.delivered > 0)
+    return { accepted: true }
+  // Zero active push devices (or only expired endpoints now cleaned up) is settled without retrying,
+  // but must never count as an accepted delivery for life-safety escalation tracking.
+  if (result.attempted === 0 || result.errors.length === 0)
+    return { accepted: false, final: true, error: 'No active push devices registered.' }
+  return { accepted: false, error: result.errors.join('; ').slice(0, 200) }
 }
 
 /**
@@ -254,6 +315,12 @@ export async function deliverDueAlerts(options: { farmId?: number, now?: Date, f
       ok = attempted ? attempted.result.accepted : null
       if (attempted && !ok)
         log.warn(`[alerts] ${item.event} email to the ${item.target} of farm ${item.farmId} not accepted: ${attempted.result.error ?? 'unknown error'}`)
+    }
+    else if (item.channel === 'push') {
+      const attempted = await attemptDelivery(item.farmId, item.id, sendAlertPush, options.now)
+      ok = attempted ? attempted.result.accepted : null
+      if (attempted && !ok)
+        log.warn(`[alerts] ${item.event} push to user ${item.target} of farm ${item.farmId} not accepted: ${attempted.result.error ?? 'unknown error'}`)
     }
     else {
       const receipt = await attemptWebhookDelivery(item, controlRoomUrl, options)
@@ -277,12 +344,13 @@ export interface AlertChannels {
   controlRoom: boolean
   activeWebhooks: number
   pausedWebhooks: number
+  pushDevices: number
 }
 
 export async function alertChannelsFor(farmId: number): Promise<AlertChannels> {
   const rule = getAlertRoutingRule(farmId)
   const webhooks = listWebhooksForFarm(farmId)
-  const [{ ownerEmail }, url] = await Promise.all([holdingContacts(farmId), controlRoomUrl(farmId)])
+  const [{ ownerId, ownerEmail }, url] = await Promise.all([holdingContacts(farmId), controlRoomUrl(farmId)])
   return {
     ownerEmail: isEmailAddress(ownerEmail) ? ownerEmail : '',
     deputyEmail: rule.deputyEmail,
@@ -290,5 +358,61 @@ export async function alertChannelsFor(farmId: number): Promise<AlertChannels> {
     controlRoom: Boolean(url),
     activeWebhooks: webhooks.filter(hook => hook.active).length,
     pausedWebhooks: webhooks.filter(hook => !hook.active).length,
+    pushDevices: ownerId > 0 ? countPushDevices(ownerId) : 0,
   }
+}
+
+/**
+ * Notifies a holding's owner and scoped team when a high-severity field finding
+ * is recorded (by a drone flight or manually): writes an in-app inbox item,
+ * queues a push notification and email, and publishes a live stream toast.
+ */
+export async function notifyHighSeverityFinding(params: {
+  farmId: number
+  findingId: number
+  fieldId: number | null
+  kind: string
+  severity: string
+  label: string
+  now?: Date
+  later?: boolean
+}): Promise<void> {
+  if (params.severity !== 'high' && params.severity !== 'critical')
+    return
+  const now = params.now ?? new Date()
+  const fieldRow = params.fieldId
+    ? await db.selectFrom('fields').select(['name']).where('id', '=', params.fieldId).where('farm_id', '=', params.farmId).executeTakeFirst() as { name?: unknown } | undefined
+    : undefined
+  const fieldName = text(fieldRow?.name) || `#${params.fieldId ?? 0}`
+  const facts: Extract<AlertFacts, { kind: 'finding' }> = {
+    kind: 'finding',
+    occurredAt: now.toISOString(),
+    findingId: params.findingId,
+    field: fieldName,
+    findingKind: params.kind,
+    severity: params.severity,
+    label: params.label,
+  }
+  const eventKey = `detection.high_severity:${params.findingId}`
+  queueAlertEmail(params.farmId, 'detection.high_severity', 'owner', {
+    facts,
+    bypassQuietHours: false,
+    sameAs: eventKey,
+  }, eventKey, now)
+
+  await fanOutInboxAndPushForHolding({
+    farmId: params.farmId,
+    event: 'detection.high_severity',
+    eventKey,
+    sameAs: eventKey,
+    facts,
+    bypassQuietHours: false,
+    requiredScope: 'detections:read',
+    now,
+  })
+
+  if (params.later)
+    inBackground(`delivering finding alert ${params.findingId}`, () => deliverDueAlerts({ farmId: params.farmId }))
+  else
+    await deliverDueAlerts({ farmId: params.farmId, now })
 }

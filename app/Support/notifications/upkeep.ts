@@ -1,7 +1,9 @@
 import type { DroneHold } from '../drone/dispatch'
 import type { ExpiryWarning } from '../security/insurance'
+import { inBackground } from '../background'
 import { opsKvDeleteKeys, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 import { queueAlertEmail } from './alerts'
+import { fanOutInboxAndPushForHolding } from './inbox'
 
 /**
  * Things on a holding that run out or stop adding up without anybody raising
@@ -43,7 +45,9 @@ const TOLD_TTL_SECONDS = 400 * 86_400
  */
 export function tellOwnerOnce(farmId: number, source: string, notices: readonly UpkeepNotice[], now = new Date()): boolean {
   const prefix = `${farmId}:${source}:`
-  return opsKvTransaction(() => {
+  let queuedItems: UpkeepItem[] | null = null
+  const eventKey = `upkeep:${source}:${now.toISOString()}`
+  const queued = opsKvTransaction(() => {
     const told = new Set(opsKvList(NS_TOLD, now.getTime(), false, prefix).map(row => row.key))
     const current = new Set(notices.flatMap(notice => notice.keys.map(key => `${prefix}${key}`)))
     opsKvDeleteKeys(NS_TOLD, [...told].filter(key => !current.has(key)))
@@ -52,11 +56,24 @@ export function tellOwnerOnce(farmId: number, source: string, notices: readonly 
       return false
     for (const key of fresh.flatMap(notice => notice.keys))
       opsKvSet(NS_TOLD, `${prefix}${key}`, { toldAt: now.toISOString() }, TOLD_TTL_SECONDS, now.getTime())
+    queuedItems = fresh.map(notice => notice.item)
     return queueAlertEmail(farmId, 'holding.upkeep', 'owner', {
-      facts: { kind: 'upkeep', occurredAt: now.toISOString(), items: fresh.map(notice => notice.item) },
+      facts: { kind: 'upkeep', occurredAt: now.toISOString(), items: queuedItems },
       bypassQuietHours: false,
-    }, `upkeep:${source}:${now.toISOString()}`, now)
+    }, eventKey, now)
   })
+  if (queued && queuedItems) {
+    const items = queuedItems
+    inBackground(`upkeep inbox/push for farm ${farmId}`, () => fanOutInboxAndPushForHolding({
+      farmId,
+      event: 'holding.upkeep',
+      eventKey,
+      facts: { kind: 'upkeep', occurredAt: now.toISOString(), items },
+      bypassQuietHours: false,
+      now,
+    }))
+  }
+  return queued
 }
 
 /** The permit and battery warnings the owner is told about. A silent sensor has an alert of its own. */

@@ -1,11 +1,66 @@
 import type { ContractorWorkTicket } from '../../Support/fleet/contractor-tickets'
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import { jsonBodyOf } from '../../Support/assessment'
 import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, ImplausibleArea, listContractorTickets, resolveContractorTicketReview } from '../../Support/fleet/contractor-tickets'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { createInboxNotification, getNotificationSnoozeUntil, isChannelEnabledForUser } from '../../Support/notifications/inbox'
+import { sendPushToUser } from '../../Support/notifications/push'
+import { publishHoldingEvent } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
+
+async function notifyContractorTicketUser(params: {
+  userId: number
+  type: string
+  severity: 'high' | 'info'
+  title: string
+  body: string
+  farmId: number
+  farmName: string
+  href: string
+  sourceKey: string
+  publishStream?: boolean
+}): Promise<void> {
+  if (!Number.isSafeInteger(params.userId) || params.userId <= 0)
+    return
+  try {
+    if (await isChannelEnabledForUser(params.userId, 'in_app', 'operations')) {
+      await createInboxNotification(params.userId, {
+        type: params.type,
+        category: 'operations',
+        severity: params.severity,
+        title: params.title,
+        body: params.body,
+        farmId: params.farmId,
+        farmName: params.farmName,
+        href: params.href,
+        sourceKey: params.sourceKey,
+      })
+    }
+    if (!getNotificationSnoozeUntil(params.userId) && await isChannelEnabledForUser(params.userId, 'push', 'operations')) {
+      await sendPushToUser(params.userId, {
+        title: params.title,
+        body: params.body,
+        url: params.href,
+        tag: params.sourceKey,
+        severity: params.severity,
+        category: 'operations',
+      })
+    }
+    if (params.publishStream) {
+      publishHoldingEvent(params.farmId, 'notification.created', {
+        title: params.title,
+        body: params.body,
+        href: params.href,
+        severity: params.severity,
+        category: 'operations',
+      })
+    }
+  }
+  catch {}
+}
 
 export const ContractorTicketListAction = new Action({
   name: 'ContractorTicketListAction',
@@ -72,6 +127,29 @@ export const ContractorTicketCreateAction = new Action({
         return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=ticket`, request)
       return Response.json({ ok: false, message: error.message }, { status: 422, headers: scoped.headers })
     }
+    if (ticket.contractorEmail) {
+      try {
+        const [farmRow, contractorUser] = await Promise.all([
+          Promise.resolve(db.selectFrom('farms').select(['name']).where('id', '=', scoped.farmId).executeTakeFirst() as Promise<{ name?: unknown } | undefined>).catch(() => undefined),
+          Promise.resolve(db.selectFrom('users').select(['id', 'email_verified_at', 'disabled_at']).where('email', '=', ticket.contractorEmail.toLowerCase()).executeTakeFirst() as Promise<{ id?: unknown, email_verified_at?: unknown, disabled_at?: unknown } | undefined>).catch(() => undefined),
+        ])
+        const targetUid = Number(contractorUser?.id ?? 0)
+        if (targetUid > 0 && !contractorUser?.disabled_at && contractorUser?.email_verified_at) {
+          await notifyContractorTicketUser({
+            userId: targetUid,
+            type: 'contractor.ticket_dispatched',
+            severity: 'info',
+            title: `Work ticket assigned: ${ticket.fieldName || ticket.taskKind}`,
+            body: `${ticket.plannedHectares} ha · ${ticket.contractorName}`,
+            farmId: scoped.farmId,
+            farmName: String(farmRow?.name ?? ''),
+            href: `/dashboard?farm=${scoped.farmId}`,
+            sourceKey: `contractor.ticket.created:${ticket.ticketId}`,
+          })
+        }
+      }
+      catch {}
+    }
     if (wantsHtml(request))
       return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=ticket_created`, request)
     return Response.json({ ok: true, data: ticket }, { status: 201, headers: scoped.headers })
@@ -137,6 +215,29 @@ export const ContractorTicketCompleteAction = new Action({
         return back('e=ticket')
       return Response.json({ ok: false, message: 'Ticket not found or already completed for this holding.' }, { status: 404, headers: scoped.headers })
     }
+
+    try {
+      const farmRow = await Promise.resolve(
+        db.selectFrom('farms').select(['name', 'user_id']).where('id', '=', scoped.farmId).executeTakeFirst() as Promise<{ name?: unknown, user_id?: unknown } | undefined>,
+      ).catch(() => undefined)
+      const ownerId = Number(farmRow?.user_id ?? 0)
+      if (ownerId > 0 && ownerId !== Number(scoped.actor.userId ?? 0)) {
+        const needsReview = completed.status === 'review'
+        await notifyContractorTicketUser({
+          userId: ownerId,
+          type: 'contractor.ticket_completed',
+          severity: needsReview ? 'high' : 'info',
+          title: `Contractor ticket ${needsReview ? 'needs review' : 'completed'}: ${completed.fieldName || completed.taskKind}`,
+          body: `${completed.contractorName} reported ${completed.actualHectares} ha`,
+          farmId: scoped.farmId,
+          farmName: String(farmRow?.name ?? ''),
+          href: `/dashboard/fleet?farm=${scoped.farmId}`,
+          sourceKey: `contractor.ticket.completed:${completed.ticketId}`,
+          publishStream: true,
+        })
+      }
+    }
+    catch {}
 
     if (wantsHtml(request))
       return back(`ok=ticket_${completed.status}`)

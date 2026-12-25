@@ -1,7 +1,9 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { inBackground } from '../../Support/background'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
+import { buildLoneWorkerActivityState, publishLiveActivityUpdate } from '../../Support/notifications/live-activity'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { evaluateFarmGovernance } from '../../Support/security/farm-governance'
@@ -133,6 +135,24 @@ export const LoneWorkerAction = new Action({
           detail: res.error,
         })
       }
+      inBackground(`lone-worker check-in live activity ${res.session.id}`, () => publishLiveActivityUpdate({
+        farmId: scoped.farmId,
+        kind: 'lone_worker',
+        entityId: res.session.id,
+        title: `${scoped.farmName || `#${scoped.farmId}`} · ${res.session.locationLabel}`,
+        href: `/dashboard/security?farm=${scoped.farmId}`,
+        state: buildLoneWorkerActivityState({
+          farmId: scoped.farmId,
+          sessionId: res.session.id,
+          taskLabel: res.session.taskType.replace(/_/g, ' '),
+          locationLabel: res.session.locationLabel,
+          startedAt: res.session.startedAt,
+          nextDueAt: res.session.nextDueAt,
+          status: res.session.status,
+        }),
+        event: 'update',
+        workerId: res.session.workerId,
+      }))
       return answer(res.session, 'solo_checked_in')
     }
     // Installed apps send `end`. It must close the shift, or its timer runs out as a false alarm.
@@ -165,6 +185,24 @@ export const LoneWorkerAction = new Action({
           detail: res.error,
         })
       }
+      inBackground(`lone-worker end live activity ${res.session.id}`, () => publishLiveActivityUpdate({
+        farmId: scoped.farmId,
+        kind: 'lone_worker',
+        entityId: res.session.id,
+        title: `${scoped.farmName || `#${scoped.farmId}`} · ${res.session.locationLabel}`,
+        href: `/dashboard/security?farm=${scoped.farmId}`,
+        state: buildLoneWorkerActivityState({
+          farmId: scoped.farmId,
+          sessionId: res.session.id,
+          taskLabel: res.session.taskType.replace(/_/g, ' '),
+          locationLabel: res.session.locationLabel,
+          startedAt: res.session.startedAt,
+          nextDueAt: res.session.nextDueAt,
+          status: 'closed',
+        }),
+        event: 'end',
+        workerId: res.session.workerId,
+      }))
       return answer(res.session, 'solo_ended')
     }
 
@@ -204,6 +242,24 @@ export const LoneWorkerAction = new Action({
         detail: started.error,
       })
     }
+    inBackground(`lone-worker start live activity ${started.session.id}`, () => publishLiveActivityUpdate({
+      farmId: scoped.farmId,
+      kind: 'lone_worker',
+      entityId: started.session.id,
+      title: `${scoped.farmName || `#${scoped.farmId}`} · ${started.session.locationLabel}`,
+      href: `/dashboard/security?farm=${scoped.farmId}`,
+      state: buildLoneWorkerActivityState({
+        farmId: scoped.farmId,
+        sessionId: started.session.id,
+        taskLabel: started.session.taskType.replace(/_/g, ' '),
+        locationLabel: started.session.locationLabel,
+        startedAt: started.session.startedAt,
+        nextDueAt: started.session.nextDueAt,
+        status: started.session.status,
+      }),
+      event: 'update',
+      workerId: started.session.workerId,
+    }))
     return answer(started.session, 'solo_started', 201)
   },
 })

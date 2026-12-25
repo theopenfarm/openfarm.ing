@@ -10,6 +10,8 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { auditHoldingAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { db } from '@stacksjs/database/runtime'
 import { pauseWebhooksOfFormerMembers } from '../../Support/integrations/webhook-creators'
+import { createInboxNotification, getNotificationSnoozeUntil, isChannelEnabledForUser } from '../../Support/notifications/inbox'
+import { sendPushToUser } from '../../Support/notifications/push'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { revokeEdgeBootstrapTokens } from '../../Support/security/edge-enrollment'
 import { requireRecentConfirmation } from '../../Support/step-up'
@@ -121,6 +123,47 @@ export const TeamGrantAction = new Action({
     const invited = !result.renewed && farmer.emailVerified && announcesGrant(farm.id, result.grant)
     if (invited)
       await SendTeamInvitationJob.dispatch({ farmId: farm.id, grantId: result.grant.id, inviter: farmer.email, locale: requestLocale(request) })
+
+    // Also notify the recipient inside the app and over push when they already
+    // have a verified Open Farming account.
+    try {
+      const targetUser = await db.primary
+        .selectFrom('users')
+        .where('email', '=', result.grant.email.toLowerCase())
+        .where('disabled_at', 'is', null)
+        .select(['id', 'email_verified_at'])
+        .executeTakeFirst() as { id?: number | string, email_verified_at?: unknown } | undefined
+      const targetUid = Number(targetUser?.id ?? 0)
+      if (targetUid > 0 && targetUid !== Number(farmer.id) && targetUser?.email_verified_at) {
+        const title = `Holding access granted: ${farm.name}`
+        const body = `Role: ${result.grant.role} · Granted by ${farmer.email}`
+        const href = `/dashboard?farm=${farm.id}`
+        if (await isChannelEnabledForUser(targetUid, 'in_app', 'operations')) {
+          await createInboxNotification(targetUid, {
+            type: 'team.access_granted',
+            category: 'operations',
+            severity: 'info',
+            title,
+            body,
+            farmId: farm.id,
+            farmName: farm.name,
+            href,
+            sourceKey: `team.grant:${result.grant.id}`,
+          })
+        }
+        if (!getNotificationSnoozeUntil(targetUid) && await isChannelEnabledForUser(targetUid, 'push', 'operations')) {
+          await sendPushToUser(targetUid, {
+            title,
+            body,
+            url: href,
+            tag: `team.grant:${result.grant.id}`,
+            severity: 'info',
+            category: 'operations',
+          })
+        }
+      }
+    }
+    catch {}
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/team?farm=${farm.id}&ok=${invited ? 'invited' : 'granted'}`, request)

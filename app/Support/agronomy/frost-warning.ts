@@ -5,6 +5,7 @@ import { coordinates } from '../detection-workflow'
 import { isCapabilityInSeason } from '../flight-cadence'
 import { liveHoldings } from '../holdings'
 import { queueAlertEmail } from '../notifications/alerts'
+import { fanOutInboxAndPushForHolding } from '../notifications/inbox'
 import { fieldForecast } from './field-forecast'
 
 /**
@@ -89,16 +90,28 @@ export async function warnOfFrostTonight(options: { now?: Date, fetchImpl?: type
 
   for (const [farmId, found] of cold) {
     found.sort((a, b) => a.night.lowestC - b.night.lowestC || a.name.localeCompare(b.name))
+    const facts = {
+      kind: 'frost' as const,
+      occurredAt: now.toISOString(),
+      fields: found.slice(0, LISTED_FIELDS).map(({ name, night }) => ({ name, lowestC: night.lowestC, lowestAt: new Date(night.lowestAtMs).toISOString() })),
+      moreFields: Math.max(0, found.length - LISTED_FIELDS),
+    }
+    const eventKey = `holding.frost:${day}`
     const queued = queueAlertEmail(farmId, 'holding.frost', 'owner', {
-      facts: {
-        kind: 'frost',
-        occurredAt: now.toISOString(),
-        fields: found.slice(0, LISTED_FIELDS).map(({ name, night }) => ({ name, lowestC: night.lowestC, lowestAt: new Date(night.lowestAtMs).toISOString() })),
-        moreFields: Math.max(0, found.length - LISTED_FIELDS),
-      },
+      facts,
       // Held until quiet hours end, it would arrive after the frost.
       bypassQuietHours: true,
-    }, `holding.frost:${day}`, now)
+    }, eventKey, now)
+    if (queued) {
+      await fanOutInboxAndPushForHolding({
+        farmId,
+        event: 'holding.frost',
+        eventKey,
+        facts,
+        bypassQuietHours: true,
+        now,
+      }).catch(() => {})
+    }
     run.emails += queued ? 1 : 0
   }
   return run

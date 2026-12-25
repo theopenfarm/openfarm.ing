@@ -136,13 +136,16 @@ export type RecordedFlight =
 
 /** Close a holding's open flight with what it found: the flight, its findings and its map together, or nothing. */
 export async function recordFlightResults(farmId: number, missionId: number, results: FlightResults): Promise<RecordedFlight> {
-  return inTransaction(async (trx): Promise<RecordedFlight> => {
+  const insertedHigh: Array<{ id: number, kind: string, severity: string, label: string }> = []
+  let resolvedFieldId: number | null = null
+  const outcome = await inTransaction(async (trx): Promise<RecordedFlight> => {
     const mission = await trx.selectFrom('missions').select(['id', 'field_id', 'status']).where('id', '=', missionId).where('farm_id', '=', farmId).executeTakeFirst()
     if (!mission)
       return { ok: false, status: 404, message: 'No such flight on this holding.' }
     if (!(OPEN_FLIGHT as readonly string[]).includes(String(mission.status)))
       return { ok: false, status: 409, message: `This flight is already ${String(mission.status).replace('_', ' ')}.` }
     const fieldId = Number(mission.field_id)
+    resolvedFieldId = fieldId
     const field = await trx.selectFrom('fields').select(['hectares']).where('id', '=', fieldId).where('farm_id', '=', farmId).executeTakeFirst()
     if (!field)
       return { ok: false, status: 409, message: 'The field of this flight no longer exists.' }
@@ -182,8 +185,16 @@ export async function recordFlightResults(farmId: number, missionId: number, res
       longitude: finding.longitude ?? null,
       status: finding.confidence < REVIEW_BELOW_CONFIDENCE ? 'review' as const : 'open' as const,
     }))
-    for (let i = 0; i < rows.length; i += 50)
-      await trx.insertInto('detections').values(rows.slice(i, i + 50).map(row => ({ ...row, created_at: nowIso, updated_at: nowIso }))).execute()
+    for (let i = 0; i < rows.length; i += 50) {
+      const batch = await trx.insertInto('detections')
+        .values(rows.slice(i, i + 50).map(row => ({ ...row, created_at: nowIso, updated_at: nowIso })))
+        .returning(['id', 'kind', 'severity', 'label', 'status'])
+        .execute() as Array<{ id: unknown, kind: unknown, severity: unknown, label: unknown, status: unknown }>
+      for (const inserted of batch) {
+        if (inserted.severity === 'high' && inserted.status === 'open' && insertedHigh.length < 3)
+          insertedHigh.push({ id: Number(inserted.id), kind: String(inserted.kind), severity: String(inserted.severity), label: String(inserted.label) })
+      }
+    }
 
     let treatmentMapId: number | null = null
     if (results.treatmentMap) {
@@ -208,4 +219,43 @@ export async function recordFlightResults(farmId: number, missionId: number, res
     }
     return { ok: true, status: results.outcome, findings: rows.length, forReview: rows.filter(row => row.status === 'review').length, treatmentMapId }
   }, sqliteWriteOptions())
+
+  if (outcome.ok && insertedHigh.length > 0) {
+    const { notifyHighSeverityFinding } = await import('./notifications/alerts')
+    for (const high of insertedHigh) {
+      await notifyHighSeverityFinding({
+        farmId,
+        findingId: high.id,
+        fieldId: resolvedFieldId,
+        kind: high.kind,
+        severity: high.severity,
+        label: high.label,
+        later: true,
+      }).catch(() => {})
+    }
+  }
+  if (outcome.ok) {
+    const { buildFlightActivityState, publishLiveActivityUpdate } = await import('./notifications/live-activity')
+    const { inBackground } = await import('./background')
+    inBackground(`flight live activity #${missionId}`, () => publishLiveActivityUpdate({
+      farmId,
+      kind: 'flight',
+      entityId: String(missionId),
+      title: `Flight #${missionId}`,
+      href: insertedHigh.length > 0 ? `/dashboard/detections?farm=${farmId}&severity=high` : `/dashboard/flights?farm=${farmId}`,
+      state: buildFlightActivityState({
+        farmId,
+        flightId: missionId,
+        fieldName: resolvedFieldId ? `Field #${resolvedFieldId}` : 'Field',
+        purposeLabel: 'Drone survey',
+        status: outcome.status === 'complete' ? 'complete' : 'failed',
+        hectaresCovered: results.hectaresCovered,
+        highFindings: insertedHigh.length,
+        totalFindings: outcome.findings,
+        durationMinutes: results.durationMinutes,
+      }),
+      event: 'end',
+    }))
+  }
+  return outcome
 }

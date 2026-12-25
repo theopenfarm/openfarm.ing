@@ -28,6 +28,7 @@ export const actions = {
   'Actions/Agronomy/WaterActions': '../../../app/Actions/Agronomy/WaterActions.ts',
   'Actions/Auth/ConfirmAccessAction': '../../../app/Actions/Auth/ConfirmAccessAction.ts',
   'Actions/Auth/ForgotPasswordAction': '../../../app/Actions/Auth/ForgotPasswordAction.ts',
+  'Actions/Auth/ImpersonationActions': '../../../app/Actions/Auth/ImpersonationActions.ts',
   'Actions/Auth/RefreshSessionAction': '../../../app/Actions/Auth/RefreshSessionAction.ts',
   'Actions/Auth/ResendVerificationAction': '../../../app/Actions/Auth/ResendVerificationAction.ts',
   'Actions/Auth/ResetPasswordAction': '../../../app/Actions/Auth/ResetPasswordAction.ts',

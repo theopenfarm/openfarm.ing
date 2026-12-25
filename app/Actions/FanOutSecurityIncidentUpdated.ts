@@ -1,5 +1,7 @@
 import type { WebhookEventType } from '../Support/integrations/webhooks'
 import { Action } from '@stacksjs/actions'
+import { inBackground } from '../Support/background'
+import { markIncidentNotificationsReadForHolding } from '../Support/notifications/inbox'
 import { fanOutSecurityEvent } from '../Support/security/fanout'
 
 const STATUS_EVENTS: Record<string, WebhookEventType> = {
@@ -22,6 +24,12 @@ export default new Action({
     const changed = payload.previous_status !== undefined && payload.previous_status !== status
     const event = changed ? STATUS_EVENTS[status] : undefined
     if (event) {
+      if (event === 'incident.resolved' || event === 'incident.dismissed') {
+        const farmId = Number(payload.farm_id ?? payload.farmId ?? 0)
+        const incidentId = Number(payload.id ?? 0)
+        if (farmId > 0 && incidentId > 0)
+          inBackground(`auto-read incident notifications #${incidentId}`, () => markIncidentNotificationsReadForHolding(farmId, incidentId))
+      }
       await fanOutSecurityEvent(event, payload, { later: true })
       return { ok: true }
     }

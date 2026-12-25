@@ -1,5 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
+import { inBackground } from '../Support/background'
+import { buildHerdMoveActivityState, publishLiveActivityUpdate } from '../Support/notifications/live-activity'
 import { fanOutSecurityEvent } from '../Support/security/fanout'
 
 interface HerdMoveEventPayload {
@@ -36,6 +38,30 @@ export default new Action({
     const status = String(payload.status ?? '')
     const farmId = Number(payload.farm_id ?? 0)
     const herdId = Number(payload.herd_id ?? 0)
+
+    if (farmId > 0 && id > 0 && (status === 'authorised' || status === 'flying' || status === 'complete' || status === 'aborted')) {
+      const laStatus = status as 'authorised' | 'flying' | 'complete' | 'aborted'
+      const ending = laStatus === 'complete' || laStatus === 'aborted'
+      inBackground(`herd move live activity #${id}`, () => publishLiveActivityUpdate({
+        farmId,
+        kind: 'herd_move',
+        entityId: String(id),
+        title: `Herd drive #${id}`,
+        href: laStatus === 'complete' ? `/dashboard/replay?move=${id}&farm=${farmId}` : `/dashboard/herding?farm=${farmId}`,
+        state: buildHerdMoveActivityState({
+          farmId,
+          moveId: id,
+          herdName: `Herd #${herdId || id}`,
+          fromField: 'Origin block',
+          toField: 'Target block',
+          headCount: Number((payload as Record<string, unknown>).head_count ?? 0),
+          status: laStatus,
+          startedAt: payload.started_at ? String(payload.started_at) : null,
+        }),
+        event: ending ? 'end' : 'update',
+        ...(laStatus === 'aborted' ? { alert: { title: 'Herding drive aborted', body: String(payload.abort_reason ?? 'Check mob location.') } } : {}),
+      }))
+    }
 
     if (status === 'aborted') {
       const reason = String(payload.abort_reason ?? 'No reason recorded.')

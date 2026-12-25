@@ -2,6 +2,26 @@ import { route } from '@stacksjs/router'
 import { ApiKeyManageAction, FarmProfileUpdateAction, GdprErasureAction } from '../app/Actions/Account/FarmProfileAction'
 import AccountDeleteAction from '../app/Actions/Account/AccountDeleteAction'
 import GdprExportAction from '../app/Actions/Account/GdprExportAction'
+import {
+  LiveActivityDemoAction,
+  LiveActivityIndexAction,
+  LiveActivityRegisterAction,
+  LiveActivityUnregisterAction,
+} from '../app/Actions/Account/LiveActivityActions'
+import {
+  NotificationDeleteAction,
+  NotificationExportAction,
+  NotificationIndexAction,
+  NotificationMarkReadAction,
+  NotificationOutboxFlushAction,
+  NotificationPreferencesAction,
+  NotificationSnoozeAction,
+  NotificationTestAction,
+  PushSubscribeAction,
+  PushUnsubscribeAction,
+  PushVapidKeyAction,
+} from '../app/Actions/Account/NotificationActions'
+import { WorkspaceSearchAction } from '../app/Actions/Account/WorkspaceSearchAction'
 import OnboardingHoldingAction from '../app/Actions/Account/OnboardingHoldingAction'
 import { HoldingAuditListAction, RevokeOtherSessionsAction } from '../app/Actions/Account/SecurityConsoleAction'
 import FieldScienceAction from '../app/Actions/Agronomy/FieldScienceAction'
@@ -54,6 +74,7 @@ import { ManureSeparatorAction } from '../app/Actions/Agronomy/NutrientActions'
 import { GypsumLimeAction } from '../app/Actions/Agronomy/SoilActions'
 import { SoftFruitTunnelAction } from '../app/Actions/Agronomy/SpecialtyCropActions'
 import ConfirmAccessAction from '../app/Actions/Auth/ConfirmAccessAction'
+import { AdminImpersonationListAction, AdminImpersonationStartAction, AdminImpersonationStopAction } from '../app/Actions/Auth/ImpersonationActions'
 import RefreshSessionAction from '../app/Actions/Auth/RefreshSessionAction'
 import { TwoFactorDisableAction, TwoFactorEnableAction, TwoFactorRecoveryCodesAction } from '../app/Actions/Auth/TwoFactorSetupAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
@@ -196,6 +217,8 @@ import { StripeWebhookAction } from '../app/Actions/Payments/StripeWebhookAction
 import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeHarvestCalendarAction, TreeProfileShowAction, TreeShipmentConfirmDeliveryAction, TreeUpdatesAtomAction } from '../app/Actions/Trees/TreeAdoptionActions'
 import { TreeOfferingCreateAction, TreeOfferingStatusAction, TreeOfferingUpdateAction, TreeShipmentBulkDispatchAction, TreeShipmentCreateAction, TreeShipmentExportAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
+import { localizedLocation, wantsHtml } from '../app/Support/formResponse'
+import { readImpersonationCredential } from '../app/Support/impersonation'
 import { recordSloObservation } from '../app/Support/security/slo-quota'
 import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
 
@@ -204,6 +227,33 @@ void ensureSqlitePragmas()
 route.use(async (req, next) => {
   const reqId = resolveSafeRequestId(req.headers)
   ;(req as unknown as Record<string, unknown>).requestId = reqId
+
+  // Stacks audited support viewing is strictly read-only (`GET`-only). Reject
+  // every mutating request carrying a support-view credential except exiting
+  // support view or signing out.
+  const method = String(req.method ?? 'GET').toUpperCase()
+  if (method !== 'GET' && readImpersonationCredential(req)) {
+    const pathname = (() => {
+      try { return new URL(req.url, 'https://openfarm.ing').pathname }
+      catch { return '/' }
+    })()
+    const allowedExit = pathname === '/api/admin/impersonation/stop'
+      || pathname === '/admin/impersonation/stop'
+      || pathname === '/api/auth/sign-out'
+      || pathname === '/auth/sign-out'
+    if (!allowedExit) {
+      const headers = new Headers({ 'Cache-Control': 'private, no-store', 'X-Request-Id': reqId })
+      if (wantsHtml(req)) {
+        headers.set('Location', localizedLocation('/dashboard?e=impersonation_read_only', req))
+        return new Response(null, { status: 303, headers })
+      }
+      return Response.json(
+        { ok: false, code: 'impersonation_read_only', message: 'Support viewing is read-only. Exit support view to make changes.' },
+        { status: 403, headers },
+      )
+    }
+  }
+
   let res: Awaited<ReturnType<typeof next>>
   try {
     res = await next()
@@ -239,6 +289,16 @@ route.use(async (req, next) => {
  * one. The catalog below is cached publicly and so never sets it.
  */
 route.get('/csrf', 'Actions/Security/CsrfPrimeAction').rateLimit(120, 'minute')
+
+/**
+ * Audited support viewing ("View as user") built on Stacks' native
+ * `@stacksjs/auth` impersonation engine (`auth_impersonations` + hash-chained
+ * `auth_privileged_audits`). Strictly read-only, 15-minute revocable sessions,
+ * fresh `super-admin` (`platform`) role and recent credential confirmation required.
+ */
+route.get('/admin/impersonation/users', AdminImpersonationListAction).rateLimit(60, 'minute')
+route.post('/admin/impersonation/start', AdminImpersonationStartAction).skipCsrf()
+route.post('/admin/impersonation/stop', AdminImpersonationStopAction).skipCsrf()
 
 /**
  * The catalog, served publicly and unauthenticated.
@@ -836,6 +896,27 @@ route.post('/auth/two-factor/disable', TwoFactorDisableAction).skipCsrf()
 route.post('/auth/two-factor/recovery-codes', TwoFactorRecoveryCodesAction).skipCsrf()
 route.post('/auth/sign-up', 'Actions/Auth/SignUpAction').skipCsrf()
 route.post('/auth/sign-out', 'Actions/Auth/SignOutAction').skipCsrf()
+
+/**
+ * Multi-channel notification center, preferences, and Web Push / mobile push
+ * device registration (`@stacksjs/notifications` + `@stacksjs/push`).
+ */
+route.get('/notifications', NotificationIndexAction)
+route.get('/notifications/export', NotificationExportAction).rateLimit(30, 'minute')
+route.post('/notifications/read', NotificationMarkReadAction).skipCsrf()
+route.post('/notifications/delete', NotificationDeleteAction).skipCsrf()
+route.post('/notifications/preferences', NotificationPreferencesAction).skipCsrf()
+route.post('/notifications/snooze', NotificationSnoozeAction).skipCsrf()
+route.get('/notifications/push/vapid-key', PushVapidKeyAction)
+route.post('/notifications/push/subscribe', PushSubscribeAction).skipCsrf()
+route.post('/notifications/push/unsubscribe', PushUnsubscribeAction).skipCsrf()
+route.post('/notifications/test', NotificationTestAction).skipCsrf()
+route.post('/notifications/flush', NotificationOutboxFlushAction).skipCsrf()
+route.get('/live-activities', LiveActivityIndexAction)
+route.post('/live-activities/register', LiveActivityRegisterAction).skipCsrf()
+route.post('/live-activities/unregister', LiveActivityUnregisterAction).skipCsrf()
+route.post('/live-activities/demo', LiveActivityDemoAction).skipCsrf()
+route.get('/workspace/search', WorkspaceSearchAction)
 
 /**
  * Password reset from the site's own forms. Neither carries a session: asking

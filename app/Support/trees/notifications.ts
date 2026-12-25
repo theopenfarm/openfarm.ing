@@ -7,10 +7,65 @@ import {
   composeTreeNewSubscriberNotice,
   composeTreeShipmentDispatchedEmail,
 } from '../../Mail/TreeAdoptionEmails'
+import { createInboxNotification, getNotificationSnoozeUntil, isChannelEnabledForUser } from '../notifications/inbox'
+import { sendPushToUser } from '../notifications/push'
+import { publishHoldingEvent } from '../realtime/stream-hub'
 import { formatTreeAmount } from './billing'
 
 function certificateCodeFor(adoptionId: number): string {
   return `OF-TREE-${String(adoptionId).padStart(5, '0')}`
+}
+
+async function deliverTreeInboxAndPush(params: {
+  userId: number
+  type: string
+  title: string
+  body: string
+  farmId: number
+  farmName: string
+  href: string
+  sourceKey: string
+  publishToHolding?: boolean
+}): Promise<void> {
+  if (!Number.isSafeInteger(params.userId) || params.userId <= 0)
+    return
+  try {
+    if (await isChannelEnabledForUser(params.userId, 'in_app', 'operations')) {
+      await createInboxNotification(params.userId, {
+        type: params.type,
+        category: 'operations',
+        severity: 'info',
+        title: params.title,
+        body: params.body,
+        farmId: params.farmId,
+        farmName: params.farmName,
+        href: params.href,
+        sourceKey: params.sourceKey,
+      })
+    }
+    if (!getNotificationSnoozeUntil(params.userId) && await isChannelEnabledForUser(params.userId, 'push', 'operations')) {
+      await sendPushToUser(params.userId, {
+        title: params.title,
+        body: params.body,
+        url: params.href,
+        tag: params.sourceKey,
+        severity: 'info',
+        category: 'operations',
+      })
+    }
+    if (params.publishToHolding) {
+      publishHoldingEvent(params.farmId, 'notification.created', {
+        title: params.title,
+        body: params.body,
+        href: params.href,
+        severity: 'info',
+        category: 'operations',
+      })
+    }
+  }
+  catch (err) {
+    log.warn(`[trees/notifications] inbox/push delivery failed for user ${params.userId}: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 async function enqueueTreeEmail(to: string, message: { subject: string, text: string, html: string }): Promise<boolean> {
@@ -79,6 +134,20 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
     if (await enqueueTreeEmail(String(adopter.email), confirmMsg))
       queued++
 
+    const treeName = String(offering.name ?? '')
+    const farmName = String(farm.name ?? '')
+    const farmId = Number(farm.id)
+    await deliverTreeInboxAndPush({
+      userId: Number(adopter.id),
+      type: 'tree.adopted',
+      title: `Tree adopted: ${treeName}`,
+      body: `${farmName} · Certificate ${certificateCode}`,
+      farmId,
+      farmName,
+      href: '/my-trees',
+      sourceKey: `tree.adopted:${adoptionId}:adopter`,
+    })
+
     if (farm.user_id) {
       const owner = await db
         .selectFrom('users')
@@ -88,9 +157,9 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
       const farmerEmail = owner?.email ? String(owner.email).trim() : ''
       if (farmerEmail && farmerEmail.toLowerCase() !== String(adopter.email).trim().toLowerCase()) {
         const farmerMsg = composeTreeNewSubscriberNotice({
-          farmId: Number(farm.id),
-          farmName: String(farm.name ?? ''),
-          treeName: String(offering.name ?? ''),
+          farmId,
+          farmName,
+          treeName,
           adopterName: String(adopter.name ?? ''),
           adopterEmail: String(adopter.email ?? ''),
           certificateCode,
@@ -101,6 +170,17 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
         })
         if (await enqueueTreeEmail(farmerEmail, farmerMsg))
           queued++
+        await deliverTreeInboxAndPush({
+          userId: Number(farm.user_id),
+          type: 'tree.new_subscriber',
+          title: `New tree subscriber: ${treeName}`,
+          body: `${String(adopter.name || adopter.email)} · ${quantity}x (${formattedPrice}/${interval})`,
+          farmId,
+          farmName,
+          href: `/dashboard/trees?farm=${farmId}`,
+          sourceKey: `tree.adopted:${adoptionId}:owner`,
+          publishToHolding: true,
+        })
       }
     }
     return queued
@@ -152,6 +232,16 @@ export async function queueTreeJournalUpdateEmails(updateId: number): Promise<nu
       })
       if (await enqueueTreeEmail(String(user.email), msg))
         queued++
+      await deliverTreeInboxAndPush({
+        userId: Number(user.id),
+        type: 'tree.journal_update',
+        title: `Orchard update: ${String(offering.name ?? '')}`,
+        body: `${String(update.title ?? '')} (${String(farm.name ?? '')})`,
+        farmId: Number(farm.id),
+        farmName: String(farm.name ?? ''),
+        href: offering.slug ? `/trees/${String(offering.slug)}` : '/my-trees',
+        sourceKey: `tree.update:${updateId}:user:${Number(user.id)}`,
+      })
     }
     return queued
   }
@@ -201,7 +291,23 @@ export async function queueTreeShipmentDispatchedEmail(shipmentId: number): Prom
       trackingNumber: shipment.tracking_code ? String(shipment.tracking_code) : null,
       tastingNotes: shipment.notes ? String(shipment.notes) : null,
     })
-    return enqueueTreeEmail(String(adopter.email), msg)
+    const ok = await enqueueTreeEmail(String(adopter.email), msg)
+    const shipmentMeta = [
+      String(shipment.season_label ?? ''),
+      shipment.carrier ? String(shipment.carrier) : '',
+      shipment.tracking_code ? String(shipment.tracking_code) : '',
+    ].filter(Boolean).join(' · ')
+    await deliverTreeInboxAndPush({
+      userId: Number(adopter.id),
+      type: 'tree.shipment_dispatched',
+      title: `Harvest box shipped: ${String(offering.name ?? '')}`,
+      body: shipmentMeta || String(farm.name ?? ''),
+      farmId: Number(farm.id),
+      farmName: String(farm.name ?? ''),
+      href: '/my-trees',
+      sourceKey: `tree.shipment:${shipmentId}`,
+    })
+    return ok
   }
   catch (err) {
     log.warn(`[trees/notifications] shipment email lookup failed: ${err instanceof Error ? err.message : String(err)}`)

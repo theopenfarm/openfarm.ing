@@ -3,6 +3,8 @@ import type { AccountErasurePlan, KeptCategory } from './plan'
 import { disableTwoFactor, disableUser, revokeTwoFactorRecoveryCodes } from '@stacksjs/auth'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { eraseSubject } from '@stacksjs/orm'
+import { eraseUserLiveActivities } from '../notifications/live-activity'
+import { eraseUserPushDevices } from '../notifications/push'
 import { closeHoldingStreamsForUser } from '../realtime/stream-hub'
 import { anonymousResponseLog } from '../security/incident-record'
 import { canonicalJson, incidentPurgeReceipt, sha256Hex } from '../security/privacy'
@@ -310,7 +312,7 @@ async function eraseSignInRecords(userId: number, tally: Tally): Promise<void> {
     await deleteIds('tree_shipments', await ids(db.selectFrom('tree_shipments').select(['id']).where('tree_adoption_id', 'in', ownAdoptionIds)), tally)
     await deleteIds('tree_adoptions', ownAdoptionIds, tally)
   }
-  for (const table of ['auth_browser_sessions', 'remember_tokens', 'two_factor_challenges', 'two_factor_pending_secrets', 'two_factor_recovery_codes', 'passkeys', 'passkey_ceremonies', 'webauthn_challenges', 'email_verifications', 'oauth_flows', 'notification_preferences', 'user_roles', 'user_permissions']) {
+  for (const table of ['auth_browser_sessions', 'remember_tokens', 'two_factor_challenges', 'two_factor_pending_secrets', 'two_factor_recovery_codes', 'passkeys', 'passkey_ceremonies', 'webauthn_challenges', 'email_verifications', 'oauth_flows', 'notifications', 'notification_preferences', 'notification_deliveries', 'user_roles', 'user_permissions']) {
     const present = await db.selectFrom(table).select(['user_id']).where('user_id', '=', userId).execute()
     if (present.length === 0)
       continue
@@ -404,6 +406,10 @@ export async function eraseAccount(subject: ErasureSubject, options: { now?: Dat
   }
 
   closeHoldingStreamsForUser(userId)
+  const erasedPushDevices = eraseUserPushDevices(userId)
+  const erasedLiveTokens = eraseUserLiveActivities(userId)
+  add(erased, 'operational:notifications:push_subs', erasedPushDevices)
+  add(erased, 'operational:notifications:live_activity_tokens', erasedLiveTokens)
 
   for (const [namespace, n] of Object.entries(kv.deleted))
     add(erased, `operational:${namespace}`, n)

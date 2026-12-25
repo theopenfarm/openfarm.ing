@@ -6,6 +6,7 @@ import { countText, fillPlaceholders, formatDateTime, formatDay, formatFixed, fo
 /** What an alert email says. Each kind carries only the facts its text prints. */
 export type AlertFacts = { occurredAt: string } & (
   | { kind: 'incident', incidentId: number, threatKind: string, severity: string, zone: string }
+  | { kind: 'finding', findingId: number, field: string, findingKind: string, severity: string, label: string }
   | { kind: 'duress' }
   | { kind: 'halt', stoppedMoves: number, cancelledFlights: number }
   | { kind: 'lone_worker', worker: string, task: string, place: string, dueAt: string }
@@ -92,6 +93,17 @@ function content(facts: AlertFacts, locale: SiteLocale): { title: string, body: 
           [copy.rowSeverity, label(enums.incidentSeverity, facts.severity)],
           [copy.rowZone, plain(facts.zone)],
           [copy.rowIncident, `#${facts.incidentId}`],
+        ],
+      }
+    case 'finding':
+      return {
+        title: fill(copy.titleFinding, { label: plain(facts.label) }),
+        body: copy.bodyFinding,
+        rows: [
+          [copy.rowSeverity, label(enums.detectionSeverity, facts.severity)],
+          [copy.rowFindingKind, label(enums.detectionKind, facts.findingKind)],
+          [copy.rowField, plain(facts.field)],
+          [copy.rowFinding, `#${facts.findingId}`],
         ],
       }
     case 'duress':

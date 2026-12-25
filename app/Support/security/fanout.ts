@@ -7,6 +7,7 @@ import { queueWebhookEvent } from '../integrations/webhooks'
 import { getAlertRoutingRule } from '../notifications/alert-routing'
 import { deliverDueAlerts, emailAlertFor, eventKeyOf, incidentFacts, incidentNeedsPerson, isDuress, queueAlertEmail } from '../notifications/alerts'
 import { queueControlRoom, startEscalation } from '../notifications/escalation'
+import { fanOutInboxAndPushForHolding } from '../notifications/inbox'
 import { publishHoldingEvent } from '../realtime/stream-hub'
 import { opsKvGet, opsKvSet } from '../sqlite-kv'
 
@@ -101,11 +102,30 @@ export async function fanOutSecurityEvent(
     }
   }
 
+  const finishDelivery = async () => {
+    if (alert && !concealed) {
+      await fanOutInboxAndPushForHolding({
+        farmId,
+        event,
+        eventKey,
+        sameAs: alert.sameAs,
+        facts: alert.facts,
+        bypassQuietHours: alert.bypassQuietHours,
+        concealed: false,
+        requiredScope: event.startsWith('herd') ? 'herding:read' : 'security:read',
+        now,
+      }).catch((error) => {
+        log.warn(`[security-fanout] inbox/push fanout failed for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
+    await deliverDueAlerts({ farmId, now: options.now, fetchImpl: options.fetchImpl })
+  }
+
   // It is in the outbox, so somebody waiting for a page need not wait for a mail server as well.
   if (options.later)
-    inBackground(`delivering ${event}`, () => deliverDueAlerts({ farmId, now: options.now, fetchImpl: options.fetchImpl }))
+    inBackground(`delivering ${event}`, finishDelivery)
   else
-    await deliverDueAlerts({ farmId, now: options.now, fetchImpl: options.fetchImpl })
+    await finishDelivery()
 }
 
 /**

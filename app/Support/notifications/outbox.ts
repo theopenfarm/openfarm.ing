@@ -15,7 +15,7 @@ import { opsKvDeleteKeys, opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from
  * rare second copy beats one that never arrived.
  */
 
-export type DeliveryChannel = 'webhook' | 'control_room' | 'email'
+export type DeliveryChannel = 'webhook' | 'control_room' | 'email' | 'push'
 
 export interface OutboxDelivery {
   farmId: number
