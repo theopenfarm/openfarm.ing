@@ -65,6 +65,7 @@ const PAGES = [
   'dashboard/flights',
   'dashboard/herding',
   'dashboard/integrations',
+  'dashboard/notifications',
   'dashboard/planning',
   'dashboard/portfolio',
   'dashboard/seasons',
@@ -72,6 +73,7 @@ const PAGES = [
   'dashboard/surveys',
   'dashboard/sustainability',
   'dashboard/team',
+  'dashboard/trees',
   'dashboard/weather',
 ]
 

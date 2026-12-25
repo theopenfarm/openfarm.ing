@@ -46,8 +46,8 @@ const watch = await member('night_watch')
 const fieldAgronomist = await member('agronomist', [farm.fields[0]!], 'one-field')
 
 const NO_ACCESS = '{t:dashboard.noAccessTitle}'
-/** The addresses the page's own forms post to; the footer's newsletter form is on every page. */
-const posts = (html: string) => [...new Set([...html.split('</main>')[0]!.matchAll(/<form[^>]*method="POST"[^>]*action="([^"]+)"/gi)].map(match => match[1]!.replace(/\/\d+/g, '/{id}').replace(/\/[^/]*%7B[^/]*/g, '/{id}')))].sort()
+/** The addresses the page's own forms post to; the header sign-out and footer newsletter forms are on every page. */
+const posts = (html: string) => [...new Set([...(html.split('<main')[1] ?? html).split('</main>')[0]!.matchAll(/<form[^>]*method="POST"[^>]*action="([^"]+)"/gi)].map(match => match[1]!.replace(/\/\d+/g, '/{id}').replace(/\/[^/]*%7B[^/]*/g, '/{id}')))].sort()
 
 // An open incident used to throw the rest of the page out of its layout.
 const security = await renderPage('dashboard/security', { token: owner.token })
@@ -92,7 +92,7 @@ await db.unsafe('INSERT OR IGNORE INTO roles(name, guard_name) VALUES (\'admin\'
 const staff = await visitor('staff@example.test')
 await assignRole({ id: staff.id }, 'admin')
 await holding(await visitor('second-owner@example.test'), 'Valley Farm', [{ name: 'Long Acre', hectares: 4 }])
-for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/drone', 'dashboard/capabilities', 'dashboard/security', 'dashboard/sustainability', 'dashboard/seasons', 'dashboard/weather', 'dashboard/portfolio', 'dashboard/replay']) {
+for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/drone', 'dashboard/capabilities', 'dashboard/security', 'dashboard/sustainability', 'dashboard/seasons', 'dashboard/trees', 'dashboard/weather', 'dashboard/portfolio', 'dashboard/replay']) {
   const html = await renderPage(page, { token: staff.token, query: `farm=${farm.id}` })
   assert.deepEqual(unbalancedTags(html), [], `staff: ${page} tags`)
   assert(html.includes('{t:staffView.readOnly}') && html.includes('Hillside') && html.includes('Valley Farm'), `staff: ${page} names the holding and the others`)
@@ -175,7 +175,7 @@ assert(posts(contractorOverview).includes('/api/fleet/contractor-tickets/complet
 for (const person of [owner, manager, agronomist])
   assert(!(await renderPage('dashboard', { token: person.token })).includes(theirTicket.ticketId))
 assert(posts(await renderPage('dashboard/fleet', { token: manager.token })).includes('/api/fleet/contractor-tickets/complete'), 'co-manager: records outcomes on the fleet page')
-assert.deepEqual(new Set(posts(await renderPage('dashboard/fleet', { token: owner.token }))), new Set(['/api/fleet/contractor-tickets', '/api/fleet/contractor-tickets/complete']))
+assert.deepEqual(new Set(posts(await renderPage('dashboard/fleet', { token: owner.token }))), new Set(['/api/fleet/contractor-tickets', '/api/fleet/contractor-tickets/complete', '/api/fleet/occurrences']))
 assert.deepEqual(posts(await renderPage('dashboard/sustainability', { token: agronomist.token })), [], 'agronomist: reads the lots, records none')
 
 // The portfolio leaves a dash where this person was not allowed to look, on the page and in the API.

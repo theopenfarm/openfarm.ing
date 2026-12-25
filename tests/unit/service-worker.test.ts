@@ -124,14 +124,16 @@ function basic(response: Response): Response {
   Object.defineProperty(response, 'type', { value: 'basic' })
   return response
 }
+const PRECACHE_NAME = /const PRECACHE_NAME = '([^']+)'/.exec(SOURCE)![1]!
+const RUNTIME_CACHE = /const RUNTIME_CACHE = '([^']+)'/.exec(SOURCE)![1]!
 const page = (body: string, headers: Record<string, string> = {}) => async () => basic(new Response(body, { headers: { 'Content-Type': 'text/html', ...headers } }))
-const runtime = (worker: ReturnType<typeof loadWorker>) => [...(worker.stores.get('openfarming-runtime-v7')?.keys() ?? [])].map(url => new URL(url).pathname)
+const runtime = (worker: ReturnType<typeof loadWorker>) => [...(worker.stores.get(RUNTIME_CACHE)?.keys() ?? [])].map(url => new URL(url).pathname)
 
 describe('service worker', () => {
   it('leaves private, signed-in and token routes, API calls, writes and other sites to the browser', async () => {
     const worker = loadWorker()
     worker.online(page('private'))
-    for (const path of ['/api/fields', '/dashboard', '/de/Account', '//login', '/register', '/two-factor', '/booked', '/subscribed', '/rescue/abc', '/nl/dashboard/fields'])
+    for (const path of ['/api/fields', '/dashboard', '/de/Account', '/my-trees', '/emergency/pass-1', '//login', '/register', '/two-factor', '/booked', '/subscribed', '/rescue/abc', '/nl/dashboard/fields'])
       expect(await worker.fetch(path), path).toBeNull()
     expect(await worker.fetch('/pricing', { method: 'POST', body: 'x' })).toBeNull()
     expect(await worker.fetch('/pricing', { headers: { Authorization: 'Bearer t' } })).toBeNull()
@@ -210,9 +212,9 @@ describe('service worker', () => {
     await worker.fetch('/pricing')
     expect(runtime(worker)).toEqual(['/pricing'])
     await worker.message({ type: 'CLEAR_AUTH_CACHE' })
-    expect(worker.stores.has('openfarming-runtime-v7')).toBe(false)
-    expect(worker.stores.get('openfarming-precache-v7')?.size).toBeGreaterThan(0)
+    expect(worker.stores.has(RUNTIME_CACHE)).toBe(false)
+    expect(worker.stores.get(PRECACHE_NAME)?.size).toBeGreaterThan(0)
     await worker.lifecycle('activate')
-    expect([...worker.stores.keys()]).toEqual(['openfarming-precache-v7'])
+    expect([...worker.stores.keys()]).toEqual([PRECACHE_NAME])
   })
 })
