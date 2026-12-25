@@ -9,6 +9,7 @@ import { FARM_ROLE_PERMISSIONS, hasFarmPermission, listDelegatedGrantsForEmail }
 import type { DetectionFilter } from './detection-list'
 import type { QueryFallback } from './query-fallback'
 import { isoDay, queryFallback } from './query-fallback'
+import { DEMO_FARM } from './content/demo-field'
 import { isStaff, noteStaffView, STAFF_PERMISSIONS, STAFF_ROLE } from './staff-access'
 
 const safely = queryFallback('dashboard')
@@ -405,8 +406,13 @@ export async function accessibleFarmFor(
   if (list.length === 0)
     return null
   // An id that is no holding's, such as 0, finds none rather than the first.
+  // When staff open the console without naming a holding, start on a full
+  // operational holding rather than the single-field public field-report demo.
+  const defaultHolding = list[0]?.accessVia === 'staff'
+    ? (list.find(f => f.name !== DEMO_FARM.name) ?? list[0] ?? null)
+    : (list[0] ?? null)
   const chosen = requestedFarmId === undefined || requestedFarmId === null
-    ? list[0] ?? null
+    ? defaultHolding
     : list.find(f => f.id === requestedFarmId) ?? null
   if (chosen?.accessVia === 'staff')
     noteStaffView(chosen.id, userId)
