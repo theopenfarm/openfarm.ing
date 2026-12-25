@@ -284,6 +284,57 @@ export async function purgeDiagnostics(nowMs = Date.now()): Promise<number> {
   return deleted
 }
 
+/** Delete read notifications and delivery receipts older than 90 days, in bounded batches. */
+export async function purgeOldNotifications(nowMs = Date.now()): Promise<number> {
+  const before = new Date(nowMs - DIAGNOSTIC_RETENTION_DAYS * 86_400_000).toISOString().slice(0, 10)
+  let deleted = 0
+  try {
+    const existing = await Promise.resolve(
+      db.selectFrom('sqlite_master' as never)
+        .select(['name' as never])
+        .where('type' as never, '=', 'table')
+        .where('name' as never, 'in', ['notifications', 'notification_deliveries'])
+        .execute() as Promise<Array<{ name?: unknown }>>,
+    ).catch(() => [])
+    const tables = new Set(existing.map(r => String(r.name ?? '')))
+    if (tables.has('notifications')) {
+      for (;;) {
+        const rows = await Promise.resolve(
+          db.selectFrom('notifications')
+            .select(['id'])
+            .where('read_at', 'is not', null)
+            .where('read_at', '<', before)
+            .orderBy('id', 'asc')
+            .limit(DIAGNOSTIC_BATCH)
+            .execute() as Promise<Array<{ id: unknown }>>,
+        ).catch(() => [])
+        if (rows.length === 0)
+          break
+        await db.deleteFrom('notifications').where('id', 'in', rows.map(row => Number(row.id))).execute()
+        deleted += rows.length
+      }
+    }
+    if (tables.has('notification_deliveries')) {
+      for (;;) {
+        const rows = await Promise.resolve(
+          db.selectFrom('notification_deliveries')
+            .select(['id'])
+            .where('created_at', '<', before)
+            .orderBy('id', 'asc')
+            .limit(DIAGNOSTIC_BATCH)
+            .execute() as Promise<Array<{ id: unknown }>>,
+        ).catch(() => [])
+        if (rows.length === 0)
+          break
+        await db.deleteFrom('notification_deliveries').where('id', 'in', rows.map(row => Number(row.id))).execute()
+        deleted += rows.length
+      }
+    }
+  }
+  catch {}
+  return deleted
+}
+
 export default new Job({
   name: 'RunRetentionSweep',
   description: 'Evaluate statutory retention windows and legal holds across operational KV records and purge expired entries',
@@ -297,15 +348,16 @@ export default new Job({
     try {
       await db.deleteFrom('operation_receipts').where('expires_at', '<=', new Date(nowMs).toISOString()).execute()
       const diagnostics = await purgeDiagnostics(nowMs)
+      const oldNotifications = await purgeOldNotifications(nowMs)
       const pictures = await purgeFlightFrames(nowMs)
       const expiredKvRows = opsKvPurgeExpired(nowMs)
       const { scanned, purged, held } = sweepKvSpecs(nowMs)
       const ended = pruneEndedGrants(nowMs) + pruneEndedApiKeys(nowMs)
       // Last: housekeeping must not keep a due record from being purged.
       await compactStoredFiles()
-      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held} diagnostics=${diagnostics} pictures=${pictures} endedAccess=${ended}`)
-      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held, ${diagnostics} old errors and failed jobs, ${pictures} old camera pictures, ${ended} ended grants and keys`)
-      return { scanned, purged, expiredKvRows, held, diagnostics, pictures, ended }
+      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held} diagnostics=${diagnostics} oldNotifications=${oldNotifications} pictures=${pictures} endedAccess=${ended}`)
+      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held, ${diagnostics} old errors and failed jobs, ${oldNotifications} old notifications, ${pictures} old camera pictures, ${ended} ended grants and keys`)
+      return { scanned, purged, expiredKvRows, held, diagnostics, oldNotifications, pictures, ended }
     }
     catch (err) {
       recordScheduledJobFailure('RunRetentionSweep', 'retention:sweep', err)

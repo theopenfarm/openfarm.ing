@@ -124,6 +124,11 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'edge_hmac_replay': { kind: 'transient', reason: 'keyed by a hash of the signed request, gone after 10 minutes' },
   'wildlife:kitzrettung': { kind: 'transient', reason: 'no writer remains; rescue marks of signed links, gone an hour after the link expired' },
   'ops:idempotency': { kind: 'transient', reason: 'no writer remains; rows expire' },
+  'notifications:push_subs': { kind: 'user' },
+  'notifications:snooze': { kind: 'user' },
+  'notifications:live_activity_tokens': { kind: 'user' },
+  'notifications:live_activity_states': { kind: 'transient', reason: 'live activity preview state, expires after 15 minutes' },
+  'notifications:vapid': { kind: 'global' },
   'platform_slo_daily': { kind: 'global' },
   'csp_violation_reports': { kind: 'global' },
   'regional:watch': { kind: 'global' },
@@ -321,7 +326,7 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
         count(result.deleted, namespace, remove(namespace, doomed))
       }
       else if (policy.kind === 'user') {
-        const doomed = rows.filter(row => row.key.startsWith(`${userId}:`))
+        const doomed = rows.filter(row => row.key === String(userId) || row.key.startsWith(`${userId}:`))
         count(result.deleted, namespace, remove(namespace, doomed))
       }
       else if (policy.kind === 'rewrite') {

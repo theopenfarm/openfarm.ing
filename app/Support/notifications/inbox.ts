@@ -15,6 +15,7 @@ import { hasFarmPermission, isGrantExpired, listTeamGrants } from '../team/acces
 import { countText, fillPlaceholders, translationsFor } from '../translations'
 import { getAlertRoutingRule, quietHoursEnd } from './alert-routing'
 import { enqueueDelivery } from './outbox'
+import { countPushDevices } from './push'
 
 /**
  * Durable multi-channel notification center built on Stacks' native
@@ -713,7 +714,7 @@ export async function fanOutInboxAndPushForHolding(params: {
         inboxWritten++
     }
 
-    if (allowPush) {
+    if (allowPush && countPushDevices(recipient.userId) > 0) {
       const snoozeIso = bypassPrefs ? null : getNotificationSnoozeUntil(recipient.userId, now)
       const quietUntil = params.bypassQuietHours ? null : quietHoursEnd(rule, now)
       const snoozeDate = snoozeIso ? new Date(snoozeIso) : null
