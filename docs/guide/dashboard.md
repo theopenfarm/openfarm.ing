@@ -29,7 +29,7 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/detections` | Findings from flights and added by hand (field, kind, severity, description, optional position and photo) with single/bulk resolution, safe CSV/GeoJSON exports, what is still open by kind and severity, and how much has been dealt with |
 | `/dashboard/herding` | Proposed, authorised, active, and historical herd moves, fields closed to grazing after a spray, and animals on medicine |
 | `/dashboard/security` | Property security modes, Fleet Emergency Halt, sensors, incidents, Legal Hold, delivery passes, SORA/GDPR permits, live four-pillar EU Compliance Scorecard, Art. 30 RoPA & printable `BDSG §4` entrance signage, Art. 33/34 breach & Art. 15-22 DSAR ledgers, Key Transparency, Shamir Escrow, ABAC, FIM, and Island Mode snapshots; who is working alone now, with check-in and end buttons |
-| `/dashboard/sustainability` | Herbicide and nitrogen savings, `DueV` headroom, EU GAP CSV export, harvest lots and spray lockouts, two worked examples with every assumption listed, and 0-100 Agricultural Insurer Risk Certificate |
+| `/dashboard/sustainability` | Herbicide and nitrogen savings, `DüV` headroom, EU GAP CSV export, harvest lots and spray lockouts, two worked examples with every assumption listed, and 0-100 Agricultural Insurer Risk Certificate |
 | `/dashboard/fleet` | Drones and machines: which are ready to fly, their hours, next inspection and battery cycles, EASA 72-hour occurrence log with ECCAIRS 2 JSON export and inspector grounding release, jobs for contractors, sample calculations folded at the end (battery transport, solar, noise, positioning, ballast), and the contractor bill from completed work tickets with CSV export. A ticket issued to a contractor's email address is on that contractor's own `/dashboard`, where they report its outcome |
 | `/dashboard/seasons` | Crop rotation, field by year, with a mark where the same crop stands twice running. Then the crop history: what each field grew per harvest year, its yield, and income, costs and margin per hectare. Money shows only to people who may edit the field, and a margin only once every cost is entered. Below it, what each confirmed spray did: affected area per hectare on the survey it was planned from against the next flight of the same kind |
 | `/dashboard/trees` | Orchard tree adoption management: create and publish adoptable tree offerings (orange, olive, lemon, almond, apple, and more), post seasonal orchard journal updates, manage adopter subscriptions, and dispatch or export annual harvest-box shipments |
@@ -39,7 +39,7 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/portfolio` | All farms side by side, cross-holding urgent findings & security attention panel, each holding from above with open findings by severity, `Hofübergabe` succession DSCR stress-test posture, Ed25519 signed audit bundle export, and (for platform super-admins) searchable `#support-view` audited impersonation with live hash-chained `#audit-trail` preview |
 | `/account` | Email confirmation status and resend, change of name, email address (confirmed at the new one, the old one told) and password, the language of account mail and the weekly digest, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
 
-### Public, adopter, and zero-login views
+## Public, adopter, and zero-login views
 
 These companion pages sit outside the holding rail and serve visitors, tree
 adopters, developers, volunteers, or emergency responders directly:
@@ -53,6 +53,22 @@ adopters, developers, volunteers, or emergency responders directly:
 | `/api-docs` | Interactive OpenAPI 3.1 API explorer with 432 documented operations across 412 paths |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads, 1-tap Mark Rescued controls, and post-mowing fawn release confirmation |
 | `/emergency/{token}` | Expiring zero-login first-responder (`Feuerwehr`, vet, police) pass showing gate coordinates, contact details, water access, chemical store, and battery isolation notes |
+
+## Keyboard shortcuts
+
+Signed-in operators can navigate the console without leaving the keyboard:
+
+| Shortcut | Action |
+|---|---|
+| `Cmd+K` / `Ctrl+K` | Open the tenant-scoped Command Palette to jump across holdings, open findings, fields, and console pages |
+| `Alt+N` | Toggle the top-navigation Notification Drawer from any page |
+| `/` | Focus the instant keyword filter on `/dashboard/notifications` or `/dashboard/portfolio` |
+| `?` | Open or close the Keyboard Shortcuts reference modal |
+| `Esc` | Close the active drawer, palette, or modal |
+
+::: tip Fast incident and finding triage
+Press `Alt+N` anywhere in the console to inspect unread alerts, click **High & critical** on `/dashboard/notifications?filter=urgent` to focus only on high-severity items, or press `Cmd+K` to jump directly to a specific parcel or open finding.
+:::
 
 ## Capabilities
 

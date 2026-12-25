@@ -29,8 +29,8 @@ Open Farming delivers operational, agronomic, orchard, and life-safety events ac
 When a farmer resolves or dismisses a high-severity detection on `/dashboard/detections` or closes an incident on `/dashboard/security`, Open Farming automatically marks the matching unread inbox notifications as read across all affected accounts (`markFindingNotificationsReadForHolding` and `markIncidentNotificationsReadForHolding`).
 :::
 
-::: info Persistent Outbox & Super-Admin Flush
-Every email, push, and webhook alert is written to `alerts:outbox` in SQLite before its first attempt (`app/Support/notifications/outbox.ts`). Failed attempts retry up to 9 more times over roughly 9 hours (`30s`, `60s`, `2m`, `5m`, `15m`, `30m`, `1h`, `2h`, `5h`). Platform super-admins can inspect the pending count and trigger an immediate flush from `/dashboard/notifications#channels` or `POST /api/notifications/flush`.
+::: info Persistent Outbox, Retention & Super-Admin Flush
+Every email, push, and webhook alert is written to `alerts:outbox` in SQLite before its first attempt (`app/Support/notifications/outbox.ts`). Failed attempts retry up to 9 more times over roughly 9 hours (`30s`, `60s`, `2m`, `5m`, `15m`, `30m`, `1h`, `2h`, `5h`). Push deliveries are enqueued only when the recipient has at least one active push device. Platform super-admins can inspect the pending count and trigger an immediate flush from `/dashboard/notifications#channels` or `POST /api/notifications/flush`. Read notifications and delivery receipts older than 90 days are pruned nightly by `RunRetentionSweep`.
 :::
 
 ::: warning Quiet Hours & Temporary Snooze
@@ -689,11 +689,53 @@ Confirmed. Update the shift on /dashboard/security once Hanna is safe.
 
 ---
 
-## 10. Notification & Live Activity HTTP API Reference
+## 10. Trilingual Localization (`en`, `de`, `nl`)
+
+Every holding alert and account email renders in the holding's or user's configured language (`en`, `de`, or `nl`), with localized dates, decimal commas, and localized deep links (`/de/...`, `/nl/...`). Here is the exact same overnight frost alert across all three languages:
+
+```email
+from: Open Farming <alerts@openfarm.ing>
+to: {ownerEmail}
+subject: Frost forecast tonight at {farmName}
+---
+The forecast drops to freezing overnight on one or more mapped fields:
+
+- **Südhang Orchard:** -2.5 °C around 05:00
+
+[Open the console](https://openfarm.ing/dashboard/weather)
+```
+
+```email
+from: Open Farming <alerts@openfarm.ing>
+to: {ownerEmail}
+subject: Frost heute Nacht erwartet auf {farmName}
+---
+Die Vorhersage fällt heute Nacht auf einem oder mehreren Ihrer Felder unter den Gefrierpunkt:
+
+- **Südhang Obstbau:** -2,5 °C gegen 05:00
+
+[Konsole öffnen](https://openfarm.ing/de/dashboard/weather)
+```
+
+```email
+from: Open Farming <alerts@openfarm.ing>
+to: {ownerEmail}
+subject: Vorst verwacht vannacht op {farmName}
+---
+De weersverwachting daalt vannacht onder het vriespunt op een of meer percelen:
+
+- **Südhang Boomgaard:** -2,5 °C rond 05:00
+
+[Console openen](https://openfarm.ing/nl/dashboard/weather)
+```
+
+---
+
+## 11. Notification & Live Activity HTTP API Reference
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/api/notifications` | `GET` | List inbox items (`?limit=`, `?unread=1`, `?category=`), live holding attention counts, preferences, snooze status, push devices, Live Activities, recent delivery ledger, and `pendingOutboxCount` |
+| `/api/notifications` | `GET` | List inbox items (`?limit=`, `?unread=1`, `?severity=urgent`, `?category=`), `urgentUnreadCount`, live holding attention counts, preferences, snooze status, push devices, Live Activities, recent delivery ledger, and `pendingOutboxCount` |
 | `/api/notifications/read` | `POST` | Mark one notification (`id`), a whole category (`category`), or all notifications (`all=1`) as read |
 | `/api/notifications/delete` | `POST` | Dismiss/delete a single notification (`id`) or clear all read items (`clear_read=1`) from the signed-in user's inbox |
 | `/api/notifications/preferences` | `POST` | Update per-category (`findings`, `security`, `herding`, `weather`, `operations`) `in_app`, `email`, and `push` booleans |

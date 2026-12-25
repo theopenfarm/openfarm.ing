@@ -93,7 +93,7 @@ describe('BunPress notifications documentation showcase', () => {
     const varChips = html.match(/class="bp-message-var"/g) ?? []
     const emailButtons = html.match(/class="bp-email-button"/g) ?? []
 
-    expect(emailCards.length).toBeGreaterThanOrEqual(22)
+    expect(emailCards.length).toBeGreaterThanOrEqual(25)
     expect(renderedIframes.length).toBeGreaterThanOrEqual(3)
     expect(smsCards.length).toBeGreaterThanOrEqual(1)
     expect(varChips.length).toBeGreaterThanOrEqual(20)

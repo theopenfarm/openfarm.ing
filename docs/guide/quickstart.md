@@ -65,6 +65,10 @@ attaches every unowned seeded farm rather than just the busiest one;
 `--dry-run` previews what would be assigned, `--force` re-attaches even if the
 account already owns holdings, and `--detach` hands them back.
 
+::: tip Local admin accounts & audited support view
+Run `./buddy demo:fill --seed-admins` (with `DEMO_ADMIN_PASSWORD` set in `.env` or `--admin-password`) to seed all configured team admin accounts with `platform/super-admin` access and seeded demo holdings. Admins can then inspect demo farmer accounts in read-only mode via `/dashboard/portfolio#support-view` without sharing any farmer password.
+:::
+
 ## What just happened
 
 | Command | Effect |
