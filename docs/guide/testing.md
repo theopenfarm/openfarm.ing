@@ -28,6 +28,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/diagrams.test.ts` | Technical SVG schematics for every capability, loop stage, and safety boundary |
 | `tests/unit/docs-search.test.ts` | BunPress `/docs` search index and navigation regressions |
 | `tests/unit/docs-completeness.test.ts` | Automated 1:1 parity across all CLI commands, models, jobs, capability counts, sidebar/internal links, and zero em-dashes |
+| `tests/unit/docs-notifications-showcase.test.ts` | BunPress notifications showcase guide: live `email`, `email-html`, and `sms` preview rendering, badges, code groups, local search, and 100% alert/template coverage |
 | `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, the per-language web manifests, `security.txt` freshness, the `app/` folder lists in the architecture guide, and `docs:audit` failing on a gap |
 | `tests/unit/docs-figures.test.ts` | The docs state the numbers the code produces |
 | `tests/unit/assessment.test.ts` | Calculators refuse a missing or unreadable input, and publish the inputs they require |
@@ -93,6 +94,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/csrf-prime.test.ts` | The catalog stays cacheable while `GET /api/csrf` hands out the cookie unsafe requests need |
 | `tests/unit/actions-and-middleware.test.ts` | Locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
 | `tests/unit/security-and-wire.test.ts` | RBAC gates, same-origin CSRF guards, OAuth state/PKCE cookies, verified visit gating, and drone wire validation |
+| `tests/unit/admin-impersonation.test.ts` | Audited read-only support view: platform `super-admin` RBAC, 5-minute step-up confirmation, read-only guard, disclosure banner, and hash-chained `auth_privileged_audits` |
 
 ### Leads, newsletter and mail
 
@@ -141,25 +143,26 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/edge-trigger-signature.test.ts` | A signed edge trigger lands only on the holding whose key signed it |
 | `tests/unit/insurance-actuarial-input.test.ts` | `holdingActuarialInput` reads sensors, cameras and docks the way the insurer score defines them |
 | `tests/unit/regional-watch.test.ts` | Regional advisories land only near the holding they concern, a few per cell |
+| `tests/unit/field-forecast.test.ts` | Spray windows and frost nights from an hourly forecast, and no plan from an unreadable one |
+| `tests/unit/console-charts.test.ts` | The console's charts: good hours by local day through both clock changes, the crop rotation in three languages, findings stacked by severity, and field labels that move off a finding |
+| `tests/unit/field-seasons.test.ts` | Crop seasons: what counts as entered, and no margin while a cost is missing |
+| `tests/unit/console-menu.test.ts` | The console menu names every page once and leaves out the ones a role cannot open |
+| `tests/unit/console-odds.test.ts` | A device can be revoked, a season changed, and every scrolling table reached from the keyboard |
+| `tests/unit/detections-list.test.ts` | Findings can be filtered and dealt with in place, and a failed read is never shown as "nothing found" |
+| `tests/unit/position-button.test.ts` | "Use my position" fills the coordinates only when pressed, and says why when it cannot |
+| `tests/unit/waiting-period-forms.test.ts` | Spray lockouts and vet treatments from the console forms: the entered time counts, over-long periods are refused, a mistaken entry is voided with a reason and kept, one the spray journal cites is not; team grants keep to their ticked fields |
+| `tests/unit/notifications-and-push.test.ts` | Multi-channel notification center: in-app inbox, email, browser Web Push (VAPID), holding SSE fan-out, and per-category preferences |
+| `tests/unit/live-activities.test.ts` | Live Activities (Craft iOS ActivityKit APNs + Web Live Activity Dock), temporary snooze, delivery receipt ledger, and finding auto-read |
+| `tests/unit/demo-fill-and-admins.test.ts` | Seeding rich demonstration holdings, audit-chain and compliance verification, and full dashboard rendering for every configured admin |
 
 ### Farm security
 
 | File | Covers |
 |---|---|
-| `tests/unit/field-forecast.test.ts` | Spray windows and frost nights from an hourly forecast, and no plan from an unreadable one |
-| `tests/unit/console-charts.test.ts` | The console's charts: good hours by local day through both clock changes, the crop rotation in three languages, findings stacked by severity, and field labels that move off a finding |
-| `tests/unit/field-seasons.test.ts` | Crop seasons: what counts as entered, and no margin while a cost is missing |
 | `tests/unit/farm-security.test.ts` | Farm and property security modes |
 | `tests/unit/alert-delivery.test.ts` | An alert that needs a person: owner, deputy and control room once each, outages, quiet hours, the silent coercion alarm, and a real sender for every webhook event |
 | `tests/unit/safety-endpoints.test.ts` | The launch gate, treatment map approval and verification, the signed inspection bundle and the file digests, asked over HTTP by their owner, a stranger and nobody |
 | `tests/unit/security-records.test.ts` | Permit saves, alert routing, webhook test and resume, response logs under a legal hold, and what a purge leaves behind |
-| `tests/unit/console-menu.test.ts` | The console menu names every page once and leaves out the ones a role cannot open |
-| `tests/unit/console-odds.test.ts` | A device can be revoked, a season changed, and every scrolling table reached from the keyboard |
-| `tests/unit/detections-list.test.ts` | Findings can be filtered and dealt with in place, and a failed read is never shown as "nothing found" |
-| `tests/unit/position-button.test.ts` | "Use my position" fills the coordinates only when pressed, and says why when it cannot |
-| `tests/unit/missed-jobs.test.ts` | A daily job missed during a restart is queued once when the server is back |
-| `tests/unit/nightly-upkeep.test.ts` | The night's upkeep shrinks the write-ahead log and moves stored files out of text |
-| `tests/unit/repo-checks.test.ts` | CI and the pre-push hook run one list of checks, the split suite leaves no part out, the deploy names missing settings, and the watch on production opens and closes its issue |
 | `tests/unit/webhook-delivery.test.ts` | Webhook retries, leases, pause and resume, sealed secrets and the delivery ledger |
 | `tests/unit/security-fanout.test.ts` | Incident fan-out: every event streamed, only serious ones delivered to the webhook |
 | `tests/unit/security-chain.test.ts` | `security:verify-chain` passes intact incident chains and fails on every kind of tampering |
@@ -191,12 +194,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/emergency-moves.test.ts` | A mob is planned, authorised and driven out of a threatened block for an emergency only, and never into a threatened one |
 | `tests/unit/field-boundary.test.ts` | A field takes a new boundary with its gates and no-fly areas kept in place on the ground, each refusal says why, and a herd's head count is corrected or refused |
 | `tests/unit/drive-forms.test.ts` | From the website: an authorised drive starts once, finishes only with every reading, and a herd whose drive ended early is counted back in; fields out of use are not offered |
-| `tests/unit/waiting-period-forms.test.ts` | Spray lockouts and vet treatments from the console forms: the entered time counts, over-long periods are refused, a mistaken entry is voided with a reason and kept, one the spray journal cites is not; team grants keep to their ticked fields |
-| `tests/unit/backup-space.test.ts` | A backup is refused before it could fill the disk the live database is on |
 | `tests/unit/herd-recount.test.ts` | A herd's head count cannot be edited during a drive, and a count corrected earlier never blocks the recount after a broken-off one |
 | `tests/unit/drive-weather-lock.test.ts` | A drive's forecast is read with the database free for other writers, and refused when the mob has changed block since |
-| `tests/unit/background-health.test.ts` | `/api/health/jobs` answers 503 once the scheduler, a job or the queue worker has stopped, while `/api/health/ready` only reports it |
-| `tests/unit/scheduled-jobs.test.ts` | A drive that stops reporting is raised and left as it is, a crashed run holds its job back for the next run or two at most, nothing is due in the hour the clocks change, and a digest the mail provider refused is sent once on the retry |
 | `tests/unit/plan-herd-moves.test.ts` | The `PlanHerdMoves` job plans one move per due herd, stamps only the capabilities it acted on, adds nothing on a rerun, lapses an unanswered proposal, and lets a way out of a threatened block replace one |
 
 ### Drones, imagery, planning and operations
@@ -243,7 +242,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/slurry-dairy-routing.test.ts` | API key quotas, DüV slurry rules, dairy tank, rotation, drying and silage |
 | `tests/unit/cea-organic-safety.test.ts` | Greenhouse, apiary, organic rules, farm-shop recall, drainage, TMR and obstacles |
 | `tests/unit/forestry-viticulture-sdk.test.ts` | Erosion, transport, noise, forestry, viticulture, aquaculture, fertigation and strip trials |
-| `tests/unit/resilience-governance-agronomy.test.ts` | Resilience, governance and agronomy |
+| `tests/unit/resilience-governance-agronomy.test.ts` | Soil compaction, compost/biochar, cold storage, seed passport, flood hydrology, salinity, poultry welfare, Agri-PV microgrid, lone-worker safety, break-glass, DLP, EU AI Act, consents, SIEM, and SLOs |
 | `tests/unit/merkle-swine-coldchain-hedging.test.ts` | Merkle proofs, network threat guard, swine, cold chain, hydraulics and hedging |
 | `tests/unit/shamir-abac-robotics-specialty.test.ts` | Shamir escrow, key transparency, ABAC, bulkheads, robotics and specialty crops |
 | `tests/unit/dpop-remoteid-biogas-crcf.test.ts` | DPoP, revocation, FIM, EASA Remote ID, LoRaWAN, RTK, biogas and CRCF |
@@ -261,7 +260,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/audit-round2-regressions.test.ts` | Round 2: crypto, auth, SSRF and team security |
 | `tests/unit/audit-round3-regressions.test.ts` | Round 3: security, crypto, domain, backend and frontend |
 | `tests/unit/audit-round4-regressions.test.ts` | Round 4: security, auth, crypto and RBAC |
-| `tests/unit/audit-round5-regressions.test.ts` | Round 5 |
+| `tests/unit/audit-round5-regressions.test.ts` | Round 5: holding selector validation, rate-limit durability, audit-chain hardening, and edge/compliance boundary regressions |
 
 ### Data layer, framework and operations
 
@@ -272,8 +271,14 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
 | `tests/unit/query-fallback.test.ts` | A failed read answers with its fallback and logs the failure under its scope |
 | `tests/unit/db-backup.test.ts` | `db:backup`, `db:restore-test` and `db:verify-snapshot` |
+| `tests/unit/backup-space.test.ts` | A backup is refused before it could fill the disk the live database is on |
 | `tests/unit/scheduler.test.ts` | The production scheduler takes the nightly backup and restores that dump every day |
+| `tests/unit/scheduled-jobs.test.ts` | A drive that stops reporting is raised and left as it is, a crashed run holds its job back for the next run or two at most, nothing is due in the hour the clocks change, and a digest the mail provider refused is sent once on the retry |
+| `tests/unit/missed-jobs.test.ts` | A daily job missed during a restart is queued once when the server is back |
+| `tests/unit/nightly-upkeep.test.ts` | The night's upkeep shrinks the write-ahead log and moves stored files out of text |
+| `tests/unit/background-health.test.ts` | `/api/health/jobs` answers 503 once the scheduler, a job or the queue worker has stopped, while `/api/health/ready` only reports it |
 | `tests/unit/ops-commands.test.ts` | The ops reports run through buddy, the readiness gate refuses production without its keys, and a broken key log is alerted without failing it |
+| `tests/unit/repo-checks.test.ts` | CI and the pre-push hook run one list of checks, the split suite leaves no part out, the deploy names missing settings, and the watch on production opens and closes its issue |
 | `tests/unit/demo-account.test.ts` | `demo:account` attaches the busiest farm, detaches, and `--dry-run` changes nothing |
 | `tests/unit/app-command-names.test.ts` | No app command registers or declares a name a built-in command already has |
 | `tests/unit/sbom-lockfile.test.ts` | The CycloneDX SBOM built from `bun.lock` |
@@ -335,15 +340,17 @@ it, a zero-area or inverted imagery footprint draws nothing, and
 `renderFieldMapSwitch` with no imagery returns exactly `renderFieldMap`. Assert
 those rather than the whole SVG string, which changes for cosmetic reasons.
 
-**Tenancy.** Every dashboard read and write re-derives the holding from the
-signed-in user. A test that a write naming another farm is ignored is worth
-more than any number of view tests.
+**Tenancy.** Every dashboard read and write validates its holding selector
+through `accessibleFarmFor()` or `holdingsForAction()` against ownership, RBAC
+roles, and field-level scope. A test proving that a write naming a foreign or
+out-of-scope holding fails with `403` (or `422` on malformed selectors) is
+worth more than any number of view tests.
 
 ## Writing a test
 
 ```ts
 import { describe, expect, it } from 'bun:test'
-import { features, featuresByCategory } from '../../app/Support/content/features'
+import { features } from '../../app/Support/content/features'
 
 describe('features', () => {
   it('has a unique slug per capability', () => {
@@ -352,17 +359,33 @@ describe('features', () => {
   })
 
   it('orders each category', () => {
-    const act = featuresByCategory('act')
+    const act = features.filter(f => f.category === 'act')
     expect(act.map(f => f.order)).toEqual([...act.map(f => f.order)].sort((a, b) => a - b))
   })
 })
 ```
 
+Run a single test file while iterating, or use the package scripts for
+coverage, type checks, UI tests, or macOS end-to-end runs:
+
+```bash
+bun test tests/unit/catalog.test.ts
+bun run test:types
+bun run test:coverage
+bun run test:ui
+bun run test:e2e
+```
+
 ## In CI
 
-CI splits the suite into four parts that run side by side. Bun balances them by
-the durations in `tests/timings.json`; a file that is not listed still runs. To
-measure them again after large changes:
+CI splits the unit suite into four sharded jobs (`--shard`) balanced by the
+durations in `tests/timings.json`; a file that is not listed still runs. Two
+additional CI jobs run live integration harnesses: `boot` executes
+`bun .github/scripts/boot-smoke.ts` and
+`bun tests/fixtures/migration-rehearsal.ts --all-features`, and
+`planning-worker` qualifies the pinned Drone worker (`cloud/qualify-planning-worker.ts`)
+and runs `tests/fixtures/farmer-planning-preview.ts`. To re-measure shard
+timings after large changes:
 
 ```bash
 bun test --isolate --timeout 30000 --timings tests/timings.json --update-timings ./tests
@@ -374,12 +397,12 @@ bun test --isolate --timeout 30000 --timings tests/timings.json --update-timings
 bun run check
 ```
 
-`check` runs the list in `scripts/check.ts`: types, lint, translations, docs,
-migrations, integrity, dependency rules and the generated public files. CI and
-the pre-push hook run the same list. Name one to run it alone, such as
-`bun run check lint`. The types check is `typecheck:app` (the application) and
-`typecheck:tests` (the suite in `tests/` and the scripts in `scripts/` and
-`.github/scripts/`, checked against the application).
+`check` runs the nine checks in `scripts/check.ts`: types, lint, translations,
+docs, migrations, integrity, dependency rules, regulatory sunsets, and the
+generated public files. CI and the pre-push hook run the same list. Name one to
+run it alone, such as `bun run check lint`. The types check is `typecheck:app`
+(the application) and `typecheck:tests` (the suite in `tests/` and the scripts
+in `scripts/` and `.github/scripts/`, checked against the application).
 
 ```bash
 ./buddy test
@@ -389,4 +412,5 @@ the pre-push hook run the same list. Name one to run it alone, such as
 ./buddy docs:audit && ./buddy build docs
 ```
 
-CI runs lint, typecheck, docs audit/build, and tests, and gates the deploy on them.
+CI runs `lint` (including `bun run check`), `docs`, `boot`, the 4-shard `test`
+suite, and `planning-worker`, and gates the production deploy on all of them.

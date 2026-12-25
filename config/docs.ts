@@ -112,6 +112,82 @@ body,
   border: 1px solid var(--bp-c-divider);
   border-radius: 10px;
 }
+
+/*
+ * BunPress message previews (email, email-html, sms) and inline badges styled
+ * with Open Farming's terracotta accent and field-stone borders.
+ */
+.bp-doc .bp-message {
+  border-color: var(--bp-c-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgb(16 22 13 / 0.06);
+}
+
+.bp-doc .bp-email-button {
+  background: var(--bp-c-brand-1);
+  color: #ffffff !important;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.dark .bp-doc .bp-email-button {
+  color: #180a03 !important;
+}
+
+.bp-doc .bp-message-var {
+  background: var(--bp-c-brand-soft);
+  color: var(--bp-c-brand-1);
+  border-radius: 5px;
+  padding: 0.08rem 0.35rem;
+  font-family: var(--bp-font-family-mono);
+  font-size: 0.85em;
+}
+
+.bp-doc .bp-email-rendered {
+  width: 100%;
+  min-height: 290px;
+  border: 0;
+  background: #ffffff;
+}
+
+.bp-doc .badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
+.bp-doc .badge-tip {
+  background: var(--bp-c-brand-soft);
+  color: var(--bp-c-brand-1);
+}
+
+.bp-doc .badge-info {
+  background: var(--bp-c-bg-soft);
+  color: var(--bp-c-text-2);
+}
+
+.bp-doc .badge-warning {
+  background: rgb(180 83 9 / 0.14);
+  color: #9a3412;
+}
+
+.dark .bp-doc .badge-warning {
+  color: #fdba74;
+}
+
+.bp-doc .badge-danger {
+  background: rgb(153 27 27 / 0.14);
+  color: #991b1b;
+}
+
+.dark .bp-doc .badge-danger {
+  color: #fca5a5;
+}
 `
 
 /**
@@ -153,20 +229,49 @@ const config: BunPressOptions = {
     { text: 'Robotics', link: '/robotics/' },
     {
       text: 'More',
+      mega: true,
+      columns: 2,
       items: [
-        { text: 'Costs', link: '/build/costs' },
-        { text: 'Robotics BOM', link: '/robotics/costs-and-bom' },
-        { text: 'Suppliers', link: '/build/suppliers' },
-        { text: 'Regulation', link: '/build/regulation' },
-        { text: 'Compliance matrix', link: '/guide/regulatory-compliance' },
-        { text: 'Farm security', link: '/guide/farm-security' },
-        { text: 'Cyber-physical security', link: '/guide/cyber-physical-security' },
-        { text: 'HTTP API', link: '/guide/api' },
-        { text: 'openfarm.ing', link: 'https://openfarm.ing' },
-        { text: 'GitHub', link: 'https://github.com/theopenfarm/openfarm.ing' },
+        { text: 'Notifications & alerts', link: '/guide/notifications', description: 'Every email, Web Push, Live Activity, SSE, and webhook preview' },
+        { text: 'Farm security', link: '/guide/farm-security', description: 'Modes, lone-worker timers, and deputy escalation' },
+        { text: 'Cyber-physical security', link: '/guide/cyber-physical-security', description: 'Zero-trust edge hardware, SIEM, and GDPR governance' },
+        { text: 'Compliance matrix', link: '/guide/regulatory-compliance', description: 'EU aviation, agronomy, and livestock rules mapped to code' },
+        { text: 'HTTP API', link: '/guide/api', description: 'OpenAPI 3.1 endpoints, scopes, and TypeScript SDK' },
+        { text: 'Costs', link: '/build/costs', description: '2026 EU/US hardware bills of materials' },
+        { text: 'Robotics BOM', link: '/robotics/costs-and-bom', description: 'OFR-1 modular ground rover parts and pricing' },
+        { text: 'Suppliers', link: '/build/suppliers', description: 'EU and US hardware sourcing directory' },
+        { text: 'Regulation', link: '/build/regulation', description: 'EU drone flight categories and legal boundaries' },
+        { text: 'openfarm.ing', link: 'https://openfarm.ing', description: 'Live farmer console and demonstration field' },
+        { text: 'GitHub', link: 'https://github.com/theopenfarm/openfarm.ing', description: 'Source code, migrations, and issue tracker' },
       ],
+      footer: {
+        text: 'Open Notification Center',
+        link: 'https://openfarm.ing/dashboard/notifications',
+        note: 'Configure Web Push, email preferences, and Live Activities',
+      },
     },
   ],
+
+  search: {
+    enabled: true,
+    provider: 'local',
+    placeholder: 'Search Open Farming docs...',
+    keyboardShortcuts: true,
+    maxResults: 12,
+    options: {
+      fuzzy: true,
+      boost: {
+        title: 3,
+        headings: 2,
+        content: 1,
+      },
+    },
+    resultOptions: {
+      showDescription: true,
+      highlightMatches: true,
+      showPath: true,
+    },
+  },
 
   markdown: {
     title: 'Open Farming Documentation',
@@ -183,6 +288,32 @@ const config: BunPressOptions = {
     },
     syntaxHighlightTheme: 'github-dark',
     css: theme,
+    features: {
+      inlineFormatting: true,
+      containers: true,
+      githubAlerts: true,
+      codeBlocks: {
+        lineHighlighting: true,
+        lineNumbers: false,
+        focus: true,
+        diffs: true,
+        errorWarningMarkers: true,
+      },
+      codeGroups: true,
+      messagePreviews: true,
+      customAnchors: true,
+      badges: true,
+      externalLinks: {
+        autoTarget: true,
+        autoRel: true,
+        showIcon: false,
+      },
+      tables: {
+        alignment: true,
+        enhancedStyling: true,
+        responsive: true,
+      },
+    },
     toc: {
       enabled: true,
       minDepth: 2,
@@ -197,21 +328,22 @@ const config: BunPressOptions = {
             { text: 'Introduction', link: '/guide/introduction' },
             { text: 'The interface', link: '/guide/interface' },
             { text: 'Quickstart', link: '/guide/quickstart' },
-            { text: 'Architecture', link: '/guide/architecture' },
-            { text: 'SQLite migration rehearsal', link: '/guide/migration-rehearsal' },
-            { text: 'Content model', link: '/guide/content' },
-            { text: 'HTTP API', link: '/guide/api' },
             { text: 'The farmer console', link: '/guide/dashboard' },
-            { text: 'Farm and property security', link: '/guide/farm-security' },
-            { text: 'Cyber-physical security', link: '/guide/cyber-physical-security' },
+            { text: 'Notifications & alerts', link: '/guide/notifications' },
             { text: 'The field map', link: '/guide/field-map' },
-            { text: 'Commands', link: '/guide/commands' },
-            { text: 'Deployment', link: '/guide/deployment' },
             { text: 'Agronomy & EU compliance', link: '/guide/agronomy-compliance' },
             { text: 'Regulatory compliance matrix', link: '/guide/regulatory-compliance' },
+            { text: 'Farm and property security', link: '/guide/farm-security' },
+            { text: 'Cyber-physical security', link: '/guide/cyber-physical-security' },
             { text: 'Integrations & team access', link: '/guide/integrations' },
-            { text: 'Operations & backups', link: '/guide/operations' },
+            { text: 'Architecture', link: '/guide/architecture' },
+            { text: 'Content model', link: '/guide/content' },
+            { text: 'HTTP API', link: '/guide/api' },
+            { text: 'Commands', link: '/guide/commands' },
             { text: 'Testing', link: '/guide/testing' },
+            { text: 'Deployment', link: '/guide/deployment' },
+            { text: 'Operations & backups', link: '/guide/operations' },
+            { text: 'SQLite migration rehearsal', link: '/guide/migration-rehearsal' },
           ],
         },
         {
@@ -268,7 +400,6 @@ const config: BunPressOptions = {
             { text: 'Costs', link: '/build/costs' },
             { text: 'Suppliers', link: '/build/suppliers' },
             { text: 'Regulation', link: '/build/regulation' },
-        { text: 'Compliance matrix', link: '/guide/regulatory-compliance' },
           ],
         },
         {
@@ -306,6 +437,13 @@ const config: BunPressOptions = {
 
   themeConfig: {
     logo: '/images/logos/logo-transparent.svg',
+    editLink: {
+      pattern: 'https://github.com/theopenfarm/openfarm.ing/edit/main/docs/:path',
+      text: 'Edit this page on GitHub',
+    },
+    lastUpdated: {
+      text: 'Last updated',
+    },
     footer: {
       message: 'Released under the MIT License.',
       copyright: 'Copyright 2026-present Open Farming',

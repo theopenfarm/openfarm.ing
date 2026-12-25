@@ -27,9 +27,9 @@ features:
   - title: Built, not bought
     icon: 🔧
     details: "Every build page gives an open-source-first parts list with EU and US suppliers, and the in-house software that replaces the per-hectare licence."
-  - title: A public API
+  - title: OpenAPI 3.1 API & SDK
     icon: 📡
-    details: "The site and the API read one source, so the pages and the payloads cannot drift apart. Unauthenticated, documented, and marked as sample data."
+    details: "432 documented operations across 412 paths, plus an auto-generated TypeScript SDK. Public catalog and demo endpoints are unauthenticated and marked as sample data."
   - title: Honest about the law
     icon: ⚖️
     details: "Aerial application of plant protection products is prohibited by default in the EU. The product shape follows the rules rather than the pitch."
@@ -40,14 +40,18 @@ features:
 
 ## Current implementation
 
-The site uses a deterministic demonstration field. Farm records, capability
-preferences and scheduled Mission records are implemented. Authenticated drone
-dispatch, verified flight-data ingestion and detection validated in real fields
-remain open.
+The platform already ships the marketing site, a deterministic demonstration
+field, a multi-holding farmer console (capabilities, flights, detections,
+fields, seasons, herding, security, agronomy, fleet, orchard tree adoption,
+surveys, replay, team RBAC, and integrations), three interactive playgrounds,
+native desktop and mobile apps, and 432 OpenAPI 3.1 endpoints including signed
+ISOXML and Shapefile prescription exports. Live drone dispatch in real fields
+and field-validated perception models remain on the hardware and operations
+roadmap.
 
 Read the [capability status and roadmap](/features/#implementation-status) and
 [flight-stack boundaries](/build/software/flight-stack) before treating an intended
-workflow as an operational capability.
+workflow as a field-proven aerial operation.
 
 ## Where to start
 
@@ -56,11 +60,15 @@ workflow as an operational capability.
 | Understand what the product is | [Introduction](/guide/introduction) |
 | See what it looks like | [The interface](/guide/interface) |
 | Run this repository locally | [Quickstart](/guide/quickstart) |
+| Use the farmer console | [The farmer console](/guide/dashboard) and [The field map](/guide/field-map) |
+| Preview every email, push & Live Activity | [Notifications, alerts & Live Activities](/guide/notifications) |
+| Understand the codebase & models | [Architecture](/guide/architecture) and [Commands](/guide/commands) |
 | Know how a capability works | [Capabilities](/features/) |
 | Know what it costs to build | [Build guide](/build/) and [Costs](/build/costs) |
 | Build a modular ground rover | [Robotics (`OFR-1`)](/robotics/) and [Robotics BOM](/robotics/costs-and-bom) |
 | Protect a farm and its assets | [Farm and property security](/guide/farm-security) and [Cyber-physical security](/guide/cyber-physical-security) |
-| Enforce EU agronomy & livestock rules | [Agronomy & EU compliance](/guide/agronomy-compliance) and [Operations & backups](/guide/operations) |
+| Enforce EU agronomy & livestock rules | [Agronomy & EU compliance](/guide/agronomy-compliance) and [Regulatory compliance matrix](/guide/regulatory-compliance) |
+| Deploy and operate in production | [Deployment](/guide/deployment) and [Operations & backups](/guide/operations) |
 | Buy the parts | [Suppliers](/build/suppliers) |
 | Fly legally in the EU | [Regulation](/build/regulation) |
 | Integrate with the API & TypeScript SDK | [HTTP API](/guide/api) and [Integrations & team access](/guide/integrations) |

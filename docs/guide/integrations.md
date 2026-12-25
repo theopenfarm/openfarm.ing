@@ -17,11 +17,23 @@ Paste or post a GeoJSON `Polygon` / `FeatureCollection` or KML `<Polygon>` to `P
 
 ## Holding-scoped Live Operations Stream (`GET /api/stream/holding`)
 
-Authenticated holding owners can subscribe to a zero-dependency Server-Sent Events (SSE) stream delivering real-time security alerts, operating mode changes, Emergency Fleet Halts, and herding state changes.
+Authenticated holding members with `security:read` (`owner`, `co_manager`, or
+`night_watch`) can subscribe to a zero-dependency Server-Sent Events (SSE)
+stream delivering real-time security alerts, operating mode changes, Emergency
+Fleet Halts, and herding state changes.
 
-- Supports `Last-Event-ID` reconnect replay from a bounded 50-event per-holding ring buffer.
-- Emits 25-second `: keep-alive` comments for rural LTE NAT traversal.
+- Supports reconnect replay via the `Last-Event-ID` header or `?lastEventId=` query parameter from a bounded 50-event per-holding ring buffer.
+- Sends `retry: 5000` and 25-second `: keep-alive` comments for rural LTE NAT traversal, with a 15-minute per-connection cap ending in `: reconnect-required`.
 - Enforces a cap of 25 concurrent streams per holding, and 5 per account or API key on one holding (`HTTP 429` if exceeded).
+
+```text
+retry: 5000
+id: 42
+event: security.mode_changed
+data: {"farmId":1,"mode":"night_armed","at":"2026-04-18T21:00:00.000Z"}
+
+: keep-alive
+```
 
 ## Signed outbound webhooks (`/dashboard/integrations`)
 
@@ -42,8 +54,20 @@ Register HTTPS webhooks via `POST /api/integrations/webhooks` for all events (`*
 | `sensor.offline` | Sensors went quiet |
 | `lone_worker.overdue` | A lone worker missed a check-in |
 
-- **SSRF protection:** Rejects non-HTTPS, loopback (`127.0.0.1`, `::1`), RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`), `.local`, and `.internal` URLs.
-- **HMAC-SHA256 dual-secret rotation:** Signs every payload with `X-OpenFarming-Timestamp` and `X-OpenFarming-Signature: v1=<hex>[,v1_prev=<hex>]` so receivers can rotate secrets with zero downtime.
+- **SSRF & transport guards:** Requires standard HTTPS port 443 (`fetchPublicUrl`), rejects embedded URL credentials, loopback (`127.0.0.1`, `::1`), RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), CGNAT (`100.64/10`), link-local (`169.254/16`), `.local`, `.internal`, and DNS rebinding. Each holding can register up to 12 webhooks.
+- **HMAC-SHA256 & RFC 9421/9530 signatures:** Every delivery includes `X-OpenFarming-Event`, `X-OpenFarming-Delivery`, `X-OpenFarming-Timestamp`, `X-OpenFarming-Signature: v1=<hex>[,v1_prev=<hex>]`, RFC 9530 `Content-Digest`, and RFC 9421 `Signature-Input` / `Signature`. Rotating a secret keeps the previous secret active for a 24-hour overlap window (`previousSecretExpiresAt`) so receivers roll over with zero downtime.
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+export function verifyOpenFarmingWebhook(rawBody: string, headers: Headers, secret: string): boolean {
+  const ts = headers.get('x-openfarming-timestamp') ?? ''
+  const sigHeader = headers.get('x-openfarming-signature') ?? ''
+  const expected = createHmac('sha256', secret).update(`${ts}.${rawBody}`).digest('hex')
+  const candidates = sigHeader.split(',').map(part => part.split('=')[1]).filter(Boolean) as string[]
+  return candidates.some(hex => hex.length === expected.length && timingSafeEqual(Buffer.from(hex), Buffer.from(expected)))
+}
+```
 - **Retries:** A delivery that is not accepted is repeated up to nine more times over about nine hours. Every attempt of one delivery carries the same `X-OpenFarming-Delivery` id, so a receiver can drop a repeat.
 - **Automatic pause and resume:** An endpoint is paused after 5 different deliveries in a row fail. **Resume** switches it on again, and so does a live test the endpoint accepts. The ledger keeps the reason for the pause and the result of each attempt.
 - **Who set it up:** A webhook is paused when the person who set it up may no longer manage the holding's webhooks: at once when their access is revoked, within a day when it runs out. Whoever may manage webhooks can check the address and resume it, and answers for it from then on.
@@ -56,7 +80,7 @@ Register HTTPS webhooks via `POST /api/integrations/webhooks` for all events (`*
 
 ## Scoped machine API keys (`of_live_...`)
 
-Mint least-privilege machine tokens from `/dashboard/integrations` or `POST /api/account/api-keys` scoped to `edge:ingest`, `fmis:read`, `prescriptions:read`, `security:read`, `calendar:read`, `fleet:read`, or `flights:write`. Only the display prefix and SHA-256 hash are stored; rotation preserves a 60-minute overlap grace window for unattended edge docks. Creating or rotating a key needs a password or code given in this session within the last 5 minutes (`403` with `step_up_required` otherwise, see [Farm security](/guide/farm-security)). A key that ended is listed for another year.
+Mint least-privilege machine tokens from `/dashboard/integrations` or `POST /api/account/api-keys` scoped to any of the 10 supported scopes: `edge:ingest`, `fmis:read`, `fmis:write`, `prescriptions:read`, `security:read`, `security:write`, `calendar:read`, `fleet:read`, `fleet:write`, and `flights:write`. Each holding may hold up to 25 active keys (default expiry 90 days, maximum 365 days). Only the display prefix and SHA-256 hash are stored; rotation preserves a 60-minute overlap grace window for unattended edge docks. Creating or rotating a key needs a password or code given in this session within the last 5 minutes (`403` with `step_up_required` otherwise, see [Farm security](/guide/farm-security)). A key that ended is listed for another year.
 
 ## Multi-user farm team delegation (`/dashboard/team`)
 
@@ -65,9 +89,9 @@ Grant explicit, optional field-scoped and time-bounded roles to collaborators:
 | Role | Permitted operations |
 |---|---|
 | `owner` | Full holding administration |
-| `co_manager` | Fields, flights, detections, herding authorisation, security (including Fleet Emergency Halt; releasing a legal hold needs the owner's break-glass approval), sustainability, fleet |
+| `co_manager` | Fields, flights, detections, herding authorisation, security (including Fleet Emergency Halt; releasing a legal hold needs the owner's break-glass approval), sustainability, fleet & contractor tickets (`fleet:ticket`), and webhook management (`webhooks:manage`) |
 | `agronomist` | Read fields & sustainability, triage detections, download signed prescriptions |
-| `contractor` | Field-scoped read access to flights, signed ISOXML prescriptions, and fleet summary |
+| `contractor` | Field-scoped read access to fields, detections, flights, signed ISOXML prescriptions, fleet summary, and reporting outcomes on assigned contractor tickets (`fleet:ticket`) |
 | `night_watch` | Security console read/respond and Fleet Emergency Halt |
 
 Every role can also run the lone-worker timer for their own shift, from the overview page or the apps, including people invited to some fields only.
@@ -82,7 +106,15 @@ Visit [https://openfarm.ing/api-docs](https://openfarm.ing/api-docs) or fetch `G
 
 All operational registries (webhooks, delivery receipts, alert routing, scoped `of_live_...` API keys, delegated team grants, Kitzrettung rescue confirmations, `Idempotency-Key` records, and job heartbeats) persist in `operational_kv_store` (`0000000167-create-wave6-operational-tables.sql`) so state survives deploys and restarts cleanly.
 
-Machine clients authenticate directly with `Authorization: Bearer of_live_...` or `X-API-Key: of_live_...` on `POST /api/security/triggers` and `POST /api/security/heartbeats` (`edge:ingest`), `GET /api/security` (`security:read`), `GET /api/prescriptions/{fieldId}/isoxml` (`prescriptions:read`), `GET /api/fleet/summary` (`fleet:read`), and `GET /api/calendar/holding.ics` (`calendar:read`), receiving standard `X-RateLimit-*` quota headers.
+Machine clients authenticate directly with `Authorization: Bearer of_live_...` or `X-API-Key: of_live_...` across holding-scoped endpoints via `requireScopedHolding()`, receiving standard `X-RateLimit-*` quota headers:
+
+- `edge:ingest`: `POST /api/security/triggers`, `POST /api/security/heartbeats`, `POST /api/fleet/blackbox`
+- `flights:write`: `GET /api/operator/flights`, `POST /api/operator/flights/{id}/results`
+- `prescriptions:read`: `GET /api/prescriptions/{fieldId}/isoxml`
+- `security:read` / `security:write`: `GET /api/security`, `GET /api/stream/holding`, security inspection and write actions
+- `fleet:read` / `fleet:write`: `GET /api/fleet/summary`, `GET/POST /api/fleet/blackbox`, and fleet compliance checks
+- `fmis:read` / `fmis:write`: agronomy, spray journal, and FMIS parcel/compliance endpoints
+- `calendar:read`: `GET /api/calendar/holding.ics`
 
 ## EU U-Space (ED-269) & First-Responder (`Feuerwehr`) emergency passes
 
@@ -203,9 +235,29 @@ A point is seconds since `started_at`, latitude, longitude, height above ground 
 - **ISOBUS Machinery Efficiency (`POST /api/fleet/machinery-efficiency`):** Evaluates tractor wheel slip (> 15%), CTIS field tire-pressure reduction, idle ratio, and combine sieve/walker grain loss (> 1.5% EUR/ha impact).
 - **Multi-Field Swarm Route & Crosswind Track Planner (`POST /api/fleet/swarm-route`):** Sequences multi-field drone visits via nearest-neighbor + 2-opt TSP refinement, estimates battery swaps, and computes crosswind-aligned track headings. One route covers at most 40 fields; a longer list, or a field without coordinates, is refused rather than cut short.
 
+## Native macOS & iOS apps, Web Push, and Live Activities
+
+The companion macOS (Craft AppKit) and iOS apps under `app/Desktop/` and
+`resources/native/` talk to the same holding-scoped HTTP API as the web console:
+
+- **Native session & offline safety:** Tokens are stored in the platform keychain and renewed via single-use `POST /api/auth/refresh`. Writes go through `/api/native/flights`, `/api/native/detections/{id}`, and `/api/native/capabilities` with explicit holding ids; queued herding aborts are preserved across reconnects and report clearly if an abort fails to reach the server. On macOS, `app/Desktop/local-discovery.ts` answers only its own window and never scans local folders until asked.
+- **Browser Web Push & native mobile push (`@stacksjs/push`):** `GET /api/notifications/push/vapid-key` serves the installation's RFC 8292 VAPID public key (from `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` or an auto-generated, AES-256-GCM sealed keypair in SQLite). Clients register browser subscriptions or native `expo` / `fcm` / `apns` device tokens via `POST /api/notifications/push/subscribe` (up to 10 devices per user); expired HTTP 404/410 endpoints and dead tokens are pruned automatically.
+- **Craft iOS ActivityKit & Web Live Activity Dock (`/api/live-activities/*`):** Mobile clients register rotating hexadecimal Apple Live Activity push tokens (12-hour TTL, up to 12 per user) for `lone_worker`, `herd_move`, or `flight` operations. State updates push to iOS Lock Screen / Dynamic Island via `@stacksjs/push` and simultaneously stream to `/dashboard/notifications` and the Web Live Activity Dock over `GET /api/stream/holding` (`live_activity.updated`). See [Notifications, alerts & Live Activities](/guide/notifications) for live visual previews of every email, push, Live Activity, and webhook format.
+
 ## Auto-Generated TypeScript SDK, SIEM, DPoP, Macaroons & Supply-Chain Integrity
 
-- **Zero-Dependency TypeScript Client SDK (`GET /api/sdk/typescript`):** Generated live from `buildOpenApi31Spec()` with `ETag` caching so external FMIS, ERP, and tractor-terminal integrators always get a strictly typed client covering every registered endpoint.
+- **Zero-Dependency TypeScript Client SDK (`GET /api/sdk/typescript`):** Generated live from `buildOpenApi31Spec()` with `ETag` caching so external FMIS, ERP, and tractor-terminal integrators always get a strictly typed client covering every registered endpoint:
+
+```ts
+// Save once: curl -s https://openfarm.ing/api/sdk/typescript -o openfarm-sdk.ts
+import { OpenFarmClient } from './openfarm-sdk'
+
+const client = new OpenFarmClient({
+  baseUrl: 'https://openfarm.ing',
+  apiKey: process.env.OPENFARM_API_KEY, // of_live_...
+})
+const summary = await client.get('/api/fleet/summary')
+```
 - **SIEM & Observability Feeds (`GET /api/security/siem/export`, `GET /api/security/slo-quota`):** Streams holding audit trails as OCSF v1.1 NDJSON or ArcSight CEF and exposes rolling SLO availability.
 - **Sender-Constrained Tokens & Offline Delegation (`POST /api/security/dpop-verify`, `POST /api/security/macaroon`, `POST /api/security/secret-leases`):** Supports RFC 9449 Ed25519 DPoP proof-of-possession, offline-attenuable contractor Macaroons (`parcel=...`, `action=...`, `expires_before=...`), and prefix-revocable ephemeral secret leases.
 - **Detached JWS, Envelope KMS & Signed Receipts (`POST /api/security/detached-jws`, `POST /api/security/envelope-kms`, `POST /api/security/signed-receipt`):** Signs large ISOXML and chunked orthomosaic manifests via RFC 7797 detached Ed25519 JWS, wraps evidence blobs with AES-256-GCM KEK/DEK envelope encryption, and issues chained non-repudiation action receipts.

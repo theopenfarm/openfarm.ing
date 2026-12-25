@@ -4,9 +4,19 @@ description: "The buddy commands this application adds, and the framework comman
 
 # Commands
 
-Buddy is the CLI. `./buddy <command>`. Framework commands are documented by
-Stacks; this page covers the ones this application adds in `app/Commands/`,
-plus the framework commands you will actually use here.
+Buddy is the CLI (`./buddy <command>`). Framework commands are documented by
+Stacks; this page covers all 26 application commands registered in
+`app/Commands.ts`, plus the framework commands you will use day to day.
+
+## Quick reference
+
+| Group | Commands |
+|---|---|
+| **Catalog, imagery & demo** | [`catalog:sync`](#catalogsync), [`imagery:attach`](#imageryattach), [`demo:account`](#demoaccount), [`demo:fill`](#demofill), [`surveys:import`](#surveysimport) |
+| **Herding simulation** | [`herding:sim`](#herdingsim), [`herding:precompute`](#herdingprecompute) |
+| **Security & compliance** | [`security:ops`](#securityops), [`security:verify-chain`](#securityverify-chain), [`security:fim-audit`](#securityfim-audit), [`security:deps-audit`](#securitydeps-audit), [`security:sunset-audit`](#securitysunset-audit), [`compliance:audit`](#complianceaudit) |
+| **Database & production ops** | [`db:backup` & `db:restore-test`](#dbbackup-and-dbrestore-test), [`db:verify-snapshot`](#dbverify-snapshot), [`db:checkpoint`](#dbcheckpoint), [`db:stats`](#dbstats), [`ops:audit`](#opsaudit), [`ops:slo-siem`](#opsslo-siem), [`ops:resilience`](#opsresilience), [`ops:readiness`](#opsreadiness), [`ops:sbom`](#opssbom) |
+| **Docs, i18n & discovery** | [`site:discovery`](#sitediscovery), [`og:generate`](#oggenerate), [`i18n:audit`](#i18naudit), [`docs:audit`](#docsaudit), [`docs:shots`](#docsshots) |
 
 ## catalog:sync
 
@@ -66,13 +76,16 @@ Full options and the reason `--bounds` needs an equals sign are in
 ## demo:account
 
 ```bash
-./buddy demo:account demo@openfarm.ing
+./buddy demo:account [email]                 # defaults to demo@openfarm.ing; attaches the single busiest farm
 ./buddy demo:account demo@openfarm.ing --all
 ./buddy demo:account demo@openfarm.ing --detach
 ./buddy demo:account demo@openfarm.ing --all --dry-run
+./buddy demo:account demo@openfarm.ing --force
 ```
 
-Gives the demo login a farm to look at. The seeded holdings come out of
+Gives the demo login a farm to look at. `[email]` is optional and defaults to
+`demo@openfarm.ing`; without `--all`, it attaches only the single unowned
+seeded farm with the most flights. The seeded holdings come out of
 `buddy seed`, which fills them from the per-attribute factories. What it
 deliberately does not do is decide who owns them: `Farm.user_id` seeds as null,
 because a seeder that pointed a holding at a random existing account would, on
@@ -82,21 +95,33 @@ The demonstration farm published by `catalog:sync` is left alone. It has no
 owner so that it shows up on no dashboard.
 
 `--dry-run` names the holdings that would be attached (or, with `--detach`,
-released) and changes nothing. In production the command refuses to run
-without `--force`.
+released) and changes nothing. `--force` is required to run in production (or
+to re-attach when the account already owns holdings).
 
 ## demo:fill
 
 ```bash
 ./buddy demo:fill
+./buddy demo:fill --seed-admins         # local dev only: also ensure configured team admins exist
+./buddy demo:fill --grant-support-view  # grant platform super-admin support-view role to existing verified admins
 ```
 
 Gives the demonstration holdings something to show on every console page:
 
-- **Weidehof Sonnenau**, a livestock holding with four surveyed paddocks, three
-  mobs, five past herd drives, five patrols and one night alarm. The content is
-  in `app/Support/content/demo-livestock.ts`. It is added once; after that only
+- **Weidehof Sonnenau**, a livestock holding attached to the locked demo owner
+  `sonnenau@demo.openfarm.ing`, with four surveyed paddocks, three mobs, five
+  past herd drives, five patrols, airworthy drones, a security baseline, and one
+  cryptographically chained night alarm. The content is in
+  `app/Support/content/demo-livestock.ts`. It is added once; after that only
   paddocks still at an earlier place are moved.
+- **Landgut Weidenhof**, an arable and heritage orchard holding attached to the
+  locked demo owner `demo@openfarm.ing`, with three surveyed parcels, a year of
+  completed and upcoming flights, findings across severities, confirmed
+  spot-spray applications, three harvests per field, orchard tree offerings with
+  seasonal journal updates and harvest shipments (plus active adoptions on
+  `adopter@demo.openfarm.ing`), harvest lots, spray lockouts, flight blackbox
+  logs, contractor tickets, and a live security baseline. The content is in
+  `app/Support/content/demo-arable.ts`.
 - Fields without a surveyed outline are laid out on real farmland
   (`app/Support/content/demo-ground.ts`), so the aerial photo shows fields
   where the outlines are. Their flights, drives and hectares follow.
@@ -107,9 +132,15 @@ Gives the demonstration holdings something to show on every console page:
 - A sample recording for each flight and drive that has none, so it can be
   replayed. Samples are stored as such, and the replay says so above the map.
 
-Only holdings without an owner and those of the demonstration login are
-touched, and never a flight of a drone that is really connected. `preStart`
-runs the command on every deploy, after `catalog:sync`.
+Only holdings without an owner and those of the demonstration logins
+(`demo@openfarm.ing` and `*@demo.openfarm.ing`) are touched, and never a flight
+of a drone that is really connected. `preStart` runs the command on every
+deploy, after `catalog:sync`. `--seed-admins` is refused in production and
+creates verified local development admin accounts (with both `admin` and
+`platform` `super-admin` support-view roles) for every team member configured in
+`config/team.ts` and `config/email.ts`. `--grant-support-view` grants Stacks'
+native `super-admin` (`platform`) role to existing verified administrator
+accounts so they can use audited read-only support viewing.
 
 ## og:generate
 
@@ -126,8 +157,15 @@ Generates the Open Graph share cards (`en`, `de`, `nl`) and touch icons. Covered
 ./buddy site:discovery
 ```
 
-Generates `public/robots.txt`, `public/sitemap.xml`, and `public/sitemap-pages.xml`
-(with `hreflang` alternates) from the authored public routes and catalogs.
+Generates 9 discovery and PWA files under `public/` from the authored public
+routes, catalogs, and playgrounds:
+
+- **Gitignored build outputs** (regenerated on every deploy): `public/robots.txt`,
+  `public/sitemap.xml`, and `public/sitemap-pages.xml` (with `hreflang` alternates).
+- **Committed discovery artifacts** (checked for freshness by `bun run check discovery`):
+  `public/llms.txt`, `public/llms-full.txt`, and the four web app manifests
+  (`manifest.webmanifest`, `manifest-en.webmanifest`, `manifest-de.webmanifest`,
+  `manifest-nl.webmanifest`).
 
 ## herding:sim
 
@@ -249,10 +287,15 @@ finishing, which is what a WAL that keeps growing points to.
 ./buddy ops:audit
 ```
 
-Audits every holding for active spray PHI/REI lockouts, active TAMG veterinary
-milk/meat withdrawals, Ed25519 edge hardware keys exceeding the 180-day rotation
-SLA, seasonal water-abstraction permit utilization >= 80%, holding audit-chain
-integrity, and aggregated CSP violation buckets.
+Runs `evaluateHoldingComplianceWatchdog` across every live holding: active spray
+PHI/REI lockouts, active TAMG veterinary milk/meat withdrawals, Ed25519 edge
+hardware keys exceeding the 180-day rotation SLA, seasonal water-abstraction
+permit utilization >= 80%, 72-hour EASA occurrence deadlines and open airframe
+groundings, GDPR Art. 33/34 personal data breach deadlines, GDPR Art. 12(3)
+DSAR SLAs and Art. 18 processing restrictions, pending EU AI Act Art. 14
+human-in-the-loop reviews, unreleased Kitzrettung fawns, holding audit-chain
+integrity, and aggregated CSP violation buckets. Exits non-zero when any
+`critical` finding is present.
 
 ## db:stats
 
@@ -305,25 +348,32 @@ SHA-256 Merkle audit root digest, and prints its Cyber-Physical Insurance Resili
 
 Runs a consolidated pre-deploy readiness check covering RFC 9116 `security.txt` expiry,
 rolling SLO availability and error budget, Key Transparency log integrity, EU AI Act
-pending human-in-the-loop reviews, and production configuration posture. Every
-release runs it on the server once the database snapshot is verified and before
-the migrations (`config/cloud.ts`).
+pending human-in-the-loop reviews, the four-pillar `runComplianceAuditReport()`
+summary (`complianceNonCompliant` and `auditBroken`), and production configuration
+posture. Every release runs it on the server once the database snapshot is verified
+and before the migrations (`config/cloud.ts`).
 It fails on a database it cannot read or a failed posture check. A
 `security.txt` that is expired or within 30 days of it is mailed to the alert
 recipients, and the release goes ahead. A burnt error budget is only a warning, because the release may
-be the fix. So is a broken Key Transparency log, which is logged as an error
-and mailed to the [alert recipients](/guide/operations#who-is-told): one
-holding's damaged log must not stop every deploy. It also repeats every posture
-warning, such as backups with no offsite copy.
+be the fix. So are a broken Key Transparency log or a broken `holding-audit`
+hash chain, which are logged as errors and mailed to the
+[alert recipients](/guide/operations#who-is-told): one holding's damaged log
+must not stop every deploy. It also repeats every posture warning, such as
+backups with no offsite copy.
 
 ## security:fim-audit
 
 ```bash
 ./buddy security:fim-audit
+./buddy security:fim-audit --update-baseline
 ```
 
-Computes SHA-256 File-Integrity Monitor (FIM) digests across critical security configs,
-authorization gates, middleware, and `public/.well-known/security.txt` to detect unexpected drift.
+Computes SHA-256 File-Integrity Monitor (FIM) digests across critical security
+configs, authorization gates, middleware, and `public/.well-known/security.txt`
+and compares them against `config/fim-baseline.json`, exiting non-zero on any
+mismatch or missing file. After reviewing an intentional change to a watched
+file, run `./buddy security:fim-audit --update-baseline` and commit the updated
+baseline.
 
 ## ops:sbom
 
@@ -353,11 +403,15 @@ and blocked package names. It exits non-zero on any finding, and CI runs it on e
 ./buddy security:sunset-audit
 ```
 
-Evaluates scheduled RFC 8594 API and EU regulatory policy sunset deadlines (EU CRA,
-EU AI Act, EU F-Gas 2024/573, and legacy TLS deprecation) and reports active, deprecated,
-and enforced cutover phases. It is a report: a date that has passed is a regulation
-now in force. It fails only when a rule's dates do not parse or run out of order,
-and CI runs it on every push.
+Evaluates 12 scheduled RFC 8594 API and EU/German regulatory policy sunset
+deadlines (EASA `(EU) 2019/947` class marks, Reg. `(EU) 2023/564` PPP content
+and electronic format, EU Machinery Reg. `2023/1230`, EU Battery Reg.
+`2023/1542` passport, EU Data Act `2023/2854` cloud switching, EU CRA, EU AI
+Act `2024/1689`, EU F-Gas `2024/573`, `TierSchG §5(3)`, `TierSchNutztV §45(11a)`,
+and legacy TLS 1.1 removal) and reports active, deprecated, and enforced cutover
+phases. It is a report: a date that has passed is a regulation now in force. It
+fails only when a rule's dates do not parse or run out of order, and CI runs it
+on every push.
 
 ## docs:audit
 
@@ -377,14 +431,26 @@ zero em-dashes.
 
 ```bash
 ./buddy compliance:audit
+./buddy compliance:audit --json
 ```
 
 Audits every live holding across all four strict EU and German regulatory pillars
 (EU Aviation `Reg. (EU) 2019/947` and `376/2014`, Plant Protection `PflSchG` and
 `Reg. (EU) 2023/564`, German `TierSchG` and `TAMG`, and `GDPR` / `BDSG §4`).
-Computes each holding's 0 to 100 four-pillar scorecard (`OpenFarming-Compliance-Scorecard-v1`),
-logs every blocking violation or warning, and exits non-zero when any holding is
-`non_compliant` so operators can run it in CI or scheduled ops checks.
+Computes each holding's 0 to 100 four-pillar scorecard
+(`OpenFarming-Compliance-Scorecard-v1`), verifies each holding's `holding-audit`
+hash chain, logs every blocking violation or warning, and exits non-zero when
+any holding is `non_compliant` or has a broken audit chain. Pass `--json` for
+machine-readable CI output:
+
+```json
+{
+  "holdingsAudited": 2,
+  "nonCompliantCount": 0,
+  "brokenAuditChains": 0,
+  "results": [{ "farmId": 1, "status": "compliant", "overallScore": 98 }]
+}
+```
 
 ## surveys:import
 
@@ -399,28 +465,35 @@ revision.
 ## docs:shots
 
 ```bash
-DOCS_SCREENSHOT_PASSWORD='...' ./buddy docs:shots --base http://localhost:3311 --email demo@openfarm.ing
+DOCS_SCREENSHOT_PASSWORD='...' ./buddy docs:shots \
+  --base http://localhost:3311 \
+  --email demo@openfarm.ing \
+  --out docs/public/screenshots \
+  --width 1280 --height 800
 ```
 
-Captures 2x WebP documentation screenshots into `docs/public/screenshots/` using
-headless Chrome over DevTools Protocol. The signed-in pages need the account's
-password in `DOCS_SCREENSHOT_PASSWORD`; it is read from the environment so it
-stays out of the process list and shell history, and without it those pages
-are skipped. A page that does not finish loading within six seconds is not
-photographed, and any shot that could not be taken makes the command exit
-non-zero once the rest are written.
+Captures 2x WebP documentation screenshots into `--out` (default
+`docs/public/screenshots`) using headless Chrome (overridable via `--chrome <path>`)
+over the DevTools Protocol at `--width` x `--height` (default `1280` x `800`).
+The signed-in pages need the account's password in `DOCS_SCREENSHOT_PASSWORD`;
+it is read from the environment so it stays out of the process list and shell
+history, and without it those pages are skipped. A page that does not finish
+loading within six seconds is not photographed, and any shot that could not be
+taken makes the command exit non-zero once the rest are written.
 
-`buddy docs:screenshots` is a different command: the framework's capture of
-every view, driven by `config/screenshots.ts`. This app does not use it, and
-buddy runs a built-in in preference to an app command of the same name, which
-is why this one has a name of its own.
+`buddy docs:screenshots` is a different command: the framework's built-in
+capture command (which follows the framework `config/screenshots.ts` convention,
+not present in this repository). Buddy runs a built-in in preference to an app
+command of the same name, which is why this one is named `docs:shots`.
 
 ## The usual sequence on a fresh machine
 
 ```bash
+cp .env.example .env
 ./buddy migrate
 ./buddy seed
 ./buddy catalog:sync
+./buddy demo:fill
 ./buddy user:add demo@openfarm.ing --password 'a-long-password'
 ./buddy demo:account demo@openfarm.ing
 ```
@@ -429,7 +502,7 @@ is why this one has a name of its own.
 
 | Command | Purpose |
 |---|---|
-| `./buddy dev` | Site on :3100, API on :3108 |
+| `./buddy dev` | Site on :3100, API on :3108 (with `.env` copied from `.env.example`) |
 | `./buddy migrate` | Apply migrations |
 | `./buddy seed` | Fill the operational models from factories |
 | `./buddy test` | Run the test suite |
@@ -442,5 +515,11 @@ is why this one has a name of its own.
 | `./buddy publish:core <pkg>` | Bring one framework package back into the tree to edit it |
 | `./buddy unpublish:core --all` | Move back to the published packages |
 
-`bun run typecheck:app` typechecks the application. CI runs that, `buddy lint`,
-`buddy build:docs` and `buddy test`, and deploys only if all four pass.
+`bun run check` runs all nine repository quality gates (`typecheck:app` and
+`typecheck:tests`, `lint`, `i18n:audit`, `docs:audit`, migration safety,
+`security:fim-audit`, `security:deps-audit`, `security:sunset-audit`, and
+`site:discovery` freshness). CI runs six gated jobs before `deploy`: `lint`
+(including `bun run check` and `bun audit`), `docs` (`./buddy build:docs`),
+`boot` (production bundle build, cold-boot smoke, and `migration-rehearsal.ts --all-features`),
+a 4-shard `test` matrix, `planning-worker` qualification, and
+`deployment-target`.
