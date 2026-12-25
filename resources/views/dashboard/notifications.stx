@@ -25,11 +25,12 @@ const isSupportView = Boolean(farmer?.impersonation)
 
 const filterParam = qs.queryParam(reqUrl, 'filter')
 const unreadOnly = filterParam === 'unread'
+const urgentOnly = filterParam === 'urgent'
 const categoryFilter = inboxMod.NOTIFICATION_CATEGORIES.includes(filterParam as any) ? filterParam : null
 
 const [inbox, attention, preferences, deliveries, liveActivities, canFlushOutbox, userHoldings] = farmer
   ? await Promise.all([
-      inboxMod.listUserInbox(farmer.id, { limit: 60, unreadOnly, category: categoryFilter as any }),
+      inboxMod.listUserInbox(farmer.id, { limit: 60, unreadOnly, urgentOnly, category: categoryFilter as any }),
       inboxMod.liveAttentionForUser(farmer.id, farmer.email, farmer.emailVerified),
       inboxMod.getUserNotificationPreferences(farmer.id),
       inboxMod.listRecentDeliveriesForUser(farmer.id, 15),
@@ -37,7 +38,7 @@ const [inbox, attention, preferences, deliveries, liveActivities, canFlushOutbox
       isSupportView ? Promise.resolve(false) : impMod.canImpersonateUsers(farmer.id),
       board.accessibleFarmsFor(farmer.id, farmer.email, farmer.emailVerified),
     ])
-  : [{ items: [], unreadCount: 0, totalCount: 0 }, { holdings: [], totalOpenFindings: 0, totalHighFindings: 0, totalOpenIncidents: 0 }, null, [], [], false, []]
+  : [{ items: [], unreadCount: 0, urgentUnreadCount: 0, totalCount: 0 }, { holdings: [], totalOpenFindings: 0, totalHighFindings: 0, totalOpenIncidents: 0 }, null, [], [], false, []]
 
 const pendingOutboxCount = farmer
   ? (canFlushOutbox
@@ -229,6 +230,25 @@ async function handleDisablePush() {
           <p role="alert" class="console-banner console-banner-error">{{ pushError() }}</p>
         @endif
 
+        <div class="console-grid">
+          <article class="console-card @if (inbox.unreadCount > 0) console-card-accent @endif">
+            <p class="console-card-label">{t:notificationsCenter.kpiUnread}</p>
+            <p class="console-metric telemetry">{{ inbox.unreadCount }}</p>
+          </article>
+          <article class="console-card @if (inbox.urgentUnreadCount > 0) console-card-accent @endif">
+            <p class="console-card-label">{t:notificationsCenter.kpiUrgent}</p>
+            <p class="console-metric telemetry">{{ inbox.urgentUnreadCount }}</p>
+          </article>
+          <article class="console-card">
+            <p class="console-card-label">{t:notificationsCenter.kpiDevices}</p>
+            <p class="console-metric telemetry">{{ pushDevices.length }}</p>
+          </article>
+          <article class="console-card">
+            <p class="console-card-label">{t:notificationsCenter.kpiLive}</p>
+            <p class="console-metric telemetry">{{ decoratedLive.length }}</p>
+          </article>
+        </div>
+
         @if (attentionRows.length > 0)
           <section class="console-panel" aria-label="{t:notificationsCenter.attentionHeading}">
             <div class="console-panel-head">
@@ -292,7 +312,7 @@ async function handleDisablePush() {
             <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
               @foreach (decoratedLive as act)
                 <li class="flex flex-wrap gap-3 items-center justify-between py-2.5">
-                  <div class="min-w-0 flex-1">
+                  <div class="flex-1 min-w-0">
                     <div class="flex flex-wrap gap-1.5 items-center">
                       <span class="state-tag @if (act.isWarning) state-requested @else state-active @endif">{{ act.state.status }}</span>
                       @if (act.hasAppleToken)
@@ -316,7 +336,7 @@ async function handleDisablePush() {
             <p class="mt-3 text-[0.83rem] text-[var(--text-3)]">{t:notificationsCenter.liveActivitiesEmpty}</p>
           @endif
           @if (liveTokens.length > 0 && !isSupportView)
-            <ul class="m-0 mt-3 pt-3 p-0 list-none text-[0.8rem] border-t border-[var(--line-soft)] divide-[var(--line-soft)] divide-y">
+            <ul class="m-0 mt-3 p-0 pt-3 list-none text-[0.8rem] border-[var(--line-soft)] border-t divide-[var(--line-soft)] divide-y">
               @foreach (liveTokens as tok)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-1.5">
                   <span><strong id="live-tok-{{ tok.id }}-name">{{ tok.deviceLabel }}</strong> · <code class="text-[0.74rem]">{{ tok.kind }}:{{ tok.entityId }}</code></span>
@@ -336,6 +356,7 @@ async function handleDisablePush() {
             <nav class="flex flex-wrap gap-1.5" aria-label="{t:notificationsCenter.filterAria}">
               <a href="/dashboard/notifications" class="console-chip @if (!filterParam) console-chip-link @endif">{t:notificationsCenter.filterAll}</a>
               <a href="/dashboard/notifications?filter=unread" class="console-chip @if (unreadOnly) console-chip-link @endif">{t:notificationsCenter.filterUnread}</a>
+              <a href="/dashboard/notifications?filter=urgent" class="console-chip @if (urgentOnly) console-chip-link @endif">{t:notificationsCenter.filterUrgent}</a>
               @foreach (categories as cat)
                 <a href="/dashboard/notifications?filter={{ cat.id }}" class="console-chip @if (categoryFilter === cat.id) console-chip-link @endif">{t:notificationsCenter.cat.{{ cat.id }}}</a>
               @endforeach
@@ -347,7 +368,7 @@ async function handleDisablePush() {
               <input
                 id="notif-inbox-filter"
                 type="search"
-                class="w-full max-w-[22rem] text-[0.82rem] flight-input"
+                class="max-w-[22rem] w-full text-[0.82rem] flight-input"
                 placeholder="{t:notificationsCenter.searchPlaceholder}"
                 aria-label="{t:notificationsCenter.searchPlaceholder}"
               >
@@ -361,7 +382,7 @@ async function handleDisablePush() {
             <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y notif-inbox-list">
               @foreach (decoratedItems as item)
                 <li class="notif-row @if (item.isUnread) is-unread @endif">
-                  <div class="min-w-0 flex-1">
+                  <div class="flex-1 min-w-0">
                     <div class="flex flex-wrap gap-2 items-center">
                       @if (item.isUnread)
                         <span class="notif-dot" aria-label="{t:notificationsCenter.unreadLabel}"></span>
@@ -415,10 +436,10 @@ async function handleDisablePush() {
 
               <div class="flex flex-wrap gap-2 items-center mt-3">
                 @if (pushState() === 'subscribed')
-                  <span class="state-tag state-active">{t:notificationsCenter.pushStatusEnabled}</span>
+                  <span class="state-active state-tag">{t:notificationsCenter.pushStatusEnabled}</span>
                   <button type="button" class="console-chip" :disabled="pushBusy()" @click="handleDisablePush()">{t:notificationsCenter.disablePushBtn}</button>
                 @elseif (pushState() === 'denied')
-                  <span class="state-tag state-requested">{t:notificationsCenter.pushStatusBlocked}</span>
+                  <span class="state-requested state-tag">{t:notificationsCenter.pushStatusBlocked}</span>
                   <p class="m-0 text-[0.78rem] text-[var(--text-3)]">{t:notificationsCenter.pushBlockedHelp}</p>
                 @elseif (pushState() === 'unsupported')
                   <span class="state-tag">{t:notificationsCenter.pushStatusUnsupported}</span>
@@ -449,7 +470,7 @@ async function handleDisablePush() {
                 <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:notificationsCenter.noDevicesYet}</p>
               @endif
 
-              <div class="flex flex-wrap gap-2 items-center justify-between mt-4 pt-3 border-t border-[var(--line-soft)]">
+              <div class="flex flex-wrap gap-2 items-center justify-between mt-4 pt-3 border-[var(--line-soft)] border-t">
                 <span class="text-[0.8rem] text-[var(--text-2)] telemetry">{{ outboxQueuedText }}</span>
                 @if (canFlushOutbox)
                   <form method="POST" action="/api/notifications/flush">
@@ -504,11 +525,11 @@ async function handleDisablePush() {
                 </div>
               </form>
 
-              <div class="mt-4 pt-3 border-t border-[var(--line-soft)]">
+              <div class="mt-4 pt-3 border-[var(--line-soft)] border-t">
                 <p class="m-0 font-semibold text-[0.84rem]">{t:notificationsCenter.snoozeTitle}</p>
                 @if (snoozeUntilText)
                   <div class="flex flex-wrap gap-2 items-center mt-2">
-                    <span class="state-tag state-requested">{{ snoozeUntilText }}</span>
+                    <span class="state-requested state-tag">{{ snoozeUntilText }}</span>
                     <form method="POST" action="/api/notifications/snooze">
                       <input type="hidden" name="minutes" value="0">
                       <button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.snoozeClearBtn}</button>
@@ -536,7 +557,7 @@ async function handleDisablePush() {
         @endif
 
         @if (decoratedDeliveries.length > 0)
-          <details class="console-panel console-fold">
+          <details class="console-fold console-panel">
             <summary>
               <h2 class="console-panel-title">{t:notificationsCenter.deliveryLedgerTitle}</h2>
               <span class="console-panel-meta telemetry">{{ decoratedDeliveries.length }}</span>

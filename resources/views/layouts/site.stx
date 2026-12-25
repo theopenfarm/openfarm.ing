@@ -287,6 +287,36 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
         </div>
       </div>
     </div>
+    <div id="of-shortcuts-modal" class="of-cmd-backdrop" hidden role="dialog" aria-modal="true" aria-label="{t:shortcuts.title}">
+      <div class="of-cmd-dialog">
+        <div class="of-cmd-search-row">
+          <strong class="flex-1 text-[0.95rem]">{t:shortcuts.title}</strong>
+          <button type="button" id="of-shortcuts-close" class="of-cmd-esc" aria-label="{t:nav.closeMenu}">ESC</button>
+        </div>
+        <ul class="m-0 p-4 space-y-2.5 list-none text-[0.86rem]">
+          <li class="flex gap-3 items-center justify-between">
+            <span>{t:shortcuts.cmdPalette}</span>
+            <kbd class="nav-cmd-kbd">⌘K / Ctrl+K</kbd>
+          </li>
+          <li class="flex gap-3 items-center justify-between">
+            <span>{t:shortcuts.notifDrawer}</span>
+            <kbd class="nav-cmd-kbd">Alt+N</kbd>
+          </li>
+          <li class="flex gap-3 items-center justify-between">
+            <span>{t:shortcuts.quickFilter}</span>
+            <kbd class="nav-cmd-kbd">/</kbd>
+          </li>
+          <li class="flex gap-3 items-center justify-between">
+            <span>{t:shortcuts.showHelp}</span>
+            <kbd class="nav-cmd-kbd">?</kbd>
+          </li>
+          <li class="flex gap-3 items-center justify-between">
+            <span>{t:shortcuts.closeOverlay}</span>
+            <kbd class="nav-cmd-kbd">Esc</kbd>
+          </li>
+        </ul>
+      </div>
+    </div>
   @endif
 
   <button id="of-scroll-top" type="button" class="scroll-top-btn" aria-label="{t:nav.backToTop}" title="{t:nav.backToTop}" aria-hidden="true" tabindex="-1">

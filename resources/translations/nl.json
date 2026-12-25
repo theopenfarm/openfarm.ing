@@ -5634,7 +5634,12 @@
     "markCategoryRead": "Categorie als gelezen markeren",
     "clearReadBtn": "Gelezen wissen",
     "okClearedRead": "Gelezen meldingen gewist.",
-    "errForbidden": "Voor deze actie is platform-super-admin-toegang vereist."
+    "errForbidden": "Voor deze actie is platform-super-admin-toegang vereist.",
+    "kpiUnread": "Ongelezen",
+    "kpiUrgent": "Hoog & kritiek",
+    "kpiDevices": "Push-apparaten",
+    "kpiLive": "Live-activiteiten",
+    "filterUrgent": "Hoog & kritiek"
   },
   "commandPalette": {
     "openAria": "Snel zoeken openen (Cmd+K)",
@@ -5645,5 +5650,13 @@
     "resultsAria": "Zoekresultaten",
     "hintNav": "Omhoog/Omlaag om te kiezen · Enter om te openen · Esc om te sluiten",
     "hintNotif": "Alt+N voor meldingen"
+  },
+  "shortcuts": {
+    "title": "Sneltoetsen",
+    "cmdPalette": "Opdrachtpalet openen",
+    "notifDrawer": "Meldingenpaneel tonen of sluiten",
+    "quickFilter": "Paginafilter selecteren",
+    "showHelp": "Sneltoetsen tonen",
+    "closeOverlay": "Actief venster sluiten"
   }
 }

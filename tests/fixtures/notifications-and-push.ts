@@ -229,7 +229,13 @@ assert.equal(listRes.status, 200)
 const listJson = await listRes.json() as any
 assert.equal(listJson.ok, true)
 assert(listJson.unreadCount > 0)
+assert.equal(typeof listJson.urgentUnreadCount, 'number')
 assert(listJson.attention.totalOpenFindings > 0, 'attention summary reports open findings')
+
+const urgentRes = await req(new Request(`${origin}/api/notifications?severity=urgent`, { method: 'GET', headers: authHeaders() }))
+assert.equal(urgentRes.status, 200)
+const urgentJson = await urgentRes.json() as any
+assert(Array.isArray(urgentJson.items) && urgentJson.items.every((i: any) => i.severity === 'high' || i.severity === 'critical'), 'severity=urgent filters strictly to high & critical')
 
 const firstId = listJson.items[0].id
 const readOneRes = await req(new Request(`${origin}/api/notifications/read`, {
@@ -361,6 +367,7 @@ assert(dashHtml.includes('id="nav-notif-toggle"'), 'top nav includes notificatio
 assert(dashHtml.includes('id="nav-notif-drawer"'), 'top nav includes notification drawer')
 assert(dashHtml.includes('id="of-toast-stack"'), 'layout includes live SSE toast stack')
 assert(dashHtml.includes('id="of-offline-bar"'), 'layout includes offline status bar')
+assert(dashHtml.includes('id="of-shortcuts-modal"'), 'layout includes keyboard shortcuts modal')
 assert(dashHtml.includes('/dashboard/notifications'), 'dashboard links to notification center')
 assert(dashHtml.includes('data-notif-read-id='), 'dashboard renders inline 1-click mark read button on unread items')
 

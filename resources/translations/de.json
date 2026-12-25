@@ -5634,7 +5634,12 @@
     "markCategoryRead": "Kategorie als gelesen markieren",
     "clearReadBtn": "Gelesene entfernen",
     "okClearedRead": "Gelesene Benachrichtigungen entfernt.",
-    "errForbidden": "Für diese Aktion ist Plattform-Super-Admin-Zugriff erforderlich."
+    "errForbidden": "Für diese Aktion ist Plattform-Super-Admin-Zugriff erforderlich.",
+    "kpiUnread": "Ungelesen",
+    "kpiUrgent": "Hoch & kritisch",
+    "kpiDevices": "Push-Geräte",
+    "kpiLive": "Live-Aktivitäten",
+    "filterUrgent": "Hoch & kritisch"
   },
   "commandPalette": {
     "openAria": "Schnellsuche öffnen (Cmd+K)",
@@ -5645,5 +5650,13 @@
     "resultsAria": "Suchergebnisse",
     "hintNav": "Hoch/Runter zum Auswählen · Enter zum Öffnen · Esc zum Schließen",
     "hintNotif": "Alt+N für Benachrichtigungen"
+  },
+  "shortcuts": {
+    "title": "Tastenkürzel",
+    "cmdPalette": "Befehlspalette öffnen",
+    "notifDrawer": "Benachrichtigungen umschalten",
+    "quickFilter": "Seitenfilter fokussieren",
+    "showHelp": "Tastenkürzel anzeigen",
+    "closeOverlay": "Aktiven Dialog schließen"
   }
 }

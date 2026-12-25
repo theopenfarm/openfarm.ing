@@ -5634,7 +5634,12 @@
     "markCategoryRead": "Mark category read",
     "clearReadBtn": "Clear read",
     "okClearedRead": "Read notifications cleared.",
-    "errForbidden": "Platform super-admin access is required for that action."
+    "errForbidden": "Platform super-admin access is required for that action.",
+    "kpiUnread": "Unread",
+    "kpiUrgent": "High & critical",
+    "kpiDevices": "Push devices",
+    "kpiLive": "Live Activities",
+    "filterUrgent": "High & critical"
   },
   "commandPalette": {
     "openAria": "Open quick jump (Cmd+K)",
@@ -5645,5 +5650,13 @@
     "resultsAria": "Quick jump results",
     "hintNav": "Up/Down to move · Enter to open · Esc to close",
     "hintNotif": "Alt+N for notifications"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "cmdPalette": "Open command palette",
+    "notifDrawer": "Toggle notifications drawer",
+    "quickFilter": "Focus page filter",
+    "showHelp": "Show keyboard shortcuts",
+    "closeOverlay": "Close active dialog or drawer"
   }
 }

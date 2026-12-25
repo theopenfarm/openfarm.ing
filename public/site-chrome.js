@@ -994,6 +994,52 @@
     })
   }
 
+  function bindKeyboardShortcutsModal() {
+    const modal = document.getElementById('of-shortcuts-modal')
+    const closeBtn = document.getElementById('of-shortcuts-close')
+    if (!modal) return
+    const setOpen = (open) => {
+      modal.hidden = !open
+      if (open && closeBtn && typeof closeBtn.focus === 'function')
+        closeBtn.focus()
+    }
+    if (closeBtn && !closeBtn.dataset.shortcutsBound) {
+      closeBtn.dataset.shortcutsBound = '1'
+      closeBtn.addEventListener('click', () => setOpen(false))
+    }
+    if (!modal.dataset.shortcutsBackdropBound) {
+      modal.dataset.shortcutsBackdropBound = '1'
+      modal.addEventListener('click', (event) => {
+        if (event.target === modal) setOpen(false)
+      })
+    }
+    if (!document.documentElement.dataset.shortcutsGlobalBound) {
+      document.documentElement.dataset.shortcutsGlobalBound = '1'
+      document.addEventListener('keydown', (event) => {
+        const active = document.activeElement
+        const typing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable)
+        if (event.key === 'Escape' && !modal.hidden) {
+          event.preventDefault()
+          setOpen(false)
+          return
+        }
+        if (typing || event.metaKey || event.ctrlKey || event.altKey)
+          return
+        if (event.key === '?') {
+          event.preventDefault()
+          setOpen(modal.hidden)
+        }
+        else if (event.key === '/') {
+          const filter = document.getElementById('notif-inbox-filter') || document.getElementById('support-user-filter')
+          if (filter && typeof filter.focus === 'function') {
+            event.preventDefault()
+            filter.focus()
+          }
+        }
+      })
+    }
+  }
+
   function bindOfflineStatusBar() {
     const sync = () => {
       const bar = document.getElementById('of-offline-bar')
@@ -1051,6 +1097,7 @@
     bindNotificationBell()
     bindNotificationInboxFilter()
     bindInlineNotificationActions()
+    bindKeyboardShortcutsModal()
     bindOfflineStatusBar()
     bindCommandPalette()
     bindSupportViewFilter()

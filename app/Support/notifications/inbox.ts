@@ -334,29 +334,33 @@ function parseInboxRow(row: {
 
 export async function listUserInbox(
   userId: number,
-  options: { limit?: number, unreadOnly?: boolean, category?: NotificationCategory | null } = {},
-): Promise<{ items: InboxItem[], unreadCount: number, totalCount: number }> {
+  options: { limit?: number, unreadOnly?: boolean, urgentOnly?: boolean, category?: NotificationCategory | null } = {},
+): Promise<{ items: InboxItem[], unreadCount: number, urgentUnreadCount: number, totalCount: number }> {
   if (!Number.isSafeInteger(userId) || userId <= 0)
-    return { items: [], unreadCount: 0, totalCount: 0 }
+    return { items: [], unreadCount: 0, urgentUnreadCount: 0, totalCount: 0 }
   try {
     const raw = await useDatabase().getUserNotifications(userId)
     const parsed = raw.map(parseInboxRow)
     const unreadCount = parsed.filter(item => item.readAt === null).length
+    const urgentUnreadCount = parsed.filter(item => item.readAt === null && (item.severity === 'critical' || item.severity === 'high')).length
     let filtered = parsed
     if (options.unreadOnly)
       filtered = filtered.filter(item => item.readAt === null)
+    if (options.urgentOnly)
+      filtered = filtered.filter(item => item.severity === 'critical' || item.severity === 'high')
     if (options.category)
       filtered = filtered.filter(item => item.category === options.category)
     const limit = Math.max(1, Math.min(100, options.limit ?? 50))
     return {
       items: filtered.slice(0, limit),
       unreadCount,
+      urgentUnreadCount,
       totalCount: parsed.length,
     }
   }
   catch (error) {
     log.warn(`[notifications] failed loading inbox for user ${userId}: ${error instanceof Error ? error.message : String(error)}`)
-    return { items: [], unreadCount: 0, totalCount: 0 }
+    return { items: [], unreadCount: 0, urgentUnreadCount: 0, totalCount: 0 }
   }
 }
 

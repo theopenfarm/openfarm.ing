@@ -69,6 +69,7 @@ export const NotificationIndexAction = new Action({
     const rawUrl = String((request as unknown as { url?: string }).url ?? '')
     let limit = 25
     let unreadOnly = false
+    let urgentOnly = false
     let category: NotificationCategory | null = null
     try {
       const sp = new URL(rawUrl, 'https://openfarm.ing').searchParams
@@ -76,6 +77,7 @@ export const NotificationIndexAction = new Action({
       if (Number.isFinite(rawLimit) && rawLimit > 0)
         limit = Math.min(100, Math.floor(rawLimit))
       unreadOnly = sp.get('unread') === '1' || sp.get('unread') === 'true'
+      urgentOnly = sp.get('severity') === 'urgent' || sp.get('urgent') === '1' || sp.get('urgent') === 'true'
       const rawCat = String(sp.get('category') ?? '').trim().toLowerCase()
       if ((NOTIFICATION_CATEGORIES as readonly string[]).includes(rawCat))
         category = rawCat as NotificationCategory
@@ -83,7 +85,7 @@ export const NotificationIndexAction = new Action({
     catch {}
 
     const [inbox, attention, preferences, deliveries, liveActivities, canFlushOutbox, holdings] = await Promise.all([
-      listUserInbox(farmer.id, { limit, unreadOnly, category }),
+      listUserInbox(farmer.id, { limit, unreadOnly, urgentOnly, category }),
       liveAttentionForUser(farmer.id, farmer.email, farmer.emailVerified),
       getUserNotificationPreferences(farmer.id),
       listRecentDeliveriesForUser(farmer.id, 15),
@@ -100,6 +102,7 @@ export const NotificationIndexAction = new Action({
       ok: true,
       items: inbox.items,
       unreadCount: inbox.unreadCount,
+      urgentUnreadCount: inbox.urgentUnreadCount,
       totalCount: inbox.totalCount,
       attention,
       preferences,
