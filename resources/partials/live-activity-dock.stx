@@ -1,0 +1,50 @@
+<script server>
+/*
+ * Dynamic-Island-style Web Live Activity Dock rendered across dashboard pages
+ * whenever a lone-worker safety timer, active herding drive, or drone scouting
+ * sortie is in progress on any accessible holding.
+ */
+const laPath = require('node:path')
+const laSession = await import(laPath.join(process.cwd(), 'app/Support/session.ts'))
+const laBoard = await import(laPath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const laMod = await import(laPath.join(process.cwd(), 'app/Support/notifications/live-activity.ts'))
+const laRawUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const laPathname = (() => {
+  try { return new URL(laRawUrl || '/', 'https://openfarm.ing').pathname.replace(/^\/(de|nl)(?=\/|$)/, '') || '/' }
+  catch { return '/' }
+})()
+const laUser = laPathname.startsWith('/dashboard') ? await laSession.currentUser() : null
+const laHolding = laUser
+  ? await laBoard.accessibleFarmFor(Number(laUser.id), laUser.email, laUser.emailVerified, laBoard.requestedFarmIdFromUrl(laRawUrl))
+  : null
+const laFarmId = laHolding?.id ?? ''
+const laActivities = laUser
+  ? (await laMod.listActiveLiveActivitiesForUser(Number(laUser.id), laUser.email, laUser.emailVerified)).map(a => ({
+      ...a,
+      progressPct: Math.max(8, Math.min(100, Math.round(Number(a.state.progress ?? 0) * 100))),
+      isWarning: a.state.detailAccentTone === 'warning',
+      timerEndsAt: typeof a.state.timerEndsAt === 'number' && a.state.timerEndsAt > 0 ? a.state.timerEndsAt : 0,
+      actionLabel: a.state.actions?.[0]?.label ?? '',
+      actionHref: a.state.actions?.[0]?.deepLink ?? a.href,
+    }))
+  : []
+</script>
+
+@if (laUser)
+  <section id="of-live-activity-dock" class="live-activity-dock" data-live-farm="{{ laFarmId }}" aria-label="{t:notificationsCenter.liveActivitiesTitle}" @if (laActivities.length === 0) hidden @endif>
+    <div id="of-live-activity-list" class="live-activity-dock-inner">
+      @foreach (laActivities as act)
+        <div class="live-activity-pill @if (act.isWarning) is-warning @endif" data-live-activity-id="{{ act.id }}">
+          <span class="live-activity-dot" aria-hidden="true"></span>
+          <div class="live-activity-copy">
+            <strong class="live-activity-status">{{ act.state.status }}</strong>
+            <span class="live-activity-detail">{{ act.title }}@if (act.state.detail) · {{ act.state.detail }}@endif</span>
+          </div>
+          <span class="live-activity-progress" aria-hidden="true"><span style="width:{{ act.progressPct }}%"></span></span>
+          <span class="live-activity-trailing telemetry" @if (act.timerEndsAt > 0) data-live-timer-end="{{ act.timerEndsAt }}" @endif>{{ act.state.trailingText || '' }}</span>
+          <a href="{{ act.actionHref }}" class="live-activity-action">{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}</a>
+        </div>
+      @endforeach
+    </div>
+  </section>
+@endif

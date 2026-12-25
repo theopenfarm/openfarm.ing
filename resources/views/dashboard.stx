@@ -14,6 +14,12 @@ const aiActMod = await import(nodePath.join(process.cwd(), 'app/Support/security
 const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
 const treeCatalog = await import(nodePath.join(process.cwd(), 'app/Support/trees/catalog.ts'))
 const treeBilling = await import(nodePath.join(process.cwd(), 'app/Support/trees/billing.ts'))
+const scorecardMod = await import(nodePath.join(process.cwd(), 'app/Support/security/compliance-scorecard.ts'))
+const maint = await import(nodePath.join(process.cwd(), 'app/Support/fleet/maintenance.ts'))
+const caps = await import(nodePath.join(process.cwd(), 'app/Support/capabilities.ts'))
+const inboxMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/inbox.ts'))
+const Drone = (await import(nodePath.join(process.cwd(), 'app/Models/Drone.ts'))).default
+const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 
 const title = '{t:pageMeta.dashboardTitle}'
 const description = '{t:pageMeta.dashboardDesc}'
@@ -24,6 +30,7 @@ const pageNoIndex = true
 const railActive = 'overview'
 
 const farmer = await session.currentUser()
+const dashInbox = farmer ? await inboxMod.listUserInbox(farmer.id, { limit: 4 }) : { items: [], unreadCount: 0, totalCount: 0 }
 const dashUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(dashUrl)
 const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified) : []
@@ -36,10 +43,25 @@ const canSeeFlights = Boolean(selectedFarm) && board.scopedFieldIds(selectedFarm
 const canSeeDetections = Boolean(selectedFarm) && board.scopedFieldIds(selectedFarm, 'detections:read')?.length !== 0
 const canSeeSecurity = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'security:read')
 const canSeeHerding = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'herding:read')
+const canSeeFleet = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'fleet:read')
 const isOwner = selectedFarm?.accessVia === 'owner'
 // Staff choose the holding in the bar above every console page instead.
 const staffLooks = holdings.some(holding => holding.accessVia === 'staff')
 const securityOverview = canSeeSecurity ? await sec.securityOverviewFor(selectedFarm.id) : null
+const complianceCard = selectedFarm && securityOverview
+  ? scorecardMod.evaluateHoldingComplianceScorecard({ farmId: selectedFarm.id, farmName: selectedFarm.name, overview: securityOverview })
+  : null
+const holdingDrones = selectedFarm && canSeeFleet
+  ? await Promise.resolve(Drone.where('farm_id', selectedFarm.id).get()).catch(() => [])
+  : []
+const airworthyDrones = holdingDrones.filter(d => maint.evaluateAssetAirworthiness(maint.fleetAssetFromDrone(d)).status === 'airworthy').length
+const holdingHerds = selectedFarm && canSeeHerding
+  ? await Promise.resolve(Herd.where('farm_id', selectedFarm.id).where('status', '!=', 'archived').get()).catch(() => [])
+  : []
+const totalHerdHead = holdingHerds.reduce((sum, h) => sum + Number(h.head_count ?? 0), 0)
+const capGroups = selectedFarm && canSeeFlights ? await caps.managedCapabilities(selectedFarm.id) : []
+const configuredCapabilities = capGroups.reduce((acc, g) => acc + g.capabilities.filter(c => c.status !== 'off').length, 0)
+const offeredCapabilities = caps.offeredCount(capGroups)
 const herdingWaiting = canSeeHerding
   ? (await herding.movesFor([selectedFarm.id])).filter(m => m.status === 'planned' || m.status === 'authorised').length
   : 0
@@ -92,7 +114,9 @@ const dashNotice = qs.queryParam(dashUrl, 'e') === 'noholding'
               ? '{t:dashboard.noticeTicket}'
               : qs.queryParam(dashUrl, 'e') === 'ticket_area'
                 ? '{t:fleetConsole.errTicketArea}'
-                : ''
+                : qs.queryParam(dashUrl, 'e') === 'impersonation_read_only'
+                  ? '{t:impersonation.errReadOnly}'
+                  : ''
 const dashDone = {
   solo_started: '{t:securityConsole.opLoneWorkerDone}',
   solo_checked_in: '{t:securityConsole.soloCheckedIn}',
@@ -120,6 +144,7 @@ const treatedShare = data?.totals?.hectares
 // each language can put the number where its grammar wants it.
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
+const dashNotifItems = dashInbox.items.map(item => ({ ...item, timeText: strings.formatDateTime(item.createdAt) }))
 const insights = await import(nodePath.join(process.cwd(), 'app/Support/insights.ts'))
 const detectionScope = selectedFarm ? board.scopedFieldIds(selectedFarm, 'detections:read') : []
 const findings = selectedFarm && canSeeDetections ? await board.detectionTotals(selectedFarm.id, detectionScope) : { open: 0, highOpen: 0 }
@@ -143,6 +168,18 @@ const logEntriesText = auditChain
   ? strings.countText(auditChain.count, copy.dashboard.anchoredLeavesOne, copy.dashboard.anchoredLeavesOther)
   : ''
 const openIncidentsText = securityOverview ? strings.fillPlaceholders(copy.detections.openCount, { count: securityOverview.metrics.openIncidents }) : ''
+const complianceScoreText = complianceCard ? strings.fillPlaceholders(copy.dashboard.complianceScore, { score: complianceCard.overallScore }) : ''
+const fleetReadyText = holdingDrones.length > 0
+  ? strings.countText(holdingDrones.length, copy.dashboard.fleetReadyOne, copy.dashboard.fleetReadyOther, { ready: airworthyDrones, total: holdingDrones.length })
+  : copy.dashboard.fleetNone
+const herdsSummaryText = holdingHerds.length > 0
+  ? strings.countText(holdingHerds.length, copy.dashboard.herdsSummaryOne, copy.dashboard.herdsSummaryOther, { head: totalHerdHead })
+  : ''
+const capabilitiesConfiguredText = offeredCapabilities > 0
+  ? strings.fillPlaceholders(copy.dashboard.capabilitiesConfigured, { configured: configuredCapabilities, total: offeredCapabilities })
+  : ''
+const showReadinessStrip = Boolean(selectedFarm) && (Boolean(complianceCard) || canSeeFleet || (canSeeFlights && offeredCapabilities > 0) || holdingHerds.length > 0)
+const kpiCardsCount = (canSeeDetections ? 1 : 0) + (canSeeFields ? 2 : 0) + (canSeeFlights ? 1 : 0) + (holdingTrees.length > 0 ? 1 : 0)
 const orchardTreesSummaryText = holdingTrees.length > 0
   ? strings.fillPlaceholders(copy.dashboard.orchardTreesSummary, { count: holdingTrees.length, revenue: orchardRevenueText })
   : ''
@@ -202,7 +239,7 @@ onDestroy(() => {
   <!-- A console rather than a marketing page: a rail of sections on the left,
       a header row, then a grid of cards. Wide and light, with one card
       carrying the accent so the eye lands on the number that matters. -->
-  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console" @if (selectedFarm) data-live-farm="{{ selectedFarm.id }}" @endif>
     @include('staff-view.stx')
     @if (reads.failed)
       @include('read-failed.stx')
@@ -248,6 +285,13 @@ onDestroy(() => {
                 {t:dashboard.fieldPrescriptions}
               </a>
             @endif
+            <a href="/dashboard/notifications" class="console-chip console-chip-link">
+              <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+              <span>{t:notificationsCenter.navLabel}</span>
+              @if (dashInbox.unreadCount > 0)
+                <span class="nav-badge">{{ dashInbox.unreadCount }}</span>
+              @endif
+            </a>
             @if (!selectedFarm)
             <a href="/contact" class="console-chip console-chip-link">{t:cta.book}</a>
             @endif
@@ -319,28 +363,28 @@ onDestroy(() => {
 
         @if (data.farm)
           @if (canSeeFields || canSeeDetections)
-          <div class="console-grid">
+          <div class="console-grid @if (kpiCardsCount >= 5) console-grid-five @elseif (kpiCardsCount === 3) console-grid-three @elseif (kpiCardsCount === 2) console-grid-tight @endif">
             @if (canSeeDetections)
             <!-- The accent card: what is waiting for somebody. -->
             <article class="console-card @if (findings.open) console-card-accent @endif">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-search-area" aria-hidden="true"></i>{t:dashboard.openFindings}</p>
-              <p class="console-metric">{{ findings.open }}</p>
-              <p class="console-note">{{ openFindingsNote }}</p>
+              <p class="console-metric telemetry"><a href="/dashboard/detections?farm={{ selectedFarm.id }}" class="no-underline text-inherit">{{ findings.open }}</a></p>
+              <p class="console-note"><a href="/dashboard/detections?farm={{ selectedFarm.id }}@if (findings.highOpen > 0)&amp;severity=high@endif" class="underline">{{ openFindingsNote }}</a></p>
             </article>
             @endif
 
             @if (canSeeFields)
             <article class="console-card">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-maps-square-01" aria-hidden="true"></i>{t:dashboard.land}</p>
-              <p class="console-metric">{{ strings.formatFigure(data.totals.hectares) }}<span class="console-unit">ha</span></p>
-              <p class="console-note">{{ fieldsCountText }}</p>
+              <p class="console-metric telemetry">{{ strings.formatFigure(data.totals.hectares) }}<span class="console-unit">ha</span></p>
+              <p class="console-note"><a href="/dashboard/fields?farm={{ selectedFarm.id }}" class="underline">{{ fieldsCountText }}</a></p>
             </article>
 
             <article class="console-card">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-plant-01" aria-hidden="true"></i>{t:dashboard.treated}</p>
-              <p class="console-metric">{{ strings.formatFigure(data.totals.treatedHectares) }}<span class="console-unit">ha</span></p>
+              <p class="console-metric telemetry">{{ strings.formatFigure(data.totals.treatedHectares) }}<span class="console-unit">ha</span></p>
               <span class="mt-2 meter" aria-hidden="true"><span style="width:{{ Math.min(100, treatedShare) }}%"></span></span>
-              <p class="console-note">{{ treatedShare }}{t:dashboard.ofBlockHectares}</p>
+              <p class="console-note"><a href="/dashboard/sustainability?farm={{ selectedFarm.id }}" class="underline">{{ treatedShare }}{t:dashboard.ofBlockHectares}</a></p>
             </article>
             @endif
 
@@ -348,21 +392,103 @@ onDestroy(() => {
             <article class="console-card">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-drone" aria-hidden="true"></i>{t:dashboard.lastFlight}</p>
               <p class="console-metric console-metric-text">@if (lastFlight){{ strings.formatDay(lastFlight.flownOn) }}@else{t:dashboard.noFlightYet}@endif</p>
-              <p class="console-note">@if (lastFlight){{ lastFlight.field }}@else{t:dashboard.noFlightYetNote}@endif</p>
+              <p class="console-note"><a href="/dashboard/flights?farm={{ selectedFarm.id }}" class="underline">@if (lastFlight){{ lastFlight.field }}@else{t:dashboard.noFlightYetNote}@endif</a></p>
             </article>
             @endif
 
             @if (holdingTrees.length > 0)
             <article class="console-card">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-tree-02" aria-hidden="true"></i>{t:dashboard.orchardTrees}</p>
-              <p class="console-metric">{{ activeTreeAdoptions }}</p>
-              <p class="console-note">{{ orchardTreesSummaryText }} · <a href="/dashboard/trees?farm={{ selectedFarm.id }}" class="underline text-[var(--accent-deep)]">{t:dashboard.orchardTreesManage}</a></p>
+              <p class="console-metric telemetry">{{ activeTreeAdoptions }}</p>
+              <p class="console-note">{{ orchardTreesSummaryText }} · <a href="/dashboard/trees?farm={{ selectedFarm.id }}" class="underline text-[var(--accent)]">{t:dashboard.orchardTreesManage}</a></p>
             </article>
             @endif
           </div>
           @else
             <section class="console-panel">
               <p class="console-empty">{t:dashboard.roleLimited}</p>
+            </section>
+          @endif
+
+          @if (dashNotifItems.length > 0)
+            <section class="console-panel" aria-label="{t:notificationsCenter.dashboardTitle}">
+              <div class="console-panel-head">
+                <h2 class="console-panel-title">
+                  <i class="mr-1.5 text-[var(--accent)] align-[-0.12em] i-hugeicons-notification-03" aria-hidden="true"></i>
+                  {t:notificationsCenter.dashboardTitle}
+                </h2>
+                <div class="flex flex-wrap gap-2 items-center">
+                  <a href="/dashboard/notifications" class="console-chip console-chip-link">{t:notificationsCenter.viewAll}</a>
+                  <a href="/dashboard/notifications#channels" class="console-chip console-chip-link">{t:notificationsCenter.setupEmailPush}</a>
+                </div>
+              </div>
+              <ul class="m-0 mt-2.5 p-0 list-none divide-[var(--line-soft)] divide-y">
+                @foreach (dashNotifItems as n)
+                  <li class="flex flex-wrap gap-2 items-center justify-between py-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap gap-1.5 items-center">
+                        @if (n.readAt === null)
+                          <span class="notif-dot" aria-label="{t:notificationsCenter.unreadLabel}"></span>
+                        @endif
+                        <span class="state-tag @if (n.severity === 'critical' || n.severity === 'high') state-requested @elseif (n.severity === 'medium') state-active @endif">{t:notificationsCenter.sev.{{ n.severity }}}</span>
+                        <strong class="text-[0.86rem]">{{ n.title }}</strong>
+                      </div>
+                      @if (n.body)
+                        <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{{ n.body }}</p>
+                      @endif
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 items-center shrink-0">
+                      <a href="{{ n.href }}" class="console-chip console-chip-link">{t:notificationsCenter.openItem}</a>
+                      @if (n.readAt === null && !staffLooks && !farmer?.impersonation)
+                        <button type="button" class="console-chip" data-notif-read-id="{{ n.id }}">{t:notificationsCenter.markRead}</button>
+                      @endif
+                    </div>
+                  </li>
+                @endforeach
+              </ul>
+            </section>
+          @endif
+
+          @if (showReadinessStrip)
+            <section class="console-panel console-readiness" aria-label="{t:dashboard.readinessTitle}">
+              <div class="console-status-strip">
+                @if (complianceCard && securityOverview)
+                  <a href="/dashboard/security?farm={{ selectedFarm.id }}" class="console-status-item">
+                    <i class="i-hugeicons-shield-01" aria-hidden="true"></i>
+                    <div>
+                      <p class="console-status-title">{{ complianceScoreText }}</p>
+                      <p class="console-status-meta">{t:enums.securityMode.{{ securityOverview.mode }}} · {{ openIncidentsText }}</p>
+                    </div>
+                  </a>
+                @endif
+                @if (canSeeFleet)
+                  <a href="/dashboard/fleet?farm={{ selectedFarm.id }}" class="console-status-item">
+                    <i class="i-hugeicons-drone" aria-hidden="true"></i>
+                    <div>
+                      <p class="console-status-title">{t:dashboard.fleet}</p>
+                      <p class="console-status-meta">{{ fleetReadyText }}</p>
+                    </div>
+                  </a>
+                @endif
+                @if (canSeeFlights && offeredCapabilities > 0)
+                  <a href="/dashboard/capabilities?farm={{ selectedFarm.id }}" class="console-status-item">
+                    <i class="i-hugeicons-checkmark-square-02" aria-hidden="true"></i>
+                    <div>
+                      <p class="console-status-title">{t:capabilities.title}</p>
+                      <p class="console-status-meta">{{ capabilitiesConfiguredText }}</p>
+                    </div>
+                  </a>
+                @endif
+                @if (holdingHerds.length > 0)
+                  <a href="/dashboard/herding?farm={{ selectedFarm.id }}" class="console-status-item">
+                    <i class="i-hugeicons-route-01" aria-hidden="true"></i>
+                    <div>
+                      <p class="console-status-title">{t:dashboard.herding}</p>
+                      <p class="console-status-meta">{{ herdsSummaryText }}</p>
+                    </div>
+                  </a>
+                @endif
+              </div>
             </section>
           @endif
 

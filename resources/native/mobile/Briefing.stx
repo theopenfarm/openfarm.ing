@@ -1,11 +1,13 @@
 <script client>
-import type { FarmField, FarmProfile, NativeMorningBriefing } from '../openfarm-client'
+import type { FarmField, FarmProfile, NativeLiveActivity, NativeMorningBriefing, NativeNotificationItem } from '../openfarm-client'
 import { copyToClipboard } from '../desktop-sync'
 import {
   activeProfile,
   fetchFarmDashboard,
   fetchGroundedMorningBriefing,
+  fetchNativeNotifications,
   isSampleProfile,
+  markNativeNotificationRead,
   readEventText,
   requestFeuerwehrEmergencyPass,
   revokeEmergencyPass,
@@ -23,6 +25,8 @@ const inversion = state<boolean | null>(null)
 
 const loading = state(false)
 const briefing = state<NativeMorningBriefing | null>(null)
+const unreadAlerts = state<NativeNotificationItem[]>([])
+const liveActivities = state<NativeLiveActivity[]>([])
 const banner = state('')
 const passUrl = state('')
 const passId = state('')
@@ -41,6 +45,8 @@ function clearWeather() {
 
 const loader = holdingLoader(() => {
   briefing.set(null)
+  unreadAlerts.set([])
+  liveActivities.set([])
   fields.set([])
   fieldId.set(0)
   clearWeather()
@@ -72,11 +78,21 @@ async function refreshBriefing() {
     }
     const field = fields().find(item => item.id === fieldId()) ?? null
     // Read again: loading the fields also learned which holding this is.
-    const data = await fetchGroundedMorningBriefing(activeProfile(), field, input.readings)
+    const currentHolding = activeProfile()
+    const [data, notifSnap] = await Promise.all([
+      fetchGroundedMorningBriefing(currentHolding, field, input.readings),
+      isSampleProfile(currentHolding)
+        ? Promise.resolve(null)
+        : fetchNativeNotifications(currentHolding, { unreadOnly: true, limit: 5 }).catch(() => null),
+    ])
     if (!load.current())
       return
     profile.set(activeProfile())
     briefing.set(data)
+    if (notifSnap) {
+      unreadAlerts.set(Array.isArray(notifSnap.items) ? notifSnap.items : [])
+      liveActivities.set(Array.isArray(notifSnap.liveActivities) ? notifSnap.liveActivities : [])
+    }
     banner.set(data.summary)
     triggerHaptic('success')
   }
@@ -160,6 +176,25 @@ async function endPass() {
   }
 }
 
+async function dismissAlert(target: number | 'all') {
+  const holding = profile()
+  if (isSampleProfile(holding))
+    return
+  triggerHaptic('selection')
+  try {
+    await markNativeNotificationRead(holding, target)
+    if (target === 'all')
+      unreadAlerts.set([])
+    else
+      unreadAlerts.set(unreadAlerts().filter(item => item.id !== target))
+    triggerHaptic('success')
+  }
+  catch (error) {
+    banner.set(nativeErrorText(error, 'Could not update the alert'))
+    triggerHaptic('error')
+  }
+}
+
 async function copyPassUrl() {
   if (!passUrl())
     return
@@ -239,6 +274,54 @@ onMount(() => {
       <view class="flex-row gap-2 items-center justify-between p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
         <text class="flex-1 font-semibold text-[#111510] text-xs dark:text-white" :text="briefing()?.farmName || 'Open Farming'"></text>
         <OpenFarmStatusBadge kind="status" :value="briefing()?.overallStatus || 'all_clear'" />
+      </view>
+    @endif
+
+    @if(liveActivities().length > 0)
+      <view class="gap-2 p-3 bg-white dark:bg-[#161b14] border border-[#4a6b3f]/40 rounded-xl">
+        <view class="flex-row gap-2 items-center justify-between">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white">Live Activities</text>
+          <text class="font-mono text-[#4a6b3f] text-[11px] dark:text-[#a3c497]" :text="String(liveActivities().length) + ' active'"></text>
+        </view>
+        @foreach(liveActivities() as act)
+          <view class="gap-0.5 pt-2 border-black/10 border-t dark:border-white/10">
+            <view class="flex-row gap-2 items-center justify-between">
+              <text class="flex-1 font-semibold text-[#111510] text-xs dark:text-white" :text="act.title"></text>
+              <text class="font-mono text-[#4a6b3f] text-[10px] dark:text-[#a3c497]" :text="String(act.state?.status || 'Live')"></text>
+            </view>
+            @if(act.state?.detail)
+              <text class="text-[#576054] text-[11px] dark:text-white/70" :text="String(act.state.detail)"></text>
+            @endif
+          </view>
+        @endforeach
+      </view>
+    @endif
+
+    @if(unreadAlerts().length > 0)
+      <view class="gap-2 p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
+        <view class="flex-row gap-2 items-center justify-between">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="'Unread alerts (' + unreadAlerts().length + ')'"></text>
+          <a class="px-2.5 py-1 bg-[#4a6b3f]/15 rounded-lg" aria-label="Mark all alerts read" @click="dismissAlert('all')">
+            <text class="font-semibold text-[#4a6b3f] text-[11px] dark:text-[#a3c497]">Mark all read</text>
+          </a>
+        </view>
+        @foreach(unreadAlerts() as alert)
+          <view class="gap-1 pt-2 border-black/10 border-t dark:border-white/10">
+            <view class="flex-row gap-2 items-center justify-between">
+              <text class="flex-1 font-semibold text-[#111510] text-xs dark:text-white" :text="alert.title"></text>
+              <OpenFarmStatusBadge kind="severity" :value="alert.severity" />
+            </view>
+            @if(alert.body)
+              <text class="text-[#576054] text-[11px] dark:text-white/70" :text="alert.body"></text>
+            @endif
+            <view class="flex-row gap-2 items-center justify-between pt-0.5">
+              <text class="font-mono text-[#576054] text-[10px] dark:text-white/60" :text="alert.farmName || alert.category"></text>
+              <a class="px-2 py-0.5 border border-black/10 rounded-md dark:border-white/15" aria-label="Mark alert read" @click="dismissAlert(alert.id)">
+                <text class="text-[#111510] text-[10px] dark:text-white">Mark read</text>
+              </a>
+            </view>
+          </view>
+        @endforeach
       </view>
     @endif
 

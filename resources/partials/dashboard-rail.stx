@@ -24,10 +24,17 @@ const railPath = typeof railActive === 'string' && railActive ? railActive : rai
 const railNode = require('node:path')
 const railSections = await import(railNode.join(process.cwd(), 'app/Support/console-sections.ts'))
 const railBoard = await import(railNode.join(process.cwd(), 'app/Support/dashboard.ts'))
+const railInbox = await import(railNode.join(process.cwd(), 'app/Support/notifications/inbox.ts'))
 const railUser = await (await import(railNode.join(process.cwd(), 'app/Support/session.ts'))).currentUser()
 const railHolding = railUser ? await railBoard.accessibleFarmFor(Number(railUser.id), railUser.email, railUser.emailVerified, railFarmSuffix ? Number(railFarmParam) : null) : null
+const railUnreadCount = railUser ? await railInbox.unreadInboxCount(Number(railUser.id)) : 0
+const railDetectionScope = railHolding ? railBoard.scopedFieldIds(railHolding, 'detections:read') : []
+const railHighFindings = railHolding && railDetectionScope?.length !== 0
+  ? (await railBoard.detectionTotals(railHolding.id, railDetectionScope)).highOpen
+  : 0
 const railNames = {
   overview: '{t:dashboard.overview}',
+  notifications: '{t:notificationsCenter.navLabel}',
   drone: '{t:droneConsole.heading}',
   capabilities: '{t:capabilities.title}',
   flights: '{t:dashboard.flights}',
@@ -62,6 +69,11 @@ const railGroups = railSections.consoleMenu(railHolding, railPath).map(group => 
     icon: section.icon,
     name: railNames[section.id],
     active: section.id === railPath,
+    badge: section.id === 'notifications'
+      ? railUnreadCount
+      : section.id === 'detections'
+        ? railHighFindings
+        : 0,
   })),
 }))
 </script>
@@ -74,6 +86,9 @@ const railGroups = railSections.consoleMenu(railHolding, railPath).map(group => 
         <a href="{{ link.href }}" class="rail-item @if (link.active) is-active @endif" @if (link.active) aria-current="page" @endif>
           <i class="text-[1.15rem] {{ link.icon }}" aria-hidden="true"></i>
           <span class="rail-label">{{ link.name }}</span>
+          @if (link.badge > 0)
+            <span class="rail-badge">{{ link.badge }}</span>
+          @endif
         </a>
       @endforeach
     </div>

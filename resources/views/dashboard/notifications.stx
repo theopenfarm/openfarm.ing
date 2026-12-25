@@ -1,0 +1,562 @@
+<script server>
+const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const impMod = await import(nodePath.join(process.cwd(), 'app/Support/impersonation.ts'))
+const inboxMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/inbox.ts'))
+const outboxMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/outbox.ts'))
+const liveMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/live-activity.ts'))
+const pushMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/push.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+
+const title = '{t:pageMeta.dashNotificationsTitle}'
+const description = '{t:pageMeta.dashNotificationsDesc}'
+const activeNav = 'account'
+const pagePath = '/dashboard/notifications'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'notifications'
+
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const farmer = await session.currentUser()
+const isSupportView = Boolean(farmer?.impersonation)
+
+const filterParam = qs.queryParam(reqUrl, 'filter')
+const unreadOnly = filterParam === 'unread'
+const categoryFilter = inboxMod.NOTIFICATION_CATEGORIES.includes(filterParam as any) ? filterParam : null
+
+const [inbox, attention, preferences, deliveries, liveActivities, canFlushOutbox, userHoldings] = farmer
+  ? await Promise.all([
+      inboxMod.listUserInbox(farmer.id, { limit: 60, unreadOnly, category: categoryFilter as any }),
+      inboxMod.liveAttentionForUser(farmer.id, farmer.email, farmer.emailVerified),
+      inboxMod.getUserNotificationPreferences(farmer.id),
+      inboxMod.listRecentDeliveriesForUser(farmer.id, 15),
+      liveMod.listActiveLiveActivitiesForUser(farmer.id, farmer.email, farmer.emailVerified),
+      isSupportView ? Promise.resolve(false) : impMod.canImpersonateUsers(farmer.id),
+      board.accessibleFarmsFor(farmer.id, farmer.email, farmer.emailVerified),
+    ])
+  : [{ items: [], unreadCount: 0, totalCount: 0 }, { holdings: [], totalOpenFindings: 0, totalHighFindings: 0, totalOpenIncidents: 0 }, null, [], [], false, []]
+
+const pendingOutboxCount = farmer
+  ? (canFlushOutbox
+      ? outboxMod.waitingDeliveries().filter(d => !d.concealed).length
+      : userHoldings.reduce((sum, h) => sum + outboxMod.waitingDeliveries(h.id).filter(d => !d.concealed).length, 0))
+  : 0
+const outboxQueuedText = pendingOutboxCount > 0
+  ? strings.countText(pendingOutboxCount, copy.notificationsCenter.outboxWaitingOne, copy.notificationsCenter.outboxWaitingOther)
+  : copy.notificationsCenter.outboxClear
+
+const pushDevices = farmer ? pushMod.listPushDevices(farmer.id) : []
+const liveTokens = farmer ? liveMod.listUserLiveActivityTokens(farmer.id) : []
+const snoozeUntil = farmer ? inboxMod.getNotificationSnoozeUntil(farmer.id) : null
+const snoozeUntilText = snoozeUntil
+  ? strings.fillPlaceholders(copy.notificationsCenter.snoozedUntil, { time: strings.formatDateTime(snoozeUntil) })
+  : ''
+const hasDemoLive = liveActivities.some(a => a.isDemo)
+const decoratedLive = liveActivities.map(a => ({
+  ...a,
+  progressPct: Math.max(8, Math.min(100, Math.round(Number(a.state.progress ?? 0) * 100))),
+  isWarning: a.state.detailAccentTone === 'warning',
+  updatedText: strings.formatDateTime(a.updatedAt),
+  actionLabel: a.state.actions?.[0]?.label ?? '',
+  actionHref: a.state.actions?.[0]?.deepLink ?? a.href,
+}))
+const decoratedDeliveries = deliveries.map(d => ({
+  ...d,
+  sentText: strings.formatDateTime(d.sentAt),
+}))
+const decoratedItems = inbox.items.map(item => ({
+  ...item,
+  timeText: strings.formatDateTime(item.createdAt),
+  isUnread: item.readAt === null,
+}))
+const hasCategoryUnread = Boolean(categoryFilter) && decoratedItems.some(item => item.isUnread)
+const hasReadItems = inbox.totalCount > inbox.unreadCount
+
+const attentionRows = attention.holdings.map(h => ({
+  ...h,
+  findingsText: h.openFindings > 0
+    ? (h.highFindings > 0
+        ? strings.fillPlaceholders(copy.notificationsCenter.attentionFindingsWithHigh, { total: h.openFindings, high: h.highFindings })
+        : strings.countText(h.openFindings, copy.notificationsCenter.attentionFindingsOne, copy.notificationsCenter.attentionFindingsOther))
+    : '',
+  incidentsText: h.openIncidents > 0
+    ? strings.countText(h.openIncidents, copy.notificationsCenter.attentionIncidentsOne, copy.notificationsCenter.attentionIncidentsOther)
+    : '',
+}))
+
+const unreadSummaryText = inbox.unreadCount > 0
+  ? strings.countText(inbox.unreadCount, copy.notificationsCenter.unreadOne, copy.notificationsCenter.unreadOther)
+  : copy.notificationsCenter.allCaughtUp
+const devicesCountText = strings.countText(pushDevices.length, copy.notificationsCenter.devicesOne, copy.notificationsCenter.devicesOther)
+
+const categories = inboxMod.NOTIFICATION_CATEGORIES.map(cat => ({
+  id: cat,
+  inApp: preferences ? preferences[cat].in_app : true,
+  email: preferences ? preferences[cat].email : true,
+  push: preferences ? preferences[cat].push : true,
+}))
+
+const okParam = qs.queryParam(reqUrl, 'ok')
+const errParam = qs.queryParam(reqUrl, 'e')
+const doneNotice = ({
+  read: '{t:notificationsCenter.okRead}',
+  deleted: '{t:notificationsCenter.okDeleted}',
+  cleared_read: '{t:notificationsCenter.okClearedRead}',
+  prefs_saved: '{t:notificationsCenter.okPrefsSaved}',
+  device_removed: '{t:notificationsCenter.okDeviceRemoved}',
+  test_sent: '{t:notificationsCenter.okTestSent}',
+  snoozed: '{t:notificationsCenter.okSnoozed}',
+  snooze_cleared: '{t:notificationsCenter.okSnoozeCleared}',
+  live_started: '{t:notificationsCenter.okLiveStarted}',
+  live_ended: '{t:notificationsCenter.okLiveEnded}',
+  live_removed: '{t:notificationsCenter.okLiveRemoved}',
+  flushed: '{t:notificationsCenter.okFlushed}',
+} as Record<string, string>)[okParam] ?? ''
+const errNotice = errParam === 'invalid' ? '{t:notificationsCenter.errInvalid}' : ''
+</script>
+
+<script client>
+import { currentBrowserPushState, disableBrowserPush, enableBrowserPush } from '../../functions/push-client'
+import { reloadPage } from '../../functions/console-helpers'
+
+const pushState = state<'loading' | 'unsupported' | 'denied' | 'subscribed' | 'unsubscribed'>('loading')
+const pushBusy = state(false)
+const pushFeedback = state('')
+const pushError = state('')
+
+onMount(async () => {
+  pushState.set(await currentBrowserPushState())
+})
+
+async function handleEnablePush() {
+  if (pushBusy())
+    return
+  pushBusy.set(true)
+  pushError.set('')
+  pushFeedback.set('')
+  const res = await enableBrowserPush()
+  pushBusy.set(false)
+  pushState.set(res.state)
+  if (res.ok) {
+    pushFeedback.set('{t:notificationsCenter.pushEnabledNow}')
+    reloadPage()
+  }
+  else {
+    pushError.set(res.message || '{t:notificationsCenter.pushFailed}')
+  }
+}
+
+async function handleDisablePush() {
+  if (pushBusy())
+    return
+  pushBusy.set(true)
+  pushError.set('')
+  pushFeedback.set('')
+  const res = await disableBrowserPush()
+  pushBusy.set(false)
+  pushState.set(res.state)
+  if (res.ok) {
+    pushFeedback.set('{t:notificationsCenter.pushDisabledNow}')
+    reloadPage()
+  }
+  else {
+    pushError.set(res.message || '{t:notificationsCenter.pushFailed}')
+  }
+}
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    @include('staff-view.stx')
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:notificationsCenter.title}</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+              {{ unreadSummaryText }} · {{ devicesCountText }}
+            </p>
+          </div>
+          @if (!isSupportView)
+            <div class="flex flex-wrap gap-2 items-center">
+              @if (inbox.unreadCount > 0)
+                <form method="POST" action="/api/notifications/read">
+                  <input type="hidden" name="all" value="1">
+                  <button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.markAllRead}</button>
+                </form>
+              @endif
+              @if (hasReadItems)
+                <form method="POST" action="/api/notifications/delete">
+                  <input type="hidden" name="clear_read" value="1">
+                  <button type="submit" class="console-chip">{t:notificationsCenter.clearReadBtn}</button>
+                </form>
+              @endif
+              <form method="POST" action="/api/notifications/test">
+                <button type="submit" class="console-chip console-chip-link">
+                  <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+                  <span>{t:notificationsCenter.sendTestBtn}</span>
+                </button>
+              </form>
+              <a href="/api/notifications/export" class="console-chip console-chip-link">{t:notificationsCenter.exportJsonBtn}</a>
+              <a href="#channels" class="console-chip console-chip-link">{t:notificationsCenter.channelSettings}</a>
+              <a href="/docs/guide/notifications" class="console-chip console-chip-link">{t:notificationsCenter.docsGuideLink}</a>
+            </div>
+          @endif
+        </header>
+
+        @if (doneNotice)
+          <p role="status" class="console-banner console-banner-ok">{{ doneNotice }}</p>
+        @endif
+        @if (errNotice)
+          <p role="alert" class="console-banner console-banner-error">{{ errNotice }}</p>
+        @endif
+        @if (pushFeedback())
+          <p role="status" class="console-banner console-banner-ok">{{ pushFeedback() }}</p>
+        @endif
+        @if (pushError())
+          <p role="alert" class="console-banner console-banner-error">{{ pushError() }}</p>
+        @endif
+
+        @if (attentionRows.length > 0)
+          <section class="console-panel" aria-label="{t:notificationsCenter.attentionHeading}">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">
+                <i class="mr-1.5 text-[var(--accent)] align-[-0.12em] i-hugeicons-search-area" aria-hidden="true"></i>
+                {t:notificationsCenter.attentionHeading}
+              </h2>
+              <span class="console-panel-meta telemetry">{{ attention.totalOpenFindings }}</span>
+            </div>
+            <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (attentionRows as row)
+                <li class="flex flex-wrap gap-3 items-center justify-between py-2.5">
+                  <div>
+                    <strong class="text-[0.9rem]">{{ row.farmName }}</strong>
+                    <span class="block text-[0.8rem] text-[var(--text-2)]">
+                      @if (row.findingsText){{ row.findingsText }}@endif@if (row.findingsText && row.incidentsText) · @endif@if (row.incidentsText){{ row.incidentsText }}@endif
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    @if (row.highFindings > 0)
+                      <a href="{{ row.highDetectionsHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openHighOnly}</a>
+                    @endif
+                    @if (row.openFindings > 0)
+                      <a href="{{ row.detectionsHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openDetections}</a>
+                    @endif
+                    @if (row.openIncidents > 0)
+                      <a href="{{ row.securityHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openSecurity}</a>
+                    @endif
+                  </div>
+                </li>
+              @endforeach
+            </ul>
+          </section>
+        @endif
+
+        <section id="live-activities" class="console-panel" aria-label="{t:notificationsCenter.liveActivitiesTitle}">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">
+              <i class="mr-1.5 text-[var(--accent)] align-[-0.12em] i-hugeicons-drone" aria-hidden="true"></i>
+              {t:notificationsCenter.liveActivitiesTitle}
+            </h2>
+            <div class="flex flex-wrap gap-2 items-center">
+              <span class="console-panel-meta telemetry">{{ decoratedLive.length }}</span>
+              @if (!isSupportView)
+                @if (hasDemoLive)
+                  <form method="POST" action="/api/live-activities/demo">
+                    <input type="hidden" name="op" value="end">
+                    <button type="submit" class="console-chip">{t:notificationsCenter.endLivePreviewBtn}</button>
+                  </form>
+                @else
+                  <form method="POST" action="/api/live-activities/demo">
+                    <input type="hidden" name="op" value="start">
+                    <button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.startLivePreviewBtn}</button>
+                  </form>
+                @endif
+              @endif
+            </div>
+          </div>
+          <p class="mt-1.5 text-[0.83rem] text-[var(--text-2)]">{t:notificationsCenter.liveActivitiesBody}</p>
+          @if (decoratedLive.length > 0)
+            <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (decoratedLive as act)
+                <li class="flex flex-wrap gap-3 items-center justify-between py-2.5">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap gap-1.5 items-center">
+                      <span class="state-tag @if (act.isWarning) state-requested @else state-active @endif">{{ act.state.status }}</span>
+                      @if (act.hasAppleToken)
+                        <span class="state-tag">{t:notificationsCenter.appleLiveBadge}</span>
+                      @endif
+                      <strong class="text-[0.88rem]">{{ act.title }}</strong>
+                    </div>
+                    @if (act.state.detail)
+                      <p class="m-0 mt-0.5 text-[0.8rem] text-[var(--text-2)]">{{ act.state.detail }}</p>
+                    @endif
+                    <div class="flex flex-wrap gap-3 items-center mt-1.5">
+                      <span class="live-activity-progress" aria-hidden="true"><span style="width:{{ act.progressPct }}%"></span></span>
+                      <span class="text-[0.74rem] text-[var(--text-3)] telemetry">{{ act.state.trailingText || '' }} · {{ act.updatedText }}</span>
+                    </div>
+                  </div>
+                  <a href="{{ act.actionHref }}" class="console-chip console-chip-link">{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}</a>
+                </li>
+              @endforeach
+            </ul>
+          @else
+            <p class="mt-3 text-[0.83rem] text-[var(--text-3)]">{t:notificationsCenter.liveActivitiesEmpty}</p>
+          @endif
+          @if (liveTokens.length > 0 && !isSupportView)
+            <ul class="m-0 mt-3 pt-3 p-0 list-none text-[0.8rem] border-t border-[var(--line-soft)] divide-[var(--line-soft)] divide-y">
+              @foreach (liveTokens as tok)
+                <li class="flex flex-wrap gap-2 items-center justify-between py-1.5">
+                  <span><strong>{{ tok.deviceLabel }}</strong> · <code class="text-[0.74rem]">{{ tok.kind }}:{{ tok.entityId }}</code></span>
+                  <form method="POST" action="/api/live-activities/unregister">
+                    <input type="hidden" name="id" value="{{ tok.id }}">
+                    <button type="submit" class="console-chip">{t:notificationsCenter.removeDevice}</button>
+                  </form>
+                </li>
+              @endforeach
+            </ul>
+          @endif
+        </section>
+
+        <section class="console-panel" aria-label="{t:notificationsCenter.inboxTitle}">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">{t:notificationsCenter.inboxTitle}</h2>
+            <nav class="flex flex-wrap gap-1.5" aria-label="{t:notificationsCenter.filterAria}">
+              <a href="/dashboard/notifications" class="console-chip @if (!filterParam) console-chip-link @endif">{t:notificationsCenter.filterAll}</a>
+              <a href="/dashboard/notifications?filter=unread" class="console-chip @if (unreadOnly) console-chip-link @endif">{t:notificationsCenter.filterUnread}</a>
+              @foreach (categories as cat)
+                <a href="/dashboard/notifications?filter={{ cat.id }}" class="console-chip @if (categoryFilter === cat.id) console-chip-link @endif">{t:notificationsCenter.cat.{{ cat.id }}}</a>
+              @endforeach
+            </nav>
+          </div>
+
+          @if (decoratedItems.length > 0)
+            <div class="flex flex-wrap gap-2 items-center justify-between mt-3">
+              <input
+                id="notif-inbox-filter"
+                type="search"
+                class="w-full max-w-[22rem] text-[0.82rem] flight-input"
+                placeholder="{t:notificationsCenter.searchPlaceholder}"
+                aria-label="{t:notificationsCenter.searchPlaceholder}"
+              >
+              @if (hasCategoryUnread && !isSupportView)
+                <form method="POST" action="/api/notifications/read">
+                  <input type="hidden" name="category" value="{{ categoryFilter }}">
+                  <button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.markCategoryRead}</button>
+                </form>
+              @endif
+            </div>
+            <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y notif-inbox-list">
+              @foreach (decoratedItems as item)
+                <li class="notif-row @if (item.isUnread) is-unread @endif">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap gap-2 items-center">
+                      @if (item.isUnread)
+                        <span class="notif-dot" aria-label="{t:notificationsCenter.unreadLabel}"></span>
+                      @endif
+                      <span class="state-tag @if (item.severity === 'critical' || item.severity === 'high') state-requested @elseif (item.severity === 'medium') state-active @endif">{t:notificationsCenter.sev.{{ item.severity }}}</span>
+                      <span class="state-tag">{t:notificationsCenter.cat.{{ item.category }}}</span>
+                      @if (item.farmName)
+                        <span class="text-[0.76rem] text-[var(--text-3)]">{{ item.farmName }}</span>
+                      @endif
+                      <span class="text-[0.76rem] text-[var(--text-3)] telemetry">{{ item.timeText }}</span>
+                    </div>
+                    <p class="m-0 mt-1 font-semibold text-[0.92rem]">{{ item.title }}</p>
+                    @if (item.body)
+                      <p class="m-0 mt-0.5 text-[0.83rem] text-[var(--text-2)]">{{ item.body }}</p>
+                    @endif
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 items-center shrink-0">
+                    <a href="{{ item.href }}" class="console-chip console-chip-link">{t:notificationsCenter.openItem}</a>
+                    @if (!isSupportView)
+                      @if (item.isUnread)
+                        <form method="POST" action="/api/notifications/read">
+                          <input type="hidden" name="id" value="{{ item.id }}">
+                          <button type="submit" class="console-chip">{t:notificationsCenter.markRead}</button>
+                        </form>
+                      @endif
+                      <form method="POST" action="/api/notifications/delete">
+                        <input type="hidden" name="id" value="{{ item.id }}">
+                        <button type="submit" class="console-chip">{t:notificationsCenter.dismiss}</button>
+                      </form>
+                    @endif
+                  </div>
+                </li>
+              @endforeach
+            </ul>
+          @else
+            <p class="mt-3 text-[0.86rem] text-[var(--text-3)]">{t:notificationsCenter.emptyInbox}</p>
+          @endif
+        </section>
+
+        @if (!isSupportView)
+          <div id="channels" class="grid gap-4 lg:grid-cols-2">
+            <section class="console-panel">
+              <div class="console-panel-head">
+                <h2 class="console-panel-title">
+                  <i class="mr-1.5 text-[var(--accent)] align-[-0.12em] i-hugeicons-notification-03" aria-hidden="true"></i>
+                  {t:notificationsCenter.pushTitle}
+                </h2>
+                <span class="console-panel-meta telemetry">{{ devicesCountText }}</span>
+              </div>
+              <p class="mt-1.5 text-[0.83rem] text-[var(--text-2)]">{t:notificationsCenter.pushBody}</p>
+
+              <div class="flex flex-wrap gap-2 items-center mt-3">
+                @if (pushState() === 'subscribed')
+                  <span class="state-tag state-active">{t:notificationsCenter.pushStatusEnabled}</span>
+                  <button type="button" class="console-chip" :disabled="pushBusy()" @click="handleDisablePush()">{t:notificationsCenter.disablePushBtn}</button>
+                @elseif (pushState() === 'denied')
+                  <span class="state-tag state-requested">{t:notificationsCenter.pushStatusBlocked}</span>
+                  <p class="m-0 text-[0.78rem] text-[var(--text-3)]">{t:notificationsCenter.pushBlockedHelp}</p>
+                @elseif (pushState() === 'unsupported')
+                  <span class="state-tag">{t:notificationsCenter.pushStatusUnsupported}</span>
+                @else
+                  <button type="button" class="btn btn-primary" :disabled="pushBusy()" @click="handleEnablePush()">
+                    <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+                    <span>{t:notificationsCenter.enablePushBtn}</span>
+                  </button>
+                @endif
+              </div>
+
+              @if (pushDevices.length > 0)
+                <ul class="m-0 mt-4 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                  @foreach (pushDevices as dev)
+                    <li class="flex flex-wrap gap-2 items-center justify-between py-2">
+                      <div>
+                        <strong>{{ dev.deviceLabel }}</strong>
+                        <span class="block text-[0.74rem] text-[var(--text-3)] telemetry">{{ dev.kind }} · {{ dev.endpointHost }}</span>
+                      </div>
+                      <form method="POST" action="/api/notifications/push/unsubscribe">
+                        <input type="hidden" name="id" value="{{ dev.id }}">
+                        <button type="submit" class="console-chip">{t:notificationsCenter.removeDevice}</button>
+                      </form>
+                    </li>
+                  @endforeach
+                </ul>
+              @else
+                <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:notificationsCenter.noDevicesYet}</p>
+              @endif
+
+              <div class="flex flex-wrap gap-2 items-center justify-between mt-4 pt-3 border-t border-[var(--line-soft)]">
+                <span class="text-[0.8rem] text-[var(--text-2)] telemetry">{{ outboxQueuedText }}</span>
+                @if (canFlushOutbox)
+                  <form method="POST" action="/api/notifications/flush">
+                    <button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.flushOutboxBtn}</button>
+                  </form>
+                @endif
+              </div>
+            </section>
+
+            <section class="console-panel">
+              <div class="console-panel-head">
+                <h2 class="console-panel-title">
+                  <i class="mr-1.5 text-[var(--accent)] align-[-0.12em] i-hugeicons-mail-01" aria-hidden="true"></i>
+                  {t:notificationsCenter.prefsTitle}
+                </h2>
+              </div>
+              <p class="mt-1.5 text-[0.83rem] text-[var(--text-2)]">{t:notificationsCenter.prefsBody}</p>
+
+              <form method="POST" action="/api/notifications/preferences" class="mt-3">
+                <div class="console-table-wrap">
+                  <table class="console-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t:notificationsCenter.colCategory}</th>
+                        <th scope="col">{t:notificationsCenter.colInApp}</th>
+                        <th scope="col">{t:notificationsCenter.colEmail}</th>
+                        <th scope="col">{t:notificationsCenter.colPush}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @foreach (categories as cat)
+                        <tr>
+                          <td>{t:notificationsCenter.cat.{{ cat.id }}}</td>
+                          <td>
+                            <input type="checkbox" name="pref_{{ cat.id }}_in_app" value="1" aria-label="{t:notificationsCenter.cat.{{ cat.id }}} - {t:notificationsCenter.colInApp}" @if (cat.inApp) checked @endif>
+                          </td>
+                          <td>
+                            <input type="checkbox" name="pref_{{ cat.id }}_email" value="1" aria-label="{t:notificationsCenter.cat.{{ cat.id }}} - {t:notificationsCenter.colEmail}" @if (cat.email) checked @endif>
+                          </td>
+                          <td>
+                            <input type="checkbox" name="pref_{{ cat.id }}_push" value="1" aria-label="{t:notificationsCenter.cat.{{ cat.id }}} - {t:notificationsCenter.colPush}" @if (cat.push) checked @endif>
+                          </td>
+                        </tr>
+                      @endforeach
+                    </tbody>
+                  </table>
+                </div>
+                <p class="mt-2 text-[0.76rem] text-[var(--text-3)]">{t:notificationsCenter.safetyAlwaysOn}</p>
+                <div class="flex flex-wrap gap-2 items-center mt-3">
+                  <button type="submit" class="btn btn-primary">{t:notificationsCenter.savePrefsBtn}</button>
+                  <a href="/dashboard/integrations" class="console-chip console-chip-link">{t:notificationsCenter.manageRoutingLink}</a>
+                </div>
+              </form>
+
+              <div class="mt-4 pt-3 border-t border-[var(--line-soft)]">
+                <p class="m-0 font-semibold text-[0.84rem]">{t:notificationsCenter.snoozeTitle}</p>
+                @if (snoozeUntilText)
+                  <div class="flex flex-wrap gap-2 items-center mt-2">
+                    <span class="state-tag state-requested">{{ snoozeUntilText }}</span>
+                    <form method="POST" action="/api/notifications/snooze">
+                      <input type="hidden" name="minutes" value="0">
+                      <button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.snoozeClearBtn}</button>
+                    </form>
+                  </div>
+                @else
+                  <div class="flex flex-wrap gap-1.5 items-center mt-2">
+                    <form method="POST" action="/api/notifications/snooze">
+                      <input type="hidden" name="minutes" value="60">
+                      <button type="submit" class="console-chip">{t:notificationsCenter.snooze1h}</button>
+                    </form>
+                    <form method="POST" action="/api/notifications/snooze">
+                      <input type="hidden" name="minutes" value="240">
+                      <button type="submit" class="console-chip">{t:notificationsCenter.snooze4h}</button>
+                    </form>
+                    <form method="POST" action="/api/notifications/snooze">
+                      <input type="hidden" name="minutes" value="720">
+                      <button type="submit" class="console-chip">{t:notificationsCenter.snooze12h}</button>
+                    </form>
+                  </div>
+                @endif
+              </div>
+            </section>
+          </div>
+        @endif
+
+        @if (decoratedDeliveries.length > 0)
+          <details class="console-panel console-fold">
+            <summary>
+              <h2 class="console-panel-title">{t:notificationsCenter.deliveryLedgerTitle}</h2>
+              <span class="console-panel-meta telemetry">{{ decoratedDeliveries.length }}</span>
+            </summary>
+            <ul class="m-0 mt-3 p-0 list-none text-[0.8rem] divide-[var(--line-soft)] divide-y">
+              @foreach (decoratedDeliveries as d)
+                <li class="flex flex-wrap gap-2 items-center justify-between py-2">
+                  <div>
+                    <span class="state-tag @if (d.status === 'sent') state-active @else state-requested @endif">{{ d.channel }} · {{ d.status }}</span>
+                    <strong class="ml-1.5">{{ d.subject }}</strong>
+                    <span class="block text-[0.74rem] text-[var(--text-3)] telemetry">{{ d.recipient }}@if (d.error) · {{ d.error }}@endif</span>
+                  </div>
+                  <span class="text-[0.74rem] text-[var(--text-3)] telemetry">{{ d.sentText }}</span>
+                </li>
+              @endforeach
+            </ul>
+          </details>
+        @endif
+      </div>
+    </div>
+  </section>
+@else
+  @include('console-signed-out.stx')
+@endif
+
+@endsection

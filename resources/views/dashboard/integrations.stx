@@ -71,6 +71,9 @@ const channels = isOwner ? await alerts.alertChannelsFor(farm.id) : null
 const channelWebhookText = channels
   ? strings.fillPlaceholders(copy.integrationsConsole.channelWebhookCount, { active: channels.activeWebhooks, paused: channels.pausedWebhooks })
   : ''
+const channelPushText = channels
+  ? strings.countText(channels.pushDevices, copy.notificationsCenter.devicesOne, copy.notificationsCenter.devicesOther)
+  : ''
 // A key stops working on its end date, and renewing it takes a new key, so the
 // page says so before the dock or the control room falls silent.
 const KEY_NOTICE_DAYS = 14
@@ -287,6 +290,7 @@ async function copyRevealedSecret() {
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelDeputy}</span><span class="text-[var(--text-3)]">{{ channels.deputyEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelControlRoom}</span><span class="text-[var(--text-3)]">{{ channels.controlRoom ? '{t:integrationsConsole.channelSet}' : '{t:integrationsConsole.channelMissing}' }}</span></li>
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelWebhooks}</span><span class="text-[var(--text-3)]">{{ channelWebhookText }}</span></li>
+              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:notificationsCenter.channelPushLabel}</span><span class="text-[var(--text-3)]">{{ channelPushText }} · <a href="/dashboard/notifications#channels" class="underline text-[var(--accent)]">{t:notificationsCenter.channelSettings}</a></span></li>
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelPhone}</span><span class="text-[var(--text-3)]">{t:integrationsConsole.channelNotOffered}</span></li>
             </ul>
             @if (channels.controlRoom)

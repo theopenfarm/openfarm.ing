@@ -5,6 +5,8 @@ const account = await import(nodePath.join(process.cwd(), 'app/Support/account.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const preferenceStore = await import(nodePath.join(process.cwd(), 'app/Support/account-preferences.ts'))
+const inboxMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/inbox.ts'))
+const pushMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/push.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
@@ -156,6 +158,14 @@ if (farmer) {
 // The router mints the double-submit CSRF token for every page it renders
 // and puts it in the request's cookies; the delete form echoes it back.
 const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
+const accountUnreadCount = farmer ? await inboxMod.unreadInboxCount(Number(farmer.id)) : 0
+const accountPushDevices = farmer ? pushMod.countPushDevices(Number(farmer.id)) : 0
+const accountNotifSummary = [
+  accountUnreadCount > 0
+    ? strings.countText(accountUnreadCount, copy.notificationsCenter.unreadOne, copy.notificationsCenter.unreadOther)
+    : copy.notificationsCenter.allCaughtUp,
+  strings.countText(accountPushDevices, copy.notificationsCenter.devicesOne, copy.notificationsCenter.devicesOther),
+].join(' · ')
 const signInHref = (await import(nodePath.join(process.cwd(), 'app/Support/formResponse.ts'))).signInPageFor(reqUrl)
 </script>
 
@@ -257,6 +267,14 @@ onDestroy(() => {
               @else
                 <p role="alert" class="m-0 text-[0.88rem] text-[var(--text-2)]">{t:account.preferencesUnavailable}</p>
               @endif
+              <div class="mt-2 pt-3 border-t border-[var(--line-soft)]">
+                <p class="m-0 text-[0.82rem] font-semibold">{t:notificationsCenter.navLabel}</p>
+                <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{{ accountNotifSummary }}</p>
+                <a href="/dashboard/notifications#channels" class="inline-flex mt-2 console-chip console-chip-link">
+                  <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+                  <span>{t:notificationsCenter.channelSettings}</span>
+                </a>
+              </div>
             </form>
 
             <details class="console-fold" @if (errKey.startsWith('email')) open @endif>

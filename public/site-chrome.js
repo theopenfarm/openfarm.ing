@@ -111,11 +111,6 @@
     const openLabel = toggle.getAttribute('data-label-open') || 'Open menu'
     const closeLabel = toggle.getAttribute('data-label-close') || 'Close menu'
     toggle.setAttribute('aria-label', open ? closeLabel : openLabel)
-    const icon = toggle.querySelector('i')
-    if (icon) {
-      icon.classList.toggle('i-hugeicons-cancel-01', open)
-      icon.classList.toggle('i-hugeicons-menu-01', !open)
-    }
   }
 
   function bindMobileMenu() {
@@ -352,10 +347,718 @@
     })
   }
 
+  let notifEventSource = null
+  let notifEventSourceFarm = ''
+  let liveTimerInterval = null
+  const baseDocumentTitle = document.title.replace(/^\(\d+\)\s+/, '')
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+    const raw = window.atob(base64)
+    const out = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i)
+    return out
+  }
+
+  function updateBellBadge(count) {
+    const badge = document.getElementById('nav-notif-badge')
+    const n = Math.max(0, Number(count) || 0)
+    if (badge) {
+      badge.textContent = String(n)
+      badge.classList.toggle('hidden', n === 0)
+    }
+    if (document.querySelector('.site-nav[data-signed-in="true"]')) {
+      document.title = n > 0 ? `(${n}) ${baseDocumentTitle}` : baseDocumentTitle
+      try {
+        if (n > 0 && typeof navigator.setAppBadge === 'function')
+          navigator.setAppBadge(n).catch(() => {})
+        else if (n === 0 && typeof navigator.clearAppBadge === 'function')
+          navigator.clearAppBadge().catch(() => {})
+      }
+      catch {}
+    }
+  }
+
+  function formatCountdownMs(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000))
+    const m = Math.floor(totalSec / 60)
+    const s = totalSec % 60
+    return `${m}:${String(s).padStart(2, '0')}`
+  }
+
+  function syncLiveActivityTimers() {
+    const nodes = document.querySelectorAll('[data-live-timer-end]')
+    if (nodes.length === 0) {
+      if (liveTimerInterval) {
+        window.clearInterval(liveTimerInterval)
+        liveTimerInterval = null
+      }
+      return
+    }
+    const tick = () => {
+      const now = Date.now()
+      document.querySelectorAll('[data-live-timer-end]').forEach((el) => {
+        const endMs = Number(el.getAttribute('data-live-timer-end') || '0')
+        if (!Number.isFinite(endMs) || endMs <= 0) return
+        const rem = endMs - now
+        el.textContent = rem > 0 ? formatCountdownMs(rem) : 'Overdue'
+      })
+    }
+    tick()
+    if (!liveTimerInterval) liveTimerInterval = window.setInterval(tick, 1000)
+  }
+
+  function applyLiveActivityEvent(data) {
+    const dock = document.getElementById('of-live-activity-dock')
+    const list = document.getElementById('of-live-activity-list')
+    if (!dock || !list || !data || !data.id) return
+    const existing = list.querySelector(`[data-live-activity-id="${CSS.escape(String(data.id))}"]`)
+    if (data.event === 'end') {
+      if (existing) existing.remove()
+      dock.hidden = list.children.length === 0
+      syncLiveActivityTimers()
+      return
+    }
+    const pill = existing || document.createElement('div')
+    const isWarn = data.state && data.state.detailAccentTone === 'warning'
+    pill.className = 'live-activity-pill' + (isWarn ? ' is-warning' : '')
+    pill.setAttribute('data-live-activity-id', String(data.id))
+    pill.textContent = ''
+    const dot = document.createElement('span')
+    dot.className = 'live-activity-dot'
+    dot.setAttribute('aria-hidden', 'true')
+    pill.appendChild(dot)
+    const copy = document.createElement('div')
+    copy.className = 'live-activity-copy'
+    const strong = document.createElement('strong')
+    strong.className = 'live-activity-status'
+    strong.textContent = String((data.state && data.state.status) || 'Live')
+    const detail = document.createElement('span')
+    detail.className = 'live-activity-detail'
+    detail.textContent = [data.title, data.state && data.state.detail].filter(Boolean).join(' · ')
+    copy.appendChild(strong)
+    copy.appendChild(detail)
+    pill.appendChild(copy)
+    const pct = Math.max(8, Math.min(100, Math.round(Number((data.state && data.state.progress) || 0) * 100)))
+    const bar = document.createElement('span')
+    bar.className = 'live-activity-progress'
+    bar.setAttribute('aria-hidden', 'true')
+    const fill = document.createElement('span')
+    fill.style.width = `${pct}%`
+    bar.appendChild(fill)
+    pill.appendChild(bar)
+    const trailing = document.createElement('span')
+    trailing.className = 'live-activity-trailing telemetry'
+    trailing.textContent = String((data.state && data.state.trailingText) || '')
+    if (data.state && typeof data.state.timerEndsAt === 'number' && data.state.timerEndsAt > 0)
+      trailing.setAttribute('data-live-timer-end', String(data.state.timerEndsAt))
+    pill.appendChild(trailing)
+    const actionHref = (data.state && Array.isArray(data.state.actions) && data.state.actions[0] && data.state.actions[0].deepLink) || data.href || '/dashboard/notifications'
+    const actionLabel = (data.state && Array.isArray(data.state.actions) && data.state.actions[0] && data.state.actions[0].label) || 'Open'
+    if (String(actionHref).startsWith('/') && !String(actionHref).startsWith('//')) {
+      const a = document.createElement('a')
+      a.href = String(actionHref)
+      a.className = 'live-activity-action'
+      a.textContent = String(actionLabel)
+      pill.appendChild(a)
+    }
+    if (!existing) list.prepend(pill)
+    dock.hidden = false
+    syncLiveActivityTimers()
+  }
+
+  function playAlertChime() {
+    try {
+      if (window.localStorage.getItem('of-alert-sound') !== '1') return
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      const Ctx = window.AudioContext || window.webkitAudioContext
+      if (!Ctx) return
+      const ctx = new Ctx()
+      const now = ctx.currentTime
+      ;[660, 880].forEach((freq, idx) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11)
+        gain.gain.setValueAtTime(0.001, now + idx * 0.11)
+        gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.11 + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.14)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(now + idx * 0.11)
+        osc.stop(now + idx * 0.11 + 0.16)
+      })
+      window.setTimeout(() => ctx.close().catch(() => {}), 500)
+    }
+    catch {}
+  }
+
+  function syncSoundButton() {
+    const btn = document.getElementById('nav-notif-sound-btn')
+    if (!btn) return
+    let enabled = false
+    try { enabled = window.localStorage.getItem('of-alert-sound') === '1' }
+    catch {}
+    btn.setAttribute('aria-pressed', enabled ? 'true' : 'false')
+    btn.textContent = enabled
+      ? (btn.getAttribute('data-label-on') || 'Sound on')
+      : (btn.getAttribute('data-label-off') || 'Sound off')
+    btn.classList.toggle('console-chip-link', enabled)
+  }
+
+  function bindCommandPalette() {
+    const backdrop = document.getElementById('of-cmd-palette')
+    const input = document.getElementById('of-cmd-input')
+    const list = document.getElementById('of-cmd-list')
+    const openBtn = document.getElementById('of-cmd-open')
+    const closeBtn = document.getElementById('of-cmd-close')
+    if (!backdrop || !input || !list) return
+
+    let activeIndex = 0
+    let debounceTimer = null
+
+    const highlight = (idx) => {
+      const items = list.querySelectorAll('.of-cmd-item')
+      if (!items.length) return
+      activeIndex = ((idx % items.length) + items.length) % items.length
+      items.forEach((el, i) => {
+        el.classList.toggle('is-active', i === activeIndex)
+        el.setAttribute('aria-selected', i === activeIndex ? 'true' : 'false')
+      })
+      items[activeIndex].scrollIntoView({ block: 'nearest' })
+    }
+
+    const renderResults = (items) => {
+      list.textContent = ''
+      activeIndex = 0
+      if (!Array.isArray(items) || items.length === 0) {
+        const empty = document.createElement('li')
+        empty.className = 'of-cmd-empty'
+        empty.textContent = input.getAttribute('data-label-empty') || 'No matching holdings, findings, or pages.'
+        list.appendChild(empty)
+        return
+      }
+      items.forEach((item, idx) => {
+        const li = document.createElement('li')
+        li.className = 'of-cmd-item' + (idx === 0 ? ' is-active' : '') + (item.urgent ? ' is-urgent' : '')
+        li.setAttribute('role', 'option')
+        li.setAttribute('aria-selected', idx === 0 ? 'true' : 'false')
+        const a = document.createElement('a')
+        a.href = (item.href && String(item.href).startsWith('/') && !String(item.href).startsWith('//')) ? item.href : '/dashboard'
+        a.className = 'of-cmd-link'
+        const left = document.createElement('span')
+        left.className = 'of-cmd-copy'
+        const title = document.createElement('strong')
+        title.textContent = item.title
+        const sub = document.createElement('span')
+        sub.textContent = item.subtitle || ''
+        left.appendChild(title)
+        left.appendChild(sub)
+        a.appendChild(left)
+        if (item.badge) {
+          const badge = document.createElement('span')
+          badge.className = 'state-tag' + (item.urgent ? ' state-requested' : '')
+          badge.textContent = item.badge
+          a.appendChild(badge)
+        }
+        li.appendChild(a)
+        li.addEventListener('mouseenter', () => highlight(idx))
+        list.appendChild(li)
+      })
+    }
+
+    const fetchResults = async (q) => {
+      try {
+        const res = await fetch(`/api/workspace/search?q=${encodeURIComponent(q || '')}`, { headers: { Accept: 'application/json' } })
+        if (!res.ok) return
+        const data = await res.json()
+        renderResults(data.items || [])
+      }
+      catch {}
+    }
+
+    const openPalette = () => {
+      backdrop.hidden = false
+      input.value = ''
+      input.focus()
+      fetchResults('')
+    }
+
+    const closePalette = () => {
+      backdrop.hidden = true
+      if (openBtn && typeof openBtn.focus === 'function') openBtn.focus()
+    }
+
+    if (openBtn && openBtn.dataset.cmdBound !== '1') {
+      openBtn.dataset.cmdBound = '1'
+      openBtn.addEventListener('click', openPalette)
+    }
+    if (closeBtn && closeBtn.dataset.cmdBound !== '1') {
+      closeBtn.dataset.cmdBound = '1'
+      closeBtn.addEventListener('click', closePalette)
+    }
+    if (backdrop.dataset.cmdBound !== '1') {
+      backdrop.dataset.cmdBound = '1'
+      backdrop.addEventListener('click', (event) => {
+        if (event.target === backdrop) closePalette()
+      })
+      input.addEventListener('input', () => {
+        if (debounceTimer) window.clearTimeout(debounceTimer)
+        debounceTimer = window.setTimeout(() => fetchResults(input.value.trim()), 110)
+      })
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault()
+          highlight(activeIndex + 1)
+        }
+        else if (event.key === 'ArrowUp') {
+          event.preventDefault()
+          highlight(activeIndex - 1)
+        }
+        else if (event.key === 'Enter') {
+          const activeLink = list.querySelector('.of-cmd-item.is-active a')
+          if (activeLink) {
+            event.preventDefault()
+            backdrop.hidden = true
+            activeLink.click()
+          }
+        }
+        else if (event.key === 'Escape') {
+          event.preventDefault()
+          closePalette()
+        }
+      })
+    }
+
+    if (!document.documentElement.dataset.cmdKeyBound) {
+      document.documentElement.dataset.cmdKeyBound = '1'
+      document.addEventListener('keydown', (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+          const dlg = document.getElementById('of-cmd-palette')
+          if (!dlg) return
+          event.preventDefault()
+          if (dlg.hidden) {
+            const btn = document.getElementById('of-cmd-open')
+            if (btn) btn.click()
+          }
+          else {
+            dlg.hidden = true
+          }
+        }
+      })
+    }
+  }
+
+  function bindSupportViewFilter() {
+    const input = document.getElementById('support-view-search')
+    if (!input || input.dataset.filterBound === '1') return
+    input.dataset.filterBound = '1'
+    input.addEventListener('input', () => {
+      const q = input.value.trim().toLowerCase()
+      document.querySelectorAll('tr[data-support-row]').forEach((row) => {
+        const hay = row.getAttribute('data-support-row') || ''
+        row.hidden = Boolean(q && !hay.includes(q))
+      })
+    })
+  }
+
+  function showLiveToast(title, body, href, severity) {
+    const stack = document.getElementById('of-toast-stack')
+    if (!stack) return
+    const el = document.createElement('div')
+    el.className = 'of-toast' + (severity === 'critical' || severity === 'high' ? ' of-toast-urgent' : '')
+    el.setAttribute('role', 'status')
+    const head = document.createElement('div')
+    head.className = 'of-toast-head'
+    const strong = document.createElement('strong')
+    strong.textContent = String(title || 'Notification')
+    const closeBtn = document.createElement('button')
+    closeBtn.type = 'button'
+    closeBtn.className = 'of-toast-close'
+    closeBtn.setAttribute('aria-label', 'Close')
+    closeBtn.textContent = '×'
+    closeBtn.addEventListener('click', () => el.remove())
+    head.appendChild(strong)
+    head.appendChild(closeBtn)
+    el.appendChild(head)
+    if (body) {
+      const p = document.createElement('p')
+      p.textContent = String(body)
+      el.appendChild(p)
+    }
+    if (href && String(href).startsWith('/') && !String(href).startsWith('//')) {
+      const a = document.createElement('a')
+      a.href = String(href)
+      a.className = 'of-toast-link'
+      a.textContent = 'Open'
+      el.appendChild(a)
+    }
+    stack.appendChild(el)
+    while (stack.children.length > 3) stack.firstElementChild.remove()
+    window.setTimeout(() => { if (el.parentNode) el.remove() }, 9000)
+  }
+
+  async function syncDrawerPushButton() {
+    const btn = document.getElementById('nav-notif-push-btn')
+    const toggle = document.getElementById('nav-notif-toggle')
+    if (!btn || !toggle) return
+    const span = btn.querySelector('span')
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      btn.hidden = true
+      return
+    }
+    btn.hidden = false
+    if (Notification.permission === 'denied') {
+      if (span) span.textContent = toggle.getAttribute('data-label-push-blocked') || 'Push blocked'
+      btn.disabled = true
+      return
+    }
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/')
+      const sub = reg ? await reg.pushManager.getSubscription() : null
+      if (sub) {
+        if (span) span.textContent = toggle.getAttribute('data-label-push-enabled') || 'Push enabled'
+        btn.disabled = true
+        return
+      }
+    }
+    catch {}
+    if (span) span.textContent = toggle.getAttribute('data-label-enable-push') || 'Enable push'
+    btn.disabled = false
+  }
+
+  async function enablePushFromDrawer() {
+    const btn = document.getElementById('nav-notif-push-btn')
+    if (!btn || btn.disabled) return
+    btn.disabled = true
+    try {
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+      if (perm !== 'granted') {
+        await syncDrawerPushButton()
+        return
+      }
+      const keyRes = await fetch('/api/notifications/push/vapid-key', { headers: { Accept: 'application/json' } })
+      const keyJson = await keyRes.json().catch(() => null)
+      if (!keyRes.ok || !keyJson || !keyJson.publicKey) return
+      let reg = await navigator.serviceWorker.getRegistration('/')
+      if (!reg) {
+        await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+        reg = await navigator.serviceWorker.ready
+      }
+      const existing = await reg.pushManager.getSubscription()
+      const sub = existing || await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyJson.publicKey),
+      })
+      await fetch('/api/notifications/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON(), label: (navigator.platform || 'Browser') + ' (' + window.location.hostname + ')' }),
+      })
+    }
+    catch {}
+    finally {
+      await syncDrawerPushButton()
+    }
+  }
+
+  async function loadNotificationDrawer() {
+    const toggle = document.getElementById('nav-notif-toggle')
+    const list = document.getElementById('nav-notif-list')
+    const attn = document.getElementById('nav-notif-attention')
+    if (!toggle || !list) return
+    try {
+      const res = await fetch('/api/notifications?limit=12', { headers: { Accept: 'application/json' } })
+      if (!res.ok) return
+      const data = await res.json()
+      updateBellBadge(data.unreadCount || 0)
+
+      if (attn) {
+        attn.textContent = ''
+        const holdings = (data.attention && Array.isArray(data.attention.holdings)) ? data.attention.holdings : []
+        if (holdings.length > 0) {
+          attn.hidden = false
+          const heading = document.createElement('p')
+          heading.className = 'nav-notif-attn-title'
+          heading.textContent = toggle.getAttribute('data-label-attention') || 'Needs attention'
+          attn.appendChild(heading)
+          holdings.slice(0, 3).forEach((h) => {
+            const row = document.createElement('div')
+            row.className = 'nav-notif-attn-row'
+            const name = document.createElement('strong')
+            name.textContent = h.farmName
+            row.appendChild(name)
+            const links = document.createElement('span')
+            links.className = 'nav-notif-attn-links'
+            if (h.openFindings > 0) {
+              const a = document.createElement('a')
+              a.href = h.highFindings > 0 && h.highDetectionsHref ? h.highDetectionsHref : h.detectionsHref
+              a.textContent = h.highFindings > 0
+                ? `${h.openFindings} (${h.highFindings} high)`
+                : `${h.openFindings} ${toggle.getAttribute('data-label-open-findings') || 'findings'}`
+              links.appendChild(a)
+            }
+            if (h.openIncidents > 0) {
+              const a = document.createElement('a')
+              a.href = h.securityHref
+              a.textContent = `${h.openIncidents} ${toggle.getAttribute('data-label-open-security') || 'security'}`
+              links.appendChild(a)
+            }
+            row.appendChild(links)
+            attn.appendChild(row)
+          })
+        }
+        else {
+          attn.hidden = true
+        }
+      }
+
+      list.textContent = ''
+      const items = Array.isArray(data.items) ? data.items : []
+      if (items.length === 0) {
+        const li = document.createElement('li')
+        li.className = 'nav-notif-empty'
+        li.textContent = toggle.getAttribute('data-label-empty') || 'No notifications yet.'
+        list.appendChild(li)
+      }
+      else {
+        items.forEach((item) => {
+          const li = document.createElement('li')
+          li.className = 'nav-notif-item' + (item.readAt === null ? ' is-unread' : '')
+          const top = document.createElement('div')
+          top.className = 'nav-notif-item-top'
+          const link = document.createElement('a')
+          link.href = (item.href && String(item.href).startsWith('/') && !String(item.href).startsWith('//')) ? item.href : '/dashboard/notifications'
+          link.className = 'nav-notif-item-title'
+          link.textContent = item.title
+          top.appendChild(link)
+          if (item.readAt === null) {
+            const readBtn = document.createElement('button')
+            readBtn.type = 'button'
+            readBtn.className = 'nav-notif-link-btn'
+            readBtn.textContent = toggle.getAttribute('data-label-mark-read') || 'Mark read'
+            readBtn.addEventListener('click', async () => {
+              await fetch('/api/notifications/read', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ id: item.id }),
+              })
+              loadNotificationDrawer()
+            })
+            top.appendChild(readBtn)
+          }
+          li.appendChild(top)
+          if (item.body) {
+            const p = document.createElement('p')
+            p.className = 'nav-notif-item-body'
+            p.textContent = item.body
+            li.appendChild(p)
+          }
+          list.appendChild(li)
+        })
+      }
+      await syncDrawerPushButton()
+    }
+    catch {}
+  }
+
+  function setNotifDrawerOpen(open) {
+    const toggle = document.getElementById('nav-notif-toggle')
+    const drawer = document.getElementById('nav-notif-drawer')
+    if (!toggle || !drawer) return
+    drawer.hidden = !open
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false')
+    if (open) loadNotificationDrawer()
+  }
+
+  function bindNotificationBell() {
+    const toggle = document.getElementById('nav-notif-toggle')
+    const drawer = document.getElementById('nav-notif-drawer')
+    if (!toggle || !drawer) return
+    if (toggle.dataset.notifBound !== '1') {
+      toggle.dataset.notifBound = '1'
+      toggle.addEventListener('click', (event) => {
+        event.stopPropagation()
+        setNotifDrawerOpen(drawer.hidden)
+      })
+      const markAll = document.getElementById('nav-notif-mark-all')
+      if (markAll) {
+        markAll.addEventListener('click', async () => {
+          await fetch('/api/notifications/read', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ all: true }),
+          })
+          loadNotificationDrawer()
+        })
+      }
+      const pushBtn = document.getElementById('nav-notif-push-btn')
+      if (pushBtn) {
+        pushBtn.addEventListener('click', enablePushFromDrawer)
+      }
+      const soundBtn = document.getElementById('nav-notif-sound-btn')
+      if (soundBtn) {
+        soundBtn.addEventListener('click', () => {
+          try {
+            const next = window.localStorage.getItem('of-alert-sound') === '1' ? '0' : '1'
+            window.localStorage.setItem('of-alert-sound', next)
+            syncSoundButton()
+            if (next === '1') playAlertChime()
+          }
+          catch {}
+        })
+        syncSoundButton()
+      }
+    }
+    if (!document.documentElement.dataset.notifGlobalBound) {
+      document.documentElement.dataset.notifGlobalBound = '1'
+      document.addEventListener('click', (event) => {
+        const wrap = document.querySelector('.nav-notif-wrap')
+        const d = document.getElementById('nav-notif-drawer')
+        if (!wrap || !d || d.hidden) return
+        if (event.target instanceof Node && !wrap.contains(event.target))
+          setNotifDrawerOpen(false)
+      })
+      document.addEventListener('keydown', (event) => {
+        if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'n') {
+          const d = document.getElementById('nav-notif-drawer')
+          if (d) {
+            event.preventDefault()
+            setNotifDrawerOpen(d.hidden)
+          }
+          return
+        }
+        if (event.key !== 'Escape') return
+        const d = document.getElementById('nav-notif-drawer')
+        if (d && !d.hidden) {
+          setNotifDrawerOpen(false)
+          const t = document.getElementById('nav-notif-toggle')
+          if (t && typeof t.focus === 'function') t.focus()
+        }
+      })
+    }
+  }
+
+  function bindLiveHoldingToasts() {
+    if (typeof EventSource === 'undefined') return
+    const host = document.querySelector('[data-live-farm]')
+    const farmId = host ? (host.getAttribute('data-live-farm') || '').trim() : ''
+    if (!farmId) {
+      if (notifEventSource) {
+        notifEventSource.close()
+        notifEventSource = null
+        notifEventSourceFarm = ''
+      }
+      return
+    }
+    if (notifEventSource && notifEventSourceFarm === farmId) return
+    if (notifEventSource) notifEventSource.close()
+    notifEventSourceFarm = farmId
+    try {
+      const es = new EventSource(`/api/stream/holding?farm=${encodeURIComponent(farmId)}`)
+      notifEventSource = es
+      es.addEventListener('notification.created', (ev) => {
+        try {
+          const data = JSON.parse(ev.data || '{}')
+          showLiveToast(data.title, data.body, data.href, data.severity)
+          if (data.severity === 'critical' || data.severity === 'high') playAlertChime()
+          const badge = document.getElementById('nav-notif-badge')
+          const current = badge ? Number(badge.textContent || '0') : 0
+          updateBellBadge(current + 1)
+        }
+        catch {}
+      })
+      es.addEventListener('live_activity.updated', (ev) => {
+        try {
+          const data = JSON.parse(ev.data || '{}')
+          applyLiveActivityEvent(data)
+        }
+        catch {}
+      })
+    }
+    catch {}
+  }
+
+  function bindNotificationInboxFilter() {
+    const input = document.getElementById('notif-inbox-filter')
+    const list = document.querySelector('.notif-inbox-list')
+    if (!input || !list || input.dataset.filterBound === '1') return
+    input.dataset.filterBound = '1'
+    input.addEventListener('input', () => {
+      const q = (input.value || '').trim().toLowerCase()
+      list.querySelectorAll('.notif-row').forEach((row) => {
+        const text = (row.textContent || '').toLowerCase()
+        row.hidden = Boolean(q) && !text.includes(q)
+      })
+    })
+  }
+
+  function bindOfflineStatusBar() {
+    const sync = () => {
+      const bar = document.getElementById('of-offline-bar')
+      if (!bar) return
+      bar.hidden = typeof navigator === 'undefined' || navigator.onLine !== false
+    }
+    sync()
+    if (!document.documentElement.dataset.offlineBound) {
+      document.documentElement.dataset.offlineBound = '1'
+      window.addEventListener('online', sync)
+      window.addEventListener('offline', sync)
+    }
+  }
+
+  function bindInlineNotificationActions() {
+    if (document.documentElement.dataset.inlineNotifBound) return
+    document.documentElement.dataset.inlineNotifBound = '1'
+    document.addEventListener('click', async (event) => {
+      const target = event.target instanceof Element ? event.target.closest('[data-notif-read-id]') : null
+      if (!target) return
+      const id = Number(target.getAttribute('data-notif-read-id') || '0')
+      if (!Number.isSafeInteger(id) || id <= 0) return
+      if (target instanceof HTMLButtonElement) target.disabled = true
+      try {
+        const res = await fetch('/api/notifications/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ id }),
+        })
+        if (!res.ok) {
+          if (target instanceof HTMLButtonElement) target.disabled = false
+          return
+        }
+        const data = await res.json().catch(() => null)
+        const row = target.closest('li')
+        if (row) {
+          row.classList.remove('is-unread')
+          const dot = row.querySelector('.notif-dot')
+          if (dot) dot.remove()
+        }
+        target.remove()
+        if (data && typeof data.unreadCount === 'number')
+          updateBellBadge(data.unreadCount)
+      }
+      catch {
+        if (target instanceof HTMLButtonElement) target.disabled = false
+      }
+    })
+  }
+
   function initChrome() {
     setMobileNavOpen(false)
     bindMobileMenu()
     bindMegaMenus()
+    bindNotificationBell()
+    bindNotificationInboxFilter()
+    bindInlineNotificationActions()
+    bindOfflineStatusBar()
+    bindCommandPalette()
+    bindSupportViewFilter()
+    bindLiveHoldingToasts()
+    syncLiveActivityTimers()
+    const initialBadge = document.getElementById('nav-notif-badge')
+    if (initialBadge && !initialBadge.classList.contains('hidden'))
+      updateBellBadge(Number(initialBadge.textContent || '0'))
     labelThemeToggle()
     bindScrollTopButton()
     bindHeaderScroll()

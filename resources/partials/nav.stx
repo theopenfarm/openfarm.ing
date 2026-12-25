@@ -13,6 +13,7 @@ const navUseCases = navCatalog ? await navCatalog.displayUseCaseGroups() : []
 
 let navHasHolding = false
 let navAdoptedCount = 0
+let navUnreadNotifications = 0
 if (navFarmer) {
   try {
     const navBoard = await import(navPath.join(process.cwd(), 'app/Support/dashboard.ts'))
@@ -28,6 +29,13 @@ if (navFarmer) {
   }
   catch {
     navAdoptedCount = 0
+  }
+  try {
+    const navInbox = await import(navPath.join(process.cwd(), 'app/Support/notifications/inbox.ts'))
+    navUnreadNotifications = await navInbox.unreadInboxCount(Number(navFarmer.id))
+  }
+  catch {
+    navUnreadNotifications = 0
   }
 }
 
@@ -299,7 +307,7 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
 
         <div class="nav-utility-secondary">
           <button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}" data-label-light="{t:nav.switchToLight}" data-label-dark="{t:nav.switchToDark}"
-            class="inline-flex gap-2 items-center justify-center shrink-0 h-10 w-10 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px] nav-theme-btn">
+            class="inline-flex gap-2 items-center justify-center shrink-0 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px] nav-theme-btn">
             <i class="text-[1rem] theme-icon-light i-hugeicons-moon-02" aria-hidden="true"></i>
             <i class="text-[1rem] theme-icon-dark i-hugeicons-sun-03" aria-hidden="true"></i>
             <span class="nav-theme-text">{t:nav.switchTheme}</span>
@@ -319,6 +327,60 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
 
     <div class="flex gap-2 items-center shrink-0 nav-actions">
       @if (navFarmer)
+        <button type="button" id="of-cmd-open" class="nav-cmd-btn" aria-label="{t:commandPalette.openAria}" aria-keyshortcuts="Meta+K Control+K">
+          <i class="text-[1rem] i-hugeicons-search-area" aria-hidden="true"></i>
+          <kbd class="nav-cmd-kbd">⌘K</kbd>
+        </button>
+        <div class="nav-notif-wrap">
+          <button
+            type="button"
+            id="nav-notif-toggle"
+            class="nav-notif-btn"
+            aria-expanded="false"
+            aria-controls="nav-notif-drawer"
+            aria-label="{t:notificationsCenter.bellAria}"
+            data-label-empty="{t:notificationsCenter.emptyDrawer}"
+            data-label-mark-read="{t:notificationsCenter.markRead}"
+            data-label-open="{t:notificationsCenter.openItem}"
+            data-label-enable-push="{t:notificationsCenter.enablePushShort}"
+            data-label-push-enabled="{t:notificationsCenter.pushEnabledShort}"
+            data-label-push-blocked="{t:notificationsCenter.pushBlockedShort}"
+            data-label-attention="{t:notificationsCenter.attentionHeading}"
+            data-label-open-findings="{t:notificationsCenter.openDetections}"
+            data-label-open-security="{t:notificationsCenter.openSecurity}"
+          >
+            <i class="text-[1.05rem] i-hugeicons-notification-03" aria-hidden="true"></i>
+            <span id="nav-notif-badge" class="nav-badge @if (navUnreadNotifications === 0) hidden @endif">{{ navUnreadNotifications }}</span>
+          </button>
+          <div id="nav-notif-drawer" class="nav-notif-drawer" hidden role="region" aria-label="{t:notificationsCenter.drawerTitle}">
+            <div class="nav-notif-head">
+              <strong>{t:notificationsCenter.drawerTitle}</strong>
+              <div class="flex gap-2 items-center">
+                <button type="button" id="nav-notif-mark-all" class="nav-notif-link-btn">{t:notificationsCenter.markAllRead}</button>
+                <a href="/dashboard/notifications" class="nav-notif-link-btn">{t:notificationsCenter.viewAll}</a>
+              </div>
+            </div>
+            <div id="nav-notif-attention" class="nav-notif-attention" hidden></div>
+            <ul id="nav-notif-list" class="nav-notif-list" aria-live="polite"></ul>
+            <div class="nav-notif-foot">
+              <div class="flex flex-wrap gap-1.5 items-center">
+                <button type="button" id="nav-notif-push-btn" class="console-chip console-chip-link">
+                  <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+                  <span>{t:notificationsCenter.enablePushShort}</span>
+                </button>
+                <button
+                  type="button"
+                  id="nav-notif-sound-btn"
+                  class="console-chip"
+                  data-label-on="{t:notificationsCenter.soundOn}"
+                  data-label-off="{t:notificationsCenter.soundOff}"
+                  aria-pressed="false"
+                >{t:notificationsCenter.soundOff}</button>
+              </div>
+              <a href="/dashboard/notifications#channels" class="nav-notif-link-btn">{t:notificationsCenter.channelSettings}</a>
+            </div>
+          </div>
+        </div>
         <form method="POST" action="/api/auth/sign-out">
           <button type="submit" aria-label="{t:auth.signOut}" class="btn btn-ghost nav-cta nav-signout-btn">
             <i class="text-[0.95rem] i-hugeicons-logout-01" aria-hidden="true"></i>
@@ -332,7 +394,8 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
         </a>
       @endif
       <button type="button" id="mobile-menu-toggle" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-utilities" aria-label="{t:nav.menu}" data-label-open="{t:nav.menu}" data-label-close="{t:nav.closeMenu}">
-        <i class="text-[1.1rem] i-hugeicons-menu-01" aria-hidden="true"></i>
+        <i class="text-[1.1rem] nav-menu-icon-open i-hugeicons-menu-01" aria-hidden="true"></i>
+        <i class="text-[1.1rem] nav-menu-icon-close i-hugeicons-cancel-01" aria-hidden="true"></i>
       </button>
     </div>
   </div>

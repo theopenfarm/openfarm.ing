@@ -29,8 +29,20 @@ const layoutPageNoIndex = typeof pageNoIndex !== 'undefined' && pageNoIndex === 
 const layoutRobots = layoutPageNoIndex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
 const layoutSession = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const layoutFarmer = await layoutSession.currentUser()
+// If a support-view cookie expired or was revoked while the administrator's own
+// session is still live, clear the stale cookie and return them cleanly to portfolio.
+if (!layoutFarmer && await layoutSession.hasExpiredSupportViewCookie()) {
+  const layoutImp = await import(nodePath.join(process.cwd(), 'app/Support/impersonation.ts'))
+  const layoutForms = await import(nodePath.join(process.cwd(), 'app/Support/formResponse.ts'))
+  if (typeof setResponseStatus === 'function')
+    setResponseStatus(303)
+  if (typeof setResponseHeader === 'function') {
+    setResponseHeader('Set-Cookie', layoutImp.clearImpersonationCookie())
+    setResponseHeader('Location', layoutForms.pageLocation('/dashboard/portfolio?e=impersonation_expired'))
+  }
+}
 // Somebody still on a password chosen for them gets the page that replaces it, not the signed-out one.
-if (!layoutFarmer && /^\/(?:dashboard|account|two-factor)(?:\/|$)/.test(layoutPagePath) && await layoutSession.personChoosingPassword()) {
+else if (!layoutFarmer && /^\/(?:dashboard|account|two-factor)(?:\/|$)/.test(layoutPagePath) && await layoutSession.personChoosingPassword()) {
   const layoutForms = await import(nodePath.join(process.cwd(), 'app/Support/formResponse.ts'))
   const layoutHere = new URL(requestContext.url(), 'https://openfarm.ing')
   setResponseStatus(303)
@@ -237,12 +249,45 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   <a href="#main" class="focus:fixed focus:left-0 focus:top-0 focus:z-[70] focus:m-3 focus:px-4 focus:py-2 focus:bg-[var(--panel)] focus:border focus:border-[var(--accent)] focus:rounded-[10px] focus:shadow-lg sr-only focus:not-sr-only">{t:nav.skip}</a>
 
   @include('nav.stx', { activeNav: layoutActiveNav })
+  <div id="of-offline-bar" class="of-offline-bar" role="status" hidden>
+    <i class="i-hugeicons-wifi-disconnected-01" aria-hidden="true"></i>
+    <span>{t:nav.offlineBanner}</span>
+  </div>
+  @include('impersonation-banner.stx')
+  @include('live-activity-dock.stx')
 
   <main id="main" tabindex="-1">
     @yield('content')
   </main>
 
   @include('footer.stx')
+
+  @if (layoutFarmer)
+    <div id="of-toast-stack" class="of-toast-stack" aria-live="polite" aria-atomic="false"></div>
+    <div id="of-cmd-palette" class="of-cmd-backdrop" hidden role="dialog" aria-modal="true" aria-label="{t:commandPalette.aria}">
+      <div class="of-cmd-dialog">
+        <div class="of-cmd-search-row">
+          <i class="text-[1.05rem] text-[var(--text-3)] i-hugeicons-search-area" aria-hidden="true"></i>
+          <input
+            type="search"
+            id="of-cmd-input"
+            class="of-cmd-input"
+            autocomplete="off"
+            placeholder="{t:commandPalette.placeholder}"
+            aria-label="{t:commandPalette.placeholder}"
+            data-label-empty="{t:commandPalette.empty}"
+            data-label-loading="{t:commandPalette.loading}"
+          >
+          <button type="button" id="of-cmd-close" class="of-cmd-esc" aria-label="{t:nav.closeMenu}">ESC</button>
+        </div>
+        <ul id="of-cmd-list" class="of-cmd-list" role="listbox" aria-label="{t:commandPalette.resultsAria}"></ul>
+        <div class="of-cmd-foot">
+          <span>{t:commandPalette.hintNav}</span>
+          <span>{t:commandPalette.hintNotif}</span>
+        </div>
+      </div>
+    </div>
+  @endif
 
   <button id="of-scroll-top" type="button" class="scroll-top-btn" aria-label="{t:nav.backToTop}" title="{t:nav.backToTop}" aria-hidden="true" tabindex="-1">
     <i class="text-[1.1rem] i-hugeicons-arrow-up-01" aria-hidden="true"></i>

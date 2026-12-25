@@ -19,9 +19,12 @@ const railActive = 'trees'
 
 const farmer = await session.currentUser()
 const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(pageUrl)) : null
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(pageUrl)) : null
+const readableFieldIds = board.scopedFieldIds(accessibleFarm, 'fields:read')
+const roleBlocked = Boolean(accessibleFarm) && readableFieldIds?.length === 0
+const farm = roleBlocked ? null : accessibleFarm
 const canEdit = farm ? board.hasHoldingScopePermission(farm, 'fields:write') : false
-const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
+const fields = farm ? await board.fieldsFor(farm.id, readableFieldIds) : []
 const openFields = fields.filter(f => f.status !== 'archived')
 
 const rawOfferings = farm ? await treeCatalog.listHoldingTreeOfferings(farm.id) : []
@@ -34,6 +37,7 @@ const offerings = rawOfferings.map(item => ({
   priceText: treeBilling.formatTreeAmount(item.annualPriceCents, item.currency),
   priceEurValue: (item.annualPriceCents / 100).toFixed(2),
   intervalLabel: item.billingInterval === 'month' ? copy.trees.perMonth : copy.trees.perYear,
+  metaLine: [item.variety, item.treeCode, item.plantedYear ? String(item.plantedYear) : ''].filter(Boolean).join(' · '),
 }))
 
 const adoptions = rawAdoptions.map(item => ({
@@ -42,6 +46,7 @@ const adoptions = rawAdoptions.map(item => ({
   shipments: item.shipments.map(s => ({
     ...s,
     weightValue: s.weightKg !== null ? String(s.weightKg) : '',
+    metaLine: [s.weightKg !== null ? `${s.weightKg} kg` : '', s.carrier, s.trackingCode].filter(Boolean).join(' · '),
   })),
 }))
 
@@ -268,8 +273,20 @@ const error = qs.queryParam(pageUrl, 'e')
                       <h3 id="tree-offering-{{ tree.id }}" class="mt-2 text-[1.1rem]">{{ tree.name }}</h3>
                       <p class="mt-0.5 text-[0.84rem] text-[var(--text-2)]">
                         <span class="font-semibold telemetry">{{ tree.priceText }} {{ tree.intervalLabel }}</span>
-                        - {{ tree.shipmentsPerYear }}x / {{ tree.harvestMonths }} - {{ tree.boxContents }}
+                        · {{ tree.shipmentsPerYear }}x / {{ tree.harvestMonths }} · {{ tree.boxContents }}
                       </p>
+                      @if (tree.metaLine)
+                        <p class="mt-1 text-[0.76rem] text-[var(--text-3)] telemetry">{{ tree.metaLine }}</p>
+                      @endif
+                      @if (tree.latestUpdate)
+                        <div class="mt-2.5 px-3 py-2 bg-[var(--panel)] border border-[var(--line-soft)] rounded-[9px] text-[0.8rem]">
+                          <p class="m-0 font-semibold text-[var(--text)]">
+                            {t:treesConsole.latestUpdate}: {{ tree.latestUpdate.title }}
+                            <span class="font-normal text-[var(--text-3)]"> · {t:trees.stage.{{ tree.latestUpdate.stage }}} · {{ strings.formatDay(tree.latestUpdate.recordedAt) }}@if (tree.latestUpdate.canopyHealthPct !== null) · {{ tree.latestUpdate.canopyHealthPct }}%@endif</span>
+                          </p>
+                          <p class="m-0 mt-1 text-[var(--text-2)]">{{ tree.latestUpdate.body }}</p>
+                        </div>
+                      @endif
                     </div>
                     <div class="flex flex-wrap gap-2 items-center">
                       @if (canEdit)
@@ -470,7 +487,12 @@ const error = qs.queryParam(pageUrl, 'e')
                       @foreach (adoption.shipments as box)
                         <div class="p-3 bg-[var(--panel)] border border-[var(--line-soft)] rounded-[8px]">
                           <div class="flex flex-wrap gap-2 items-center justify-between">
-                            <span id="tree-shipment-{{ box.id }}" class="font-semibold text-[0.84rem]">{{ box.seasonLabel }}</span>
+                            <div>
+                              <span id="tree-shipment-{{ box.id }}" class="font-semibold text-[0.84rem]">{{ box.seasonLabel }}</span>
+                              @if (box.metaLine)
+                                <span class="block text-[0.76rem] text-[var(--text-3)] telemetry">{{ box.metaLine }}</span>
+                              @endif
+                            </div>
                             <span class="chip telemetry">{t:trees.shipmentStatus.{{ box.status }}}</span>
                           </div>
                           @if (canEdit)
@@ -540,6 +562,8 @@ const error = qs.queryParam(pageUrl, 'e')
       </div>
     </div>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   @include('console-no-holding.stx')
 @else

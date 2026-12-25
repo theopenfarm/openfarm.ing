@@ -76,6 +76,9 @@ const nextText = !next
     ? strings.fillPlaceholders(copy.weatherConsole.openNow, { until: `${strings.formatDay(iso(next.untilMs))}, ${time(next.untilMs)}` })
     : strings.fillPlaceholders(copy.weatherConsole.nextWindow, { day: strings.formatDay(iso(next.fromMs)), hours: span(next.fromMs, next.untilMs) })
 const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.updated, { time: strings.formatDateTime(forecast.fetchedAt), until: strings.formatDateTime(iso(forecast.untilMs)) }) : ''
+const nextFrostText = frostRows.length > 0
+  ? strings.fillPlaceholders(copy.weatherConsole.frostBanner, { day: frostRows[0].day, lowest: frostRows[0].lowest, at: frostRows[0].at })
+  : ''
 </script>
 
 @layout('layouts/site')
@@ -94,22 +97,34 @@ const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.upda
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.weather}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }}@if (plan.selected) · {{ plan.selected.name }}@endif</p>
           </div>
-          @if (plan.fields.length > 1)
-            <form method="GET" class="flex flex-wrap gap-2 items-end">
-              <input type="hidden" name="farm" value="{{ farm.id }}">
-              <label class="text-[0.82rem]">
-                <span class="block mb-1">{t:dashboard.field}</span>
-                <select name="field" class="flight-input">
-                  @foreach (plan.fields as field)
-                    <option value="{{ field.id }}" @if (plan.selected && plan.selected.id === field.id) selected @endif>{{ field.name }}</option>
-                  @endforeach
-                </select>
-              </label>
-              <button type="submit" class="capability-button">{t:weatherConsole.show}</button>
-            </form>
-          @endif
+          <div class="flex flex-wrap gap-2 items-end">
+            <a href="/dashboard/notifications#channels" class="console-chip console-chip-link">
+              <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+              <span>{t:weatherConsole.alertsLink}</span>
+            </a>
+            @if (plan.fields.length > 1)
+              <form method="GET" class="flex flex-wrap gap-2 items-end">
+                <input type="hidden" name="farm" value="{{ farm.id }}">
+                <label class="text-[0.82rem]">
+                  <span class="block mb-1">{t:dashboard.field}</span>
+                  <select name="field" class="flight-input">
+                    @foreach (plan.fields as field)
+                      <option value="{{ field.id }}" @if (plan.selected && plan.selected.id === field.id) selected @endif>{{ field.name }}</option>
+                    @endforeach
+                  </select>
+                </label>
+                <button type="submit" class="capability-button">{t:weatherConsole.show}</button>
+              </form>
+            @endif
+          </div>
         </header>
         @include('rules-basis.stx')
+        @if (nextFrostText)
+          <p role="status" class="flex flex-wrap gap-2 items-center justify-between mt-3 console-banner console-banner-error">
+            <span>{{ nextFrostText }}</span>
+            <a href="/dashboard/notifications#channels" class="console-chip console-chip-link">{t:weatherConsole.alertsLink}</a>
+          </p>
+        @endif
 
         @if (plan.state === 'no_fields')
           <p class="mt-4 console-empty">{t:dashboard.noFields}</p>

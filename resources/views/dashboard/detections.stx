@@ -146,6 +146,7 @@ const donePercent = everyFinding ? Math.round(holdingTotals.resolved / everyFind
 const progressText = strings.fillPlaceholders(copy.detections.progress, { done: holdingTotals.resolved, total: everyFinding })
 const locksText = strings.countText(activeSprayLocks.length, copy.detections.locksOne, copy.detections.locksOther)
 const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: holdingTotals.open })
+const highOpenCountText = strings.fillPlaceholders(copy.detections.quickHighCount, { count: holdingTotals.highOpen })
 const confirmAllText = filtered
   ? strings.countText(totals.open, copy.detections.confirmShownTreatedOne, copy.detections.confirmShownTreatedOther)
   : strings.countText(totals.open, copy.detections.confirmAllTreatedOne, copy.detections.confirmAllTreatedOther)
@@ -327,6 +328,16 @@ onDestroy(() => {
               </form>
             @endif
             </div>
+        <div class="det-quick-pills" role="group" aria-label="{t:detections.quickSeverityAria}">
+          <a href="/dashboard/detections?farm={{ farm.id }}" class="console-chip @if (!here.filter.severity && !here.filter.fieldId && !here.filter.kind) console-chip-link @endif">{t:detections.filterAll} ({{ holdingTotals.open }})</a>
+          <a href="/dashboard/detections?farm={{ farm.id }}&amp;severity=high" class="console-chip @if (here.filter.severity === 'high' || holdingTotals.highOpen > 0) console-chip-link @endif">{{ highOpenCountText }}</a>
+          <a href="/dashboard/detections?farm={{ farm.id }}&amp;severity=medium" class="console-chip @if (here.filter.severity === 'medium') console-chip-link @endif">{t:enums.detectionSeverity.medium}</a>
+          <a href="/dashboard/detections?farm={{ farm.id }}&amp;severity=low" class="console-chip @if (here.filter.severity === 'low') console-chip-link @endif">{t:enums.detectionSeverity.low}</a>
+          <a href="/dashboard/notifications#channels" class="ml-auto console-chip console-chip-link">
+            <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+            <span>{t:notificationsCenter.setupEmailPush}</span>
+          </a>
+        </div>
         <form method="GET" action="/{t:og.localePrefix}dashboard/detections" class="list-filter" aria-label="{t:detections.filterLabel}">
           <input type="hidden" name="farm" value="{{ farm.id }}">
           <label class="grid gap-1 text-[0.82rem]">

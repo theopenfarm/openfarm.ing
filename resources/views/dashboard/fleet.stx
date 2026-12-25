@@ -59,7 +59,7 @@ const easaOccKinds = easaOccMod.EASA_OCCURRENCE_KINDS
 const now = new Date()
 const nowIso = now.toISOString()
 
-const dbDrones = primaryFarmId ? await Drone.where('farm_id', primaryFarmId).get() : []
+const dbDrones = primaryFarmId ? await Promise.resolve(Drone.where('farm_id', primaryFarmId).get()).catch(() => []) : []
 
 // The logbook shows what each drone's record holds. What it does not hold
 // (insurance, operator registration, battery cycles) is named as missing and

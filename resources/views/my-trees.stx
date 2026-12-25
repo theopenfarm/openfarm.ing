@@ -65,6 +65,10 @@ const transactions = rawTransactions.map(tx => ({
       </div>
       <div class="flex flex-wrap gap-2">
         <a href="/trees" class="btn btn-primary">{t:myTrees.adoptAnother}</a>
+        <a href="/dashboard/notifications#channels" class="btn btn-ghost">
+          <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+          {t:myTrees.alertsBtn}
+        </a>
         @if (adoptions.length > 0)
           <a href="/api/trees/calendar.ics" class="btn btn-ghost">
             <i class="i-hugeicons-calendar-03" aria-hidden="true"></i>

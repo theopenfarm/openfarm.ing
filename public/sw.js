@@ -15,8 +15,8 @@
  * - Only intercepts GET requests on the same origin.
  */
 
-const PRECACHE_NAME = 'openfarming-precache-v7'
-const RUNTIME_CACHE = 'openfarming-runtime-v7'
+const PRECACHE_NAME = 'openfarming-precache-v9'
+const RUNTIME_CACHE = 'openfarming-runtime-v9'
 const ACTIVE_CACHES = new Set([PRECACHE_NAME, RUNTIME_CACHE])
 const MAX_RUNTIME_ENTRIES = 64
 const PRECACHE_URLS = [
@@ -141,6 +141,8 @@ const NEVER_CACHE_PREFIXES = [
   '/api/',
   '/dashboard',
   '/account',
+  '/my-trees',
+  '/emergency',
   '/login',
   '/logout',
   '/register',
@@ -196,6 +198,113 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'CLEAR_AUTH_CACHE') {
     event.waitUntil(caches.delete(RUNTIME_CACHE).catch(() => {}))
   }
+})
+
+/** Display Web Push notifications delivered via RFC 8292 VAPID + AES-128-GCM. */
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Open Farming',
+    body: 'New holding update available.',
+    url: '/dashboard/notifications',
+    tag: 'openfarming-alert',
+    severity: 'info',
+  }
+  if (event.data) {
+    try {
+      const parsed = event.data.json()
+      if (parsed && typeof parsed === 'object') {
+        payload = {
+          title: String(parsed.title || payload.title).slice(0, 140),
+          body: String(parsed.body || payload.body).slice(0, 320),
+          url: typeof parsed.url === 'string' && parsed.url.startsWith('/') && !parsed.url.startsWith('//') ? parsed.url : payload.url,
+          tag: String(parsed.tag || payload.tag).slice(0, 64),
+          severity: String(parsed.severity || payload.severity),
+        }
+      }
+    }
+    catch {
+      const text = event.data.text()
+      if (text)
+        payload.body = String(text).slice(0, 320)
+    }
+  }
+  const highPriority = payload.severity === 'critical' || payload.severity === 'high'
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(payload.title, {
+        body: payload.body,
+        icon: '/icon-192.png',
+        badge: '/favicon.svg',
+        tag: payload.tag,
+        requireInteraction: payload.severity === 'critical',
+        ...(highPriority ? { vibrate: [180, 80, 180] } : {}),
+        actions: [{ action: 'open', title: 'Open' }],
+        data: { url: payload.url },
+      }),
+      typeof self.navigator !== 'undefined' && typeof self.navigator.setAppBadge === 'function'
+        ? self.navigator.setAppBadge().catch(() => {})
+        : Promise.resolve(),
+    ]),
+  )
+})
+
+/** Re-register automatically when the browser rotates a Web Push subscription endpoint. */
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      let appKey = event.oldSubscription && event.oldSubscription.options
+        ? event.oldSubscription.options.applicationServerKey
+        : null
+      if (!appKey) {
+        const keyRes = await fetch('/api/notifications/push/vapid-key', { credentials: 'same-origin' })
+        if (!keyRes.ok)
+          return
+        const keyJson = await keyRes.json().catch(() => null)
+        const pub = keyJson && typeof keyJson.publicKey === 'string' ? keyJson.publicKey : ''
+        if (!pub)
+          return
+        const pad = '='.repeat((4 - (pub.length % 4)) % 4)
+        const raw = atob((pub + pad).replace(/-/g, '+').replace(/_/g, '/'))
+        const bytes = new Uint8Array(raw.length)
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+        appKey = bytes
+      }
+      const nextSub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appKey,
+      })
+      await fetch('/api/notifications/push/subscribe', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ subscription: nextSub.toJSON(), label: 'Rotated Browser Push' }),
+      })
+    }
+    catch {}
+  })())
+})
+
+/** Deep-link directly to the alert's console page (same-origin only) when clicked. */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const rawUrl = event.notification && event.notification.data && typeof event.notification.data.url === 'string'
+    ? event.notification.data.url
+    : '/dashboard/notifications'
+  const safePath = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '/dashboard/notifications'
+  const targetUrl = new URL(safePath, self.location.origin).href
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          return client.navigate(targetUrl).catch(() => client).then(() => client.focus())
+        }
+      }
+      if (self.clients.openWindow)
+        return self.clients.openWindow(targetUrl)
+      return undefined
+    }),
+  )
 })
 
 self.addEventListener('fetch', (event) => {
