@@ -3,7 +3,9 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
-const reads = (await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))).watchReads()
+const qf = await import(nodePath.join(process.cwd(), 'app/Support/query-fallback.ts'))
+const reads = qf.watchReads()
+const safely = qf.queryFallback('dashboard')
 const account = await import(nodePath.join(process.cwd(), 'app/Support/account.ts'))
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
@@ -52,11 +54,11 @@ const complianceCard = selectedFarm && securityOverview
   ? scorecardMod.evaluateHoldingComplianceScorecard({ farmId: selectedFarm.id, farmName: selectedFarm.name, overview: securityOverview })
   : null
 const holdingDrones = selectedFarm && canSeeFleet
-  ? await Promise.resolve(Drone.where('farm_id', selectedFarm.id).get()).catch(() => [])
+  ? await safely(() => Drone.where('farm_id', selectedFarm.id).get(), [])
   : []
 const airworthyDrones = holdingDrones.filter(d => maint.evaluateAssetAirworthiness(maint.fleetAssetFromDrone(d)).status === 'airworthy').length
 const holdingHerds = selectedFarm && canSeeHerding
-  ? await Promise.resolve(Herd.where('farm_id', selectedFarm.id).where('status', '!=', 'archived').get()).catch(() => [])
+  ? await safely(() => Herd.where('farm_id', selectedFarm.id).where('status', '!=', 'archived').get(), [])
   : []
 const totalHerdHead = holdingHerds.reduce((sum, h) => sum + Number(h.head_count ?? 0), 0)
 const capGroups = selectedFarm && canSeeFlights ? await caps.managedCapabilities(selectedFarm.id) : []
@@ -431,7 +433,7 @@ onDestroy(() => {
                           <span class="notif-dot" aria-label="{t:notificationsCenter.unreadLabel}"></span>
                         @endif
                         <span class="state-tag @if (n.severity === 'critical' || n.severity === 'high') state-requested @elseif (n.severity === 'medium') state-active @endif">{t:notificationsCenter.sev.{{ n.severity }}}</span>
-                        <strong class="text-[0.86rem]">{{ n.title }}</strong>
+                        <strong id="dash-notif-{{ n.id }}-title" class="text-[0.86rem]">{{ n.title }}</strong>
                       </div>
                       @if (n.body)
                         <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{{ n.body }}</p>
@@ -440,7 +442,7 @@ onDestroy(() => {
                     <div class="flex flex-wrap gap-1.5 items-center shrink-0">
                       <a href="{{ n.href }}" class="console-chip console-chip-link">{t:notificationsCenter.openItem}</a>
                       @if (n.readAt === null && !staffLooks && !farmer?.impersonation)
-                        <button type="button" class="console-chip" data-notif-read-id="{{ n.id }}">{t:notificationsCenter.markRead}</button>
+                        <button type="button" class="console-chip" data-notif-read-id="{{ n.id }}" aria-describedby="dash-notif-{{ n.id }}-title">{t:notificationsCenter.markRead}</button>
                       @endif
                     </div>
                   </li>

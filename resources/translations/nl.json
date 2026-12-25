@@ -3009,7 +3009,7 @@
     "complianceBreachNotified": "Toezichthouder gemeld",
     "complianceDsarRestricted": "Art. 18 beperkt",
     "complianceDsarUpdate": "Status bijwerken",
-    "complianceDsarStatus": "Status",
+    "complianceDsarStatus": "Stand",
     "complianceDsarArt18": "Art. 18 verwerkingsbeperking",
     "complianceDsarArt18Off": "Niet beperkt",
     "complianceDsarArt18On": "Beperkt (Art. 18 actief)",
@@ -3668,7 +3668,7 @@
     "easaOccTitle": "EASA 72-uursvoorvallen & vliegverboden",
     "easaOccExportEccairs": "Exporteer ECCAIRS 2 JSON",
     "easaOccEmpty": "Geen voorvallen onder Verordening (EU) 376/2014 geregistreerd.",
-    "easaOccColId": "ID",
+    "easaOccColId": "Nummer",
     "easaOccColKind": "Soort voorval",
     "easaOccColDeadline": "72-uurs ECCAIRS-deadline",
     "easaOccColGrounding": "Blokkade",
@@ -5370,7 +5370,8 @@
       "packed": "Verpakt",
       "shipped": "Verzonden",
       "delivered": "Bezorgd"
-    }
+    },
+    "errNotFound": "Deze adopteerbare boom kon niet worden gevonden."
   },
   "myTrees": {
     "title": "Mijn geadopteerde bomen",
@@ -5388,7 +5389,7 @@
     "browseTrees": "Bekijk beschikbare bomen",
     "billingHistoryTitle": "Betalingsoverzicht abonnementen",
     "txItem": "Boomaanbod",
-    "txDescription": "Details",
+    "txDescription": "Gegevens",
     "txAmount": "Bedrag",
     "txRef": "Referentie",
     "alertsBtn": "Boomgaardmeldingen"
@@ -5431,7 +5432,7 @@
     "exportCsv": "Verzendlijst (CSV)",
     "shipmentFilter": {
       "all": "Alle pakketten",
-      "open": "Open",
+      "open": "Openstaand",
       "shipped": "Verzonden",
       "delivered": "Bezorgd"
     },
@@ -5461,7 +5462,7 @@
     "recordedAtLabel": "Datum",
     "postUpdateButton": "Update publiceren",
     "editTreeSummary": "Aanbod & prijs wijzigen",
-    "statusLabel": "Status",
+    "statusLabel": "Stand",
     "saveTreeButton": "Wijzigingen opslaan",
     "adoptionsTitle": "Abonnees & oogstzendingen",
     "adoptionsEmpty": "Nog niemand heeft een boom op dit bedrijf geadopteerd.",
@@ -5491,10 +5492,10 @@
     "jumpLink": "Bekijken als gebruiker",
     "panelTitle": "Bekijken als gebruiker (gecontroleerde supportweergave)",
     "panelNote": "Inspecteer een demobedrijf of klantaccount in alleen-lezen modus zonder wachtwoorden te delen. Sessies verlopen na 15 minuten, houden uw eigen beheerderssessie intact, blokkeren alle wijzigingen en leggen start, weergave en afsluiting vast in het hash-gekoppelde auditlog.",
-    "colAccount": "Account",
+    "colAccount": "Gebruiker",
     "colWorkspace": "Bedrijven & abonnementen",
     "colAction": "Gecontroleerde alleen-lezen sessie",
-    "demoBadge": "Demo",
+    "demoBadge": "Demo-account",
     "reasonPlaceholder": "Reden (min. 10 tekens, bijv. Demo-dashboard controleren)",
     "reasonAria": "Auditreden voor bekijken als {name}",
     "startBtn": "Bekijken als gebruiker",
@@ -5543,7 +5544,7 @@
     "attentionFindingsOther": "{count} open vondsten",
     "attentionIncidentsOne": "{count} open beveiligingsincident",
     "attentionIncidentsOther": "{count} open beveiligingsincidenten",
-    "inboxTitle": "Inbox",
+    "inboxTitle": "Postvak",
     "filterAria": "Meldingen filteren",
     "filterAll": "Alle",
     "filterUnread": "Ongelezen",
@@ -5558,7 +5559,7 @@
       "critical": "Kritiek",
       "high": "Hoog",
       "medium": "Middel",
-      "info": "Info"
+      "info": "Melding"
     },
     "channelSettings": "E-mail & push instellen",
     "setupEmailPush": "E-mail & pushmeldingen",
@@ -5582,9 +5583,9 @@
     "prefsTitle": "E-mail-, push- & inboxvoorkeuren",
     "prefsBody": "Kies per categorie via welke kanalen u meldingen ontvangt. Stille uren en vervanger stelt u in onder Meldingen & koppelingen.",
     "colCategory": "Categorie",
-    "colInApp": "In-app",
+    "colInApp": "In de app",
     "colEmail": "E-mail",
-    "colPush": "Push",
+    "colPush": "Pushmelding",
     "safetyAlwaysOn": "Veiligheidsalarmen (stil overvalalarm, verlate alleenwerkmelding, noodstop en kritieke indringers) omzeilen stille uren en uitschakelingen altijd.",
     "savePrefsBtn": "Voorkeuren opslaan",
     "manageRoutingLink": "Stille uren & vervanger",
@@ -5607,7 +5608,7 @@
     "liveActivitiesEmpty": "Momenteel geen actieve diensten, verplaatsingen of vluchten. Start hierboven een livevoorbeeld om de Live Activity-balk te testen.",
     "startLivePreviewBtn": "Livevoorbeeld starten",
     "endLivePreviewBtn": "Livevoorbeeld stoppen",
-    "appleLiveBadge": "iOS Live Activity",
+    "appleLiveBadge": "iOS Live-activiteit",
     "snoozeTitle": "Tijdelijk pauzeren (standaard e-mail & push)",
     "snoozedUntil": "Gepauzeerd tot {time}",
     "snoozeClearBtn": "Meldingen hervatten",
@@ -5632,7 +5633,8 @@
     "searchPlaceholder": "Filter meldingen op trefwoord of bedrijf...",
     "markCategoryRead": "Categorie als gelezen markeren",
     "clearReadBtn": "Gelezen wissen",
-    "okClearedRead": "Gelezen meldingen gewist."
+    "okClearedRead": "Gelezen meldingen gewist.",
+    "errForbidden": "Voor deze actie is platform-super-admin-toegang vereist."
   },
   "commandPalette": {
     "openAria": "Snel zoeken openen (Cmd+K)",

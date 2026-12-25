@@ -430,7 +430,7 @@ onDestroy(() => {
                       <tr data-support-row="{{ u.searchBlob }}">
                         <td>
                           <span class="flex flex-wrap gap-1.5 items-center">
-                            <strong>{{ u.name }}</strong>
+                            <strong id="support-user-{{ u.id }}-name">{{ u.name }}</strong>
                             @if (u.isDemo)
                               <span class="state-tag state-active">{t:impersonation.demoBadge}</span>
                             @endif
@@ -453,7 +453,7 @@ onDestroy(() => {
                               aria-label="{{ u.reasonAria }}"
                               class="flight-input support-reason-input"
                             >
-                            <button type="submit" class="console-chip console-chip-link">
+                            <button type="submit" class="console-chip console-chip-link" aria-describedby="support-user-{{ u.id }}-name">
                               <i class="i-hugeicons-view" aria-hidden="true"></i>
                               <span>{t:impersonation.startBtn}</span>
                             </button>

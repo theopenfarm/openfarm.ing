@@ -14,6 +14,8 @@ const pagePath = '/trees'
 const ogCard = 'home'
 
 const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const errParam = qs.queryParam(pageUrl, 'e')
+const errNotice = errParam === 'not_found' ? '{t:trees.errNotFound}' : ''
 const selectedSpecies = qs.queryParam(pageUrl, 'species')
 const searchQuery = qs.queryParam(pageUrl, 'q').trim()
 const availableOnly = qs.queryParam(pageUrl, 'available') === '1'
@@ -78,6 +80,9 @@ const trees = rawTrees.map(tree => ({
 @section('content')
 
 <section class="mx-auto pb-8 pt-8 px-5 sm:pt-12 max-w-[1240px]">
+  @if (errNotice)
+    <p role="alert" class="mb-5 console-banner console-banner-error">{{ errNotice }}</p>
+  @endif
   <div class="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
     <div>
       <span class="chip">

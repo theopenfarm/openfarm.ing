@@ -5370,7 +5370,8 @@
       "packed": "Packed",
       "shipped": "Shipped",
       "delivered": "Delivered"
-    }
+    },
+    "errNotFound": "That adoptable tree could not be found."
   },
   "myTrees": {
     "title": "My adopted trees",
@@ -5632,7 +5633,8 @@
     "searchPlaceholder": "Filter notifications by keyword or farm...",
     "markCategoryRead": "Mark category read",
     "clearReadBtn": "Clear read",
-    "okClearedRead": "Read notifications cleared."
+    "okClearedRead": "Read notifications cleared.",
+    "errForbidden": "Platform super-admin access is required for that action."
   },
   "commandPalette": {
     "openAria": "Open quick jump (Cmd+K)",

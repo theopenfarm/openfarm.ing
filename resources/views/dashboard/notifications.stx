@@ -115,7 +115,10 @@ const doneNotice = ({
   live_removed: '{t:notificationsCenter.okLiveRemoved}',
   flushed: '{t:notificationsCenter.okFlushed}',
 } as Record<string, string>)[okParam] ?? ''
-const errNotice = errParam === 'invalid' ? '{t:notificationsCenter.errInvalid}' : ''
+const errNotice = ({
+  invalid: '{t:notificationsCenter.errInvalid}',
+  forbidden: '{t:notificationsCenter.errForbidden}',
+} as Record<string, string>)[errParam] ?? ''
 </script>
 
 <script client>
@@ -316,10 +319,10 @@ async function handleDisablePush() {
             <ul class="m-0 mt-3 pt-3 p-0 list-none text-[0.8rem] border-t border-[var(--line-soft)] divide-[var(--line-soft)] divide-y">
               @foreach (liveTokens as tok)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-1.5">
-                  <span><strong>{{ tok.deviceLabel }}</strong> · <code class="text-[0.74rem]">{{ tok.kind }}:{{ tok.entityId }}</code></span>
+                  <span><strong id="live-tok-{{ tok.id }}-name">{{ tok.deviceLabel }}</strong> · <code class="text-[0.74rem]">{{ tok.kind }}:{{ tok.entityId }}</code></span>
                   <form method="POST" action="/api/live-activities/unregister">
                     <input type="hidden" name="id" value="{{ tok.id }}">
-                    <button type="submit" class="console-chip">{t:notificationsCenter.removeDevice}</button>
+                    <button type="submit" class="console-chip" aria-describedby="live-tok-{{ tok.id }}-name">{t:notificationsCenter.removeDevice}</button>
                   </form>
                 </li>
               @endforeach
@@ -370,7 +373,7 @@ async function handleDisablePush() {
                       @endif
                       <span class="text-[0.76rem] text-[var(--text-3)] telemetry">{{ item.timeText }}</span>
                     </div>
-                    <p class="m-0 mt-1 font-semibold text-[0.92rem]">{{ item.title }}</p>
+                    <p id="inbox-item-{{ item.id }}-title" class="m-0 mt-1 font-semibold text-[0.92rem]">{{ item.title }}</p>
                     @if (item.body)
                       <p class="m-0 mt-0.5 text-[0.83rem] text-[var(--text-2)]">{{ item.body }}</p>
                     @endif
@@ -381,12 +384,12 @@ async function handleDisablePush() {
                       @if (item.isUnread)
                         <form method="POST" action="/api/notifications/read">
                           <input type="hidden" name="id" value="{{ item.id }}">
-                          <button type="submit" class="console-chip">{t:notificationsCenter.markRead}</button>
+                          <button type="submit" class="console-chip" aria-describedby="inbox-item-{{ item.id }}-title">{t:notificationsCenter.markRead}</button>
                         </form>
                       @endif
                       <form method="POST" action="/api/notifications/delete">
                         <input type="hidden" name="id" value="{{ item.id }}">
-                        <button type="submit" class="console-chip">{t:notificationsCenter.dismiss}</button>
+                        <button type="submit" class="console-chip" aria-describedby="inbox-item-{{ item.id }}-title">{t:notificationsCenter.dismiss}</button>
                       </form>
                     @endif
                   </div>
@@ -432,12 +435,12 @@ async function handleDisablePush() {
                   @foreach (pushDevices as dev)
                     <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                       <div>
-                        <strong>{{ dev.deviceLabel }}</strong>
+                        <strong id="push-dev-{{ dev.id }}-name">{{ dev.deviceLabel }}</strong>
                         <span class="block text-[0.74rem] text-[var(--text-3)] telemetry">{{ dev.kind }} · {{ dev.endpointHost }}</span>
                       </div>
                       <form method="POST" action="/api/notifications/push/unsubscribe">
                         <input type="hidden" name="id" value="{{ dev.id }}">
-                        <button type="submit" class="console-chip">{t:notificationsCenter.removeDevice}</button>
+                        <button type="submit" class="console-chip" aria-describedby="push-dev-{{ dev.id }}-name">{t:notificationsCenter.removeDevice}</button>
                       </form>
                     </li>
                   @endforeach

@@ -3009,7 +3009,7 @@
     "complianceBreachNotified": "Behörde gemeldet",
     "complianceDsarRestricted": "Art. 18 eingeschränkt",
     "complianceDsarUpdate": "Status aktualisieren",
-    "complianceDsarStatus": "Status",
+    "complianceDsarStatus": "Bearbeitungsstand",
     "complianceDsarArt18": "Art. 18 Verarbeitungseinschränkung",
     "complianceDsarArt18Off": "Nicht eingeschränkt",
     "complianceDsarArt18On": "Eingeschränkt (Art. 18 aktiv)",
@@ -3668,7 +3668,7 @@
     "easaOccTitle": "EASA 72-Stunden-Ereignisse & Flugverbote",
     "easaOccExportEccairs": "ECCAIRS-2-JSON exportieren",
     "easaOccEmpty": "Keine Ereignisse nach VO (EU) 376/2014 auf diesem Betrieb erfasst.",
-    "easaOccColId": "ID",
+    "easaOccColId": "Kennung",
     "easaOccColKind": "Ereignisart",
     "easaOccColDeadline": "72-Std.-ECCAIRS-Frist",
     "easaOccColGrounding": "Sperre",
@@ -5370,7 +5370,8 @@
       "packed": "Verpackt",
       "shipped": "Versendet",
       "delivered": "Zugestellt"
-    }
+    },
+    "errNotFound": "Dieser Patenbaum wurde nicht gefunden."
   },
   "myTrees": {
     "title": "Meine adoptierten Bäume",
@@ -5388,7 +5389,7 @@
     "browseTrees": "Bäume entdecken",
     "billingHistoryTitle": "Abo-Zahlungsverlauf",
     "txItem": "Baumangebot",
-    "txDescription": "Details",
+    "txDescription": "Einzelheiten",
     "txAmount": "Betrag",
     "txRef": "Referenz",
     "alertsBtn": "Obstgarten-Benachrichtigungen"
@@ -5447,7 +5448,7 @@
     "noField": "Keine bestimmte Parzelle",
     "boxContentsLabel": "Inhalt der Erntekiste",
     "boxContentsPlaceholder": "z. B. 5 kg baumgereifte Valencia-Orangen, 24 h vor Versand gepflückt",
-    "regionLabel": "Region",
+    "regionLabel": "Anbauregion",
     "storyLabel": "Geschichte & Anbauhinweise",
     "storyPlaceholder": "Teilen Sie Boden, Bewässerung, Bio-Pflege oder Erntenotizen für Abonnenten.",
     "createButton": "Baum-Abo veröffentlichen",
@@ -5461,7 +5462,7 @@
     "recordedAtLabel": "Datum",
     "postUpdateButton": "Update veröffentlichen",
     "editTreeSummary": "Angebot & Preis bearbeiten",
-    "statusLabel": "Status",
+    "statusLabel": "Zustand",
     "saveTreeButton": "Änderungen speichern",
     "adoptionsTitle": "Abonnenten & Erntelieferungen",
     "adoptionsEmpty": "Noch hat niemand einen Baum auf diesem Betrieb adoptiert.",
@@ -5494,7 +5495,7 @@
     "colAccount": "Konto",
     "colWorkspace": "Betriebe & Abos",
     "colAction": "Protokollierte Lese-Sitzung",
-    "demoBadge": "Demo",
+    "demoBadge": "Demo-Konto",
     "reasonPlaceholder": "Grund (mind. 10 Zeichen, z. B. Demo-Dashboard prüfen)",
     "reasonAria": "Audit-Grund für Ansicht als {name}",
     "startBtn": "Als Nutzer ansehen",
@@ -5558,7 +5559,7 @@
       "critical": "Kritisch",
       "high": "Hoch",
       "medium": "Mittel",
-      "info": "Info"
+      "info": "Hinweis"
     },
     "channelSettings": "E-Mail & Push einstellen",
     "setupEmailPush": "E-Mail & Push-Alarme",
@@ -5584,7 +5585,7 @@
     "colCategory": "Kategorie",
     "colInApp": "In-App",
     "colEmail": "E-Mail",
-    "colPush": "Push",
+    "colPush": "Push-Meldung",
     "safetyAlwaysOn": "Lebens- und Sicherheitsalarme (stiller Überfallalarm, überfällige Alleinarbeit, Not-Halt und kritische Eindringlinge) umgehen Ruhezeiten und Abwahlen immer.",
     "savePrefsBtn": "Einstellungen speichern",
     "manageRoutingLink": "Ruhezeiten & Vertretung",
@@ -5632,7 +5633,8 @@
     "searchPlaceholder": "Benachrichtigungen nach Stichwort oder Betrieb filtern...",
     "markCategoryRead": "Kategorie als gelesen markieren",
     "clearReadBtn": "Gelesene entfernen",
-    "okClearedRead": "Gelesene Benachrichtigungen entfernt."
+    "okClearedRead": "Gelesene Benachrichtigungen entfernt.",
+    "errForbidden": "Für diese Aktion ist Plattform-Super-Admin-Zugriff erforderlich."
   },
   "commandPalette": {
     "openAria": "Schnellsuche öffnen (Cmd+K)",
