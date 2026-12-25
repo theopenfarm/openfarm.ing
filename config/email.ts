@@ -41,7 +41,8 @@ export default {
    */
   mailboxes: [
     'hello',
-    'chris',
+    // Keep Chris's reset password intact across future deploys.
+    { email: 'chris@openfarm.ing', passwordPolicy: 'initial' },
     'aron',
     'akshit',
     // New mailboxes ask for a password of their own at the first webmail sign-in.
