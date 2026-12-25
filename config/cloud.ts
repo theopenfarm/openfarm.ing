@@ -436,12 +436,15 @@ export const tsCloud: TsCloudConfig = {
     // deploy walks on to tar a directory that was never written. The `test -d`
     // is the guard against exactly that, so a build that quietly produces
     // nothing fails here rather than three steps later.
+    // BunPress stages into an `mkdtemp` directory (`0700`) and renames it to
+    // `.bunpress`, so without `chmod -R a+rX` the extracted root on the server
+    // stays `0700` and the reverse proxy answers `/docs/` with 403.
     docs: {
       root: './dist/docs/.bunpress',
       path: '/docs',
       domain: 'openfarm.ing',
       deploy: 'server',
-      build: 'bun run buddy build:docs && test -d dist/docs/.bunpress',
+      build: 'bun run buddy build:docs && test -d dist/docs/.bunpress && chmod -R a+rX dist/docs/.bunpress',
     },
 
     // www → apex redirect (the gateway answers with a 301; nothing is shipped).
