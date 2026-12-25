@@ -445,6 +445,11 @@ export const tsCloud: TsCloudConfig = {
       domain: 'openfarm.ing',
       deploy: 'server',
       build: 'bun run buddy build:docs && test -d dist/docs/.bunpress && chmod -R a+rX dist/docs/.bunpress',
+      // Ensure the unprivileged rpx gateway user can traverse both the site
+      // base/releases directories and every extracted docs file before `current` flips.
+      preStart: [
+        'chmod 0755 /var/www/openfarming-docs /var/www/openfarming-docs/releases . && chmod -R a+rX .',
+      ],
     },
 
     // www → apex redirect (the gateway answers with a 301; nothing is shipped).
