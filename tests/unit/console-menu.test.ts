@@ -26,10 +26,10 @@ describe('the console menu', () => {
   })
 
   it('leaves out pages a role cannot open', () => {
-    expect(ids(member('night_watch'))).toEqual(['overview', 'weather', 'security', 'portfolio', 'report', 'account'])
-    expect(ids(member('contractor', [3]))).toEqual(['overview', 'flights', 'detections', 'weather', 'fields', 'seasons', 'portfolio', 'report', 'account'])
+    expect(ids(member('night_watch'))).toEqual(['overview', 'notifications', 'weather', 'security', 'portfolio', 'report', 'account'])
+    expect(ids(member('contractor', [3]))).toEqual(['overview', 'notifications', 'flights', 'detections', 'weather', 'fields', 'seasons', 'portfolio', 'report', 'account'])
     expect(ids(member('co_manager'))).toEqual(every.map(section => section.id).filter(id => !['planning', 'surveys', 'team'].includes(id)))
-    expect(ids(member('nobody'))).toEqual(['overview', 'weather', 'portfolio', 'report', 'account'])
+    expect(ids(member('nobody'))).toEqual(['overview', 'notifications', 'weather', 'portfolio', 'report', 'account'])
   })
 
   it('keeps the page somebody is on, so the menu always says where they are', () => {
