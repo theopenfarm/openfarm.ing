@@ -1,3 +1,4 @@
+import { isAbove, isBelow, roundDown, roundUp } from '../limits'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -48,10 +49,10 @@ export function evaluateCattleWelfare(input: CattleWelfareInput): CattleWelfareV
   ]
 
   const cows = Math.max(1, Math.floor(input.cowCount))
-  const cubicleToCowRatio = Number((input.usableCubicleCount / cows).toFixed(2))
-  const cowsPerDrinkingTrough = input.drinkingTroughCount > 0 ? Number((cows / input.drinkingTroughCount).toFixed(1)) : Number.POSITIVE_INFINITY
+  const cubicleToCowRatio = roundDown(input.usableCubicleCount / cows, 2)
+  const cowsPerDrinkingTrough = input.drinkingTroughCount > 0 ? roundUp(cows / input.drinkingTroughCount, 1) : Number.POSITIVE_INFINITY
 
-  if (cubicleToCowRatio < 1.0) {
+  if (isBelow(input.usableCubicleCount, cows)) {
     violations.push(`TierSchG §2 / BMEL Rinderhaltung: cubicle-to-cow ratio (${cubicleToCowRatio}:1; ${input.usableCubicleCount} cubicles for ${cows} cows) is below 1.0:1; every animal must be able to lie down simultaneously.`)
   }
   if (input.calvingBoxCount < 1 || input.calvingBoxMinAreaM2 < 10) {
@@ -61,7 +62,7 @@ export function evaluateCattleWelfare(input: CattleWelfareInput): CattleWelfareV
     warnings.push(`Calving box ratio (${Math.round(cows / input.calvingBoxCount)} cows/box > 25:1): expand calving capacity to prevent overcrowding during peak calving.`)
   }
 
-  if (input.drinkingTroughCount < 1 || cowsPerDrinkingTrough > 20) {
+  if (input.drinkingTroughCount < 1 || isAbove(cows, 20 * input.drinkingTroughCount)) {
     violations.push(`TierSchG §2: drinking-water access (${Number.isFinite(cowsPerDrinkingTrough) ? `${cowsPerDrinkingTrough} cows/trough` : 'no troughs'}) exceeds the 20 cows per trough ceiling.`)
   }
 

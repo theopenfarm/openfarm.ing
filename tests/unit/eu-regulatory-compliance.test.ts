@@ -2473,3 +2473,13 @@ describe('a privacy audit without the fact that decides it', () => {
     expect(evaluateRetentionAndLegalHold({ ...held, underlyingProceedingClosed: false })).toMatchObject({ compliant: true, recommendedAction: 'preserve_legal_hold' })
   })
 })
+
+test('a cubicle short and a cow too many at the trough are not rounded away', () => {
+  const herd = (usableCubicleCount: number, drinkingTroughCount: number, cowCount = 250) => evaluateCattleWelfare({
+    cowCount, usableCubicleCount, calvingBoxCount: 10, calvingBoxMinAreaM2: 12, drinkingTroughCount, electroTrainerKuhtrainerInstalled: false, onPasture: false, ambientTempC: 12,
+    monthsSinceLastHoofTrimming: 2, lameCowsPercent: 1,
+  })
+  expect([herd(250, 13).compliant, herd(249, 13).compliant, herd(249, 13).cubicleToCowRatio]).toEqual([true, false, 0.99])
+  // 501 cows at 25 troughs are 20.04 to each.
+  expect([herd(501, 25, 501).compliant, herd(501, 25, 501).cowsPerDrinkingTrough, herd(500, 25, 500).compliant]).toEqual([false, 20.1, true])
+})
