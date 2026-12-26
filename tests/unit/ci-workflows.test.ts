@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 
-interface Step { name?: string, id?: string, uses?: string, run?: string, if?: string, with?: Record<string, string> }
+interface Step { name?: string, id?: string, uses?: string, run?: string, if?: string, with?: Record<string, string>, env?: Record<string, string> }
 interface Job { needs?: string | string[], if?: string, steps: Step[], outputs?: Record<string, string> }
 
 const directory = resolve(import.meta.dir, '../../.github/workflows')
@@ -69,25 +69,26 @@ describe('deploy', () => {
     expect(Object.keys(ci.jobs).filter(job => job !== 'deploy' && !waitsFor.has(job))).toEqual([])
   })
 
-  it('rolls back what a failed deploy switched, and nothing else', () => {
+  it('rolls back a failed deploy to the releases recorded before it', () => {
     const steps = ci.jobs.deploy!.steps
+    const recorded = steps.findIndex(step => step.id === 'before')
+    expect(steps[recorded]!.run).toContain('rollback.ts record --github-output')
+    expect(recorded).toBeLessThan(steps.findIndex(step => step.id === 'deploy'))
     const rollback = steps.at(-1)!
-    expect(rollback.run).toBe('./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA"')
-    const runs = (outcome: string, live: string, state: { failed?: boolean, cancelled?: boolean }) => runsWhen(rollback.if!, {
+    expect(rollback.run).toBe('bun .github/scripts/deploy/rollback.ts restore')
+    expect(rollback.env?.RELEASES).toBe('${{ steps.before.outputs.releases }}')
+    const runs = (outcome: string, state: { failed?: boolean, cancelled?: boolean }) => runsWhen(rollback.if!, {
       failure: () => state.failed === true,
       cancelled: () => state.cancelled === true,
       env: { DEPLOY_ENVIRONMENT: 'production' },
-      steps: { deploy: { outcome }, before: { outputs: { live } } },
+      steps: { deploy: { outcome } },
     })
-    expect(runs('success', 'false', {})).toBe(false)
-    expect(runs('success', 'false', { failed: true })).toBe(true)
-    expect(runs('success', 'true', { failed: true })).toBe(true)
-    expect(runs('failure', 'false', { failed: true })).toBe(true)
-    expect(runs('cancelled', 'false', { cancelled: true })).toBe(true)
-    // A rerun whose deploy failed: this commit may have been serving all along.
-    expect(runs('failure', 'true', { failed: true })).toBe(false)
+    expect(runs('success', {})).toBe(false)
+    expect(runs('success', { failed: true })).toBe(true)
+    expect(runs('failure', { failed: true })).toBe(true)
+    expect(runs('cancelled', { cancelled: true })).toBe(true)
     // Nothing was deployed.
-    expect(runs('skipped', 'false', { failed: true })).toBe(false)
+    expect(runs('skipped', { failed: true })).toBe(false)
   })
 })
 

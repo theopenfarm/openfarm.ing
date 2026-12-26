@@ -38,13 +38,16 @@ a `pre-deploy-*.sqlite` snapshot, `db:verify-snapshot`, `ops:readiness`, and
 only then `migrate`, `queue:table`, `catalog:sync`, and `demo:fill`. A release
 that cannot build stops before the database changes.
 
-If the deploy fails part-way, or the release then fails its readiness probe,
-smoke test or cache warmer, CI runs
-`buddy deploy:rollback --all --only-if-live <commit>`, which puts every site
-this commit made live back on the release it replaced and leaves the others
-alone. The one exception is a rerun for a commit that was already live: if that
-deploy fails, CI rolls nothing back, because the commit may have been serving
-well before it. Look at the run and decide.
+Before a deploy, CI records which release each site serves
+(`.github/scripts/deploy/rollback.ts`). If the deploy fails part-way, or the
+release then fails its readiness probe, smoke test or cache warmer, CI puts
+every site this commit made live back on exactly that release, with
+`buddy deploy:rollback <site> --only-if-live <commit> --to <release>`, and leaves
+the others alone. A site that served the same commit before the deploy, as on a
+rerun, has nothing to go back to and stays as it is. Afterwards CI asks the home
+page, `/api/health/ready` and `/docs/`. The rollback step is red, and says why,
+when a site could not be put back or does not answer. Then somebody has to look:
+the old release may be broken as well.
 
 A rollback is code only. The previous release then runs against the migrated
 database, so a migration must suit both. CI refuses one that drops, rebuilds,

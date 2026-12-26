@@ -447,6 +447,9 @@ export const tsCloud: TsCloudConfig = {
       build: 'bun run buddy build:docs && test -d dist/docs/.bunpress && chmod -R a+rX dist/docs/.bunpress',
       // Ensure the unprivileged rpx gateway user can traverse both the site
       // base/releases directories and every extracted docs file before `current` flips.
+      // Pruning goes by age and spares only the live release. With the default
+      // of 4, a row of failed deploys would delete the one to go back to.
+      keepReleases: 20,
       preStart: [
         'chmod 0755 /var/www/openfarming-docs /var/www/openfarming-docs/releases . && chmod -R a+rX .',
       ],

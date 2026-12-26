@@ -346,20 +346,13 @@ jobs:
       - name: Prepare runner SQLite directory for route discovery
         run: sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/openfarming
 
-      # On a rerun the site may already serve this commit. A deploy that then
-      # fails before switching anything must not take that release down, so the
-      # rollback below asks what this found. Anything unclear counts as live.
-      - name: Note whether this commit is already live
+      # The rollback below puts each site back on exactly what this finds. The
+      # framework's own choice, the newest release that is not live, can be one
+      # that failed too.
+      - name: Record the live release of each site
         id: before
         if: env.DEPLOY_ENVIRONMENT == 'production'
-        shell: bash
-        run: |
-          live=true
-          if plan="$(./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA" --dry-run 2>&1)" && ! grep -q 'would roll back' <<<"$plan"; then
-            live=false
-          fi
-          echo "$plan"
-          echo "live=$live" >> "$GITHUB_OUTPUT"
+        run: bun .github/scripts/deploy/rollback.ts record --github-output "$GITHUB_OUTPUT"
         env:
           APP_ENV: ${{ env.DEPLOY_ENVIRONMENT }}
           APP_URL: openfarm.ing
@@ -469,20 +462,22 @@ jobs:
 
       # A release that fails its readiness probe, smoke test or cache warmer
       # must not stay live, and neither may one whose deploy stopped after
-      # switching some sites. Put every site back on the release it replaced,
-      # but only where this commit is what is live, so a site the deploy never
-      # reached and a newer deploy are left alone. This rolls back code only:
-      # the database keeps its migrations (check-migrations.ts holds them to
-      # what the previous release can run against), and restoring the pre-deploy
-      # snapshot is a deliberate step in docs/guide/operations.md, because it
-      # would discard everything farms wrote since.
+      # switching some sites. Put every site back on the release recorded
+      # before the deploy, but only where this commit is what is live, so a
+      # site the deploy never reached, a newer deploy and a commit that was
+      # live all along are left alone. Then ask the sites: this step is red
+      # when one could not be put back or does not answer. It rolls back code
+      # only: the database keeps its migrations (check-migrations.ts holds them
+      # to what the previous release can run against), and restoring the
+      # pre-deploy snapshot is a deliberate step in docs/guide/operations.md,
+      # because it would discard everything farms wrote since.
       - name: Roll back a release that failed
         if: >-
           (failure() || cancelled()) && env.DEPLOY_ENVIRONMENT == 'production' &&
-          (steps.deploy.outcome == 'success' ||
-          (contains(fromJSON('["failure", "cancelled"]'), steps.deploy.outcome) && steps.before.outputs.live == 'false'))
-        run: ./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA"
+          contains(fromJSON('["success", "failure", "cancelled"]'), steps.deploy.outcome)
+        run: bun .github/scripts/deploy/rollback.ts restore
         env:
+          RELEASES: ${{ steps.before.outputs.releases }}
           APP_ENV: ${{ env.DEPLOY_ENVIRONMENT }}
           APP_URL: openfarm.ing
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
