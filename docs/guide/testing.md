@@ -306,6 +306,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/cloud-config.test.ts` | The deploy and cache purge configuration |
 | `tests/unit/smoke-gate.test.ts` | The deploy smoke checks in `.github/scripts/smoke.ts` |
 | `tests/unit/ci-deploy-target.test.ts` | Push-to-deploy target resolution |
+| `tests/unit/ci-alarm-issue.test.ts` | The workflows that watch production and packages keep one open issue per problem and close it when it is over |
 | `tests/unit/ci-rollback.test.ts` | A failed deploy puts each site back on the release that was live before it, never on an older failed one, and says when a site does not answer afterwards |
 | `tests/unit/ci-lockfile-version.test.ts` | The `bun.lock` format guard |
 | `tests/unit/ci-security-txt.test.ts` | The monthly `security.txt` renewal |

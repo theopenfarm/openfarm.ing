@@ -36,6 +36,9 @@ jobs:
             title: 'The documentation site does not answer'
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
       - name: Ask, and ask again before believing a failure
         id: probe
         env:
@@ -61,16 +64,10 @@ jobs:
           CODE: ${{ steps.probe.outputs.code }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          # Only issues this workflow opened: anybody can open one with the same title.
-          open="$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title | jq -r --arg title "$TITLE" '[.[] | select(.title == $title)][0].number // empty')"
           if [ "$OK" = true ]; then
-            if [ -n "$open" ]; then
-              gh issue close "$open" --comment "$URL answers again ($RUN)."
-            fi
+            .github/scripts/alarm-issue.sh close "$TITLE" "$URL answers again ($RUN)."
             exit 0
           fi
-          if [ -z "$open" ]; then
-            gh issue create --title "$TITLE" --body "$URL answered $CODE three times in two minutes ($RUN). What to look at: docs/guide/operations.md. This issue closes itself when the check passes."
-          fi
+          .github/scripts/alarm-issue.sh open "$TITLE" "$URL answered $CODE three times in two minutes ($RUN). What to look at: docs/guide/operations.md. This issue closes itself when the check passes."
           # The issue is the alarm. A failed run every quarter of an hour would bury it.
           echo "::warning title=$TITLE::$URL answered $CODE"

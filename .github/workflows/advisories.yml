@@ -27,14 +27,14 @@ jobs:
       - name: Check production packages for known vulnerabilities
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title='A production package has a known vulnerability'
-          open="$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title | jq -r --arg title "$title" '[.[] | select(.title == $title)][0].number // empty')"
           if bun audit --production --audit-level=high > audit.txt 2>&1; then
-            [ -z "$open" ] || gh issue close "$open" --comment "No high or critical advisory is left ($RUN)."
+            .github/scripts/alarm-issue.sh close "$title" "No high or critical advisory is left ($RUN)."
             exit 0
           fi
           cat audit.txt
-          [ -n "$open" ] || gh issue create --title "$title" --body "bun audit reports a high or critical advisory, or could not run. The packages and advisories are in the log: $RUN"
+          .github/scripts/alarm-issue.sh open "$title" "bun audit reports a high or critical advisory, or could not run. The packages and advisories are in the log: $RUN"
           exit 1

@@ -236,16 +236,20 @@ and an hour for the rest.
 }
 ```
 
-The `Watch production` workflow asks from outside every quarter of an hour: the
-home page, `/ready`, `/jobs` and the docs. After three failures within two
-minutes it opens a GitHub issue, which mails whoever watches the repository, and
-it closes the issue when the check passes again. It has to be outside: when the
-scheduler or the queue worker stops, the alerts that would say so are sent by
-those same two processes. GitHub can start a scheduled run late, so for alarms
-within a minute point a monitor of your own at the same addresses.
+The `Watch production` workflow asks from outside: the home page, `/ready`,
+`/jobs` and the docs. After three failures within two minutes it opens a GitHub
+issue, which mails whoever watches the repository. It keeps that one issue up to
+date while the failure lasts and closes it when the check passes again. It has
+to be outside: when the scheduler or the queue worker stops, the alerts that
+would say so are sent by those same two processes.
 
-`Package advisories` does the same every morning for known vulnerabilities in
-production packages.
+Do not rely on it for speed. It is scheduled every quarter of an hour, but GitHub
+delays scheduled runs when it is busy and drops some: in December 2026 there were
+four to seven hours between two runs. For an alarm within minutes, point a
+monitor of your own at the same addresses.
+
+`Package advisories` keeps such an issue for known vulnerabilities in production
+packages, looked for every morning.
 
 ## OpenMetrics / Prometheus telemetry (`GET /api/health/metrics`)
 
