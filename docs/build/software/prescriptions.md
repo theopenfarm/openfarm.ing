@@ -72,7 +72,8 @@ curl -s "https://openfarm.ing/api/prescriptions/1/isoxml?format=shp" \
 - **`POST /api/security/prescriptions/verify`**: Independently validates
   agronomic safety clamps (`DüV`, `PflSchG §12/§18`, `PflSchAnwV §4/§4a`),
   Ed25519 prescription signatures, and hardware read-only CAN/ISOBUS diode
-  compliance before terminal import.
+  compliance before terminal import. Without `can_bus` the answer's
+  `notAssessed` says the machine's bus was not checked.
 
 ## Export formats
 

@@ -101,6 +101,14 @@ const canWrites = await verify({ can_bus: { busName: 'ISOBUS-1', txHardwareDisab
 assert.deepEqual([canWrites.status, canWrites.body.data.canDiode.compliant], [422, false], 'a bus that can write back is refused')
 assert.equal((await verify({ can_bus: { busName: 'ISOBUS-1', txHardwareDisabled: true, optoIsolated: true, allowClass3Write: false } })).status, 200)
 assert.equal((await verify({}, stranger.token)).status, 403)
+assert.deepEqual([same.body.data.notAssessed.length, canWrites.body.data.notAssessed], [1, []], 'a bus nobody described is named as not checked')
+
+// An approved nitrogen map carries the field's requirement, so it can be verified at all.
+const nitrogenMap = await db.insertInto('treatment_maps').values({ mission_id: Number(flight!.id), field_id: fieldId, product: 'KAS', field_hectares: area, treated_hectares: area } as any).returningAll().executeTakeFirst()
+const nitrogen = { mapId: Number(nitrogenMap!.id), productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.27, nitrogenRequirementKgHa: 180, zones: [{ ...zones[0], unit: 'kg_n_ha', ratePerHa: 50 }] }
+assert.equal((await evidence({ ...approval, ...nitrogen })).status, 201)
+const verifiedNitrogen = await verify({ map_id: nitrogen.mapId, product_kind: nitrogen.productKind, product_name: 'KAS', zones: nitrogen.zones })
+assert.deepEqual([verifiedNitrogen.status, verifiedNitrogen.body.data?.safety.violations], [200, []], JSON.stringify(verifiedNitrogen.body))
 
 // 3. The signed bundle proves itself, and a changed byte breaks it.
 const bundle = await call(`/api/compliance/signed-bundle?farm=${farmId}`, { token: owner.token })

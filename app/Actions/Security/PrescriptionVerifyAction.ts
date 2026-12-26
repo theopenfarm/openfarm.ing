@@ -69,6 +69,8 @@ export default new Action({
       aerialSprayExemptionRef: request.get('aerial_spray_exemption_ref') ? String(request.get('aerial_spray_exemption_ref')) : null,
       hopperPayloadKg: rawHopper !== undefined && rawHopper !== null && rawHopper !== '' ? Number(rawHopper) : undefined,
       seasonNitrogenAppliedKgHa: rawSeasonN !== undefined && rawSeasonN !== null && rawSeasonN !== '' ? Number(rawSeasonN) : approved.prescription.seasonNitrogenAppliedKgHa,
+      // Decided at approval and part of the approved revision, so it is read from there and nowhere else.
+      nitrogenRequirementKgHa: approved.prescription.nitrogenRequirementKgHa,
       zones: zones as PrescriptionSafetyInput['zones'],
     }
 
@@ -102,7 +104,7 @@ export default new Action({
       },
     })
     return Response.json(
-      { ok: allowed, data: { safety, canDiode } },
+      { ok: allowed, data: { safety, canDiode, notAssessed: canDiode ? [] : ['CAN/ISOBUS isolation: no can_bus was given, so nothing here says the machine\'s bus is read-only.'] } },
       { status: allowed ? 200 : 422, headers: PRIVATE_JSON },
     )
   },
