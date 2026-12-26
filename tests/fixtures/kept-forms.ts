@@ -22,7 +22,7 @@ mail.fake()
 await injectGlobalAutoImports()
 
 const ORIGIN = 'http://localhost'
-const PAGES = new Set(['login', 'register', 'dashboard', 'dashboard/fields', 'dashboard/sustainability', 'dashboard/fleet', 'dashboard/seasons', 'dashboard/security', 'account'])
+const PAGES = new Set(['login', 'register', 'dashboard', 'dashboard/fields', 'dashboard/sustainability', 'dashboard/fleet', 'dashboard/seasons', 'dashboard/security', 'dashboard/trees', 'account'])
 
 /** The site's own page for an address, in its language. */
 async function pageAt(address: string, token: string | null): Promise<string> {
@@ -100,6 +100,9 @@ await refused('/dashboard/fleet', owner.token, '/api/fleet/contractor-tickets', 
 
 await refused('/dashboard/seasons', owner.token, '/api/dashboard/seasons', { year: '2026', crop: 'Rye', yield_t_ha: '-3' }, copy('seasonsConsole.errInvalid'))
 await refused('/de/dashboard/security', owner.token, '/api/security/lone-worker', { taskType: 'night_harvest', locationLabel: ' ' }, copy('dashboard.noticeSoloStart', 'de'))
+
+const tree = { name: 'Old pear by the gate', variety: 'Conference', annual_price_eur: '2', harvest_months: 'Sep, Oct' }
+await refused('/dashboard/trees', owner.token, '/api/dashboard/trees', tree, copy('treesConsole.errInvalid'))
 
 // A lot is refused for its own reason, not for "a valid lot code" whatever went wrong.
 const lots = '/api/agronomy/lots'

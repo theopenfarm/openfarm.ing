@@ -14,6 +14,7 @@ import {
   seedLocalAdminAccounts,
 } from '../../app/Support/demo-holdings'
 import { deliverDueAlerts, notifyHighSeverityFinding } from '../../app/Support/notifications/alerts'
+import { saveAccountPreferences } from '../../app/Support/account-preferences'
 import { listUserInbox, unreadInboxCount } from '../../app/Support/notifications/inbox'
 import { countPushDevices, listPushDevices, registerWebPushSubscription, sendPushToUser } from '../../app/Support/notifications/push'
 import { recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
@@ -321,27 +322,31 @@ assert.equal(typeof adminFlushJson.waiting, 'number')
 const adopter = await db.selectFrom('users').selectAll().where('email', '=', 'adopter@demo.openfarm.ing').executeTakeFirst() as any
 const adoptionRow = await db.selectFrom('tree_adoptions').selectAll().executeTakeFirst() as any
 if (adopter?.id && adoptionRow?.id) {
+  // Each notice is written in the language its reader chose, not the sender's.
+  await saveAccountPreferences(Number(adopter.id), { locale: 'de' })
+  const treeName = String((await db.selectFrom('tree_offerings').select(['name']).where('id', '=', Number(adoptionRow.tree_offering_id)).executeTakeFirst() as any).name)
   await queueTreeAdoptionActivatedEmails(Number(adoptionRow.id))
   const adopterInbox = await listUserInbox(Number(adopter.id), { limit: 20 })
-  assert(adopterInbox.items.some(i => i.type === 'tree.adopted'), 'adopter received tree adoption inbox notice')
+  assert(adopterInbox.items.some(i => i.type === 'tree.adopted' && i.title === `Baum übernommen: ${treeName}` && i.body.includes('Ihre Urkunde')), 'adopter received tree adoption inbox notice')
   const ownerInboxAfterTree = await listUserInbox(Number(demoOwner.id), { limit: 30 })
-  assert(ownerInboxAfterTree.items.some(i => i.type === 'tree.new_subscriber'), 'farm owner received new tree subscriber inbox notice')
+  assert(ownerInboxAfterTree.items.some(i => i.type === 'tree.new_subscriber' && i.title === `Somebody adopted ${treeName}`), 'farm owner received new tree subscriber inbox notice')
 
   const updateRow = await db.selectFrom('tree_updates').selectAll().where('tree_offering_id', '=', Number(adoptionRow.tree_offering_id)).executeTakeFirst() as any
   if (updateRow?.id) {
     await queueTreeJournalUpdateEmails(Number(updateRow.id))
     const adopterInboxAfterUpdate = await listUserInbox(Number(adopter.id), { limit: 20 })
-    assert(adopterInboxAfterUpdate.items.some(i => i.type === 'tree.journal_update'), 'adopter received orchard journal update inbox notice')
+    assert(adopterInboxAfterUpdate.items.some(i => i.type === 'tree.journal_update' && i.title === `Neues von Ihrem Baum: ${treeName}`), 'adopter received orchard journal update inbox notice')
   }
   const shipmentRow = await db.selectFrom('tree_shipments').selectAll().where('tree_adoption_id', '=', Number(adoptionRow.id)).executeTakeFirst() as any
   if (shipmentRow?.id) {
     await queueTreeShipmentDispatchedEmail(Number(shipmentRow.id))
     const adopterInboxAfterShip = await listUserInbox(Number(adopter.id), { limit: 20 })
-    assert(adopterInboxAfterShip.items.some(i => i.type === 'tree.shipment_dispatched'), 'adopter received harvest shipment inbox notice')
+    assert(adopterInboxAfterShip.items.some(i => i.type === 'tree.shipment_dispatched' && i.title === `Ihre Erntekiste ist unterwegs: ${treeName}`), 'adopter received harvest shipment inbox notice')
   }
 }
 
 // 11. Contractor work ticket dispatch & completion notify contractor and owner.
+await saveAccountPreferences(Number(adminUser.id), { locale: 'nl' })
 const ticketCreateRes = await req(new Request(`${origin}/api/fleet/contractor-tickets`, {
   method: 'POST',
   headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -358,7 +363,7 @@ const ticketCreateRes = await req(new Request(`${origin}/api/fleet/contractor-ti
 assert.equal(ticketCreateRes.status, 201)
 const ticketData = (await ticketCreateRes.json() as any).data
 const contractorInbox = await listUserInbox(Number(adminUser.id), { limit: 20 })
-assert(contractorInbox.items.some(i => i.type === 'contractor.ticket_dispatched' && i.sourceKey === `contractor.ticket.created:${ticketData.ticketId}`), 'contractor received work ticket inbox notice')
+assert(contractorInbox.items.some(i => i.type === 'contractor.ticket_dispatched' && i.sourceKey === `contractor.ticket.created:${ticketData.ticketId}` && i.title === `Nieuwe werkbon: ${String(field.name)}`), 'contractor received work ticket inbox notice')
 
 // 12. SSR checks: nav bell, offline bar, inline mark-read, weather/my-trees alert shortcuts, and /dashboard/notifications page.
 const dashHtml = await renderPage('dashboard', { token: ownerToken })

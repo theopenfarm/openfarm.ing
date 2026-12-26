@@ -360,7 +360,7 @@ The following items on your holding need attention before they block operations 
 
 ## 5. Orchard Tree Adoption & Harvest Box Notifications
 
-Implemented in `app/Mail/TreeAdoptionEmails.ts` and `app/Support/trees/notifications.ts`. Every orchard lifecycle event delivers **email + in-app inbox + browser/mobile push** (and a live holding SSE toast to the farmer on new subscribers).
+Implemented in `app/Mail/TreeAdoptionEmails.ts` and `app/Support/trees/notifications.ts`. Every orchard lifecycle event delivers **email + in-app inbox + browser/mobile push** (and a live holding SSE toast to the farmer on new subscribers). Inbox and push texts use the language the recipient chose.
 
 ### Tree Adoption Confirmation (`tree.adopted`) <Badge type="tip" text="Adopter · Email + In-App + Push" />
 
@@ -466,8 +466,8 @@ preheader: {inviter} granted you the {role} role on {holding}.
 
 ### Maschinenring Contractor Work Tickets (`contractor.ticket_dispatched` & `contractor.ticket_completed`) <Badge type="info" text="In-App + Push + SSE" />
 
-- **On dispatch (`ContractorTicketCreateAction`):** Verified contractors receive an in-app + push alert (`Work ticket assigned: {fieldName}`, `{plannedHectares} ha`) linking directly to their `/dashboard?farm={farmId}` ticket form.
-- **On completion (`ContractorTicketCompleteAction`):** The holding owner receives an in-app + push + live SSE toast (`Contractor ticket completed` at `info` severity, or `Contractor ticket needs review` at `high` severity when reported hectares, geofence, or wind compliance fall outside ticket terms).
+- **On dispatch (`ContractorTicketCreateAction`):** Verified contractors receive an in-app + push alert (`New work ticket: {fieldName}`, `{plannedHectares} ha`, in the language they chose) linking directly to their `/dashboard?farm={farmId}` ticket form.
+- **On completion (`ContractorTicketCompleteAction`):** The holding owner receives an in-app + push + live SSE toast (`Work ticket finished` at `info` severity, or `Please check this work ticket` at `high` severity when reported hectares, geofence, or wind compliance fall outside ticket terms).
 
 ---
 
