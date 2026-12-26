@@ -43,15 +43,17 @@ function flattenKeys(value: unknown, prefix = ''): string[] {
  * read when it appears as a `{t:key}` token, when a token builds it from a
  * literal prefix (`{t:features.{{ slug }}.name}`, `{t:groups.${segment}}`),
  * when code reads its whole namespace (`localisedCopy(locale).features`), or
- * when code reads it as a property of its namespace (`t.home!.bentoTitle`).
+ * when code reads it as a property of its namespace (`t.home!.bentoTitle`,
+ * `i18n.native.fleet.title`). A chain that stops at a group of keys
+ * (`i18n.native.severity[level]`) reads every key in the group.
  */
 export function unusedTranslationKeys(rootDir = process.cwd()): string[] {
   const english = JSON.parse(readFileSync(join(rootDir, 'resources/translations/en.json'), 'utf8')) as Record<string, unknown>
   const namespaces = Object.keys(english)
-  const exact = new Set<string>()
+  const chains = new Set<string>()
   const prefixes = new Set<string>()
   const wholeNamespaces = new Set<string>()
-  const namespaceAccess = new RegExp(`\\.(${namespaces.join('|')})!?\\.([A-Za-z_$][\\w$]*)`, 'g')
+  const namespaceAccess = new RegExp(`\\.(${namespaces.join('|')})!?((?:\\.[A-Za-z_$][\\w$]*!?)+)`, 'g')
   const wholeNamespace = new RegExp(`\\)\\.(${namespaces.join('|')})\\b(?!!?\\.)`, 'g')
 
   // This file's own comments quote example tokens; they read nothing.
@@ -63,20 +65,27 @@ export function unusedTranslationKeys(rootDir = process.cwd()): string[] {
       const text = readFileSync(file, 'utf8')
       for (const match of text.matchAll(/\{t!?:([\w.-]+)(\}|\$\{|\{\{)/g)) {
         if (match[2] === '}')
-          exact.add(match[1]!)
+          chains.add(match[1]!)
         else
           prefixes.add(match[1]!)
       }
       for (const match of text.matchAll(namespaceAccess))
-        exact.add(`${match[1]}.${match[2]}`)
+        chains.add(`${match[1]}${match[2]!.replace(/!/g, '')}`)
       for (const match of text.matchAll(wholeNamespace))
         wholeNamespaces.add(match[1]!)
     }
   }
 
   return flattenKeys(english).filter((key) => {
-    if (exact.has(key) || wholeNamespaces.has(key.split('.')[0]!))
+    if (wholeNamespaces.has(key.split('.')[0]!))
       return false
+    // The key itself, a property of its string (`.length`), or a group it sits in.
+    if (chains.has(key))
+      return false
+    for (const chain of chains) {
+      if (chain.startsWith(`${key}.`) || key.startsWith(`${chain}.`))
+        return false
+    }
     for (const prefix of prefixes) {
       if (key.startsWith(prefix))
         return false
