@@ -517,11 +517,11 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
 
           // 4. Detection triage lifecycle: Mark Treated -> Treated filter -> Reopen -> Open filter
           await app.press('btn-mark-treated')
-          await app.waitForText('Marked "Black-grass patch near north drainage" as treated.')
+          await app.waitForText('Marked “Black-grass patch near north drainage” as treated.')
           await app.press('filter-treated')
           await app.waitForNode('det-row-101')
           await app.press('btn-reopen')
-          await app.waitForText('Marked "Black-grass patch near north drainage" as open.')
+          await app.waitForText('Marked “Black-grass patch near north drainage” as open.')
           await app.press('filter-open')
           await app.waitForNode('det-row-101')
 
