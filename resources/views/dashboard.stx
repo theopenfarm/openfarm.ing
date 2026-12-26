@@ -187,6 +187,7 @@ const orchardTreesSummaryText = holdingTrees.length > 0
   : ''
 // Whoever works on the holding can run the safety timer for their own shift
 // from here; the security page, which shows everyone's, is not open to all.
+const alertsMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/alerts.ts'))
 const loneWork = await import(nodePath.join(process.cwd(), 'app/Support/security/lone-worker-safety.ts'))
 const ownShifts = (selectedFarm && farmer ? loneWork.listLoneWorkerSessions(selectedFarm.id) : [])
   .filter(shift => shift.status !== 'closed' && loneWork.isLoneWorker(shift, String(farmer.email || `user:${farmer.id}`)))
@@ -207,6 +208,7 @@ const ownTickets = reportsOwnTickets
   : []
 const canStartShift = Boolean(selectedFarm) && ownShifts.length === 0 && board.allowedFieldIdsForScope(selectedFarm, 'lone_worker:self')?.length !== 0
 const soloTaskTypes = [...loneWork.SOLO_TASK_TYPES]
+const aloneUnheard = canStartShift && await alertsMod.onlyTheyHearTheirAlarm(selectedFarm.id, Number(farmer.id))
 const replays = await import(nodePath.join(process.cwd(), 'app/Support/flight-replay.ts'))
 const replayable = data?.flights.length && selectedFarm ? await replays.replayableFlights(selectedFarm.id, data.flights.map(flight => flight.id)) : new Set()
 const recentFlights = (data?.flights ?? []).map(flight => ({
@@ -609,6 +611,9 @@ onDestroy(() => {
             <details class="mt-4 console-panel console-fold">
               <summary><h2 class="console-panel-title">{t:securityConsole.loneTitle}</h2></summary>
               <p class="mt-2 max-w-[68ch] text-[0.85rem] text-[var(--text-2)]">{t:dashboard.soloIntro}</p>
+              @if (aloneUnheard)
+                <p class="mt-2 text-[0.85rem] text-[var(--rust)]" role="note">{t:securityConsole.loneUnheard} <a href="/dashboard/integrations?farm={{ selectedFarm.id }}" class="underline">{t:securityConsole.loneUnheardFix}</a></p>
+              @endif
               <form method="POST" action="/api/security/lone-worker" class="flight-form">
                 @include('form-refusal.stx')
                 <input type="hidden" name="farm_id" value="{{ selectedFarm.id }}">

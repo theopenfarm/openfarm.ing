@@ -24,6 +24,8 @@ export type UpkeepItem
     | { code: 'easa_occurrence', occurrenceId: string, assetSerial: string, overdue: boolean, hoursLeft: number }
     | { code: 'gdpr_breach', breachId: string, overdue: boolean, hoursLeft: number, subjectsPending: boolean }
     | { code: 'gdpr_dsar', requestId: string, rightType: string, overdue: boolean, daysLeft: number }
+    | { code: 'webhook_paused', webhook: string, creatorLeft: boolean }
+    | { code: 'api_key', label: string, daysLeft: number }
 
 export interface UpkeepNotice {
   /**
@@ -70,6 +72,7 @@ export function tellOwnerOnce(farmId: number, source: string, notices: readonly 
       eventKey,
       facts: { kind: 'upkeep', occurredAt: now.toISOString(), items },
       bypassQuietHours: false,
+      ownerOnly: true,
       now,
     }))
   }
@@ -90,4 +93,20 @@ export function expiryNotices(warnings: readonly ExpiryWarning[], soraExpiresAt:
     }
     return []
   })
+}
+
+/** API keys about to run out, told a week and a day ahead: whatever uses one stops working when it does. */
+export function apiKeyNotices(keys: ReadonlyArray<{ id: string, label: string, expiresAt: string | null, revokedAt: string | null }>, now: Date): UpkeepNotice[] {
+  return keys.flatMap((key): UpkeepNotice[] => {
+    const left = key.revokedAt || !key.expiresAt ? Number.NaN : Date.parse(key.expiresAt) - now.getTime()
+    if (!(left > 0 && left <= 7 * 86_400_000))
+      return []
+    const daysLeft = Math.ceil(left / 86_400_000)
+    return [{ keys: ['week', ...(daysLeft <= 1 ? ['day'] : [])].map(stage => `api_key:${key.id}:${key.expiresAt}:${stage}`), item: { code: 'api_key', label: key.label, daysLeft } }]
+  })
+}
+
+/** Webhooks that stopped by themselves. Nobody else would say so, and alerts no longer reach that address. */
+export function pausedWebhookNotices(paused: ReadonlyArray<{ id: string, label: string, creatorLeft: boolean }>): UpkeepNotice[] {
+  return paused.map(({ id, label, creatorLeft }) => ({ keys: [`webhook:${id}:${creatorLeft ? 'creator_left' : 'failing'}`], item: { code: 'webhook_paused', webhook: label, creatorLeft } }))
 }

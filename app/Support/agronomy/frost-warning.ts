@@ -109,6 +109,7 @@ export async function warnOfFrostTonight(options: { now?: Date, fetchImpl?: type
         eventKey,
         facts,
         bypassQuietHours: true,
+        requiredScope: 'fields:read',
         now,
       }).catch(() => {})
     }

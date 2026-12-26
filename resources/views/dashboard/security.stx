@@ -41,6 +41,8 @@ const canWriteSecurity = Boolean(farm) && board.hasHoldingScopePermission(farm, 
 const canRespond = canWriteSecurity || (Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:respond'))
 const canHalt = Boolean(farm) && board.hasHoldingScopePermission(farm, 'emergency:halt')
 const dismissReasons = sec.INCIDENT_DISMISS_REASONS
+const alertsMod = await import(nodePath.join(process.cwd(), 'app/Support/notifications/alerts.ts'))
+const aloneUnheard = canWriteSecurity && await alertsMod.onlyTheyHearTheirAlarm(farm.id, Number(farmer.id))
 const soloTaskTypes = ['forestry_chainsaw', 'slurry_pit_work', 'silo_maintenance', 'night_harvest', 'remote_pasture_fencing']
 const isOwner = accessibleFarm?.accessVia === 'owner'
 const resilience = await import(nodePath.join(process.cwd(), 'app/Support/security/resilience.ts'))
@@ -289,6 +291,10 @@ const liveEventLabels: LiveEventLabels = {
     'incident.escalated': '{t:securityConsole.liveIncidentEscalated}',
     'emergency.halt': '{t:securityConsole.liveEmergencyHalt}',
     'lone_worker.overdue': '{t:securityConsole.liveLoneWorker}',
+    'herd_move.aborted': '{t:enums.webhookEvent.herd_move_aborted}',
+    'herd_move.overdue': '{t:enums.webhookEvent.herd_move_overdue}',
+    'herd.animals_missing': '{t:enums.webhookEvent.herd_animals_missing}',
+    'sensor.offline': '{t:enums.webhookEvent.sensor_offline}',
     'security.mode_changed': '{t:securityConsole.liveModeChanged}',
   },
   threats: {
@@ -472,11 +478,8 @@ onMount(() => {
     }
     liveAlerts.set([alert, ...liveAlerts().filter(shown => shown.key !== key)].slice(0, LIVE_ALERTS_KEPT))
   }
-  source.addEventListener('incident.created', onEvent)
-  source.addEventListener('incident.escalated', onEvent)
-  source.addEventListener('emergency.halt', onEvent)
-  source.addEventListener('lone_worker.overdue', onEvent)
-  source.addEventListener('security.mode_changed', onEvent)
+  for (const type of Object.keys(liveEventLabels.events))
+    source.addEventListener(type, onEvent)
   return () => {
     source.close()
   }
@@ -702,6 +705,9 @@ onMount(() => {
           <details class="mt-4 console-panel console-fold">
             <summary><h2 class="console-panel-title"><i class="mr-2 i-hugeicons-user-shield-01" aria-hidden="true"></i>{t:securityConsole.loneTitle}</h2></summary>
             <p class="mt-1 console-note">{t:securityConsole.loneBody}</p>
+            @if (aloneUnheard)
+              <p class="mt-2 text-[0.85rem] text-[var(--rust)]" role="note">{t:securityConsole.loneUnheard} <a href="/dashboard/integrations?farm={{ farm.id }}" class="underline">{t:securityConsole.loneUnheardFix}</a></p>
+            @endif
             <form method="POST" action="/api/security/lone-worker" class="grid gap-3 items-end sm:grid-cols-3 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="page" value="security">

@@ -34,7 +34,7 @@ const [inbox, attention, preferences, deliveries, liveActivities, canFlushOutbox
       inboxMod.liveAttentionForUser(farmer.id, farmer.email, farmer.emailVerified),
       inboxMod.getUserNotificationPreferences(farmer.id),
       inboxMod.listRecentDeliveriesForUser(farmer.id, 15),
-      liveMod.listActiveLiveActivitiesForUser(farmer.id, farmer.email, farmer.emailVerified),
+      liveMod.listActiveLiveActivitiesForUser(farmer.id, farmer.email, farmer.emailVerified, strings.pageLocale()),
       isSupportView ? Promise.resolve(false) : impMod.canImpersonateUsers(farmer.id),
       board.accessibleFarmsFor(farmer.id, farmer.email, farmer.emailVerified),
     ])
@@ -102,13 +102,25 @@ const categories = inboxMod.NOTIFICATION_CATEGORIES.map(cat => ({
 
 const okParam = qs.queryParam(reqUrl, 'ok')
 const errParam = qs.queryParam(reqUrl, 'e')
+// What came of the test, for each way it was sent: a test that hides a failure is worse than none.
+const testDevices = Number(qs.queryParam(reqUrl, 'devices')) || 0
+const testPushed = Number(qs.queryParam(reqUrl, 'push')) || 0
+const testResult = [
+  '{t:notificationsCenter.testInbox}',
+  ({ sent: '{t:notificationsCenter.testEmailSent}', failed: '{t:notificationsCenter.testEmailFailed}' } as Record<string, string>)[qs.queryParam(reqUrl, 'email')] ?? '{t:notificationsCenter.testEmailUnconfirmed}',
+  testDevices === 0
+    ? '{t:notificationsCenter.testPushNone}'
+    : strings.fillPlaceholders(copy.notificationsCenter.testPush, { delivered: testPushed, devices: testDevices }),
+].join(' ')
+// Alert emails about a holding go to its owner, so for anybody else that column would switch nothing.
+const ownsHolding = userHoldings.some(h => h.accessVia === 'owner')
 const doneNotice = ({
   read: '{t:notificationsCenter.okRead}',
   deleted: '{t:notificationsCenter.okDeleted}',
   cleared_read: '{t:notificationsCenter.okClearedRead}',
   prefs_saved: '{t:notificationsCenter.okPrefsSaved}',
   device_removed: '{t:notificationsCenter.okDeviceRemoved}',
-  test_sent: '{t:notificationsCenter.okTestSent}',
+  test_sent: testResult,
   snoozed: '{t:notificationsCenter.okSnoozed}',
   snooze_cleared: '{t:notificationsCenter.okSnoozeCleared}',
   live_started: '{t:notificationsCenter.okLiveStarted}',
@@ -325,7 +337,7 @@ async function handleDisablePush() {
                     @endif
                     <div class="flex flex-wrap gap-3 items-center mt-1.5">
                       <span class="live-activity-progress" aria-hidden="true"><span style="width:{{ act.progressPct }}%"></span></span>
-                      <span class="text-[0.74rem] text-[var(--text-3)] telemetry">{{ act.state.trailingText || '' }} · {{ act.updatedText }}</span>
+                      <span class="text-[0.74rem] text-[var(--text-3)] telemetry">@if (act.state.trailingText){{ act.state.trailingText }} · @endif{{ act.updatedText }}</span>
                     </div>
                   </div>
                   <a href="{{ act.actionHref }}" class="console-chip console-chip-link">{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}</a>
@@ -496,7 +508,9 @@ async function handleDisablePush() {
                       <tr>
                         <th scope="col">{t:notificationsCenter.colCategory}</th>
                         <th scope="col">{t:notificationsCenter.colInApp}</th>
+                        @if (ownsHolding)
                         <th scope="col">{t:notificationsCenter.colEmail}</th>
+                        @endif
                         <th scope="col">{t:notificationsCenter.colPush}</th>
                       </tr>
                     </thead>
@@ -507,9 +521,11 @@ async function handleDisablePush() {
                           <td>
                             <input type="checkbox" name="pref_{{ cat.id }}_in_app" value="1" aria-label="{t:notificationsCenter.cat.{{ cat.id }}} - {t:notificationsCenter.colInApp}" @if (cat.inApp) checked @endif>
                           </td>
+                          @if (ownsHolding)
                           <td>
                             <input type="checkbox" name="pref_{{ cat.id }}_email" value="1" aria-label="{t:notificationsCenter.cat.{{ cat.id }}} - {t:notificationsCenter.colEmail}" @if (cat.email) checked @endif>
                           </td>
+                          @endif
                           <td>
                             <input type="checkbox" name="pref_{{ cat.id }}_push" value="1" aria-label="{t:notificationsCenter.cat.{{ cat.id }}} - {t:notificationsCenter.colPush}" @if (cat.push) checked @endif>
                           </td>
@@ -518,6 +534,14 @@ async function handleDisablePush() {
                     </tbody>
                   </table>
                 </div>
+                @if (!ownsHolding)
+                  @foreach (categories as cat)
+                    @if (cat.email)
+                      <input type="hidden" name="pref_{{ cat.id }}_email" value="1">
+                    @endif
+                  @endforeach
+                  <p class="mt-2 text-[0.76rem] text-[var(--text-3)]">{t:notificationsCenter.emailOwnerOnly}</p>
+                @endif
                 <p class="mt-2 text-[0.76rem] text-[var(--text-3)]">{t:notificationsCenter.safetyAlwaysOn}</p>
                 <div class="flex flex-wrap gap-2 items-center mt-3">
                   <button type="submit" class="btn btn-primary">{t:notificationsCenter.savePrefsBtn}</button>

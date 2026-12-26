@@ -619,13 +619,14 @@ Open Farming fans out high-priority events to Browser Web Push (`@stacksjs/push`
   "aps": {
     "timestamp": 1781506920,
     "event": "update",
-    "relevance-score": 90,
+    "relevance-score": 75,
     "content-state": {
-      "status": "Lone-worker shift active",
-      "detail": "Spraying · Nordfeld · Check-in due 16:45",
-      "detailAccentTone": "default",
+      "status": "Working alone",
+      "detail": "Slurry pit work · Nordfeld",
+      "detailAccent": "Timer running",
+      "detailAccentTone": "positive",
       "progress": 0.62,
-      "trailingText": "14:20",
+      "trailingText": "14 min left",
       "timerEndsAt": 1781507780000,
       "actions": [
         { "label": "Check in", "deepLink": "/dashboard?farm=1" }
@@ -642,7 +643,7 @@ data: {"title":"High-severity finding: Blackgrass outbreak","body":"Nordfeld · 
 
 id: 109
 event: live_activity.updated
-data: {"id":"lone_worker:1:lw-42","farmId":1,"kind":"lone_worker","event":"update","title":"Lone worker · Nordfeld","state":{"status":"Shift active","progress":0.62,"trailingText":"14:20"}}
+data: {"id":"1:lone_worker:lw-42","farmId":1,"kind":"lone_worker","event":"update","title":"Landgut Weidenhof · Nordfeld","state":{"status":"Working alone","progress":0.62,"trailingText":"14 min left"}}
 ```
 
 ```json [Signed Webhook (HMAC + RFC 9421)]
@@ -664,11 +665,13 @@ data: {"id":"lone_worker:1:lw-42","farmId":1,"kind":"lone_worker","event":"updat
 
 ### Live Activity Kinds Supported
 
+A Live Activity is stored as facts and put into words for each reader, so the console and each phone show it in the language of their account. A phone gets updates only while its owner may still see the activity: shifts need `security:read` or must be the worker's own, herd moves `herding:read`, flights `flights:read`.
+
 | Kind | Entity | Live Web Dock & iOS Dynamic Island Shows |
 |---|---|---|
 | `lone_worker` | Active lone-worker shift | Live second-by-second countdown timer (`data-live-timer-end`), task & location, warning accent if overdue, 1-click **Check in** link. Strictly scoped so colleagues without `security:read` never see another worker's location |
-| `herd_move` | Authorised or active herd drive | Drive status, herd name, headcount, progress bar, and direct link to `/dashboard/herding` (including immediate abort) |
-| `flight` | In-progress or scheduled drone flight | Field name, capability slug, coverage progress bar, and direct link to `/dashboard/flights` |
+| `herd_move` | Authorised or active herd drive | Drive status, herd name, headcount, the step it is at, and direct link to `/dashboard/herding` (including immediate abort) |
+| `flight` | In-progress or scheduled drone flight | Field name, what the flight is for, the step it is at, and direct link to `/dashboard/flights` |
 
 ---
 
@@ -749,4 +752,4 @@ De weersverwachting daalt vannacht onder het vriespunt op een of meer percelen:
 | `/api/live-activities` | `GET` | Fetch active `lone_worker`, `herd_move`, and `flight` Live Activities plus registered APNs tokens |
 | `/api/live-activities/register` | `POST` | Register a Craft iOS rotating ActivityKit push token (12-hour TTL) |
 | `/api/live-activities/unregister` | `POST` | Remove an ActivityKit push token |
-| `/api/live-activities/demo` | `POST` | Start (`op=start`) or end (`op=end`) a 15-minute live demonstration activity in the Web Dock |
+| `/api/live-activities/demo` | `POST` | Start (`op=start`) or end (`op=end`) an example flight in the Web Dock. Only the person who started it sees it, marked as an example |

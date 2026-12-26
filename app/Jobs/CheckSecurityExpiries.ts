@@ -1,9 +1,10 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { liveHoldings } from '../Support/holdings'
+import { listFarmApiKeys } from '../Support/integrations/scoped-keys'
 import { pauseWebhooksOfFormerMembers } from '../Support/integrations/webhook-creators'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
-import { expiryNotices, tellOwnerOnce } from '../Support/notifications/upkeep'
+import { apiKeyNotices, expiryNotices, tellOwnerOnce } from '../Support/notifications/upkeep'
 import type { SecurityPosture } from '../Support/security/incidents'
 import { securityPostures } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
@@ -11,7 +12,7 @@ import { auditSecurityExpiries } from '../Support/security/insurance'
 /**
  * Daily proactive watchdog checking SORA permit expiry countdowns (30/7/1 days),
  * low sensor/UPS batteries (< 25%), and offline perimeter nodes across holdings.
- * The owner gets a permit or battery warning by email, once at each stage.
+ * The owner gets a permit, battery or API key warning by email, once at each stage.
  */
 export default new Job({
   name: 'CheckSecurityExpiries',
@@ -46,10 +47,11 @@ export default new Job({
         const paused = await pauseWebhooksOfFormerMembers(farmId)
         if (paused > 0)
           log.warn(`[security-expiry] farm ${farmId}: ${paused} webhook(s) paused, whoever set them up may no longer manage webhooks`)
+        emails += tellOwnerOnce(farmId, 'api_keys', apiKeyNotices(listFarmApiKeys(farmId), new Date())) ? 1 : 0
       }
       catch (error) {
         failed++
-        log.error(`[security-expiry] the webhooks of farm ${farmId} could not be checked: ${error instanceof Error ? error.message : String(error)}`)
+        log.error(`[security-expiry] the webhooks and API keys of farm ${farmId} could not be checked: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
     for (const [farmId, posture] of postures) {

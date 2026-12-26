@@ -8,7 +8,7 @@ import { eraseHoldingKv } from '../../app/Support/account-erasure/holding-kv'
 import { warnOfFrostTonight } from '../../app/Support/agronomy/frost-warning'
 import { deliverDueAlerts } from '../../app/Support/notifications/alerts'
 import { waitingDeliveries } from '../../app/Support/notifications/outbox'
-import { expiryNotices, tellOwnerOnce } from '../../app/Support/notifications/upkeep'
+import { apiKeyNotices, expiryNotices, tellOwnerOnce } from '../../app/Support/notifications/upkeep'
 import { opsKvRows } from '../../app/Support/sqlite-kv'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -107,6 +107,19 @@ assert(!/\{\w+\}/.test(upkeep.text + german.text), 'every placeholder is filled'
 const sent = await deliverDueAlerts({ farmId: 1, now: new Date('2027-04-11T16:00:00Z') })
 assert.equal(sent.failed, 0)
 assert.equal(waitingDeliveries(1).length, 0)
+
+// 5b. A key is told a week and a day before it stops working; one that never runs out or was revoked is not.
+const key = (id: string, days: number | null, revokedAt: string | null = null) => ({ id, label: `Key ${id}`, expiresAt: days === null ? null : new Date(start + days * 86_400_000).toISOString(), revokedAt })
+const keyDay = (day: number) => tellOwnerOnce(2, 'api-keys', apiKeyNotices([key('a', 30), key('b', null), key('c', 5, new Date(start).toISOString())], new Date(start + day * 86_400_000)), new Date(start + day * 86_400_000))
+assert.deepEqual([0, 22, 23, 25, 29, 30, 31].map(keyDay), [false, false, true, false, true, false, false])
+const stopped = compose({ kind: 'upkeep', occurredAt: new Date(start).toISOString(), items: [
+  { code: 'webhook_paused', webhook: 'Alarm centre', creatorLeft: false },
+  { code: 'webhook_paused', webhook: 'Old adviser', creatorLeft: true },
+  { code: 'api_key', label: 'FMIS', daysLeft: 1 },
+] }, 'de')
+for (const name of ['Alarm centre', 'Old adviser', 'FMIS'])
+  assert(stopped.text.includes(name), stopped.text)
+assert(!/\{\w+\}/.test(stopped.text), stopped.text)
 
 // 6. Deleting the holding deletes what it was told.
 assert(told() > 0)

@@ -4,7 +4,7 @@ import { config } from '@stacksjs/config'
 import { mail } from '@stacksjs/email'
 import { rateLimit } from '@stacksjs/router'
 import { localizedSiteUrl } from '../../Mail/AccountEmails'
-import { accountPreferences } from '../../Support/account-preferences'
+import { accountPreferences, requestLocale } from '../../Support/account-preferences'
 import { accessibleFarmsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
@@ -89,7 +89,7 @@ export const NotificationIndexAction = new Action({
       liveAttentionForUser(farmer.id, farmer.email, farmer.emailVerified),
       getUserNotificationPreferences(farmer.id),
       listRecentDeliveriesForUser(farmer.id, 15),
-      listActiveLiveActivitiesForUser(farmer.id, farmer.email, farmer.emailVerified),
+      listActiveLiveActivitiesForUser(farmer.id, farmer.email, farmer.emailVerified, requestLocale(request)),
       farmer.impersonation ? Promise.resolve(false) : canImpersonateUsers(farmer.id),
       accessibleFarmsFor(farmer.id, farmer.email, farmer.emailVerified),
     ])
@@ -386,8 +386,9 @@ export const NotificationTestAction = new Action({
       category: 'operations',
     })
 
+    const email = emailSent ? 'sent' : emailError ? 'failed' : 'unconfirmed'
     return wantsHtml(request)
-      ? seeOther('/dashboard/notifications?ok=test_sent', request)
+      ? seeOther(`/dashboard/notifications?ok=test_sent&email=${email}&push=${push.delivered}&devices=${push.attempted}`, request)
       : Response.json({
           ok: true,
           inboxId: inboxItem?.id ?? null,

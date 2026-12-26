@@ -8,8 +8,10 @@ import {
   getNotificationPreferences,
   useDatabase,
 } from '@stacksjs/notifications'
+import { savedAccountLocale } from '../account-preferences'
 import { accessibleFarmsFor, detectionTotals, hasHoldingScopePermission, scopedFieldIds } from '../dashboard'
 import { publishHoldingEvent } from '../realtime/stream-hub'
+import { DURESS_THREAT } from '../security/incident-record'
 import { opsKvDeleteKeys, opsKvGet, opsKvSet } from '../sqlite-kv'
 import { hasFarmPermission, isGrantExpired, listTeamGrants } from '../team/access'
 import { countText, fillPlaceholders, translationsFor } from '../translations'
@@ -198,8 +200,7 @@ export async function markIncidentNotificationsReadForHolding(farmId: number, in
       catch { continue }
       if (Number(parsed.farmId ?? 0) !== farmId)
         continue
-      const sourceKey = String(parsed.sourceKey ?? '')
-      if (sourceKey.includes(`:${incidentId}`) || sourceKey.endsWith(`:${farmId}`))
+      if (Number(parsed.incidentId ?? 0) === incidentId)
         matchedIds.push(Number(row.id))
     }
     if (matchedIds.length === 0)
@@ -440,11 +441,14 @@ export interface CreateInboxInput {
   farmName?: string
   href?: string
   sourceKey?: string
+  /** The incident it is about, so closing that incident marks it read. */
+  incidentId?: number
 }
 
 /**
  * Writes one notification into Stacks' `notifications` table, deduplicating by
  * `sourceKey` (idempotency key) so retries or repeated sweeps never create duplicates.
+ * Null when nothing new was written.
  */
 export async function createInboxNotification(userId: number, input: CreateInboxInput): Promise<InboxItem | null> {
   if (!Number.isSafeInteger(userId) || userId <= 0)
@@ -453,9 +457,8 @@ export async function createInboxNotification(userId: number, input: CreateInbox
   const cleanSourceKey = input.sourceKey?.trim().slice(0, 200) || undefined
   if (cleanSourceKey) {
     const existing = await useDatabase().getUserNotifications(userId)
-    const duplicate = existing.map(parseInboxRow).find(item => item.sourceKey === cleanSourceKey)
-    if (duplicate)
-      return duplicate
+    if (existing.map(parseInboxRow).some(item => item.sourceKey === cleanSourceKey))
+      return null
   }
 
   const row = await useDatabase().send({
@@ -472,15 +475,21 @@ export async function createInboxNotification(userId: number, input: CreateInbox
       farmName: input.farmName ?? '',
       href: safeHref(input.href),
       ...(cleanSourceKey ? { sourceKey: cleanSourceKey } : {}),
+      ...(input.incidentId ? { incidentId: input.incidentId } : {}),
     },
   })
   return parseInboxRow(row)
 }
 
-/** Resolves owner + scoped team members who should receive holding alerts. */
+/**
+ * Who hears about a holding: its owner, and the team members whose grant holds
+ * `requiredScope` for it. A grant for some fields only covers what is about one
+ * of those, so an alert about a field names it.
+ */
 export async function holdingNotificationRecipients(
   farmId: number,
-  requiredScope?: string,
+  requiredScope: string,
+  fieldId: number | null = null,
 ): Promise<Array<{ userId: number, email: string, isOwner: boolean }>> {
   const farm = await db.selectFrom('farms')
     .select(['id', 'user_id', 'name'])
@@ -504,7 +513,7 @@ export async function holdingNotificationRecipients(
   }
 
   const now = new Date()
-  const grants = listTeamGrants(farmId).filter(g => !g.revokedAt && !isGrantExpired(g.expiresAt, now.getTime()) && (!requiredScope || hasFarmPermission(g, requiredScope, null, now)))
+  const grants = listTeamGrants(farmId).filter(g => !g.revokedAt && !isGrantExpired(g.expiresAt, now.getTime()) && hasFarmPermission(g, requiredScope, fieldId, now))
   if (grants.length > 0) {
     const emails = [...new Set(grants.map(g => g.email.trim().toLowerCase()).filter(Boolean))]
     if (emails.length > 0) {
@@ -657,6 +666,9 @@ export function summarizeAlertFacts(facts: AlertFacts, farmName: string, locale:
   }
 }
 
+/** Who an alert is for besides the owner: a scope the team member needs, on the field it is about. */
+type AlertAudience = { ownerOnly: true, requiredScope?: undefined, fieldId?: undefined } | { ownerOnly?: undefined, requiredScope: string, fieldId?: number | null }
+
 /**
  * Writes an alert into every eligible recipient's durable in-app inbox AND
  * queues a push notification in the persistent outbox (respecting preferences
@@ -671,9 +683,8 @@ export async function fanOutInboxAndPushForHolding(params: {
   facts: AlertFacts
   bypassQuietHours: boolean
   concealed?: boolean
-  requiredScope?: string
   now?: Date
-}): Promise<{ inboxWritten: number, pushQueued: number }> {
+} & AlertAudience): Promise<{ inboxWritten: number, pushQueued: number }> {
   if (params.concealed || params.facts.kind === 'duress')
     return { inboxWritten: 0, pushQueued: 0 }
 
@@ -690,17 +701,22 @@ export async function fanOutInboxAndPushForHolding(params: {
   const href = alertNotificationHref(params.farmId, params.facts)
   const bypassPrefs = severity === 'critical' || params.bypassQuietHours
   const rule = getAlertRoutingRule(params.farmId)
-  const locale = rule.locale ?? 'en'
-  const { title, body } = summarizeAlertFacts(params.facts, farmName, locale)
-  const recipients = await holdingNotificationRecipients(params.farmId, params.requiredScope)
+  const everyone = await holdingNotificationRecipients(params.farmId, params.requiredScope ?? '', params.fieldId)
+  const recipients = params.ownerOnly ? everyone.filter(recipient => recipient.isOwner) : everyone
 
   let inboxWritten = 0
   let pushQueued = 0
+  const readers: Record<number, { title: string, body: string }> = {}
 
   for (const recipient of recipients) {
     const prefs = await getUserNotificationPreferences(recipient.userId)
     const allowInApp = bypassPrefs || prefs[category].in_app
     const allowPush = bypassPrefs || prefs[category].push
+    // The language saved for alerts is the owner's choice for the holding's own mail; a team
+    // member reads theirs in the language of their account.
+    const account = await savedAccountLocale(recipient.userId)
+    const locale = (recipient.isOwner ? rule.locale ?? account : account ?? rule.locale) ?? 'en'
+    const { title, body } = summarizeAlertFacts(params.facts, farmName, locale)
 
     if (allowInApp) {
       const created = await createInboxNotification(recipient.userId, {
@@ -713,9 +729,12 @@ export async function fanOutInboxAndPushForHolding(params: {
         farmName,
         href,
         sourceKey: `${params.farmId}:${params.sameAs ?? params.eventKey}`,
+        ...(params.facts.kind === 'incident' ? { incidentId: params.facts.incidentId } : {}),
       })
-      if (created)
+      if (created) {
         inboxWritten++
+        readers[recipient.userId] = { title, body }
+      }
     }
 
     if (allowPush && countPushDevices(recipient.userId) > 0) {
@@ -746,21 +765,14 @@ export async function fanOutInboxAndPushForHolding(params: {
     }
   }
 
-  // Publish lightweight toast notification over the holding's live SSE stream.
-  try {
-    publishHoldingEvent(params.farmId, 'notification.created', {
-      event: params.event,
-      category,
-      severity,
-      title,
-      body,
-      href,
-      farmId: params.farmId,
-      farmName,
-    })
-  }
-  catch {
-    // Live stream is best-effort.
+  // A toast for everyone it is news to, each in their own language. Raised again, it wrote nothing and shows nothing.
+  if (inboxWritten > 0) {
+    try {
+      publishHoldingEvent(params.farmId, 'notification.created', { event: params.event, category, severity, href, farmId: params.farmId, farmName, readers })
+    }
+    catch {
+      // Live stream is best-effort.
+    }
   }
 
   return { inboxWritten, pushQueued }
@@ -802,6 +814,8 @@ export async function liveAttentionForUser(
             db.selectFrom('security_incidents')
               .select(['id'])
               .where('farm_id', '=', h.id)
+              // A silent coercion alarm shows nowhere on site, a count included.
+              .where('threat_kind', '!=', DURESS_THREAT)
               .where('purged_at', 'is', null)
               .where('status', 'in', ['open', 'verifying', 'escalated'])
               .execute() as Promise<Array<{ id: unknown }>>,

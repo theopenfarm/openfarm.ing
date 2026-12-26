@@ -60,6 +60,7 @@ async function deliverTreeInboxAndPush(params: {
         href: params.href,
         severity: 'info',
         category: 'operations',
+        requiredScope: 'fields:write',
       })
     }
   }

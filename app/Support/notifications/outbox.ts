@@ -40,6 +40,8 @@ export interface DeliveryOutcome {
   accepted: boolean
   attempts: number
   settledAt: string
+  /** Left out on purpose, such as mail the recipient turned off. */
+  skipped?: boolean
   error?: string
 }
 
@@ -101,6 +103,10 @@ export interface AttemptResult {
   accepted: boolean
   error?: string
   final?: boolean
+  /** Not sent because the recipient does not want it. Settled, and not counted as delivered. */
+  skipped?: boolean
+  /** Not sent yet: it waits until then, and the wait does not use up an attempt. */
+  postponeUntil?: Date
 }
 
 /**
@@ -115,8 +121,12 @@ function settleAttempt(delivery: OutboxDelivery, result: AttemptResult, nowMs: n
     // taken over by another worker after this lease ran out.
     if (!current || current.lease?.token !== delivery.lease?.token)
       return { nextRetrySeconds: null }
+    if (result.postponeUntil && result.postponeUntil.getTime() > nowMs) {
+      opsKvSet<OutboxDelivery>(NS_OUTBOX, key, { ...current, nextAttemptAtMs: result.postponeUntil.getTime(), lease: null }, null, nowMs)
+      return { nextRetrySeconds: Math.ceil((result.postponeUntil.getTime() - nowMs) / 1000) }
+    }
     const attempts = current.attempts + 1
-    const wait = result.accepted || result.final ? undefined : DELIVERY_BACKOFF_SECONDS[attempts - 1]
+    const wait = result.accepted || result.final || result.skipped ? undefined : DELIVERY_BACKOFF_SECONDS[attempts - 1]
     if (wait !== undefined) {
       opsKvSet<OutboxDelivery>(NS_OUTBOX, key, { ...current, attempts, nextAttemptAtMs: nowMs + wait * 1000, lease: null }, null, nowMs)
       return { nextRetrySeconds: wait }
@@ -129,6 +139,7 @@ function settleAttempt(delivery: OutboxDelivery, result: AttemptResult, nowMs: n
       accepted: result.accepted,
       attempts,
       settledAt: new Date(nowMs).toISOString(),
+      ...(result.skipped ? { skipped: true } : {}),
       ...(result.error && !result.accepted ? { error: result.error.slice(0, 200) } : {}),
     }, OUTCOME_TTL_SECONDS, nowMs)
     return { nextRetrySeconds: null }

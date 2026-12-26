@@ -1,20 +1,22 @@
 import type { AlertFacts, AlertRecipient } from '../../Mail/SecurityAlertEmail'
 import type { WebhookEventType } from '../integrations/webhooks'
+import type { SensorKind } from '../security/fusion'
 import type { SiteLocale } from '../translations'
-import type { OutboxDelivery } from './outbox'
+import type { AttemptResult, OutboxDelivery } from './outbox'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { localizedSiteUrl } from '../../Mail/AccountEmails'
 import { composeSecurityAlertEmail } from '../../Mail/SecurityAlertEmail'
+import { savedAccountLocale } from '../account-preferences'
 import { inBackground } from '../background'
-import { attemptWebhookDelivery, listWebhooksForFarm } from '../integrations/webhooks'
+import { attemptWebhookDelivery, listWebhooksForFarm, subscribedWebhooks } from '../integrations/webhooks'
 import { isSubjectProcessingRestricted } from '../security/gdpr-governance'
 import { DURESS_THREAT } from '../security/incident-record'
 import { siteLocale } from '../translations'
 import { getAlertRoutingRule, isEmailAddress, quietHoursEnd } from './alert-routing'
-import { categoryForAlertFacts, fanOutInboxAndPushForHolding, getNotificationSnoozeUntil, isChannelEnabledForUser } from './inbox'
+import { categoryForAlertFacts, fanOutInboxAndPushForHolding, getNotificationSnoozeUntil, holdingNotificationRecipients, isChannelEnabledForUser } from './inbox'
 import { attemptDelivery, enqueueDelivery, waitingDeliveries } from './outbox'
 import { countPushDevices, sendPushToUser } from './push'
 
@@ -98,6 +100,29 @@ export function incidentFacts(payload: Payload, now: Date): Extract<AlertFacts, 
   }
 }
 
+/** Sensors that watch over lives: when one falls silent, nothing else will say that something is wrong. */
+const LIFE_SAFETY_SENSORS: ReadonlySet<string> = new Set(['ups_power', 'barn_life_support', 'slurry_gas', 'battery_bms', 'fire_thermal', 'silo_thermal'] satisfies SensorKind[])
+
+/** Whether an alert is about a life, which no preference, snooze or restriction holds back. */
+export function isLifeSafetyAlert(facts: AlertFacts): boolean {
+  switch (facts.kind) {
+    case 'duress':
+    case 'halt':
+    case 'lone_worker':
+    case 'move_overdue':
+    case 'animals_missing':
+      return true
+    case 'move_aborted':
+      return facts.underWay
+    case 'sensors_offline':
+      return facts.urgent === true
+    case 'incident':
+      return facts.severity === 'critical' || facts.threatKind === 'intruder' || facts.threatKind === 'power_cut'
+    default:
+      return false
+  }
+}
+
 /** The email an event is worth, or null when it needs nobody. */
 export function emailAlertFor(event: WebhookEventType, payload: Payload, now: Date): EmailAlert | null {
   const occurredAt = text(payload.created_at) || now.toISOString()
@@ -114,7 +139,8 @@ export function emailAlertFor(event: WebhookEventType, payload: Payload, now: Da
         facts,
         // Somebody in the yard, or barn ventilation without power, cannot wait for the morning.
         bypassQuietHours: critical || threatKind === 'intruder' || threatKind === 'power_cut',
-        escalates: critical,
+        // A power cut stops ventilation and cooling, so it cannot go unanswered either.
+        escalates: critical || threatKind === 'power_cut',
         sameAs: `incident:${threatKind}:${severity}:${zone}:${Math.floor(now.getTime() / 300_000)}`,
       }
     }
@@ -146,9 +172,11 @@ export function emailAlertFor(event: WebhookEventType, payload: Payload, now: Da
       }
     case 'sensor.offline': {
       const sensors = Array.isArray(payload.sensors) ? payload.sensors as Payload[] : []
+      const urgent = sensors.some(sensor => LIFE_SAFETY_SENSORS.has(text(sensor.kind)))
       return {
-        facts: { kind: 'sensors_offline', occurredAt, sensors: sensors.map(sensor => text(sensor.name)).filter(Boolean) },
-        bypassQuietHours: false,
+        facts: { kind: 'sensors_offline', occurredAt, sensors: sensors.map(sensor => text(sensor.name)).filter(Boolean), ...(urgent ? { urgent } : {}) },
+        // A silent barn, gas or fire sensor may mean the barn has no power. A silent gate camera waits for the morning.
+        bypassQuietHours: urgent,
         escalates: false,
         // One email a day for the same sensors, however often a weak battery drops them.
         sameAs: `sensor.offline:${sensors.map(sensor => id(sensor.id)).sort((a, b) => a - b).join(',')}:${now.toISOString().slice(0, 10)}`,
@@ -201,9 +229,13 @@ export async function controlRoomUrl(farmId: number): Promise<string> {
   return text(row?.control_room_webhook_url)
 }
 
-/** The language saved for alerts, else the one the address signed up for our news in, else English. */
-async function alertLocale(farmId: number, email: string): Promise<SiteLocale> {
-  const chosen = getAlertRoutingRule(farmId).locale
+/**
+ * The language an alert is written in: the one saved for the holding's alerts,
+ * else the one the reader uses their account in, else the one they signed up
+ * for our news in, else English.
+ */
+async function alertLocale(farmId: number, email: string, userId = 0): Promise<SiteLocale> {
+  const chosen = getAlertRoutingRule(farmId).locale ?? await savedAccountLocale(userId)
   if (chosen)
     return chosen
   const consent = await db.selectFrom('newsletter_consents').select(['locale'])
@@ -236,39 +268,35 @@ function consoleUrl(farmId: number, facts: AlertFacts, locale: SiteLocale): stri
   return localizedSiteUrl(url.href, locale)
 }
 
-async function sendAlertEmail(delivery: OutboxDelivery): Promise<{ accepted: boolean, error?: string }> {
+async function sendAlertEmail(delivery: OutboxDelivery, now?: Date): Promise<AttemptResult> {
   const recipient = delivery.target as AlertRecipient
   const facts = delivery.payload as unknown as AlertFacts
   const { farmName, ownerId, ownerEmail } = await holdingContacts(delivery.farmId)
   const to = recipient === 'owner' ? ownerEmail : getAlertRoutingRule(delivery.farmId).deputyEmail
   if (!isEmailAddress(to))
     return { accepted: false, error: `The ${recipient} has no email address.` }
-  // Respect owner email preference for non-life-safety notices while always keeping safety alerts enabled.
-  const isLifeSafety = facts.kind === 'duress' || facts.kind === 'halt' || facts.kind === 'lone_worker'
-    || facts.kind === 'move_overdue' || facts.kind === 'animals_missing'
-    || (facts.kind === 'incident' && (facts.severity === 'critical' || facts.threatKind === 'intruder' || facts.threatKind === 'power_cut'))
-  if (recipient === 'owner' && ownerId > 0 && !isLifeSafety) {
-    const allowed = await isChannelEnabledForUser(ownerId, 'email', categoryForAlertFacts(facts), false)
-    if (!allowed)
-      return { accepted: true }
-    if (getNotificationSnoozeUntil(ownerId))
-      return { accepted: true }
+  if (!isLifeSafetyAlert(facts)) {
+    if (recipient === 'owner' && ownerId > 0) {
+      if (!await isChannelEnabledForUser(ownerId, 'email', categoryForAlertFacts(facts), false))
+        return { accepted: false, skipped: true, error: 'The owner turned these emails off.' }
+      const snoozedUntil = getNotificationSnoozeUntil(ownerId, now)
+      if (snoozedUntil)
+        return { accepted: false, postponeUntil: new Date(snoozedUntil) }
+    }
+    // GDPR Art. 18: routine mail stops for a person whose processing is restricted. Alerts about a
+    // life, and about an open security incident, go on under Art. 18(2).
+    const routine = facts.kind === 'upkeep' || facts.kind === 'frost' || facts.kind === 'finding'
+    if (routine && isSubjectProcessingRestricted(delivery.farmId, to))
+      return { accepted: false, skipped: true, error: 'Processing is restricted for the recipient.' }
   }
-  // GDPR Art. 18: suppress routine non-safety alert emails for subjects under an active processing
-  // restriction, while preserving life-safety, duress, and active security incident alerts under Art. 18(2).
-  const routineKind = facts.kind === 'upkeep' || facts.kind === 'frost' || facts.kind === 'animals_missing' || facts.kind === 'finding'
-  if (routineKind && isSubjectProcessingRestricted(delivery.farmId, to)) {
-    log.info(`[alerts] suppressed routine ${facts.kind} email to restricted Art. 18 subject on farm ${delivery.farmId}`)
-    return { accepted: true }
-  }
-  const locale = await alertLocale(delivery.farmId, to)
+  const locale = await alertLocale(delivery.farmId, to, recipient === 'owner' ? ownerId : 0)
   const email = composeSecurityAlertEmail({ facts, farmName, recipient, locale, consoleUrl: consoleUrl(delivery.farmId, facts, locale) })
   // Throws when the provider refuses or cannot be reached, which puts the delivery back.
   await mail.sendOrFail({ tag: 'transactional', to, subject: email.subject, text: email.text, html: email.html })
   return { accepted: true }
 }
 
-async function sendAlertPush(delivery: OutboxDelivery): Promise<{ accepted: boolean, error?: string, final?: boolean }> {
+async function sendAlertPush(delivery: OutboxDelivery): Promise<AttemptResult> {
   const userId = id(delivery.target)
   if (!userId)
     return { accepted: false, final: true, error: 'Missing target user id for push delivery.' }
@@ -299,6 +327,11 @@ async function sendAlertPush(delivery: OutboxDelivery): Promise<{ accepted: bool
   return { accepted: false, error: result.errors.join('; ').slice(0, 200) }
 }
 
+/** Accepted, failed, or neither: a delivery that waits for a snooze to end or was not wanted has not failed. */
+function settledAs(result: AttemptResult | undefined): boolean | null {
+  return !result || result.skipped || result.postponeUntil ? null : result.accepted
+}
+
 /**
  * Attempt every delivery that is due, for one holding or all of them, a few
  * at a time so one slow receiver does not hold up the rest.
@@ -311,15 +344,15 @@ export async function deliverDueAlerts(options: { farmId?: number, now?: Date, f
   const attempt = async (item: OutboxDelivery) => {
     let ok: boolean | null
     if (item.channel === 'email') {
-      const attempted = await attemptDelivery(item.farmId, item.id, sendAlertEmail, options.now)
-      ok = attempted ? attempted.result.accepted : null
-      if (attempted && !ok)
+      const attempted = await attemptDelivery(item.farmId, item.id, delivery => sendAlertEmail(delivery, options.now), options.now)
+      ok = settledAs(attempted?.result)
+      if (attempted && ok === false)
         log.warn(`[alerts] ${item.event} email to the ${item.target} of farm ${item.farmId} not accepted: ${attempted.result.error ?? 'unknown error'}`)
     }
     else if (item.channel === 'push') {
       const attempted = await attemptDelivery(item.farmId, item.id, sendAlertPush, options.now)
-      ok = attempted ? attempted.result.accepted : null
-      if (attempted && !ok)
+      ok = settledAs(attempted?.result)
+      if (attempted && ok === false)
         log.warn(`[alerts] ${item.event} push to user ${item.target} of farm ${item.farmId} not accepted: ${attempted.result.error ?? 'unknown error'}`)
     }
     else {
@@ -334,6 +367,19 @@ export async function deliverDueAlerts(options: { farmId?: number, now?: Date, f
   for (let i = 0; i < due.length; i += 4)
     await Promise.all(due.slice(i, i + 4).map(attempt))
   return { accepted, failed, waiting: waitingDeliveries(options.farmId).length }
+}
+
+/**
+ * Whether a missed check-in of this person would be told to nobody but
+ * themselves: they own the holding and nobody else hears its alarms.
+ */
+export async function onlyTheyHearTheirAlarm(farmId: number, userId: number): Promise<boolean> {
+  const [{ ownerId }, url, recipients] = await Promise.all([holdingContacts(farmId), controlRoomUrl(farmId), holdingNotificationRecipients(farmId, 'security:read')])
+  return ownerId === userId
+    && !isEmailAddress(getAlertRoutingRule(farmId).deputyEmail)
+    && !url
+    && subscribedWebhooks(farmId, 'lone_worker.overdue').length === 0
+    && !recipients.some(recipient => recipient.userId !== userId)
 }
 
 /** The ways a holding can be reached right now, for its settings page. */
@@ -408,6 +454,7 @@ export async function notifyHighSeverityFinding(params: {
     facts,
     bypassQuietHours: false,
     requiredScope: 'detections:read',
+    fieldId: params.fieldId,
     now,
   })
 

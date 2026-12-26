@@ -17,10 +17,13 @@ Paste or post a GeoJSON `Polygon` / `FeatureCollection` or KML `<Polygon>` to `P
 
 ## Holding-scoped Live Operations Stream (`GET /api/stream/holding`)
 
-Authenticated holding members with `security:read` (`owner`, `co_manager`, or
-`night_watch`) can subscribe to a zero-dependency Server-Sent Events (SSE)
-stream delivering real-time security alerts, operating mode changes, Emergency
-Fleet Halts, and herding state changes.
+Everybody with a role on the holding can open a Server-Sent Events (SSE) stream.
+What it carries follows the role: security events need `security:read`, herd moves
+`herding:read`, flights `flights:read`, tree orders `fields:write`. Somebody whose
+access is limited to some fields hears only what is addressed to them, because
+these events concern the whole holding. A lone worker always sees their own shift.
+`?lang=en|de|nl` picks the language of Live Activity texts; without it, the
+language of the account is used.
 
 - Supports reconnect replay via the `Last-Event-ID` header or `?lastEventId=` query parameter from a bounded 50-event per-holding ring buffer.
 - Sends `retry: 5000` and 25-second `: keep-alive` comments for rural LTE NAT traversal, with a 15-minute per-connection cap ending in `: reconnect-required`.
@@ -42,17 +45,19 @@ Register HTTPS webhooks via `POST /api/integrations/webhooks` for all events (`*
 | Event | Sent when |
 |---|---|
 | `incident.created` | A critical or high security incident is raised |
-| `incident.updated` | An incident's record changes in another way: a response, a legal hold, or its data being purged |
+| `incident.updated` | An incident's record changes in another way: a response, or a legal hold |
 | `incident.escalated` | An incident is passed to the control room, by a person or because nobody answered |
 | `incident.resolved`, `incident.dismissed` | An incident is closed |
 | `emergency.halt` | The Fleet Emergency Halt is used |
 | `security.mode_changed` | The operating mode changes |
 | `perimeter.zone_updated` | A perimeter zone's settings change without a mode change |
-| `flight.completed` | A herd drive finishes its flight |
+| `flight.completed` | A drone finishes a flight, a herd drive included |
 | `herd_move.aborted`, `herd_move.overdue` | A herd move is stopped, or a drive never reported back |
 | `herd.animals_missing` | A head count found fewer animals than the herd should have |
 | `sensor.offline` | Sensors went quiet |
 | `lone_worker.overdue` | A lone worker missed a check-in |
+
+A webhook registered without a list of events gets `incident.created`, `incident.escalated`, `emergency.halt`, `lone_worker.overdue`, `herd_move.aborted`, `herd_move.overdue`, `herd.animals_missing` and `sensor.offline`. When a webhook is paused, because deliveries kept failing or because the person who set it up left the holding, its waiting deliveries are dropped and the owner is told by email. It stays paused until somebody who may manage webhooks resumes it.
 
 - **SSRF & transport guards:** Requires standard HTTPS port 443 (`fetchPublicUrl`), rejects embedded URL credentials, loopback (`127.0.0.1`, `::1`), RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), CGNAT (`100.64/10`), link-local (`169.254/16`), `.local`, `.internal`, and DNS rebinding. Each holding can register up to 12 webhooks.
 - **HMAC-SHA256 & RFC 9421/9530 signatures:** Every delivery includes `X-OpenFarming-Event`, `X-OpenFarming-Delivery`, `X-OpenFarming-Timestamp`, `X-OpenFarming-Signature: v1=<hex>[,v1_prev=<hex>]`, RFC 9530 `Content-Digest`, and RFC 9421 `Signature-Input` / `Signature`. Rotating a secret keeps the previous secret active for a 24-hour overlap window (`previousSecretExpiresAt`) so receivers roll over with zero downtime.

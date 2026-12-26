@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
+import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
-import { inBackground } from '../../Support/background'
 import { fanOutSecurityEvent } from '../../Support/security/fanout'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { auditHoldingAction, holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
@@ -55,13 +55,13 @@ export default new Action({
         outcome: 'warn',
         metadata: { reason, abortedMoves, cancelledFlights },
       })
-      inBackground(`telling holding ${farmId} of its emergency halt`, () => fanOutSecurityEvent('emergency.halt', {
-        farmId,
-        userId: Number(farmer.id),
-        reason,
-        abortedMoves,
-        cancelledFlights,
-      }))
+      // Written down before the answer, sent after it: a restart in between loses nothing.
+      try {
+        await fanOutSecurityEvent('emergency.halt', { farmId, userId: Number(farmer.id), reason, abortedMoves, cancelledFlights }, { later: true })
+      }
+      catch (error) {
+        log.error(`[emergency-halt] farm ${farmId} is stopped, but nobody could be told: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
 
     if (wantsHtml(request))

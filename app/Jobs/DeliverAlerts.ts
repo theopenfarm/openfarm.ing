@@ -1,9 +1,10 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import { encryptStoredWebhookSecrets } from '../Support/integrations/webhooks'
+import { encryptStoredWebhookSecrets, pausedWebhooks } from '../Support/integrations/webhooks'
 import { deliverDueAlerts } from '../Support/notifications/alerts'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { runEscalations } from '../Support/notifications/escalation'
+import { pausedWebhookNotices, tellOwnerOnce } from '../Support/notifications/upkeep'
 import { settlePendingDuress } from '../Support/security/duress-escalation'
 import { announceForgottenIncidents } from '../Support/security/fanout'
 
@@ -29,6 +30,9 @@ export default new Job({
       const forgotten = await announceForgottenIncidents()
       const escalations = await runEscalations()
       const delivered = await deliverDueAlerts()
+      // After the attempts, one of which may have been the failure that paused a webhook.
+      for (const [farmId, paused] of pausedWebhooks())
+        tellOwnerOnce(farmId, 'webhooks', pausedWebhookNotices(paused))
       const detail = `${escalations.steps} escalated, ${delivered.accepted} accepted, ${delivered.failed} not accepted, ${delivered.waiting} waiting`
       // A receiver that is down is not this job failing; a holding it could not work through is.
       recordScheduledJobHeartbeat('DeliverAlerts', escalations.failed + duress.failed + forgotten.failed > 0 ? 'failed' : 'ok', detail)

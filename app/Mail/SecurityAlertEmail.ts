@@ -12,7 +12,7 @@ export type AlertFacts = { occurredAt: string } & (
   | { kind: 'lone_worker', worker: string, task: string, place: string, dueAt: string }
   | { kind: 'move_aborted', moveId: number, underWay: boolean }
   | { kind: 'move_overdue', moveId: number, startedAt: string }
-  | { kind: 'sensors_offline', sensors: string[] }
+  | { kind: 'sensors_offline', sensors: string[], urgent?: boolean }
   | { kind: 'animals_missing', herd: string, field: string, counted: number, expected: number }
   | { kind: 'upkeep', items: UpkeepItem[] }
   | { kind: 'frost', fields: Array<{ name: string, lowestC: number, lowestAt: string }>, moreFields: number }
@@ -76,6 +76,10 @@ function upkeepRow(item: UpkeepItem, locale: SiteLocale): [string, string] {
       return [copy.gdprDsar, item.overdue
         ? fill(copy.gdprDsarOverdue, { id: plain(item.requestId), right: plain(item.rightType) })
         : fill(copy.gdprDsarDue, { id: plain(item.requestId), right: plain(item.rightType), days: Math.max(0, item.daysLeft) })]
+    case 'webhook_paused':
+      return [copy.webhookPaused, fill(item.creatorLeft ? copy.webhookPausedCreatorLeft : copy.webhookPausedFailing, { webhook: plain(item.webhook) })]
+    case 'api_key':
+      return [copy.apiKey, `${plain(item.label)}: ${countText(item.daysLeft, copy.apiKeyExpiresOne, copy.apiKeyExpiresOther)}`]
   }
 }
 

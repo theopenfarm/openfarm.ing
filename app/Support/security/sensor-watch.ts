@@ -120,14 +120,21 @@ export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15)
   let jammingAlerts = 0
   let failedFarms = 0
   for (const farmId of new Set([...droppedByFarm.keys(), ...silentByFarm.keys()])) {
-    // Two separate things to tell. The sensors are marked offline already, so a
-    // later run does not find them again: a failing jamming check must not cost
-    // the holding that message.
+    // Two separate things to tell: a failing jamming check must not cost the
+    // holding the message about its sensors.
     const dropped = droppedByFarm.get(farmId)
     const steps = [
       async () => {
-        if (dropped)
+        if (!dropped)
+          return
+        try {
           await fanOutSecurityEvent('sensor.offline', { farm_id: farmId, sensors: dropped.map(({ id, name, kind, zone_label }) => ({ id, name, kind, zone_label })) }, { now })
+        }
+        catch (error) {
+          // Nobody was told, so the next run has to find them again.
+          await db.updateTable('security_sensors').set({ status: 'online' }).where('id', 'in', dropped.map(sensor => Number(sensor.id))).where('status', '=', 'offline').execute()
+          throw error
+        }
       },
       async () => {
         if (await raisePossibleJamming(farmId, silentByFarm.get(farmId) ?? [], silentSince, now))

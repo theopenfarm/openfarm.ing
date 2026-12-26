@@ -9,11 +9,13 @@ import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import DeliverAlerts from '../../app/Jobs/DeliverAlerts'
 import MonitorLoneWorkerCheckIns from '../../app/Jobs/MonitorLoneWorkerCheckIns'
+import { parseFlightResults, recordFlightResults } from '../../app/Support/flight-results'
 import { countHerd } from '../../app/Support/herding/herd-counts'
-import { controlRoomSigningSecret, listWebhookReceiptsForFarm, listWebhooksForFarm, registerHoldingWebhook, resumeHoldingWebhook, WEBHOOK_EVENT_TYPES } from '../../app/Support/integrations/webhooks'
+import { controlRoomSigningSecret, listWebhookReceiptsForFarm, listWebhooksForFarm, pauseWebhooksOf, queueWebhookEvent, registerHoldingWebhook, resumeHoldingWebhook, testHoldingWebhook, WEBHOOK_EVENT_TYPES } from '../../app/Support/integrations/webhooks'
 import { getAlertRoutingRule, saveAlertRoutingRule } from '../../app/Support/notifications/alert-routing'
-import { deliverDueAlerts } from '../../app/Support/notifications/alerts'
+import { deliverDueAlerts, onlyTheyHearTheirAlarm } from '../../app/Support/notifications/alerts'
 import { runEscalations } from '../../app/Support/notifications/escalation'
+import { liveAttentionForUser } from '../../app/Support/notifications/inbox'
 import { waitingDeliveries } from '../../app/Support/notifications/outbox'
 import { recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
 import { NS_PENDING_DURESS, noteDuress, settlePendingDuress } from '../../app/Support/security/duress-escalation'
@@ -176,6 +178,42 @@ async function burning(farmId: number, zone: string): Promise<number> {
   CaptureEmailDriver.clear()
 }
 
+// 4b. A power cut stops ventilation and cooling, so it goes on to the deputy too.
+{
+  const { farmId } = await holding({ deputyEmail: 'deputy@farm.test' })
+  const raised = await ingestSecurityTriggers(farmId, { signals: [{ sensorName: 'Barn UPS', kind: 'ups_power', zoneLabel: 'Barn', subject: 'mains_power_loss', confidence: 0.99 }] })
+  assert(raised.ok && raised.incident.threat_kind === 'power_cut')
+  await until('the owner\'s email', () => CaptureEmailDriver.count() > 0)
+  CaptureEmailDriver.clear()
+  await runEscalations(later(6))
+  await deliverDueAlerts({ farmId, now: later(6), fetchImpl })
+  assert.deepEqual(mails().map(message => message.to), ['deputy@farm.test'])
+  CaptureEmailDriver.clear()
+}
+
+// 4c. A webhook whose creator left gets nothing more, a delivery already under
+// way included, and an accepted post does not set it working again. The owner is told.
+{
+  const { farmId, userId, owner } = await holding()
+  const hook = registerHoldingWebhook({ farmId, label: 'Old adviser', url: 'https://adviser.invalid/hook', events: ['*'], userId })
+  assert(hook.ok)
+  const hookNow = () => listWebhooksForFarm(farmId)[0]!
+  queueWebhookEvent(farmId, 'emergency.halt', { farmId }, { eventKey: 'emergency.halt:left', now })
+  assert.equal(pauseWebhooksOf(farmId, userId), 1)
+  assert.deepEqual(waitingDeliveries(farmId), [], 'what was on its way is dropped')
+  const tried = await testHoldingWebhook(farmId, hook.subscription.id, { live: true, fetchImpl })
+  assert(tried.ok && !hookNow().active, 'only somebody who may manage webhooks resumes it')
+  CaptureEmailDriver.clear()
+  await (DeliverAlerts as unknown as { handle: () => Promise<unknown> }).handle()
+  await deliverDueAlerts({ farmId, now: later(24 * 60), fetchImpl })
+  await (DeliverAlerts as unknown as { handle: () => Promise<unknown> }).handle()
+  const told = mails().filter(message => message.to === owner)
+  assert.equal(told.length, 1, 'told once')
+  assert.match(told[0]!.text, /Old adviser/)
+  CaptureEmailDriver.clear()
+  posts.length = 0
+}
+
 // 5. A mail outage loses nothing: the email waits and arrives once.
 {
   const { farmId, owner } = await holding()
@@ -202,8 +240,12 @@ async function burning(farmId: number, zone: string): Promise<number> {
   const night = new Date('2030-07-02T00:00:00Z')
   const morning = new Date('2030-07-02T04:00:00Z')
   await fanOutSecurityEvent('incident.created', { id: 900_001, farm_id: farmId, threat_kind: 'fence_fault', severity: 'high', status: 'open', zone_label: 'East' }, { now: night, fetchImpl })
-  await fanOutSecurityEvent('sensor.offline', { farm_id: farmId, sensors: [{ id: 1, name: 'Gate cam' }] }, { now: night, fetchImpl })
+  await fanOutSecurityEvent('sensor.offline', { farm_id: farmId, sensors: [{ id: 1, name: 'Gate cam', kind: 'thermal_camera' }] }, { now: night, fetchImpl })
   assert.equal(CaptureEmailDriver.count(), 0)
+  // A silent barn sensor may mean the barn has no power: that does not wait for the morning.
+  await fanOutSecurityEvent('sensor.offline', { farm_id: farmId, sensors: [{ id: 2, name: 'Barn UPS', kind: 'ups_power' }] }, { now: night, fetchImpl })
+  assert.match(mails()[0]!.text, /Barn UPS/)
+  CaptureEmailDriver.clear()
   await fanOutSecurityEvent('incident.created', { id: 900_002, farm_id: farmId, threat_kind: 'power_cut', severity: 'medium', status: 'open', zone_label: 'Barn' }, { now: night, fetchImpl })
   await fanOutSecurityEvent('herd_move.aborted', { farm_id: farmId, moveId: 900_003, abortReason: 'low battery', startedAt: night.toISOString() }, { now: night, fetchImpl })
   await fanOutSecurityEvent('herd_move.overdue', { farm_id: farmId, moveId: 900_004, startedAt: night.toISOString() }, { now: night, fetchImpl })
@@ -244,6 +286,8 @@ async function burning(farmId: number, zone: string): Promise<number> {
   assert.equal((await securitySummaryFor(farmId)).openIncidents, 0)
   assert(!JSON.stringify(listHoldingAudit(farmId, 50)).includes(`incident:${id}`), 'nothing in the audit list')
   assert.deepEqual(listWebhookReceiptsForFarm(farmId), [], 'nothing in the delivery ledger')
+  assert.equal(listWebhooksForFarm(farmId)[0]!.lastDeliveredAt, null, 'nor in the time the webhook last heard from us')
+  assert.equal((await liveAttentionForUser(userId, owner, true)).totalOpenIncidents, 0, 'nor in the count of open incidents')
   CaptureEmailDriver.clear()
   posts.length = 0
 }
@@ -299,6 +343,14 @@ async function burning(farmId: number, zone: string): Promise<number> {
   CaptureEmailDriver.clear()
 }
 
+// 8b. An owner working alone with nobody else to tell is warned before they start.
+{
+  const alone = await holding()
+  assert.equal(await onlyTheyHearTheirAlarm(alone.farmId, alone.userId), true)
+  const covered = await holding({ deputyEmail: 'deputy@farm.test' })
+  assert.equal(await onlyTheyHearTheirAlarm(covered.farmId, covered.userId), false)
+}
+
 // 9. Every event on offer has a sender, and nothing else is ever sent.
 {
   const { farmId, userId } = await holding()
@@ -343,6 +395,17 @@ async function burning(farmId: number, zone: string): Promise<number> {
   })
   const move = { id: 71, farm_id: farmId, herd_id: 3, mission_id: 12, started_at: now.toISOString(), completed_at: now.toISOString() }
   await expecting('flight.completed', () => dispatch('herdmove:updated', { ...move, status: 'complete' } as any))
+  // An ordinary survey flight reports back, without any herd.
+  await expecting('flight.completed', async () => {
+    heard.delete('flight.completed')
+    const field = await db.insertInto('fields').values({ farm_id: farmId, name: 'Long acre', slug: 'long-acre', crop: 'wheat', hectares: 5, status: 'active' } as any).returning(['id']).executeTakeFirst()
+    const flight = await db.insertInto('missions').values({ farm_id: farmId, field_id: Number(field!.id), purpose: 'field-mapping', status: 'flying' } as any).returning(['id']).executeTakeFirst()
+    const results = parseFlightResults({ outcome: 'complete', flown_at: new Date().toISOString(), hectares_covered: 5, duration_minutes: 12, findings: [] })
+    const recorded = await recordFlightResults(farmId, Number(flight!.id), results)
+    assert(recorded.ok, JSON.stringify(recorded))
+    const receipts = () => listWebhookReceiptsForFarm(farmId).filter(receipt => receipt.event === 'flight.completed').length
+    await until('the second flight', () => receipts() >= 2)
+  })
   await expecting('herd_move.aborted', () => dispatch('herdmove:updated', { ...move, id: 72, status: 'aborted', abort_reason: 'low battery' } as any))
   await expecting('sensor.offline', async () => {
     await seedSecurityBaselineForFarm(farmId)

@@ -56,6 +56,7 @@ async function notifyContractorTicketUser(params: {
         href: params.href,
         severity: params.severity,
         category: 'operations',
+        requiredScope: 'fleet:read',
       })
     }
   }

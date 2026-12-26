@@ -11,10 +11,7 @@ import { fanOutInboxAndPushForHolding } from '../notifications/inbox'
 import { publishHoldingEvent } from '../realtime/stream-hub'
 import { opsKvGet, opsKvSet } from '../sqlite-kv'
 
-/** Raised again every few minutes for as long as nobody has settled them. */
-const STANDING_EVENTS: ReadonlySet<WebhookEventType> = new Set(['herd_move.overdue', 'lone_worker.overdue'])
-
-/** Standing events the live stream has shown. Kept as long as an unanswered alert is. */
+/** Occurrences the live stream has shown. Kept as long as an unanswered alert is. */
 const NS_STREAMED = 'alerts:streamed'
 const STREAMED_TTL_SECONDS = 30 * 86_400
 
@@ -31,9 +28,9 @@ const ANNOUNCE_AFTER_MS = 60_000
  *    somebody, not one for the diary);
  * 2. its owner, by email, when the event needs a person, with the deputy and
  *    the control room to follow if nobody answers;
- * 3. the console's live stream, every event, though one that stands until
- *    somebody settles it is shown once: repeats would push the rest out of the
- *    stream's short history.
+ * 3. the console's live stream, every event, though the same occurrence once:
+ *    some are raised again every few minutes until somebody settles them, and
+ *    repeats would push the rest out of the stream's short history.
  *
  * All of 1 and 2 is written to the outbox before anything is sent. A silent
  * coercion alarm goes to the deputy, the control room and the webhooks at
@@ -84,17 +81,13 @@ export async function fanOutSecurityEvent(
       startEscalation(farmId, { event, eventKey, facts: alert.facts, sameAs: alert.sameAs }, now)
   }
 
-  // From here on the outbox and the escalation carry it, whatever happens to this process.
-  if (event === 'incident.created')
-    opsKvSet(NS_ANNOUNCED, `${farmId}:${eventKey}`, true, 2 * ANNOUNCE_WITHIN_MS / 1000, now.getTime())
-
   if (!concealed) {
     try {
-      const shownKey = STANDING_EVENTS.has(event) ? `${farmId}:${eventKey}` : null
+      const shownKey = eventKeyOf(event, payload) ? `${farmId}:${eventKey}` : null
       if (shownKey === null || opsKvGet(NS_STREAMED, shownKey) === null) {
         publishHoldingEvent(farmId, event, payload)
         if (shownKey)
-          opsKvSet(NS_STREAMED, shownKey, true, STREAMED_TTL_SECONDS)
+          opsKvSet(NS_STREAMED, shownKey, true, STREAMED_TTL_SECONDS, now.getTime())
       }
     }
     catch (error) {
@@ -103,20 +96,26 @@ export async function fanOutSecurityEvent(
   }
 
   const finishDelivery = async () => {
-    if (alert && !concealed) {
-      await fanOutInboxAndPushForHolding({
-        farmId,
-        event,
-        eventKey,
-        sameAs: alert.sameAs,
-        facts: alert.facts,
-        bypassQuietHours: alert.bypassQuietHours,
-        concealed: false,
-        requiredScope: event.startsWith('herd') ? 'herding:read' : 'security:read',
-        now,
-      }).catch((error) => {
-        log.warn(`[security-fanout] inbox/push fanout failed for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
-      })
+    try {
+      if (alert && !concealed) {
+        await fanOutInboxAndPushForHolding({
+          farmId,
+          event,
+          eventKey,
+          sameAs: alert.sameAs,
+          facts: alert.facts,
+          bypassQuietHours: alert.bypassQuietHours,
+          requiredScope: event.startsWith('herd') ? 'herding:read' : 'security:read',
+          now,
+        })
+      }
+      // Only now does everybody have it. A process that stops before this leaves
+      // the incident to the sweep below, which sends nobody anything twice.
+      if (event === 'incident.created')
+        opsKvSet(NS_ANNOUNCED, `${farmId}:${eventKey}`, true, 2 * ANNOUNCE_WITHIN_MS / 1000, now.getTime())
+    }
+    catch (error) {
+      log.error(`[security-fanout] inbox and push of farm ${farmId} missed ${event}: ${error instanceof Error ? error.message : String(error)}`)
     }
     await deliverDueAlerts({ farmId, now: options.now, fetchImpl: options.fetchImpl })
   }

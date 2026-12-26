@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { fetchPublicUrl } from '@stacksjs/security'
-import { attemptDelivery, enqueueDelivery } from '../notifications/outbox'
+import { attemptDelivery, dropDeliveries, enqueueDelivery } from '../notifications/outbox'
 import type { AttemptResult, OutboxDelivery } from '../notifications/outbox'
 import { recordHoldingAudit } from '../security/holding-audit'
 import { requireAppKeyMaterial } from '../security/key-material'
@@ -38,7 +38,7 @@ export const WEBHOOK_EVENT_TYPES = [
 ] as const
 
 /** What a webhook registered without a choice of events gets: the ones that need a person. */
-export const DEFAULT_WEBHOOK_EVENTS: readonly WebhookEventType[] = ['incident.created', 'incident.escalated', 'emergency.halt', 'lone_worker.overdue', 'herd_move.aborted', 'herd_move.overdue', 'herd.animals_missing']
+export const DEFAULT_WEBHOOK_EVENTS: readonly WebhookEventType[] = ['incident.created', 'incident.escalated', 'emergency.halt', 'lone_worker.overdue', 'herd_move.aborted', 'herd_move.overdue', 'herd.animals_missing', 'sensor.offline']
 
 const ALLOWED_WEBHOOK_EVENTS = new Set<string>([...WEBHOOK_EVENT_TYPES, '*'])
 
@@ -473,7 +473,14 @@ export function resumeHoldingWebhook(farmId: number, subscriptionId: string, act
 /** The `pausedReason` of a webhook whose creator may no longer manage webhooks on the holding. */
 export const PAUSED_CREATOR_LEFT = 'creator_left'
 
-/** Pause every active webhook this person set up. Answers how many. */
+/** The webhooks that stopped by themselves, for each holding that has any webhook. */
+export function pausedWebhooks(): Map<number, Array<{ id: string, label: string, creatorLeft: boolean }>> {
+  return new Map(opsKvList<HoldingWebhookSubscription[]>(NS_SUBS)
+    .filter(row => Array.isArray(row.value) && row.value.length > 0)
+    .map(row => [Number(row.key), row.value.filter(sub => !sub.active).map(sub => ({ id: sub.id, label: sub.label, creatorLeft: sub.pausedReason === PAUSED_CREATOR_LEFT }))]))
+}
+
+/** Pause every active webhook this person set up, and drop what was still on its way to them. Answers how many. */
 export function pauseWebhooksOf(farmId: number, userId: number): number {
   const paused = updateSubs(farmId, (subs) => {
     const theirs = subs.filter(sub => sub.active && sub.createdByUserId === userId)
@@ -483,6 +490,8 @@ export function pauseWebhooksOf(farmId: number, userId: number): number {
     }
     return theirs.map(sub => sub.id)
   })
+  if (paused.length > 0)
+    dropDeliveries(farmId, delivery => delivery.channel === 'webhook' && paused.includes(delivery.target))
   for (const id of paused)
     recordHoldingAudit(farmId, { actor: 'system', action: 'webhook.paused', target: id, outcome: 'warn', metadata: { reason: PAUSED_CREATOR_LEFT } })
   return paused.length
@@ -619,16 +628,20 @@ const PAUSE_AFTER_FAILED_DELIVERIES = 5
 /**
  * What an attempt says about the webhook. A delivery counts against it once,
  * on its first failed attempt, so the retries of one event through a short
- * outage do not pause it. Anything it accepts makes it healthy again.
+ * outage do not pause it. Anything it accepts makes it healthy again, except
+ * one whose creator left: only somebody who may manage webhooks resumes that.
  */
-function recordHealth(farmId: number, subscriptionId: string, ok: boolean, firstAttempt: boolean, now: Date): void {
+function recordHealth(farmId: number, subscriptionId: string, ok: boolean, firstAttempt: boolean, now: Date, concealed = false): void {
   updateSubs(farmId, (subs) => {
     const sub = subs.find(item => item.id === subscriptionId)
     if (!sub)
       return
     if (ok) {
-      markHealthy(sub)
-      sub.lastDeliveredAt = now.toISOString()
+      if (sub.pausedReason !== PAUSED_CREATOR_LEFT)
+        markHealthy(sub)
+      // The console shows this time, and a coercion alarm must not show there.
+      if (!concealed)
+        sub.lastDeliveredAt = now.toISOString()
     }
     else if (firstAttempt) {
       sub.consecutiveFailures += 1
@@ -687,6 +700,8 @@ export async function attemptWebhookDelivery(
       const sub = loadSubs(delivery.farmId).find(item => item.id === delivery.target)
       if (!sub)
         return { accepted: false, final: true, error: 'The webhook was deleted.' }
+      if (sub.pausedReason === PAUSED_CREATOR_LEFT)
+        return { accepted: false, final: true, error: 'Whoever set this webhook up may no longer manage webhooks.' }
       posted = await postToSubscription(sub, delivery.event, delivery.payload, delivery.id, { fetchImpl: options.fetchImpl, now })
     }
     status = posted.status
@@ -702,7 +717,7 @@ export async function attemptWebhookDelivery(
   if (!result.accepted)
     totalWebhookFailures += 1
   if (delivery.channel === 'webhook')
-    recordHealth(delivery.farmId, delivery.target, result.accepted, delivery.attempts === 0, now)
+    recordHealth(delivery.farmId, delivery.target, result.accepted, delivery.attempts === 0, now, delivery.concealed)
   const receipt = {
     subscriptionId: delivery.target,
     event: delivery.event,
@@ -727,8 +742,8 @@ const TEST_EVENT: WebhookEventType = 'incident.escalated'
 
 /**
  * Try a webhook. A live test posts a marked event, paused or not, and one the
- * receiver accepts sets a paused webhook working again. A dry run sends
- * nothing and so changes nothing.
+ * receiver accepts sets a webhook that was paused for failing working again. A
+ * dry run sends nothing and so changes nothing.
  */
 export async function testHoldingWebhook(
   farmId: number,
