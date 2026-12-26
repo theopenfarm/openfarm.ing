@@ -473,6 +473,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/security/triggers': { post: { summary: 'Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session); 200 when the trigger repeats an open incident' } },
       '/api/security/heartbeats': { post: { summary: 'Record perimeter sensor heartbeats from the holding\'s edge dock (HMAC webhook or edge:ingest API key)' } },
       '/api/security/mode': { post: { summary: 'Switch holding security operating mode' } },
+      '/api/security-incidents': { get: { summary: 'List the security incidents of the signed-in farmer\'s holdings, newest first' } },
+      '/api/security-incidents/{id}': { get: { summary: 'Read one security incident' } },
       '/api/security/incidents/{id}/respond': { post: { summary: 'Execute operator response on a security incident' } },
       '/api/security/incidents/{id}/legal-hold': { post: { summary: 'Freeze or release GDPR Legal Hold on an incident' } },
       '/api/security/incidents/{id}/evidence': { get: { summary: 'Export signed SHA-256 chain-of-custody evidence manifest' } },

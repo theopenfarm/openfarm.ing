@@ -189,6 +189,7 @@ import { RegionalAdvisoryActionAction, RegionalAdvisoryCreateAction, RegionalAdv
 import { SecurityDeliveryPassCreateAction, SecurityDeliveryPassRevokeAction } from '../app/Actions/Security/SecurityDeliveryPassAction'
 import SecurityDuressAction from '../app/Actions/Security/SecurityDuressAction'
 import SecurityEvidenceExportAction from '../app/Actions/Security/SecurityEvidenceExportAction'
+import { SecurityIncidentIndexAction, SecurityIncidentShowAction } from '../app/Actions/Security/SecurityIncidentReadActions'
 import SecurityIncidentRespondAction from '../app/Actions/Security/SecurityIncidentRespondAction'
 import SecurityIslandSnapshotAction from '../app/Actions/Security/SecurityIslandSnapshotAction'
 import SecurityLegalHoldAction from '../app/Actions/Security/SecurityLegalHoldAction'
@@ -537,6 +538,9 @@ route.post('/native/capabilities', NativeCapabilityAction).skipCsrf()
  * emergency halt.
  */
 route.get('/security', SecurityOverviewAction).rateLimit(120, 'minute')
+// Written out instead of generated, so that a silent coercion alarm is left out.
+route.get('/security-incidents', SecurityIncidentIndexAction).middleware('auth').middleware('farm-scope')
+route.get('/security-incidents/{id}', SecurityIncidentShowAction).middleware('auth').middleware('farm-scope')
 route.post('/security/triggers', SecurityTriggerIngestAction).skipCsrf()
 route.post('/security/heartbeats', SecurityHeartbeatIngestAction).skipCsrf()
 route.post('/security/mode', SecurityModeAction).skipCsrf()

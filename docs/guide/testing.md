@@ -81,6 +81,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/two-factor.test.ts` | Two-factor sign-in: re-authentication, a stable QR code, the sign-in challenge, recovery codes (sign-in, replacing them, turning 2FA off, deleting the account), the answer during a lockout, and a retry without a new code when the step after an accepted one failed |
 | `tests/unit/sessions.test.ts` | How long browser and API sessions last, the single-use refresh exchange, and what ends them: sign-out, a password change, signing out other sessions |
 | `tests/unit/step-up.test.ts` | The confirmation asked before ending holiday mode, releasing a legal hold and exporting evidence, per session and for five minutes; arming and the halt never ask. The break-glass grant that lets a co-manager release a hold |
+| `tests/unit/incident-api.test.ts` | The incident read API keeps its shape, stays on the caller's holdings and never lists a silent coercion alarm |
 | `tests/unit/disarm-pins.test.ts` | Setting the disarm and duress PINs, and that a duress disarm looks like any other in the answer, the audit trail, every incident action and the account export |
 | `tests/unit/sign-up.test.ts` | Sign-up and the forgot-password form answer a known and an unknown address alike, queue the same work, and only the owner's inbox tells them apart |
 | `tests/unit/auth-throttle.test.ts` | Lockouts count per address and network with a ceiling over all networks, spare the network the owner signs in from, and outlive a restart |
@@ -140,7 +141,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/statutory-retention.test.ts` | Statutory retention periods per record type |
 | `tests/unit/kv-prefix.test.ts` | Key prefixes read one holding's keys and no other's |
 | `tests/unit/stream-hub.test.ts` | The holding live stream |
-| `tests/unit/edge-trigger-signature.test.ts` | A signed edge trigger lands only on the holding whose key signed it |
+| `tests/unit/edge-trigger-signature.test.ts` | A signed edge trigger lands only on the holding whose key signed it, and a revoked device's is refused |
 | `tests/unit/insurance-actuarial-input.test.ts` | `holdingActuarialInput` reads sensors, cameras and docks the way the insurer score defines them |
 | `tests/unit/regional-watch.test.ts` | Regional advisories land only near the holding they concern, a few per cell |
 | `tests/unit/field-forecast.test.ts` | Spray windows and frost nights from an hourly forecast, and no plan from an unreadable one |

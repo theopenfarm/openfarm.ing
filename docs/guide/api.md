@@ -108,7 +108,7 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `GET /api/herding/{id}/welfare-report` | Signed animal-welfare audit report for a completed or aborted herding move |
 | `GET /api/herding/playground/robustness` | The public playground's robustness proof for one `scenario`: the same drive over many random starts |
 | `GET /api/herding/{id}/audit` | A move's audit bundle (`?format=json`, default), or the animals' planned route as GPX (`?format=gpx`). It is not a flight path, and moves have no flight plan to export (`?format=plan` answers 422). GPX needs a move planned over surveyed blocks that have not been resurveyed since; the positions are the survey's own. Any other move answers 422 |
-| `GET /api/account/gdpr-export` | GDPR Art. 15/20 farmer personal data export (JSON with recursive secret redaction and SHA-256 integrity digest. A duress alarm of the last 72 hours is left out until that time has passed) |
+| `GET /api/account/gdpr-export` | Needs a password confirmed in the last five minutes (`403` with `code: step_up_required` otherwise). GDPR Art. 15/20 farmer personal data export (JSON with recursive secret redaction and SHA-256 integrity digest. A duress alarm of the last 72 hours is left out until that time has passed) |
 | `GET /api/team`, `POST /api/team/grants`, `/{id}/revoke` | Multi-user farm team role delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`). `field_ids` (up to 100) limits a grant to those fields and `valid_days` (1 to 365, `0` for no end date) ends it; a value that cannot be read answers `422`. Inviting someone again with the same role and fields renews the grant (`200`). A new grant is announced by email, at most once a day per person and only when the owner's own address is confirmed; `invited` says whether it was. Revoking with `all=1` ends every grant the person holds on the holding |
 | `GET /api/stream/holding` | Authenticated holding-scoped Server-Sent Events (SSE) live operations stream (`Last-Event-ID` replay) |
 | `GET/POST /api/integrations/webhooks`, `POST /api/integrations/webhooks/{id}/action`, `POST /api/integrations/alert-routing` | Signed SSRF-guarded outbound webhooks, secret rotation, delivery ledger, and quiet-hours routing |
@@ -209,7 +209,7 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | `GET/POST /api/compliance/spray-journal`, `GET /api/compliance/signed-bundle` | Statutory 3-year `PflSchG §11` Spray Journal and Ed25519-signed multi-artifact regulator & insurer audit bundle |
 | `POST /api/security/uspace-check` | EUROCAE ED-269 U-Space airspace zone check. Zone heights are read in `M` or `FT` (`uomDimensions`), and any other unit is refused. A lower limit counts only when it is given above ground; one above sea level is taken as reaching the ground. The answer's `maxAglMeters` is how high the flight may go without anybody's clearance |
 | `POST /api/security/emergency-pass`, `POST /api/security/emergency-pass/{passId}/revoke`, `GET /api/security/emergency-pass/{token}` | First-responder pass (`/emergency/{token}`, 15 minutes to 12 hours) showing the gate, an optional contact to call and the notes the farmer recorded; a note left empty shows as not recorded. Revocable, and removed when the holding is erased |
-| `GET /api/security/predator-dossier/{incidentId}` | Signed `Wolfsriss` predator-loss state compensation dossier with the hash-chain proof and the fence voltage recorded when the incident was raised. Needs `species`, `head_before` and `head_affected`, and an incident with a predator |
+| `GET /api/security/predator-dossier/{incidentId}` | Needs a password confirmed in the last five minutes. Signed `Wolfsriss` predator-loss state compensation dossier with the hash-chain proof and the fence voltage recorded when the incident was raised. Needs `species`, `head_before` and `head_affected`, and an incident with a predator |
 | `GET /api/compliance/export` | Export unified Annual Regulator & Insurer Compliance Archive with SHA-256 hash and 0-100 Insurer Risk Certificate |
 | `GET /api/health/live`, `/ready`, `/jobs`, `/metrics` | Fast liveness probe, SQLite/WAL readiness probe (`200`/`503`), background work probe for an outside monitor (`503` when the scheduler, a job or the queue worker has stopped), and sanitized OpenMetrics telemetry |
 
@@ -542,7 +542,7 @@ the caller's current holdings:
 - **Operations (9):** `/api/farms`, `/api/fields`, `/api/drones`, `/api/farm-capabilities`, `/api/herds`, `/api/herd-moves`, `/api/missions`, `/api/detections`, `/api/treatment-maps`
 - **Security (5):** `/api/authorized-presences`, `/api/perimeter-zones`, `/api/security-incidents`, `/api/security-permits`, `/api/security-sensors`
 
-All fourteen expose `index` and `show` only; domain Actions own mutations. See
+All fourteen expose `index` and `show` only; domain Actions own mutations. `/api/security-incidents` answers in the same shape from its own two Actions, because it leaves out silent coercion alarms. See
 [Architecture](/guide/architecture#multi-tenancy).
 
 `GET /api/perimeter-zones` and `GET /api/security-permits` can list more than
