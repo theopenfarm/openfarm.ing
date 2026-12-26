@@ -54,6 +54,9 @@ refused(await send('/api/security/incidents/1/legal-hold', { legal_hold: false }
 assert.equal(await held(), true)
 assert.equal((await send('/api/security/incidents/1/legal-hold', { legal_hold: true, case_ref: 'POL-2' }, old)).status, 200, 'locking evidence does not ask')
 refused(await send('/api/security/incidents/1/evidence', null, old), 'exporting evidence')
+refused(await send('/api/account/gdpr-export', null, old), 'exporting the account')
+refused(await send('/api/security/predator-dossier/1', null, old), 'compiling a dossier')
+assert.equal((await send('/api/account/gdpr-export', null, { ...old, Accept: 'text/html' })).location, `/account/confirm?next=${encodeURIComponent('/account#privacy')}`)
 
 // 3. A form is sent to the page that asks, and back to the console afterwards.
 const page = { ...old, Accept: 'text/html' }
@@ -69,6 +72,7 @@ assert.equal((await send('/api/auth/confirm', { password, next: 'https://evil.ex
 assert.equal((await send('/api/security/mode', { mode: 'working_day' }, old)).status, 200)
 assert.equal(await mode(), 'working_day')
 assert.equal((await send('/api/security/incidents/1/evidence', null, old)).status, 200)
+assert.equal((await send('/api/account/gdpr-export', null, old)).status, 200)
 assert.equal((await send('/api/security/incidents/1/legal-hold', { legal_hold: false }, old)).status, 200)
 assert.equal(await held(), false)
 

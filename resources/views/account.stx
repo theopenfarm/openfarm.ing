@@ -203,7 +203,7 @@ onDestroy(() => {
             <a href="/dashboard/integrations{{ farm ? `?farm=${farm.id}` : '' }}" class="capability-button">
               {t:account.apiKeysBtn}
             </a>
-            <a href="/api/account/gdpr-export" data-stx-no-router download class="capability-button">
+            <a id="privacy" href="/api/account/gdpr-export" data-stx-no-router class="capability-button">
               {t:account.gdprExportBtn}
             </a>
             <a href="#delete-account" class="capability-button">

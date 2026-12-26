@@ -8,6 +8,7 @@ import { visibleIncidentId } from '../../Support/security/duress'
 import { storedFenceReading } from '../../Support/security/fence-reading'
 import { buildPredatorCompensationDossier } from '../../Support/security/predator-dossier'
 import { userFromNativeRequest } from '../../Support/session'
+import { requireRecentConfirmation } from '../../Support/step-up'
 import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -34,6 +35,9 @@ export default new Action({
     const access = await holdingsForAction(request, farmer, 'security:write')
     if (!access.ok)
       return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
+    const confirm = requireRecentConfirmation(request, Number(farmer.id), `/dashboard/security${access.requestedFarmId ? `?farm=${access.requestedFarmId}` : ''}`, PRIVATE_JSON)
+    if (confirm)
+      return confirm
     const incidentId = holdingId(request.getParam('incidentId') ?? request.get('incident_id'))
     if (!incidentId)
       return Response.json({ ok: false, message: 'Incident not found.' }, { status: 404, headers: PRIVATE_JSON })

@@ -20,6 +20,7 @@ import { recordHoldingAudit } from '../../app/Support/security/holding-audit'
 import { ingestSecurityTriggers, setIncidentLegalHold } from '../../app/Support/security/incidents'
 import { userFromNativeRequest } from '../../app/Support/session'
 import { opsKvRows, opsKvSet } from '../../app/Support/sqlite-kv'
+import { noteCredentialCheck } from '../../app/Support/step-up'
 import { grantFarmTeamAccess, listDelegatedGrantsForEmail } from '../../app/Support/team/access'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -180,6 +181,7 @@ await db.updateTable('users').set({ two_factor_last_used_step: 1 }).where('id', 
 // The access export covers what deletion covers: every row of A's holdings,
 // their operational records, A's visit request and the access B gave A,
 // with no credential in it.
+noteCredentialCheck(String(a.token), Number(a.id))
 const exported = await serverResponse(new Request(`${origin}/api/account/gdpr-export`, { headers: { Cookie: `${authCookieName()}=${a.token}` } }))
 assert(exported instanceof Response)
 assert.equal(exported.status, 200, `the export is served: ${exported.status}`)
