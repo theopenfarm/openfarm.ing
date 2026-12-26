@@ -42,6 +42,7 @@ dist*/
 # Database files
 database/stacks_testing.sqlite
 database/stacks.sqlite
+database/rate-limits.sqlite
 database/*.sqlite-wal
 database/*.sqlite-shm
 

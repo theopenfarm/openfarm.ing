@@ -194,6 +194,20 @@ async function queuesDrained(): Promise<string> {
   }
 }
 
+/** The limits the smoke requests spent are on disk, so a restart keeps them. */
+async function limitsKept(): Promise<string> {
+  const limits = new Database(join(directory, 'rate-limits.sqlite'), { readonly: true })
+  try {
+    const { rows } = limits.query('SELECT COUNT(*) AS rows FROM rate_limits').get() as { rows: number }
+    if (rows === 0)
+      throw new Error('no request limit was stored')
+    return `${rows} request limit(s) stored`
+  }
+  finally {
+    limits.close()
+  }
+}
+
 async function check(path: string, work: () => Promise<string>): Promise<{ path: string, ok: boolean, detail: string }> {
   return work().then(detail => ({ path, ok: true, detail }), (error: unknown) => ({ path, ok: false, detail: error instanceof Error ? error.message : String(error) }))
 }
@@ -222,6 +236,7 @@ try {
     .catch((error: unknown) => error instanceof Error ? error.message : String(error))
   results.push({ path: '/playground/herding', ok: playground === null, detail: playground ?? 'ok' })
   results.push(await check('sign-in', () => signIn(`http://127.0.0.1:${port}`)))
+  results.push(await check('request limits', limitsKept))
   results.push(await check('scheduler', scheduleLoaded))
   results.push(await check('queue worker', queuesDrained))
   for (const daemon of daemons) {

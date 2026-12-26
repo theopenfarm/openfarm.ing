@@ -85,6 +85,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/incident-api.test.ts` | The incident read API keeps its shape, stays on the caller's holdings and never lists a silent coercion alarm |
 | `tests/unit/disarm-pins.test.ts` | Setting the disarm and duress PINs, and that a duress disarm looks like any other in the answer, the audit trail, every incident action and the account export |
 | `tests/unit/sign-up.test.ts` | Sign-up and the forgot-password form answer a known and an unknown address alike, queue the same work, and only the owner's inbox tells them apart |
+| `tests/unit/rate-limit-store.test.ts` | Request limits outlive a restart, are counted by both servers together, leave no expired rows and are counted in memory while their file cannot be used |
 | `tests/unit/auth-throttle.test.ts` | Lockouts count per address and network with a ceiling over all networks, spare the network the owner signs in from, and outlive a restart |
 | `tests/unit/social-callback.test.ts` | The Google callback checks state, PKCE, audience and verification, and never takes over an unverified account |
 | `tests/unit/account-endpoints.test.ts` | Farm profile, API keys, the erasure preview, other sessions and the disarm keypad over HTTP |
