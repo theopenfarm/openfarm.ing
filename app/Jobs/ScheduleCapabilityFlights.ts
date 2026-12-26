@@ -8,6 +8,7 @@ import Farm from '../Models/Farm'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import { summarizeEasaOccurrences } from '../Support/fleet/easa-occurrence'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
@@ -200,6 +201,7 @@ export default new Job({
   tries: 3,
   backoff: 30,
   rate: Every.Day,
+  middleware: [timeLimit(30)],
 
   async handle() {
     try {

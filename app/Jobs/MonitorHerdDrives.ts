@@ -1,6 +1,7 @@
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { fanOutSecurityEvent } from '../Support/security/fanout'
 
@@ -28,6 +29,7 @@ export default new Job({
   queue: 'default',
   tries: 2,
   backoff: 30,
+  middleware: [timeLimit(4)],
 
   async handle() {
     const now = Date.now()

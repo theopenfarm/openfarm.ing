@@ -2,6 +2,7 @@ import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
 import { ownedHoldingIds, purgeDetachedHoldings } from '../Support/account-erasure/detached'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { sweepUnownedStatutoryRecords } from './RunRetentionSweep'
@@ -20,6 +21,7 @@ export default new Job({
   tries: 2,
   backoff: 60,
   rate: Every.Day,
+  middleware: [timeLimit(30)],
 
   async handle() {
     try {

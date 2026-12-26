@@ -215,6 +215,13 @@ daily or weekly job whose last planned start passed while it was down, and the
 weekly digest when its last run failed and the queue has given up on it. An owner
 whose digest already went out that week does not get it twice.
 
+A run that hangs is given up inside its lock, and the next one starts at its
+usual time: after 4 minutes for `DeliverAlerts` and the five-minute jobs, 9 for
+`RefreshAerials`, 25 for the hourly jobs, 30 for those on the queue and 55 for the
+rest and the two backup commands (`app/Support/job-time-limit.ts`). It is `failed`
+on `/api/health/jobs` at once, and does not count as a run, so a job that hangs
+every time is `overdue` after two.
+
 A job whose process died leaves a lock behind that holds back the next run.
 Each lock expires by itself: after 5 minutes for `DeliverAlerts`, 10 minutes
 for `RefreshAerials` and the five-minute jobs, 30 minutes for the hourly ones,

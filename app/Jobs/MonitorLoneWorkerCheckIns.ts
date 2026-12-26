@@ -1,6 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { inBackground } from '../Support/background'
+import { timeLimit } from '../Support/job-time-limit'
 import { eventKeyOf } from '../Support/notifications/alerts'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { publishLoneWorkerShift } from '../Support/notifications/live-activity'
@@ -23,6 +24,7 @@ export default new Job({
   queue: 'default',
   tries: 2,
   backoff: 30,
+  middleware: [timeLimit(4)],
 
   async handle() {
     const farmIds = listAllLoneWorkerFarmIds()

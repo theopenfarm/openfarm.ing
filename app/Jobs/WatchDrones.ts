@@ -1,4 +1,5 @@
 import type { DroneHold } from '../Support/drone/dispatch'
+import { timeLimit } from '../Support/job-time-limit'
 import type { UpkeepNotice } from '../Support/notifications/upkeep'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
@@ -88,6 +89,7 @@ export default new Job({
   queue: 'default',
   tries: 2,
   backoff: 30,
+  middleware: [timeLimit(25)],
 
   async handle() {
     try {

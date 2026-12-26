@@ -1,4 +1,5 @@
 import { purgeFlightFrames } from '../Support/flight-recordings'
+import { timeLimit } from '../Support/job-time-limit'
 import { compactStoredFiles } from '../Support/stored-files'
 import type { StatutoryRetention } from '../Support/statutory-retention'
 import { db } from '@stacksjs/database'
@@ -342,6 +343,7 @@ export default new Job({
   tries: 2,
   backoff: 60,
   rate: Every.Day,
+  middleware: [timeLimit(30)],
 
   async handle() {
     const nowMs = Date.now()

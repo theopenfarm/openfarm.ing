@@ -7,6 +7,7 @@ import { accountPreferences, digestUnsubscribeLinks } from '../Support/account-p
 import { holdingReport } from '../Support/agronomy/holding-report'
 import type { LiveHolding } from '../Support/holdings'
 import { liveHoldings } from '../Support/holdings'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { isSubjectProcessingRestricted } from '../Support/security/gdpr-governance'
 import type { SecurityPosture } from '../Support/security/incidents'
@@ -87,6 +88,7 @@ export default new Job({
   // still the same ISO week the digest was marked for.
   tries: 8,
   backoff: [300, 900, 3_600, 10_800, 21_600, 43_200, 86_400],
+  middleware: [timeLimit(30)],
 
   async handle() {
     let farms: LiveHolding[]

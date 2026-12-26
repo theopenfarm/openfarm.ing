@@ -7,6 +7,7 @@ import { auditAllSecurityChains } from '../Commands/SecurityVerifyChain'
 import SecuritySensor from '../Models/SecuritySensor'
 import { backupSpace } from '../Support/backup-space'
 import { forecastDockEnergyAutonomy } from '../Support/fleet/dock-energy'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { opsKvPurgeExpired, resolveSqliteDbPath, resolveSqliteWalPath } from '../Support/sqlite-kv'
 
@@ -23,6 +24,7 @@ export default new Job({
   queue: 'default',
   tries: 2,
   backoff: 30,
+  middleware: [timeLimit(55)],
 
   async handle() {
     const purgedKv = opsKvPurgeExpired()

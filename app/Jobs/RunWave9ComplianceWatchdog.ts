@@ -6,6 +6,7 @@ import { listEasaOccurrences } from '../Support/fleet/easa-occurrence'
 import { listVeterinaryTreatments } from '../Support/herding/veterinary-withdrawal'
 import type { LiveHolding } from '../Support/holdings'
 import { liveHoldings } from '../Support/holdings'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import type { UpkeepNotice } from '../Support/notifications/upkeep'
 import { tellOwnerOnce } from '../Support/notifications/upkeep'
@@ -274,6 +275,7 @@ export default new Job({
   queue: 'default',
   tries: 2,
   backoff: 30,
+  middleware: [timeLimit(30)],
 
   async handle() {
     let farms: LiveHolding[]

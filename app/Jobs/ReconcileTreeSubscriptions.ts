@@ -1,6 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { reconcileTreeSubscriptions } from '../Support/trees/billing'
@@ -18,6 +19,7 @@ export default new Job({
   tries: 3,
   backoff: 60,
   rate: Every.Day,
+  middleware: [timeLimit(30)],
 
   async handle() {
     try {

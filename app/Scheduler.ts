@@ -14,8 +14,8 @@ import { bootOpenFarmRuntime } from './Support/runtime-boot'
  * so there are no competing `SIGINT`/`SIGTERM` listeners.
  *
  * Every job names how long its lock may stand. This process never starts a job
- * that is still running, however long it takes; the lock is what a second
- * process sees, and one left by a process that died holds the job back until
+ * that is still running, so each job also gives up by itself, inside its lock
+ * (app/Support/job-time-limit.ts). The lock is what a second process sees, and one left by a process that died holds the job back until
  * it expires. The default is a whole day, which would have silenced a
  * five-minute watchdog until tomorrow. Each value is well past the job's
  * longest run and short enough that a crash costs at most the next run or two.
@@ -177,9 +177,11 @@ export default function () {
   // exist. After the purges above, so a dump holds nothing they deleted.
   // Offsite the nightly dumps have a folder of their own: each deploy copies a
   // dump too, and in one folder a day of deploys would push the nights out.
+  // `timeout` stops a dump or a restore that hangs, with everything it started.
+  const buddy = `/usr/bin/timeout --kill-after=30s 55m ${join(process.cwd(), 'buddy')}`
   const offsite = process.env.DB_BACKUP_DESTINATION?.trim().replace(/\/+$/, '')
   schedule
-    .command(`${join(process.cwd(), 'buddy')} db:backup${offsite ? ` --destination ${offsite}/nightly` : ''}`)
+    .command(`${buddy} db:backup${offsite ? ` --destination ${offsite}/nightly` : ''}`)
     .daily()
     .at('04:15')
     .setTimeZone('Europe/Berlin')
@@ -192,7 +194,7 @@ export default function () {
   // in seconds, so every night's dump is tried: the offsite copy where there is
   // one, since that is the copy left when the server is lost.
   schedule
-    .command(`${join(process.cwd(), 'buddy')} db:restore-test${offsite ? ` --from ${offsite}/nightly/latest` : ''}`)
+    .command(`${buddy} db:restore-test${offsite ? ` --from ${offsite}/nightly/latest` : ''}`)
     .daily()
     .at('05:00')
     .setTimeZone('Europe/Berlin')

@@ -275,7 +275,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/db-backup.test.ts` | `db:backup`, `db:restore-test` and `db:verify-snapshot` |
 | `tests/unit/backup-space.test.ts` | A backup is refused before it could fill the disk the live database is on |
 | `tests/unit/scheduler.test.ts` | The production scheduler takes the nightly backup and restores that dump every day |
-| `tests/unit/scheduled-jobs.test.ts` | A drive that stops reporting is raised and left as it is, a crashed run holds its job back for the next run or two at most, nothing is due in the hour the clocks change, and a digest the mail provider refused is sent once on the retry |
+| `tests/unit/scheduled-jobs.test.ts` | A drive that stops reporting is raised and left as it is, a crashed or hanging run holds its job back for the next run or two at most, nothing is due in the hour the clocks change, and a digest the mail provider refused is sent once on the retry |
 | `tests/unit/missed-jobs.test.ts` | A daily job missed during a restart is queued once when the server is back |
 | `tests/unit/nightly-upkeep.test.ts` | The night's upkeep shrinks the write-ahead log and moves stored files out of text |
 | `tests/unit/background-health.test.ts` | `/api/health/jobs` answers 503 once the scheduler, a job or the queue worker has stopped, while `/api/health/ready` only reports it |

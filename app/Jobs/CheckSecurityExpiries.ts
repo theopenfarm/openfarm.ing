@@ -3,6 +3,7 @@ import { Job } from '@stacksjs/queue'
 import { liveHoldings } from '../Support/holdings'
 import { listFarmApiKeys } from '../Support/integrations/scoped-keys'
 import { pauseWebhooksOfFormerMembers } from '../Support/integrations/webhook-creators'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { apiKeyNotices, expiryNotices, tellOwnerOnce } from '../Support/notifications/upkeep'
 import type { SecurityPosture } from '../Support/security/incidents'
@@ -20,6 +21,7 @@ export default new Job({
   queue: 'default',
   tries: 2,
   backoff: 30,
+  middleware: [timeLimit(30)],
 
   async handle() {
     // One read for every holding's sensors and permit, instead of a full

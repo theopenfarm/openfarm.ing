@@ -1,6 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { checkSensorHeartbeats } from '../Support/security/incidents'
 
@@ -17,6 +18,7 @@ export default new Job({
   tries: 2,
   backoff: 15,
   rate: Every.FiveMinutes,
+  middleware: [timeLimit(4)],
 
   async handle() {
     try {

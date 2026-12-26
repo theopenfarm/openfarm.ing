@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { database, email } from '@stacksjs/config'
@@ -10,7 +10,8 @@ import { Schedule } from '@stacksjs/scheduler'
 import { lockFileName } from '@stacksjs/scheduler/scheduler-lock'
 import MonitorHerdDrives from '../../app/Jobs/MonitorHerdDrives'
 import registerSchedule from '../../app/Scheduler'
-import { getScheduledJobHeartbeats, SCHEDULED_JOB_CADENCE_MS } from '../../app/Support/notifications/dispatcher'
+import { timeLimit } from '../../app/Support/job-time-limit'
+import { getScheduledJobHeartbeats, recordScheduledJobHeartbeat, SCHEDULED_JOB_CADENCE_MS, scheduledJobHealth } from '../../app/Support/notifications/dispatcher'
 import { recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -55,6 +56,32 @@ for (const [name, cadence] of Object.entries(SCHEDULED_JOB_CADENCE_MS)) {
   const later = Math.max(cadence - minutes(1), minutes(11))
   assert.equal(await ranDespiteLock(name, later), true, `${name} runs again ${later / 60_000} minutes after a crash`)
 }
+
+// A job gives up by itself while its lock still stands, so a run that hangs
+// costs the job one run or two and never stands beside another process's.
+for (const { name } of appJobs) {
+  const { default: job } = await import(`../../app/Jobs/${name}.ts`) as { default: { middleware?: Array<{ minutes?: number }> } }
+  const limit = job.middleware?.find(entry => entry.minutes)?.minutes
+  assert(limit, `${name} has a time limit`)
+  assert.equal(await ranDespiteLock(name, minutes(limit)), false, `${name} gives up before its lock expires`)
+  rmSync(join(locks, lockFileName(name)), { force: true })
+}
+for (const { name } of commands)
+  assert.match(name, /\/timeout --kill-after=30s 55m /, 'a hanging backup is stopped')
+
+// And a run that hung is followed by the next one.
+const { handle, middleware } = MonitorHerdDrives
+recordScheduledJobHeartbeat('MonitorHerdDrives', 'ok', undefined, new Date(Date.now() - minutes(3)))
+MonitorHerdDrives.middleware = [timeLimit(0.001)]
+MonitorHerdDrives.handle = () => new Promise(() => {})
+await assert.rejects(Schedule.runNow('MonitorHerdDrives'), /did not finish within/)
+const hung = scheduledJobHealth().find(job => job.jobName === 'MonitorHerdDrives')!
+assert.equal(hung.status, 'failed', 'the hung run is reported')
+assert.equal(hung.stale, false)
+assert.equal(scheduledJobHealth(new Date(Date.now() + minutes(8))).find(job => job.jobName === 'MonitorHerdDrives')?.stale, true, 'and does not count as a run: a job that always hangs becomes overdue')
+Object.assign(MonitorHerdDrives, { handle, middleware })
+await Schedule.runNow('MonitorHerdDrives')
+assert.equal(Schedule.getLastRunOutcome('MonitorHerdDrives')?.skipped, false)
 
 // 2. Nothing is due in the hour the clocks skip or repeat.
 for (const job of jobs) {

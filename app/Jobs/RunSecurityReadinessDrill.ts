@@ -1,5 +1,6 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import type { SecurityPosture } from '../Support/security/incidents'
 import { securityPostures } from '../Support/security/incidents'
@@ -18,6 +19,7 @@ export default new Job({
   queue: 'default',
   tries: 2,
   backoff: 30,
+  middleware: [timeLimit(55)],
 
   async handle() {
     let postures: Map<number, SecurityPosture>

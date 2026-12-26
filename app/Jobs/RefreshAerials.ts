@@ -2,6 +2,7 @@ import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
 import { refreshAerials } from '../Support/aerial/photos'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 
@@ -12,6 +13,7 @@ export default new Job({
   queue: 'default',
   tries: 1,
   rate: Every.TenMinutes,
+  middleware: [timeLimit(9)],
 
   async handle() {
     try {

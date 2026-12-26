@@ -1,6 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { encryptStoredWebhookSecrets, pausedWebhooks } from '../Support/integrations/webhooks'
+import { timeLimit } from '../Support/job-time-limit'
 import { deliverDueAlerts } from '../Support/notifications/alerts'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { runEscalations } from '../Support/notifications/escalation'
@@ -19,6 +20,7 @@ export default new Job({
   description: 'Escalate unanswered alerts and deliver the alert emails and webhooks that are due',
   queue: 'default',
   tries: 1,
+  middleware: [timeLimit(4)],
 
   async handle() {
     try {

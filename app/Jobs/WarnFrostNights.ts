@@ -1,6 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { warnOfFrostTonight } from '../Support/agronomy/frost-warning'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 
 /**
@@ -16,6 +17,7 @@ export default new Job({
   queue: 'default',
   tries: 2,
   backoff: 60,
+  middleware: [timeLimit(25)],
 
   async handle() {
     try {

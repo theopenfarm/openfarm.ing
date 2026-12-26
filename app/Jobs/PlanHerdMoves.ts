@@ -13,6 +13,7 @@ import { checkFieldEntryClearance } from '../Support/agronomy/phi-rei-lockout'
 import { isMoveDue } from '../Support/herding/move-due'
 import { expireStaleMoves, parseGates, planMove, yieldsToEmergency } from '../Support/herding/moves'
 import { readDriveWeather } from '../Support/herding/weather'
+import { timeLimit } from '../Support/job-time-limit'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
 
@@ -55,6 +56,7 @@ export default new Job({
   tries: 3,
   backoff: 30,
   rate: Every.Day,
+  middleware: [timeLimit(30)],
 
   async handle() {
     // One clock reading per run, so every herd on every farm is judged
