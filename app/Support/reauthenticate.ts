@@ -33,6 +33,10 @@ export function isSecondFactorCode(code: string): boolean {
   return AUTHENTICATOR_CODE.test(code) || RECOVERY_CODE.test(code)
 }
 
+export function isRecoveryCode(code: string): boolean {
+  return RECOVERY_CODE.test(code)
+}
+
 async function check(lockKey: string, verify: () => Promise<boolean>): Promise<CredentialCheck> {
   const locked = async (): Promise<CredentialCheck | null> => {
     const retryAfter = await lockedForSeconds(lockKey)

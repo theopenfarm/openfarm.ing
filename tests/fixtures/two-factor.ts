@@ -56,10 +56,10 @@ assert(user?.id)
 const userId = Number(user.id)
 
 // Two signed-in devices: this one turns two-factor sign-in on, the other is signed out.
-const here = await Auth.loginUsingId(userId)
+let here = await Auth.loginUsingId(userId)
 const elsewhere = await Auth.loginUsingId(userId)
 assert(here && elsewhere)
-const cookie = `${authCookieName()}=${here.token}`
+let cookie = `${authCookieName()}=${here.token}`
 
 const secret = generateTwoFactorSecret()
 await stashPendingTwoFactorSecret(userId, secret, 900)
@@ -198,6 +198,37 @@ assert.equal((await settings(disablePath, { password })).status, 422, 'the check
 assert.equal((await broken('UPDATE ON users', () => settings(disablePath, { code: codes[2]!, password }))).status, 503)
 assert.equal((await settings(disablePath, { code: codes[2]!, password })).status, 200, 'sending the spent code again is fine too')
 assert.equal((await getTwoFactorState(userId)).enabled, false)
+
+// 8b. Somebody who got in with their last recovery code can still take two-factor sign-in off.
+const lastSecret = generateTwoFactorSecret()
+await stashPendingTwoFactorSecret(userId, lastSecret, 900)
+const lastCodes = (await settings('/api/auth/two-factor/enable', { code: await generateTwoFactorToken(lastSecret), password })).body.recoveryCodes!
+resetRateLimiters()
+challengeOf = await challengeNow()
+assert.match((await signIn(lastCodes[0]!))!, /\/dashboard$/, 'with codes left they go where they were headed')
+store.run('DELETE FROM two_factor_recovery_codes WHERE user_id = ? AND code_hash <> (SELECT MIN(code_hash) FROM two_factor_recovery_codes WHERE user_id = ?)', [userId, userId])
+assert.equal(await left(), 1)
+let stranded = ''
+for (const code of lastCodes.slice(1)) {
+  challengeOf = await challengeNow()
+  const response = await post('/api/auth/two-factor', { code }, { cookie: challengeOf, as: 'form' })
+  if (!/2fa_invalid/.test(response.headers.get('location') ?? '')) {
+    assert.match(response.headers.get('location')!, /\/two-factor\/setup\?e=last_code$/)
+    stranded = response.headers.getSetCookie().find(line => line.startsWith(`${authCookieName()}=`))!.split(';')[0]!
+    break
+  }
+  resetRateLimiters()
+  await RateLimiter.resetAttempts(`2fa:${userId}`)
+}
+assert(stranded, 'the last code signs in')
+assert.equal((await post(disablePath, { password }, { cookie })).status, 422, 'another session still needs a code')
+assert.equal((await post(disablePath, { password }, { cookie: stranded })).status, 200)
+assert.equal((await getTwoFactorState(userId)).enabled, false)
+await RateLimiter.resetAttempts(`2fa:${userId}`)
+resetRateLimiters()
+// That signed the first device out, so it signs in again.
+here = await Auth.loginUsingId(userId)
+cookie = `${authCookieName()}=${here!.token}`
 
 // 9. The same holds for deleting the account: a recovery code will do, and a lockout says so.
 const secondSecret = generateTwoFactorSecret()

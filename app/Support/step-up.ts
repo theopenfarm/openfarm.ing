@@ -7,7 +7,8 @@ import { opsKvDelete, opsKvGet, opsKvSet } from './sqlite-kv'
 /**
  * Asking again who is at the keyboard, before the few actions an unattended
  * browser must not be able to do: ending holiday mode, releasing a legal hold,
- * exporting evidence and changing the disarm PINs.
+ * exporting evidence or the whole account, compiling a predator dossier and
+ * changing the disarm PINs.
  *
  * What counts is a password or second-factor check on this very session within
  * the last five minutes: at sign-in, or at `POST /api/auth/confirm` since. A
@@ -66,6 +67,16 @@ const stepKey = (step: CodedStep) => `${step.action}:${keyOf(step.token)}`
  */
 export function holdCheck(step: CodedStep, userId: number): void {
   opsKvSet(NS_STEP_UP, stepKey(step), userId, STEP_UP_SECONDS)
+}
+
+/**
+ * Somebody who got in with a recovery code has lost their authenticator, and
+ * that code may have been the last. For five minutes they can turn two-factor
+ * sign-in off or make new codes without being asked for another one.
+ */
+export function holdAfterRecovery(token: string, userId: number): void {
+  for (const action of ['disable_two_factor', 'recovery_codes', 'delete_account'] as const)
+    holdCheck({ action, token }, userId)
 }
 
 export function checkStands(step: CodedStep, userId: number): boolean {

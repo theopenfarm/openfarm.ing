@@ -5,6 +5,7 @@ import {
   consumeTwoFactorChallenge,
   passkeySignInRefusal,
   passkeySignInRequired,
+  remainingTwoFactorRecoveryCodes,
   shouldSecureAuthCookie,
 } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
@@ -14,10 +15,10 @@ import { rateLimit } from '@stacksjs/router'
 import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 import type { IssuedSession } from '../../Support/issue-session'
 import { issueSession, sessionBody, sessionCookies, sessionStart } from '../../Support/issue-session'
-import { checkSecondFactor, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
+import { checkSecondFactor, isRecoveryCode, isSecondFactorCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { opsKvDelete, opsKvSetIfAbsent, opsKvUpdate } from '../../Support/sqlite-kv'
-import { checkStands, noteCredentialCheck, releaseCheck } from '../../Support/step-up'
+import { checkStands, holdAfterRecovery, noteCredentialCheck, releaseCheck } from '../../Support/step-up'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' }
 const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
@@ -171,7 +172,7 @@ export default new Action({
         if (cookieChallenge)
           lockedHeaders.append('Set-Cookie', clearTwoFactorCookie())
         if (wantsHtml(request)) {
-          lockedHeaders.set('Location', localizedLocation('/login?e=failed', request))
+          lockedHeaders.set('Location', localizedLocation(loginPath('failed', request), request))
           return new Response(null, { status: 303, headers: lockedHeaders })
         }
         lockedHeaders.set('Content-Type', 'application/json')
@@ -181,7 +182,7 @@ export default new Action({
       const checked = await checkSecondFactor(pendingUserId, code, step)
       if (!checked.ok && checked.reason === 'locked') {
         if (wantsHtml(request))
-          return seeOther('/login?e=locked', request)
+          return promptAgain('locked', request)
         return Response.json({ ok: false, message: 'Too many invalid 2FA attempts; try again later.' }, { status: 429, headers: { ...PRIVATE_HEADERS, 'Retry-After': String(checked.retryAfter) } })
       }
 
@@ -193,7 +194,7 @@ export default new Action({
           if (cookieChallenge)
             lockedHeaders.append('Set-Cookie', clearTwoFactorCookie())
           if (wantsHtml(request)) {
-            lockedHeaders.set('Location', localizedLocation('/login?e=failed', request))
+            lockedHeaders.set('Location', localizedLocation(loginPath('failed', request), request))
             return new Response(null, { status: 303, headers: lockedHeaders })
           }
           lockedHeaders.set('Content-Type', 'application/json')
@@ -209,7 +210,7 @@ export default new Action({
         await consumeTwoFactorChallenge(challengeToken).catch(() => null)
         opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
         if (wantsHtml(request))
-          return seeOther('/login?e=passkey', request)
+          return promptAgain('passkey', request)
         return Response.json(passkeySignInRefusal(), { status: 403, headers: PRIVATE_HEADERS })
       }
 
@@ -251,11 +252,15 @@ export default new Action({
     try {
       opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
       noteCredentialCheck(session.token, pendingUserId)
+      if (isRecoveryCode(code))
+        holdAfterRecovery(session.token, pendingUserId)
     }
     catch (error) {
       // Signed in all the same: the protected actions will just ask again.
       log.warn(`[two-factor] could not note the check of user ${pendingUserId}: ${error instanceof Error ? error.message : String(error)}`)
     }
+    // Nothing would get them in next time, so they are taken to where they can change that.
+    const lastCode = isRecoveryCode(code) && await remainingTwoFactorRecoveryCodes(pendingUserId).then(left => left === 0, () => false)
     const headers = new Headers({ ...PRIVATE_HEADERS, Vary: 'Cookie' })
     for (const cookie of sessionCookies(session, request))
       headers.append('Set-Cookie', cookie)
@@ -263,7 +268,7 @@ export default new Action({
       headers.append('Set-Cookie', clearTwoFactorCookie())
 
     if (wantsHtml(request)) {
-      headers.set('Location', localizedLocation(sessionStart(session, nextPath(request)), request))
+      headers.set('Location', localizedLocation(lastCode ? '/two-factor/setup?e=last_code' : sessionStart(session, nextPath(request)), request))
       return new Response(null, { status: 303, headers })
     }
 

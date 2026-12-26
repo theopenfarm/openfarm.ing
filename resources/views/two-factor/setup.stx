@@ -40,7 +40,8 @@ let codesLeft = null
 let disableCodeStands = false
 let codesCodeStands = false
 
-if (farmer?.id) {
+// A support view must not show the person's setup key, take their codes or start a setup in their name.
+if (farmer?.id && !farmer.impersonation) {
   try {
     const userId = Number(farmer.id)
     const state = await authPkg.getTwoFactorState(userId)
@@ -134,6 +135,8 @@ async function copyCodes(codes: string) {
     <p id="tfa-error" role="alert" class="mt-6 p-4 text-[0.9rem] console-banner console-banner-error">
       @if (setupError)
         {{ setupError }}
+      @elseif (errCode === 'last_code')
+        {t:twoFactorSetup.errLastCode}
       @elseif (errCode === 'expired')
         {t:twoFactorSetup.errExpired}
       @elseif (errCode === 'locked')
@@ -157,6 +160,8 @@ async function copyCodes(codes: string) {
       <p class="text-[0.92rem] text-[var(--text-2)]">{t:auth.signInLede}</p>
       <a href="{{ localePrefix }}/login?next={{ encodeURIComponent(localePrefix + '/two-factor/setup') }}" class="mt-4 btn btn-primary">{t:auth.signIn}</a>
     </div>
+  @elseif (farmer.impersonation)
+    <p class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] text-[0.92rem] text-[var(--text-2)]">{t:twoFactorSetup.supportView}</p>
   @elseif (tfaEnabled)
     @if (recoveryCodes.length > 0)
       <section aria-labelledby="recovery-heading" class="mt-8 p-6 bg-[var(--panel)] border border-[var(--accent)] rounded-[10px]">

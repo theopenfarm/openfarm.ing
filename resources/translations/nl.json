@@ -2647,7 +2647,9 @@
     "codesLow": "Maak nu nieuwe aan, voordat u er een nodig hebt en er geen over is.",
     "codesRegenerateBody": "Nieuwe codes vervangen alle codes die u nu hebt.",
     "codesRegenerate": "Nieuwe herstelcodes maken",
-    "codesConfirm": "Al uw herstelcodes vervangen? De codes die u hebt bewaard, werken dan niet meer."
+    "codesConfirm": "Al uw herstelcodes vervangen? De codes die u hebt bewaard, werken dan niet meer.",
+    "errLastCode": "U hebt ingelogd met uw laatste herstelcode. Maak nu nieuwe codes of schakel aanmelden in twee stappen uit: zonder uw authenticator-app kunt u anders niet meer inloggen. De komende vijf minuten wordt hier geen code gevraagd.",
+    "supportView": "Aanmelden in twee stappen wordt in een supportweergave niet getoond."
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Noodstop van de vloot bevestigen? Alle actieve kuddeverplaatsingen worden direct afgebroken, geplande vluchten geannuleerd en automatische functies gepauzeerd.",
@@ -3016,7 +3018,10 @@
     "complianceDsarStatutoryBasis": "Wettelijke bewaargrond (optioneel)",
     "complianceDsarUpdateSubmit": "Verzoek bijwerken",
     "loneUnheard": "Als u zich niet meldt, hoort alleen uzelf dat: niemand anders krijgt de alarmen van dit bedrijf.",
-    "loneUnheardFix": "Plaatsvervanger opgeven"
+    "loneUnheardFix": "Plaatsvervanger opgeven",
+    "duressReaches": "De tweede pincode waarschuwt uw plaatsvervanger, meldkamer of webhooks. Hier, op uw telefoon en in uw mailbox is daar niets van te zien.",
+    "duressReachesNobody": "De tweede pincode zou niemand bereiken: dit bedrijf heeft geen plaatsvervanger met e-mailadres, geen meldkamer en geen webhook.",
+    "duressAddContact": "Contact toevoegen"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",

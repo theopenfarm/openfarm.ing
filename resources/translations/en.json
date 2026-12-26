@@ -2647,7 +2647,9 @@
     "codesLow": "Make new ones now, before you need one and have none left.",
     "codesRegenerateBody": "New codes replace every code you have now.",
     "codesRegenerate": "Make new recovery codes",
-    "codesConfirm": "Replace all your recovery codes? The ones you saved stop working."
+    "codesConfirm": "Replace all your recovery codes? The ones you saved stop working.",
+    "errLastCode": "You signed in with your last recovery code. Make new codes now, or turn two-factor sign-in off: without your authenticator you could not sign in again. For the next five minutes you are not asked for a code here.",
+    "supportView": "Two-factor sign-in is not shown in a support view."
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Confirm Emergency Fleet Halt? This immediately aborts all active herding moves, cancels scheduled flights, and pauses automated capabilities.",
@@ -3016,7 +3018,10 @@
     "complianceDsarStatutoryBasis": "Statutory override basis (optional)",
     "complianceDsarUpdateSubmit": "Save DSAR update",
     "loneUnheard": "If you miss a check-in, only you are told: nobody else gets this holding's alarms.",
-    "loneUnheardFix": "Name a deputy"
+    "loneUnheardFix": "Name a deputy",
+    "duressReaches": "The second PIN alerts your deputy, control room or webhooks. Nothing about it shows here, on your phone or in your mailbox.",
+    "duressReachesNobody": "The second PIN would reach nobody: this holding has no deputy with an email address, no control room and no webhook.",
+    "duressAddContact": "Add a contact"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",

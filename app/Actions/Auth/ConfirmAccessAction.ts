@@ -1,10 +1,11 @@
 import { Action } from '@stacksjs/actions'
+import { getTwoFactorState } from '@stacksjs/auth'
 import { rateLimit } from '@stacksjs/router'
 import { isSafeRelativeRedirectPath, seeOther, wantsHtml } from '../../Support/formResponse'
-import { checkAccountHolder } from '../../Support/reauthenticate'
+import { checkAccountHolder, isRecoveryCode, readSecondFactorCode } from '../../Support/reauthenticate'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requestSessionToken, userFromNativeRequest } from '../../Support/session'
-import { noteCredentialCheck, releaseCheck, STEP_UP_SECONDS } from '../../Support/step-up'
+import { holdAfterRecovery, noteCredentialCheck, releaseCheck, STEP_UP_SECONDS } from '../../Support/step-up'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -56,6 +57,8 @@ export default new Action({
 
     noteCredentialCheck(token, Number(farmer.id))
     releaseCheck(step)
+    if (isRecoveryCode(readSecondFactorCode(request)) && (await getTwoFactorState(Number(farmer.id))).enabled)
+      holdAfterRecovery(token, Number(farmer.id))
     return html
       ? seeOther(next, request)
       : Response.json({ ok: true, valid_for_seconds: STEP_UP_SECONDS }, { headers: PRIVATE_JSON })

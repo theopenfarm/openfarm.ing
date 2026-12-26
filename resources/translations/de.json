@@ -2647,7 +2647,9 @@
     "codesLow": "Erstellen Sie jetzt neue, bevor Sie einen brauchen und keiner mehr übrig ist.",
     "codesRegenerateBody": "Neue Codes ersetzen alle Codes, die Sie jetzt haben.",
     "codesRegenerate": "Neue Wiederherstellungscodes erstellen",
-    "codesConfirm": "Alle Wiederherstellungscodes ersetzen? Ihre gespeicherten Codes funktionieren dann nicht mehr."
+    "codesConfirm": "Alle Wiederherstellungscodes ersetzen? Ihre gespeicherten Codes funktionieren dann nicht mehr.",
+    "errLastCode": "Sie haben sich mit Ihrem letzten Wiederherstellungscode angemeldet. Erstellen Sie jetzt neue Codes oder schalten Sie die Zwei-Faktor-Anmeldung aus: Ohne Ihre Authenticator-App kämen Sie sonst nicht mehr hinein. In den nächsten fünf Minuten wird hier kein Code verlangt.",
+    "supportView": "Die Zwei-Faktor-Anmeldung wird in der Support-Ansicht nicht angezeigt."
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Not-Halt der Flotte bestätigen? Alle aktiven Herdenbewegungen werden sofort abgebrochen, geplante Flüge abgesagt und automatisierte Funktionen pausiert.",
@@ -3016,7 +3018,10 @@
     "complianceDsarStatutoryBasis": "Gesetzliche Aufbewahrungsgrundlage (optional)",
     "complianceDsarUpdateSubmit": "Anfrage aktualisieren",
     "loneUnheard": "Bleibt Ihre Rückmeldung aus, erfahren nur Sie selbst davon: Niemand sonst bekommt die Alarme dieses Betriebs.",
-    "loneUnheardFix": "Vertretung eintragen"
+    "loneUnheardFix": "Vertretung eintragen",
+    "duressReaches": "Die zweite PIN alarmiert Ihre Vertretung, Leitstelle oder Webhooks. Hier, auf Ihrem Telefon und in Ihrem Postfach ist davon nichts zu sehen.",
+    "duressReachesNobody": "Die zweite PIN würde niemanden erreichen: Dieser Betrieb hat keine Vertretung mit E-Mail-Adresse, keine Leitstelle und keinen Webhook.",
+    "duressAddContact": "Kontakt hinzufügen"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
