@@ -56,6 +56,22 @@ describe('alarm issues', () => {
     expect(Object.keys(texts).filter(name => /gh issue list[^\n]*--author/.test(texts[name]!))).toEqual([])
   })
 
+  it('follows what the watch on production found', () => {
+    const { jobs } = Bun.YAML.parse(readFileSync(join(root, '.github/workflows/watch.yml'), 'utf8')) as { jobs: { probe: { steps: { name: string, run?: string }[] } } }
+    const script = jobs.probe.steps.find(step => step.name === 'Open or close the issue')!.run!
+    const watch = (ok: string) => {
+      writeFileSync(join(folder, 'calls'), '')
+      const ran = Bun.spawnSync(['bash', '-e', '-c', script], { cwd: root, env: { PATH: `${folder}:${process.env.PATH}`, GH_REPO: 'farm/repo', OK: ok, TITLE: title, URL: 'https://farm.test/docs/', CODE: '403', RUN: 'run' }, timeout: 20_000 })
+      expect(ran.exitCode).toBe(0)
+      return readFileSync(join(folder, 'calls'), 'utf8').split('\n').filter(Boolean).map(call => call.split(' ').slice(0, 3).join(' '))
+    }
+    writeFileSync(join(folder, 'issues.json'), JSON.stringify([{ number: 48, title, author: bot }]))
+    expect(watch('true')).toEqual(['issue close 48'])
+    writeFileSync(join(folder, 'issues.json'), '[]')
+    expect(watch('false')).toEqual(['issue create --title'])
+    expect(watch('true')).toEqual([])
+  })
+
   it('reports the native app test unless a newer run replaced it', () => {
     const { jobs } = Bun.YAML.parse(readFileSync(join(root, '.github/workflows/native-e2e.yml'), 'utf8')) as { jobs: Record<string, { if?: string, needs?: string, permissions?: object }> }
     expect(jobs.report).toMatchObject({ needs: 'macos', if: '${{ !cancelled() }}', permissions: { issues: 'write' } })
