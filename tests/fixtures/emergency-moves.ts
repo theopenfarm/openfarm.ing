@@ -4,6 +4,7 @@ import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
 import PlanHerdMoves from '../../app/Jobs/PlanHerdMoves'
 import { authoriseMove, planMove, startMove } from '../../app/Support/herding/moves'
+import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
 import { daylitPlace } from '../support/daylight'
 
@@ -84,6 +85,18 @@ const unplacedAuthorised = await authoriseMove(1, Number(unplaced.move!.id), 1, 
 assert.ok(unplacedAuthorised.ok, unplacedAuthorised.error ?? 'refused')
 assert.match(unplacedAuthorised.warnings!.join(' '), /no block recorded/)
 assert.ok((await startMove(1, Number(unplaced.move!.id))).ok)
+
+// A mob may leave a block that was sprayed under it, and may not enter or cross one.
+clearMoves()
+clearThreats()
+const spray = (fieldId: number) => recordFieldSprayLockout({ farmId: 1, fieldId, productName: 'Test', reiHours: 24, phiDays: 14, grazingBanDays: 14 })
+spray(1)
+const offSprayed = await plan('manual')
+assert.ok(offSprayed.ok, offSprayed.error ?? 'refused')
+clearMoves()
+spray(2)
+assert.match((await plan('manual')).error!, /Block 2 is under active pesticide grazing lockout/)
+assert.match((await plan('manual', 3)).error!, /Block 2 is under active pesticide grazing lockout/, 'a block on the way counts')
 
 db.close()
 console.log(JSON.stringify({ oracle: 'emergency-moves', leavesFire: true, entersNoThreat: true, unplacedWarns: true }))

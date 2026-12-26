@@ -254,7 +254,8 @@ export async function checkRoute(farmId: number, herd: any, ids: number[], corri
     if (!reserved.length || reserved.some(id => ids.includes(id)))
       return 'Another live move reserves this route or needs replanning.'
   }
-  return checkGrazingLockoutsForBlocks(farmId, ids, now)
+  // The mob may always leave the block it stands on: a sprayed one is what it has to get off.
+  return checkGrazingLockoutsForBlocks(farmId, ids.slice(1), now)
 }
 
 /** What the planner chose for a move's route, for the page to describe. */
