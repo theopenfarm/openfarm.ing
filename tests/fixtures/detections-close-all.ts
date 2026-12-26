@@ -62,6 +62,8 @@ assert.equal((await submit('/api/dashboard/detections/bulk', { ...fields, farm_i
 for (const refused of [
   { all_open_through: fields.all_open_through, intent: 'treated' },
   { ...fields, all_open_through: '-1' },
+  { ...fields, list: 'severity=worst' },
+  { ...fields, list: 'field=north' },
   { ...fields, intent: 'open' },
   { ...fields, intent: 'confirm' },
 ])

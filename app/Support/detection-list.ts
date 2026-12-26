@@ -23,6 +23,12 @@ export function detectionListState(params: URLSearchParams): DetectionListState 
   }
 }
 
+/** Whether a list names a filter that cannot be read. Dropping it would widen what gets closed. */
+export function hasUnreadableFilter(params: URLSearchParams): boolean {
+  const { fieldId, kind, severity } = detectionListState(params).filter
+  return Boolean((params.get('field') && !fieldId) || (params.get('kind') && !kind) || (params.get('severity') && !severity))
+}
+
 export function isFiltered(filter: DetectionFilter): boolean {
   return Boolean(filter.fieldId || filter.kind || filter.severity)
 }

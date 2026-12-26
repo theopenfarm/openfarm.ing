@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
 import { closeOpenDetections, coordinates, detectionIds, detectionStatus, updateDetections } from '../../Support/detection-workflow'
-import { backToDetections, detectionListState } from '../../Support/detection-list'
+import { backToDetections, detectionListState, hasUnreadableFilter } from '../../Support/detection-list'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { everyDetectionFor } from '../../Support/dashboard'
@@ -51,9 +51,10 @@ export const DetectionBulkAction = new Action({
     if (request.get('all_open_through') != null) {
       const throughId = holdingId(request.get('all_open_through'))
       const holding = access.reach.find(item => item.id === redirectFarmId)
-      if ((targetStatus !== 'treated' && targetStatus !== 'dismissed') || throughId === null || !holding)
-        return wantsHtml(request) ? back('e=unknown') : Response.json({ ok: false, message: 'Name one of your holdings, the newest detection to include, and treated or dismissed.' }, { status: 422, headers: PRIVATE_JSON })
-      const closed = await closeOpenDetections(holding, throughId, targetStatus, detectionListState(new URLSearchParams(String(request.get('list') ?? ''))).filter)
+      const list = new URLSearchParams(String(request.get('list') ?? ''))
+      if ((targetStatus !== 'treated' && targetStatus !== 'dismissed') || throughId === null || !holding || hasUnreadableFilter(list))
+        return wantsHtml(request) ? back('e=unknown') : Response.json({ ok: false, message: 'Name one of your holdings, the newest detection to include, treated or dismissed, and in list only a field, kind and severity that exist.' }, { status: 422, headers: PRIVATE_JSON })
+      const closed = await closeOpenDetections(holding, throughId, targetStatus, detectionListState(list).filter)
       return wantsHtml(request)
         ? back(`ok=${targetStatus}&updated=${closed.updated}&skipped=${closed.skipped}`)
         : Response.json({ ok: true, ...closed, status: targetStatus }, { headers: PRIVATE_JSON })
