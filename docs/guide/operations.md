@@ -226,15 +226,27 @@ and an hour for the rest.
 - **`GET /api/health/ready`:** Dependency readiness probe verifying SQLite operational store availability, WAL headroom (`< 128 MiB`), and external weather circuit-breaker state (HTTP `200` when `ok`/`degraded`, HTTP `503` when a critical dependency fails). The deploy probes this and rolls a release back on `503`, so a stopped scheduler or queue worker shows only as `degraded`: a new server has run no job yet.
 - **`GET /api/health/jobs`:** Background work probe for an outside monitor. HTTP `503` when the scheduler has reported no five-minute job for 15 minutes, no queue worker has reported for a minute, or a job has missed two runs. HTTP `200` with `status: "degraded"` when a job's last run failed or it has not run for the first time yet; `jobs` names each one.
 
+`/ready` answers with one entry per check:
+
 ```json
 {
+  "ok": true,
   "status": "ok",
-  "checks": {
-    "sqlite": { "ok": true, "walBytes": 4218880 },
-    "weatherCircuitBreaker": { "open": false }
-  }
+  "checkedAt": "2026-12-26T21:25:07.710Z",
+  "checks": [
+    { "name": "sqlite_operational_store", "status": "ok", "critical": true },
+    { "name": "primary_database", "status": "ok", "critical": true },
+    { "name": "sqlite_wal_headroom", "status": "ok", "critical": false },
+    { "name": "weather_upstream", "status": "ok", "critical": false, "detail": "closed" },
+    { "name": "scheduled_jobs", "status": "ok", "critical": false },
+    { "name": "queue_worker", "status": "ok", "critical": false }
+  ]
 }
 ```
+
+A check's `status` is `ok`, `degraded` or `fail`, with the reason in `detail`.
+Only the two databases can `fail`. When the state of the scheduler and the queue
+cannot be read at all, one `background_work` entry stands in for the last two.
 
 The `Watch production` workflow asks from outside: the home page, `/ready`,
 `/jobs` and the docs. After three failures within two minutes it opens a GitHub
@@ -254,7 +266,9 @@ test of the macOS app.
 
 ## OpenMetrics / Prometheus telemetry (`GET /api/health/metrics`)
 
-In production this answers `401` until `METRICS_SCRAPE_TOKEN` is set in
+`METRICS_SCRAPE_TOKEN` is not set in production yet (December 2026), so a
+monitoring system is refused and the alerting rules below have nothing to read.
+Every deploy warns about it. In production this answers `401` until the token is set in
 `.env.production` (a long random value, `openssl rand -hex 32`), except to a
 signed-in platform administrator. The scraper sends it as
 `Authorization: Bearer <token>`. Pass `?format=json` for a structured JSON

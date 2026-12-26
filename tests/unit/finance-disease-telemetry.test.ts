@@ -272,5 +272,12 @@ describe('Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Audit Fixe
 
     const readyRes = await HealthReadyAction.handle(makeMockRequest())
     expect(readyRes.status).toBe(200)
+
+    // The runbook shows this answer: the same fields and the same checks.
+    const answer = await readyRes.json() as { checks: Array<{ name: string, critical: boolean }> }
+    const shown = /`\/ready` answers with one entry per check:\n\n```json\n([\s\S]+?)```/.exec(await Bun.file('docs/guide/operations.md').text())![1]!
+    const documented = JSON.parse(shown) as typeof answer
+    expect(Object.keys(documented)).toEqual(Object.keys(answer))
+    expect(documented.checks.map(({ name, critical }) => ({ name, critical }))).toEqual(answer.checks.map(({ name, critical }) => ({ name, critical })))
   })
 })
