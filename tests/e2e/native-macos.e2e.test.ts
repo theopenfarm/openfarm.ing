@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -414,6 +414,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
       const sandboxDir = mkdtempSync(join(tmpdir(), 'openfarm-e2e-live-'))
       const appName = `OpenFarmingE2E-${process.pid}-${Date.now().toString(36)}`
       const dataDir = join(homedir(), 'Library/Application Support', appName)
+      const logFile = join(homedir(), 'Library/Logs', `${appName}.log`)
       const stacksConfigDir = join(sandboxDir, 'stacks')
       mkdirSync(dataDir, { recursive: true })
       mkdirSync(stacksConfigDir, { recursive: true })
@@ -635,10 +636,16 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           app.assertNoErrors().assertNoSessionError().assertPureNative()
         })
       }
+      catch (error) {
+        // The agent writes to this file, not to the driver's output, and it is removed below.
+        const log = existsSync(logFile) ? readFileSync(logFile, 'utf8').slice(-4000) : 'the app wrote no log'
+        console.error(`App log:\n${log}`)
+        throw error
+      }
       finally {
         rmSync(sandboxDir, { recursive: true, force: true })
         rmSync(dataDir, { recursive: true, force: true })
-        rmSync(join(homedir(), 'Library/Logs', `${appName}.log`), { force: true })
+        rmSync(logFile, { force: true })
       }
     })
   }, 60_000)

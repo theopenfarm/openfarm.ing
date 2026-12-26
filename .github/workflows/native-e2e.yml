@@ -15,6 +15,8 @@ on:
       - 'scripts/home-app-bundle.ts'
       - 'scripts/slim-zig-js.ts'
       - 'tests/e2e/**'
+      # Craft, which builds the window, is pinned here.
+      - 'package.json'
       - '.github/workflows/native-e2e.yml'
   schedule:
     - cron: '40 4 * * 1'
