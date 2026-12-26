@@ -126,7 +126,7 @@ for (const [page, people] of Object.entries(cannotRead)) {
 // Every download a page offers opens for the person it is offered to.
 for (const person of [owner, manager, agronomist, contractor, watch, fieldAgronomist, staff]) {
   const offered = new Set<string>()
-  for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/security', 'dashboard/sustainability', 'dashboard/portfolio']) {
+  for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/security', 'dashboard/sustainability', 'dashboard/integrations', 'dashboard/portfolio']) {
     const html = markup(await renderPage(page, { token: person.token, query: `farm=${farm.id}` }))
     for (const [, href] of html.matchAll(/href="(\/api\/[^"]+)"/g))
       offered.add(href!.replaceAll('&amp;', '&'))
@@ -137,6 +137,9 @@ for (const person of [owner, manager, agronomist, contractor, watch, fieldAgrono
     if (href.startsWith('/api/stream/'))
       continue
     const answer = await read(href, person.token)
+    // An evidence file asks for the password again first: a browser is sent to that page.
+    if (answer.status === 403 && (await answer.clone().json() as { code?: string }).code === 'step_up_required')
+      continue
     assert(![401, 403].includes(answer.status), `${person.email}: ${href} answers ${answer.status}`)
   }
 }
