@@ -58,8 +58,9 @@ import {
   updateDetectionStatus,
   updateFarmCapability,
 } from '../openfarm-client'
+import { fill, i18n, plural } from '../native-i18n'
 import { aircraftToFly, BRIEFING_INPUTS, clockNow, disarmsPerimeter, HERDING_CONFIRM_MS, herdingDoneText, herdingNotes, holdingLoader, lastCheckedText, nativeErrorText, readBriefingInputs, refusedText, secondTap, sendOrQueue } from '../native-actions'
-import { securityModeLabel } from '../../functions/openfarm-tones'
+import { detectionKindLabel, detectionSeverityTone, flightPurposeLabel, securityModeLabel } from '../../functions/openfarm-tones'
 import {
   copyToClipboard,
   getDesktopUpdateStatus,
@@ -243,10 +244,10 @@ async function refreshSecurityAndFleet(): Promise<void> {
     securityOverview.set(sec)
     securityCheckedAt.set(clockNow())
   }
-  securityError.set(sec ? '' : nativeErrorText(failed, 'Could not refresh security'))
+  securityError.set(sec ? '' : nativeErrorText(failed, i18n.native.mobile.security.refreshFailed))
   if (flt)
     fleetSummary.set(flt)
-  fleetError.set(flt ? '' : nativeErrorText(fleetFailed, 'Could not refresh the fleet'))
+  fleetError.set(flt ? '' : nativeErrorText(fleetFailed, i18n.native.mobile.fleet.refreshFailed))
 }
 
 let briefingRefreshSeq = 0
@@ -272,7 +273,7 @@ async function refreshBriefing(): Promise<void> {
   catch (error) {
     if (seq !== briefingRefreshSeq)
       return
-    briefingNotice.set(nativeErrorText(error, 'Could not refresh the briefing'))
+    briefingNotice.set(nativeErrorText(error, i18n.native.mobile.briefing.refreshFailed))
   }
   finally {
     if (seq === briefingRefreshSeq)
@@ -304,11 +305,11 @@ async function issueDesktopFeuerwehrPass(): Promise<void> {
   }
   const gateLabel = emergencyPassGate().trim()
   if (!gateLabel) {
-    briefingNotice.set('Say which gate they should use first.')
+    briefingNotice.set(i18n.native.mobile.briefing.sayGateFirst)
     return
   }
   if (!passTap.confirmed('issue')) {
-    briefingNotice.set('Anyone with the link can open this pass for 4 hours. Click again within 10 seconds to create it.')
+    briefingNotice.set(i18n.native.desktop.briefing.confirmIssue)
     return
   }
   try {
@@ -321,10 +322,10 @@ async function issueDesktopFeuerwehrPass(): Promise<void> {
       passCopied.set(true)
       resetPassCopied.start()
     }
-    briefingNotice.set(`Fire brigade pass for ${gateLabel} created for 4 hours${copied ? ' and copied to the clipboard' : ''}.`)
+    briefingNotice.set(fill(copied ? i18n.native.mobile.briefing.passCreatedCopied : i18n.native.mobile.briefing.passCreated, { gate: gateLabel }))
   }
   catch (error) {
-    briefingNotice.set(nativeErrorText(error, 'No pass was created'))
+    briefingNotice.set(nativeErrorText(error, i18n.native.mobile.briefing.passNotCreated))
   }
 }
 
@@ -333,17 +334,17 @@ async function endEmergencyPass(): Promise<void> {
   if (!cur || !emergencyPassId())
     return
   if (!passTap.confirmed('end')) {
-    briefingNotice.set('The link will stop working for everyone who has it. Click again within 10 seconds to end it.')
+    briefingNotice.set(i18n.native.desktop.briefing.confirmEnd)
     return
   }
   try {
     await revokeEmergencyPass(cur, emergencyPassId())
     emergencyPassUrl.set('')
     emergencyPassId.set('')
-    briefingNotice.set('The pass has ended. Its link no longer works.')
+    briefingNotice.set(i18n.native.mobile.briefing.passEnded)
   }
   catch (error) {
-    briefingNotice.set(nativeErrorText(error, 'The pass still works'))
+    briefingNotice.set(nativeErrorText(error, i18n.native.mobile.briefing.passStillWorks))
   }
 }
 
@@ -371,10 +372,10 @@ async function startOrCheckInDesktopLoneWorker(): Promise<void> {
       if (!res.ok && (res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? ''))) {
         loneWorkerSessionId.set('')
         saveLoneWorkerSessionId(cur, '')
-        securityActionMsg.set('Previous lone-worker shift expired. Click again to start a new shift.')
+        securityActionMsg.set(i18n.native.desktop.lone.shiftExpired)
         return
       }
-      securityActionMsg.set(res.ok ? 'Lone-worker check-in recorded.' : (res.error || 'Check-in failed.'))
+      securityActionMsg.set(res.ok ? i18n.native.desktop.lone.checkInRecorded : (res.error || i18n.native.desktop.lone.checkInFailed))
       return
     }
     if (!loneSetupOpen()) {
@@ -398,14 +399,14 @@ async function startOrCheckInDesktopLoneWorker(): Promise<void> {
       loneLocation.set('')
       loneRopsChecked.set(false)
       loneGasMonitor.set(false)
-      securityActionMsg.set('Lone-worker dead-man switch active (30 min check-in interval).')
+      securityActionMsg.set(i18n.native.desktop.lone.switchActive)
     }
     else {
-      securityActionMsg.set(res.error || 'Could not start lone-worker shift.')
+      securityActionMsg.set(res.error || i18n.native.desktop.lone.startFailed)
     }
   }
   catch (error) {
-    securityActionMsg.set(nativeErrorText(error, 'The lone-worker timer was not updated'))
+    securityActionMsg.set(nativeErrorText(error, i18n.native.mobile.security.timerNotUpdated))
   }
   finally {
     loneWorkerBusy.set(false)
@@ -426,14 +427,14 @@ async function endDesktopLoneWorkerShift(): Promise<void> {
     if (res.ok || res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? '')) {
       loneWorkerSessionId.set('')
       saveLoneWorkerSessionId(cur, '')
-      securityActionMsg.set('Lone-worker shift ended safely.')
+      securityActionMsg.set(i18n.native.desktop.lone.shiftEnded)
     }
     else {
-      securityActionMsg.set(res.error || 'Could not end lone-worker shift.')
+      securityActionMsg.set(res.error || i18n.native.desktop.lone.endFailed)
     }
   }
   catch (error) {
-    securityActionMsg.set(nativeErrorText(error, 'The shift is still running'))
+    securityActionMsg.set(nativeErrorText(error, i18n.native.mobile.security.shiftStillRunning))
   }
   finally {
     loneWorkerBusy.set(false)
@@ -442,17 +443,17 @@ async function endDesktopLoneWorkerShift(): Promise<void> {
 
 async function switchNativeSecurityMode(mode: string): Promise<void> {
   if (disarmsPerimeter(securityOverview()?.mode, mode) && !modeTap.confirmed(mode)) {
-    securityActionMsg.set(`This stops watching the perimeter. Click ${securityModeLabel(mode)} again within 10 seconds to confirm.`)
+    securityActionMsg.set(fill(i18n.native.desktop.security.disarmHint, { mode: securityModeLabel(mode) }))
     return
   }
   modeTap.clear()
   try {
     await setFarmSecurityMode(profile(), mode)
-    securityActionMsg.set(`Security mode updated to ${securityModeLabel(mode)}.`)
+    securityActionMsg.set(fill(i18n.native.desktop.security.modeUpdated, { mode: securityModeLabel(mode) }))
     await refreshSecurityAndFleet()
   }
   catch (error) {
-    securityActionMsg.set(nativeErrorText(error, 'Could not change the security mode'))
+    securityActionMsg.set(nativeErrorText(error, i18n.native.mobile.security.modeNotChanged))
   }
 }
 
@@ -473,9 +474,9 @@ async function runNativeEmergencyHalt(force = false): Promise<void> {
     haltDisarmTimer = setTimeout(() => {
       haltConfirmArmed.set(false)
       haltDisarmTimer = null
-      securityActionMsg.set('Emergency Fleet Halt confirmation expired (disarmed).')
+      securityActionMsg.set(i18n.native.desktop.security.haltExpired)
     }, 10_000)
-    securityActionMsg.set('Confirm Emergency Fleet Halt within 10s by clicking again or pressing Cmd+Shift+H again.')
+    securityActionMsg.set(i18n.native.desktop.security.haltPrompt)
     return
   }
   clearHaltDisarmTimer()
@@ -483,7 +484,7 @@ async function runNativeEmergencyHalt(force = false): Promise<void> {
   const res = await triggerFleetEmergencyHaltDetailed(profile(), 'Emergency Fleet Halt triggered from macOS Open Farming app.').catch(error => ({
     ok: false,
     status: 0,
-    message: nativeErrorText(error, 'The halt was NOT sent'),
+    message: nativeErrorText(error, i18n.native.mobile.security.haltNotSent),
   }))
   // The account's holdings may only have been looked up for the halt.
   profile.set(activeProfile())
@@ -614,12 +615,12 @@ const readinessScore = derived(() => computeReadinessScore(detections(), flights
 const readinessLabel = derived(() => {
   const s = readinessScore()
   if (s === null)
-    return 'NO DATA YET'
+    return i18n.native.desktop.overview.readyNoData
   if (s >= 88)
-    return 'FIELD READY'
+    return i18n.native.desktop.overview.readyField
   if (s >= 70)
-    return 'ATTENTION'
-  return 'ACTION NEEDED'
+    return i18n.native.desktop.overview.readyAttention
+  return i18n.native.desktop.overview.readyAction
 })
 const readinessRingColor = derived(() => {
   const s = readinessScore()
@@ -635,10 +636,10 @@ const readinessRingColor = derived(() => {
 const overviewHeadline = derived(() => {
   const open = openDetectionsCount()
   if (open > 0)
-    return open === 1 ? '1 open detection needs treatment' : `${formatCount(open)} open detections across your fields`
+    return plural(open, i18n.native.desktop.overview.openOne, i18n.native.desktop.overview.openOther, { total: formatCount(open) })
   if (readinessScore() !== null)
-    return 'All monitored fields are clear'
-  return loading() ? 'Loading your fields' : 'Nothing has been flown here yet'
+    return i18n.native.desktop.overview.allClear
+  return loading() ? i18n.native.desktop.overview.loading : i18n.native.desktop.overview.nothingFlown
 })
 
 const coveragePct = derived(() => {
@@ -678,7 +679,7 @@ const filteredDetections = derived(() => {
     if (sev === 'low' && (item.severity === 'high' || item.severity === 'critical' || item.severity === 'medium'))
       return false
     if (q) {
-      const hay = `${item.label} ${item.kind} ${item.field} ${item.severity} ${item.status}`.toLowerCase()
+      const hay = `${item.label} ${item.kind} ${detectionKindLabel(item.kind)} ${item.field} ${item.severity} ${item.status}`.toLowerCase()
       if (!hay.includes(q))
         return false
     }
@@ -699,7 +700,7 @@ const filteredFlights = derived(() => {
     if (st !== 'all' && f.status !== st)
       return false
     if (q) {
-      const hay = `${f.field} ${f.purpose} ${f.status} ${f.flownOn}`.toLowerCase()
+      const hay = `${f.field} ${f.purpose} ${flightPurposeLabel(f.purpose)} ${f.status} ${f.flownOn}`.toLowerCase()
       if (!hay.includes(q))
         return false
     }
@@ -760,28 +761,20 @@ const openSecurityIncidentsCount = derived(() => securityOverview()?.metrics?.op
 const activeSecurityMode = derived(() => securityOverview()?.mode ?? '')
 const briefingItems = derived(() => briefingData()?.items ?? [])
 
-const sectionTitle = derived(() => {
-  const map: Record<Section, string> = {
-    overview: 'Overview',
-    detections: 'Detections',
-    flights: 'Flights & Missions',
-    fields: 'Fields & Surveys',
-    capabilities: 'Capabilities',
-    herding: 'Herding Operations',
-    security: 'Property Security',
-    fleet: 'Fleet & Maintenance',
-    briefing: 'Morning Briefing',
-  }
-  return map[activeSection()]
-})
+/** A status code from the server as a word in the device language, or the code itself when it has none. */
+function statusWord(code: string): string {
+  return (i18n.native.desktop.statusWords as Record<string, string>)[code] ?? code
+}
+
+const sectionTitle = derived(() => i18n.native.desktop.sections[activeSection()])
 
 const detSortLabel = derived(() => {
   const m = detSortBy()
   if (m === 'severity')
-    return 'Sort: Severity'
+    return i18n.native.desktop.detections.sortSeverity
   if (m === 'field')
-    return 'Sort: Field'
-  return 'Sort: Recent'
+    return i18n.native.desktop.detections.sortField
+  return i18n.native.desktop.detections.sortRecent
 })
 
 function cycleDetSort(): void {
@@ -895,7 +888,7 @@ async function copyFilteredDigest(): Promise<void> {
   const md = buildFieldDigestMarkdown(filteredDetections(), {
     farmName: profileName(),
     hostUrl: profile().url || DEFAULT_OPENFARM_URL,
-    filterLabel: detStatusFilter(),
+    filterLabel: detectionStatusLabel(detStatusFilter()),
   })
   if (await copyToClipboard(md)) {
     digestCopied.set(true)
@@ -939,7 +932,7 @@ async function refresh(): Promise<void> {
   catch (err) {
     if (!load.current())
       return
-    errorText.set(err instanceof Error ? err.message : 'Unable to sync Open Farming telemetry.')
+    errorText.set(err instanceof Error ? err.message : i18n.native.desktop.common.syncFailed)
   }
   finally {
     if (load.current())
@@ -952,7 +945,7 @@ async function submitQuickSignIn(): Promise<void> {
     return
   const pending = signInChallenge()
   if (pending ? !signInCode().trim() : (!signInEmail().trim() || !signInPassword())) {
-    signInNotice.set(pending ? 'Enter the code from your authenticator app.' : 'Enter your email and password to sign in.')
+    signInNotice.set(pending ? i18n.native.mobile.settings.enterCode : i18n.native.desktop.signIn.missing)
     return
   }
   actionBusy.set(true)
@@ -971,7 +964,7 @@ async function submitQuickSignIn(): Promise<void> {
     await openCurrentHolding()
   }
   catch (err) {
-    signInNotice.set(err instanceof Error ? err.message : 'Sign-in failed.')
+    signInNotice.set(err instanceof Error ? err.message : i18n.native.desktop.signIn.failed)
   }
   finally {
     actionBusy.set(false)
@@ -988,21 +981,21 @@ function closeQuickSignIn(): void {
 
 const signInHint = derived(() => {
   const pending = signInChallenge()
-  return pending ? `Enter the code from your authenticator app for ${pending.email}, or a recovery code.` : ''
+  return pending ? fill(i18n.native.mobile.settings.enterCodeFor, { email: pending.email }) : ''
 })
 
 const securitySummarySubtitle = derived(() => {
   const sec = securityOverview()
   if (!sec)
-    return 'Perimeter fusion, non-lethal verification, and fleet kill switch.'
-  return `Mode: ${securityModeLabel(sec.mode)} · ${sec.metrics.sensorsOnline}/${sec.metrics.sensorsTotal} sensors online · ${sec.metrics.openIncidents} open`
+    return i18n.native.desktop.security.subtitle
+  return fill(i18n.native.desktop.security.summary, { mode: securityModeLabel(sec.mode), online: sec.metrics.sensorsOnline, total: sec.metrics.sensorsTotal, open: sec.metrics.openIncidents })
 })
 
 const fleetSummarySubtitle = derived(() => {
   const flt = fleetSummary()
   if (!flt)
-    return 'Airframe inspection hours, battery cycles, EASA ID, and OFR-1 E-Stop status.'
-  return `${flt.airworthyCount} airworthy · ${flt.groundedCount} grounded`
+    return i18n.native.desktop.fleet.subtitle
+  return fill(i18n.native.desktop.fleet.counts, { airworthy: flt.airworthyCount, grounded: flt.groundedCount })
 })
 
 function applySelectedDetectionIntent(intent: 'treated' | 'dismiss' | 'reopen'): void {
@@ -1039,10 +1032,10 @@ async function handleDetectionIntent(item: FarmDetection, intent: 'treated' | 'd
     const outcome = await sendOrQueue(cur, `/api/native/detections/${item.id}`, { intent }, () => updateDetectionStatus(cur, item.id, intent))
     pendingOfflineCount.set(pendingOfflineMutationCount(cur))
     detections.set(detections().map(d => d.id === item.id ? { ...d, status, needsReview: false } : d))
-    notifyAction(outcome === 'sent' ? `Marked "${item.label}" as ${status}.` : `No connection. "${item.label}" is marked as ${status} on this computer and sent later.`)
+    notifyAction(fill(outcome === 'sent' ? i18n.native.desktop.detections.marked : i18n.native.desktop.detections.markedOffline, { label: item.label, status: statusWord(status) }))
   }
   catch (err) {
-    notifyAction(nativeErrorText(err, 'The detection was not changed'))
+    notifyAction(nativeErrorText(err, i18n.native.mobile.detections.notChanged))
   }
   finally {
     actionBusy.set(false)
@@ -1055,11 +1048,11 @@ async function handleScheduleFlight(field: FarmField): Promise<void> {
   actionBusy.set(true)
   try {
     const res = await scheduleFarmFlight(profile(), field.id, schedulePurpose())
-    notifyAction(res.status === 'already' ? `Flight already scheduled for ${field.name}.` : `Scheduled ${schedulePurpose()} flight over ${field.name}.`)
+    notifyAction(res.status === 'already' ? fill(i18n.native.mobile.fields.alreadyScheduled, { field: field.name }) : fill(i18n.native.mobile.fields.scheduled, { field: field.name, purpose: flightPurposeLabel(schedulePurpose()) }))
     await refresh()
   }
   catch (err) {
-    notifyAction(err instanceof Error ? err.message : 'Could not schedule flight.')
+    notifyAction(err instanceof Error ? err.message : i18n.native.desktop.flights.scheduleFailed)
   }
   finally {
     actionBusy.set(false)
@@ -1070,7 +1063,7 @@ async function handleCancelFlight(flight: FarmFlight): Promise<void> {
   if (actionBusy())
     return
   if (!cancelTap.confirmed(String(flight.id))) {
-    notifyAction(`Click Confirm Cancel within 10 seconds to cancel the flight over ${flight.field}.`)
+    notifyAction(fill(i18n.native.desktop.flights.confirmCancelHint, { field: flight.field }))
     return
   }
   actionBusy.set(true)
@@ -1081,10 +1074,10 @@ async function handleCancelFlight(flight: FarmFlight): Promise<void> {
     if (outcome === 'sent')
       flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
     // Until the server has it the flight can still go ahead, so it is not shown as cancelled.
-    notifyAction(outcome === 'sent' ? `Cancelled scheduled flight for ${flight.field}.` : `No connection. The flight over ${flight.field} is still booked: the cancellation is saved and sent later.`)
+    notifyAction(fill(outcome === 'sent' ? i18n.native.desktop.flights.cancelled : i18n.native.desktop.flights.cancelledOffline, { field: flight.field }))
   }
   catch (err) {
-    notifyAction(nativeErrorText(err, 'The flight was not cancelled'))
+    notifyAction(nativeErrorText(err, i18n.native.mobile.fields.notCancelled))
   }
   finally {
     actionBusy.set(false)
@@ -1101,10 +1094,10 @@ async function handleCapabilityIntent(cap: ManagedCapability, intent: 'enable' |
       ...group,
       capabilities: group.capabilities.map(c => c.slug === cap.slug ? { ...c, status: res.status as ManagedCapability['status'] } : c),
     })))
-    notifyAction(`${cap.name} set to ${res.status}.`)
+    notifyAction(fill(i18n.native.desktop.capabilities.setTo, { name: cap.name, status: statusWord(res.status) }))
   }
   catch (err) {
-    notifyAction(err instanceof Error ? err.message : 'Could not update capability.')
+    notifyAction(err instanceof Error ? err.message : i18n.native.desktop.capabilities.updateFailed)
   }
   finally {
     actionBusy.set(false)
@@ -1132,7 +1125,7 @@ async function prepareHerding(move: HerdingMoveItem, action: 'authorise' | 'star
     }
     stepTap.clear()
     stepTap.confirmed(key)
-    herdingNotice.set(`${notes} Click Confirm ${action === 'start' ? 'Start' : 'Authorise'} within 30 seconds to go ahead.`)
+    herdingNotice.set(fill(i18n.native.desktop.herding.confirmHint[action], { notes }))
   }
   finally {
     herdingBusy.set(false)
@@ -1147,7 +1140,7 @@ async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 
   if (action === 'abort') {
     stepTap.clear()
     if (!abortTap.confirmed(key)) {
-      herdingNotice.set(`Click Confirm Abort on move #${move.id} within 10 seconds to stop the drive.`)
+      herdingNotice.set(fill(i18n.native.desktop.herding.abortPrompt, { id: String(move.id) }))
       return
     }
   }
@@ -1157,7 +1150,7 @@ async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 
   }
   const serial = action === 'start' ? aircraftSerial().trim() : ''
   if (action === 'start' && !serial && aircraft().length > 0) {
-    herdingNotice.set('Choose the aircraft that flies this drive.')
+    herdingNotice.set(i18n.native.mobile.herding.chooseAircraft)
     return
   }
   if (action !== 'abort' && !stepTap.confirmed(key))
@@ -1171,7 +1164,7 @@ async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 
     await refresh()
   }
   catch (err) {
-    herdingNotice.set(action === 'abort' ? queueHerdingAbort(cur, move.id, err) : nativeErrorText(err, action === 'start' ? 'The drive was not started' : 'The drive was not authorised'))
+    herdingNotice.set(action === 'abort' ? queueHerdingAbort(cur, move.id, err) : nativeErrorText(err, action === 'start' ? i18n.native.mobile.herding.notStarted : i18n.native.mobile.herding.notAuthorised))
     pendingOfflineCount.set(pendingOfflineMutationCount(cur))
   }
   finally {
@@ -1209,24 +1202,24 @@ const securityPoller = useInterval(() => {
 function registerMenus(): void {
   setNativeAppMenus([
     {
-      title: 'View',
+      title: i18n.native.desktop.menu.view,
       items: [
-        { id: 'nav:overview', label: 'Overview', shortcut: 'cmd+1' },
-        { id: 'nav:detections', label: 'Detections', shortcut: 'cmd+2' },
-        { id: 'nav:flights', label: 'Flights & Missions', shortcut: 'cmd+3' },
-        { id: 'nav:fields', label: 'Fields & Surveys', shortcut: 'cmd+4' },
-        { id: 'nav:capabilities', label: 'Capabilities', shortcut: 'cmd+5' },
-        { id: 'nav:herding', label: 'Herding Operations', shortcut: 'cmd+6' },
-        { id: 'nav:security', label: 'Property Security', shortcut: 'cmd+7' },
-        { id: 'nav:fleet', label: 'Fleet & Maintenance', shortcut: 'cmd+8' },
-        { id: 'nav:briefing', label: 'Morning Briefing', shortcut: 'cmd+9' },
+        { id: 'nav:overview', label: i18n.native.desktop.sections.overview, shortcut: 'cmd+1' },
+        { id: 'nav:detections', label: i18n.native.desktop.sections.detections, shortcut: 'cmd+2' },
+        { id: 'nav:flights', label: i18n.native.desktop.sections.flights, shortcut: 'cmd+3' },
+        { id: 'nav:fields', label: i18n.native.desktop.sections.fields, shortcut: 'cmd+4' },
+        { id: 'nav:capabilities', label: i18n.native.desktop.sections.capabilities, shortcut: 'cmd+5' },
+        { id: 'nav:herding', label: i18n.native.desktop.sections.herding, shortcut: 'cmd+6' },
+        { id: 'nav:security', label: i18n.native.desktop.sections.security, shortcut: 'cmd+7' },
+        { id: 'nav:fleet', label: i18n.native.desktop.sections.fleet, shortcut: 'cmd+8' },
+        { id: 'nav:briefing', label: i18n.native.desktop.sections.briefing, shortcut: 'cmd+9' },
         { separator: true },
-        { id: 'action:emergency-halt', label: 'Fleet Emergency Halt', shortcut: 'cmd+shift+h' },
+        { id: 'action:emergency-halt', label: i18n.native.desktop.menu.emergencyHalt, shortcut: 'cmd+shift+h' },
         { separator: true },
-        { id: 'action:switcher', label: 'Switch Workspace', shortcut: 'cmd+k' },
-        { id: 'action:refresh', label: 'Refresh Telemetry', shortcut: 'cmd+r' },
-        { id: 'action:settings', label: 'Settings...', shortcut: 'cmd+,' },
-        { id: 'action:web', label: 'Open Web Console', shortcut: 'cmd+shift+o' },
+        { id: 'action:switcher', label: i18n.native.desktop.menu.switchWorkspace, shortcut: 'cmd+k' },
+        { id: 'action:refresh', label: i18n.native.desktop.menu.refreshTelemetry, shortcut: 'cmd+r' },
+        { id: 'action:settings', label: i18n.native.desktop.menu.settings, shortcut: 'cmd+,' },
+        { id: 'action:web', label: i18n.native.desktop.common.openWebConsole, shortcut: 'cmd+shift+o' },
       ],
     },
   ])
@@ -1321,27 +1314,27 @@ onMount(() => {
             <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: #ffffffb8" />
             <TextInput
               testID="workspace-switcher-input"
-              aria-label="Search holdings"
+              :aria-label="i18n.native.labels.searchHoldings"
               class="flex-1 h-[18px] text-[12px]"
               style="color: #ffffff"
               :bordered="false"
               :autoFocus="true"
-              placeholder="Switch holding..."
+              :placeholder="i18n.native.desktop.sidebar.switchPlaceholder"
               :value="workspaceSearch()"
               @input="workspaceSearch.set(readEventText($event))"
             />
-            <Pressable :if="workspaceSearch().length > 0" aria-label="Clear the holding search" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #ffffff28" @click="workspaceSearch.set('')">
+            <Pressable :if="workspaceSearch().length > 0" :aria-label="i18n.native.labels.clearHoldingSearch" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #ffffff28" @click="workspaceSearch.set('')">
               <Icon symbol="xmark" class="h-[8px] w-[8px]" style="color: #ffffff" />
             </Pressable>
           </View>
 
           <View :if="farms().length > 1" testID="holding-picker" class="flex-col gap-[2px] mt-[6px]">
-            <Text class="px-[8px] font-semibold text-[9px]" style="color: #ffffff99" :text="'HOLDINGS OF THIS SIGN-IN'" />
+            <Text class="px-[8px] font-semibold text-[9px]" style="color: #ffffff99" :text="i18n.native.desktop.sidebar.holdingsOfSignIn" />
             <Pressable
               :for="farm in farms()"
               :key="'holding-' + farm.id"
               :testID="'holding-' + farm.id"
-              :aria-label="'Open the holding ' + farm.name"
+              :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })"
               :aria-pressed="chosenHoldingId(profile()) === farm.id"
               class="flex-row gap-[8px] items-center px-[8px] h-[30px] hover:bg-[#ffffff20] rounded-[7px]"
               :style="chosenHoldingId(profile()) === farm.id ? 'background-color: #ffffff28' : 'background-color: transparent'"
@@ -1370,7 +1363,7 @@ onMount(() => {
                 <Text class="font-semibold text-[9px]" style="color: #ffffff85" :text="sourceLabel(item.source)" />
               </Pressable>
               <View :if="filteredProfiles().length === 0" class="items-center justify-center h-[34px]">
-                <Text class="text-[11px]" style="color: #ffffff99" :text="'No matching holdings'" />
+                <Text class="text-[11px]" style="color: #ffffff99" :text="i18n.native.desktop.sidebar.noHoldings" />
               </View>
             </View>
           </ScrollView>
@@ -1381,7 +1374,7 @@ onMount(() => {
             @click="switcherOpen.set(false); workspaceSearch.set(''); openSettings('workspaces')"
           >
             <Icon symbol="gearshape" class="h-[11px] w-[11px]" style="color: #ffffffb8" />
-            <Text class="font-medium text-[11px]" style="color: #ffffffd6" :text="'Manage Holdings...'" />
+            <Text class="font-medium text-[11px]" style="color: #ffffffd6" :text="i18n.native.desktop.sidebar.manageHoldings" />
           </Pressable>
         </View>
       </View>
@@ -1396,7 +1389,7 @@ onMount(() => {
         <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#0c0f0b] to-[#4a6b3f] border rounded-[8px] shadow-sm" style="border-color: #dbe4d033">
           <Icon symbol="sparkles" class="h-[14px] w-[14px]" style="color: #dbe4d0" />
         </View>
-        <Text class="flex-1 font-semibold text-[13px]" style="color: #ffffff" :text="'Overview'" />
+        <Text class="flex-1 font-semibold text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.overview" />
         <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘1'" />
       </Pressable>
 
@@ -1414,7 +1407,7 @@ onMount(() => {
           <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#b34614] to-[#f0762f] rounded-[8px] shadow-sm">
             <Icon symbol="viewfinder.circle.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
           </View>
-          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Detections'" />
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.detections" />
           <View :if="openDetectionsCount() > 0" class="items-center justify-center px-[6px] h-[20px] min-w-[20px] rounded-full" style="background-color: #ffffff">
             <Text class="font-bold text-[11px] text-center" :style="'color: ' + activeTheme().badgeText" :text="formatCount(openDetectionsCount())" />
           </View>
@@ -1430,7 +1423,7 @@ onMount(() => {
           <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#2d4a25] to-[#4a6b3f] rounded-[8px] shadow-sm">
             <Icon symbol="airplane" class="h-[14px] w-[14px]" style="color: #ffffff" />
           </View>
-          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Flights'" />
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.flights" />
           <View :if="scheduledFlightsCount() > 0" class="items-center justify-center px-[6px] h-[20px] min-w-[20px] rounded-full" style="background-color: #ffffff26">
             <Text class="font-bold text-[11px] text-center" style="color: #ffffff" :text="formatCount(scheduledFlightsCount())" />
           </View>
@@ -1446,7 +1439,7 @@ onMount(() => {
           <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#4a6b3f] to-[#7ba36e] rounded-[8px] shadow-sm">
             <Icon symbol="map.fill" class="h-[14px] w-[14px]" style="color: #0c0f0b" />
           </View>
-          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Fields'" />
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.fields" />
           <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘4'" />
         </Pressable>
 
@@ -1459,7 +1452,7 @@ onMount(() => {
           <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#35442e] to-[#1a2216] border rounded-[8px] shadow-sm" style="border-color: #dbe4d044">
             <Icon symbol="slider.horizontal.3" class="h-[14px] w-[14px]" style="color: #dbe4d0" />
           </View>
-          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Capabilities'" />
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.capabilities" />
           <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘5'" />
         </Pressable>
 
@@ -1472,7 +1465,7 @@ onMount(() => {
           <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#94380d] to-[#f0762f] rounded-[8px] shadow-sm">
             <Icon symbol="point.topleft.down.curvedto.point.bottomright.up" class="h-[14px] w-[14px]" style="color: #ffffff" />
           </View>
-          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Herding'" />
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.herding" />
           <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘6'" />
         </Pressable>
 
@@ -1485,7 +1478,7 @@ onMount(() => {
           <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#7f1d1d] to-[#b91c1c] rounded-[8px] shadow-sm">
             <Icon symbol="shield.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
           </View>
-          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Security'" />
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.security" />
           <View :if="openSecurityIncidentsCount() > 0" class="items-center justify-center px-[6px] h-[20px] min-w-[20px] rounded-full" style="background-color: #dc2626">
             <Text class="font-bold text-[11px] text-center" style="color: #ffffff" :text="formatCount(openSecurityIncidentsCount())" />
           </View>
@@ -1501,7 +1494,7 @@ onMount(() => {
           <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#2d4a25] to-[#4a6b3f] rounded-[8px] shadow-sm">
             <Icon symbol="wrench.and.screwdriver.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
           </View>
-          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Fleet'" />
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.fleet" />
           <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘8'" />
         </Pressable>
 
@@ -1514,7 +1507,7 @@ onMount(() => {
           <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#b45309] to-[#f0762f] rounded-[8px] shadow-sm">
             <Icon symbol="sunrise.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
           </View>
-          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Briefing'" />
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.nav.briefing" />
           <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘9'" />
         </Pressable>
       </View>
@@ -1530,7 +1523,7 @@ onMount(() => {
         <View class="items-center justify-center w-[28px]">
           <Icon symbol="gearshape.fill" class="h-[14px] w-[14px]" style="color: #ffffffc8" />
         </View>
-        <Text class="flex-1 font-medium text-[13px]" style="color: #ffffffe0" :text="'Settings'" />
+        <Text class="flex-1 font-medium text-[13px]" style="color: #ffffffe0" :text="i18n.native.desktop.nav.settings" />
         <View :if="hasPendingUpdate()" class="h-[7px] w-[7px] rounded-full" style="background-color: #f0762f" />
         <Text class="font-medium text-[10px]" style="color: #ffffff78" :text="'⌘,'" />
       </Pressable>
@@ -1544,7 +1537,7 @@ onMount(() => {
       >
         <View class="flex-row gap-[6px] items-center justify-between">
           <Text class="flex-1 font-semibold text-[11px]" style="color: #ffffff" :numberOfLines="1" :text="formatHectares(totals().hectares)" />
-          <Text class="text-[10px]" style="color: #ffffffb8" :text="isSampleProfile(profile()) ? 'Sample' : 'Live'" />
+          <Text class="text-[10px]" style="color: #ffffffb8" :text="isSampleProfile(profile()) ? i18n.native.desktop.sidebar.sample : i18n.native.desktop.sidebar.live" />
         </View>
         <View class="overflow-hidden h-[4px] rounded-full" style="background-color: #ffffff26">
           <View class="h-[4px] rounded-full" :style="'background-color: #f0762f; width: ' + Math.max(10, coveragePct()) + '%'" />
@@ -1559,8 +1552,8 @@ onMount(() => {
         @click="refresh()"
       >
         <Icon symbol="arrow.triangle.2.circlepath" class="h-[11px] w-[11px]" style="color: #f0762f" />
-        <Text class="flex-1 font-semibold text-[11px]" style="color: #ffffff" :text="pendingOfflineCount() + ' queued offline'" />
-        <Text class="font-bold text-[10px]" style="color: #f0762f" :text="'Flush'" />
+        <Text class="flex-1 font-semibold text-[11px]" style="color: #ffffff" :text="fill(i18n.native.desktop.sidebar.queuedOffline, { count: pendingOfflineCount() })" />
+        <Text class="font-bold text-[10px]" style="color: #f0762f" :text="i18n.native.desktop.sidebar.flush" />
       </Pressable>
 
       <View class="flex-row gap-[6px] items-center pt-[2px] px-[8px]">
@@ -1573,16 +1566,16 @@ onMount(() => {
   <!-- MODE A: Overview Hub (Full-bleed colored canvas matching BugHQ Overview) -->
   <View :if="activeSection() === 'overview'" class="flex-1 flex-col min-w-0">
     <View class="flex-row items-center justify-between px-[24px] h-[48px]">
-      <Text class="font-medium text-[12px]" style="color: #ffffffb0" :text="fetchedAt() ? ('Synced ' + fetchedAt()) : 'Open Farming'" />
-      <Text class="font-semibold text-[13px]" style="color: #ffffffe8" :text="'Overview'" />
+      <Text class="font-medium text-[12px]" style="color: #ffffffb0" :text="fetchedAt() ? fill(i18n.native.desktop.common.synced, { time: fetchedAt() }) : 'Open Farming'" />
+      <Text class="font-semibold text-[13px]" style="color: #ffffffe8" :text="i18n.native.desktop.sections.overview" />
       <View class="flex-row gap-[8px] items-center">
         <Pressable class="flex-row gap-[4px] items-center justify-center px-[12px] h-[28px] hover:bg-[#ffffff2c] rounded-full" style="background-color: #ffffff1c" @click="refresh()">
           <Icon symbol="arrow.clockwise" class="h-[12px] w-[12px]" style="color: #ffffff" />
-          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="loading() ? 'Syncing' : 'Refresh'" />
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="loading() ? i18n.native.desktop.common.syncing : i18n.native.desktop.common.refresh" />
         </Pressable>
         <Pressable class="flex-row gap-[4px] items-center justify-center px-[12px] h-[28px] hover:bg-[#ffffff2c] rounded-full" style="background-color: #ffffff1c" @click="openExternalUrl(profileConsoleUrl())">
           <Icon symbol="safari" class="h-[12px] w-[12px]" style="color: #ffffff" />
-          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="'Web'" />
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="i18n.native.desktop.common.web" />
         </Pressable>
       </View>
     </View>
@@ -1590,13 +1583,13 @@ onMount(() => {
     <ScrollView class="flex-1">
       <View class="flex-col gap-[24px] pb-[32px] pt-[12px] px-[32px]">
         <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
-        <Pressable :if="needsHoldingChoice(profile())" testID="choose-holding" aria-label="Choose a holding" class="p-[12px] border rounded-[12px]" style="background-color: #00000033; border-color: #ffffff38" @click="switcherOpen.set(true)">
-          <Text class="text-[12px]" style="color: #ffffff" :text="'This account has several holdings and this is the first one. Choose the one to open. Until then the fleet cannot be halted from here.'" />
+        <Pressable :if="needsHoldingChoice(profile())" testID="choose-holding" :aria-label="i18n.native.labels.chooseHolding" class="p-[12px] border rounded-[12px]" style="background-color: #00000033; border-color: #ffffff38" @click="switcherOpen.set(true)">
+          <Text class="text-[12px]" style="color: #ffffff" :text="i18n.native.desktop.common.severalHoldings" />
         </Pressable>
         <View :if="errorText()" class="flex-row items-center justify-between p-[12px] border rounded-[12px]" style="background-color: #00000033; border-color: #ffffff38">
           <Text class="flex-1 text-[12px]" style="color: #ffffff" :text="errorText()" />
           <Pressable class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff24" @click="openSettings('connect')">
-            <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Settings'" />
+            <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="i18n.native.desktop.nav.settings" />
           </Pressable>
         </View>
 
@@ -1612,33 +1605,33 @@ onMount(() => {
           </View>
           <View class="flex-1 flex-col gap-[10px]">
             <Text class="font-bold text-[28px]" style="color: #ffffff" :text="overviewHeadline()" />
-            <Text class="text-[13px]" style="color: #ffffffcc" :text="(farmInfo()?.region ? (farmInfo()?.region + ' · ') : '') + 'Autonomous drone scouting, treatment maps, and herding synced from ' + profileHost() + '.'" />
+            <Text class="text-[13px]" style="color: #ffffffcc" :text="farmInfo()?.region ? fill(i18n.native.desktop.overview.syncedFromRegion, { region: farmInfo()?.region || '', host: profileHost() }) : fill(i18n.native.desktop.overview.syncedFrom, { host: profileHost() })" />
             <View class="flex-row flex-wrap gap-[8px] items-center pt-[2px]">
               <View class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] rounded-full" style="background-color: #ffffff1c">
                 <Icon symbol="map.fill" class="h-[11px] w-[11px]" style="color: #ffffff" />
-                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="formatCount(totals().fields) + ' fields · ' + formatHectares(totals().hectares)" />
+                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="plural(totals().fields, i18n.native.desktop.overview.fieldsOne, i18n.native.desktop.overview.fieldsOther, { total: formatCount(totals().fields), area: formatHectares(totals().hectares) })" />
               </View>
               <View class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] rounded-full" style="background-color: #ffffff1c">
                 <Icon symbol="airplane" class="h-[11px] w-[11px]" style="color: #ffffff" />
-                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="formatCount(completedFlightsCount()) + ' flights flown'" />
+                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="plural(completedFlightsCount(), i18n.native.desktop.overview.flightsFlownOne, i18n.native.desktop.overview.flightsFlownOther, { total: formatCount(completedFlightsCount()) })" />
               </View>
               <View class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] rounded-full" style="background-color: #ffffff1c">
                 <Icon symbol="checkmark.circle.fill" class="h-[11px] w-[11px]" style="color: #ffffff" />
-                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="formatCount(activeCapabilitiesCount()) + ' active capabilities'" />
+                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="plural(activeCapabilitiesCount(), i18n.native.desktop.overview.activeCapsOne, i18n.native.desktop.overview.activeCapsOther, { total: formatCount(activeCapabilitiesCount()) })" />
               </View>
             </View>
             <View class="flex-row gap-[10px] items-center pt-[4px]">
               <Pressable class="flex-row gap-[6px] items-center justify-center px-[16px] h-[34px] rounded-full" style="background-color: #ffffff" @click="activeSection.set('detections')">
                 <Icon symbol="viewfinder.circle.fill" class="h-[13px] w-[13px]" style="color: #94380d" />
-                <Text class="h-[15px] font-bold text-[12px] text-center" style="color: #94380d" :text="'Review Detections'" />
+                <Text class="h-[15px] font-bold text-[12px] text-center" style="color: #94380d" :text="i18n.native.desktop.overview.reviewDetections" />
               </Pressable>
-              <Pressable :if="isSampleProfile(profile()) || errorText().includes('sign-in has ended')" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[34px] border rounded-full" style="background-color: #f0762f33; border-color: #f0762f88" @click="showQuickSignIn.set(!showQuickSignIn())">
+              <Pressable :if="isSampleProfile(profile()) || errorText().includes(i18n.native.client.signInEnded)" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[34px] border rounded-full" style="background-color: #f0762f33; border-color: #f0762f88" @click="showQuickSignIn.set(!showQuickSignIn())">
                 <Icon symbol="person.crop.circle" class="h-[13px] w-[13px]" style="color: #ffffff" />
-                <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="'Sign In to Holding'" />
+                <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="i18n.native.desktop.overview.signInToHolding" />
               </Pressable>
               <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[34px] border rounded-full" style="background-color: #ffffff14; border-color: #ffffff30" @click="openExternalUrl(profileConsoleUrl())">
                 <Icon symbol="safari" class="h-[13px] w-[13px]" style="color: #ffffff" />
-                <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="'Open Web Console'" />
+                <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="i18n.native.desktop.common.openWebConsole" />
               </Pressable>
             </View>
           </View>
@@ -1646,33 +1639,33 @@ onMount(() => {
 
         <!-- Inline Quick Sign-In Panel (when viewing sample data) -->
         <View :if="showQuickSignIn()" class="flex-col gap-[10px] p-[18px] border rounded-[16px]" style="background-color: #00000038; border-color: #ffffff2e">
-          <Text class="font-semibold text-[14px]" style="color: #ffffff" :text="'Sign In to Your Open Farming Holding'" />
+          <Text class="font-semibold text-[14px]" style="color: #ffffff" :text="i18n.native.desktop.signIn.title" />
           <View :if="signInChallenge()" class="flex-col gap-[4px]">
             <Text class="text-[11px]" style="color: #ffffffb8" :text="signInHint()" />
-            <TextInput testID="sign-in-code" aria-label="Sign-in code" class="px-[10px] h-[32px] w-[200px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Code" :value="signInCode()" @input="signInCode.set(readEventText($event))" />
+            <TextInput testID="sign-in-code" :aria-label="i18n.native.mobile.settings.codeLabel" class="px-[10px] h-[32px] w-[200px] text-[12px] rounded-[8px]" style="background-color: windowBackground" :placeholder="i18n.native.mobile.settings.codePlaceholder" :value="signInCode()" @input="signInCode.set(readEventText($event))" />
           </View>
           <View :if="!signInChallenge()" class="flex-row gap-[10px]">
             <View class="flex-1 flex-col gap-[4px]">
-              <Text class="text-[11px]" style="color: #ffffffb8" :text="'Host URL'" />
-              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="https://openfarm.ing" aria-label="Server address" :value="signInUrl()" @input="signInUrl.set(readEventText($event))" />
+              <Text class="text-[11px]" style="color: #ffffffb8" :text="i18n.native.desktop.signIn.hostUrl" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="https://openfarm.ing" :aria-label="i18n.native.labels.serverAddress" :value="signInUrl()" @input="signInUrl.set(readEventText($event))" />
             </View>
             <View class="flex-1 flex-col gap-[4px]">
-              <Text class="text-[11px]" style="color: #ffffffb8" :text="'Email'" />
-              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="farmer@example.com" aria-label="Email" :value="signInEmail()" @input="signInEmail.set(readEventText($event))" />
+              <Text class="text-[11px]" style="color: #ffffffb8" :text="i18n.native.desktop.signIn.email" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="farmer@example.com" :aria-label="i18n.native.labels.email" :value="signInEmail()" @input="signInEmail.set(readEventText($event))" />
             </View>
             <View class="flex-1 flex-col gap-[4px]">
-              <Text class="text-[11px]" style="color: #ffffffb8" :text="'Password'" />
-              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Password" aria-label="Password" :secure="true" :value="signInPassword()" @input="signInPassword.set(readEventText($event))" />
+              <Text class="text-[11px]" style="color: #ffffffb8" :text="i18n.native.desktop.signIn.password" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" :placeholder="i18n.native.desktop.signIn.password" :aria-label="i18n.native.mobile.settings.passwordPlaceholder" :secure="true" :value="signInPassword()" @input="signInPassword.set(readEventText($event))" />
             </View>
           </View>
           <View class="flex-row items-center justify-between pt-[2px]">
             <Text class="text-[11px]" style="color: #fda4af" :text="signInNotice()" />
             <View class="flex-row gap-[8px]">
               <Pressable class="items-center justify-center px-[12px] h-[30px] rounded-full" style="background-color: #ffffff1c" @click="closeQuickSignIn()">
-                <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Cancel'" />
+                <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="i18n.native.desktop.common.cancel" />
               </Pressable>
               <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-full" style="background-color: #f0762f" @click="submitQuickSignIn()">
-                <Text class="h-[14px] font-bold text-[11px] text-center" style="color: #ffffff" :text="actionBusy() ? 'Signing In...' : (signInChallenge() ? 'Confirm Code' : 'Sign In')" />
+                <Text class="h-[14px] font-bold text-[11px] text-center" style="color: #ffffff" :text="actionBusy() ? i18n.native.desktop.signIn.signingIn : (signInChallenge() ? i18n.native.mobile.settings.confirmCode : i18n.native.desktop.signIn.submit)" />
               </Pressable>
             </View>
           </View>
@@ -1687,7 +1680,7 @@ onMount(() => {
                   <View class="items-center justify-center h-[24px] w-[24px] bg-gradient-to-br from-[#f0762f] to-[#b34614] rounded-[7px]">
                     <Icon symbol="viewfinder.circle.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
                   </View>
-                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="'Open Detections'" />
+                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.overview.openDetections" />
                 </View>
                 <View class="items-center justify-center h-[44px] w-[44px] bg-gradient-to-br from-[#f0762f] to-[#b34614] rounded-full shadow-md">
                   <Icon symbol="exclamationmark.triangle.fill" class="h-[20px] w-[20px]" style="color: #ffffff" />
@@ -1696,10 +1689,10 @@ onMount(() => {
               <View class="flex-row items-end justify-between pt-[16px]">
                 <View class="flex-col gap-[2px]">
                   <Text class="font-bold text-[26px]" style="color: #ffffff" :text="formatCount(openDetectionsCount())" />
-                  <Text class="text-[12px]" style="color: #ffffffb8" :text="formatCount(treatedDetectionsCount()) + ' treated · ' + formatCount(detections().length) + ' total'" />
+                  <Text class="text-[12px]" style="color: #ffffffb8" :text="fill(i18n.native.desktop.overview.treatedOfTotal, { treated: formatCount(treatedDetectionsCount()), total: formatCount(detections().length) })" />
                 </View>
                 <View class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff22">
-                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Triage'" />
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="i18n.native.desktop.overview.triage" />
                 </View>
               </View>
             </Pressable>
@@ -1710,7 +1703,7 @@ onMount(() => {
                   <View class="items-center justify-center h-[24px] w-[24px] bg-gradient-to-br from-[#7ba36e] to-[#4a6b3f] rounded-[7px]">
                     <Icon symbol="airplane" class="h-[12px] w-[12px]" style="color: #ffffff" />
                   </View>
-                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="'Flights & Missions'" />
+                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.sections.flights" />
                 </View>
                 <View class="items-center justify-center h-[44px] w-[44px] bg-gradient-to-br from-[#7ba36e] to-[#4a6b3f] rounded-full shadow-md">
                   <Icon symbol="airplane.departure" class="h-[20px] w-[20px]" style="color: #ffffff" />
@@ -1719,10 +1712,10 @@ onMount(() => {
               <View class="flex-row items-end justify-between pt-[16px]">
                 <View class="flex-col gap-[2px]">
                   <Text class="font-bold text-[26px]" style="color: #ffffff" :text="formatCount(flights().length)" />
-                  <Text class="text-[12px]" style="color: #ffffffb8" :text="formatCount(scheduledFlightsCount()) + ' scheduled · ' + formatCount(completedFlightsCount()) + ' complete'" />
+                  <Text class="text-[12px]" style="color: #ffffffb8" :text="fill(i18n.native.desktop.overview.scheduledComplete, { scheduled: formatCount(scheduledFlightsCount()), complete: formatCount(completedFlightsCount()) })" />
                 </View>
                 <View class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff22">
-                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Schedule'" />
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="i18n.native.desktop.overview.schedule" />
                 </View>
               </View>
             </Pressable>
@@ -1735,7 +1728,7 @@ onMount(() => {
                   <View class="items-center justify-center h-[24px] w-[24px] bg-gradient-to-br from-[#34d399] to-[#059669] rounded-[7px]">
                     <Icon symbol="map.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
                   </View>
-                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="'Fields & Treatment'" />
+                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.overview.fieldsTreatment" />
                 </View>
                 <View class="items-center justify-center h-[44px] w-[44px] bg-gradient-to-br from-[#34d399] to-[#059669] rounded-full shadow-md">
                   <Icon symbol="leaf.fill" class="h-[20px] w-[20px]" style="color: #ffffff" />
@@ -1744,10 +1737,10 @@ onMount(() => {
               <View class="flex-row items-end justify-between pt-[16px]">
                 <View class="flex-col gap-[2px]">
                   <Text class="font-bold text-[26px]" style="color: #ffffff" :text="formatHectares(totals().treatedHectares)" />
-                  <Text class="text-[12px]" style="color: #ffffffb8" :text="'treated of ' + formatHectares(totals().hectares) + ' (' + coveragePct() + '%)'" />
+                  <Text class="text-[12px]" style="color: #ffffffb8" :text="fill(i18n.native.desktop.overview.treatedOfArea, { area: formatHectares(totals().hectares), pct: coveragePct() })" />
                 </View>
                 <View class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff22">
-                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Parcels'" />
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="i18n.native.desktop.overview.parcels" />
                 </View>
               </View>
             </Pressable>
@@ -1758,7 +1751,7 @@ onMount(() => {
                   <View class="items-center justify-center h-[24px] w-[24px] bg-gradient-to-br from-[#fb923c] to-[#b34614] rounded-[7px]">
                     <Icon symbol="slider.horizontal.3" class="h-[12px] w-[12px]" style="color: #ffffff" />
                   </View>
-                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="'Autonomy Capabilities'" />
+                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="i18n.native.desktop.overview.autonomyCaps" />
                 </View>
                 <View class="items-center justify-center h-[44px] w-[44px] bg-gradient-to-br from-[#fb923c] to-[#b34614] rounded-full shadow-md">
                   <Icon symbol="cpu" class="h-[20px] w-[20px]" style="color: #ffffff" />
@@ -1767,10 +1760,10 @@ onMount(() => {
               <View class="flex-row items-end justify-between pt-[16px]">
                 <View class="flex-col gap-[2px]">
                   <Text class="font-bold text-[26px]" style="color: #ffffff" :text="formatCount(activeCapabilitiesCount()) + ' / ' + formatCount(allCapabilities().length)" />
-                  <Text class="text-[12px]" style="color: #ffffffb8" :text="'active scouting & treatment modules'" />
+                  <Text class="text-[12px]" style="color: #ffffffb8" :text="i18n.native.desktop.overview.activeModules" />
                 </View>
                 <View class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff22">
-                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Configure'" />
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="i18n.native.desktop.overview.configure" />
                 </View>
               </View>
             </Pressable>
@@ -1782,9 +1775,9 @@ onMount(() => {
           <View class="flex-row items-center justify-between">
             <View class="flex-row gap-[8px] items-center">
               <Icon symbol="bolt.fill" class="h-[13px] w-[13px]" style="color: #f0762f" />
-              <Text class="font-bold text-[12px]" style="color: #ffffff" :text="'High-Severity Field Detections'" />
+              <Text class="font-bold text-[12px]" style="color: #ffffff" :text="i18n.native.desktop.overview.highSeverityTitle" />
             </View>
-            <Text class="text-[11px]" style="color: #ffffffa8" :text="priorityDetections().length + ' flagged'" />
+            <Text class="text-[11px]" style="color: #ffffffa8" :text="fill(i18n.native.desktop.overview.flagged, { count: priorityDetections().length })" />
           </View>
           <Pressable
             :for="det in priorityDetections()"
@@ -1795,7 +1788,7 @@ onMount(() => {
           >
             <View class="flex-1 flex-row gap-[8px] items-center pr-[10px] min-w-0">
               <View class="items-center justify-center shrink-0 px-[6px] h-[18px] rounded-[4px]" style="background-color: #e2571e">
-                <Text class="h-[12px] font-bold text-[9px] text-center" style="color: #ffffff" :text="det.severity.toUpperCase()" />
+                <Text class="h-[12px] font-bold text-[9px] text-center" style="color: #ffffff" :text="detectionSeverityTone(det.severity).label" />
               </View>
               <Text class="flex-1 font-semibold text-[12px]" style="color: #ffffff" :numberOfLines="1" :text="det.label" />
             </View>
@@ -1808,19 +1801,19 @@ onMount(() => {
 
         <!-- Severity Breakdown Strip -->
         <View :if="severityBreakdown().total > 0" class="flex-row gap-[10px] items-center justify-between px-[16px] py-[12px] border rounded-[14px]" style="background-color: #ffffff12; border-color: #ffffff22">
-          <Text class="font-semibold text-[12px]" style="color: #ffffffcc" :text="'Open Detections by Severity'" />
+          <Text class="font-semibold text-[12px]" style="color: #ffffffcc" :text="i18n.native.desktop.overview.bySeverity" />
           <View class="flex-row gap-[8px] items-center">
             <Pressable class="flex-row gap-[5px] items-center justify-center px-[10px] h-[24px] rounded-full" style="background-color: #e2571e44" @click="filterBySeverityFromOverview('high')">
               <View class="h-[6px] w-[6px] rounded-full" style="background-color: #f0762f" />
-              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="severityBreakdown().high + ' High'" />
+              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="fill(i18n.native.desktop.overview.countHigh, { count: severityBreakdown().high })" />
             </Pressable>
             <Pressable class="flex-row gap-[5px] items-center justify-center px-[10px] h-[24px] rounded-full" style="background-color: #d9770638" @click="filterBySeverityFromOverview('medium')">
               <View class="h-[6px] w-[6px] rounded-full" style="background-color: #fcd34d" />
-              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="severityBreakdown().medium + ' Medium'" />
+              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="fill(i18n.native.desktop.overview.countMedium, { count: severityBreakdown().medium })" />
             </Pressable>
             <Pressable class="flex-row gap-[5px] items-center justify-center px-[10px] h-[24px] rounded-full" style="background-color: #4a6b3f44" @click="filterBySeverityFromOverview('low')">
               <View class="h-[6px] w-[6px] rounded-full" style="background-color: #7ba36e" />
-              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="severityBreakdown().low + ' Low'" />
+              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="fill(i18n.native.desktop.overview.countLow, { count: severityBreakdown().low })" />
             </Pressable>
           </View>
         </View>
@@ -1828,12 +1821,12 @@ onMount(() => {
         <!-- Recent Flights Live Glass Panel -->
         <View class="flex-col gap-[8px] p-[18px] border rounded-[18px]" style="background-color: #ffffff12; border-color: #ffffff22">
           <View class="flex-row items-center justify-between pb-[4px]">
-            <Text class="font-semibold text-[14px]" style="color: #ffffff" :text="'Recent Drone Flights'" />
+            <Text class="font-semibold text-[14px]" style="color: #ffffff" :text="i18n.native.desktop.overview.recentFlights" />
             <Pressable class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff18" @click="activeSection.set('flights')">
-              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'View All'" />
+              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="i18n.native.desktop.overview.viewAll" />
             </Pressable>
           </View>
-          <Text :if="recentFlights().length === 0" class="py-[12px] text-[13px]" style="color: #ffffffa8" :text="'No flights recorded yet for this holding.'" />
+          <Text :if="recentFlights().length === 0" class="py-[12px] text-[13px]" style="color: #ffffffa8" :text="i18n.native.desktop.overview.noFlights" />
           <Pressable
             :for="flight in recentFlights()"
             :key="'rf-' + flight.id"
@@ -1843,12 +1836,12 @@ onMount(() => {
             <View class="flex-1 flex-row gap-[10px] items-center pr-[12px] min-w-0">
               <View class="shrink-0 h-[8px] w-[8px] rounded-full" :style="flight.status === 'complete' ? 'background-color: #7ba36e' : 'background-color: #f0762f'" />
               <View class="flex-1 flex-col min-w-0">
-                <Text class="font-semibold text-[13px]" style="color: #ffffff" :numberOfLines="1" :text="flight.field + ' · ' + flight.purpose" />
-                <Text class="text-[11px]" style="color: #ffffffa8" :numberOfLines="1" :text="formatHectares(flight.hectares) + ' · ' + formatCount(flight.detections) + ' detections · ' + (flight.flownOn || flight.status)" />
+                <Text class="font-semibold text-[13px]" style="color: #ffffff" :numberOfLines="1" :text="flight.field + ' · ' + flightPurposeLabel(flight.purpose)" />
+                <Text class="text-[11px]" style="color: #ffffffa8" :numberOfLines="1" :text="plural(flight.detections, i18n.native.desktop.overview.flightMetaOne, i18n.native.desktop.overview.flightMetaOther, { area: formatHectares(flight.hectares), total: formatCount(flight.detections), when: flight.flownOn || statusWord(flight.status) })" />
               </View>
             </View>
             <View class="flex-row gap-[8px] items-center shrink-0">
-              <Text class="font-semibold text-[11px]" style="color: #ffffffd0" :text="flight.status" />
+              <Text class="font-semibold text-[11px]" style="color: #ffffffd0" :text="statusWord(flight.status)" />
               <Icon symbol="chevron.right" class="h-[10px] w-[10px]" style="color: #ffffff80" />
             </View>
           </Pressable>
@@ -1868,14 +1861,14 @@ onMount(() => {
       </View>
       <View class="flex-row gap-[8px] items-center">
         <Text :if="actionFeedback()" class="font-medium text-[11px]" style="color: #f0762f" :text="actionFeedback()" />
-        <Text :if="!actionFeedback() && fetchedAt()" class="text-[11px]" style="color: secondaryLabel" :text="'Synced ' + fetchedAt()" />
+        <Text :if="!actionFeedback() && fetchedAt()" class="text-[11px]" style="color: secondaryLabel" :text="fill(i18n.native.desktop.common.synced, { time: fetchedAt() })" />
         <Pressable class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] border rounded-[7px]" style="border-color: separator" @click="refresh()">
           <Icon symbol="arrow.clockwise" class="h-[11px] w-[11px]" :style="'color: ' + activeTheme().accent" />
-          <Text class="h-[14px] font-medium text-[11px] text-center" style="color: label" :text="loading() ? 'Syncing...' : 'Refresh'" />
+          <Text class="h-[14px] font-medium text-[11px] text-center" style="color: label" :text="loading() ? i18n.native.desktop.common.syncingEllipsis : i18n.native.desktop.common.refresh" />
         </Pressable>
         <Pressable class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] border rounded-[7px]" style="border-color: separator" @click="openExternalUrl(profileConsoleUrl())">
           <Icon symbol="safari" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
-          <Text class="h-[14px] font-medium text-[11px] text-center" style="color: label" :text="'Web'" />
+          <Text class="h-[14px] font-medium text-[11px] text-center" style="color: label" :text="i18n.native.desktop.common.web" />
         </Pressable>
       </View>
     </View>
@@ -1884,7 +1877,7 @@ onMount(() => {
       <OpenFarmSampleNotice />
     </View>
     <View :if="errorText()" class="mx-[16px] my-[10px] px-[12px] py-[8px] border rounded-[10px]" style="background-color: #dc262618; border-color: #dc262644">
-      <Text class="font-medium text-[12px]" style="color: label" :text="errorText() + (fetchedAt() ? (' What you see was last synced ' + fetchedAt() + '.') : '')" />
+      <Text class="font-medium text-[12px]" style="color: label" :text="fetchedAt() ? errorText() + ' ' + fill(i18n.native.desktop.common.lastSynced, { time: fetchedAt() }) : errorText()" />
     </View>
 
     <!-- SECTION 1: DETECTIONS (Draggable STX SplitView Master-Detail) -->
@@ -1900,8 +1893,8 @@ onMount(() => {
           <View class="flex-col gap-[8px] shrink-0 px-[12px] py-[10px] border-b" style="border-color: separator; background-color: windowBackground">
             <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
               <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
-              <TextInput testID="detections-search" aria-label="Search detections" class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Search field, crop pest, or weed..." :value="detSearch()" @input="detSearch.set(readEventText($event))" />
-              <Pressable :if="detSearch().length > 0" aria-label="Clear the search" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #80808028" @click="detSearch.set('')">
+              <TextInput testID="detections-search" :aria-label="i18n.native.labels.searchDetections" class="flex-1 h-[20px] text-[12px]" :bordered="false" :placeholder="i18n.native.desktop.detections.searchPlaceholder" :value="detSearch()" @input="detSearch.set(readEventText($event))" />
+              <Pressable :if="detSearch().length > 0" :aria-label="i18n.native.labels.clearSearch" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #80808028" @click="detSearch.set('')">
                 <Icon symbol="xmark" class="h-[8px] w-[8px]" style="color: secondaryLabel" />
               </Pressable>
             </View>
@@ -1909,16 +1902,16 @@ onMount(() => {
             <ScrollView horizontal :showsHorizontalScrollIndicator="false" class="h-[26px]">
               <View class="flex-row gap-[5px] items-center pr-[6px]">
                 <Pressable testID="filter-open" class="items-center justify-center shrink-0 px-[9px] h-[24px] border rounded-full" :style="detStatusFilter() === 'open' ? 'background-color: #b34614; border-color: #b34614' : 'background-color: #80808012; border-color: separator'" @click="detStatusFilter.set('open')">
-                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'open' ? 'color: #ffffff' : 'color: label'" :text="'Open (' + formatCount(openDetectionsCount()) + ')'" />
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'open' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.detections.filterOpen, { count: formatCount(openDetectionsCount()) })" />
                 </Pressable>
                 <Pressable testID="filter-treated" class="items-center justify-center shrink-0 px-[9px] h-[24px] border rounded-full" :style="detStatusFilter() === 'treated' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'background-color: #80808012; border-color: separator'" @click="detStatusFilter.set('treated')">
-                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'treated' ? 'color: #ffffff' : 'color: label'" :text="'Treated (' + formatCount(treatedDetectionsCount()) + ')'" />
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'treated' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.detections.filterTreated, { count: formatCount(treatedDetectionsCount()) })" />
                 </Pressable>
                 <Pressable testID="filter-dismissed" class="items-center justify-center shrink-0 px-[9px] h-[24px] border rounded-full" :style="detStatusFilter() === 'dismissed' ? 'background-color: #b34614; border-color: #b34614' : 'background-color: #80808012; border-color: separator'" @click="detStatusFilter.set('dismissed')">
-                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'dismissed' ? 'color: #ffffff' : 'color: label'" :text="'Dismissed (' + formatCount(dismissedDetectionsCount()) + ')'" />
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'dismissed' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.detections.filterDismissed, { count: formatCount(dismissedDetectionsCount()) })" />
                 </Pressable>
                 <Pressable testID="filter-all" class="items-center justify-center shrink-0 px-[9px] h-[24px] border rounded-full" :style="detStatusFilter() === 'all' ? 'background-color: #b34614; border-color: #b34614' : 'background-color: #80808012; border-color: separator'" @click="detStatusFilter.set('all')">
-                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="'All (' + formatCount(detections().length) + ')'" />
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.common.filterAll, { count: formatCount(detections().length) })" />
                 </Pressable>
               </View>
             </ScrollView>
@@ -1926,13 +1919,13 @@ onMount(() => {
             <ScrollView horizontal testID="detections-tools-scroll" :showsHorizontalScrollIndicator="false" class="h-[24px]">
               <View class="flex-row gap-[6px] items-center pr-[6px]">
                 <Pressable testID="sev-high" class="items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" :style="detSeverityFilter() === 'high' ? 'background-color: #e2571e20; border-color: #e2571e' : 'border-color: separator'" @click="detSeverityFilter.set(detSeverityFilter() === 'high' ? 'all' : 'high')">
-                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'high' ? 'color: #e2571e' : 'color: secondaryLabel'" :text="'High'" />
+                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'high' ? 'color: #e2571e' : 'color: secondaryLabel'" :text="i18n.native.desktop.detections.sevHigh" />
                 </Pressable>
                 <Pressable testID="sev-medium" class="items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" :style="detSeverityFilter() === 'medium' ? 'background-color: #f0762f20; border-color: #f0762f' : 'border-color: separator'" @click="detSeverityFilter.set(detSeverityFilter() === 'medium' ? 'all' : 'medium')">
-                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'medium' ? 'color: #f0762f' : 'color: secondaryLabel'" :text="'Medium'" />
+                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'medium' ? 'color: #f0762f' : 'color: secondaryLabel'" :text="i18n.native.desktop.detections.sevMedium" />
                 </Pressable>
                 <Pressable testID="sev-low" class="items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" :style="detSeverityFilter() === 'low' ? 'background-color: #4a6b3f20; border-color: #4a6b3f' : 'border-color: separator'" @click="detSeverityFilter.set(detSeverityFilter() === 'low' ? 'all' : 'low')">
-                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'low' ? 'color: #4a6b3f' : 'color: secondaryLabel'" :text="'Low'" />
+                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'low' ? 'color: #4a6b3f' : 'color: secondaryLabel'" :text="i18n.native.desktop.detections.sevLow" />
                 </Pressable>
                 <View class="shrink-0 h-[14px] w-[1px]" style="background-color: separator" />
                 <Pressable testID="sort-toggle" class="items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" style="border-color: separator; background-color: controlBackground" @click="cycleDetSort()">
@@ -1941,7 +1934,7 @@ onMount(() => {
                 <Pressable testID="copy-digest" :if="filteredDetections().length > 0" class="flex-row gap-[4px] items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" style="border-color: separator; background-color: controlBackground" @click="copyFilteredDigest()">
                   <Icon :if="digestCopied()" symbol="checkmark" class="h-[9px] w-[9px]" style="color: #4a6b3f" />
                   <Icon :if="!digestCopied()" symbol="doc.on.clipboard" class="h-[9px] w-[9px]" style="color: secondaryLabel" />
-                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="digestCopied() ? 'color: #4a6b3f' : 'color: label'" :text="digestCopied() ? 'Digest Copied' : 'Digest'" />
+                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="digestCopied() ? 'color: #4a6b3f' : 'color: label'" :text="digestCopied() ? i18n.native.desktop.detections.digestCopied : i18n.native.desktop.detections.digest" />
                 </Pressable>
               </View>
             </ScrollView>
@@ -1952,12 +1945,12 @@ onMount(() => {
               <View :if="filteredDetections().length === 0" class="flex-col items-center">
                 <OpenFarmEmptyState
                   symbol="checkmark.seal.fill"
-                  title="No matching detections"
-                  description="Clear your search or switch status filters to inspect past findings."
+                  :title="i18n.native.desktop.detections.emptyTitle"
+                  :description="i18n.native.desktop.detections.emptyDescription"
                   accent="#4a6b3f"
                 />
                 <Pressable :if="detSearch().length > 0 || detStatusFilter() !== 'all' || detSeverityFilter() !== 'all'" class="items-center justify-center px-[12px] h-[28px] border rounded-full" style="border-color: separator; background-color: controlBackground" @click="clearDetectionFilters()">
-                  <Text class="font-semibold text-[11px] text-center" style="color: label" :text="'Show All Detections'" />
+                  <Text class="font-semibold text-[11px] text-center" style="color: label" :text="i18n.native.desktop.detections.showAll" />
                 </Pressable>
               </View>
 
@@ -1976,7 +1969,7 @@ onMount(() => {
                   </View>
                   <OpenFarmStatusBadge kind="status" :value="det.status" />
                 </View>
-                <Text class="text-[11px]" style="color: secondaryLabel" :numberOfLines="1" :text="det.kind + ' · ' + det.field + (det.foundOn ? (' · ' + det.foundOn) : '')" />
+                <Text class="text-[11px]" style="color: secondaryLabel" :numberOfLines="1" :text="detectionKindLabel(det.kind) + ' · ' + det.field + (det.foundOn ? (' · ' + det.foundOn) : '')" />
               </Pressable>
             </View>
           </ScrollView>
@@ -1987,15 +1980,15 @@ onMount(() => {
           <View :if="!selectedDetection()" class="flex-1 items-center justify-center">
             <OpenFarmEmptyState
               symbol="viewfinder.circle.fill"
-              title="Select a detection to inspect"
-              description="Review severity, field parcel context, and targeted prescription actions. Drag the divider to resize."
+              :title="i18n.native.desktop.detections.selectTitle"
+              :description="i18n.native.desktop.detections.selectDescription"
               accent="#f0762f"
             />
           </View>
 
           <View :if="selectedDetection() && actionFeedback()" class="flex-row gap-[8px] items-center justify-between px-[16px] py-[8px] border-b" style="background-color: #f0762f16; border-color: #f0762f40">
             <Text class="flex-1 font-semibold text-[11px]" style="color: #f0762f" :text="actionFeedback()" />
-            <Pressable aria-label="Dismiss this message" class="items-center justify-center h-[18px] w-[18px] rounded-[4px]" @click="actionFeedback.set('')">
+            <Pressable :aria-label="i18n.native.labels.dismissMessage" class="items-center justify-center h-[18px] w-[18px] rounded-[4px]" @click="actionFeedback.set('')">
               <Icon symbol="xmark" class="h-[9px] w-[9px]" style="color: #f0762f" />
             </Pressable>
           </View>
@@ -2008,14 +2001,14 @@ onMount(() => {
                   <OpenFarmStatusBadge kind="status" :value="selectedDetection()?.status || 'open'" />
                 </View>
                 <Pressable class="items-center justify-center px-[8px] h-[24px] border rounded-[6px]" style="border-color: separator; background-color: windowBackground" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
-                  <Text class="h-[13px] font-medium text-[10px] text-center" style="color: label" :text="'Web'" />
+                  <Text class="h-[13px] font-medium text-[10px] text-center" style="color: label" :text="i18n.native.desktop.common.web" />
                 </Pressable>
               </View>
 
               <View class="flex-col gap-[4px]">
                 <Text class="font-bold text-[16px]" style="color: label" :text="selectedDetection()?.label || ''" />
-                <Text class="text-[12px]" style="color: secondaryLabel" :text="(selectedDetection()?.kind || '') + ' in ' + (selectedDetection()?.field || '') + (selectedDetection()?.foundOn ? (' · Detected ' + selectedDetection()?.foundOn) : '')" />
-                <Text :if="selectedDetection()?.needsReview" class="font-medium text-[12px]" style="color: label" :text="'The model was unsure. Look at this one before you treat it.'" />
+                <Text class="text-[12px]" style="color: secondaryLabel" :text="fill(selectedDetection()?.foundOn ? i18n.native.desktop.detections.whereFound : i18n.native.desktop.detections.where, { kind: detectionKindLabel(selectedDetection()?.kind), field: selectedDetection()?.field || '', date: selectedDetection()?.foundOn || '' })" />
+                <Text :if="selectedDetection()?.needsReview" class="font-medium text-[12px]" style="color: label" :text="i18n.native.mobile.detections.modelUnsure" />
               </View>
 
               <View class="flex-row gap-[8px]">
@@ -2027,7 +2020,7 @@ onMount(() => {
                   @click="applySelectedDetectionIntent('treated')"
                 >
                   <Icon symbol="checkmark.circle.fill" class="h-[13px] w-[13px]" style="color: #ffffff" />
-                  <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="actionBusy() ? 'Saving...' : 'Mark Treated'" />
+                  <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="actionBusy() ? i18n.native.desktop.detections.saving : i18n.native.desktop.detections.markTreated" />
                 </Pressable>
                 <Pressable
                   testID="btn-dismiss"
@@ -2036,7 +2029,7 @@ onMount(() => {
                   style="border-color: separator; background-color: windowBackground"
                   @click="applySelectedDetectionIntent('dismiss')"
                 >
-                  <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Dismiss'" />
+                  <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="i18n.native.desktop.detections.dismiss" />
                 </Pressable>
                 <Pressable
                   testID="btn-reopen"
@@ -2045,7 +2038,7 @@ onMount(() => {
                   style="border-color: separator; background-color: windowBackground"
                   @click="applySelectedDetectionIntent('reopen')"
                 >
-                  <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Reopen Detection'" />
+                  <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="i18n.native.desktop.detections.reopen" />
                 </Pressable>
               </View>
 
@@ -2066,20 +2059,20 @@ onMount(() => {
           <View class="flex-col gap-[8px] shrink-0 px-[12px] py-[10px] border-b" style="border-color: separator">
             <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
               <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
-              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Filter flights by field or purpose..." aria-label="Search flights" :value="flightSearch()" @input="flightSearch.set(readEventText($event))" />
+              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" :placeholder="i18n.native.desktop.flights.searchPlaceholder" :aria-label="i18n.native.labels.searchFlights" :value="flightSearch()" @input="flightSearch.set(readEventText($event))" />
             </View>
             <View class="flex-row gap-[5px]">
               <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'all' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="flightStatusFilter.set('all')">
-                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="'All (' + flights().length + ')'" />
+                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.common.filterAll, { count: flights().length })" />
               </Pressable>
               <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'scheduled' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="flightStatusFilter.set('scheduled')">
-                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'scheduled' ? 'color: #ffffff' : 'color: label'" :text="'Scheduled (' + scheduledFlightsCount() + ')'" />
+                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'scheduled' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.flights.filterScheduled, { count: scheduledFlightsCount() })" />
               </Pressable>
               <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'complete' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="flightStatusFilter.set('complete')">
-                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'complete' ? 'color: #ffffff' : 'color: label'" :text="'Complete (' + completedFlightsCount() + ')'" />
+                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'complete' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.flights.filterComplete, { count: completedFlightsCount() })" />
               </Pressable>
               <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'cancelled' ? 'background-color: #6b7280; border-color: #6b7280' : 'border-color: separator'" @click="flightStatusFilter.set('cancelled')">
-                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'cancelled' ? 'color: #ffffff' : 'color: label'" :text="'Cancelled'" />
+                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'cancelled' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.flights.filterCancelled" />
               </Pressable>
             </View>
           </View>
@@ -2093,13 +2086,13 @@ onMount(() => {
                 @click="selectedFlightId.set(fl.id)"
               >
                 <View class="flex-row items-center justify-between">
-                  <Text class="font-semibold text-[13px]" style="color: label" :text="fl.field || 'Holding Flight'" />
+                  <Text class="font-semibold text-[13px]" style="color: label" :text="fl.field || i18n.native.desktop.flights.holdingFlight" />
                   <OpenFarmStatusBadge kind="status" :value="fl.status" />
                 </View>
-                <Text class="text-[11px]" style="color: secondaryLabel" :text="fl.purpose + ' · ' + formatHectares(fl.hectares) + ' · ' + (fl.flownOn || 'Queued')" />
+                <Text class="text-[11px]" style="color: secondaryLabel" :text="flightPurposeLabel(fl.purpose) + ' · ' + formatHectares(fl.hectares) + ' · ' + (fl.flownOn || i18n.native.desktop.common.queued)" />
               </Pressable>
               <View :if="filteredFlights().length === 0" class="items-center justify-center py-[40px]">
-                <Text class="text-[12px]" style="color: secondaryLabel" :text="'No flights match the current filter.'" />
+                <Text class="text-[12px]" style="color: secondaryLabel" :text="i18n.native.desktop.flights.noMatch" />
               </View>
             </View>
           </ScrollView>
@@ -2108,32 +2101,32 @@ onMount(() => {
         <ScrollView minSize="340" class="flex-1">
           <View class="flex-col gap-[16px] p-[20px]">
             <View :if="selectedFlight()" class="flex-col gap-[12px]">
-              <Text class="font-bold text-[18px]" style="color: label" :text="(selectedFlight()?.field || 'Flight') + ' - ' + (selectedFlight()?.purpose || 'Scouting')" />
+              <Text class="font-bold text-[18px]" style="color: label" :text="(selectedFlight()?.field || i18n.native.desktop.flights.untitled) + ' - ' + (selectedFlight()?.purpose ? flightPurposeLabel(selectedFlight()?.purpose) : i18n.native.desktop.flights.defaultPurpose)" />
               <View class="flex-row gap-[10px]">
-                <OpenFarmMetricTile label="Status" :value="(selectedFlight()?.status || '').toUpperCase()" />
-                <OpenFarmMetricTile label="Area Covered" :value="formatHectares(selectedFlight()?.hectares || 0)" />
-                <OpenFarmMetricTile label="Detections" :value="formatCount(selectedFlight()?.detections || 0)" accent="#f0762f" />
+                <OpenFarmMetricTile :label="i18n.native.desktop.common.status" :value="statusWord(selectedFlight()?.status || '').toUpperCase()" />
+                <OpenFarmMetricTile :label="i18n.native.desktop.flights.areaCovered" :value="formatHectares(selectedFlight()?.hectares || 0)" />
+                <OpenFarmMetricTile :label="i18n.native.desktop.sections.detections" :value="formatCount(selectedFlight()?.detections || 0)" accent="#f0762f" />
               </View>
               <View :if="selectedFlight()?.status === 'scheduled'" class="flex-row gap-[8px]">
                 <Pressable class="items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="cancelSelectedFlight()">
-                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="cancelToConfirm() === String(selectedFlight()?.id) ? 'Confirm Cancel' : 'Cancel Scheduled Flight'" />
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="cancelToConfirm() === String(selectedFlight()?.id) ? i18n.native.desktop.flights.confirmCancel : i18n.native.desktop.flights.cancelScheduled" />
                 </Pressable>
               </View>
             </View>
 
             <!-- Quick Flight Scheduler -->
             <View class="flex-col gap-[10px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
-              <Text class="font-semibold text-[13px]" style="color: label" :text="'Schedule Ad-Hoc Scouting Flight'" />
-              <Text class="text-[12px]" style="color: secondaryLabel" :text="'Pick a capability and trigger a mission over any active field in your holding.'" />
+              <Text class="font-semibold text-[13px]" style="color: label" :text="i18n.native.desktop.flights.adHocTitle" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="i18n.native.desktop.flights.adHocDescription" />
               <View class="flex-row flex-wrap gap-[6px]">
                 <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'targeted-weed-control' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('targeted-weed-control')">
-                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'targeted-weed-control' ? 'color: #ffffff' : 'color: label'" :text="'Weed Control'" />
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'targeted-weed-control' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.flights.weedControl" />
                 </Pressable>
                 <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'plant-disease-detection' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('plant-disease-detection')">
-                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'plant-disease-detection' ? 'color: #ffffff' : 'color: label'" :text="'Disease Scouting'" />
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'plant-disease-detection' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.flights.diseaseScouting" />
                 </Pressable>
                 <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'field-mapping' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('field-mapping')">
-                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'field-mapping' ? 'color: #ffffff' : 'color: label'" :text="'Field Mapping'" />
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'field-mapping' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.flights.fieldMapping" />
                 </Pressable>
               </View>
               <View class="flex-row flex-wrap gap-[8px] pt-[4px]">
@@ -2146,7 +2139,7 @@ onMount(() => {
                   @click="handleScheduleFlight(fld)"
                 >
                   <Icon symbol="airplane" class="h-[11px] w-[11px]" style="color: #f0762f" />
-                  <Text class="font-medium text-[11px]" style="color: label" :text="'Fly ' + fld.name" />
+                  <Text class="font-medium text-[11px]" style="color: label" :text="fill(i18n.native.desktop.flights.flyField, { field: fld.name })" />
                 </Pressable>
               </View>
             </View>
@@ -2162,7 +2155,7 @@ onMount(() => {
           <View class="px-[12px] py-[10px] border-b" style="border-color: separator">
             <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
               <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
-              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Filter fields or crops..." aria-label="Search fields" :value="fieldSearch()" @input="fieldSearch.set(readEventText($event))" />
+              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" :placeholder="i18n.native.desktop.fields.searchPlaceholder" :aria-label="i18n.native.labels.searchFields" :value="fieldSearch()" @input="fieldSearch.set(readEventText($event))" />
             </View>
           </View>
           <ScrollView class="flex-1">
@@ -2178,7 +2171,7 @@ onMount(() => {
                   <Text class="font-semibold text-[13px]" style="color: label" :text="fld.name" />
                   <Text class="font-semibold text-[11px]" style="color: #4a6b3f" :text="formatHectares(fld.hectares)" />
                 </View>
-                <Text class="text-[11px]" style="color: secondaryLabel" :text="fld.crop + ' · ' + formatCount(fld.detections) + ' detections · ' + (fld.lastFlown || 'Not flown yet')" />
+                <Text class="text-[11px]" style="color: secondaryLabel" :text="plural(fld.detections, i18n.native.desktop.fields.rowMetaOne, i18n.native.desktop.fields.rowMetaOther, { crop: fld.crop, total: formatCount(fld.detections), flown: fld.lastFlown || i18n.native.desktop.fields.notFlown })" />
               </Pressable>
             </View>
           </ScrollView>
@@ -2188,20 +2181,20 @@ onMount(() => {
           <View :if="selectedField()" class="flex-col gap-[16px] p-[20px]">
             <View class="flex-col gap-[4px]">
               <Text class="font-bold text-[18px]" style="color: label" :text="selectedField()?.name || ''" />
-              <Text class="text-[12px]" style="color: secondaryLabel" :text="(selectedField()?.crop || '') + ' · Status: ' + (selectedField()?.status || 'active')" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="fill(i18n.native.desktop.fields.cropStatus, { crop: selectedField()?.crop || '', status: statusWord(selectedField()?.status || 'active') })" />
             </View>
             <View class="flex-row gap-[10px]">
-              <OpenFarmMetricTile label="Total Area" :value="formatHectares(selectedField()?.hectares || 0)" />
-              <OpenFarmMetricTile label="Treated Area" :value="formatHectares(selectedField()?.treatedHectares || 0)" accent="#4a6b3f" />
-              <OpenFarmMetricTile label="Detections" :value="formatCount(selectedField()?.detections || 0)" accent="#f0762f" />
+              <OpenFarmMetricTile :label="i18n.native.desktop.fields.totalArea" :value="formatHectares(selectedField()?.hectares || 0)" />
+              <OpenFarmMetricTile :label="i18n.native.desktop.fields.treatedArea" :value="formatHectares(selectedField()?.treatedHectares || 0)" accent="#4a6b3f" />
+              <OpenFarmMetricTile :label="i18n.native.desktop.sections.detections" :value="formatCount(selectedField()?.detections || 0)" accent="#f0762f" />
             </View>
             <View class="flex-row gap-[8px]">
               <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="scheduleSelectedFieldFlight()">
                 <Icon symbol="airplane" class="h-[12px] w-[12px]" style="color: #ffffff" />
-                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Schedule Scout Flight'" />
+                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="i18n.native.desktop.fields.scheduleScout" />
               </Pressable>
               <Pressable class="items-center justify-center px-[14px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/surveys')">
-                <Text class="font-medium text-[12px]" style="color: label" :text="'Open Survey Evidence'" />
+                <Text class="font-medium text-[12px]" style="color: label" :text="i18n.native.desktop.fields.openSurvey" />
               </Pressable>
             </View>
           </View>
@@ -2215,16 +2208,16 @@ onMount(() => {
         <View minSize="320" initialSize="420" class="flex-1 flex-col min-w-0">
           <View class="flex-row gap-[6px] px-[12px] py-[10px] border-b" style="border-color: separator">
             <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="capCategoryFilter() === 'all' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="capCategoryFilter.set('all')">
-              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="'All (' + allCapabilities().length + ')'" />
+              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.common.filterAll, { count: allCapabilities().length })" />
             </Pressable>
             <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="capCategoryFilter() === 'detect' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="capCategoryFilter.set('detect')">
-              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'detect' ? 'color: #ffffff' : 'color: label'" :text="'Detect'" />
+              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'detect' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.capabilities.detect" />
             </Pressable>
             <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="capCategoryFilter() === 'act' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="capCategoryFilter.set('act')">
-              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'act' ? 'color: #ffffff' : 'color: label'" :text="'Act'" />
+              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'act' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.capabilities.act" />
             </Pressable>
             <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="capCategoryFilter() === 'operate' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="capCategoryFilter.set('operate')">
-              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'operate' ? 'color: #ffffff' : 'color: label'" :text="'Operate'" />
+              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'operate' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.capabilities.operate" />
             </Pressable>
           </View>
           <ScrollView class="flex-1">
@@ -2253,9 +2246,9 @@ onMount(() => {
               <Text class="text-[12px]" style="color: secondaryLabel" :text="selectedCapability()?.tagline || ''" />
             </View>
             <View class="flex-row gap-[10px]">
-              <OpenFarmMetricTile label="Status" :value="(selectedCapability()?.status || 'off').toUpperCase()" />
-              <OpenFarmMetricTile label="Cadence" :value="(selectedCapability()?.cadenceDays || 14) + ' days'" />
-              <OpenFarmMetricTile label="Flights Flown" :value="formatCount(selectedCapability()?.flights || 0)" />
+              <OpenFarmMetricTile :label="i18n.native.desktop.common.status" :value="statusWord(selectedCapability()?.status || 'off').toUpperCase()" />
+              <OpenFarmMetricTile :label="i18n.native.desktop.capabilities.cadence" :value="plural(selectedCapability()?.cadenceDays || 14, i18n.native.desktop.capabilities.cadenceOne, i18n.native.desktop.capabilities.cadenceOther)" />
+              <OpenFarmMetricTile :label="i18n.native.desktop.capabilities.flightsFlown" :value="formatCount(selectedCapability()?.flights || 0)" />
             </View>
             <View class="flex-row gap-[8px]">
               <Pressable
@@ -2264,7 +2257,7 @@ onMount(() => {
                 style="background-color: #4a6b3f"
                 @click="applySelectedCapabilityIntent('enable')"
               >
-                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Enable Capability'" />
+                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="i18n.native.desktop.capabilities.enable" />
               </Pressable>
               <Pressable
                 :if="selectedCapability()?.status === 'active'"
@@ -2272,7 +2265,7 @@ onMount(() => {
                 style="border-color: separator; background-color: controlBackground"
                 @click="applySelectedCapabilityIntent('pause')"
               >
-                <Text class="font-medium text-[12px]" style="color: label" :text="'Pause'" />
+                <Text class="font-medium text-[12px]" style="color: label" :text="i18n.native.desktop.capabilities.pause" />
               </Pressable>
               <Pressable
                 :if="selectedCapability()?.status !== 'off'"
@@ -2280,7 +2273,7 @@ onMount(() => {
                 style="border-color: separator; background-color: controlBackground"
                 @click="applySelectedCapabilityIntent('disable')"
               >
-                <Text class="font-medium text-[12px]" style="color: #e2571e" :text="'Turn Off'" />
+                <Text class="font-medium text-[12px]" style="color: #e2571e" :text="i18n.native.desktop.capabilities.turnOff" />
               </Pressable>
             </View>
           </View>
@@ -2293,10 +2286,10 @@ onMount(() => {
       <SplitView testID="herding-split" orientation="horizontal" dividerStyle="thin" autosaveName="openfarm-herding-split-v1" class="flex-1 min-h-0">
         <View minSize="320" initialSize="420" class="flex-1 flex-col min-w-0">
           <View class="flex-row items-center justify-between shrink-0 px-[12px] py-[10px] border-b" style="border-color: separator">
-            <Text class="font-semibold text-[12px]" style="color: label" :text="herdingMoves().length + ' Herding Move' + (herdingMoves().length === 1 ? '' : 's')" />
+            <Text class="font-semibold text-[12px]" style="color: label" :text="plural(herdingMoves().length, i18n.native.desktop.herding.movesOne, i18n.native.desktop.herding.movesOther)" />
             <Pressable class="flex-row gap-[5px] items-center justify-center px-[10px] h-[24px] rounded-[6px]" style="background-color: #b34614" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/playground/herding')">
               <Icon symbol="play.fill" class="h-[9px] w-[9px]" style="color: #ffffff" />
-              <Text class="h-[13px] font-semibold text-[10px] text-center" style="color: #ffffff" :text="'Simulator'" />
+              <Text class="h-[13px] font-semibold text-[10px] text-center" style="color: #ffffff" :text="i18n.native.desktop.herding.simulator" />
             </Pressable>
           </View>
           <ScrollView class="flex-1">
@@ -2304,8 +2297,8 @@ onMount(() => {
               <OpenFarmEmptyState
                 :if="herdingMoves().length === 0"
                 symbol="point.topleft.down.curvedto.point.bottomright.up"
-                title="No active herding moves"
-                description="Sign in to a livestock holding or open the web herding console to plan and authorise stockdog moves."
+                :title="i18n.native.desktop.herding.emptyTitle"
+                :description="i18n.native.desktop.herding.emptyDescription"
                 accent="#f0762f"
               />
               <Pressable
@@ -2317,7 +2310,7 @@ onMount(() => {
                 @click="selectedHerdingId.set(move.id)"
               >
                 <View class="flex-row gap-[8px] items-center justify-between">
-                  <Text class="flex-1 font-semibold text-[13px]" style="color: label" :numberOfLines="1" :text="move.herdName || ('Move #' + move.id)" />
+                  <Text class="flex-1 font-semibold text-[13px]" style="color: label" :numberOfLines="1" :text="move.herdName || fill(i18n.native.desktop.herding.moveNumber, { id: move.id })" />
                   <OpenFarmStatusBadge kind="status" :value="move.status" />
                 </View>
                 <Text class="text-[11px]" style="color: secondaryLabel" :numberOfLines="1" :text="move.fromField + ' -> ' + move.toField + (move.scheduledFor ? (' · ' + move.scheduledFor) : '')" />
@@ -2330,8 +2323,8 @@ onMount(() => {
           <View :if="!selectedHerding()" class="flex-1 items-center justify-center">
             <OpenFarmEmptyState
               symbol="point.topleft.down.curvedto.point.bottomright.up"
-              title="Select a herding move"
-              description="Inspect welfare envelopes, route checkpoints, and 2-step abort controls."
+              :title="i18n.native.desktop.herding.selectTitle"
+              :description="i18n.native.desktop.herding.selectDescription"
               accent="#f0762f"
             />
           </View>
@@ -2339,20 +2332,20 @@ onMount(() => {
             <View class="flex-col gap-[16px] p-[20px]">
               <View class="flex-row items-center justify-between">
                 <View class="flex-col gap-[3px]">
-                  <Text class="font-bold text-[18px]" style="color: label" :text="selectedHerding()?.herdName || ('Move #' + (selectedHerding()?.id || ''))" />
-                  <Text class="text-[12px]" style="color: secondaryLabel" :text="(selectedHerding()?.fromField || 'Origin') + ' -> ' + (selectedHerding()?.toField || 'Destination')" />
+                  <Text class="font-bold text-[18px]" style="color: label" :text="selectedHerding()?.herdName || fill(i18n.native.desktop.herding.moveNumber, { id: selectedHerding()?.id || '' })" />
+                  <Text class="text-[12px]" style="color: secondaryLabel" :text="(selectedHerding()?.fromField || i18n.native.desktop.herding.origin) + ' -> ' + (selectedHerding()?.toField || i18n.native.desktop.herding.destination)" />
                 </View>
                 <OpenFarmStatusBadge kind="status" :value="selectedHerding()?.status || 'planned'" />
               </View>
 
               <View class="flex-row gap-[10px]">
-                <OpenFarmMetricTile label="Welfare Score" :value="selectedHerding()?.welfareScore ? (selectedHerding()?.welfareScore + '/100') : 'N/A'" accent="#4a6b3f" />
-                <OpenFarmMetricTile label="Route" :value="(selectedHerding()?.fromField || '') + ' -> ' + (selectedHerding()?.toField || '')" />
-                <OpenFarmMetricTile label="Schedule" :value="selectedHerding()?.scheduledFor || 'Queued'" />
+                <OpenFarmMetricTile :label="i18n.native.desktop.herding.welfareScore" :value="selectedHerding()?.welfareScore ? (selectedHerding()?.welfareScore + '/100') : i18n.native.desktop.herding.notAvailable" accent="#4a6b3f" />
+                <OpenFarmMetricTile :label="i18n.native.desktop.herding.route" :value="(selectedHerding()?.fromField || '') + ' -> ' + (selectedHerding()?.toField || '')" />
+                <OpenFarmMetricTile :label="i18n.native.desktop.herding.schedule" :value="selectedHerding()?.scheduledFor || i18n.native.desktop.common.queued" />
               </View>
 
               <View :if="selectedHerding()?.notes" class="flex-col gap-[4px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: windowBackground">
-                <Text class="font-semibold text-[10px]" style="color: secondaryLabel" :text="'WELFARE & ROUTE NOTES'" />
+                <Text class="font-semibold text-[10px]" style="color: secondaryLabel" :text="i18n.native.desktop.herding.notesTitle" />
                 <Text class="text-[12px]" style="color: label" :text="selectedHerding()?.notes || ''" />
               </View>
 
@@ -2361,13 +2354,13 @@ onMount(() => {
               </View>
 
               <View :if="startMoveId() === selectedHerding()?.id && selectedHerding()?.status === 'authorised'" class="flex-col gap-[8px]">
-                <Text class="text-[12px]" style="color: secondaryLabel" :text="aircraft().length > 0 ? 'Which aircraft flies this drive?' : 'No airworthy aircraft could be listed. Type the serial number of the one that flies.'" />
+                <Text class="text-[12px]" style="color: secondaryLabel" :text="aircraft().length > 0 ? i18n.native.mobile.herding.whichAircraft : i18n.native.mobile.herding.noAircraft" />
                 <View class="flex-row flex-wrap gap-[6px]">
                   <Pressable
                     :for="item in aircraft()"
                     :key="'aircraft-' + item.serial"
                     :testID="'aircraft-' + item.serial"
-                    :aria-label="item.name + ', serial ' + item.serial"
+                    :aria-label="fill(i18n.native.mobile.herding.aircraftLabel, { name: item.name, serial: item.serial })"
                     :aria-pressed="aircraftSerial() === item.serial"
                     class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]"
                     :style="aircraftSerial() === item.serial ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'"
@@ -2376,7 +2369,7 @@ onMount(() => {
                     <Text class="text-[11px]" :style="aircraftSerial() === item.serial ? 'color: #ffffff' : 'color: label'" :text="item.name + ' (' + item.serial + ')'" />
                   </Pressable>
                 </View>
-                <TextInput :if="aircraft().length === 0" testID="aircraft-serial" aria-label="Aircraft serial number" class="px-[10px] h-[30px] w-[260px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Aircraft serial number" :value="aircraftSerial()" @input="aircraftSerial.set(readEventText($event))" />
+                <TextInput :if="aircraft().length === 0" testID="aircraft-serial" :aria-label="i18n.native.mobile.herding.serialNumber" class="px-[10px] h-[30px] w-[260px] text-[12px] rounded-[8px]" style="background-color: windowBackground" :placeholder="i18n.native.mobile.herding.serialNumber" :value="aircraftSerial()" @input="aircraftSerial.set(readEventText($event))" />
               </View>
 
               <View class="flex-row flex-wrap gap-[8px]">
@@ -2387,7 +2380,7 @@ onMount(() => {
                   style="background-color: #4a6b3f"
                   @click="applySelectedHerdingAction('authorise')"
                 >
-                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'authorise:' + selectedHerding()?.id ? 'Confirm Authorise' : 'Authorise Move'" />
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'authorise:' + selectedHerding()?.id ? i18n.native.mobile.herding.confirmAuthorise : i18n.native.desktop.herding.authorise" />
                 </Pressable>
                 <Pressable
                   testID="btn-herding-start"
@@ -2396,7 +2389,7 @@ onMount(() => {
                   style="background-color: #b34614"
                   @click="applySelectedHerdingAction('start')"
                 >
-                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'start:' + selectedHerding()?.id ? 'Confirm Start' : 'Start Herding'" />
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'start:' + selectedHerding()?.id ? i18n.native.mobile.herding.confirmStart : i18n.native.desktop.herding.start" />
                 </Pressable>
                 <Pressable
                   testID="btn-herding-abort"
@@ -2405,7 +2398,7 @@ onMount(() => {
                   style="background-color: #991b1b"
                   @click="applySelectedHerdingAction('abort')"
                 >
-                  <Text class="font-bold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'abort:' + selectedHerding()?.id ? 'Confirm Abort' : 'Abort Move'" />
+                  <Text class="font-bold text-[12px]" style="color: #ffffff" :text="herdingToConfirm() === 'abort:' + selectedHerding()?.id ? i18n.native.desktop.herding.confirmAbort : i18n.native.desktop.herding.abort" />
                 </Pressable>
               </View>
             </View>
@@ -2421,45 +2414,45 @@ onMount(() => {
           <View class="flex-row items-center justify-between">
             <View class="flex-col gap-[3px]">
               <View class="flex-row gap-[8px] items-center">
-                <Text class="font-bold text-[18px]" style="color: label" :text="'Property Security Console'" />
+                <Text class="font-bold text-[18px]" style="color: label" :text="i18n.native.desktop.security.title" />
                 <OpenFarmStatusBadge :if="activeSecurityMode()" kind="security" :value="activeSecurityMode()" />
               </View>
               <Text class="text-[12px]" style="color: secondaryLabel" :text="securitySummarySubtitle()" />
             </View>
             <Pressable testID="btn-emergency-halt" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #991b1b" @click="void runNativeEmergencyHalt()">
               <Icon symbol="exclamationmark.octagon.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
-              <Text class="font-bold text-[12px]" style="color: #ffffff" :text="haltConfirmArmed() ? 'Confirm Fleet Halt' : 'Emergency Fleet Halt (⌘⇧H)'" />
+              <Text class="font-bold text-[12px]" style="color: #ffffff" :text="haltConfirmArmed() ? i18n.native.desktop.security.haltConfirm : i18n.native.desktop.security.haltButton" />
             </Pressable>
           </View>
 
           <View :if="securityError()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #dc262618; border-color: #dc262644">
-            <Text class="font-medium text-[12px]" style="color: label" :text="securityError() + ' ' + lastCheckedText(securityCheckedAt()) + (securityOverview() ? ' The state below is from then.' : '')" />
+            <Text class="font-medium text-[12px]" style="color: label" :text="[securityError(), lastCheckedText(securityCheckedAt()), securityOverview() ? i18n.native.desktop.security.stateFromThen : ''].filter(Boolean).join(' ')" />
           </View>
           <View :if="securityActionMsg()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #f0762f18; border-color: #f0762f44">
             <Text class="font-medium text-[12px]" style="color: #f0762f" :text="securityActionMsg()" />
           </View>
 
           <View class="flex-row gap-[10px]">
-            <OpenFarmMetricTile label="Sensors Online" :value="securityOverview() ? (securityOverview()?.metrics?.sensorsOnline + '/' + securityOverview()?.metrics?.sensorsTotal) : '-'" accent="#4a6b3f" />
-            <OpenFarmMetricTile label="Open Incidents" :value="securityOverview() ? formatCount(openSecurityIncidentsCount()) : '-'" :accent="openSecurityIncidentsCount() > 0 ? '#dc2626' : '#4a6b3f'" />
-            <OpenFarmMetricTile label="Legal Holds" :value="securityOverview() ? formatCount(securityOverview()?.metrics?.legalHolds || 0) : '-'" />
-            <OpenFarmMetricTile label="Compliance" :value="securityOverview() ? (securityOverview()?.metrics?.complianceReady ? 'READY' : 'REVIEW') : '-'" :accent="securityOverview()?.metrics?.complianceReady ? '#4a6b3f' : '#d97706'" />
+            <OpenFarmMetricTile :label="i18n.native.desktop.security.sensorsOnline" :value="securityOverview() ? (securityOverview()?.metrics?.sensorsOnline + '/' + securityOverview()?.metrics?.sensorsTotal) : '-'" accent="#4a6b3f" />
+            <OpenFarmMetricTile :label="i18n.native.desktop.security.openIncidents" :value="securityOverview() ? formatCount(openSecurityIncidentsCount()) : '-'" :accent="openSecurityIncidentsCount() > 0 ? '#dc2626' : '#4a6b3f'" />
+            <OpenFarmMetricTile :label="i18n.native.desktop.security.legalHolds" :value="securityOverview() ? formatCount(securityOverview()?.metrics?.legalHolds || 0) : '-'" />
+            <OpenFarmMetricTile :label="i18n.native.desktop.security.compliance" :value="securityOverview() ? (securityOverview()?.metrics?.complianceReady ? i18n.native.desktop.security.complianceReady : i18n.native.desktop.security.complianceReview) : '-'" :accent="securityOverview()?.metrics?.complianceReady ? '#4a6b3f' : '#d97706'" />
           </View>
 
           <View class="flex-col gap-[8px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
-            <Text class="font-semibold text-[12px]" style="color: label" :text="'Perimeter Operating Mode'" />
+            <Text class="font-semibold text-[12px]" style="color: label" :text="i18n.native.desktop.security.modeTitle" />
             <View class="flex-row flex-wrap gap-[8px]">
               <Pressable testID="sec-mode-night" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'night_armed' ? 'background-color: #991b1b; border-color: #991b1b' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('night_armed')">
-                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'night_armed' ? 'color: #ffffff' : 'color: label'" :text="'Night Armed'" />
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'night_armed' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.security.modeNight" />
               </Pressable>
               <Pressable testID="sec-mode-day" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'working_day' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('working_day')">
-                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'working_day' ? 'color: #ffffff' : 'color: label'" :text="modeToConfirm() === 'working_day' ? 'Confirm Working Day' : 'Working Day'" />
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'working_day' ? 'color: #ffffff' : 'color: label'" :text="modeToConfirm() === 'working_day' ? fill(i18n.native.mobile.security.confirmMode, { mode: i18n.native.desktop.security.modeDay }) : i18n.native.desktop.security.modeDay" />
               </Pressable>
               <Pressable testID="sec-mode-lambing" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'lambing_calving' ? 'background-color: #d97706; border-color: #d97706' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('lambing_calving')">
-                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'lambing_calving' ? 'color: #ffffff' : 'color: label'" :text="modeToConfirm() === 'lambing_calving' ? 'Confirm Lambing Quiet' : 'Lambing Quiet'" />
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'lambing_calving' ? 'color: #ffffff' : 'color: label'" :text="modeToConfirm() === 'lambing_calving' ? fill(i18n.native.mobile.security.confirmMode, { mode: i18n.native.desktop.security.modeLambing }) : i18n.native.desktop.security.modeLambing" />
               </Pressable>
               <Pressable testID="sec-mode-away" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'away_holiday' ? 'background-color: #991b1b; border-color: #991b1b' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('away_holiday')">
-                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'away_holiday' ? 'color: #ffffff' : 'color: label'" :text="'Away Holiday'" />
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'away_holiday' ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktop.security.modeAway" />
               </Pressable>
             </View>
           </View>
@@ -2467,49 +2460,49 @@ onMount(() => {
           <!-- Lone-Worker Dead-Man Switch -->
           <View class="flex-row gap-[12px] items-center justify-between p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
             <View class="flex-1 flex-col gap-[2px]">
-              <Text class="font-semibold text-[13px]" style="color: label" :text="'Lone-Worker Dead-Man Switch'" />
-              <Text class="text-[11px]" style="color: secondaryLabel" :text="loneWorkerSessionId() ? ('Active shift #' + loneWorkerSessionId() + ' · 30 min check-in heartbeat') : 'Start a 30-minute check-in timer for remote yard or pasture shifts.'" />
+              <Text class="font-semibold text-[13px]" style="color: label" :text="i18n.native.desktop.lone.title" />
+              <Text class="text-[11px]" style="color: secondaryLabel" :text="loneWorkerSessionId() ? fill(i18n.native.desktop.lone.activeShift, { id: loneWorkerSessionId() }) : i18n.native.desktop.lone.intro" />
             </View>
             <View class="flex-row gap-[8px] items-center">
               <Pressable testID="btn-lone-worker-primary" class="items-center justify-center px-[14px] h-[30px] rounded-[8px]" style="background-color: #4a6b3f" @click="void startOrCheckInDesktopLoneWorker()">
-                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="loneWorkerSessionId() ? 'Record Check-In' : (loneSetupOpen() ? 'Start Shift' : 'Start Lone-Worker Shift')" />
+                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="loneWorkerSessionId() ? i18n.native.desktop.lone.recordCheckIn : (loneSetupOpen() ? i18n.native.desktop.lone.startShift : i18n.native.desktop.lone.startLoneShift)" />
               </Pressable>
               <Pressable testID="btn-lone-worker-end" :if="loneWorkerSessionId()" class="items-center justify-center px-[12px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: windowBackground" @click="void endDesktopLoneWorkerShift()">
-                <Text class="font-semibold text-[11px]" style="color: #dc2626" :text="'End Shift'" />
+                <Text class="font-semibold text-[11px]" style="color: #dc2626" :text="i18n.native.desktop.lone.endShift" />
               </Pressable>
             </View>
           </View>
 
           <View :if="loneSetupOpen() && !loneWorkerSessionId()" class="flex-col gap-[8px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
-            <Text class="font-semibold text-[12px]" style="color: label" :text="'Before you start'" />
+            <Text class="font-semibold text-[12px]" style="color: label" :text="i18n.native.desktop.lone.setupTitle" />
             <View class="flex-row flex-wrap gap-[6px]">
               <Pressable :for="task in NATIVE_SOLO_TASKS" :key="'lone-task-' + task.value" :testID="'lone-task-' + task.value" class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]" :style="loneTask() === task.value ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="loneTask.set(task.value)">
                 <Text class="text-[11px]" :style="loneTask() === task.value ? 'color: #ffffff' : 'color: label'" :text="task.label" />
               </Pressable>
             </View>
-            <TextInput testID="lone-location" aria-label="Where you will be" class="px-[10px] h-[30px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Where you will be (e.g. Hill paddock)" :value="loneLocation()" @input="loneLocation.set(readEventText($event))" />
-            <Pressable testID="lone-rops-pto" role="checkbox" :aria-checked="loneRopsChecked()" aria-label="I have checked the rollover protection and PTO guard" class="flex-row gap-[6px] items-center" @click="loneRopsChecked.set(!loneRopsChecked())">
-              <Text class="text-[12px]" style="color: label" :text="(loneRopsChecked() ? '[x] ' : '[ ] ') + 'I have checked the rollover protection and PTO guard.'" />
+            <TextInput testID="lone-location" :aria-label="i18n.native.mobile.security.locationLabel" class="px-[10px] h-[30px] text-[12px] rounded-[8px]" style="background-color: windowBackground" :placeholder="i18n.native.desktop.lone.locationPlaceholder" :value="loneLocation()" @input="loneLocation.set(readEventText($event))" />
+            <Pressable testID="lone-rops-pto" role="checkbox" :aria-checked="loneRopsChecked()" :aria-label="i18n.native.mobile.security.ropsChecked" class="flex-row gap-[6px] items-center" @click="loneRopsChecked.set(!loneRopsChecked())">
+              <Text class="text-[12px]" style="color: label" :text="(loneRopsChecked() ? '[x] ' : '[ ] ') + i18n.native.desktop.lone.ropsChecked" />
             </Pressable>
-            <Pressable testID="lone-gas-monitor" role="checkbox" :aria-checked="loneGasMonitor()" aria-label="I am wearing a gas monitor" class="flex-row gap-[6px] items-center" @click="loneGasMonitor.set(!loneGasMonitor())">
-              <Text class="text-[12px]" style="color: label" :text="(loneGasMonitor() ? '[x] ' : '[ ] ') + 'I am wearing a gas monitor (slurry pit and silo work).'" />
+            <Pressable testID="lone-gas-monitor" role="checkbox" :aria-checked="loneGasMonitor()" :aria-label="i18n.native.mobile.security.gasMonitor" class="flex-row gap-[6px] items-center" @click="loneGasMonitor.set(!loneGasMonitor())">
+              <Text class="text-[12px]" style="color: label" :text="(loneGasMonitor() ? '[x] ' : '[ ] ') + i18n.native.desktop.lone.gasMonitor" />
             </Pressable>
           </View>
 
           <!-- Live Perimeter Incidents -->
           <View class="flex-col gap-[8px]">
-            <Text class="font-semibold text-[13px]" style="color: label" :text="'Live Perimeter Incidents'" />
+            <Text class="font-semibold text-[13px]" style="color: label" :text="i18n.native.desktop.security.incidentsTitle" />
             <View :if="!securityOverview()" class="p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
-              <Text class="text-[12px]" style="color: label" :text="securityError() ? 'Incidents could not be loaded, so this list does not say whether the perimeter is clear.' : 'Loading incidents...'" />
+              <Text class="text-[12px]" style="color: label" :text="securityError() ? i18n.native.mobile.security.incidentsUnknown : i18n.native.mobile.security.loadingIncidents" />
             </View>
             <View :if="securityOverview() && securityError()" class="p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
-              <Text class="font-medium text-[12px]" style="color: label" :text="'The perimeter is unknown right now. ' + lastCheckedText(securityCheckedAt()) + ((securityOverview()?.incidents ?? []).length > 0 ? ' These incidents are from then.' : ' There were no incidents then.')" />
+              <Text class="font-medium text-[12px]" style="color: label" :text="fill((securityOverview()?.incidents ?? []).length > 0 ? i18n.native.mobile.security.perimeterUnknownWith : i18n.native.mobile.security.perimeterUnknownNone, { checked: lastCheckedText(securityCheckedAt()) })" />
             </View>
             <View :if="securityOverview() && !securityError() && (securityOverview()?.incidents ?? []).length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
               <OpenFarmEmptyState
                 symbol="checkmark.shield.fill"
-                title="Perimeter clear"
-                description="No active perimeter incidents reported for this holding."
+                :title="i18n.native.desktop.security.clearTitle"
+                :description="i18n.native.desktop.security.clearDescription"
                 accent="#4a6b3f"
               />
             </View>
@@ -2527,42 +2520,42 @@ onMount(() => {
         <View class="flex-col gap-[16px] p-[20px]">
           <View class="flex-row items-center justify-between">
             <View class="flex-col gap-[2px]">
-              <Text class="font-bold text-[18px]" style="color: label" :text="'Fleet & Airworthiness'" />
+              <Text class="font-bold text-[18px]" style="color: label" :text="i18n.native.desktop.fleet.title" />
               <Text class="text-[12px]" style="color: secondaryLabel" :text="fleetSummarySubtitle()" />
             </View>
             <Pressable testID="btn-refresh-fleet" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #4a6b3f" @click="void refreshSecurityAndFleet()">
-              <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Refresh Fleet'" />
+              <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="i18n.native.desktop.fleet.refresh" />
             </Pressable>
           </View>
 
           <View :if="fleetError()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #dc262618; border-color: #dc262644">
-            <Text class="font-medium text-[12px]" style="color: label" :text="fleetError() + (fleetSummary() ? ' The list below is from the last refresh.' : '')" />
+            <Text class="font-medium text-[12px]" style="color: label" :text="fleetSummary() ? fleetError() + ' ' + i18n.native.mobile.common.listFromLastRefresh : fleetError()" />
           </View>
 
           <View class="flex-row gap-[10px]">
-            <OpenFarmMetricTile label="Total Assets" :value="formatCount((fleetSummary()?.assets ?? []).length)" />
-            <OpenFarmMetricTile label="Airworthy" :value="formatCount(fleetSummary()?.airworthyCount || 0)" accent="#4a6b3f" />
-            <OpenFarmMetricTile label="Grounded" :value="formatCount(fleetSummary()?.groundedCount || 0)" :accent="(fleetSummary()?.groundedCount || 0) > 0 ? '#dc2626' : '#4a6b3f'" />
-            <OpenFarmMetricTile label="Offline Queue" :value="formatCount(pendingOfflineCount())" :accent="pendingOfflineCount() > 0 ? '#f0762f' : ''" />
+            <OpenFarmMetricTile :label="i18n.native.desktop.fleet.totalAssets" :value="formatCount((fleetSummary()?.assets ?? []).length)" />
+            <OpenFarmMetricTile :label="i18n.native.desktop.fleet.airworthy" :value="formatCount(fleetSummary()?.airworthyCount || 0)" accent="#4a6b3f" />
+            <OpenFarmMetricTile :label="i18n.native.desktop.fleet.grounded" :value="formatCount(fleetSummary()?.groundedCount || 0)" :accent="(fleetSummary()?.groundedCount || 0) > 0 ? '#dc2626' : '#4a6b3f'" />
+            <OpenFarmMetricTile :label="i18n.native.desktop.fleet.offlineQueue" :value="formatCount(pendingOfflineCount())" :accent="pendingOfflineCount() > 0 ? '#f0762f' : ''" />
           </View>
 
           <View class="flex-row gap-[6px]">
             <Pressable testID="fleet-filter-all" class="items-center justify-center px-[10px] h-[26px] border rounded-full" :style="fleetFilter() === 'all' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="fleetFilter.set('all')">
-              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="'All (' + (fleetSummary()?.assets ?? []).length + ')'" />
+              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.common.filterAll, { count: (fleetSummary()?.assets ?? []).length })" />
             </Pressable>
             <Pressable testID="fleet-filter-airworthy" class="items-center justify-center px-[10px] h-[26px] border rounded-full" :style="fleetFilter() === 'airworthy' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="fleetFilter.set('airworthy')">
-              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'airworthy' ? 'color: #ffffff' : 'color: label'" :text="'Airworthy (' + (fleetSummary()?.airworthyCount || 0) + ')'" />
+              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'airworthy' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.fleet.filterAirworthy, { count: fleetSummary()?.airworthyCount || 0 })" />
             </Pressable>
             <Pressable testID="fleet-filter-grounded" class="items-center justify-center px-[10px] h-[26px] border rounded-full" :style="fleetFilter() === 'grounded' ? 'background-color: #dc2626; border-color: #dc2626' : 'border-color: separator'" @click="fleetFilter.set('grounded')">
-              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'grounded' ? 'color: #ffffff' : 'color: label'" :text="'Grounded (' + (fleetSummary()?.groundedCount || 0) + ')'" />
+              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'grounded' ? 'color: #ffffff' : 'color: label'" :text="fill(i18n.native.desktop.fleet.filterGrounded, { count: fleetSummary()?.groundedCount || 0 })" />
             </Pressable>
           </View>
 
           <View :if="filteredFleetAssets().length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
             <OpenFarmEmptyState
               symbol="wrench.and.screwdriver.fill"
-              title="No matching fleet assets"
-              description="Switch filters or refresh fleet telemetry to inspect airframe readiness."
+              :title="i18n.native.desktop.fleet.emptyTitle"
+              :description="i18n.native.desktop.fleet.emptyDescription"
               accent="#4a6b3f"
             />
           </View>
@@ -2577,12 +2570,12 @@ onMount(() => {
             <View class="flex-row gap-[8px] items-center justify-between">
               <View class="flex-1 flex-col gap-[2px]">
                 <Text class="font-semibold text-[13px]" style="color: label" :text="asset.name + ' (' + asset.serial + ')'" />
-                <Text class="text-[11px]" style="color: secondaryLabel" :text="'Status: ' + asset.status" />
+                <Text class="text-[11px]" style="color: secondaryLabel" :text="fill(i18n.native.desktop.fleet.assetStatus, { status: asset.status })" />
               </View>
               <OpenFarmStatusBadge kind="airworthiness" :value="asset.dispatchPermitted" />
             </View>
-            <Text :if="asset.blockingReasons.length > 0" class="font-medium text-[11px]" style="color: #dc2626" :text="'Blocking: ' + asset.blockingReasons.join(' · ')" />
-            <Text :if="asset.warnings.length > 0" class="text-[11px]" style="color: #d97706" :text="'Notice: ' + asset.warnings.join(' · ')" />
+            <Text :if="asset.blockingReasons.length > 0" class="font-medium text-[11px]" style="color: #dc2626" :text="fill(i18n.native.desktop.fleet.blocking, { reasons: asset.blockingReasons.join(' · ') })" />
+            <Text :if="asset.warnings.length > 0" class="text-[11px]" style="color: #d97706" :text="fill(i18n.native.desktop.fleet.notice, { warnings: asset.warnings.join(' · ') })" />
           </View>
         </View>
       </ScrollView>
@@ -2595,30 +2588,30 @@ onMount(() => {
           <View class="flex-row items-center justify-between">
             <View class="flex-col gap-[3px]">
               <View class="flex-row gap-[8px] items-center">
-                <Text class="font-bold text-[18px]" style="color: label" :text="'Grounded Morning Briefing'" />
+                <Text class="font-bold text-[18px]" style="color: label" :text="i18n.native.desktop.briefing.title" />
                 <OpenFarmStatusBadge :if="briefingData()" kind="status" :value="briefingData()?.overallStatus || 'all_clear'" />
               </View>
-              <Text class="text-[12px]" style="color: secondaryLabel" :text="briefingData()?.summary || 'PHI/REI safety gates, veterinary clearance, regional advisories, and Feuerwehr access.'" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="briefingData()?.summary || i18n.native.desktop.briefing.subtitle" />
             </View>
             <View class="flex-row gap-[8px] items-center">
               <Pressable testID="btn-refresh-briefing" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void refreshBriefing()">
-                <Text class="font-medium text-[12px]" style="color: label" :text="briefingLoading() ? 'Loading...' : 'Refresh'" />
+                <Text class="font-medium text-[12px]" style="color: label" :text="briefingLoading() ? i18n.native.desktop.briefing.loading : i18n.native.desktop.common.refresh" />
               </Pressable>
               <Pressable testID="btn-feuerwehr-pass" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b45309" @click="void issueDesktopFeuerwehrPass()">
                 <Icon symbol="flame.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
-                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Issue Feuerwehr 4h Pass'" />
+                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="i18n.native.desktop.briefing.issuePass" />
               </Pressable>
             </View>
           </View>
 
           <View :if="fields().length > 0" class="flex-col gap-[8px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
-            <Text class="font-semibold text-[12px]" style="color: label" :text="briefingFieldId() ? 'Field' : 'Choose a field to check its spray lockouts'" />
+            <Text class="font-semibold text-[12px]" style="color: label" :text="briefingFieldId() ? i18n.native.mobile.briefing.field : i18n.native.mobile.briefing.chooseField" />
             <View class="flex-row flex-wrap gap-[6px]">
               <Pressable
                 :for="field in fields()"
                 :key="'briefing-field-' + field.id"
                 :testID="'briefing-field-' + field.id"
-                :aria-label="'Brief me on ' + field.name"
+                :aria-label="fill(i18n.native.mobile.briefing.briefMeOn, { field: field.name })"
                 :aria-pressed="briefingFieldId() === field.id"
                 class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]"
                 :style="briefingFieldId() === field.id ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'"
@@ -2627,8 +2620,8 @@ onMount(() => {
                 <Text class="text-[11px]" :style="briefingFieldId() === field.id ? 'color: #ffffff' : 'color: label'" :text="field.name" />
               </Pressable>
             </View>
-            <Pressable testID="briefing-weather" aria-label="Weather measured on site" :aria-expanded="weatherOpen()" class="self-start" @click="weatherOpen.set(!weatherOpen())">
-              <Text class="font-semibold text-[11px]" style="color: #4a6b3f" :text="weatherOpen() ? 'Hide the weather' : 'Add the weather measured on site'" />
+            <Pressable testID="briefing-weather" :aria-label="i18n.native.labels.weatherOnSite" :aria-expanded="weatherOpen()" class="self-start" @click="weatherOpen.set(!weatherOpen())">
+              <Text class="font-semibold text-[11px]" style="color: #4a6b3f" :text="weatherOpen() ? i18n.native.mobile.briefing.hideWeather : i18n.native.mobile.briefing.addWeather" />
             </Pressable>
             <View :if="weatherOpen()" class="flex-col gap-[8px]">
               <View class="flex-row flex-wrap gap-[8px]">
@@ -2644,25 +2637,25 @@ onMount(() => {
                   @input="typedWeather.set({ ...typedWeather(), [input.key]: readEventText($event) })"
                 />
               </View>
-              <Text class="text-[11px]" style="color: secondaryLabel" :text="'Is the air warmer above than at the ground (an inversion)?'" />
+              <Text class="text-[11px]" style="color: secondaryLabel" :text="i18n.native.mobile.briefing.inversionQuestion" />
               <View class="flex-row gap-[6px]">
-                <Pressable testID="weather-inversion" aria-label="There is an inversion" :aria-pressed="inversion() === true" class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]" :style="inversion() === true ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="inversion.set(inversion() === true ? null : true)">
-                  <Text class="text-[11px]" :style="inversion() === true ? 'color: #ffffff' : 'color: label'" :text="'Inversion'" />
+                <Pressable testID="weather-inversion" :aria-label="i18n.native.labels.inversionYes" :aria-pressed="inversion() === true" class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]" :style="inversion() === true ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="inversion.set(inversion() === true ? null : true)">
+                  <Text class="text-[11px]" :style="inversion() === true ? 'color: #ffffff' : 'color: label'" :text="i18n.native.mobile.briefing.inversion" />
                 </Pressable>
-                <Pressable testID="weather-no-inversion" aria-label="There is no inversion" :aria-pressed="inversion() === false" class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]" :style="inversion() === false ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="inversion.set(inversion() === false ? null : false)">
-                  <Text class="text-[11px]" :style="inversion() === false ? 'color: #ffffff' : 'color: label'" :text="'No inversion'" />
+                <Pressable testID="weather-no-inversion" :aria-label="i18n.native.labels.inversionNo" :aria-pressed="inversion() === false" class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]" :style="inversion() === false ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="inversion.set(inversion() === false ? null : false)">
+                  <Text class="text-[11px]" :style="inversion() === false ? 'color: #ffffff' : 'color: label'" :text="i18n.native.mobile.briefing.noInversion" />
                 </Pressable>
                 <Pressable testID="weather-check" class="items-center justify-center px-[12px] h-[26px] rounded-[8px]" style="background-color: #4a6b3f" @click="void refreshBriefing()">
-                  <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="'Check with this weather'" />
+                  <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="i18n.native.mobile.briefing.checkWithWeather" />
                 </Pressable>
               </View>
             </View>
           </View>
 
           <View :if="passFormOpen()" class="flex-row gap-[8px] items-center p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
-            <TextInput testID="pass-gate" aria-label="Which gate they should use" class="flex-1 px-[10px] h-[30px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Which gate they should use" :value="emergencyPassGate()" @input="emergencyPassGate.set(readEventText($event))" />
+            <TextInput testID="pass-gate" :aria-label="i18n.native.mobile.briefing.whichGate" class="flex-1 px-[10px] h-[30px] text-[12px] rounded-[8px]" style="background-color: windowBackground" :placeholder="i18n.native.mobile.briefing.whichGate" :value="emergencyPassGate()" @input="emergencyPassGate.set(readEventText($event))" />
             <Pressable testID="btn-create-pass" class="items-center justify-center px-[14px] h-[30px] rounded-[8px]" style="background-color: #b45309" @click="void issueDesktopFeuerwehrPass()">
-              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passStep() === 'issue' ? 'Confirm: Create Pass' : 'Create 4-Hour Pass'" />
+              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passStep() === 'issue' ? i18n.native.desktop.briefing.confirmCreate : i18n.native.desktop.briefing.create" />
             </Pressable>
           </View>
 
@@ -2670,23 +2663,23 @@ onMount(() => {
             <Text class="flex-1 font-medium text-[12px]" style="color: #f0762f" :text="briefingNotice()" />
             <Pressable testID="btn-copy-pass" :if="emergencyPassUrl()" class="flex-row gap-[4px] items-center justify-center px-[10px] h-[24px] rounded-[6px]" style="background-color: #b45309" @click="void copyEmergencyPassUrl()">
               <Icon symbol="doc.on.clipboard" class="h-[10px] w-[10px]" style="color: #ffffff" />
-              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passCopied() ? 'Copied' : 'Copy Pass URL'" />
+              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passCopied() ? i18n.native.desktop.briefing.copied : i18n.native.desktop.briefing.copyPassUrl" />
             </Pressable>
           </View>
 
           <View :if="emergencyPassUrl()" class="flex-col gap-[3px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
-            <Text class="font-semibold text-[10px]" style="color: secondaryLabel" :text="'ACTIVE FEUERWEHR 4H GATE PASS'" />
+            <Text class="font-semibold text-[10px]" style="color: secondaryLabel" :text="i18n.native.desktop.briefing.activePass" />
             <Text class="font-mono text-[11px]" style="color: label" :text="emergencyPassUrl()" />
             <Pressable testID="btn-end-pass" class="items-center justify-center self-start mt-[6px] px-[12px] h-[26px] rounded-[8px]" style="background-color: #991b1b" @click="void endEmergencyPass()">
-              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passStep() === 'end' ? 'Confirm: End Pass' : 'End Pass'" />
+              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passStep() === 'end' ? i18n.native.desktop.briefing.confirmEndPass : i18n.native.desktop.briefing.endPass" />
             </Pressable>
           </View>
 
           <View :if="briefingItems().length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
             <OpenFarmEmptyState
               symbol="sunrise.fill"
-              title="No briefing advisories loaded"
-              description="Click Refresh to fetch grounded PHI/REI, veterinary, and regional weather safety gates."
+              :title="i18n.native.desktop.briefing.emptyTitle"
+              :description="i18n.native.desktop.briefing.emptyDescription"
               accent="#f0762f"
             />
           </View>

@@ -1,6 +1,7 @@
 <script client>
 import type { DesktopUpdateStatus } from '../desktop-sync'
 import type { FarmProfile, SecondFactorChallenge } from '../openfarm-client'
+import { fill, i18n, plural } from '../native-i18n'
 import {
   checkDesktopUpdate,
   copyToClipboard,
@@ -87,7 +88,7 @@ const connectNotice = state('')
 const farms = derived(() => profile().farms ?? [])
 const codeHint = derived(() => {
   const pending = loginChallenge()
-  return pending ? `From the authenticator app for ${pending.email}, or a recovery code.` : ''
+  return pending ? fill(i18n.native.desktopSettings.codeHint, { email: pending.email }) : ''
 })
 
 const activeWorkspaceLabel = derived(() => profile().name || 'Open Farming')
@@ -99,7 +100,7 @@ const activeWorkspaceDesc = derived(() => {
   return parts.filter(Boolean).join(' · ')
 })
 const activeSourceText = derived(() => sourceLabel(profile().source))
-const discoveredCountLabel = derived(() => `${profiles().length} holding${profiles().length === 1 ? '' : 's'} ready`)
+const discoveredCountLabel = derived(() => plural(profiles().length, i18n.native.desktopSettings.holdingsReadyOne, i18n.native.desktopSettings.holdingsReadyOther))
 const dashboardUrl = derived(() => `${profile().url || DEFAULT_OPENFARM_URL}/dashboard`)
 
 function isProfileActive(item: FarmProfile): boolean {
@@ -136,9 +137,9 @@ async function runConnectionTest(): Promise<void> {
     const res = await testFarmConnection(profile())
     showStored()
     if (res.ok)
-      pingSummary.set(`Connected (${res.latencyMs}ms · ${res.mode || 'live'} · ${res.detectionCount ?? 0} detections)`)
+      pingSummary.set(plural(res.detectionCount ?? 0, i18n.native.desktopSettings.pingConnectedOne, i18n.native.desktopSettings.pingConnectedOther, { latency: res.latencyMs, mode: res.mode || 'live' }))
     else
-      pingSummary.set(`Failed (${res.latencyMs}ms): ${res.error || 'Error'}`)
+      pingSummary.set(fill(i18n.native.desktopSettings.pingFailed, { latency: res.latencyMs, error: res.error || i18n.native.desktopSettings.pingErrorFallback }))
   }
   finally {
     pingBusy.set(false)
@@ -164,8 +165,8 @@ async function refreshDiscovery(forceRescan = false): Promise<void> {
       refreshIntervalSec.set(snapshot.refreshIntervalSec)
     if (forceRescan) {
       statusNotice.set(snapshot.autoScan
-        ? `Scanned local folders and found ${store.profiles.length} Open Farming workspace${store.profiles.length === 1 ? '' : 's'}.`
-        : 'Local folders were not scanned: turn on auto-discovery under Local Projects first.')
+        ? plural(store.profiles.length, i18n.native.desktopSettings.scannedOne, i18n.native.desktopSettings.scannedOther)
+        : i18n.native.desktopSettings.notScanned)
       notifyOtherWindows({ type: 'of:sync', reason: 'rescan' })
     }
   }
@@ -180,14 +181,14 @@ function chooseWorkspace(id: string): void {
     return
   showStored()
   pingSummary.set('')
-  statusNotice.set(`Switched to ${picked.name}.`)
+  statusNotice.set(fill(i18n.native.desktopSettings.switchedTo, { name: picked.name }))
 }
 
 function pickHolding(id: number): void {
   if (!chooseHolding(profile().id, id))
     return
   showStored()
-  statusNotice.set('Every window now shows this holding.')
+  statusNotice.set(i18n.native.desktopSettings.everyWindow)
 }
 
 function removeWorkspace(id: string): void {
@@ -201,7 +202,7 @@ async function signInAccount(): Promise<void> {
     return
   const pending = loginChallenge()
   if (pending ? !loginCode().trim() : (!loginEmail().trim() || !loginPassword())) {
-    connectNotice.set(pending ? 'Enter the code from your authenticator app.' : 'Enter your email and password.')
+    connectNotice.set(pending ? i18n.native.mobile.settings.enterCode : i18n.native.desktopSettings.enterCredentials)
     return
   }
   connectBusy.set(true)
@@ -223,7 +224,7 @@ async function signInAccount(): Promise<void> {
     void fetchFarmDashboard(profile()).then(showStored).catch(() => {})
   }
   catch (err) {
-    connectNotice.set(err instanceof Error ? err.message : 'Sign-in failed.')
+    connectNotice.set(err instanceof Error ? err.message : i18n.native.desktopSettings.signInFailed)
   }
   finally {
     connectBusy.set(false)
@@ -239,17 +240,17 @@ function startOver(): void {
 /** Add a server without signing in, to see its sample farm. */
 function saveServer(): void {
   if (loadProfiles().profiles.some(p => p.token && p.url === normalizeFarmUrl(loginUrl()))) {
-    connectNotice.set('You are already signed in to this server.')
+    connectNotice.set(i18n.native.desktopSettings.alreadySignedIn)
     return
   }
   try {
     const saved = saveFarmProfile({ url: loginUrl(), token: '', name: loginName() || undefined })
     showStored()
-    connectNotice.set(`Saved ${saved.name}. Sign in to see a holding there.`)
+    connectNotice.set(fill(i18n.native.desktopSettings.savedServer, { name: saved.name }))
     currentPane.set('workspaces')
   }
   catch (err) {
-    connectNotice.set(err instanceof Error ? err.message : 'The server was not saved.')
+    connectNotice.set(err instanceof Error ? err.message : i18n.native.desktopSettings.serverNotSaved)
   }
 }
 
@@ -271,7 +272,7 @@ async function addScanRoot(): Promise<void> {
   profiles.set(store.profiles)
   profile.set(activeProfile())
   scanRoots.set(snapshot.scanRoots)
-  statusNotice.set(`Added folder ${candidate}.`)
+  statusNotice.set(fill(i18n.native.desktopSettings.addedFolder, { folder: candidate }))
 }
 
 async function removeScanRoot(root: string): Promise<void> {
@@ -289,7 +290,7 @@ async function resetScanRoots(): Promise<void> {
   profiles.set(store.profiles)
   profile.set(activeProfile())
   scanRoots.set(snapshot.scanRoots)
-  statusNotice.set('Restored default project folders.')
+  statusNotice.set(i18n.native.desktopSettings.restoredFolders)
 }
 
 async function setRefreshSec(sec: number): Promise<void> {
@@ -351,13 +352,13 @@ onMount(() => {
     <SettingsPaneHeader
       symbol="leaf.fill"
       tone="green"
-      title="Open Farming Holdings"
-      description="Switch between your connected Open Farming accounts, local Stacks instances, or the live sample field."
+      :title="i18n.native.desktopSettings.paneHeaderTitle"
+      :description="i18n.native.desktopSettings.paneHeaderDescription"
     />
 
     <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
 
-    <SettingsGroup header="Active Holding">
+    <SettingsGroup :header="i18n.native.desktopSettings.activeHolding">
       <SettingsRow
         :label="activeWorkspaceLabel()"
         :description="activeWorkspaceDesc()"
@@ -369,41 +370,41 @@ onMount(() => {
         <Text class="font-medium text-[12px]" style="color: secondaryLabel" :text="activeSourceText()" />
       </SettingsRow>
       <SettingsRow
-        label="Connection"
+        label="Connection" :label="i18n.native.desktopSettings.connection"
         :description="pingSummary() || maskToken(profile().token)"
         setting="active-token"
         keywords="token test ping copy"
       >
         <View class="flex-row gap-[6px] items-center">
           <Pressable class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]" style="border-color: separator" @click="runConnectionTest()">
-            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="pingBusy() ? 'Testing...' : 'Test'" />
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="pingBusy() ? i18n.native.desktopSettings.testing : i18n.native.desktopSettings.test" />
           </Pressable>
           <Pressable :if="profile().token" class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]" style="border-color: separator" @click="copyActiveToken()">
-            <Text class="h-[15px] font-medium text-[12px] text-center" :style="copiedToken() ? 'color: #4a6b3f' : 'color: label'" :text="copiedToken() ? 'Copied' : 'Copy Token'" />
+            <Text class="h-[15px] font-medium text-[12px] text-center" :style="copiedToken() ? 'color: #4a6b3f' : 'color: label'" :text="copiedToken() ? i18n.native.desktopSettings.copied : i18n.native.desktopSettings.copyToken" />
           </Pressable>
           <Pressable class="items-center justify-center px-[10px] h-[26px] rounded-[6px]" style="background-color: #b34614" @click="refreshDiscovery(true)">
-            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="scanning() ? 'Scanning...' : 'Rescan'" />
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="scanning() ? i18n.native.desktopSettings.scanning : i18n.native.desktopSettings.rescan" />
           </Pressable>
         </View>
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup :if="farms().length > 1" header="Holding to Open" footer="What the app shows and sends is for the holding you pick. This computer remembers it.">
+    <SettingsGroup :if="farms().length > 1" :header="i18n.native.desktopSettings.holdingToOpen" :footer="i18n.native.desktopSettings.holdingToOpenFooter">
       <SettingsRow :for="farm in farms()" :key="'holding-' + farm.id" :label="farm.name" :setting="'holding-' + farm.id" keywords="holding farm pick">
         <Pressable
           :testID="'settings-holding-' + farm.id"
-          :aria-label="'Open the holding ' + farm.name"
+          :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })"
           :aria-pressed="chosenHoldingId(profile()) === farm.id"
           class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]"
           :style="chosenHoldingId(profile()) === farm.id ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'"
           @click="pickHolding(farm.id)"
         >
-          <Text class="h-[15px] font-medium text-[12px] text-center" :style="chosenHoldingId(profile()) === farm.id ? 'color: #ffffff' : 'color: label'" :text="chosenHoldingId(profile()) === farm.id ? 'Open' : 'Use'" />
+          <Text class="h-[15px] font-medium text-[12px] text-center" :style="chosenHoldingId(profile()) === farm.id ? 'color: #ffffff' : 'color: label'" :text="chosenHoldingId(profile()) === farm.id ? i18n.native.desktopSettings.open : i18n.native.desktopSettings.use" />
         </Pressable>
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup header="Available Holdings" :footer="statusNotice() || discoveredCountLabel()">
+    <SettingsGroup :header="i18n.native.desktopSettings.availableHoldings" :footer="statusNotice() || discoveredCountLabel()">
       <SettingsRow
         :for="item in profiles()"
         :key="item.id"
@@ -417,21 +418,21 @@ onMount(() => {
             :if="!isProfileActive(item)"
             class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]"
             style="border-color: separator"
-            :aria-label="'Use ' + item.name"
+            :aria-label="fill(i18n.native.desktopSettings.useNamed, { name: item.name })"
             @click="chooseWorkspace(item.id)"
           >
-            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Use'" />
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="i18n.native.desktopSettings.use" />
           </Pressable>
           <View :if="isProfileActive(item)" class="items-center justify-center px-[9px] h-[24px] rounded-full" style="background-color: #4a6b3f24">
-            <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #4a6b3f" :text="'Active'" />
+            <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #4a6b3f" :text="i18n.native.desktopSettings.active" />
           </View>
           <Pressable
             :if="isRemovableProfile(item)"
             class="items-center justify-center px-[8px] h-[26px] rounded-[6px]"
-            :aria-label="'Remove ' + item.name"
+            :aria-label="fill(i18n.native.desktopSettings.removeNamed, { name: item.name })"
             @click="removeWorkspace(item.id)"
           >
-            <Text class="h-[15px] text-[12px] text-center" style="color: #e2571e" :text="'Remove'" />
+            <Text class="h-[15px] text-[12px] text-center" style="color: #e2571e" :text="i18n.native.desktopSettings.remove" />
           </Pressable>
         </View>
       </SettingsRow>
@@ -439,95 +440,95 @@ onMount(() => {
   </SettingsPane>
 
   <SettingsPane id="connect" title="Connect" keywords="sign in email password token host">
-    <SettingsGroup header="Sign In to Open Farming" :footer="connectNotice() || 'Authenticates directly against your Open Farming host and stores a scoped session token.'">
-      <SettingsRow :if="loginChallenge()" label="Code" :description="codeHint()" setting="login-code" keywords="two factor code authenticator">
+    <SettingsGroup :header="i18n.native.desktopSettings.signInHeader" :footer="connectNotice() || i18n.native.desktopSettings.signInFooter">
+      <SettingsRow :if="loginChallenge()" label="Code" :label="i18n.native.desktopSettings.code" :description="codeHint()" setting="login-code" keywords="two factor code authenticator">
         <TextInput
           testID="login-code"
-          aria-label="Sign-in code"
+          :aria-label="i18n.native.mobile.settings.codeLabel"
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
-          placeholder="Code"
+          :placeholder="i18n.native.desktopSettings.code"
           :value="loginCode()"
           @input="loginCode.set(readEventText($event))"
         />
       </SettingsRow>
-      <SettingsRow :if="!loginChallenge()" label="Host URL" setting="login-host" keywords="url server host">
+      <SettingsRow :if="!loginChallenge()" label="Host URL" :label="i18n.native.desktopSettings.hostUrl" setting="login-host" keywords="url server host">
         <TextInput
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
           placeholder="https://openfarm.ing"
-          aria-label="Server address"
+          :aria-label="i18n.native.labels.serverAddress"
           :value="loginUrl()"
           @input="loginUrl.set(readEventText($event))"
         />
       </SettingsRow>
-      <SettingsRow :if="!loginChallenge()" label="Email" setting="login-email" keywords="email farmer account">
+      <SettingsRow :if="!loginChallenge()" label="Email" :label="i18n.native.desktopSettings.email" setting="login-email" keywords="email farmer account">
         <TextInput
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
           placeholder="farmer@example.com"
-          aria-label="Email"
+          :aria-label="i18n.native.labels.email"
           :value="loginEmail()"
           @input="loginEmail.set(readEventText($event))"
         />
       </SettingsRow>
-      <SettingsRow :if="!loginChallenge()" label="Password" setting="login-password" keywords="password secret">
+      <SettingsRow :if="!loginChallenge()" label="Password" :label="i18n.native.desktopSettings.password" setting="login-password" keywords="password secret">
         <TextInput
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
-          placeholder="Password"
+          :placeholder="i18n.native.desktopSettings.password"
           :secure="true"
-          aria-label="Password"
+          :aria-label="i18n.native.mobile.settings.passwordPlaceholder"
           :value="loginPassword()"
           @input="loginPassword.set(readEventText($event))"
         />
       </SettingsRow>
-      <SettingsRow :if="!loginChallenge()" label="Display Name" description="Optional label shown in the sidebar." setting="login-name" keywords="name label">
+      <SettingsRow :if="!loginChallenge()" label="Display Name" :label="i18n.native.desktopSettings.displayName" :description="i18n.native.desktopSettings.displayNameHint" setting="login-name" keywords="name label">
         <TextInput
           class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
           style="border-color: separator"
-          placeholder="North Valley Farm"
-          aria-label="Display name"
+          :placeholder="i18n.native.desktopSettings.displayNamePlaceholder"
+          :aria-label="i18n.native.labels.displayName"
           :value="loginName()"
           @input="loginName.set(readEventText($event))"
         />
       </SettingsRow>
-      <SettingsRow label="Account Sign-In" setting="login-submit">
+      <SettingsRow label="Account Sign-In" :label="i18n.native.desktopSettings.accountSignIn" setting="login-submit">
         <View class="flex-row gap-[6px] items-center">
           <Pressable :if="loginChallenge()" class="items-center justify-center px-[10px] h-[28px] border rounded-[6px]" style="border-color: separator" @click="startOver()">
-            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Start Over'" />
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="i18n.native.desktopSettings.startOver" />
           </Pressable>
           <Pressable testID="login-submit" class="items-center justify-center px-[14px] h-[28px] rounded-[6px]" style="background-color: #b34614" @click="signInAccount()">
-            <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="connectBusy() ? 'Signing In...' : (loginChallenge() ? 'Confirm Code' : 'Sign In')" />
+            <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="connectBusy() ? i18n.native.desktopSettings.signingIn : (loginChallenge() ? i18n.native.mobile.settings.confirmCode : i18n.native.desktopSettings.signIn)" />
           </Pressable>
         </View>
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup header="Without an Account" footer="Adds the server above and shows its sample farm. API keys do not open the app: they are for other programs.">
-      <SettingsRow label="Save Server" setting="manual-save">
+    <SettingsGroup :header="i18n.native.desktopSettings.withoutAccount" :footer="i18n.native.desktopSettings.withoutAccountFooter">
+      <SettingsRow label="Save Server" :label="i18n.native.desktopSettings.saveServer" setting="manual-save">
         <Pressable class="items-center justify-center px-[14px] h-[28px] border rounded-[6px]" style="border-color: separator" @click="saveServer()">
-          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Save Server'" />
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="i18n.native.desktopSettings.saveServer" />
         </Pressable>
       </SettingsRow>
     </SettingsGroup>
   </SettingsPane>
 
   <SettingsPane id="discovery" title="Local Projects" keywords="dotenv env folders scan stacks">
-    <SettingsGroup header="Automatic Discovery" footer="Off until you turn it on. Reads OPENFARM_URL and OPENFARM_API_TOKEN from the .env and .env.local files in the folders below.">
+    <SettingsGroup :header="i18n.native.desktopSettings.discoveryHeader" :footer="i18n.native.desktopSettings.discoveryFooter">
       <SettingsRow
-        label="Auto-discover local Open Farming configs"
-        description="Scan local project folders on launch."
+        label="Auto-discover local Open Farming configs" :label="i18n.native.desktopSettings.autoDiscover"
+        :description="i18n.native.desktopSettings.autoDiscoverHint"
         symbol="sparkle.magnifyingglass"
         tone="green"
         setting="auto-scan"
         keywords="auto scan launch dotenv"
       >
-        <Switch variant="mac" aria-label="Scan project folders for sign-ins" :checked="autoScan()" @change="toggleAutoScan($event)" />
+        <Switch variant="mac" :aria-label="i18n.native.labels.scanFolders" :checked="autoScan()" @change="toggleAutoScan($event)" />
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup header="Watched Folders" footer="Depth-limited scan that skips node_modules, .git, storage, and build directories.">
+    <SettingsGroup :header="i18n.native.desktopSettings.watchedFolders" :footer="i18n.native.desktopSettings.watchedFoldersFooter">
       <SettingsRow
         :for="root in scanRoots()"
         :key="root"
@@ -536,57 +537,57 @@ onMount(() => {
         tone="grey"
         :setting="'root-' + root"
       >
-        <Pressable class="items-center justify-center px-[8px] h-[24px] rounded-[6px]" :aria-label="'Stop scanning ' + root" @click="removeScanRoot(root)">
-          <Text class="h-[15px] text-[12px] text-center" style="color: #e2571e" :text="'Remove'" />
+        <Pressable class="items-center justify-center px-[8px] h-[24px] rounded-[6px]" :aria-label="fill(i18n.native.desktopSettings.stopScanning, { folder: root })" @click="removeScanRoot(root)">
+          <Text class="h-[15px] text-[12px] text-center" style="color: #e2571e" :text="i18n.native.desktopSettings.remove" />
         </Pressable>
       </SettingsRow>
-      <SettingsRow label="Add folder" description="Path such as ~/Code or ~/Work" setting="add-root" keywords="add folder path">
+      <SettingsRow label="Add folder" :label="i18n.native.desktopSettings.addFolder" :description="i18n.native.desktopSettings.addFolderHint" setting="add-root" keywords="add folder path">
         <View class="flex-row gap-[6px] items-center">
           <TextInput
             class="px-[8px] h-[26px] w-[180px] text-[12px] border rounded-[6px]"
             style="border-color: separator"
             placeholder="~/Code/Apps"
-            aria-label="Folder to scan"
+            :aria-label="i18n.native.labels.folderToScan"
             :value="newRootInput()"
             @input="newRootInput.set(readEventText($event))"
           />
-          <Pressable class="items-center justify-center px-[10px] h-[26px] rounded-[6px]" style="background-color: #b34614" aria-label="Add this folder" @click="addScanRoot()">
-            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="'Add'" />
+          <Pressable class="items-center justify-center px-[10px] h-[26px] rounded-[6px]" style="background-color: #b34614" :aria-label="i18n.native.labels.addThisFolder" @click="addScanRoot()">
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="i18n.native.desktopSettings.add" />
           </Pressable>
         </View>
       </SettingsRow>
-      <SettingsRow label="Reset default folders" setting="reset-roots">
+      <SettingsRow label="Reset default folders" :label="i18n.native.desktopSettings.resetFolders" setting="reset-roots">
         <Pressable class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]" style="border-color: separator" @click="resetScanRoots()">
-          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Restore Defaults'" />
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="i18n.native.desktopSettings.restoreDefaults" />
         </Pressable>
       </SettingsRow>
     </SettingsGroup>
   </SettingsPane>
 
   <SettingsPane id="general" title="General" keywords="refresh interval login startup version">
-    <SettingsGroup header="Sync & Startup">
-      <SettingsRow label="Auto-refresh interval" description="Keep detections, flights, and field telemetry synced while Open Farming is open." setting="refresh-interval" keywords="poll refresh interval">
+    <SettingsGroup :header="i18n.native.desktopSettings.syncStartup">
+      <SettingsRow label="Auto-refresh interval" :label="i18n.native.desktopSettings.refreshInterval" :description="i18n.native.desktopSettings.refreshIntervalHint" setting="refresh-interval" keywords="poll refresh interval">
         <View class="flex-row gap-[4px] items-center">
-          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 0 ? 'background-color: #b34614' : 'background-color: #80808020'" aria-label="Do not refresh by itself" :aria-pressed="refreshIntervalSec() === 0" @click="setRefreshSec(0)">
-            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 0 ? 'color: #ffffff' : 'color: label'" :text="'Off'" />
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 0 ? 'background-color: #b34614' : 'background-color: #80808020'" :aria-label="i18n.native.labels.refreshNever" :aria-pressed="refreshIntervalSec() === 0" @click="setRefreshSec(0)">
+            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 0 ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktopSettings.intervals.off" />
           </Pressable>
-          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 30 ? 'background-color: #b34614' : 'background-color: #80808020'" aria-label="Refresh every 30 seconds" :aria-pressed="refreshIntervalSec() === 30" @click="setRefreshSec(30)">
-            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 30 ? 'color: #ffffff' : 'color: label'" :text="'30s'" />
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 30 ? 'background-color: #b34614' : 'background-color: #80808020'" :aria-label="i18n.native.labels.refresh30s" :aria-pressed="refreshIntervalSec() === 30" @click="setRefreshSec(30)">
+            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 30 ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktopSettings.intervals.s30" />
           </Pressable>
-          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 60 ? 'background-color: #b34614' : 'background-color: #80808020'" aria-label="Refresh every minute" :aria-pressed="refreshIntervalSec() === 60" @click="setRefreshSec(60)">
-            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 60 ? 'color: #ffffff' : 'color: label'" :text="'60s'" />
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 60 ? 'background-color: #b34614' : 'background-color: #80808020'" :aria-label="i18n.native.labels.refresh60s" :aria-pressed="refreshIntervalSec() === 60" @click="setRefreshSec(60)">
+            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 60 ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktopSettings.intervals.s60" />
           </Pressable>
-          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 300 ? 'background-color: #b34614' : 'background-color: #80808020'" aria-label="Refresh every 5 minutes" :aria-pressed="refreshIntervalSec() === 300" @click="setRefreshSec(300)">
-            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 300 ? 'color: #ffffff' : 'color: label'" :text="'5m'" />
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 300 ? 'background-color: #b34614' : 'background-color: #80808020'" :aria-label="i18n.native.labels.refresh5m" :aria-pressed="refreshIntervalSec() === 300" @click="setRefreshSec(300)">
+            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 300 ? 'color: #ffffff' : 'color: label'" :text="i18n.native.desktopSettings.intervals.m5" />
           </Pressable>
         </View>
       </SettingsRow>
-      <SettingsRow label="Launch Open Farming at login" description="Start Open Farming automatically when you sign in to macOS." setting="launch-at-login" keywords="login startup">
-        <Switch variant="mac" aria-label="Launch Open Farming at login" :checked="launchAtLogin()" @change="toggleLaunchAtLogin($event)" />
+      <SettingsRow label="Launch Open Farming at login" :label="i18n.native.desktopSettings.launchAtLogin" :description="i18n.native.desktopSettings.launchAtLoginHint" setting="launch-at-login" keywords="login startup">
+        <Switch variant="mac" :aria-label="i18n.native.desktopSettings.launchAtLogin" :checked="launchAtLogin()" @change="toggleLaunchAtLogin($event)" />
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup :if="canSelfUpdate()" header="Software Update">
+    <SettingsGroup :if="canSelfUpdate()" :header="i18n.native.desktopSettings.softwareUpdate">
       <SettingsUpdateRow
         appName="Open Farming"
         symbol="arrow.down.circle.fill"
@@ -598,29 +599,29 @@ onMount(() => {
       />
     </SettingsGroup>
 
-    <SettingsGroup header="Keyboard Shortcuts">
-      <SettingsRow label="Switch sections" description="Jump between Overview, Detections, Flights, Fields, Capabilities, Herding, Security, Fleet, and Morning Briefing." setting="shortcut-sections" keywords="keyboard shortcut cmd">
-        <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘1 to ⌘9'" />
+    <SettingsGroup :header="i18n.native.desktopSettings.shortcuts.title">
+      <SettingsRow label="Switch sections" :label="i18n.native.desktopSettings.shortcuts.switchSections" :description="i18n.native.desktopSettings.shortcuts.switchSectionsHint" setting="shortcut-sections" keywords="keyboard shortcut cmd">
+        <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="i18n.native.desktopSettings.shortcuts.sectionKeys" />
       </SettingsRow>
-      <SettingsRow label="Fleet emergency halt" description="Immediately abort active herding moves and pause autonomous flights." setting="shortcut-emergency-halt" keywords="keyboard shortcut halt emergency">
+      <SettingsRow label="Fleet emergency halt" :label="i18n.native.desktopSettings.shortcuts.fleetHalt" :description="i18n.native.desktopSettings.shortcuts.fleetHaltHint" setting="shortcut-emergency-halt" keywords="keyboard shortcut halt emergency">
         <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘⇧H'" />
       </SettingsRow>
-      <SettingsRow label="Quick holding switcher" description="Open the searchable holding switcher in the sidebar." setting="shortcut-switcher" keywords="keyboard shortcut switch holding">
+      <SettingsRow label="Quick holding switcher" :label="i18n.native.desktopSettings.shortcuts.holdingSwitcher" :description="i18n.native.desktopSettings.shortcuts.holdingSwitcherHint" setting="shortcut-switcher" keywords="keyboard shortcut switch holding">
         <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘K'" />
       </SettingsRow>
-      <SettingsRow label="Refresh live telemetry" description="Fetch the latest field detections, flights, and capabilities." setting="shortcut-refresh" keywords="keyboard shortcut reload refresh">
+      <SettingsRow label="Refresh live telemetry" :label="i18n.native.desktopSettings.shortcuts.refreshTelemetry" :description="i18n.native.desktopSettings.shortcuts.refreshTelemetryHint" setting="shortcut-refresh" keywords="keyboard shortcut reload refresh">
         <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘R'" />
       </SettingsRow>
-      <SettingsRow label="Open web console" description="Launch the active holding in your default browser." setting="shortcut-web" keywords="keyboard shortcut browser web">
+      <SettingsRow label="Open web console" :label="i18n.native.desktopSettings.shortcuts.openWebConsole" :description="i18n.native.desktopSettings.shortcuts.openWebConsoleHint" setting="shortcut-web" keywords="keyboard shortcut browser web">
         <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘⇧O'" />
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup header="About">
-      <SettingsRow label="Version" :description="appVersion" setting="version" keywords="version build" />
-      <SettingsRow label="Open Farming Web Console" description="Open the full Open Farming dashboard in your browser." setting="web-dashboard">
+    <SettingsGroup :header="i18n.native.desktopSettings.about">
+      <SettingsRow label="Version" :label="i18n.native.desktopSettings.version" :description="appVersion" setting="version" keywords="version build" />
+      <SettingsRow label="Open Farming Web Console" :label="i18n.native.desktopSettings.webConsole" :description="i18n.native.desktopSettings.webConsoleHint" setting="web-dashboard">
         <Pressable class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]" style="border-color: separator" @click="openExternalUrl(dashboardUrl())">
-          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Open Web'" />
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="i18n.native.desktopSettings.openWeb" />
         </Pressable>
       </SettingsRow>
     </SettingsGroup>

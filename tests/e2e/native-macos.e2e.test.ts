@@ -547,7 +547,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           await app.press('nav-flights')
           await app.waitForNode('flights-split')
           await app.press('sched-field-1')
-          await app.waitForText('Scheduled targeted-weed-control flight over North Parcel.')
+          await app.waitForText('Scheduled a flight over North Parcel: Weed control.')
 
           await app.press('nav-fields')
           await app.waitForText('Winter Wheat')
