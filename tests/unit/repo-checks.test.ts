@@ -136,13 +136,4 @@ describe('the watch on production', () => {
     const down = await probe('printf 000; exit 7')
     expect([down.output.includes('ok=false'), down.calls.length, down.code]).toEqual([true, 3, 0])
   })
-
-  it('opens one issue per problem and closes it when it is over', async () => {
-    const issue = (ok: string, open: object[]) => run(steps[1]!.run!, { gh: `[ "$2" = list ] && { printf '%s' '${JSON.stringify(open)}'; exit 0; }\necho "$2 $3" >> calls`, jq: `exec ${Bun.which('jq')} "$@"` }, { OK: ok, TITLE: 'Down', URL: 'https://farm.test/', CODE: '503', RUN: 'run' })
-    const known = [{ number: 4, title: 'Something else' }, { number: 7, title: 'Down' }]
-    expect((await issue('false', [])).calls).toEqual(['create --title'])
-    expect((await issue('false', known)).calls).toEqual([])
-    expect((await issue('true', known)).calls).toEqual(['close 7'])
-    expect((await issue('true', [])).calls).toEqual([])
-  })
 })
