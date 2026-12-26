@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
+import { createHmac, sign as ed25519, generateKeyPairSync } from 'node:crypto'
 import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { answerEdge } from '../../app/Support/security/edge-auth'
+import { enrollEdgeDevice, issueEdgeBootstrapToken, revokeEdgeDevice } from '../../app/Support/security/edge-enrollment'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -97,6 +98,26 @@ assert.deepEqual([secondAnswer.status, secondAnswer.body], [firstAnswer.status, 
 assert.equal((await resend('retry-key-0002')).status, 409, 'another key is a replay')
 assert.equal((await resend()).status, 409, 'and so is none')
 assert.equal(await incidents(b), before + 1, 'one alarm, however often it was sent')
+
+// An enrolled device signs with its own key, for its own holding, until it is revoked.
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const boot = issueEdgeBootstrapToken({ farmId: a, deviceClass: 'dock_v2', label: 'North dock' })
+const signed = (text: string, key = privateKey) => ed25519(null, Buffer.from(text, 'utf8'), key).toString('base64url')
+assert(enrollEdgeDevice({ bootstrapToken: boot.token, deviceId: 'dock-1', publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }).toString(), challengeSignatureBase64Url: signed(`openfarming-edge-enroll:v1:${boot.token}:dock-1`) }).ok)
+async function fromDevice(farmId: number, { key = privateKey, age = 0, name = 'Device contact' } = {}): Promise<number> {
+  const body = JSON.stringify({ farm_id: farmId, signals: [{ ...signals[0], zone_label: name, sensor_name: name }] })
+  const ts = String(Math.floor(Date.now() / 1000) - age)
+  const response = await serverResponse(new Request('http://localhost/api/security/triggers', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-OpenFarming-Device': 'dock-1', 'X-OpenFarming-Timestamp': ts, 'X-OpenFarming-Signature': `ed25519=${signed(`${ts}.${body}`, key)}` }, body }))
+  assert(response instanceof Response)
+  return response.status
+}
+assert.equal(await fromDevice(a), 201)
+assert.equal(await fromDevice(a), 409, 'the same message again is a replay')
+assert.equal(await fromDevice(b), 401, 'another holding')
+assert.equal(await fromDevice(a, { key: generateKeyPairSync('ed25519').privateKey, name: 'Forged' }), 401)
+assert.equal(await fromDevice(a, { age: 400, name: 'Old' }), 401)
+assert(revokeEdgeDevice(a, 'dock-1'))
+assert.equal(await fromDevice(a, { name: 'After the end' }), 401, 'a revoked device is out at once')
 
 // A request the server failed was not taken: the same one may come again.
 const edge = (forgotten: string[]) => ({ kind: 'edge' as const, farmId: b, payload: null, headers: {}, forget: () => { forgotten.push('forgotten') } })
