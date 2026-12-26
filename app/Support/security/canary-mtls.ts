@@ -119,7 +119,7 @@ export function verifyDockMtlsPin(input: {
   pinnedSha256List: string[]
   certNotAfterIso?: string
   nowMs?: number
-}): { valid: boolean, daysRemaining: number | null, renewalWarning: boolean, reason?: string } {
+}): { valid: boolean, daysRemaining: number | null, renewalWarning: boolean, reason?: string, notAssessed?: string[] } {
   const nowMs = input.nowMs ?? Date.now()
   const presented = normHex(input.presentedSha256)
   if (!/^[a-f0-9]{64}$/.test(presented))
@@ -146,5 +146,10 @@ export function verifyDockMtlsPin(input: {
       return { valid: false, daysRemaining, renewalWarning: true, reason: 'certificate_expired' }
     renewalWarning = daysRemaining <= 21
   }
-  return { valid: true, daysRemaining, renewalWarning }
+  return {
+    valid: true,
+    daysRemaining,
+    renewalWarning,
+    notAssessed: input.certNotAfterIso ? [] : ['certNotAfterIso was not given: the pin matches, but whether the certificate has expired was not checked.'],
+  }
 }

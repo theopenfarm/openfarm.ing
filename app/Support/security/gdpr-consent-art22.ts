@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from './privacy'
 
 /**
@@ -14,6 +15,7 @@ export interface GdprConsentArt22Input {
   preTickedBoxesAbsent?: boolean
   withdrawalAsEasyAsOptIn?: boolean
   proofOfConsentVersionLogged?: boolean
+  /** Required when consent is relied on: the youngest person who may give it. */
   dataSubjectMinAgeYears?: number
   /** True when an algorithm produces a decision with legal or similarly significant effects on a person. */
   automatedDecisionSignificantEffect: boolean
@@ -43,6 +45,7 @@ export function evaluateGdprConsentAndArt22(input: GdprConsentArt22Input): GdprC
   ]
 
   if (input.reliesOnConsent) {
+    requireFacts('the consent of a child under 16 does not count', { dataSubjectMinAgeYears: input.dataSubjectMinAgeYears })
     if (input.consentGranularAndUnbundled !== true)
       violations.push('GDPR Art. 7(4): bundled or conditional consent fails the freely-given requirement; separate each purpose.')
     if (input.preTickedBoxesAbsent !== true)
@@ -51,7 +54,7 @@ export function evaluateGdprConsentAndArt22(input: GdprConsentArt22Input): GdprC
       violations.push('GDPR Art. 7(3): withdrawing consent must be as simple and accessible as giving it.')
     if (input.proofOfConsentVersionLogged !== true)
       violations.push('GDPR Art. 7(1): controller must log timestamped proof of consent text version and opt-in channel.')
-    if (input.dataSubjectMinAgeYears !== undefined && input.dataSubjectMinAgeYears < 16)
+    if (input.dataSubjectMinAgeYears! < 16)
       violations.push(`GDPR Art. 8(1): digital consent in Germany requires age >= 16 years (recorded: ${input.dataSubjectMinAgeYears}) or verified parental authorisation.`)
   }
 

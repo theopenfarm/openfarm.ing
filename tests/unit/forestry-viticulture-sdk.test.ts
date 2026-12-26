@@ -168,7 +168,8 @@ describe('Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture, Fertiga
     expect(audit.some(e => e.action === 'security.canary_token_tripped')).toBe(true)
 
     const pin = 'cd'.repeat(32)
-    expect(verifyDockMtlsPin({ presentedSha256: pin, pinnedSha256List: [pin] }).valid).toBe(true)
+    expect(verifyDockMtlsPin({ presentedSha256: pin, pinnedSha256List: [pin] })).toMatchObject({ valid: true, notAssessed: [expect.stringContaining('certNotAfterIso')] })
+    expect(verifyDockMtlsPin({ presentedSha256: pin, pinnedSha256List: [pin], certNotAfterIso: '2099-01-01T00:00:00Z' }).notAssessed).toEqual([])
     expect(verifyDockMtlsPin({ presentedSha256: 'ff'.repeat(32), pinnedSha256List: [pin] }).valid).toBe(false)
 
     const sdk = generateTypeScriptSdkSource()

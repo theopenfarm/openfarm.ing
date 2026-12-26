@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { escapeMarkup } from '../markup'
 import { canonicalJson, sha256Hex } from './privacy'
 
@@ -105,7 +106,7 @@ export interface GdprDpoCheckInput {
   /** True when core activities involve large-scale regular/systematic monitoring or Art. 9 data (Art. 37(1)(b)-(c)). */
   largeScaleSystematicMonitoringOrArt9: boolean
   dpoDesignated: boolean
-  /** True if the nominated DPO is also the farm owner, managing director, or head of IT (conflict of interest under Art. 38(6)!). */
+  /** True if the nominated DPO is also the farm owner, managing director, or head of IT (conflict of interest under Art. 38(6)!). Required once one is designated. */
   dpoIsOwnerManagingDirectorOrItHead?: boolean
   dpoContactPublishedArt37_7?: boolean
   dpoNotifiedToSupervisoryAuthority?: boolean
@@ -143,6 +144,7 @@ export function evaluateGdprDpoDuty(input: GdprDpoCheckInput): GdprDpoCheckVerdi
     violations.push('GDPR Art. 37 / BDSG §38(1): designation of an independent internal or external Data Protection Officer (DPO) is legally mandatory.')
   }
   if (input.dpoDesignated) {
+    requireFacts('a DPO is designated', { dpoIsOwnerManagingDirectorOrItHead: input.dpoIsOwnerManagingDirectorOrItHead })
     if (input.dpoIsOwnerManagingDirectorOrItHead) {
       violations.push('GDPR Art. 38(6): the farm owner, managing director, or head of IT cannot serve as DPO due to statutory self-auditing conflict of interest.')
     }

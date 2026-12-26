@@ -107,8 +107,13 @@ export function verifyEdgeFirmwarePreTakeoff(
   manifest: EdgeFirmwareManifest,
   publicKeyPem: string,
   options: { expectedDeviceClass?: string, expectedArtifactSha256?: string, minVersion?: string } = {},
-): { takeoffPermitted: boolean, reasons: string[] } {
+): { takeoffPermitted: boolean, reasons: string[], notAssessed: string[] } {
   const reasons: string[] = []
+  const notAssessed: string[] = []
+  if (!options.expectedArtifactSha256)
+    notAssessed.push('expectedArtifactSha256 was not given: the manifest is genuine, but the installed binary was not compared with it.')
+  if (!options.expectedDeviceClass)
+    notAssessed.push('expectedDeviceClass was not given: whether this firmware is meant for the device was not checked.')
   try {
     const ok = verify(
       null,
@@ -132,7 +137,7 @@ export function verifyEdgeFirmwarePreTakeoff(
   const parsedVersion = parseStrictSemver(manifest.version)
   if (!parsedVersion) {
     reasons.push(`Firmware version "${manifest.version}" is not valid SemVer 2.0.`)
-    return { takeoffPermitted: false, reasons }
+    return { takeoffPermitted: false, reasons, notAssessed }
   }
 
   if (REVOKED_CVE_VERSIONS.has(parsedVersion.canonical))
@@ -142,7 +147,7 @@ export function verifyEdgeFirmwarePreTakeoff(
   const requestedFloor = options.minVersion ? parseStrictSemver(options.minVersion) : null
   if (options.minVersion && !requestedFloor) {
     reasons.push(`Requested minimum firmware floor "${options.minVersion}" is not valid SemVer 2.0.`)
-    return { takeoffPermitted: false, reasons }
+    return { takeoffPermitted: false, reasons, notAssessed }
   }
   const floor = requestedFloor && compareParsedSemver(requestedFloor, baselineFloor) > 0
     ? requestedFloor
@@ -150,5 +155,5 @@ export function verifyEdgeFirmwarePreTakeoff(
   if (compareParsedSemver(parsedVersion, floor) < 0)
     reasons.push(`Firmware ${manifest.version} is below minimum security floor ${floor.canonical}.`)
 
-  return { takeoffPermitted: reasons.length === 0, reasons }
+  return { takeoffPermitted: reasons.length === 0, reasons, notAssessed }
 }

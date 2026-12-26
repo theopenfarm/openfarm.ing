@@ -2448,3 +2448,28 @@ describe('a plant-protection or CAP answer without the fact that decides it', ()
       expect([planned, prior, rotation(planned, prior).resistanceRotationRisk, rotation(planned, prior).compliant]).toEqual([planned, prior, 'not_assessed', false])
   })
 })
+
+describe('a privacy audit without the fact that decides it', () => {
+  test('incident hours, consent age, the DPO\'s other role and an ended proceeding are asked for', () => {
+    const incident = {
+      entityName: 'Hof', employeeCount: 3, annualTurnoverEur: 400_000, isFoodProductionOrSupplyChainEntity: true, significantIncidentActive: true, personalDataAlsoCompromised: true,
+      mfaAndImmutableBackupsVerified: true, supplyChainVendorRiskAssessed: true,
+    }
+    expect(refusedFor(() => evaluateNis2AndGdprIncident(incident))).toEqual(['hoursSinceIncidentAwareness'])
+    expect([72, 73].map(hoursSinceIncidentAwareness => evaluateNis2AndGdprIncident({ ...incident, hoursSinceIncidentAwareness }).compliant)).toEqual([true, false])
+    // Nothing has to be reported, so no deadline runs.
+    expect(evaluateNis2AndGdprIncident({ ...incident, personalDataAlsoCompromised: false }).compliant).toBe(true)
+
+    const consent = { workflowName: 'W', reliesOnConsent: true, consentGranularAndUnbundled: true, preTickedBoxesAbsent: true, withdrawalAsEasyAsOptIn: true, proofOfConsentVersionLogged: true, automatedDecisionSignificantEffect: false }
+    expect(refusedFor(() => evaluateGdprConsentAndArt22(consent))).toEqual(['dataSubjectMinAgeYears'])
+    expect([16, 15].map(dataSubjectMinAgeYears => evaluateGdprConsentAndArt22({ ...consent, dataSubjectMinAgeYears }).compliant)).toEqual([true, false])
+
+    const dpo = { staffAutomatedPersonalDataCount: 25, dpiaRequiredActivityActive: false, largeScaleSystematicMonitoringOrArt9: false, dpoDesignated: true, dpoContactPublishedArt37_7: true, dpoNotifiedToSupervisoryAuthority: true }
+    expect(refusedFor(() => evaluateGdprDpoDuty(dpo))).toEqual(['dpoIsOwnerManagingDirectorOrItHead'])
+    expect(evaluateGdprDpoDuty({ ...dpo, dpoIsOwnerManagingDirectorOrItHead: false }).compliant).toBe(true)
+
+    const held = { recordClass: 'perimeter_cctv_clip' as const, configuredRetentionDays: 60, legalHoldActive: true, legalHoldCaseRef: 'AZ-1', erasureRequestReceived: false, restrictedToArchiveOnlyDuringOverride: true }
+    expect(refusedFor(() => evaluateRetentionAndLegalHold(held))).toEqual(['underlyingProceedingClosed'])
+    expect(evaluateRetentionAndLegalHold({ ...held, underlyingProceedingClosed: false })).toMatchObject({ compliant: true, recommendedAction: 'preserve_legal_hold' })
+  })
+})

@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from './privacy'
 
 /**
@@ -14,6 +15,7 @@ export interface Nis2IncidentAuditInput {
   isFoodProductionOrSupplyChainEntity: boolean
   /** Active significant cyber incident tracking. */
   significantIncidentActive: boolean
+  /** Required while an incident is active that has to be reported. */
   hoursSinceIncidentAwareness?: number
   bsi24hEarlyWarningSubmitted?: boolean
   bsi72hIncidentAssessmentSubmitted?: boolean
@@ -55,8 +57,9 @@ export function evaluateNis2AndGdprIncident(input: Nis2IncidentAuditInput): Nis2
       violations.push('NIS2 Art. 21(2)(d): document cybersecurity risk assessments for critical telemetry, dock, and cloud suppliers.')
   }
 
-  if (input.significantIncidentActive) {
-    const hrs = input.hoursSinceIncidentAwareness ?? 0
+  if (input.significantIncidentActive && (nis2InScope || input.personalDataAlsoCompromised)) {
+    requireFacts('the reporting deadlines of an active incident run from it', { hoursSinceIncidentAwareness: input.hoursSinceIncidentAwareness })
+    const hrs = input.hoursSinceIncidentAwareness!
     if (nis2InScope) {
       if (hrs > 24 && input.bsi24hEarlyWarningSubmitted !== true)
         violations.push(`NIS2 Art. 23(4)(a) / BSIG: 24-hour early warning to BSI/CSIRT is overdue (${hrs} h since awareness).`)

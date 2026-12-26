@@ -254,7 +254,8 @@ describe('ISOBUS Machinery, Swarm Routing, Firmware Attestation, Governance & E2
       releasedAt: '2026-06-01T00:00:00Z',
       keyId: 'of-fw-2026',
     }, priv)
-    expect(verifyEdgeFirmwarePreTakeoff(validFw, pub, { expectedDeviceClass: 'dock_v2', expectedArtifactSha256: sha }).takeoffPermitted).toBe(true)
+    expect(verifyEdgeFirmwarePreTakeoff(validFw, pub, { expectedDeviceClass: 'dock_v2', expectedArtifactSha256: sha })).toEqual({ takeoffPermitted: true, reasons: [], notAssessed: [] })
+    expect(verifyEdgeFirmwarePreTakeoff(validFw, pub).notAssessed.join()).toMatch(/expectedArtifactSha256.*expectedDeviceClass/)
 
     const revokedFw = signEdgeFirmwareManifest({
       deviceClass: 'dock_v2',

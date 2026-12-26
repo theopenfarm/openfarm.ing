@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from './privacy'
 
 /**
@@ -22,7 +23,7 @@ export interface RetentionLegalHoldInput {
   /** True when a Legal Hold (GDPR Art. 17(3)(e)) is active on the record. */
   legalHoldActive: boolean
   legalHoldCaseRef?: string
-  /** True when the underlying police/insurance/court proceeding has already closed. */
+  /** True when the underlying police/insurance/court proceeding has already closed. Required under a legal hold. */
   underlyingProceedingClosed?: boolean
   /** True when an Art. 17 erasure request has been received for this subject. */
   erasureRequestReceived: boolean
@@ -68,6 +69,7 @@ export function evaluateRetentionAndLegalHold(input: RetentionLegalHoldInput): R
   }
 
   if (input.legalHoldActive) {
+    requireFacts('a legal hold only lasts as long as its proceeding', { underlyingProceedingClosed: input.underlyingProceedingClosed })
     if (!String(input.legalHoldCaseRef ?? '').trim())
       violations.push('GDPR Art. 17(3)(e): an active Legal Hold requires a documented police, insurer, or legal case reference.')
     if (input.underlyingProceedingClosed)
