@@ -22,7 +22,6 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -68,12 +67,14 @@ function formatKB(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KB`
 }
 
+/**
+ * The Craft that builds the window: the version package.json pins, on every
+ * machine. A checkout is used only when `CRAFT_MACOS_SRC` names it; picking one
+ * up by itself once hid that the pinned version could not start the app.
+ */
 function resolveCraftMacosEntry(): string {
   if (process.env.CRAFT_MACOS_SRC)
     return pathToFileURL(resolve(root, process.env.CRAFT_MACOS_SRC)).href
-  const localCraft = join(homedir(), 'Code/Tools/craft-settlers-pantry-receipt-bootstrap/packages/macos/src/index.ts')
-  if (existsSync(localCraft) && process.env.OPENFARM_USE_PUBLISHED_CRAFT !== '1')
-    return pathToFileURL(localCraft).href
   try {
     return pathToFileURL(Bun.resolveSync('craft-native/macos', root)).href
   }
