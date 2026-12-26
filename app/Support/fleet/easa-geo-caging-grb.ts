@@ -1,4 +1,5 @@
 import { requireFacts } from '../assessment-refusal'
+import { isBelow, roundUp } from '../limits'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -41,9 +42,6 @@ export interface GeoCagingGrbVerdict {
   verdictSha256: string
 }
 
-/** A minimum shown to one decimal, rounded up so the shown figure is always enough. */
-const shownMinimum = (metres: number): number => Math.ceil(Number((metres * 10).toFixed(6))) / 10
-
 export function evaluateGeoCagingAndGrb(input: GeoCagingGrbInput): GeoCagingGrbVerdict {
   const violations: string[] = []
   const warnings: string[] = []
@@ -57,7 +55,7 @@ export function evaluateGeoCagingAndGrb(input: GeoCagingGrbInput): GeoCagingGrbV
   const contingencyWidthM = input.cruiseSpeedMs * input.reactionTimeSeconds
     + (input.cruiseSpeedMs * input.cruiseSpeedMs) / (2 * decelMs2)
     + input.gnssErrorMarginM
-  const minContingencyWidthM = shownMinimum(contingencyWidthM)
+  const minContingencyWidthM = roundUp(contingencyWidthM, 1)
 
   const ballisticDropM = input.cruiseSpeedMs * Math.sqrt((2 * Math.max(0, input.flightHeightAglM)) / g)
   if (input.ftsParachuteEquipped)
@@ -68,13 +66,13 @@ export function evaluateGeoCagingAndGrb(input: GeoCagingGrbInput): GeoCagingGrbV
   // SORA 2.5 rule: at least 1:1 height rule for multirotors or ballistic/parachute drift, whichever is greater
   const oneToOneM = input.flightHeightAglM
   const groundRiskBufferM = Math.max(oneToOneM, ballisticDropM, parachuteDriftM)
-  const minGroundRiskBufferM = shownMinimum(groundRiskBufferM)
+  const minGroundRiskBufferM = roundUp(groundRiskBufferM, 1)
   const totalSafetyBufferM = Number((minContingencyWidthM + minGroundRiskBufferM).toFixed(1))
 
-  if (input.declaredContingencyWidthM < contingencyWidthM) {
+  if (isBelow(input.declaredContingencyWidthM, contingencyWidthM)) {
     violations.push(`SORA 2.5 Contingency Volume: declared width (${input.declaredContingencyWidthM} m) is below the calculated ${minContingencyWidthM} m stopping/reaction distance.`)
   }
-  if (input.declaredGroundRiskBufferM < groundRiskBufferM) {
+  if (isBelow(input.declaredGroundRiskBufferM, groundRiskBufferM)) {
     violations.push(`SORA 2.5 Ground Risk Buffer (GRB): declared buffer (${input.declaredGroundRiskBufferM} m) is below the required ${minGroundRiskBufferM} m (1:1 / ballistic / parachute drift).`)
   }
   if (!input.ftsTriggersInsideContingencyVolume) {

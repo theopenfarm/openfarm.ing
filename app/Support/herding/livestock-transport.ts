@@ -46,6 +46,19 @@ export interface LivestockTransportInput {
   longJourneyAuthorisation?: boolean
 }
 
+/**
+ * What decides whether a journey may be made at all, whatever the floor. The
+ * floor-area gate and the fitness gate (`livestock-transport-fitness.ts`) both
+ * ask `journeyBlocks`, so they cannot disagree about the same load.
+ */
+export interface JourneyInput extends Pick<LivestockTransportInput,
+  'plannedJourneyHours' | 'ambientTempC' | 'type2VentilatedVehicle' | 'unweaned' | 'youngestAgeDays' | 'withMother' | 'distanceKm'
+  | 'purpose' | 'crossBorder' | 'ownAnimalsWithin50Km' | 'continuousWater' | 'longJourneyAuthorisation'> {
+  species: LivestockTransportInput['species'] | 'poultry'
+  /** Not known to the fitness gate, which asks for the age instead. */
+  averageLiveweightKg?: number
+}
+
 export interface LivestockTransportVerdict {
   cleared: boolean
   requiredFloorAreaM2: number
@@ -93,12 +106,14 @@ const UNWEANED_UP_TO_KG = { cattle: 200, pigs: 15, sheep: 25, horses: 250 } as c
 const MIN_AGE_DAYS_100_KM = { cattle: 10, pigs: 21, sheep: 7, horses: 0 } as const
 
 /** Hours until the journey must end or stop for the rest the species is owed. */
-function maxJourneyHours(input: LivestockTransportInput): { hours: number, rule: string } {
+function maxJourneyHours(input: JourneyInput): { hours: number, rule: string } {
+  if (input.species === 'poultry')
+    return { hours: 12, rule: 'Annex I Ch. V 2.1: poultry needs food and water on a journey of 12 h or more, which is not checked here' }
   if (!input.type2VentilatedVehicle)
     return { hours: 8, rule: 'Annex I Ch. V 1.2: 8 h unless the vehicle is approved for long journeys' }
   if (input.species === 'horses')
     return { hours: 8, rule: 'Annex I Ch. V 1.4(c): water, and feed if needed, every 8 h' }
-  if (input.unweaned ?? input.averageLiveweightKg <= UNWEANED_UP_TO_KG[input.species])
+  if (input.unweaned ?? (input.averageLiveweightKg === undefined || input.averageLiveweightKg <= UNWEANED_UP_TO_KG[input.species]))
     return { hours: 9, rule: 'Annex I Ch. V 1.4(a): unweaned animals rest at least 1 h after 9 h' }
   if (input.species === 'pigs') {
     return input.continuousWater === true
@@ -108,10 +123,12 @@ function maxJourneyHours(input: LivestockTransportInput): { hours: number, rule:
   return { hours: 14, rule: 'Annex I Ch. V 1.4(d): rest at least 1 h after 14 h' }
 }
 
-function ageBlocks(input: LivestockTransportInput): string[] {
+function ageBlocks(input: JourneyInput): string[] {
+  if (input.species === 'poultry')
+    return []
   const age = input.youngestAgeDays
   if (age === undefined) {
-    return input.averageLiveweightKg <= YOUNG_STOCK_KG[input.species]
+    return input.averageLiveweightKg === undefined || input.averageLiveweightKg <= YOUNG_STOCK_KG[input.species]
       ? ['State the age of the youngest animal: at this weight it may be too young to travel.']
       : []
   }
@@ -131,7 +148,7 @@ function ageBlocks(input: LivestockTransportInput): string[] {
   return blocks
 }
 
-function slaughterBlocks(input: LivestockTransportInput): string[] {
+function slaughterBlocks(input: JourneyInput): string[] {
   if (input.purpose === 'other' || input.crossBorder)
     return []
   const unless = input.purpose === undefined ? ' Say so if they are not going to slaughter.' : ''
@@ -140,6 +157,28 @@ function slaughterBlocks(input: LivestockTransportInput): string[] {
   if (input.plannedJourneyHours > 8 && !(input.type2VentilatedVehicle && input.longJourneyAuthorisation === true))
     return [`TierSchTrV § 10(1) and (2): the way to slaughter may take 8 h at most without a vehicle and a haulier authorised for long journeys.${unless}`]
   return []
+}
+
+/** Heat, cold, journey time, age and the way to slaughter. */
+export function journeyBlocks(input: JourneyInput): string[] {
+  const blocks: string[] = []
+  if (input.ambientTempC > 30 && !input.type2VentilatedVehicle)
+    blocks.push(`Heat transport ban: ambient ${input.ambientTempC} C exceeds 30 C ceiling without active Type-2 temperature-controlled ventilation.`)
+  else if (input.ambientTempC > 35)
+    blocks.push(`Extreme heat (${input.ambientTempC} C > 35 C): postpone livestock transport to cool pre-dawn hours.`)
+
+  if (input.ambientTempC < -5)
+    blocks.push(`Extreme cold (${input.ambientTempC} C < -5 C): postpone livestock transport per EU Reg. 1/2005 Annex I thermal safety floor.`)
+  else if (input.ambientTempC < 0 && !input.type2VentilatedVehicle)
+    blocks.push(`Cold transport ban: ambient ${input.ambientTempC} C is below 0 C without insulated Type-2 climate-controlled transport.`)
+
+  const limit = maxJourneyHours(input)
+  if (input.plannedJourneyHours > limit.hours)
+    blocks.push(`Planned journey (${input.plannedJourneyHours}h) exceeds the ${limit.hours}h limit for these ${input.species} (EU Reg. 1/2005 ${limit.rule}).`)
+  // Pigs of 10 kg or less may not go on a long journey without the sow, whatever their age.
+  if (input.species === 'pigs' && (input.averageLiveweightKg ?? 0) <= 10 && input.plannedJourneyHours > 8 && input.withMother !== true)
+    blocks.push('EU Reg. 1/2005 Annex I Ch. VI 1.9: pigs must weigh more than 10 kg for a journey longer than 8 h.')
+  return [...blocks, ...ageBlocks(input), ...slaughterBlocks(input)]
 }
 
 export function evaluateLivestockTransport(input: LivestockTransportInput): LivestockTransportVerdict {
@@ -179,23 +218,7 @@ export function evaluateLivestockTransport(input: LivestockTransportInput): Live
   if (isBelow(area, rawRequiredArea))
     blocks.push(`${input.species === 'pigs' && !input.crossBorder ? 'TierSchTrV § 9(2)' : 'EU Reg. 1/2005'} stocking density breach: ${area} m^2 < required ${requiredFloorAreaM2} m^2 (${minPerHead} m^2/head).`)
 
-  if (input.ambientTempC > 30 && !input.type2VentilatedVehicle)
-    blocks.push(`Heat transport ban: ambient ${input.ambientTempC} C exceeds 30 C ceiling without active Type-2 temperature-controlled ventilation.`)
-  else if (input.ambientTempC > 35)
-    blocks.push(`Extreme heat (${input.ambientTempC} C > 35 C): postpone livestock transport to cool pre-dawn hours.`)
-
-  if (input.ambientTempC < -5)
-    blocks.push(`Extreme cold (${input.ambientTempC} C < -5 C): postpone livestock transport per EU Reg. 1/2005 Annex I thermal safety floor.`)
-  else if (input.ambientTempC < 0 && !input.type2VentilatedVehicle)
-    blocks.push(`Cold transport ban: ambient ${input.ambientTempC} C is below 0 C without insulated Type-2 climate-controlled transport.`)
-
-  const limit = maxJourneyHours(input)
-  if (input.plannedJourneyHours > limit.hours)
-    blocks.push(`Planned journey (${input.plannedJourneyHours}h) exceeds the ${limit.hours}h limit for these ${input.species} (EU Reg. 1/2005 ${limit.rule}).`)
-  // Pigs of 10 kg or less may not go on a long journey without the sow, whatever their age.
-  if (input.species === 'pigs' && input.averageLiveweightKg <= 10 && input.plannedJourneyHours > 8 && input.withMother !== true)
-    blocks.push('EU Reg. 1/2005 Annex I Ch. VI 1.9: pigs must weigh more than 10 kg for a journey longer than 8 h.')
-  blocks.push(...ageBlocks(input), ...slaughterBlocks(input))
+  blocks.push(...journeyBlocks(input))
 
   if (input.fitToTravelVetChecked !== true)
     blocks.push('EU Reg. 1/2005 Annex I: Animals must pass explicit fitness-for-transport inspection (fitToTravelVetChecked=true) before loading.')

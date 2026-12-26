@@ -491,7 +491,7 @@ describe('Strict TierSchG, BNatSchG §44 & Kitzrettung Compliance', () => {
     expect(verdict.violations.some(v => v.includes('TierSchG §5'))).toBe(true)
     expect(verdict.violations.some(v => v.includes('TierSchG §11'))).toBe(true)
     expect(verdict.violations.some(v => v.includes('TierSchNutztV §3(4)'))).toBe(true)
-    expect(verdict.violations.some(v => v.includes('TierSchNutztV §6(1)'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('TierSchNutztV §9(1)'))).toBe(true)
     expect(verdict.violations.some(v => v.includes('TierSchNutztV §10(1)'))).toBe(true)
   })
 
@@ -1393,6 +1393,7 @@ describe('Round 4 Deep Statutory Controls (LUC/OM, Cross-Border, IPM, PPP Author
       procedure: 'calf_disbudding_or_dehorning',
       anaesthesiaAndAnalgesiaVerified: false,
       licensedVetOrCertifiedOperator: false,
+      calvesKept: true,
       calfFreeWaterFromDay1: false,
       calfRoughageFromDay8: false,
       calfHemoglobinMmolPerL: 4.8,
@@ -1406,7 +1407,67 @@ describe('Round 4 Deep Statutory Controls (LUC/OM, Cross-Border, IPM, PPP Author
     expect(calfBad.violations.some(v => v.includes('HIT-Datenbank'))).toBe(true)
   })
 
-  test('Reg. (EC) 1/2005 & German TierSchTrV §10a 28-day calf age, §12 8-hour slaughter cap & thermal transport limits', () => {
+  test('an animal-welfare audit asks for the answers the species and the case call for', () => {
+    const audit = {
+      species: 'cattle' as const, keeperSachkundeVerified: true, dailyPhysicalInspectionDone: true, sickPenAndVetProtocolReady: true, waterAndFeedVerified: true, mechanicallyVentilatedBarn: false,
+      electricProdsOrShockDevicesUsed: false, automatedHerdingActive: false, commercialThirdPartyService: false, painfulProcedurePlanned: false, permanentTetheringUsed: false, evaluatedAtIso: '2026-12-23T10:00:00Z',
+    }
+    expect(evaluateTierSchGCompliance(audit).compliant).toBe(true)
+    const calves = { ...audit, species: 'calves' as const }
+    expect(refusedFor(() => evaluateTierSchGCompliance(calves))).toEqual(['calfAgeWeeks', 'calfIndividualPenUsed', 'calfVisualAndTactileContact', 'calfRoughageAndIronFromDay8'])
+    const group = { ...calves, calfAgeWeeks: 6, calfIndividualPenUsed: false, calfVisualAndTactileContact: true, calfRoughageAndIronFromDay8: true }
+    expect(refusedFor(() => evaluateTierSchGCompliance(group))).toEqual(['calfLiveweightKg', 'calfPenFloorAreaM2PerHead'])
+    expect([1.7, 1.69].map(calfPenFloorAreaM2PerHead => evaluateTierSchGCompliance({ ...group, calfLiveweightKg: 200, calfPenFloorAreaM2PerHead }).compliant)).toEqual([true, false])
+    // Roughage from the eighth day of life, not from the third week.
+    expect([0.9, 1].map(calfAgeWeeks => evaluateTierSchGCompliance({ ...group, calfAgeWeeks, calfIndividualPenUsed: true, calfRoughageAndIronFromDay8: false }).compliant)).toEqual([true, false])
+
+    const herd = { species: 'cattle' as const, procedure: 'none' as const, anaesthesiaAndAnalgesiaVerified: true, licensedVetOrCertifiedOperator: true, livestockRegisterBestandsregisterCurrent: true }
+    expect(refusedFor(() => evaluateMutilationAndTraceability(herd))).toEqual(['hitDatabaseReportedWithin7Days'])
+    expect(refusedFor(() => evaluateMutilationAndTraceability({ ...herd, species: 'poultry' }))).toBeNull()
+    const tagged = { ...herd, hitDatabaseReportedWithin7Days: true, earTagsAppliedWithin7Days: true }
+    expect(refusedFor(() => evaluateMutilationAndTraceability(tagged))).toEqual(['calvesKept'])
+    expect(evaluateMutilationAndTraceability({ ...tagged, calvesKept: false }).compliant).toBe(true)
+    expect(refusedFor(() => evaluateMutilationAndTraceability({ ...tagged, calvesKept: true }))).toEqual(['calfFreeWaterFromDay1', 'calfRoughageFromDay8'])
+    const fed = { ...tagged, calvesKept: true, calfFreeWaterFromDay1: true, calfRoughageFromDay8: true }
+    expect([undefined, 6, 5.9].map(calfHemoglobinMmolPerL => evaluateMutilationAndTraceability({ ...fed, calfHemoglobinMmolPerL }).compliant)).toEqual([null, true, false])
+  })
+
+  test('fawns found and boxed are asked about, and the four hours are not rounded', () => {
+    const search = {
+      fieldName: 'W', searchCompletedAtIso: '2026-05-20T05:00:00Z', mowStartsAtIso: '2026-05-20T07:00:00Z', hoursAfterLocalSunrise: 1, ambientTempC: 9, parcelCoveragePct: 100, hotspotsDetected: 0,
+      hotspotsPhysicallyCleared: 0, huntingTenantNotified: true, mowingPatternInsideOut: true, scentFreeHandlingConfirmed: true,
+    }
+    expect(evaluateKitzrettungCompliance(search).mowingCleared).toBe(true)
+    const found = { ...search, hotspotsDetected: 2, hotspotsPhysicallyCleared: 2 }
+    expect(refusedFor(() => evaluateKitzrettungCompliance(found))).toEqual(['boxedFawnsCount'])
+    expect(evaluateKitzrettungCompliance({ ...found, boxedFawnsCount: 0 }).mowingCleared).toBe(true)
+    expect(refusedFor(() => evaluateKitzrettungCompliance({ ...found, boxedFawnsCount: 1 }))).toEqual(['releasedFawnsCount', 'maxBasketDurationHours'])
+    expect(['2026-05-20T09:00:00Z', '2026-05-20T09:00:10Z'].map(mowStartsAtIso => evaluateKitzrettungCompliance({ ...search, mowStartsAtIso }).mowingCleared)).toEqual([true, false])
+  })
+
+  test('the transport fitness gate answers like the floor-area gate', () => {
+    const load = {
+      species: 'calf' as const, plannedJourneyHours: 1, plannedDistanceKm: 40, isSlaughterTransport: false, isCrossBorderEuJourney: false, anyAnimalUnfitLateGestationOrInjured: false, ambientTempC: 18,
+      vehicleActiveClimateControlVerified: true, transporterAuthorisationValid: true, driverCompetencyCertificateValid: true,
+    }
+    const cleared = (over: object) => evaluateLivestockTransportFitness({ ...load, youngestAnimalAgeDays: 60, ...over }).clearedToLoad
+    expect(refusedFor(() => evaluateLivestockTransportFitness(load))).toEqual(['youngestAnimalAgeDays'])
+    // Within Germany no calf under 28 days travels, however short the way, unless it is the farmer's own.
+    expect([27, 28].map(youngestAnimalAgeDays => cleared({ youngestAnimalAgeDays }))).toEqual([false, true])
+    expect(cleared({ youngestAnimalAgeDays: 20, ownAnimalsWithin50Km: true })).toBe(true)
+    expect(cleared({ youngestAnimalAgeDays: 20, ownAnimalsWithin50Km: true, plannedDistanceKm: 60 })).toBe(false)
+    expect([35, 36].map(ambientTempC => cleared({ ambientTempC }))).toEqual([true, false])
+    expect([4.5, 5].map(plannedJourneyHours => cleared({ ambientTempC: 31, isSlaughterTransport: true, plannedJourneyHours }))).toEqual([true, false])
+    const long = { species: 'cattle', plannedJourneyHours: 12, plannedDistanceKm: 700 }
+    expect(refusedFor(() => cleared(long))).toEqual(['type2ApprovedVehicle', 'longJourneyAuthorisation', 'unweaned'])
+    const approved = { ...long, type2ApprovedVehicle: true, longJourneyAuthorisation: true }
+    expect([true, false].map(unweaned => cleared({ ...approved, unweaned }))).toEqual([false, true])
+    expect(cleared({ ...approved, unweaned: false, type2ApprovedVehicle: false })).toBe(false)
+    expect(refusedFor(() => cleared({ ...approved, species: 'swine', unweaned: false }))).toEqual(['continuousWater', 'averageLiveweightKg'])
+    expect([12, 13].map(plannedJourneyHours => cleared({ species: 'poultry', plannedJourneyHours, youngestAnimalAgeDays: undefined }))).toEqual([true, false])
+  })
+
+  test('Reg. (EC) 1/2005 & German TierSchTrV §10 28-day calf age, 8-hour slaughter cap & thermal transport limits', () => {
     const blocked = evaluateLivestockTransportFitness({
       species: 'calf',
       plannedJourneyHours: 10,
@@ -1414,6 +1475,9 @@ describe('Round 4 Deep Statutory Controls (LUC/OM, Cross-Border, IPM, PPP Author
       isSlaughterTransport: true,
       isCrossBorderEuJourney: false,
       youngestAnimalAgeDays: 18,
+      type2ApprovedVehicle: false,
+      longJourneyAuthorisation: false,
+      unweaned: true,
       anyAnimalUnfitLateGestationOrInjured: true,
       ambientTempC: 34,
       vehicleActiveClimateControlVerified: false,
@@ -1421,8 +1485,8 @@ describe('Round 4 Deep Statutory Controls (LUC/OM, Cross-Border, IPM, PPP Author
       driverCompetencyCertificateValid: false,
     })
     expect(blocked.clearedToLoad).toBe(false)
-    expect(blocked.violations.some(v => v.includes('TierSchTrV §10a'))).toBe(true)
-    expect(blocked.violations.some(v => v.includes('TierSchTrV §12'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('TierSchTrV § 10(4)'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('TierSchTrV § 10(1)'))).toBe(true)
     expect(blocked.violations.some(v => v.includes('30 C'))).toBe(true)
     expect(blocked.violations.some(v => v.includes('Befähigungsnachweis'))).toBe(true)
 

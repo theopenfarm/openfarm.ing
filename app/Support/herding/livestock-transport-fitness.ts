@@ -1,13 +1,15 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
+import { journeyBlocks } from './livestock-transport'
 
 /**
- * EU Livestock Transport Fitness & German TierSchTrV (Tierschutztransportverordnung)
- * Gate (Reg. (EC) 1/2005 Annex I Ch. I, Art. 17(2), German TierSchTrV §§ 10a, 12):
- * - Clinical fitness to travel (late gestation >= 90%, < 7d post-partum, unhealed navel)
- * - German 2023 TierSchTrV §10a 28-day minimum calf age for transport > 50 km
- * - German TierSchTrV §12 8-hour national slaughter-transport ceiling
- * - Ambient temperature thermal limits (> 30 C active ventilation/water; > 35 C halt)
- * - Transporter Type 1/2 authorisation, driver Befähigungsnachweis & journey log
+ * EU livestock transport fitness and paperwork gate, Reg. (EC) 1/2005 with the
+ * German TierSchTrV:
+ * - clinical fitness to travel (late gestation >= 90%, < 7 days after birth, unhealed navel)
+ * - age, journey time, heat, cold and the way to slaughter, by the same rules as
+ *   the floor-area gate (`livestock-transport.ts`; TierSchTrV sec. 10 read at
+ *   gesetze-im-internet.de/tierschtrv_2009/__10.html on 2026-12-26)
+ * - transporter authorisation, driver Befähigungsnachweis and journey log
  */
 
 export interface LivestockTransportFitnessInput {
@@ -18,7 +20,7 @@ export interface LivestockTransportFitnessInput {
   plannedDistanceKm: number
   isSlaughterTransport: boolean
   isCrossBorderEuJourney: boolean
-  /** Youngest animal age in days (critical for German TierSchTrV §10a 28-day calf rule). */
+  /** Age of the youngest animal in days. Required for every species but poultry: calves under 28 days may not travel within Germany. */
   youngestAnimalAgeDays?: number
   /** True if any animal is >= 90% gestation, gave birth within 7 days, has unhealed navel, or cannot bear weight on all limbs. */
   anyAnimalUnfitLateGestationOrInjured: boolean
@@ -28,7 +30,24 @@ export interface LivestockTransportFitnessInput {
   transporterAuthorisationValid: boolean
   driverCompetencyCertificateValid: boolean
   journeyLogApprovedIfOver8h?: boolean
+  /** The young travel with their mothers. */
+  withMother?: boolean
+  /** A farmer's own animals in the farmer's own vehicle, less than 50 km from the holding (Reg. 1/2005 Art. 1(2)). */
+  ownAnimalsWithin50Km?: boolean
+  /** Over 8 hours: the vehicle is approved for long journeys (Art. 18(2)). */
+  type2ApprovedVehicle?: boolean
+  /** Over 8 hours: the haulier is authorised for long journeys (Art. 11(3)). */
+  longJourneyAuthorisation?: boolean
+  /** Over 8 hours, cattle, sheep, goats and pigs: still on a milk diet. */
+  unweaned?: boolean
+  /** Over 8 hours, pigs: they can drink the whole way. */
+  continuousWater?: boolean
+  /** Over 8 hours, pigs. */
+  averageLiveweightKg?: number
 }
+
+/** The species names of the floor-area gate. */
+const JOURNEY_SPECIES = { cattle: 'cattle', calf: 'cattle', swine: 'pigs', sheep_goat: 'sheep', equine: 'horses', poultry: 'poultry' } as const
 
 export interface LivestockTransportFitnessVerdict {
   standard: 'EU-1-2005-DE-TierSchTrV-Transport-v1'
@@ -44,36 +63,46 @@ export function evaluateLivestockTransportFitness(input: LivestockTransportFitne
   const warnings: string[] = []
   const legalReferences = [
     'Regulation (EC) 1/2005 Annex I Ch. I (Fitness for Transport) & Art. 17(2) (Driver Certificate of Competence)',
-    'German TierSchTrV §10a (28-Day Minimum Calf Transport Age Over 50 km)',
-    'German TierSchTrV §12 (8-Hour National Slaughter-Transport Maximum)',
+    'German TierSchTrV §10(4) (28-Day Minimum Calf Transport Age Within Germany)',
+    'German TierSchTrV §10(1) (8-Hour National Slaughter-Transport Maximum, 4.5 Hours Above 30 C)',
   ]
 
   if (input.anyAnimalUnfitLateGestationOrInjured) {
     violations.push('Reg. (EC) 1/2005 Annex I Ch. I: animals that cannot bear weight on all limbs, are >= 90% gestation, gave birth < 7 days ago, or have an unhealed navel are legally unfit for transport.')
   }
 
-  if (input.species === 'calf' && input.youngestAnimalAgeDays !== undefined) {
-    if (input.youngestAnimalAgeDays < 14) {
-      violations.push(`Reg. (EC) 1/2005 Annex I Ch. I: calves under 14 days (${input.youngestAnimalAgeDays} d) are unfit for transport (except < 50 km intra-farm with healed navel).`)
-    }
-    else if (input.youngestAnimalAgeDays < 28 && input.plannedDistanceKm > 50) {
-      violations.push(`German TierSchTrV §10a: calves under 28 days (${input.youngestAnimalAgeDays} d) may not be transported beyond 50 km in Germany.`)
-    }
+  const species = JOURNEY_SPECIES[input.species]
+  if (species !== 'poultry')
+    requireFacts('the youngest animal may be too young to travel', { youngestAnimalAgeDays: input.youngestAnimalAgeDays })
+  if (species !== 'poultry' && input.plannedJourneyHours > 8) {
+    requireFacts('the journey is longer than 8 hours', {
+      type2ApprovedVehicle: input.type2ApprovedVehicle,
+      longJourneyAuthorisation: input.longJourneyAuthorisation,
+      ...(species !== 'horses' && { unweaned: input.unweaned }),
+      ...(species === 'pigs' && { continuousWater: input.continuousWater, averageLiveweightKg: input.averageLiveweightKg }),
+    })
+    if (!input.longJourneyAuthorisation)
+      violations.push('Reg. (EC) 1/2005 Art. 11(3): a journey longer than 8 hours needs a haulier authorised for long journeys (Type 2).')
   }
-
-  if (input.isSlaughterTransport && !input.isCrossBorderEuJourney && input.plannedJourneyHours > 8) {
-    violations.push(`German TierSchTrV §12: domestic transport of livestock to slaughter may not exceed 8 hours (planned: ${input.plannedJourneyHours} h).`)
-  }
-
-  if (input.ambientTempC > 35 && !input.vehicleActiveClimateControlVerified) {
-    violations.push(`Reg. (EC) 1/2005 Annex I Ch. VI: ambient temperature (${input.ambientTempC} C > 35 C) prohibits livestock loading without verified active climate-controlled transport.`)
-  }
-  else if (input.ambientTempC > 30 && !input.vehicleActiveClimateControlVerified) {
-    violations.push(`Reg. (EC) 1/2005 Annex I Ch. VI: above 30 C (${input.ambientTempC} C) livestock transport requires verified mechanical ventilation keeping interior within 5 to 30 C (+/- 5 C) and continuous water.`)
-  }
-  else if (input.ambientTempC >= 27) {
+  violations.push(...journeyBlocks({
+    species,
+    averageLiveweightKg: input.averageLiveweightKg,
+    plannedJourneyHours: input.plannedJourneyHours,
+    ambientTempC: input.ambientTempC,
+    // Up to 8 hours the vehicle needs no long-journey approval, only its ventilation counts, for the heat and the cold.
+    type2VentilatedVehicle: input.vehicleActiveClimateControlVerified && (input.plannedJourneyHours <= 8 || input.type2ApprovedVehicle === true),
+    unweaned: input.unweaned,
+    youngestAgeDays: input.youngestAnimalAgeDays,
+    withMother: input.withMother,
+    distanceKm: input.plannedDistanceKm,
+    purpose: input.isSlaughterTransport ? 'slaughter' : 'other',
+    crossBorder: input.isCrossBorderEuJourney,
+    ownAnimalsWithin50Km: input.ownAnimalsWithin50Km === true && input.plannedDistanceKm < 50,
+    continuousWater: input.continuousWater,
+    longJourneyAuthorisation: input.longJourneyAuthorisation,
+  }))
+  if (input.ambientTempC >= 27 && input.ambientTempC <= 30)
     warnings.push(`Elevated transport temperature (${input.ambientTempC} C): reduce stocking density by >= 15% and schedule departure at night or dawn.`)
-  }
 
   if (input.plannedDistanceKm > 65) {
     if (!input.transporterAuthorisationValid)

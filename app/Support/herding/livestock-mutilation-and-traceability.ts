@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -21,11 +22,13 @@ export interface MutilationAndTraceabilityInput {
   anaesthesiaAndAnalgesiaVerified: boolean
   /** True when performed by a veterinarian or certified specialist (e.g. isoflurane Sachkunde for piglets). */
   licensedVetOrCertifiedOperator: boolean
-  /** Calf-specific TierSchNutztV §11 checks (ignored for non-cattle). */
+  /** Required for cattle: calves (up to six months) are kept. Water and roughage are then required too. */
+  calvesKept?: boolean
   calfFreeWaterFromDay1?: boolean
   calfRoughageFromDay8?: boolean
+  /** Average of the group. Left out, the iron supply is reported as not assessed. */
   calfHemoglobinMmolPerL?: number
-  /** ViehVerkV / EU AHL 2016/429 traceability checks. */
+  /** ViehVerkV / EU AHL 2016/429 traceability: ear tags are required for cattle, the movement report for all but poultry. */
   earTagsAppliedWithin7Days?: boolean
   hitDatabaseReportedWithin7Days?: boolean
   livestockRegisterBestandsregisterCurrent: boolean
@@ -33,7 +36,9 @@ export interface MutilationAndTraceabilityInput {
 
 export interface MutilationAndTraceabilityVerdict {
   standard: 'DE-TierSchG-4c-5-6-ViehVerkV-EU-2016-429-v1'
-  compliant: boolean
+  /** Null when nothing is wrong so far and something in `notAssessed` is still open. */
+  compliant: boolean | null
+  notAssessed: string[]
   violations: string[]
   warnings: string[]
   legalReferences: string[]
@@ -43,6 +48,7 @@ export interface MutilationAndTraceabilityVerdict {
 export function evaluateMutilationAndTraceability(input: MutilationAndTraceabilityInput): MutilationAndTraceabilityVerdict {
   const violations: string[] = []
   const warnings: string[] = []
+  const notAssessed: string[] = []
   const legalReferences = [
     'TierSchG §4c (Prohibition of Male Chick Culling Since 2022)',
     'TierSchG §5 & §6 (Mandatory Anaesthesia/Analgesia & Prohibition of Non-Therapeutic Amputations)',
@@ -75,15 +81,23 @@ export function evaluateMutilationAndTraceability(input: MutilationAndTraceabili
     }
   }
 
+  if (input.species !== 'poultry')
+    requireFacts('movements of these animals are reported', { hitDatabaseReportedWithin7Days: input.hitDatabaseReportedWithin7Days })
   if (input.species === 'cattle') {
+    requireFacts('the animals are cattle', { earTagsAppliedWithin7Days: input.earTagsAppliedWithin7Days, calvesKept: input.calvesKept })
+    if (input.calvesKept) {
+      requireFacts('calves are kept', { calfFreeWaterFromDay1: input.calfFreeWaterFromDay1, calfRoughageFromDay8: input.calfRoughageFromDay8 })
+      if (input.calfHemoglobinMmolPerL === undefined)
+        notAssessed.push('TierSchNutztV §11 Nr. 3: no haemoglobin figure was given, so the iron supply of the calves was not assessed (calfHemoglobinMmolPerL).')
+    }
     if (input.calfFreeWaterFromDay1 === false) {
-      violations.push('TierSchNutztV §11(2): calves must have unrestricted access to fresh drinking water from day 1 of life.')
+      violations.push('TierSchNutztV §11 Nr. 4: calves over two weeks old must have water at all times, and should have it from day 1 of life.')
     }
     if (input.calfRoughageFromDay8 === false) {
-      violations.push('TierSchNutztV §11(1): calves must receive structured fibrous roughage (hay/straw) from day 8 of life.')
+      violations.push('TierSchNutztV §11 Nr. 6: calves must receive structured fibrous roughage (hay/straw) from day 8 of life.')
     }
     if (input.calfHemoglobinMmolPerL !== undefined && input.calfHemoglobinMmolPerL < 6.0) {
-      violations.push(`TierSchNutztV §11(3): calf blood haemoglobin (${input.calfHemoglobinMmolPerL} mmol/L) is below the 6.0 mmol/L statutory iron-sufficiency floor.`)
+      violations.push(`TierSchNutztV §11 Nr. 3: calf blood haemoglobin (${input.calfHemoglobinMmolPerL} mmol/L) is below the 6.0 mmol/L statutory iron-sufficiency floor.`)
     }
     if (input.earTagsAppliedWithin7Days === false) {
       violations.push('ViehVerkV §27: newborn calves must receive dual official ear tags within 7 days of birth.')
@@ -104,7 +118,8 @@ export function evaluateMutilationAndTraceability(input: MutilationAndTraceabili
     standard: 'DE-TierSchG-4c-5-6-ViehVerkV-EU-2016-429-v1' as const,
     species: input.species,
     procedure: input.procedure,
-    compliant: violations.length === 0,
+    compliant: violations.length > 0 ? false : notAssessed.length > 0 ? null : true,
+    notAssessed,
     violations,
     warnings,
     legalReferences,

@@ -285,7 +285,7 @@ export const TierSchGAuditAction = defineAssessment({
     section11PermitExpiresAtIso: maybe.timestamp(),
     painfulProcedurePlanned: need.boolean(),
     anaesthesiaAndAnalgesiaProvided: maybe.boolean(),
-    permanentTetheringUsed: maybe.boolean(),
+    permanentTetheringUsed: need.boolean(),
     calfAgeWeeks: maybe.number({ min: 0, max: 104 }),
     calfIndividualPenUsed: maybe.boolean(),
     calfPenFloorAreaM2PerHead: maybe.number({ min: 0, max: 500 }),
@@ -370,6 +370,7 @@ export const MutilationTraceabilityAction = defineAssessment({
     procedure: need.oneOf(['none', 'piglet_castration', 'calf_disbudding_or_dehorning', 'lamb_tail_docking', 'laying_hen_beak_trimming', 'male_chick_culling'] as const),
     anaesthesiaAndAnalgesiaVerified: need.boolean(),
     licensedVetOrCertifiedOperator: need.boolean(),
+    calvesKept: maybe.boolean(),
     calfFreeWaterFromDay1: maybe.boolean(),
     calfRoughageFromDay8: maybe.boolean(),
     calfHemoglobinMmolPerL: maybe.number({ min: 0, max: 30 }),
@@ -382,7 +383,7 @@ export const MutilationTraceabilityAction = defineAssessment({
 
 export const LivestockTransportFitnessAction = defineAssessment({
   name: 'LivestockTransportFitnessAction',
-  description: 'Evaluate Reg. (EC) 1/2005 fitness to travel, German TierSchTrV §10a 28-day calf age & §12 8-hour slaughter cap, thermal limits, and driver competency',
+  description: 'Evaluate Reg. (EC) 1/2005 fitness to travel, German TierSchTrV §10 28-day calf age & 8-hour slaughter cap, thermal limits, and driver competency',
   path: '/api/herding/transport-fitness-check',
   limit: 'herding-transport-fitness',
   fields: {
@@ -398,6 +399,13 @@ export const LivestockTransportFitnessAction = defineAssessment({
     transporterAuthorisationValid: need.boolean(),
     driverCompetencyCertificateValid: need.boolean(),
     journeyLogApprovedIfOver8h: maybe.boolean(),
+    withMother: maybe.boolean(),
+    ownAnimalsWithin50Km: maybe.boolean(),
+    type2ApprovedVehicle: maybe.boolean(),
+    longJourneyAuthorisation: maybe.boolean(),
+    unweaned: maybe.boolean(),
+    continuousWater: maybe.boolean(),
+    averageLiveweightKg: maybe.number({ min: 0.1, max: 2000 }),
   },
   evaluate: evaluateLivestockTransportFitness,
 })

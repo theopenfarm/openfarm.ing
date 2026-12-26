@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -41,8 +42,8 @@ export interface TierSchGAuditInput {
   painfulProcedurePlanned: boolean
   anaesthesiaAndAnalgesiaProvided?: boolean
   /** Permanent tethering (Anbindehaltung) used on cattle/stock. */
-  permanentTetheringUsed?: boolean
-  /** Calf-specific TierSchNutztV §§ 6, 10, 11 checks when species is calves. */
+  permanentTetheringUsed: boolean
+  /** Required for calves (TierSchNutztV §§ 6, 9, 10, 11); weight and floor for calves in a group. */
   calfAgeWeeks?: number
   calfIndividualPenUsed?: boolean
   calfPenFloorAreaM2PerHead?: number
@@ -134,16 +135,24 @@ export function evaluateTierSchGCompliance(input: TierSchGAuditInput): TierSchGA
     violations.push('TierSchG §2 / strict EU welfare standard: year-round permanent tethering (ganzjährige Anbindehaltung) restricts species-appropriate movement and is not compliant.')
   }
 
-  // 7. Calf housing specifics (TierSchNutztV §§ 6, 10, 11)
+  // 7. Calf housing (TierSchNutztV §§ 6, 9, 10, 11, read at gesetze-im-internet.de/tierschnutztv on 2026-12-26)
   if (input.species === 'calves') {
-    if (input.calfAgeWeeks !== undefined && input.calfAgeWeeks > 8 && input.calfIndividualPenUsed === true) {
-      violations.push(`TierSchNutztV §6(1): calves older than 8 weeks (${input.calfAgeWeeks} weeks) must be group-housed and may not be kept in individual pens.`)
+    requireFacts('the animals are calves', {
+      calfAgeWeeks: input.calfAgeWeeks,
+      calfIndividualPenUsed: input.calfIndividualPenUsed,
+      calfVisualAndTactileContact: input.calfVisualAndTactileContact,
+      calfRoughageAndIronFromDay8: input.calfRoughageAndIronFromDay8,
+      ...(input.calfIndividualPenUsed === false && { calfLiveweightKg: input.calfLiveweightKg, calfPenFloorAreaM2PerHead: input.calfPenFloorAreaM2PerHead }),
+    })
+    if (input.calfAgeWeeks! > 8 && input.calfIndividualPenUsed) {
+      violations.push(`TierSchNutztV §9(1): calves older than 8 weeks (${input.calfAgeWeeks} weeks) must be group-housed and may not be kept in individual pens.`)
     }
-    if (input.calfVisualAndTactileContact === false) {
-      violations.push('TierSchNutztV §6(3): calves must have visual and tactile contact with conspecifics.')
+    if (!input.calfVisualAndTactileContact) {
+      violations.push('TierSchNutztV §6(4): calves must have visual and tactile contact with conspecifics.')
     }
-    if (input.calfAgeWeeks !== undefined && input.calfAgeWeeks >= 2 && input.calfRoughageAndIronFromDay8 === false) {
-      violations.push('TierSchNutztV §11 Nr. 3: calves from day 8 of life must receive structured roughage and sufficient iron intake.')
+    // The eighth day of life begins when a calf is a week old.
+    if (input.calfAgeWeeks! >= 1 && !input.calfRoughageAndIronFromDay8) {
+      violations.push('TierSchNutztV §11 Nr. 3 and 6: calves from day 8 of life must receive structured roughage and sufficient iron intake.')
     }
     if (input.calfLiveweightKg !== undefined && input.calfPenFloorAreaM2PerHead !== undefined) {
       const requiredM2 = minCalfFloorM2(input.calfLiveweightKg)
@@ -151,6 +160,9 @@ export function evaluateTierSchGCompliance(input: TierSchGAuditInput): TierSchGA
         violations.push(`TierSchNutztV §10(1): calf floor area (${input.calfPenFloorAreaM2PerHead} m^2/head) is below the ${requiredM2} m^2/head statutory minimum for ${input.calfLiveweightKg} kg liveweight.`)
       }
     }
+    warnings.push(input.calfIndividualPenUsed
+      ? 'TierSchNutztV §§ 7 to 9: the length and width of the single pen were not checked.'
+      : 'TierSchNutztV §10(2): a group of up to three needs a pen of 4.5 m^2, or 6 m^2 over eight weeks of age, whatever the calves weigh. The pen as a whole was not checked.')
   }
 
   const compliant = violations.length === 0

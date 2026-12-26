@@ -1,4 +1,6 @@
 import type { StoredCapability } from '../security/capability-links'
+import { requireFacts } from '../assessment-refusal'
+import { roundUp } from '../limits'
 import { createStoredCapability, listStoredCapabilities, resolveStoredCapability, revokeStoredCapability } from '../security/capability-links'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { opsKvList, opsKvSetIfAbsent } from '../sqlite-kv'
@@ -223,7 +225,9 @@ export interface KitzrettungAuditInput {
   mowingPatternInsideOut: boolean
   /** Scent-free handling (grass/gloves, never bare hands) confirmed for any handled fawn. */
   scentFreeHandlingConfirmed: boolean
+  /** Required once a hotspot was found. */
   boxedFawnsCount?: number
+  /** Both required once a fawn was boxed. */
   releasedFawnsCount?: number
   maxBasketDurationHours?: number
 }
@@ -254,16 +258,15 @@ export function evaluateKitzrettungCompliance(input: KitzrettungAuditInput): Kit
 
   const searchMs = Date.parse(input.searchCompletedAtIso)
   const mowMs = Date.parse(input.mowStartsAtIso)
-  const mowDelayHours = Number.isFinite(searchMs) && Number.isFinite(mowMs)
-    ? Number(((mowMs - searchMs) / 3_600_000).toFixed(2))
-    : Number.NaN
+  const elapsedHours = (mowMs - searchMs) / 3_600_000
+  const mowDelayHours = Number.isFinite(elapsedHours) ? roundUp(elapsedHours, 2) : Number.NaN
 
   let reSearchRequired = false
-  if (!Number.isFinite(mowDelayHours) || mowDelayHours < 0) {
+  if (!Number.isFinite(elapsedHours) || elapsedHours < 0) {
     reSearchRequired = true
     violations.push('Mowing start time must be after a valid thermal search completion timestamp.')
   }
-  else if (mowDelayHours > KITZRETTUNG_MAX_MOW_DELAY_HOURS) {
+  else if (elapsedHours > KITZRETTUNG_MAX_MOW_DELAY_HOURS) {
     reSearchRequired = true
     violations.push(`TierSchG §1 / §17: ${mowDelayHours} h elapsed between thermal search and mowing (> ${KITZRETTUNG_MAX_MOW_DELAY_HOURS} h maximum); fawns may re-enter the meadow, so a fresh thermal search is required before mowing.`)
   }
@@ -293,7 +296,11 @@ export function evaluateKitzrettungCompliance(input: KitzrettungAuditInput): Kit
     warnings.push(`Thermal contrast degraded (${input.hoursAfterLocalSunrise} h after sunrise, ${input.ambientTempC} C ambient): solar-heated patches can mask fawns; consider lower flight altitude or denser verification.`)
   }
 
+  if (input.hotspotsDetected > 0)
+    requireFacts('hotspots were found', { boxedFawnsCount: input.boxedFawnsCount })
   const boxed = input.boxedFawnsCount ?? 0
+  if (boxed > 0)
+    requireFacts('fawns were boxed', { releasedFawnsCount: input.releasedFawnsCount, maxBasketDurationHours: input.maxBasketDurationHours })
   const released = input.releasedFawnsCount ?? 0
   if (boxed > 0 && released < boxed) {
     violations.push(`TierSchG §1 / §17: ${boxed - released} boxed fawn(s) have not been confirmed released after mowing; release immediately once the mower leaves the meadow.`)
