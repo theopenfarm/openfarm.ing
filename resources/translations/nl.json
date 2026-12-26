@@ -1592,7 +1592,8 @@
     "fleetNone": "Geen drones geregistreerd",
     "herdsSummaryOne": "{count} kudde, {head} dieren",
     "herdsSummaryOther": "{count} kuddes, {head} dieren",
-    "capabilitiesConfigured": "{configured} van {total} ingericht"
+    "capabilitiesConfigured": "{configured} van {total} ingericht",
+    "complianceNoRecords": "Naleving: te weinig gegevens"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -3005,7 +3006,7 @@
     "complianceArchiveExport": "Volledig compliance-archief downloaden",
     "complianceBreachUpdate": "Melding vastleggen",
     "complianceBreachAuthorityRef": "Referentie toezichthouder",
-    "complianceBreachLateReason": "Reden indien na 72 u (Art. 33 lid 1)",
+    "complianceBreachLateReason": "Waarom pas na 72 uur gemeld? Nodig bij een late melding.",
     "complianceBreachSubjectsNotified": "Betrokkenen geïnformeerd (Art. 34)",
     "complianceBreachUpdateSubmit": "Melding opslaan",
     "complianceBreachNotified": "Toezichthouder gemeld",
@@ -3015,13 +3016,27 @@
     "complianceDsarArt18": "Art. 18 verwerkingsbeperking",
     "complianceDsarArt18Off": "Niet beperkt",
     "complianceDsarArt18On": "Beperkt (Art. 18 actief)",
-    "complianceDsarStatutoryBasis": "Wettelijke bewaargrond (optioneel)",
+    "complianceDsarStatutoryBasis": "Wettelijke grond om gegevens te bewaren (nodig bij een gedeeltelijk antwoord)",
     "complianceDsarUpdateSubmit": "Verzoek bijwerken",
     "loneUnheard": "Als u zich niet meldt, hoort alleen uzelf dat: niemand anders krijgt de alarmen van dit bedrijf.",
     "loneUnheardFix": "Plaatsvervanger opgeven",
     "duressReaches": "De tweede pincode waarschuwt uw plaatsvervanger, meldkamer of webhooks. Hier, op uw telefoon en in uw mailbox is daar niets van te zien.",
     "duressReachesNobody": "De tweede pincode zou niemand bereiken: dit bedrijf heeft geen plaatsvervanger met e-mailadres, geen meldkamer en geen webhook.",
-    "duressAddContact": "Contact toevoegen"
+    "duressAddContact": "Contact toevoegen",
+    "choose": "Maak een keuze",
+    "deadlineBy": "Uiterlijk op {date}",
+    "deadlinePassed": "Te laat sinds {date}",
+    "complianceBreachDiscovered": "Wanneer is het ontdekt?",
+    "complianceBreachData": "Welke gegevens? Kies er minstens één.",
+    "complianceBreachImpact": "Wat is ermee gebeurd? Kies er minstens één.",
+    "complianceBreachPeople": "Hoeveel personen zijn getroffen? Een schatting is genoeg.",
+    "complianceBreachEncrypted": "Waren de gegevens versleuteld en is de sleutel veilig?",
+    "complianceBreachEncryptedYes": "Ja, versleuteld, en niemand anders heeft de sleutel",
+    "complianceBreachEncryptedNo": "Nee, of niet zeker",
+    "complianceDsarReceived": "Wanneer is het verzoek ontvangen?",
+    "complianceDsarIdentity": "Is de identiteit van de persoon gecontroleerd?",
+    "complianceDsarIdentityYes": "Ja, gecontroleerd",
+    "complianceDsarIdentityNo": "Nog niet"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
@@ -3189,7 +3204,9 @@
     "errApproval": "Geautomatiseerd hoeden is nog niet ter plaatse goedgekeurd voor elk perceel op die route.",
     "bannerRecountedNone": "Vastgelegd dat geen enkel dier van de kudde is gevonden. De kudde is gearchiveerd.",
     "recountNone": "Geen dieren gevonden",
-    "recountNoneConfirm": "Vastleggen dat geen van deze dieren is gevonden? De kudde wordt zonder dieren gearchiveerd."
+    "recountNoneConfirm": "Vastleggen dat geen van deze dieren is gevonden? De kudde wordt zonder dieren gearchiveerd.",
+    "optionHazard": "Gevaar waar ze staan, zoals brand, water of gif",
+    "restingReasonHint": "Een kudde in rusttijd mag alleen worden verplaatst bij gevaar of een open hek."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Nieuw ondertekeningsgeheim maken? Het oude blijft nog 24 uur werken.",
@@ -3781,7 +3798,9 @@
     "complianceAvg": "Gem. naleving {score}/100",
     "dronesReady": "{ready}/{total} drones gereed",
     "treesCountOne": "{count} boom",
-    "treesCountOther": "{count} bomen"
+    "treesCountOther": "{count} bomen",
+    "regionsOne": "{count} regio",
+    "regionsOther": "{count} regio's"
   },
   "fieldMap": {
     "stageScanTitle": "Perceelgrens en rijpaden waar de veldspuit overheen rijdt",
@@ -4243,6 +4262,76 @@
       "size": "grootte van de kudde ingesteld",
       "count": "geteld",
       "drive": "na een verplaatsing"
+    },
+    "complianceFinding": {
+      "occurrence_overdue": "Vluchtvoorvallen niet binnen 72 uur gemeld: {count}",
+      "occurrence_unreported": "Nog te melden vluchtvoorvallen: {count}",
+      "aircraft_grounded": "Aan de grond tot iemand ze vrijgeeft: {detail}",
+      "permit_expired": "De vliegvergunning is verlopen",
+      "permit_expiring": "Dagen tot de vliegvergunning verloopt: {count}",
+      "night_light": "Het groene knipperlicht voor nachtvluchten is niet bevestigd",
+      "lockout_unreadable": "Een wachttijd is niet leesbaar: {detail}",
+      "lockouts_active": "Percelen met een lopende wachttijd, zonder puntenaftrek: {count}",
+      "spray_records_unavailable": "De spuitregistratie kon niet worden gelezen",
+      "withdrawal_unreadable": "Een wachttijd na medicatie is niet leesbaar: registratie {detail}",
+      "withdrawals_active": "Dieren met een lopende wachttijd, zonder puntenaftrek: {count}",
+      "treatments_unavailable": "De behandelregistratie kon niet worden gelezen",
+      "fawns_waiting": "Gevonden en nog niet in veiligheid gebrachte reekalfjes: {count}",
+      "fawns_unreleased": "Na het maaien nog niet vrijgelaten reekalfjes: {count}",
+      "rescue_unavailable": "De registratie van de reekalfredding kon niet worden gelezen",
+      "breach_overdue": "Datalekken niet binnen 72 uur gemeld: {count}",
+      "breach_unreported": "Nog te melden datalekken: {count}",
+      "breach_people_untold": "Datalekken waarover betrokkenen nog niet zijn ingelicht: {count}",
+      "request_overdue": "Gegevensverzoeken voorbij de termijn: {count}",
+      "requests_open": "Gegevensverzoeken in behandeling, binnen de termijn: {count}",
+      "restrictions_active": "Personen van wie de gegevens nu niet mogen worden gebruikt: {count}",
+      "retention_over": "Opnamen worden te lang bewaard, in uren: {count}",
+      "retention_long": "Opnamen worden langer bewaard dan de aanbevolen 72 uur, in uren: {count}",
+      "signage_missing": "De borden over bewaking bij de ingang zijn niet bevestigd",
+      "dpia_missing": "Er is geen gegevensbeschermingseffectbeoordeling vastgelegd",
+      "dpia_old": "De gegevensbeschermingseffectbeoordeling is meer dan drie jaar oud",
+      "ai_review_waiting": "Automatische voorstellen die op een besluit wachten: {count}",
+      "trail_broken": "Het controlespoor klopt niet vanaf regel {count}"
+    },
+    "complianceStatus": {
+      "compliant": "Niets open",
+      "attention_needed": "Aandacht nodig",
+      "non_compliant": "Regel niet nageleefd",
+      "not_assessed": "Te weinig gegevens"
+    },
+    "gdprBreachOutcome": {
+      "low_unlikely_internal_only": "Laag risico: alleen intern vastleggen",
+      "notify_authority_72h": "Melden bij de toezichthouder",
+      "high_risk_notify_authority_and_subjects": "Hoog risico: melden bij de toezichthouder en betrokkenen inlichten"
+    },
+    "gdprBreachCategory": {
+      "credentials_or_pins": "Wachtwoorden of pincodes",
+      "contact_and_account": "Contact- en accountgegevens",
+      "aerial_or_cctv_imagery": "Lucht- of camerabeelden",
+      "location_and_telemetry": "Locaties en bewegingen",
+      "financial_or_iban": "Bank- of betaalgegevens",
+      "special_category_art9": "Gezondheid, religie of andere bijzondere gegevens"
+    },
+    "gdprBreachImpact": {
+      "confidentiality": "Iemand heeft ze gezien of gekopieerd",
+      "integrity": "Ze zijn gewijzigd",
+      "availability": "Ze zijn verloren of waren niet bereikbaar"
+    },
+    "gdprRight": {
+      "access_art15": "Inzage in hun gegevens",
+      "rectification_art16": "Correctie van hun gegevens",
+      "erasure_art17": "Verwijdering van hun gegevens",
+      "restriction_art18": "Beperking van het gebruik",
+      "portability_art20": "Gegevens als bestand ontvangen",
+      "objection_art21": "Bezwaar tegen het gebruik",
+      "automated_decision_review_art22": "Een automatisch besluit door een mens laten controleren"
+    },
+    "gdprRequestStatus": {
+      "open": "Open",
+      "identity_pending": "Wacht op bewijs van identiteit",
+      "fulfilled": "Afgehandeld",
+      "partially_fulfilled_statutory_override": "Deels afgehandeld, de rest moet wettelijk bewaard blijven",
+      "refused_unfounded": "Afgewezen als ongegrond"
     }
   },
   "diagrams": {

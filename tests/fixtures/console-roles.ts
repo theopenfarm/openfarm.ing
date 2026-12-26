@@ -110,6 +110,8 @@ const cannotRead = {
   'dashboard/drone': [watch, agronomist],
   'dashboard/capabilities': [watch, agronomist],
   'dashboard/security': [agronomist, contractor],
+  'dashboard/weather': [watch],
+  'dashboard/seasons': [watch],
 }
 for (const [page, people] of Object.entries(cannotRead)) {
   for (const person of people) {
@@ -117,6 +119,24 @@ for (const [page, people] of Object.entries(cannotRead)) {
     assert(html.includes(NO_ACCESS), `${person.email}: /${page} says the role does not include it`)
     for (const allClear of ['{t:detections.noneOpen}', '{t:fieldsConsole.noParcels}', '{t:flights.noneScheduled}', '{t:dashboard.noFlights}'])
       assert(!html.includes(allClear), `${person.email}: /${page} does not say ${allClear}`)
+  }
+}
+
+// Every download a page offers opens for the person it is offered to.
+for (const person of [owner, manager, agronomist, contractor, watch, fieldAgronomist, staff]) {
+  const offered = new Set<string>()
+  for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/security', 'dashboard/sustainability', 'dashboard/portfolio']) {
+    const html = markup(await renderPage(page, { token: person.token, query: `farm=${farm.id}` }))
+    for (const [, href] of html.matchAll(/href="(\/api\/[^"]+)"/g))
+      offered.add(href!.replaceAll('&amp;', '&'))
+  }
+  assert(person === watch || offered.size > 0, `${person.email} is offered downloads`)
+  // An endless stream has no answer to wait for.
+  for (const href of offered) {
+    if (href.startsWith('/api/stream/'))
+      continue
+    const answer = await read(href, person.token)
+    assert(![401, 403].includes(answer.status), `${person.email}: ${href} answers ${answer.status}`)
   }
 }
 

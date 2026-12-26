@@ -1592,7 +1592,8 @@
     "fleetNone": "Keine Drohnen hinterlegt",
     "herdsSummaryOne": "{count} Herde, {head} Tiere",
     "herdsSummaryOther": "{count} Herden, {head} Tiere",
-    "capabilitiesConfigured": "{configured} von {total} eingerichtet"
+    "capabilitiesConfigured": "{configured} von {total} eingerichtet",
+    "complianceNoRecords": "Nachweise: zu wenige Aufzeichnungen"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -3005,7 +3006,7 @@
     "complianceArchiveExport": "Vollständiges Compliance-Archiv laden",
     "complianceBreachUpdate": "Meldung eintragen",
     "complianceBreachAuthorityRef": "Aktenzeichen Aufsichtsbehörde",
-    "complianceBreachLateReason": "Begründung falls über 72 h (Art. 33 Abs. 1)",
+    "complianceBreachLateReason": "Warum erfolgt die Meldung erst nach 72 Stunden? Bei Verspätung nötig.",
     "complianceBreachSubjectsNotified": "Betroffene benachrichtigt (Art. 34)",
     "complianceBreachUpdateSubmit": "Meldung speichern",
     "complianceBreachNotified": "Behörde gemeldet",
@@ -3015,13 +3016,27 @@
     "complianceDsarArt18": "Art. 18 Verarbeitungseinschränkung",
     "complianceDsarArt18Off": "Nicht eingeschränkt",
     "complianceDsarArt18On": "Eingeschränkt (Art. 18 aktiv)",
-    "complianceDsarStatutoryBasis": "Gesetzliche Aufbewahrungsgrundlage (optional)",
+    "complianceDsarStatutoryBasis": "Rechtsgrund für das Behalten einzelner Daten (nötig bei teilweiser Erfüllung)",
     "complianceDsarUpdateSubmit": "Anfrage aktualisieren",
     "loneUnheard": "Bleibt Ihre Rückmeldung aus, erfahren nur Sie selbst davon: Niemand sonst bekommt die Alarme dieses Betriebs.",
     "loneUnheardFix": "Vertretung eintragen",
     "duressReaches": "Die zweite PIN alarmiert Ihre Vertretung, Leitstelle oder Webhooks. Hier, auf Ihrem Telefon und in Ihrem Postfach ist davon nichts zu sehen.",
     "duressReachesNobody": "Die zweite PIN würde niemanden erreichen: Dieser Betrieb hat keine Vertretung mit E-Mail-Adresse, keine Leitstelle und keinen Webhook.",
-    "duressAddContact": "Kontakt hinzufügen"
+    "duressAddContact": "Kontakt hinzufügen",
+    "choose": "Bitte wählen",
+    "deadlineBy": "Zu erledigen bis {date}",
+    "deadlinePassed": "Überfällig seit {date}",
+    "complianceBreachDiscovered": "Wann wurde es entdeckt?",
+    "complianceBreachData": "Welche Daten? Bitte mindestens eine Art wählen.",
+    "complianceBreachImpact": "Was ist damit geschehen? Bitte mindestens eines wählen.",
+    "complianceBreachPeople": "Wie viele Personen sind betroffen? Eine Schätzung genügt.",
+    "complianceBreachEncrypted": "Waren die Daten verschlüsselt und ist der Schlüssel sicher?",
+    "complianceBreachEncryptedYes": "Ja, verschlüsselt, und niemand sonst hat den Schlüssel",
+    "complianceBreachEncryptedNo": "Nein oder unsicher",
+    "complianceDsarReceived": "Wann ist die Anfrage eingegangen?",
+    "complianceDsarIdentity": "Ist die Identität der Person geprüft?",
+    "complianceDsarIdentityYes": "Ja, geprüft",
+    "complianceDsarIdentityNo": "Noch nicht"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
@@ -3189,7 +3204,9 @@
     "errApproval": "Das automatisierte Treiben ist noch nicht für jede Fläche auf diesem Weg vor Ort freigegeben.",
     "bannerRecountedNone": "Erfasst, dass kein Tier der Herde gefunden wurde. Die Herde ist archiviert.",
     "recountNone": "Kein Tier gefunden",
-    "recountNoneConfirm": "Erfassen, dass keines dieser Tiere gefunden wurde? Die Herde wird ohne Tiere archiviert."
+    "recountNoneConfirm": "Erfassen, dass keines dieser Tiere gefunden wurde? Die Herde wird ohne Tiere archiviert.",
+    "optionHazard": "Gefahr am Standort, etwa Feuer, Hochwasser oder Gift",
+    "restingReasonHint": "Eine Herde in der Ruhezeit darf nur bei Gefahr oder offenem Zaun getrieben werden."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Neues Signaturgeheimnis erstellen? Das alte gilt noch 24 Stunden.",
@@ -3781,7 +3798,9 @@
     "complianceAvg": "Nachweis-Schnitt {score}/100",
     "dronesReady": "{ready}/{total} Drohnen bereit",
     "treesCountOne": "{count} Baum",
-    "treesCountOther": "{count} Bäume"
+    "treesCountOther": "{count} Bäume",
+    "regionsOne": "{count} Region",
+    "regionsOther": "{count} Regionen"
   },
   "fieldMap": {
     "stageScanTitle": "Schlaggrenze und Fahrgassenkorridore der Feldspritze",
@@ -4243,6 +4262,76 @@
       "size": "Herdengröße festgelegt",
       "count": "gezählt",
       "drive": "nach einem Umtrieb"
+    },
+    "complianceFinding": {
+      "occurrence_overdue": "Nicht innerhalb von 72 Stunden gemeldete Flugvorfälle: {count}",
+      "occurrence_unreported": "Noch zu meldende Flugvorfälle: {count}",
+      "aircraft_grounded": "Gesperrt, bis jemand sie freigibt: {detail}",
+      "permit_expired": "Die Fluggenehmigung ist abgelaufen",
+      "permit_expiring": "Tage bis zum Ablauf der Fluggenehmigung: {count}",
+      "night_light": "Das grüne Blinklicht für Nachtflüge ist nicht bestätigt",
+      "lockout_unreadable": "Eine Wartezeit ist nicht lesbar: {detail}",
+      "lockouts_active": "Flächen mit laufender Wartezeit, ohne Punktabzug: {count}",
+      "spray_records_unavailable": "Die Spritzaufzeichnungen konnten nicht gelesen werden",
+      "withdrawal_unreadable": "Eine Wartezeit nach Arzneimitteln ist nicht lesbar: Eintrag {detail}",
+      "withdrawals_active": "Tiere mit laufender Wartezeit, ohne Punktabzug: {count}",
+      "treatments_unavailable": "Die Behandlungsaufzeichnungen konnten nicht gelesen werden",
+      "fawns_waiting": "Gefundene und noch nicht gesicherte Kitze: {count}",
+      "fawns_unreleased": "Nach der Mahd noch nicht freigelassene Kitze: {count}",
+      "rescue_unavailable": "Die Aufzeichnungen der Kitzrettung konnten nicht gelesen werden",
+      "breach_overdue": "Nicht innerhalb von 72 Stunden gemeldete Datenpannen: {count}",
+      "breach_unreported": "Noch zu meldende Datenpannen: {count}",
+      "breach_people_untold": "Datenpannen, über die Betroffene noch nicht informiert sind: {count}",
+      "request_overdue": "Datenanfragen nach Fristablauf: {count}",
+      "requests_open": "Datenanfragen in Bearbeitung, innerhalb der Frist: {count}",
+      "restrictions_active": "Personen, deren Daten derzeit nicht genutzt werden dürfen: {count}",
+      "retention_over": "Aufnahmen werden zu lange aufbewahrt, in Stunden: {count}",
+      "retention_long": "Aufnahmen werden länger als die empfohlenen 72 Stunden aufbewahrt, in Stunden: {count}",
+      "signage_missing": "Die Hinweisschilder zur Überwachung an der Einfahrt sind nicht bestätigt",
+      "dpia_missing": "Es ist keine Datenschutz-Folgenabschätzung erfasst",
+      "dpia_old": "Die Datenschutz-Folgenabschätzung ist über drei Jahre alt",
+      "ai_review_waiting": "Automatische Vorschläge, die auf eine Entscheidung warten: {count}",
+      "trail_broken": "Der Prüfverlauf ist ab Eintrag {count} nicht schlüssig"
+    },
+    "complianceStatus": {
+      "compliant": "Nichts offen",
+      "attention_needed": "Handlungsbedarf",
+      "non_compliant": "Vorgabe nicht erfüllt",
+      "not_assessed": "Zu wenige Aufzeichnungen"
+    },
+    "gdprBreachOutcome": {
+      "low_unlikely_internal_only": "Geringes Risiko: nur intern festhalten",
+      "notify_authority_72h": "Der Datenschutzbehörde melden",
+      "high_risk_notify_authority_and_subjects": "Hohes Risiko: der Behörde melden und Betroffene informieren"
+    },
+    "gdprBreachCategory": {
+      "credentials_or_pins": "Passwörter oder PINs",
+      "contact_and_account": "Kontakt- und Kontodaten",
+      "aerial_or_cctv_imagery": "Luft- oder Kamerabilder",
+      "location_and_telemetry": "Standorte und Bewegungen",
+      "financial_or_iban": "Bank- oder Zahlungsdaten",
+      "special_category_art9": "Gesundheit, Religion oder andere besonders geschützte Daten"
+    },
+    "gdprBreachImpact": {
+      "confidentiality": "Jemand hat sie gesehen oder kopiert",
+      "integrity": "Sie wurden verändert",
+      "availability": "Sie gingen verloren oder waren nicht erreichbar"
+    },
+    "gdprRight": {
+      "access_art15": "Auskunft über ihre Daten",
+      "rectification_art16": "Berichtigung ihrer Daten",
+      "erasure_art17": "Löschung ihrer Daten",
+      "restriction_art18": "Einschränkung der Verarbeitung",
+      "portability_art20": "Daten als Datei erhalten",
+      "objection_art21": "Widerspruch gegen die Verarbeitung",
+      "automated_decision_review_art22": "Prüfung einer automatischen Entscheidung durch einen Menschen"
+    },
+    "gdprRequestStatus": {
+      "open": "Offen",
+      "identity_pending": "Wartet auf Identitätsnachweis",
+      "fulfilled": "Erledigt",
+      "partially_fulfilled_statutory_override": "Teilweise erledigt, der Rest ist aufbewahrungspflichtig",
+      "refused_unfounded": "Als unbegründet abgelehnt"
     }
   },
   "diagrams": {

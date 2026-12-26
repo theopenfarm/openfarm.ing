@@ -217,19 +217,31 @@ its SHA-256 seal:
 
 ```json
 {
-  "schema": "OpenFarming-Compliance-Scorecard-v1",
-  "overallScore": 92,
-  "status": "compliant_with_warnings",
-  "pillars": {
-    "aviation": { "score": 100, "blocking": 0, "warnings": 0 },
-    "plantProtection": { "score": 90, "blocking": 0, "warnings": 1 },
-    "animalWelfare": { "score": 100, "blocking": 0, "warnings": 0 },
-    "gdpr": { "score": 80, "blocking": 0, "warnings": 2 }
-  },
-  "blockingFindings": [],
-  "scorecardSha256": "a4f9..."
+  "ok": true,
+  "data": {
+    "standard": "OpenFarming-Compliance-Scorecard-v1",
+    "farmId": 12,
+    "farmName": "Hof Nordwiese",
+    "evaluatedAt": "2026-12-26T09:00:00.000Z",
+    "overallScore": 90,
+    "overallStatus": "attention_needed",
+    "pillars": {
+      "euAviation": { "pillar": "eu_aviation", "status": "compliant", "score": 100, "blockingFindings": [], "warnings": [], "notes": [], "findings": [] },
+      "plantProtection": { "pillar": "plant_protection", "status": "not_assessed", "score": null, "...": "..." },
+      "tierSchGWelfare": { "pillar": "tierschg_welfare", "status": "not_assessed", "score": null, "...": "..." },
+      "gdprBdsg": { "pillar": "gdpr_bdsg", "status": "attention_needed", "score": 80, "findings": [{ "code": "signage_missing", "level": "warning", "count": null, "detail": "" }], "...": "..." }
+    },
+    "blockingCount": 0,
+    "warningCount": 2,
+    "scorecardSha256": "a4f9..."
+  }
 }
 ```
+
+A pillar the holding keeps no records for is `not_assessed` with a `score` of
+`null`, and the overall score is the average of the others: silence is not
+compliance. Waiting periods, withdrawal periods and data requests that are
+running within their deadline are `notes` and cost no points.
 
 When a statutory requirement is missing or violated (for example an aerial
 plant-protection pass without a `PflSchG §18` derogation), `POST /api/agronomy/pflschg-gate`

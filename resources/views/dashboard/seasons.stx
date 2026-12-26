@@ -20,8 +20,11 @@ const railActive = 'seasons'
 
 const farmer = await session.currentUser()
 const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(pageUrl)) : null
-const readable = farm ? board.scopedFieldIds(farm, 'fields:read') : []
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(pageUrl)) : null
+// A role that may read no field gets the no-access panel, not an empty list.
+const readable = accessibleFarm ? board.scopedFieldIds(accessibleFarm, 'fields:read') : []
+const roleBlocked = Boolean(accessibleFarm) && readable?.length === 0
+const farm = roleBlocked ? null : accessibleFarm
 // Prices and costs are the farm's own business, so they show only to those who may edit the field.
 const editable = farm ? board.scopedFieldIds(farm, 'fields:write') : []
 const mayEdit = id => editable === null || editable.includes(id)
@@ -304,6 +307,8 @@ onDestroy(() => {
       </div>
     </div>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   @include('console-no-holding.stx')
 @else

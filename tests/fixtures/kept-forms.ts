@@ -9,6 +9,8 @@ import { injectGlobalAutoImports } from '@stacksjs/server'
 import { Window } from 'very-happy-dom'
 import { translateTokens } from '../../app/Support/translations'
 import { mountKeptForms } from '../../resources/functions/keep-form'
+import { wallTimeToIso } from '../../app/Support/local-time'
+import { listGdprBreaches, listGdprDsars } from '../../app/Support/security/gdpr-governance'
 import type { PageLocale } from '../support/render-page'
 import { holding, submit, visitor } from '../support/console-visitor'
 import { renderPage } from '../support/render-page'
@@ -105,6 +107,37 @@ await refused('/dashboard/sustainability', owner.token, lots, { lot_code: 'W-1',
 assert.match(String((await fillIn('/dashboard/sustainability', owner.token, lots, { lot_code: 'W-1', field_id: String(farm.fields[0]), stage: 'harvest', tonnes: '10' })).visited), /ok=lot/, 'the crop is taken from the field')
 await refused('/dashboard/sustainability', owner.token, lots, { lot_code: 'W-1', stage: 'buyer_delivery', tonnes: '11', buyer_ref: 'Mill' }, copy('sustainabilityConsole.lotRefused.mass'))
 await refused('/dashboard/sustainability', owner.token, lots, { lot_code: 'W-1', stage: 'buyer_delivery', tonnes: '4', buyer_ref: '' }, copy('sustainabilityConsole.lotRefused.buyer'))
+
+// The breach and data request forms make up nothing: every fact is asked for, and a refusal keeps it.
+const breaches = '/api/security/gdpr/breaches'
+const breachFacts = { title: 'Camera pictures sent to a neighbour', discovered_at_iso: '2026-06-01T08:30', estimated_affected_subjects: '3', data_encrypted_with_uncompromised_key: 'false', containment_actions: 'Asked them to delete the pictures.' }
+await refused('/dashboard/security', owner.token, breaches, breachFacts, copy('securityConsole.errGdprBreach'))
+assert.equal(listGdprBreaches(farm.id).length, 0)
+const securityPage = await renderPage('dashboard/security', { token: owner.token, query: `farm=${farm.id}` })
+for (const action of [breaches, '/api/security/gdpr/dsar']) {
+  const form = securityPage.slice(securityPage.indexOf(`action="${action}"`)).split('</form>')[0]!
+  assert.deepEqual([...form.matchAll(/type="hidden" name="(\w+)"/g)].map(match => match[1]), ['farm_id', 'operation'], `${action} hides no answers`)
+}
+const facts = new URLSearchParams({ ...breachFacts, farm_id: String(farm.id), operation: 'record', impacts: 'confidentiality' })
+facts.append('affected_data_categories', 'aerial_or_cctv_imagery')
+facts.append('affected_data_categories', 'contact_and_account')
+const recorded = await serverResponse(new Request(`${ORIGIN}${breaches}`, {
+  method: 'POST',
+  headers: { 'Accept': 'text/html', 'Content-Type': 'application/x-www-form-urlencoded', 'Origin': ORIGIN, 'Sec-Fetch-Site': 'same-origin', 'Cookie': `${authCookieName()}=${owner.token}` },
+  body: facts,
+}))
+assert.match(String(recorded?.headers.get('Location')), /ok=gdpr_breach_recorded/)
+const [breach] = listGdprBreaches(farm.id)
+assert.deepEqual(breach?.affectedDataCategories, ['aerial_or_cctv_imagery', 'contact_and_account'])
+assert.equal(breach.estimatedAffectedSubjects, 3)
+assert.equal(breach.discoveredAt, wallTimeToIso('2026-06-01T08:30'), 'the time is read on the holding clock')
+const asked = { subject_identifier: 'neighbour@example.test', received_at_iso: '2026-06-02T09:00', right_type: 'erasure_art17' }
+await refused('/dashboard/security', owner.token, '/api/security/gdpr/dsar', { ...asked, identity_verified: '' }, copy('securityConsole.errGdprDsar'))
+await submit('/api/security/gdpr/dsar', { ...asked, farm_id: farm.id, operation: 'record', identity_verified: 'false' }, { token: owner.token })
+assert.equal(listGdprDsars(farm.id)[0]?.status, 'identity_pending', 'nobody is called verified unasked')
+const registers = translateTokens(await renderPage('dashboard/security', { token: owner.token, query: `farm=${farm.id}` }), 'en')
+assert(registers.includes('Overdue since') && registers.includes('Waiting for proof of identity') && registers.includes('Delete their data'))
+assert(!/erasure_art17 ·|>\s*identity_pending|high_risk_notify/.test(registers), 'no raw codes')
 
 // A session that ended meanwhile, or no answer at all, is said too, and nothing typed is lost.
 await refused('/dashboard/fields', owner.token, '/api/dashboard/fields', { name: 'North', crop: 'Rye', hectares: '4' }, copy('forms.signedOut'), [], 'ended')

@@ -11,7 +11,7 @@ import { securityOverviewFor } from '../Support/security/incidents'
 export interface ComplianceAuditEntry {
   farmId: number
   farmName: string
-  overallScore: number
+  overallScore: number | null
   overallStatus: HoldingComplianceScorecard['overallStatus']
   blockingCount: number
   warningCount: number
@@ -105,7 +105,7 @@ export default defineCommand({
       }
       else {
         for (const entry of report.entries) {
-          const line = `[compliance:audit] farm=${entry.farmId} (${entry.farmName}) score=${entry.overallScore}/100 status=${entry.overallStatus} blocking=${entry.blockingCount} warnings=${entry.warningCount} auditChain=${entry.auditChainValid ? 'ok' : `BROKEN#${entry.auditChainBrokenAtSeq ?? '?'}`}`
+          const line = `[compliance:audit] farm=${entry.farmId} (${entry.farmName}) score=${entry.overallScore === null ? 'none' : `${entry.overallScore}/100`} status=${entry.overallStatus} blocking=${entry.blockingCount} warnings=${entry.warningCount} auditChain=${entry.auditChainValid ? 'ok' : `BROKEN#${entry.auditChainBrokenAtSeq ?? '?'}`}`
           if (entry.overallStatus === 'non_compliant' || !entry.auditChainValid) {
             log.error(line)
             for (const p of Object.values(entry.pillars)) {

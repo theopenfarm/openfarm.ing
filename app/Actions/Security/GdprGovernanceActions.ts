@@ -36,6 +36,7 @@ import { evaluateTdddgAndPrivacyNotice } from '../../Support/security/gdpr-tdddg
 import { evaluateGdprTomsAndArt26 } from '../../Support/security/gdpr-toms-art26'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { securityOverviewFor } from '../../Support/security/incidents'
+import { enteredTime } from '../../Support/local-time'
 import { requireScopedHolding } from '../../Support/session'
 
 const breachCreateFields = {
@@ -107,6 +108,7 @@ export const GdprBreachManageAction = new Action({
     })
     const body = {
       ...rawBody,
+      discoveredAtIso: enteredTime(rawBody.discoveredAtIso),
       ...(typeof rawBody.affectedDataCategories === 'string' ? { affectedDataCategories: [rawBody.affectedDataCategories] } : {}),
       ...(typeof rawBody.impacts === 'string' ? { impacts: [rawBody.impacts] } : {}),
     }
@@ -288,7 +290,7 @@ export const GdprDsarManageAction = new Action({
       return scoped.response
 
     const htmlMode = wantsHtml(request)
-    const body = bodyOrForm(request, {
+    const entered = bodyOrForm(request, {
       operation: 'operation',
       subjectIdentifier: 'subject_identifier',
       rightType: 'right_type',
@@ -301,6 +303,7 @@ export const GdprDsarManageAction = new Action({
       processingRestrictedArt18: 'processing_restricted_art18',
       statutoryOverrideBasis: 'statutory_override_basis',
     })
+    const body = { ...entered, receivedAtIso: enteredTime(entered.receivedAtIso) }
     const op = parseAssessmentInput({ operation: maybe.oneOf(['record', 'update']) }, body)
     if (!op.ok)
       return htmlMode ? seeOther(`/dashboard/security?farm=${scoped.farmId}&e=gdpr_dsar`, request) : assessmentRefusal(op, scoped.headers)

@@ -16,6 +16,7 @@ import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
 import { WEBHOOK_EVENT_TYPES } from '../../app/Support/integrations/webhooks'
 import { EDGE_DEVICE_CLASSES } from '../../app/Support/security/edge-enrollment'
 import { EMERGENCY_RESPONDER_KINDS } from '../../app/Support/security/emergency-pass'
+import { GDPR_BREACH_DATA_CATEGORIES, GDPR_BREACH_IMPACTS, GDPR_DSAR_RIGHTS, GDPR_DSAR_STATUSES } from '../../app/Support/security/gdpr-governance'
 import { INCIDENT_DISMISS_REASONS } from '../../app/Support/security/incidents'
 import { SOLO_TASK_TYPES } from '../../app/Support/security/lone-worker-safety'
 import { SECURITY_MODES } from '../../app/Support/security/modes'
@@ -48,6 +49,12 @@ function sourceUnion(file: string, anchor: string): string[] {
   if (!match)
     throw new Error(`no union after "${anchor}" in ${file}`)
   return [...match[1]!.matchAll(/'([\w-]+)'/g)].map(m => m[1]!)
+}
+
+/** The codes the compliance score gives its reasons, read from where each is added. */
+function complianceFindingCodes(): string[] {
+  const text = readFileSync('app/Support/security/compliance-scorecard.ts', 'utf8')
+  return [...new Set([...text.matchAll(/\.add\('\w+', '(\w+)'/g)].map(match => match[1]!))]
 }
 
 const DOMAINS: Record<string, () => string[]> = {
@@ -95,6 +102,13 @@ const DOMAINS: Record<string, () => string[]> = {
   webhookEvent: () => WEBHOOK_EVENT_TYPES.map(event => event.replace('.', '_')),
   soloTask: () => [...SOLO_TASK_TYPES],
   killSwitchReason: () => sourceUnion('app/Support/security/feature-killswitch.ts', 'type HoldingFeatureStateReason = '),
+  complianceStatus: () => sourceUnion('app/Support/security/compliance-scorecard.ts', 'type PillarStatus = '),
+  complianceFinding: () => complianceFindingCodes(),
+  gdprBreachCategory: () => [...GDPR_BREACH_DATA_CATEGORIES],
+  gdprBreachImpact: () => [...GDPR_BREACH_IMPACTS],
+  gdprBreachOutcome: () => sourceUnion('app/Support/security/gdpr-governance.ts', 'triageOutcome: '),
+  gdprRight: () => [...GDPR_DSAR_RIGHTS],
+  gdprRequestStatus: () => [...GDPR_DSAR_STATUSES],
   deterrentCue: () => sourceUnion('app/Support/security/deterrence.ts', 'type DeterrentCueKind\n  = | '),
   // Audit codes are written where each event is recorded, so there is no closed
   // list either: a code without a label is shown beside "Other activity".

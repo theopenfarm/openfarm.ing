@@ -8,19 +8,20 @@ import { buildHoldingAuditMerkleAnchor } from './merkle-audit'
  * Farm Cyber-Physical Insurance Resilience Score & Actuarial Premium-Discount Dossier.
  */
 
+/** Null marks a control nothing on the holding measures. It counts neither for nor against. */
 export interface InsuranceActuarialInput {
   farmId: number
   annualPremiumEur: number
   perimeterFusionActive: boolean
   hashChainedAuditVerified: boolean
   mtlsDockPinningEnabled: boolean
-  canBusReadOnlyDiode: boolean
+  canBusReadOnlyDiode: boolean | null
   loneWorkerDeadManEnabled: boolean
   wildfireMonitoringActive: boolean
-  biosecurityLockActive: boolean
+  biosecurityLockActive: boolean | null
   coldStorageTelemetryActive: boolean
-  floodPumpsRedundant: boolean
-  offlineIslandBackupReady: boolean
+  floodPumpsRedundant: boolean | null
+  offlineIslandBackupReady: boolean | null
 }
 
 export interface InsuranceActuarialReport {
@@ -29,8 +30,10 @@ export interface InsuranceActuarialReport {
   estimatedDiscountPct: number
   estimatedAnnualSavingsEur: number
   controlsEnabled: number
+  /** How many controls were judged; those nothing measures are in `unmeasuredControls`. */
   controlsTotal: number
   missingControls: string[]
+  unmeasuredControls: string[]
   merkleAuditRoot: string
   auditLeafCount: number
 }
@@ -49,13 +52,20 @@ const CONTROL_WEIGHTS: Array<{ key: keyof InsuranceActuarialInput, label: string
 ]
 
 export function evaluateInsuranceActuarialPosture(input: InsuranceActuarialInput): InsuranceActuarialReport {
-  let score = 0
+  let points = 0
+  let possible = 0
   let controlsEnabled = 0
   const missingControls: string[] = []
+  const unmeasuredControls: string[] = []
 
   for (const ctrl of CONTROL_WEIGHTS) {
-    if (Boolean(input[ctrl.key])) {
-      score += ctrl.weight
+    if (input[ctrl.key] === null) {
+      unmeasuredControls.push(ctrl.label)
+      continue
+    }
+    possible += ctrl.weight
+    if (input[ctrl.key]) {
+      points += ctrl.weight
       controlsEnabled += 1
     }
     else {
@@ -63,6 +73,7 @@ export function evaluateInsuranceActuarialPosture(input: InsuranceActuarialInput
     }
   }
 
+  const score = possible > 0 ? Math.round(points / possible * 100) : 0
   let grade: InsuranceActuarialReport['grade'] = 'C'
   if (score >= 92) grade = 'AAA'
   else if (score >= 82) grade = 'AA'
@@ -82,8 +93,9 @@ export function evaluateInsuranceActuarialPosture(input: InsuranceActuarialInput
     estimatedDiscountPct,
     estimatedAnnualSavingsEur,
     controlsEnabled,
-    controlsTotal: CONTROL_WEIGHTS.length,
+    controlsTotal: CONTROL_WEIGHTS.length - unmeasuredControls.length,
     missingControls,
+    unmeasuredControls,
     merkleAuditRoot: anchor.root,
     auditLeafCount: anchor.leafCount,
   }
@@ -101,8 +113,8 @@ export const ASSUMED_ANNUAL_PREMIUM_EUR = 14_500
  * as an intruder.
  */
 const FIRE_WATCH_KINDS = ['fire_thermal', 'silo_thermal', 'thermal_camera']
-/** Modes that keep the holding's biosecurity lock on. */
-const BIOSECURITY_MODES = new Set(['night_armed', 'away_holiday', 'lambing_calving'])
+/** Sensor kinds that watch the yard and its fences. An alarm is confirmed when two different ones see it. */
+const PERIMETER_KINDS = ['thermal_camera', 'gate_contact', 'fence_energiser', 'seismic_radar', 'acoustic_node', 'guardian_collar', 'machinery_tracker']
 
 /**
  * What a holding actually has in place, as the actuarial score reads it.
@@ -111,22 +123,24 @@ const BIOSECURITY_MODES = new Set(['night_armed', 'away_holiday', 'lambing_calvi
  * holding, so they share this one reading of its sensors, devices and logs
  * rather than each keeping a copy that can drift.
  */
-export function holdingActuarialInput(farmId: number, overview: Pick<SecurityOverview, 'sensors' | 'mode' | 'zone'>): InsuranceActuarialInput {
+export function holdingActuarialInput(farmId: number, overview: Pick<SecurityOverview, 'sensors'>): InsuranceActuarialInput {
   const online = overview.sensors.filter(sensor => sensor.status === 'online')
-  const kinds = new Set(online.map(sensor => sensor.kind))
+  const kinds = new Set<string>(online.map(sensor => sensor.kind))
+  const trail = verifyHoldingAuditChain(farmId)
   return {
     farmId,
     annualPremiumEur: ASSUMED_ANNUAL_PREMIUM_EUR,
-    perimeterFusionActive: online.length > 0,
-    hashChainedAuditVerified: verifyHoldingAuditChain(farmId).valid,
+    perimeterFusionActive: PERIMETER_KINDS.filter(kind => kinds.has(kind)).length >= 2,
+    // An empty trail proves nothing.
+    hashChainedAuditVerified: trail.valid && trail.count > 0,
     // A revoked dock no longer presents a pinned certificate.
     mtlsDockPinningEnabled: listEdgeDevices(farmId).some(device => device.status === 'active'),
-    canBusReadOnlyDiode: kinds.has('gate_contact') || kinds.has('fence_energiser'),
+    canBusReadOnlyDiode: null,
     loneWorkerDeadManEnabled: listLoneWorkerSessions(farmId).length > 0,
     wildfireMonitoringActive: FIRE_WATCH_KINDS.some(kind => kinds.has(kind)),
-    biosecurityLockActive: BIOSECURITY_MODES.has(overview.mode),
-    coldStorageTelemetryActive: kinds.has('ups_power'),
-    floodPumpsRedundant: online.some(sensor => sensor.kind === 'ups_power' && sensor.batteryPercent >= 50),
-    offlineIslandBackupReady: overview.zone.zoneDigestSha256.length === 64,
+    biosecurityLockActive: null,
+    coldStorageTelemetryActive: kinds.has('silo_thermal'),
+    floodPumpsRedundant: null,
+    offlineIslandBackupReady: null,
   }
 }

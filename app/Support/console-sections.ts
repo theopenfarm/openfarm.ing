@@ -27,7 +27,7 @@ export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'ho
       { id: 'notifications', href: '/dashboard/notifications', icon: 'i-hugeicons-notification-03', everyHolding: true },
       { id: 'flights', href: '/dashboard/flights', icon: 'i-hugeicons-calendar-03', needs: 'flights:read', perField: true },
       { id: 'detections', href: '/dashboard/detections', icon: 'i-hugeicons-search-area', needs: 'detections:read', perField: true },
-      { id: 'weather', href: '/dashboard/weather', icon: 'i-hugeicons-sun-cloud-02' },
+      { id: 'weather', href: '/dashboard/weather', icon: 'i-hugeicons-sun-cloud-02', needs: 'fields:read', perField: true },
       { id: 'herding', href: '/dashboard/herding', icon: 'i-hugeicons-route-01', needs: 'herding:read' },
       { id: 'security', href: '/dashboard/security', icon: 'i-hugeicons-shield-01', needs: 'security:read' },
     ],

@@ -39,6 +39,7 @@ const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(
 const farm = roleBlocked ? null : accessibleFarm
 const primaryFarmId = farm?.id ?? 0
 const canWriteFleet = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fleet:write')
+const canReadSecurity = Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:read')
 const canSubscribe = Boolean(farm) && board.hasHoldingScopePermission(farm, 'calendar:read')
 const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const recentLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10) : []
@@ -451,7 +452,9 @@ onDestroy(() => {
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fleetConsole.easaOccTitle}</h2>
             @if (primaryFarmId > 0)
-              <a href="/api/fleet/occurrences?farm={{ primaryFarmId }}&amp;format=eccairs" data-stx-no-router download class="capability-button">{t:fleetConsole.easaOccExportEccairs}</a>
+              @if (canReadSecurity)
+                <a href="/api/fleet/occurrences?farm={{ primaryFarmId }}&amp;format=eccairs" data-stx-no-router download class="capability-button">{t:fleetConsole.easaOccExportEccairs}</a>
+              @endif
             @endif
           </div>
           @if (easaOccurrences.length === 0)

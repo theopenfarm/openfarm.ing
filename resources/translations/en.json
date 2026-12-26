@@ -1592,7 +1592,8 @@
     "fleetNone": "No drones registered",
     "herdsSummaryOne": "{count} herd, {head} head",
     "herdsSummaryOther": "{count} herds, {head} head",
-    "capabilitiesConfigured": "{configured} of {total} configured"
+    "capabilitiesConfigured": "{configured} of {total} configured",
+    "complianceNoRecords": "Compliance: not enough records"
   },
   "detail": {
     "moreIn": "More in"
@@ -3005,7 +3006,7 @@
     "complianceArchiveExport": "Download full compliance archive",
     "complianceBreachUpdate": "Log notification",
     "complianceBreachAuthorityRef": "Supervisory authority reference",
-    "complianceBreachLateReason": "Reason if past 72 h (Art. 33(1))",
+    "complianceBreachLateReason": "Why is it reported after the 72 hours? Needed when it is late.",
     "complianceBreachSubjectsNotified": "Data subjects notified (Art. 34)",
     "complianceBreachUpdateSubmit": "Save notification",
     "complianceBreachNotified": "Authority notified",
@@ -3015,13 +3016,27 @@
     "complianceDsarArt18": "Art. 18 processing restriction",
     "complianceDsarArt18Off": "Not restricted",
     "complianceDsarArt18On": "Restricted (Art. 18 active)",
-    "complianceDsarStatutoryBasis": "Statutory override basis (optional)",
+    "complianceDsarStatutoryBasis": "Legal reason for keeping some data (needed for a partial answer)",
     "complianceDsarUpdateSubmit": "Save DSAR update",
     "loneUnheard": "If you miss a check-in, only you are told: nobody else gets this holding's alarms.",
     "loneUnheardFix": "Name a deputy",
     "duressReaches": "The second PIN alerts your deputy, control room or webhooks. Nothing about it shows here, on your phone or in your mailbox.",
     "duressReachesNobody": "The second PIN would reach nobody: this holding has no deputy with an email address, no control room and no webhook.",
-    "duressAddContact": "Add a contact"
+    "duressAddContact": "Add a contact",
+    "choose": "Please choose",
+    "deadlineBy": "Report by {date}",
+    "deadlinePassed": "Overdue since {date}",
+    "complianceBreachDiscovered": "When was it discovered?",
+    "complianceBreachData": "What kind of data? Choose at least one.",
+    "complianceBreachImpact": "What happened to it? Choose at least one.",
+    "complianceBreachPeople": "How many people are affected? An estimate is fine.",
+    "complianceBreachEncrypted": "Was the data encrypted and is the key safe?",
+    "complianceBreachEncryptedYes": "Yes, encrypted, and nobody else has the key",
+    "complianceBreachEncryptedNo": "No, or not sure",
+    "complianceDsarReceived": "When did it arrive?",
+    "complianceDsarIdentity": "Do you know the person is who they say?",
+    "complianceDsarIdentityYes": "Yes, checked",
+    "complianceDsarIdentityNo": "Not yet"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
@@ -3189,7 +3204,9 @@
     "errApproval": "Automated herding has not been approved on site for every field on that route.",
     "bannerRecountedNone": "Recorded that none of the herd was found. The herd is archived.",
     "recountNone": "None were found",
-    "recountNoneConfirm": "Record that none of these animals were found? The herd is archived with no animals."
+    "recountNoneConfirm": "Record that none of these animals were found? The herd is archived with no animals.",
+    "optionHazard": "Danger where they stand, such as fire, flood or poison",
+    "restingReasonHint": "A mob that is still resting may only be moved for a danger or an open fence."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Make a new signing secret? The old one keeps working for 24 hours.",
@@ -3781,7 +3798,9 @@
     "complianceAvg": "Avg compliance {score}/100",
     "dronesReady": "{ready}/{total} drones ready",
     "treesCountOne": "{count} tree",
-    "treesCountOther": "{count} trees"
+    "treesCountOther": "{count} trees",
+    "regionsOne": "{count} region",
+    "regionsOther": "{count} regions"
   },
   "fieldMap": {
     "stageScanTitle": "The field boundary and the tramline corridors the sprayer runs on",
@@ -4243,6 +4262,76 @@
       "size": "herd size set",
       "count": "counted",
       "drive": "after a drive"
+    },
+    "complianceFinding": {
+      "occurrence_overdue": "Flight occurrences not reported within 72 hours: {count}",
+      "occurrence_unreported": "Flight occurrences still to be reported: {count}",
+      "aircraft_grounded": "Grounded until somebody releases them: {detail}",
+      "permit_expired": "The flight permit has expired",
+      "permit_expiring": "Days until the flight permit expires: {count}",
+      "night_light": "The green flashing light for night flights is not confirmed",
+      "lockout_unreadable": "A waiting period cannot be read: {detail}",
+      "lockouts_active": "Fields under a running waiting period, which costs no points: {count}",
+      "spray_records_unavailable": "The spray records could not be read",
+      "withdrawal_unreadable": "A withdrawal period cannot be read: record {detail}",
+      "withdrawals_active": "Animals under a running withdrawal period, which costs no points: {count}",
+      "treatments_unavailable": "The treatment records could not be read",
+      "fawns_waiting": "Fawns found and not yet carried to safety: {count}",
+      "fawns_unreleased": "Fawns not yet released after mowing: {count}",
+      "rescue_unavailable": "The fawn rescue records could not be read",
+      "breach_overdue": "Data breaches not reported within 72 hours: {count}",
+      "breach_unreported": "Data breaches still to be reported: {count}",
+      "breach_people_untold": "Data breaches the people concerned have not been told about: {count}",
+      "request_overdue": "Data requests past their deadline: {count}",
+      "requests_open": "Data requests in progress, within their deadline: {count}",
+      "restrictions_active": "People whose data may not be used at the moment: {count}",
+      "retention_over": "Recordings are kept too long, in hours: {count}",
+      "retention_long": "Recordings are kept longer than the recommended 72 hours, in hours: {count}",
+      "signage_missing": "The monitoring signs at the entrance are not confirmed",
+      "dpia_missing": "No data protection impact assessment is recorded",
+      "dpia_old": "The data protection impact assessment is more than three years old",
+      "ai_review_waiting": "Automatic suggestions waiting for a person's decision: {count}",
+      "trail_broken": "The audit trail does not add up from entry {count}"
+    },
+    "complianceStatus": {
+      "compliant": "Nothing open",
+      "attention_needed": "Needs attention",
+      "non_compliant": "Rule not met",
+      "not_assessed": "Not enough records"
+    },
+    "gdprBreachOutcome": {
+      "low_unlikely_internal_only": "Low risk: keep it in your own records",
+      "notify_authority_72h": "Report it to the data protection authority",
+      "high_risk_notify_authority_and_subjects": "High risk: report it to the authority and tell the people concerned"
+    },
+    "gdprBreachCategory": {
+      "credentials_or_pins": "Passwords or PINs",
+      "contact_and_account": "Contact and account details",
+      "aerial_or_cctv_imagery": "Aerial or camera pictures",
+      "location_and_telemetry": "Locations and movements",
+      "financial_or_iban": "Bank or payment details",
+      "special_category_art9": "Health, religion or other specially protected data"
+    },
+    "gdprBreachImpact": {
+      "confidentiality": "Somebody saw or copied it",
+      "integrity": "It was changed",
+      "availability": "It was lost or could not be reached"
+    },
+    "gdprRight": {
+      "access_art15": "See their data",
+      "rectification_art16": "Correct their data",
+      "erasure_art17": "Delete their data",
+      "restriction_art18": "Stop using their data for now",
+      "portability_art20": "Receive their data as a file",
+      "objection_art21": "Object to its use",
+      "automated_decision_review_art22": "Have a person check an automatic decision"
+    },
+    "gdprRequestStatus": {
+      "open": "Open",
+      "identity_pending": "Waiting for proof of identity",
+      "fulfilled": "Done",
+      "partially_fulfilled_statutory_override": "Done in part, the rest must be kept by law",
+      "refused_unfounded": "Refused as unfounded"
     }
   },
   "diagrams": {

@@ -19,9 +19,13 @@ const railActive = 'weather'
 
 const farmer = await session.currentUser()
 const wxUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(wxUrl)) : null
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(wxUrl)) : null
+// The forecast is read per field, so a role that may read none gets the no-access panel.
+const readable = accessibleFarm ? board.scopedFieldIds(accessibleFarm, 'fields:read') : []
+const roleBlocked = Boolean(accessibleFarm) && readable?.length === 0
+const farm = roleBlocked ? null : accessibleFarm
 const plan = farm
-  ? await outlook.fieldOutlook(farm.id, board.scopedFieldIds(farm, 'fields:read'), qs.queryParam(wxUrl, 'field'), { timeZone: config.app.timezone || 'Europe/Berlin' })
+  ? await outlook.fieldOutlook(farm.id, readable, qs.queryParam(wxUrl, 'field'), { timeZone: config.app.timezone || 'Europe/Berlin' })
   : { fields: [], selected: null, state: 'no_fields', forecast: null }
 
 const iso = ms => new Date(ms).toISOString()
@@ -230,6 +234,8 @@ const nextFrostText = frostRows.length > 0
       </div>
     </div>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   @include('console-no-holding.stx')
 @else

@@ -125,7 +125,7 @@ for (const h of holdings) {
     sensorsOnline: overview?.metrics.sensorsOnline ?? 0,
     sensorsTotal: overview?.metrics.sensorsTotal ?? 0,
     complianceScore: scorecard?.overallScore ?? null,
-    complianceStatus: scorecard?.overallStatus ?? '',
+    complianceText: !scorecard ? '' : scorecard.overallScore === null ? copy.dashboard.complianceNoRecords : strings.fillPlaceholders(copy.dashboard.complianceScore, { score: scorecard.overallScore }),
     dronesTotal: drones.length,
     dronesReady: airworthyCount,
     dronesReadyText: drones.length > 0 ? strings.fillPlaceholders(copy.portfolioConsole.dronesReady, { ready: airworthyCount, total: drones.length }) : '',
@@ -163,6 +163,7 @@ const totalHighText = totalHighDetections > 0
   : copy.dashboard.noneHigh
 const totalFieldsText = strings.countText(totalFields, copy.dashboard.inFieldsOne, copy.dashboard.inFieldsOther)
 const distinctRegions = new Set(portfolioRows.map(r => r.region).filter(r => r && r !== '-')).size
+const distinctRegionsText = strings.countText(distinctRegions, copy.portfolioConsole.regionsOne, copy.portfolioConsole.regionsOther)
 
 const holdingsText = strings.countText(portfolioRows.length, copy.portfolioConsole.holdingsOne, copy.portfolioConsole.holdingsOther)
 const totalHaText = strings.fillPlaceholders(copy.portfolioConsole.haTotal, { hectares: totalHa })
@@ -246,7 +247,7 @@ onDestroy(() => {
             <article class="console-card">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-maps-square-01" aria-hidden="true"></i>{t:portfolioConsole.kpiTotalLand}</p>
               <p class="console-metric telemetry">{{ strings.formatFigure(totalHa) }}<span class="console-unit">ha</span></p>
-              <p class="console-note">@if (distinctRegions > 0){{ distinctRegions }} · {{ totalHaText }}@else{{ totalHaText }}@endif</p>
+              <p class="console-note">@if (distinctRegions > 0){{ distinctRegionsText }} · {{ totalHaText }}@else{{ totalHaText }}@endif</p>
             </article>
 
             @if (canSeeAnyDetections)
@@ -360,9 +361,7 @@ onDestroy(() => {
                       @if (row.canSeeSecurity)
                         <td>
                           <span>{t:enums.securityMode.{{ row.securityMode }}}</span>
-                          @if (row.complianceScore !== null)
-                            <span class="block text-[0.74rem] text-[var(--text-3)] telemetry">{{ row.complianceScore }}/100</span>
-                          @endif
+                          <span class="block text-[0.74rem] text-[var(--text-3)]">{{ row.complianceText }}</span>
                         </td>
                         <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>
                       @else

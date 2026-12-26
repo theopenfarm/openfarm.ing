@@ -2,7 +2,8 @@ import type { SecurityOverview } from '../../app/Support/security/incidents'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
 import { enrollEdgeDevice, issueEdgeBootstrapToken, revokeEdgeDevice } from '../../app/Support/security/edge-enrollment'
-import { ASSUMED_ANNUAL_PREMIUM_EUR, holdingActuarialInput } from '../../app/Support/security/insurance-actuarial'
+import { recordHoldingAudit } from '../../app/Support/security/holding-audit'
+import { ASSUMED_ANNUAL_PREMIUM_EUR, evaluateInsuranceActuarialPosture, holdingActuarialInput } from '../../app/Support/security/insurance-actuarial'
 import { startLoneWorkerSession } from '../../app/Support/security/lone-worker-safety'
 
 /**
@@ -26,22 +27,33 @@ describe('holdingActuarialInput', () => {
     expect(holdingActuarialInput(farmId, overview([sensor('gate_contact')])).wildfireMonitoringActive).toBe(false)
   })
 
-  it('reads the sensors, mode and snapshot the way the score defines them', () => {
+  it('credits only what something on the holding measures', () => {
     const farmId = 9302
-    const input = holdingActuarialInput(farmId, overview([sensor('gate_contact'), sensor('ups_power', 'online', 40)], 'night_armed'))
-    expect(input).toMatchObject({
+    expect(holdingActuarialInput(farmId, overview([sensor('gate_contact')]))).toMatchObject({
       farmId,
       annualPremiumEur: ASSUMED_ANNUAL_PREMIUM_EUR,
-      perimeterFusionActive: true,
-      canBusReadOnlyDiode: true,
-      biosecurityLockActive: true,
-      coldStorageTelemetryActive: true,
-      floodPumpsRedundant: false,
-      offlineIslandBackupReady: true,
+      // One kind of sensor has nothing to confirm it, and an empty trail proves nothing.
+      perimeterFusionActive: false,
+      hashChainedAuditVerified: false,
+      canBusReadOnlyDiode: null,
+      biosecurityLockActive: null,
+      floodPumpsRedundant: null,
+      offlineIslandBackupReady: null,
     })
-    const quiet = holdingActuarialInput(farmId, overview([sensor('gate_contact', 'offline')]))
-    expect(quiet.perimeterFusionActive).toBe(false)
-    expect(quiet.biosecurityLockActive).toBe(false)
+    // A battery behind the dock says nothing about a cold store.
+    expect(holdingActuarialInput(farmId, overview([sensor('ups_power')])).coldStorageTelemetryActive).toBe(false)
+    expect(holdingActuarialInput(farmId, overview([sensor('silo_thermal')])).coldStorageTelemetryActive).toBe(true)
+    const two = [sensor('gate_contact'), sensor('thermal_camera')]
+    expect(holdingActuarialInput(farmId, overview(two)).perimeterFusionActive).toBe(true)
+    expect(holdingActuarialInput(farmId, overview([two[0]!, sensor('thermal_camera', 'offline')])).perimeterFusionActive).toBe(false)
+    recordHoldingAudit(farmId, { actor: 'owner@farm.test', action: 'mode_change', target: 'holding:9302' })
+    expect(holdingActuarialInput(farmId, overview([])).hashChainedAuditVerified).toBe(true)
+  })
+
+  it('leaves what nothing measures out of the score', () => {
+    const report = evaluateInsuranceActuarialPosture(holdingActuarialInput(9305, overview([])))
+    expect(report).toMatchObject({ resilienceScore: 0, grade: 'C', controlsEnabled: 0, controlsTotal: 6 })
+    expect(report.unmeasuredControls).toHaveLength(4)
   })
 
   it('counts a pinned dock until it is revoked', () => {

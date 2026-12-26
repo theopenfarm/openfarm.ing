@@ -37,6 +37,7 @@ const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id),
 const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'security:read')
 const farm = roleBlocked ? null : accessibleFarm
 const canWriteSecurity = Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:write')
+const canExportCompliance = Boolean(farm) && ['security:read', 'sustainability:read', 'herding:read'].every(scope => board.hasHoldingScopePermission(farm, scope))
 // The night watch answers incidents without managing the rest of the console.
 const canRespond = canWriteSecurity || (Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:respond'))
 const canHalt = Boolean(farm) && board.hasHoldingScopePermission(farm, 'emergency:halt')
@@ -182,11 +183,28 @@ const insuranceReport = farm && overview
 const complianceScorecard = farm && overview
   ? scorecardMod.evaluateHoldingComplianceScorecard({ farmId: farm.id, farmName: farm.name, overview })
   : null
-const gdprBreaches = farm ? gdprGovMod.listGdprBreaches(farm.id).slice(0, 8) : []
-const gdprDsars = farm ? gdprGovMod.listGdprDsars(farm.id).slice(0, 8) : []
+// What is still open comes first, so a deadline is never below the cut.
+const openFirst = isOpen => (a, b) => Number(isOpen(b)) - Number(isOpen(a))
+const breachOpen = breach => (breach.notifyAuthorityRequired && !breach.authorityNotifiedAt) || (breach.notifySubjectsRequired && !breach.subjectsNotifiedAt)
+const deadlineText = (at, waiting, overdue) => at && waiting ? strings.fillPlaceholders(overdue ? copy.securityConsole.deadlinePassed : copy.securityConsole.deadlineBy, { date: strings.formatDateTime(at) }) : ''
+const gdprBreaches = farm
+  ? gdprGovMod.listGdprBreaches(farm.id).sort(openFirst(breachOpen)).slice(0, 8).map(breach => ({
+      ...breach,
+      outcomeText: copy.enums.gdprBreachOutcome[breach.triageOutcome],
+      deadlineText: deadlineText(breach.authorityDeadlineAt, !breach.authorityNotifiedAt, breach.overdue72h),
+    }))
+  : []
+const gdprDsars = farm
+  ? gdprGovMod.listGdprDsars(farm.id).sort(openFirst(request => request.daysUntilDue !== null)).slice(0, 8).map(request => ({
+      ...request,
+      deadlineText: deadlineText(request.dueAt, request.daysUntilDue !== null, request.overdue),
+    }))
+  : []
+const gdprBreachCategories = gdprGovMod.GDPR_BREACH_DATA_CATEGORIES
+const gdprBreachImpacts = gdprGovMod.GDPR_BREACH_IMPACTS
 const gdprDsarRights = gdprGovMod.GDPR_DSAR_RIGHTS
 const gdprDsarStatuses = gdprGovMod.GDPR_DSAR_STATUSES
-const complianceNowIso = new Date().toISOString()
+const latestMinute = localTime.isoToWallMinute(new Date().toISOString())
 
 const secParams = (() => {
   try {
@@ -271,6 +289,17 @@ const evidenceVaultText = overview
 const standoffLine = overview ? strings.fillPlaceholders(copy.securityConsole.standoffLine, { away: strings.formatFigure(overview.zone.humanStandoffM), above: strings.formatFigure(overview.zone.humanStandoffAglM) }) : ''
 const privacyLine = overview ? strings.fillPlaceholders(copy.securityConsole.privacyLine, { masks: privacyMasksText, hours: strings.formatFigure(overview.zone.retentionHours) }) : ''
 const killSwitchIntro = farm ? strings.fillPlaceholders(copy.securityConsole.killSwitchIntro, { farm: String(farm.name ?? '') }) : ''
+const compliancePillars = complianceScorecard
+  ? [['euAviation', 'pillarAviation'], ['plantProtection', 'pillarPlantProtection'], ['tierSchGWelfare', 'pillarWelfare'], ['gdprBdsg', 'pillarGdpr']].map(([key, label]) => {
+      const pillar = complianceScorecard.pillars[key]
+      return {
+        name: copy.securityConsole[label],
+        score: pillar.score,
+        statusText: copy.enums.complianceStatus[pillar.status],
+        reasons: pillar.findings.map(finding => strings.fillPlaceholders(copy.enums.complianceFinding[finding.code], { count: finding.count ?? 0, detail: finding.detail })),
+      }
+    })
+  : []
 const insuranceLine = insuranceReport
   ? strings.fillPlaceholders(copy.securityConsole.insuranceLine, { grade: insuranceReport.grade, score: insuranceReport.resilienceScore })
   : ''
@@ -695,9 +724,11 @@ onMount(() => {
                     </button>
                   </form>
                   @endif
+                  @if (canWriteSecurity)
                   <a href="/api/security/incidents/{{ incident.id }}/evidence?farm_id={{ farm.id }}" data-stx-no-router class="text-[0.82rem] underline">
                     {t:securityConsole.exportManifest}
                   </a>
+                  @endif
                 </div>
               </div>
             @endforeach
@@ -863,8 +894,8 @@ onMount(() => {
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <button type="submit" class="flight-submit">{t:securityConsole.runReadinessDrill}</button>
               </form>
-              @endif
               <a href="/api/security/island-snapshot?farm={{ farm.id }}" data-stx-no-router class="capability-button">{t:securityConsole.exportIslandSnapshot}</a>
+              @endif
             </div>
           </div>
         </section>
@@ -1064,7 +1095,9 @@ onMount(() => {
                         @endif
                       </td>
                       <td class="telemetry">
-                        @if (item.evidenceSha256)
+                        @if (item.evidenceSha256 && !canWriteSecurity)
+                          {{ item.evidenceSha256.slice(0, 12) }}...
+                        @elseif (item.evidenceSha256)
                           <a href="/api/security/incidents/{{ item.id }}/evidence?farm_id={{ farm.id }}" data-stx-no-router class="underline">{{ item.evidenceSha256.slice(0, 12) }}...</a>
                         @else
                           {t:securityConsole.notAvailable}
@@ -1466,32 +1499,34 @@ onMount(() => {
         <section id="regulatory-compliance" class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:securityConsole.complianceTitle}</h2>
-            <span class="chip telemetry">{{ complianceScorecard.overallScore }}/100</span>
+            @if (complianceScorecard.overallScore !== null)
+              <span class="chip telemetry">{{ complianceScorecard.overallScore }}/100</span>
+            @else
+              <span class="chip">{t:enums.complianceStatus.not_assessed}</span>
+            @endif
           </div>
           <div class="flex flex-wrap gap-2 mt-3 no-print">
-            <a href="/api/compliance/export?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.complianceArchiveExport}</a>
+            @if (canExportCompliance)
+              <a href="/api/compliance/export?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.complianceArchiveExport}</a>
+            @endif
             <a href="/api/security/gdpr/ropa?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.complianceRopaExport}</a>
             <a href="/api/security/gdpr/signage?farm={{ farm.id }}&amp;locale={{ strings.pageLocale() }}&amp;format=html" data-stx-no-router target="_blank" rel="noopener noreferrer" class="capability-button">{t:securityConsole.complianceSignagePrint}</a>
             <a href="/api/compliance/scorecard?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.complianceScorecardExport}</a>
           </div>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4 text-[0.82rem]">
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="m-0 text-[var(--text-3)]">{t:securityConsole.pillarAviation}</p>
-              <p class="m-0 mt-1 font-semibold telemetry">{{ complianceScorecard.pillars.euAviation.score }}/100</p>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="m-0 text-[var(--text-3)]">{t:securityConsole.pillarPlantProtection}</p>
-              <p class="m-0 mt-1 font-semibold telemetry">{{ complianceScorecard.pillars.plantProtection.score }}/100</p>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="m-0 text-[var(--text-3)]">{t:securityConsole.pillarWelfare}</p>
-              <p class="m-0 mt-1 font-semibold telemetry">{{ complianceScorecard.pillars.tierSchGWelfare.score }}/100</p>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="m-0 text-[var(--text-3)]">{t:securityConsole.pillarGdpr}</p>
-              <p class="m-0 mt-1 font-semibold telemetry">{{ complianceScorecard.pillars.gdprBdsg.score }}/100</p>
-            </div>
-          </div>
+          <ul class="grid gap-3 sm:grid-cols-2 m-0 mt-4 p-0 text-[0.82rem] list-none">
+            @foreach (compliancePillars as pillar)
+              <li class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                <p class="flex flex-wrap gap-2 justify-between m-0"><span class="font-semibold">{{ pillar.name }}</span><span class="telemetry">@if (pillar.score !== null){{ pillar.score }}/100 · @endif{{ pillar.statusText }}</span></p>
+                @if (pillar.reasons.length)
+                  <ul class="grid gap-1 m-0 mt-2 pl-4 text-[var(--text-2)]">
+                    @foreach (pillar.reasons as reason)
+                      <li>{{ reason }}</li>
+                    @endforeach
+                  </ul>
+                @endif
+              </li>
+            @endforeach
+          </ul>
 
           <div class="grid gap-4 lg:grid-cols-2 mt-4 pt-4 border-[var(--line-soft)] border-t">
             <div>
@@ -1503,16 +1538,32 @@ onMount(() => {
                   @foreach (gdprBreaches as br)
                     <li class="p-2.5 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       <strong id="gdpr-breach-{{ br.breachId }}" class="block">{{ br.title }}</strong>
-                      <span class="telemetry text-[0.74rem] text-[var(--text-3)]">{{ br.breachId }} · {{ br.triageOutcome }} · {{ strings.formatDateTime(br.authorityDeadlineAt) }}@if (br.authorityNotifiedAt) · {t:securityConsole.complianceBreachNotified} ({{ br.authorityReference }})@endif</span>
+                      <p class="m-0 mt-0.5">{{ br.outcomeText }}</p>
+                      @if (br.deadlineText)
+                        <p class="m-0 mt-0.5 @if (br.overdue72h) font-semibold text-[var(--text)] @else text-[var(--text-3)] @endif">{{ br.deadlineText }}</p>
+                      @endif
+                      @if (br.authorityNotifiedAt)
+                        <p class="m-0 mt-0.5 text-[var(--text-3)]">{t:securityConsole.complianceBreachNotified}: {{ br.authorityReference }}</p>
+                      @endif
+                      <p class="m-0 mt-0.5 telemetry text-[0.74rem] text-[var(--text-3)]">{{ br.breachId }}</p>
                       @if (canWriteSecurity && ((br.notifyAuthorityRequired && !br.authorityNotifiedAt) || (br.notifySubjectsRequired && !br.subjectsNotifiedAt)))
                         <details class="mt-2 no-print">
                           <summary aria-describedby="gdpr-breach-{{ br.breachId }}" class="cursor-pointer font-semibold text-[0.76rem]">{t:securityConsole.complianceBreachUpdate}</summary>
                           <form method="POST" action="/api/security/gdpr/breaches" class="grid gap-1.5 mt-1.5">
+                            @include('form-refusal.stx')
                             <input type="hidden" name="farm_id" value="{{ farm.id }}">
                             <input type="hidden" name="operation" value="mark_notified">
                             <input type="hidden" name="breach_id" value="{{ br.breachId }}">
-                            <input type="text" name="authority_reference" maxlength="120" value="{{ br.authorityReference || '' }}" placeholder="{t:securityConsole.complianceBreachAuthorityRef}" class="flight-input">
-                            <input type="text" name="late_notification_reason" maxlength="500" placeholder="{t:securityConsole.complianceBreachLateReason}" class="flight-input">
+                            <label class="grid gap-1 text-[0.76rem]">
+                              <span>{t:securityConsole.complianceBreachAuthorityRef}</span>
+                              <input type="text" name="authority_reference" maxlength="120" value="{{ br.authorityReference || '' }}" class="flight-input">
+                            </label>
+                            @if (br.overdue72h)
+                              <label class="grid gap-1 text-[0.76rem]">
+                                <span>{t:securityConsole.complianceBreachLateReason}</span>
+                                <input type="text" name="late_notification_reason" maxlength="500" class="flight-input">
+                              </label>
+                            @endif
                             <label class="flex gap-2 items-center text-[0.76rem]">
                               <input type="checkbox" name="subjects_notified" value="true" @if (br.subjectsNotifiedAt) checked @endif>
                               <span>{t:securityConsole.complianceBreachSubjectsNotified}</span>
@@ -1528,21 +1579,45 @@ onMount(() => {
               @if (canWriteSecurity)
                 <details class="mt-3 no-print">
                   <summary class="cursor-pointer font-semibold text-[0.82rem]">{t:securityConsole.complianceLogBreach}</summary>
-                  <form method="POST" action="/api/security/gdpr/breaches" class="grid gap-2 mt-2">
+                  <form method="POST" action="/api/security/gdpr/breaches" class="grid gap-3 mt-2">
+                    @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="operation" value="record">
-                    <input type="hidden" name="discovered_at_iso" value="{{ complianceNowIso }}">
-                    <input type="hidden" name="affected_data_categories" value="aerial_or_cctv_imagery">
-                    <input type="hidden" name="impacts" value="confidentiality">
-                    <input type="hidden" name="estimated_affected_subjects" value="1">
-                    <input type="hidden" name="data_encrypted_with_uncompromised_key" value="false">
                     <label class="grid gap-1 text-[0.78rem]">
                       <span>{t:securityConsole.complianceBreachTitle}</span>
-                      <input type="text" name="title" required maxlength="180" class="flight-input">
+                      <input type="text" name="title" required minlength="5" maxlength="180" class="flight-input">
+                    </label>
+                    <label class="grid gap-1 text-[0.78rem]">
+                      <span>{t:securityConsole.complianceBreachDiscovered}</span>
+                      <input type="datetime-local" name="discovered_at_iso" required max="{{ latestMinute }}" class="flight-input">
+                    </label>
+                    <fieldset class="grid gap-1 m-0 p-0 border-0 text-[0.78rem]">
+                      <legend class="p-0">{t:securityConsole.complianceBreachData}</legend>
+                      @foreach (gdprBreachCategories as category)
+                        <label class="flex gap-2 items-center"><input type="checkbox" name="affected_data_categories" value="{{ category }}"> <span>{t:enums.gdprBreachCategory.{{ category }}}</span></label>
+                      @endforeach
+                    </fieldset>
+                    <fieldset class="grid gap-1 m-0 p-0 border-0 text-[0.78rem]">
+                      <legend class="p-0">{t:securityConsole.complianceBreachImpact}</legend>
+                      @foreach (gdprBreachImpacts as impact)
+                        <label class="flex gap-2 items-center"><input type="checkbox" name="impacts" value="{{ impact }}"> <span>{t:enums.gdprBreachImpact.{{ impact }}}</span></label>
+                      @endforeach
+                    </fieldset>
+                    <label class="grid gap-1 text-[0.78rem]">
+                      <span>{t:securityConsole.complianceBreachPeople}</span>
+                      <input type="number" name="estimated_affected_subjects" inputmode="numeric" min="0" max="10000000" required class="flight-input">
+                    </label>
+                    <label class="grid gap-1 text-[0.78rem]">
+                      <span>{t:securityConsole.complianceBreachEncrypted}</span>
+                      <select name="data_encrypted_with_uncompromised_key" required class="flight-input">
+                        <option value="">{t:securityConsole.choose}</option>
+                        <option value="true">{t:securityConsole.complianceBreachEncryptedYes}</option>
+                        <option value="false">{t:securityConsole.complianceBreachEncryptedNo}</option>
+                      </select>
                     </label>
                     <label class="grid gap-1 text-[0.78rem]">
                       <span>{t:securityConsole.complianceBreachContainment}</span>
-                      <textarea name="containment_actions" required maxlength="1200" rows="2" class="flight-input"></textarea>
+                      <textarea name="containment_actions" required minlength="10" maxlength="1200" rows="2" class="flight-input"></textarea>
                     </label>
                     <button type="submit" class="w-fit capability-button">{t:securityConsole.complianceBreachSubmit}</button>
                   </form>
@@ -1558,12 +1633,17 @@ onMount(() => {
                 <ul class="m-0 mt-2 p-0 space-y-2 list-none text-[0.8rem]">
                   @foreach (gdprDsars as dr)
                     <li class="p-2.5 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                      <strong id="gdpr-dsar-{{ dr.requestId }}" class="block">{{ dr.rightType }} · {{ dr.status }}@if (dr.processingRestrictedArt18) · {t:securityConsole.complianceDsarRestricted}@endif</strong>
-                      <span class="telemetry text-[0.74rem] text-[var(--text-3)]">{{ dr.requestId }} · {{ strings.formatDateTime(dr.dueAt) }}</span>
+                      <strong id="gdpr-dsar-{{ dr.requestId }}" class="block">{{ dr.subjectIdentifier }}</strong>
+                      <p class="m-0 mt-0.5">{t:enums.gdprRight.{{ dr.rightType }}} · {t:enums.gdprRequestStatus.{{ dr.status }}}@if (dr.processingRestrictedArt18) · {t:securityConsole.complianceDsarRestricted}@endif</p>
+                      @if (dr.deadlineText)
+                        <p class="m-0 mt-0.5 @if (dr.overdue) font-semibold text-[var(--text)] @else text-[var(--text-3)] @endif">{{ dr.deadlineText }}</p>
+                      @endif
+                      <p class="m-0 mt-0.5 telemetry text-[0.74rem] text-[var(--text-3)]">{{ dr.requestId }}</p>
                       @if (canWriteSecurity)
                         <details class="mt-2 no-print">
                           <summary aria-describedby="gdpr-dsar-{{ dr.requestId }}" class="cursor-pointer font-semibold text-[0.76rem]">{t:securityConsole.complianceDsarUpdate}</summary>
                           <form method="POST" action="/api/security/gdpr/dsar" class="grid gap-1.5 mt-1.5">
+                            @include('form-refusal.stx')
                             <input type="hidden" name="farm_id" value="{{ farm.id }}">
                             <input type="hidden" name="operation" value="update">
                             <input type="hidden" name="request_id" value="{{ dr.requestId }}">
@@ -1571,8 +1651,15 @@ onMount(() => {
                               <span>{t:securityConsole.complianceDsarStatus}</span>
                               <select name="status" class="flight-input">
                                 @foreach (gdprDsarStatuses as st)
-                                  <option value="{{ st }}" @if (dr.status === st) selected @endif>{{ st }}</option>
+                                  <option value="{{ st }}" @if (dr.status === st) selected @endif>{t:enums.gdprRequestStatus.{{ st }}}</option>
                                 @endforeach
+                              </select>
+                            </label>
+                            <label class="grid gap-1 text-[0.74rem]">
+                              <span>{t:securityConsole.complianceDsarIdentity}</span>
+                              <select name="identity_verified" class="flight-input">
+                                <option value="true" @if (dr.identityVerified) selected @endif>{t:securityConsole.complianceDsarIdentityYes}</option>
+                                <option value="false" @if (!dr.identityVerified) selected @endif>{t:securityConsole.complianceDsarIdentityNo}</option>
                               </select>
                             </label>
                             <label class="grid gap-1 text-[0.74rem]">
@@ -1582,7 +1669,10 @@ onMount(() => {
                                 <option value="true" @if (dr.processingRestrictedArt18) selected @endif>{t:securityConsole.complianceDsarArt18On}</option>
                               </select>
                             </label>
-                            <input type="text" name="statutory_override_basis" maxlength="400" placeholder="{t:securityConsole.complianceDsarStatutoryBasis}" class="flight-input">
+                            <label class="grid gap-1 text-[0.74rem]">
+                              <span>{t:securityConsole.complianceDsarStatutoryBasis}</span>
+                              <input type="text" name="statutory_override_basis" maxlength="400" value="{{ dr.statutoryOverrideBasis || '' }}" class="flight-input">
+                            </label>
                             <button type="submit" aria-describedby="gdpr-dsar-{{ dr.requestId }}" class="w-fit capability-button">{t:securityConsole.complianceDsarUpdateSubmit}</button>
                           </form>
                         </details>
@@ -1594,20 +1684,33 @@ onMount(() => {
               @if (canWriteSecurity)
                 <details class="mt-3 no-print">
                   <summary class="cursor-pointer font-semibold text-[0.82rem]">{t:securityConsole.complianceLogDsar}</summary>
-                  <form method="POST" action="/api/security/gdpr/dsar" class="grid gap-2 mt-2">
+                  <form method="POST" action="/api/security/gdpr/dsar" class="grid gap-3 mt-2">
+                    @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="operation" value="record">
-                    <input type="hidden" name="identity_verified" value="true">
                     <label class="grid gap-1 text-[0.78rem]">
                       <span>{t:securityConsole.complianceDsarSubject}</span>
-                      <input type="text" name="subject_identifier" required maxlength="180" class="flight-input">
+                      <input type="text" name="subject_identifier" required minlength="3" maxlength="160" class="flight-input">
+                    </label>
+                    <label class="grid gap-1 text-[0.78rem]">
+                      <span>{t:securityConsole.complianceDsarReceived}</span>
+                      <input type="datetime-local" name="received_at_iso" required max="{{ latestMinute }}" class="flight-input">
                     </label>
                     <label class="grid gap-1 text-[0.78rem]">
                       <span>{t:securityConsole.complianceDsarRight}</span>
-                      <select name="right_type" class="flight-input">
+                      <select name="right_type" required class="flight-input">
+                        <option value="">{t:securityConsole.choose}</option>
                         @foreach (gdprDsarRights as rt)
-                          <option value="{{ rt }}">{{ rt }}</option>
+                          <option value="{{ rt }}">{t:enums.gdprRight.{{ rt }}}</option>
                         @endforeach
+                      </select>
+                    </label>
+                    <label class="grid gap-1 text-[0.78rem]">
+                      <span>{t:securityConsole.complianceDsarIdentity}</span>
+                      <select name="identity_verified" required class="flight-input">
+                        <option value="">{t:securityConsole.choose}</option>
+                        <option value="true">{t:securityConsole.complianceDsarIdentityYes}</option>
+                        <option value="false">{t:securityConsole.complianceDsarIdentityNo}</option>
                       </select>
                     </label>
                     <button type="submit" class="w-fit capability-button">{t:securityConsole.complianceDsarSubmit}</button>

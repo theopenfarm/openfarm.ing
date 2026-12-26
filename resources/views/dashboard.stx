@@ -170,7 +170,7 @@ const logEntriesText = auditChain
   ? strings.countText(auditChain.count, copy.dashboard.anchoredLeavesOne, copy.dashboard.anchoredLeavesOther)
   : ''
 const openIncidentsText = securityOverview ? strings.fillPlaceholders(copy.detections.openCount, { count: securityOverview.metrics.openIncidents }) : ''
-const complianceScoreText = complianceCard ? strings.fillPlaceholders(copy.dashboard.complianceScore, { score: complianceCard.overallScore }) : ''
+const complianceScoreText = !complianceCard ? '' : complianceCard.overallScore === null ? copy.dashboard.complianceNoRecords : strings.fillPlaceholders(copy.dashboard.complianceScore, { score: complianceCard.overallScore })
 const fleetReadyText = holdingDrones.length > 0
   ? strings.countText(holdingDrones.length, copy.dashboard.fleetReadyOne, copy.dashboard.fleetReadyOther, { ready: airworthyDrones, total: holdingDrones.length })
   : copy.dashboard.fleetNone

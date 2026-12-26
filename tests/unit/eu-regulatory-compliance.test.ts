@@ -50,6 +50,7 @@ import { evaluateSowFarrowingWelfare } from '../../app/Support/herding/sow-farro
 import { evaluateTierHaltKennzGAndBarnClimate } from '../../app/Support/herding/tierhaltkennzg-and-barn-climate'
 import { evaluateTierSchGCompliance } from '../../app/Support/herding/tierschg-compliance'
 import { evaluateAirspaceGate } from '../../app/Support/security/airspace'
+import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 import { evaluateHoldingComplianceScorecard } from '../../app/Support/security/compliance-scorecard'
 import { planNonLethalResponse } from '../../app/Support/security/deterrence'
 import { evaluateGdprAiActInterface } from '../../app/Support/security/gdpr-ai-act-interface'
@@ -1112,6 +1113,23 @@ describe('Operational Enforcement, U-Space Conformance, BVL NW Matrix, Sow Welfa
     expect(cleanCard.overallScore).toBe(100)
     expect(cleanCard.blockingCount).toBe(0)
     expect(cleanCard.scorecardSha256).toHaveLength(64)
+    // Nothing is recorded about sprays or animals, so neither is called compliant.
+    expect(cleanCard.pillars.plantProtection).toMatchObject({ status: 'not_assessed', score: null })
+    expect(cleanCard.pillars.tierSchGWelfare).toMatchObject({ status: 'not_assessed', score: null })
+
+    // A new holding has no score at all. One that watches its yard owes a sign and an assessment.
+    const blank: SecurityOverview = { ...baseOverview, permit: { ...baseOverview.permit, soraPermitRef: '', soraExpiresAt: '', soraValid: false, nightStrobeVerified: false, gdprSignageVerifiedAt: '', dpiaCompletedAt: '' } }
+    const blankCard = evaluateHoldingComplianceScorecard({ farmId: 980_023, farmName: 'New holding', overview: blank })
+    expect(blankCard).toMatchObject({ overallScore: null, overallStatus: 'not_assessed', warningCount: 0 })
+    const watching = evaluateHoldingComplianceScorecard({ farmId: 980_023, farmName: 'New holding', overview: { ...blank, sensors: [{ kind: 'gate_contact' }] as unknown as SecurityOverview['sensors'] } })
+    expect(watching.pillars.gdprBdsg.findings.map(finding => finding.code)).toEqual(['signage_missing', 'dpia_missing'])
+    expect(watching.overallScore).toBe(80)
+
+    // A waiting period that is running is the rule being kept.
+    recordFieldSprayLockout({ farmId: 980_024, fieldId: 1, fieldName: 'North', productName: 'Fungicide', phiDays: 21, reiHours: 48, grazingBanDays: 21 })
+    const waiting = evaluateHoldingComplianceScorecard({ farmId: 980_024, farmName: 'Sprayed', overview: blank })
+    expect(waiting.pillars.plantProtection).toMatchObject({ status: 'compliant', score: 100, warnings: [] })
+    expect(waiting.pillars.plantProtection.findings).toEqual([{ level: 'note', code: 'lockouts_active', count: 1, detail: '' }])
 
     const failingOverview: SecurityOverview = {
       ...baseOverview,
@@ -2010,6 +2028,7 @@ describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signa
       mode: 'working_day',
       zone: { zoneDigestSha256: 'a'.repeat(64), retentionHours: 72, privacyMaskCount: 2, humanStandoffM: 30, humanStandoffAglM: 25 },
       metrics: { legalHolds: 0, purgedCount: 10 },
+      sensors: [],
       permit: {
         soraPermitRef: 'DE-LBA-SORA-2026-99',
         soraValid: true,

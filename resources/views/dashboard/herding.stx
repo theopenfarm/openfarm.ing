@@ -70,6 +70,8 @@ const land = farm
   ? await aerial.landFromAbove(farm.id, { fields: board.scopedFieldIds(farm, 'fields:read'), detections: [], herds: true }, { herdLabels: true })
   : { photos: [], demonstration: false }
 const canAuthorise = Boolean(farm) && board.hasHoldingScopePermission(farm, 'herding:authorise')
+// Stopping a drive is also for whoever may halt everything.
+const canStop = canAuthorise || (Boolean(farm) && board.hasHoldingScopePermission(farm, 'emergency:halt'))
 const nowMs = Date.now()
 const activeGrazingLocks = farm
   ? phiRei.listFieldSprayLockouts(farm.id).filter(l => Date.parse(l.grazingExpiresAt) > nowMs)
@@ -424,7 +426,7 @@ onDestroy(() => {
                 <span class="flight-label">{t:herdingConsole.mobLabel}</span>
                 <select name="herd_id" class="flight-input" required>
                   @foreach (mobs as mob)
-                    <option value="{{ mob.id }}" @if (mob.birthing || mob.restMinutesLeft > 0) disabled @endif>{{ mob.name }} · {t:enums.herdSpecies.{{ mob.species }}} · {{ strings.countText(mob.head, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:enums.pressureProfile.{{ mob.profile }}}@if (mob.birthing) · {t:herdingConsole.birthingBlocked}@elseif (mob.restMinutesLeft > 0) · {t:herdingConsole.restingLabel}: {{ mob.restMinutesLeft }} {t:herdingConsole.minutesLeft}@endif</option>
+                    <option value="{{ mob.id }}" @if (mob.birthing) disabled @endif>{{ mob.name }} · {t:enums.herdSpecies.{{ mob.species }}} · {{ strings.countText(mob.head, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:enums.pressureProfile.{{ mob.profile }}}@if (mob.birthing) · {t:herdingConsole.birthingBlocked}@elseif (mob.restMinutesLeft > 0) · {t:herdingConsole.restingLabel}: {{ mob.restMinutesLeft }} {t:herdingConsole.minutesLeft}@endif</option>
                   @endforeach
                 </select>
               </label>
@@ -440,13 +442,15 @@ onDestroy(() => {
 
               <label class="flight-field">
                 <span class="flight-label">{t:herdingConsole.reasonLabel}</span>
-                <select name="reason" class="flight-input">
+                <select name="reason" class="flight-input" aria-describedby="plan-reason-hint">
                   <option value="rotation">{t:herdingConsole.optionRotation}</option>
                   <option value="gather">{t:enums.herdMoveReason.gather}</option>
+                  <option value="hazard">{t:herdingConsole.optionHazard}</option>
                   <option value="fence_breach">{t:herdingConsole.optionFenceDown}</option>
                   <option value="weather">{t:enums.herdMoveReason.weather}</option>
                   <option value="manual">{t:contact.somethingElse}</option>
                 </select>
+                <span id="plan-reason-hint" class="console-note">{t:herdingConsole.restingReasonHint}</span>
               </label>
 
               <label class="flight-field">
@@ -630,7 +634,7 @@ onDestroy(() => {
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <button aria-describedby="move-{{ move.id }}-name" type="submit" class="capability-button capability-button-off">{t:herdingConsole.declineButton}</button>
                       </form>
-                    @elseif (move.status !== 'planned')
+                    @elseif (canStop && move.status !== 'planned')
                       <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <button aria-describedby="move-{{ move.id }}-name" type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
@@ -692,10 +696,12 @@ onDestroy(() => {
                     <p id="flying-{{ move.id }}-name" class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.routeText }}</p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">{{ move.startedText }}</p>
                   </div>
+                  @if (canStop)
                   <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <button aria-describedby="flying-{{ move.id }}-name" type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
                   </form>
+                  @endif
                 </div>
 
                 <dl class="herd-envelope">
