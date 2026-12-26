@@ -63,6 +63,16 @@ describe('workflows', () => {
   })
 })
 
+describe('the Bun version', () => {
+  it('is named in the setup action and nowhere else', () => {
+    const setup = readFileSync(resolve(directory, '../actions/setup/action.yml'), 'utf8')
+    const version = /bun-version: '([\d.]+)'/.exec(setup)![1]!
+    expect(setup).toContain(`bun.com@${version} `)
+    for (const file of Object.keys(workflows))
+      expect(readFileSync(resolve(directory, file), 'utf8'), file).not.toMatch(/BUN_VERSION|bun\.com@|bun-version/)
+  })
+})
+
 describe('deploy', () => {
   it('waits for every check', () => {
     const waitsFor = ancestors(ci.jobs, 'deploy')
@@ -108,6 +118,23 @@ describe('release', () => {
       expect([runs('success'), runs('skipped')], name).toEqual([true, false])
     }
     expect([...ancestors(release.jobs, 'publish')]).toEqual(expect.arrayContaining(['registry', 'testflight']))
+  })
+
+  it('gives the registry nothing Apple refused, and still publishes when no store upload was asked for', () => {
+    expect(needs(release.jobs.registry!)).toContain('testflight')
+    // A job skips itself when one it waits for failed, unless its condition says otherwise.
+    const runs = (testflight: string) => runsWhen(release.jobs.registry!.if!, {
+      failure: () => testflight === 'failure',
+      cancelled: () => false,
+      needs: { meta: { outputs: { publish_pantry: 'true' } }, macos: { result: 'success' }, ios: { result: 'success' }, testflight: { result: testflight } },
+    })
+    expect([runs('success'), runs('skipped'), runs('failure')]).toEqual([true, true, false])
+  })
+
+  it('warns when the catalog cannot be told about the release', () => {
+    const step = release.jobs.publish!.steps.find(step => step.env?.DISPATCH_TOKEN)!
+    const ran = Bun.spawnSync(['bash', '-c', step.run!], { env: { PATH: '/usr/bin:/bin', DISPATCH_TOKEN: '' }, stdout: 'pipe', timeout: 10_000 })
+    expect(ran.stdout.toString()).toStartWith('::warning ')
   })
 
   it('builds the tagged commit in every job, after CI and the store check', () => {
