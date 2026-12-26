@@ -1,5 +1,6 @@
 import type { BriefingReadings, FarmProfile, HerdingMoveItem, NativeFleetSummary } from './openfarm-client'
 import { activeProfile, checkHerdingMove, enqueueOfflineMutation, fetchFarmFleetSummary, flushOfflineMutations, HttpRejectionError, isSampleProfile, profileFarmBody } from './openfarm-client'
+import { fill, formatNativeClock, i18n, plural } from './native-i18n'
 
 /** The server read the request and said no, so sending it again changes nothing. */
 export function isRefused(error: unknown): boolean {
@@ -9,16 +10,16 @@ export function isRefused(error: unknown): boolean {
 /** Say what went wrong: signed out, not allowed, refused, server trouble or no connection. */
 export function nativeErrorText(error: unknown, what: string): string {
   if (!(error instanceof HttpRejectionError))
-    return `${what}: no connection to the server.`
+    return fill(i18n.native.actions.noConnection, { what })
   if (error.status === 401)
-    return isSampleProfile(activeProfile()) ? `${what}: sign in under Settings first.` : `${what}: your sign-in has ended. Sign in again under Settings.`
+    return fill(isSampleProfile(activeProfile()) ? i18n.native.actions.signInFirst : i18n.native.actions.signInEnded, { what })
   if (error.status === 403)
-    return `${what}: your role on this holding does not allow it.`
+    return fill(i18n.native.actions.notAllowed, { what })
   if (error.status === 429)
-    return `${what}: too many requests. Try again in a minute.`
+    return fill(i18n.native.actions.tooMany, { what })
   if (error.status >= 500)
-    return `${what}: the server had a problem (HTTP ${error.status}).`
-  return `${what}: ${error.message}`
+    return fill(i18n.native.actions.serverProblem, { what, status: String(error.status) })
+  return fill(i18n.native.actions.other, { what, reason: error.message })
 }
 
 /**
@@ -40,7 +41,7 @@ export async function sendOrQueue(profile: FarmProfile, path: string, body: Reco
 
 /** What to say about changes kept offline that the server then refused. */
 export function refusedText(count: number): string {
-  return `${count} ${count === 1 ? 'change' : 'changes'} saved offline could not be applied. Check them on the web console.`
+  return plural(count, i18n.native.actions.refusedOne, i18n.native.actions.refusedOther)
 }
 
 /** Send what was kept while offline. Returns a sentence when the server refused some of it. */
@@ -144,18 +145,18 @@ export const HERDING_CONFIRM_MS = 30_000
 export async function herdingNotes(profile: FarmProfile, move: HerdingMoveItem): Promise<string> {
   const check = await checkHerdingMove(profile, move).catch(() => null)
   if (!check)
-    return 'The conditions could not be checked now. The server checks them again before it accepts.'
+    return i18n.native.actions.conditionsUnknown
   const lines = [
-    check.blockReasons.length > 0 ? `The server would refuse this now: ${check.blockReasons.join(' ')}` : '',
-    check.warnings.length > 0 ? `Take note: ${check.warnings.join(' ')}` : '',
+    check.blockReasons.length > 0 ? fill(i18n.native.actions.wouldRefuse, { reasons: check.blockReasons.join(' ') }) : '',
+    check.warnings.length > 0 ? fill(i18n.native.actions.takeNote, { notes: check.warnings.join(' ') }) : '',
   ].filter(Boolean)
-  return lines.join(' ') || 'No welfare notes for the conditions now.'
+  return lines.join(' ') || i18n.native.actions.noNotes
 }
 
 /** What the server said when it accepted a step of a drive. */
-export function herdingDoneText(move: HerdingMoveItem, action: string, warnings: string[]): string {
-  const done = ({ authorise: 'authorised', start: 'started', abort: 'aborted' } as Record<string, string>)[action] ?? action
-  return `Move #${move.id} ${done}.${warnings.length > 0 ? ` Take note: ${warnings.join(' ')}` : ''}`
+export function herdingDoneText(move: HerdingMoveItem, action: 'authorise' | 'start' | 'complete' | 'abort', warnings: string[]): string {
+  const done = fill(i18n.native.actions.moveDone[action], { id: String(move.id) })
+  return warnings.length > 0 ? `${done} ${fill(i18n.native.actions.takeNote, { notes: warnings.join(' ') })}` : done
 }
 
 /** The aircraft that may fly now. Empty when the list could not be loaded, and then the serial is typed. */
@@ -166,22 +167,22 @@ export async function aircraftToFly(profile: FarmProfile): Promise<NativeFleetSu
 
 /** "Last checked 06:42", or that it never was. */
 export function lastCheckedText(clock: string): string {
-  return clock ? `Last checked ${clock}.` : 'Not checked yet.'
+  return clock ? fill(i18n.native.actions.lastChecked, { time: clock }) : i18n.native.actions.notChecked
 }
 
 export function clockNow(): string {
-  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return formatNativeClock(new Date())
 }
 
 /** The weather a spray decision needs, as the briefing asks for it. */
 export const BRIEFING_INPUTS = [
-  { key: 'ambientTempC', label: 'Temperature (°C)' },
-  { key: 'relativeHumidityPct', label: 'Humidity (%)' },
-  { key: 'windSpeedMs', label: 'Wind (m/s)' },
-  { key: 'gustSpeedMs', label: 'Gusts (m/s)' },
-  { key: 'rainMmH', label: 'Rain (mm/h)' },
-  { key: 'visibilityM', label: 'Visibility (m)' },
-  { key: 'dewPointC', label: 'Dew point (°C)' },
+  { key: 'ambientTempC', label: i18n.native.actions.readings.ambientTempC },
+  { key: 'relativeHumidityPct', label: i18n.native.actions.readings.relativeHumidityPct },
+  { key: 'windSpeedMs', label: i18n.native.actions.readings.windSpeedMs },
+  { key: 'gustSpeedMs', label: i18n.native.actions.readings.gustSpeedMs },
+  { key: 'rainMmH', label: i18n.native.actions.readings.rainMmH },
+  { key: 'visibilityM', label: i18n.native.actions.readings.visibilityM },
+  { key: 'dewPointC', label: i18n.native.actions.readings.dewPointC },
 ] as const
 
 /** Read the typed weather. Blank fields are left out; one that is not a number is named. */
@@ -193,7 +194,7 @@ export function readBriefingInputs(typed: Record<string, string>, inversion: boo
       continue
     const value = Number(text)
     if (!Number.isFinite(value))
-      return { ok: false, message: `${label} is not a number.` }
+      return { ok: false, message: fill(i18n.native.actions.notANumber, { label }) }
     readings[key] = value
   }
   return { ok: true, readings }

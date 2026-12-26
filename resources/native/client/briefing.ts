@@ -3,6 +3,7 @@
 import type { FarmField } from './holding'
 import { FarmProfile, profileFarmBody } from './profiles'
 import { farmFetch, HttpRejectionError } from './session'
+import { i18n } from '../native-i18n'
 
 export interface NativeBriefingItem {
   category: string
@@ -44,7 +45,7 @@ export async function fetchGroundedMorningBriefing(
   })
   const json = await res.json().catch(() => null) as { data?: NativeMorningBriefing, message?: string, detail?: string, error?: string } | null
   if (!res.ok || !json?.data)
-    throw new HttpRejectionError(res.status, json?.detail || json?.message || json?.error || 'the server sent no briefing.')
+    throw new HttpRejectionError(res.status, json?.detail || json?.message || json?.error || i18n.native.client.noBriefing)
   if (!field)
     return json.data
   const numbered = `Field ${field.id} `

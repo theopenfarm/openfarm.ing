@@ -1,3 +1,5 @@
+import { fill, i18n } from './native-i18n'
+
 export interface LocalDiscoveryProfile {
   id: string
   name: string
@@ -124,7 +126,7 @@ export function openNativeSettingsWindow(appName: string, pane?: string): boolea
       void desktop.openWindow({
         name: 'settings',
         route: 'Settings',
-        title: `${appName} Settings`,
+        title: fill(i18n.native.sync.settingsWindowTitle, { app: appName }),
         titlebarStyle: 'transparent',
         width: 780,
         height: 540,
@@ -397,8 +399,8 @@ export function sourceLabel(source?: string): string {
   if (source === 'stacks')
     return 'Stacks'
   if (source === 'default')
-    return 'Cloud'
-  return 'Saved'
+    return i18n.native.sync.sourceCloud
+  return i18n.native.sync.sourceSaved
 }
 
 export interface DesktopUpdateStatus {
@@ -419,7 +421,7 @@ function normalizeUpdateStatus(raw: DesktopUpdateStatus): DesktopUpdateStatus {
     return {
       ...raw,
       state: 'unavailable',
-      reason: 'Update feed not published at this endpoint (HTTP 404).',
+      reason: i18n.native.sync.updateFeedMissing,
       lastCheckedAt: raw.lastCheckedAt || new Date().toISOString(),
     }
   }
@@ -432,7 +434,7 @@ export async function getDesktopUpdateStatus(): Promise<DesktopUpdateStatus> {
     currentVersion,
     state: 'unavailable',
     selfUpdating: false,
-    reason: 'Updates are delivered via Pantry or TestFlight.',
+    reason: i18n.native.sync.updatesViaStore,
   }
   try {
     const updater = craftHandle()?.updater

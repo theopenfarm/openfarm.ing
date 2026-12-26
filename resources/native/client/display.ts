@@ -2,7 +2,9 @@
 
 import type { FarmFlight } from './holding'
 import { FarmDetection } from './holding'
+import { detectionKindLabel, detectionSeverityTone, detectionStatusLabel } from '../../functions/openfarm-tones'
 import { openNativeSettingsWindow } from '../desktop-sync'
+import { fill, formatNativeFixed, formatNativeNumber, i18n } from '../native-i18n'
 
 export type DetectionSortMode = 'recent' | 'severity' | 'field'
 
@@ -21,17 +23,15 @@ export function computeReadinessScore(detections: FarmDetection[], flights: Farm
 export function formatCount(value: number): string {
   const n = Number(value) || 0
   if (n >= 1_000_000)
-    return `${(n / 1_000_000).toFixed(1)}M`
+    return fill(i18n.native.client.countMillions, { value: formatNativeFixed(n / 1_000_000, 1) })
   if (n >= 1000)
-    return `${(n / 1000).toFixed(1)}k`
-  return String(Math.round(n))
+    return fill(i18n.native.client.countThousands, { value: formatNativeFixed(n / 1000, 1) })
+  return formatNativeNumber(Math.round(n), 0)
 }
 
 export function formatHectares(value: number): string {
   const n = Number(value) || 0
-  if (n === 0)
-    return '0 ha'
-  return `${n >= 10 ? Math.round(n) : Number(n.toFixed(1))} ha`
+  return fill(i18n.native.client.hectares, { value: formatNativeNumber(n >= 10 ? Math.round(n) : n, 1) })
 }
 
 export function sortDetections(items: FarmDetection[], mode: DetectionSortMode): FarmDetection[] {
@@ -57,12 +57,20 @@ export function buildFieldDigestMarkdown(
   meta: { farmName: string, hostUrl: string, filterLabel: string },
 ): string {
   const lines = [
-    `# ${meta.farmName} - Field Detections (${meta.filterLabel})`,
-    `Source: ${meta.hostUrl}`,
+    fill(i18n.native.client.digestTitle, { farm: meta.farmName, filter: meta.filterLabel }),
+    fill(i18n.native.client.digestSource, { url: meta.hostUrl }),
     '',
   ]
-  for (const d of detections.slice(0, 25))
-    lines.push(`- [${d.severity.toUpperCase()}] ${d.label} (${d.kind}) in ${d.field} - ${d.status} (${d.foundOn || 'recent'})`)
+  for (const d of detections.slice(0, 25)) {
+    lines.push(fill(i18n.native.client.digestLine, {
+      severity: detectionSeverityTone(d.severity).label,
+      label: d.label,
+      kind: detectionKindLabel(d.kind),
+      field: d.field,
+      status: detectionStatusLabel(d.status),
+      foundOn: d.foundOn || i18n.native.client.digestRecent,
+    }))
+  }
   return lines.join('\n')
 }
 

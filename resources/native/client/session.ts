@@ -1,6 +1,7 @@
 /** Signing in and out, renewing a session, and the one way every request to a farm is sent. */
 
 import { currentToken, FarmProfile, keepRefreshToken, keepToken, loadProfiles, parseFarmUrl, refreshTokenOf, saveFarmProfile, secureStorage, tokensInTransit, updateStoredProfile } from './profiles'
+import { fill, i18n } from '../native-i18n'
 
 const renewals = new Map<string, Promise<string>>()
 
@@ -35,7 +36,7 @@ async function renewSession(profile: FarmProfile, refused: string): Promise<stri
       return token
     }
     if (res.status !== 401)
-      throw new HttpRejectionError(res.status, 'The sign-in could not be renewed just now.')
+      throw new HttpRejectionError(res.status, i18n.native.client.renewFailed)
     // Another window may have used it a moment before this one.
     const other = currentToken(profile)
     if (other && other !== refused)
@@ -89,8 +90,8 @@ export class HttpRejectionError extends Error {
 /** The apps need a signed-in person. An API key is for machines, and the apps' own pages refuse it. */
 export function signInEndedText(profile: FarmProfile): string {
   return profile.token.startsWith('of_live_')
-    ? 'An API key does not open the apps. Sign in with your email and password under Settings.'
-    : 'Your sign-in has ended. Sign in again under Settings.'
+    ? i18n.native.client.apiKeyNotForApps
+    : i18n.native.client.signInEnded
 }
 
 const NATIVE_FETCH_TIMEOUT_MS = 15_000
@@ -138,22 +139,22 @@ async function postSignIn(url: string, path: string, body: Record<string, string
     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
     body: JSON.stringify(body),
   }).catch(() => {
-    throw new Error(`Could not reach ${url}. Check the server address and your connection.`)
+    throw new Error(fill(i18n.native.client.serverUnreachable, { url }))
   })
   return { res, reply: await res.json().catch(() => ({})) as SessionReply }
 }
 
 function keepSession(url: string, email: string, reply: SessionReply, name?: string): { profile: FarmProfile, message: string } {
   if (reply.password_change_required)
-    throw new Error(`Your password was chosen for you. Sign in at ${url} to choose your own, then sign in here with it.`)
+    throw new Error(fill(i18n.native.client.choosePasswordFirst, { url }))
   const profile = saveFarmProfile({
     url,
     token: reply.token!,
     refreshToken: reply.refresh_token,
     farm: email,
-    name: name?.trim() || email.split('@')[0] || 'My Farm',
+    name: name?.trim() || email.split('@')[0] || i18n.native.client.myFarm,
   })
-  return { profile, message: `Signed in to ${profile.name}.` }
+  return { profile, message: fill(i18n.native.client.signedIn, { name: profile.name }) }
 }
 
 /** Sign in with a password. An account with a second factor comes back as a challenge to answer. */
@@ -169,7 +170,7 @@ export async function signInToOpenFarming(
   if (reply.requires_two_factor && reply.challenge_token)
     return { challenge: { url, token: reply.challenge_token, email: address, name: displayName } }
   if (!res.ok || !reply.token)
-    throw new HttpRejectionError(res.status, reply.message || 'Sign-in failed. Check your email, password and server address.')
+    throw new HttpRejectionError(res.status, reply.message || i18n.native.client.signInFailed)
   return keepSession(url, address, reply, displayName)
 }
 
@@ -177,7 +178,7 @@ export async function signInToOpenFarming(
 export async function answerSecondFactor(challenge: SecondFactorChallenge, code: string): Promise<{ profile: FarmProfile, message: string }> {
   const { res, reply } = await postSignIn(challenge.url, '/api/auth/two-factor', { challenge_token: challenge.token, code: code.trim() })
   if (!res.ok || !reply.token)
-    throw new HttpRejectionError(res.status, reply.message || 'The code was not accepted.')
+    throw new HttpRejectionError(res.status, reply.message || i18n.native.client.codeNotAccepted)
   return keepSession(challenge.url, challenge.email, reply, challenge.name)
 }
 

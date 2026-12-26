@@ -6,6 +6,7 @@ import { flushOfflineMutations, pendingOfflineMutationCount } from './offline'
 import { defaultProfile, FarmProfile, keepToken, loadProfiles, REFRESH_KEY_PREFIX, refreshTokenOf, refreshTokens, saveStore, secureStorage, secureToken, tokensInTransit, writeSecure, writeSecureToken } from './profiles'
 import { farmFetch } from './session'
 import { deleteLocalProject, fetchLocalDiscoverySnapshot, forgetLocalProjectTokens, notifyOtherWindows, saveDesktopDiscoverySettings } from '../desktop-sync'
+import { i18n, plural } from '../native-i18n'
 
 /**
  * Forget a holding on this device and end its session on the server. The
@@ -30,20 +31,20 @@ export async function removeProfile(id: string): Promise<string> {
   void deleteLocalProject(id)
   notifyOtherWindows({ type: 'of:sync', reason: 'remove' })
   if (!removed)
-    return 'This holding was already removed.'
+    return i18n.native.client.alreadyRemoved
 
-  const notes = ['Signed out and removed from this device.']
+  const notes = [i18n.native.client.signedOutRemoved]
   if (!await cleared)
-    notes.push('Its token could not be deleted from the keychain.')
+    notes.push(i18n.native.client.tokenNotDeleted)
   if (removed.token) {
     // A queued abort needs this sign-in, so send it before ending the session.
     const { remaining } = await flushOfflineMutations(removed)
     if (remaining > 0)
-      notes.push(`${remaining === 1 ? 'One queued action' : `${remaining} queued actions`} never reached the server and will be sent only if you sign in to this holding again. If a herding flight should stop, stop it with the controller or the emergency stop.`)
+      notes.push(plural(remaining, i18n.native.client.neverSentOne, i18n.native.client.neverSentOther))
     if (removed.token.startsWith('of_live_'))
-      notes.push('The API key itself still works. Revoke it in the web console if nothing else uses it.')
+      notes.push(i18n.native.client.apiKeyStillWorks)
     else if (!await revokeSession(removed))
-      notes.push('The server did not confirm that the session ended. Sign out your other sessions in the web console.')
+      notes.push(i18n.native.client.sessionNotEnded)
   }
   refreshTokens.delete(id)
   return notes.join(' ')

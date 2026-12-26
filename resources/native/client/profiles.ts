@@ -1,6 +1,7 @@
 /** The accounts this app knows: their addresses, holdings and sign-in tokens, kept in the system keychain where there is one. */
 
 import { notifyOtherWindows, postSaveLocalProject, postSelectLocalProject, readCraftStorage, writeCraftStorage } from '../desktop-sync'
+import { i18n } from '../native-i18n'
 
 export const DEFAULT_OPENFARM_URL = 'https://openfarm.ing'
 
@@ -102,15 +103,15 @@ export function parseFarmUrl(raw: string): string {
     parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
   }
   catch {
-    throw new Error('That is not a server address. Use one like https://openfarm.ing.')
+    throw new Error(i18n.native.client.badServerAddress)
   }
   if (parsed.username || parsed.password)
-    throw new Error('Leave the user name and password out of the server address.')
+    throw new Error(i18n.native.client.addressWithCredentials)
   if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())))
     return parsed.origin
   if (parsed.protocol === 'http:')
     return `https://${parsed.host}`
-  throw new Error('That is not a server address. Use one like https://openfarm.ing.')
+  throw new Error(i18n.native.client.badServerAddress)
 }
 
 /** A stored address for showing on screen. Requests and sign-in use `parseFarmUrl`, which never falls back. */
@@ -328,7 +329,7 @@ export function currentToken(profile: FarmProfile): string {
 export function maskToken(token: string): string {
   const clean = String(token || '').trim()
   if (!clean)
-    return 'Demo mode (no token)'
+    return i18n.native.client.demoNoToken
   if (clean.length <= 10)
     return '••••••••'
   return `${clean.slice(0, 6)}••••${clean.slice(-4)}`

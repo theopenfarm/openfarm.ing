@@ -4,7 +4,8 @@ defineClientPayload({ incident })
 </script>
 
 <script client>
-import { detectionSeverityTone, farmStatusTone } from '../functions/openfarm-tones'
+import { detectionSeverityTone, farmStatusTone, threatKindLabel } from '../functions/openfarm-tones'
+import { fill, i18n } from '../native/native-i18n'
 
 const propIncident = useReactiveProp('incident', {{ incident }})
 
@@ -14,16 +15,16 @@ const titleText = derived(() => {
   const inc = propIncident()
   if (!inc)
     return ''
-  return `${inc.subject || inc.threatKind || 'Perimeter Event'}`
+  return String(inc.subject || (inc.threatKind ? threatKindLabel(inc.threatKind) : i18n.native.incident.perimeterEvent))
 })
 const metaText = derived(() => {
   const inc = propIncident()
   if (!inc)
     return ''
   const parts = [
-    inc.zoneLabel || 'Perimeter',
-    inc.threatKind ? String(inc.threatKind).replace(/_/g, ' ') : '',
-    typeof inc.escalationTier === 'number' ? `Tier ${inc.escalationTier}` : '',
+    inc.zoneLabel || i18n.native.incident.perimeter,
+    inc.threatKind ? threatKindLabel(inc.threatKind) : '',
+    typeof inc.escalationTier === 'number' ? fill(i18n.native.incident.tier, { tier: inc.escalationTier }) : '',
   ].filter(Boolean)
   return parts.join(' · ')
 })

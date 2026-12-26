@@ -5,6 +5,7 @@ import { offlineQueueScope } from './offline'
 import { activeProfile, chosenHoldingId, FarmProfile, farmQuerySuffix, needsHoldingChoice, profileFarmBody, shownHoldingId } from './profiles'
 import { farmFetch, HttpRejectionError } from './session'
 import { readCraftStorage, writeCraftStorage } from '../desktop-sync'
+import { fill, i18n } from '../native-i18n'
 
 function loneWorkerStorageKey(profile: FarmProfile): string {
   const farmPart = Number.isSafeInteger(Number(profile.farmId)) && Number(profile.farmId) > 0
@@ -78,7 +79,7 @@ export function loadCachedIslandSnapshot(profile?: FarmProfile | null): Record<s
 export async function fetchFarmSecurity(profile: FarmProfile, signal?: AbortSignal): Promise<FarmSecurityOverview | null> {
   const res = await farmFetch(profile, `/api/security${farmQuerySuffix(profile)}`, { signal })
   if (!res.ok)
-    throw new HttpRejectionError(res.status, `Security refresh failed (HTTP ${res.status}).`)
+    throw new HttpRejectionError(res.status, fill(i18n.native.client.securityRefreshFailed, { status: String(res.status) }))
   const json = await res.json().catch(() => null) as { data?: FarmSecurityOverview } | null
   return json?.data ?? null
 }
@@ -90,7 +91,7 @@ export async function setFarmSecurityMode(profile: FarmProfile, mode: string): P
   })
   if (!res.ok) {
     const reply = await res.json().catch(() => ({})) as { message?: string, detail?: string }
-    throw new HttpRejectionError(res.status, reply.detail || reply.message || 'the server refused the change.')
+    throw new HttpRejectionError(res.status, reply.detail || reply.message || i18n.native.client.changeRefused)
   }
 }
 
@@ -111,7 +112,7 @@ export async function triggerFleetEmergencyHaltDetailed(profile: FarmProfile, re
   if (profile.token && !profile.farms && chosenHoldingId(profile) === null)
     target = { ...profile, farms: (await fetchFarmDashboard(profile)).farms }
   if (needsHoldingChoice(target))
-    return { ok: false, status: 0, message: 'The halt was NOT sent: this account has several holdings. Pick the one to halt, then halt again.' }
+    return { ok: false, status: 0, message: i18n.native.client.haltPickHolding }
   const res = await farmFetch(target, '/api/emergency/halt', {
     method: 'POST',
     body: { reason, ...profileFarmBody(target) },
@@ -121,23 +122,23 @@ export async function triggerFleetEmergencyHaltDetailed(profile: FarmProfile, re
     return {
       ok: false,
       status: res.status,
-      message: body.detail || body.message || body.error || `Emergency Halt rejected (HTTP ${res.status}).`,
+      message: body.detail || body.message || body.error || fill(i18n.native.client.haltRejected, { status: String(res.status) }),
     }
   }
   return {
     ok: true,
     status: res.status,
-    message: body.message || 'Fleet Emergency Halt issued across holding.',
+    message: body.message || i18n.native.client.haltIssued,
   }
 }
 
 /** The solo tasks a lone-worker shift can be started for, as the server knows them. */
 export const NATIVE_SOLO_TASKS = [
-  { value: 'remote_pasture_fencing', label: 'Fencing' },
-  { value: 'forestry_chainsaw', label: 'Chainsaw' },
-  { value: 'night_harvest', label: 'Night harvest' },
-  { value: 'slurry_pit_work', label: 'Slurry pit' },
-  { value: 'silo_maintenance', label: 'Silo' },
+  { value: 'remote_pasture_fencing', label: i18n.native.client.soloTasks.remote_pasture_fencing },
+  { value: 'forestry_chainsaw', label: i18n.native.client.soloTasks.forestry_chainsaw },
+  { value: 'night_harvest', label: i18n.native.client.soloTasks.night_harvest },
+  { value: 'slurry_pit_work', label: i18n.native.client.soloTasks.slurry_pit_work },
+  { value: 'silo_maintenance', label: i18n.native.client.soloTasks.silo_maintenance },
 ] as const
 
 export interface NativeLoneWorkerSetup {
@@ -153,13 +154,13 @@ export interface NativeLoneWorkerSetup {
  */
 export function nativeLoneWorkerSetupGap(setup: NativeLoneWorkerSetup): string | null {
   if (!NATIVE_SOLO_TASKS.some(task => task.value === setup.taskType))
-    return 'Choose the task first.'
+    return i18n.native.client.setupChooseTask
   if (!setup.locationLabel.trim())
-    return 'Say where you will be working.'
+    return i18n.native.client.setupSayWhere
   if (!setup.ropsAndPtoChecked)
-    return 'Check the rollover protection and PTO guard, then tick it.'
+    return i18n.native.client.setupCheckGuards
   if ((setup.taskType === 'slurry_pit_work' || setup.taskType === 'silo_maintenance') && !setup.gasMonitorActive)
-    return 'Slurry pit and silo work need a gas monitor.'
+    return i18n.native.client.setupGasMonitor
   return null
 }
 
@@ -173,7 +174,7 @@ export async function submitNativeLoneWorkerOp(
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, data?: any, detail?: string, message?: string }
   if (!res.ok)
-    return { ok: false, status: res.status, error: body.detail || body.message || `Lone-worker request failed (HTTP ${res.status}).` }
+    return { ok: false, status: res.status, error: body.detail || body.message || fill(i18n.native.client.loneWorkerFailed, { status: String(res.status) }) }
   return { ok: true, status: res.status, data: body.data }
 }
 
@@ -208,7 +209,7 @@ export interface NativeFleetSummary {
 export async function fetchFarmFleetSummary(profile: FarmProfile, signal?: AbortSignal): Promise<NativeFleetSummary | null> {
   const res = await farmFetch(profile, `/api/fleet/summary${farmQuerySuffix(profile)}`, { signal })
   if (!res.ok)
-    throw new HttpRejectionError(res.status, `Fleet refresh failed (HTTP ${res.status}).`)
+    throw new HttpRejectionError(res.status, fill(i18n.native.client.fleetRefreshFailed, { status: String(res.status) }))
   const json = await res.json().catch(() => null) as { data?: Record<string, any> } | null
   const raw = json?.data
   if (!raw)
@@ -218,7 +219,7 @@ export async function fetchFarmFleetSummary(profile: FarmProfile, signal?: Abort
     const aw = a.airworthiness ?? {}
     return {
       serial: String(a.serial ?? ''),
-      name: String(a.name ?? a.serial ?? 'Asset'),
+      name: String(a.name ?? a.serial ?? i18n.native.client.assetFallback),
       status: String(a.status ?? aw.status ?? 'unknown'),
       dispatchPermitted: Boolean(a.dispatchPermitted ?? aw.dispatchPermitted ?? false),
       blockingReasons: Array.isArray(a.blockingReasons) ? a.blockingReasons : (Array.isArray(aw.blockingReasons) ? aw.blockingReasons : []),
@@ -232,7 +233,7 @@ export async function fetchFarmFleetSummary(profile: FarmProfile, signal?: Abort
     ? raw.groundedCount
     : assets.length - airworthyCount
   return {
-    farm: String(raw.farm ?? profile.name ?? 'Holding'),
+    farm: String(raw.farm ?? profile.name ?? i18n.native.client.holdingFallback),
     airworthyCount,
     groundedCount,
     assets,
@@ -263,7 +264,7 @@ export async function requestFeuerwehrEmergencyPass(
   })
   const json = await res.json().catch(() => null) as { message?: string, data?: { id?: string, url?: string, expiresAt?: string } } | null
   if (!res.ok || !json?.data?.url || !json.data.id)
-    throw new HttpRejectionError(res.status, json?.message || 'the pass was not issued.')
+    throw new HttpRejectionError(res.status, json?.message || i18n.native.client.passNotIssued)
   return { id: json.data.id, url: json.data.url, expiresAt: json.data.expiresAt }
 }
 

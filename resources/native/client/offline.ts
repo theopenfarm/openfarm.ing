@@ -3,6 +3,7 @@
 import { activeProfile, FarmProfile, loadProfiles, normalizeFarmUrl, profileFarmBody } from './profiles'
 import { farmFetch, HttpRejectionError, sendThroughConflict } from './session'
 import { readCraftStorage, writeCraftStorage } from '../desktop-sync'
+import { fill, i18n } from '../native-i18n'
 
 const OFFLINE_QUEUE_KEY_PREFIX = 'openfarm.native.offlineQueue.v2'
 
@@ -61,7 +62,7 @@ export function enqueueOfflineMutation(
   }
   writeOfflineQueue([...queue, item], profile)
   if (!readOfflineQueue(profile).some(saved => saved.idempotencyKey === item.idempotencyKey))
-    throw new Error('This device could not save the action.')
+    throw new Error(i18n.native.client.cannotSaveAction)
   return item
 }
 
@@ -76,24 +77,24 @@ function isWorthRetrying(status: number): boolean {
  */
 export function queueHerdingAbort(profile: FarmProfile, moveId: number, err: unknown): string {
   if (err instanceof HttpRejectionError && !isWorthRetrying(err.status))
-    return `Move #${moveId} was not aborted. ${err.message}`
-  const stopByHand = 'The flight has NOT been stopped from here. Stop it with the controller or the emergency stop.'
+    return fill(i18n.native.client.notAborted, { id: String(moveId), reason: err.message })
+  const said = { id: String(moveId), stopByHand: i18n.native.client.stopByHand }
   try {
     enqueueOfflineMutation(`/api/herding/${moveId}/abort`, profileFarmBody(profile), profile)
   }
   catch {
-    const lost = `The server did not confirm the abort of move #${moveId}, and this device could not save it to retry. ${stopByHand}`
-    tellFarmer('Abort not confirmed', lost)
+    const lost = fill(i18n.native.client.abortLost, said)
+    tellFarmer(i18n.native.client.abortNotConfirmed, lost)
     return lost
   }
-  const waiting = `The server did not confirm the abort of move #${moveId}. ${stopByHand} This app keeps retrying while it is open.`
-  tellFarmer('Abort not confirmed', waiting)
+  const waiting = fill(i18n.native.client.abortWaiting, said)
+  tellFarmer(i18n.native.client.abortNotConfirmed, waiting)
   return waiting
 }
 
 function describeMutation(item: QueuedOfflineMutation): string {
   const abort = /^\/api\/herding\/(\d+)\/abort$/.exec(item.path)
-  return abort ? `The queued abort of move #${abort[1]}` : `The queued action ${item.path}`
+  return abort ? fill(i18n.native.client.queuedAbort, { id: abort[1]! }) : fill(i18n.native.client.queuedAction, { path: item.path })
 }
 
 /** Show a message over whichever screen is open. */
@@ -148,31 +149,31 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
         }))
         if (res.ok) {
           flushed += 1
-          outcomes.push(`${describeMutation(item)} has now reached the server.`)
+          outcomes.push(fill(i18n.native.client.queueReached, { action: describeMutation(item) }))
         }
         else if (res.status === 401 || res.status === 403) {
           remaining.push(item)
-          errors.push(`${item.path}: deferred (HTTP ${res.status})`)
+          errors.push(fill(i18n.native.client.queueDeferred, { path: item.path, status: String(res.status) }))
           if (!refusalsTold.has(item.idempotencyKey)) {
             refusalsTold.add(item.idempotencyKey)
-            outcomes.push(`${describeMutation(item)} is still waiting: the server refused this sign-in. Sign in again to send it.`)
+            outcomes.push(fill(i18n.native.client.queueNeedsSignIn, { action: describeMutation(item) }))
           }
         }
         else if (isWorthRetrying(res.status)) {
           remaining.push(item)
-          errors.push(`${item.path}: deferred (HTTP ${res.status})`)
+          errors.push(fill(i18n.native.client.queueDeferred, { path: item.path, status: String(res.status) }))
         }
         else {
           // The server will not accept it (404, 422, or 409 again and again), so stop retrying and say so.
           const reply = await res.json().catch(() => null) as { message?: string } | null
           dropped += 1
-          errors.push(`${item.path}: rejected (HTTP ${res.status})`)
-          outcomes.push(`${describeMutation(item)} was not accepted: ${(reply?.message || `HTTP ${res.status}`).replace(/\.$/, '')}. Check the flight now.`)
+          errors.push(fill(i18n.native.client.queueRejected, { path: item.path, status: String(res.status) }))
+          outcomes.push(fill(i18n.native.client.queueNotAccepted, { action: describeMutation(item), reason: (reply?.message || `HTTP ${res.status}`).replace(/\.$/, '') }))
         }
       }
       catch (err) {
         remaining.push(item)
-        errors.push(`${item.path}: ${err instanceof Error ? err.message : 'network error'}`)
+        errors.push(`${item.path}: ${err instanceof Error ? err.message : i18n.native.client.networkError}`)
       }
     }
 
@@ -182,7 +183,7 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<Offli
     const merged = [...remaining, ...concurrentAdditions]
     writeOfflineQueue(merged, profile)
     if (outcomes.length > 0)
-      tellFarmer('Queued actions', outcomes.join(' '))
+      tellFarmer(i18n.native.client.queueTitle, outcomes.join(' '))
     return { flushed, dropped, remaining: merged.length, errors }
   })()
 

@@ -2,6 +2,7 @@
 
 import { FarmProfile, farmQuerySuffix, isRowId, parseFarmUrl, profileFarmBody, rememberHoldings } from './profiles'
 import { farmFetch, HttpRejectionError, sendThroughConflict, signInEndedText } from './session'
+import { fill, formatNativeClock, i18n } from '../native-i18n'
 
 export interface FarmInfo {
   id: number
@@ -104,7 +105,7 @@ function formatClock(iso?: string): string {
   const date = iso ? new Date(iso) : new Date()
   if (Number.isNaN(date.getTime()))
     return ''
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return formatNativeClock(date)
 }
 
 export function normalizeHerdingMove(raw: Record<string, any>): HerdingMoveItem {
@@ -113,9 +114,9 @@ export function normalizeHerdingMove(raw: Record<string, any>): HerdingMoveItem 
     id,
     ...(isRowId(raw.herdId) ? { herdId: raw.herdId } : {}),
     ...(isRowId(raw.toFieldId) ? { toFieldId: raw.toFieldId } : {}),
-    herdName: String(raw.herdName ?? raw.herd ?? `Move #${id}`),
-    fromField: String(raw.fromField ?? raw.from ?? 'Origin'),
-    toField: String(raw.toField ?? raw.to ?? 'Destination'),
+    herdName: String(raw.herdName ?? raw.herd ?? fill(i18n.native.client.moveFallback, { id: String(id) })),
+    fromField: String(raw.fromField ?? raw.from ?? i18n.native.client.origin),
+    toField: String(raw.toField ?? raw.to ?? i18n.native.client.destination),
     status: String(raw.status ?? 'planned'),
     scheduledFor: typeof (raw.scheduledFor ?? raw.plannedAt ?? raw.authorisedAt) === 'string'
       ? String(raw.scheduledFor ?? raw.plannedAt ?? raw.authorisedAt)
@@ -161,14 +162,14 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
   }
   if (profile.token) {
     if (!nativeRes)
-      throw new Error(`Unable to reach ${baseUrl}. Live holding telemetry was not replaced with demo data.`)
+      throw new Error(fill(i18n.native.client.unreachableLive, { url: baseUrl }))
     if (nativeRes.status === 401)
       throw new HttpRejectionError(401, signInEndedText(profile))
     if (nativeRes.status === 403)
-      throw new HttpRejectionError(403, 'This account may not open this holding.')
+      throw new HttpRejectionError(403, i18n.native.client.accountMayNotOpen)
     if (nativeRes.status === 429)
-      throw new Error('Rate limited by holding server (HTTP 429). Retry shortly; live data was not replaced with demo data.')
-    throw new Error(`Holding server unavailable (HTTP ${nativeRes.status}). Retry shortly; live data was not replaced with demo data.`)
+      throw new Error(i18n.native.client.rateLimited)
+    throw new Error(fill(i18n.native.client.serverUnavailable, { status: String(nativeRes.status) }))
   }
 
   // Graceful fallback to public endpoints (/api/field-report + /api/features)
@@ -183,7 +184,7 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
   const featureList: any[] = Array.isArray(featuresPayload?.data) ? featuresPayload.data : []
 
   if (!report && featureList.length === 0)
-    throw new Error(`Unable to reach ${baseUrl}. Check your network connection or host URL.`)
+    throw new Error(fill(i18n.native.client.unreachable, { url: baseUrl }))
 
   const fieldName = typeof report?.field === 'string' ? report.field : String(report?.field?.name ?? 'North Parcel')
   const cropName = typeof report?.crop === 'string' ? report.crop : String(report?.field?.crop ?? 'Winter Wheat')
@@ -222,7 +223,7 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
     ? report.detections.map((item: any, idx: number) => ({
         id: idx + 1,
         kind: String(item.kind ?? 'weed'),
-        label: String(item.label ?? 'Detection'),
+        label: String(item.label ?? i18n.native.client.detectionFallback),
         severity: String(item.severity ?? 'medium'),
         status: 'open',
         field: fieldName,
@@ -305,7 +306,7 @@ export async function testFarmConnection(profile: FarmProfile): Promise<{
     return {
       ok: false,
       latencyMs: Date.now() - started,
-      error: err instanceof Error ? err.message : 'Connection failed',
+      error: err instanceof Error ? err.message : i18n.native.client.connectionFailed,
     }
   }
 }
@@ -321,7 +322,7 @@ export async function updateDetectionStatus(
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
-    throw new HttpRejectionError(res.status, body.message || 'Could not update the detection.')
+    throw new HttpRejectionError(res.status, body.message || i18n.native.client.updateDetectionFailed)
   return { ok: true, status: body.status || intent }
 }
 
@@ -336,7 +337,7 @@ export async function scheduleFarmFlight(
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
-    throw new HttpRejectionError(res.status, body.message || 'Could not schedule the flight.')
+    throw new HttpRejectionError(res.status, body.message || i18n.native.client.scheduleFlightFailed)
   return { ok: true, status: body.status || 'scheduled' }
 }
 
@@ -350,7 +351,7 @@ export async function cancelFarmFlight(
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, message?: string }
   if (!res.ok || !body.ok)
-    throw new HttpRejectionError(res.status, body.message || 'Could not cancel the flight.')
+    throw new HttpRejectionError(res.status, body.message || i18n.native.client.cancelFlightFailed)
   return { ok: true }
 }
 
@@ -366,7 +367,7 @@ export async function updateFarmCapability(
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
-    throw new HttpRejectionError(res.status, body.message || 'Could not change the capability.')
+    throw new HttpRejectionError(res.status, body.message || i18n.native.client.changeCapabilityFailed)
   return { ok: true, status: body.status || intent }
 }
 
@@ -401,7 +402,7 @@ export async function runHerdingAction(
   const { telemetry, aircraftSerial } = details
   if (action === 'complete') {
     if (!telemetry || !Number.isFinite(telemetry.head_after) || telemetry.head_after < 0 || !Number.isFinite(telemetry.drive_minutes) || telemetry.drive_minutes <= 0)
-      throw new HttpRejectionError(422, 'Completing a herding move requires explicit head_after and positive drive_minutes telemetry.')
+      throw new HttpRejectionError(422, i18n.native.client.herdingTelemetryRequired)
   }
   const send = () => farmFetch(profile, `/api/herding/${encodeURIComponent(String(moveId))}/${action}`, {
     method: 'POST',
@@ -410,7 +411,7 @@ export async function runHerdingAction(
   const res = action === 'abort' ? await sendThroughConflict(send) : await send()
   const body = await res.json().catch(() => ({})) as { message?: string, detail?: string, warnings?: unknown }
   if (!res.ok)
-    throw new HttpRejectionError(res.status, body.detail || body.message || `Could not ${action} herding move (HTTP ${res.status}).`)
+    throw new HttpRejectionError(res.status, body.detail || body.message || fill(i18n.native.client.herdingActionFailed[action], { status: String(res.status) }))
   return { ok: true, warnings: Array.isArray(body.warnings) ? body.warnings.map(String) : [] }
 }
 
@@ -423,6 +424,6 @@ export async function checkHerdingMove(profile: FarmProfile, move: HerdingMoveIt
   const body = await res.json().catch(() => null) as { data?: { preflight?: { blockReasons?: unknown[], warnings?: unknown[] } }, message?: string } | null
   const preflight = body?.data?.preflight
   if (!res.ok || !preflight)
-    throw new HttpRejectionError(res.status, body?.message || 'the server did not check the conditions.')
+    throw new HttpRejectionError(res.status, body?.message || i18n.native.client.conditionsNotChecked)
   return { blockReasons: (preflight.blockReasons ?? []).map(String), warnings: (preflight.warnings ?? []).map(String) }
 }
