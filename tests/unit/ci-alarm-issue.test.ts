@@ -49,10 +49,15 @@ describe('alarm issues', () => {
   it('is what every workflow that watches something uses', () => {
     const directory = join(root, '.github/workflows')
     const texts = Object.fromEntries(readdirSync(directory).filter(name => name.endsWith('.yml')).map(name => [name, readFileSync(join(directory, name), 'utf8')]))
-    for (const name of ['watch.yml', 'advisories.yml']) {
+    for (const name of ['watch.yml', 'advisories.yml', 'native-e2e.yml']) {
       expect(texts[name], name).toContain('alarm-issue.sh open')
       expect(texts[name], name).toContain('alarm-issue.sh close')
     }
     expect(Object.keys(texts).filter(name => /gh issue list[^\n]*--author/.test(texts[name]!))).toEqual([])
+  })
+
+  it('reports the native app test unless a newer run replaced it', () => {
+    const { jobs } = Bun.YAML.parse(readFileSync(join(root, '.github/workflows/native-e2e.yml'), 'utf8')) as { jobs: Record<string, { if?: string, needs?: string, permissions?: object }> }
+    expect(jobs.report).toMatchObject({ needs: 'macos', if: '${{ !cancelled() }}', permissions: { issues: 'write' } })
   })
 })

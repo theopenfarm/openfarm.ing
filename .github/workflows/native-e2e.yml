@@ -2,7 +2,8 @@ name: Native app end to end
 
 # Builds the macOS app with its test driver, starts it and clicks through it.
 # It needs a Mac and a window server, so it is not part of CI: it runs when the
-# native app changes on main and once a week, and it holds up no release.
+# native app changes on main and once a week, and it holds up no release. A
+# failure is kept as one open issue, closed when it passes again.
 
 on:
   push:
@@ -77,3 +78,32 @@ jobs:
           CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
           CRAFT_ZIG_JS_SOURCE: ${{ runner.temp }}/zig-js-slim
         run: bun run test:e2e
+
+  # Nobody waits for this run, so a failure is one open issue. A run that a
+  # newer one replaced says nothing about the app and is passed over.
+  report:
+    needs: macos
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.macos.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='The native app test fails'
+          if [ "$RESULT" = success ]; then
+            .github/scripts/alarm-issue.sh close "$title" "The native app test passes again ($RUN)."
+          else
+            .github/scripts/alarm-issue.sh open "$title" "The macOS app did not build, or its click-through test failed, at $GITHUB_SHA: $RUN. This issue closes itself when the test passes."
+          fi

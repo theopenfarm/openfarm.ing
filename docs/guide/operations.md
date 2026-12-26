@@ -249,7 +249,8 @@ four to seven hours between two runs. For an alarm within minutes, point a
 monitor of your own at the same addresses.
 
 `Package advisories` keeps such an issue for known vulnerabilities in production
-packages, looked for every morning.
+packages, looked for every morning, and `Native app end to end` one for a failing
+test of the macOS app.
 
 ## OpenMetrics / Prometheus telemetry (`GET /api/health/metrics`)
 
