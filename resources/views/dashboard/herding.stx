@@ -543,6 +543,7 @@ onDestroy(() => {
                     <details class="basis-full mt-1 no-print">
                       <summary aria-describedby="treatment-{{ treatment.id }}-name" class="text-[0.78rem] text-[var(--text-3)] cursor-pointer">{t:enteredWrong.title}</summary>
                       <form method="POST" action="/api/herding/veterinary/{{ treatment.id }}/void" data-confirm="{t:enteredWrong.confirm}" class="flex flex-wrap gap-2 items-end mt-1.5">
+                        @include('form-refusal.stx')
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <label class="grid gap-1 min-w-0 text-[0.78rem]">
                           <span>{t:enteredWrong.reason}</span>
@@ -664,6 +665,7 @@ onDestroy(() => {
 
                 @if (canAuthorise && move.status === 'authorised')
                   <form method="POST" action="/api/herding/{{ move.id }}/start" data-confirm="{t:herdingConsole.confirmStartMove}" class="flight-form">
+                    @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <label class="flight-field">
                       <span class="flight-label">{t:herdingConsole.startSerial}</span>
@@ -806,9 +808,9 @@ onDestroy(() => {
                       <td class="telemetry">{{ readingText(move.outcome.easeOffs) }}</td>
                       <td class="telemetry">{{ readingText(move.outcome.stragglers) }}</td>
                       <td class="whitespace-nowrap">
-                        <a href="/api/herding/{{ move.id }}/audit?download=1" data-stx-no-router download class="text-[0.8rem] text-[var(--accent)]">JSON</a>
+                        <a href="/api/herding/{{ move.id }}/audit?download=1" aria-label="JSON: {{ move.herd }}, {{ move.routeText }}" data-stx-no-router download class="text-[0.8rem] text-[var(--accent)]">JSON</a>
                         @if (move.geoExportable)
-                        · <a href="/api/herding/{{ move.id }}/audit?format=gpx" data-stx-no-router download class="text-[0.8rem] text-[var(--accent)]">GPX</a>
+                        · <a href="/api/herding/{{ move.id }}/audit?format=gpx" aria-label="GPX: {{ move.herd }}, {{ move.routeText }}" data-stx-no-router download class="text-[0.8rem] text-[var(--accent)]">GPX</a>
                         @endif
                       </td>
                     </tr>

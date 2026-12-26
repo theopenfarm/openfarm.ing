@@ -32,8 +32,9 @@ const farm = roleBlocked ? null : accessibleFarm
 const webhooks = farm ? wh.listWebhooksForFarm(farm.id) : []
 const receipts = (farm ? wh.listWebhookReceiptsForFarm(farm.id) : []).map(rec => ({
   ...rec,
+  eventText: copy.enums.webhookEvent[rec.event.replace('.', '_')] ?? rec.event,
   outcome: rec.ok
-    ? `HTTP ${rec.status} OK`
+    ? strings.fillPlaceholders(copy.integrationsConsole.deliveryDone, { status: rec.status })
     : strings.fillPlaceholders(rec.nextRetryDelaySeconds ? copy.integrationsConsole.deliveryFailedRetry : copy.integrationsConsole.deliveryFailed, {
         error: rec.error || copy.integrationsConsole.deliveryErrorUnknown,
         attempt: rec.attempt,
@@ -489,7 +490,7 @@ async function copyRevealedSecret() {
             <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (receipts as rec)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
-                  <span><strong>{{ rec.event }}</strong> ({{ rec.subscriptionId }})</span>
+                  <span><strong>{{ rec.eventText }}</strong> <code class="text-[0.72rem] text-[var(--text-3)]">{{ rec.subscriptionId }}</code></span>
                   <span class="text-[var(--text-3)]">{{ rec.outcome }} · {{ strings.formatDateTime(rec.deliveredAt) }}</span>
                 </li>
               @endforeach

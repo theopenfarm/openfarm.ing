@@ -9,6 +9,7 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { seedSecurityBaselineForFarm } from '../../Support/security/seed'
 import { userFromNativeRequest } from '../../Support/session'
 import { inTransaction } from '../../Support/transaction'
+import { MAX_HECTARES } from '../../Support/validation-guards'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -48,8 +49,8 @@ export default new Action({
     const hectaresRaw = request.get('hectares')
     const hectares = hectaresRaw === undefined || hectaresRaw === null || String(hectaresRaw).trim() === '' ? Number.NaN : Number(hectaresRaw)
 
-    if (name.length < 2 || !Number.isFinite(hectares) || hectares < 0 || hectares > 100_000)
-      return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: 'Provide a holding name and valid hectares (0..100000).' }, { status: 422, headers: PRIVATE_JSON })
+    if (name.length < 2 || !Number.isFinite(hectares) || hectares < 0 || hectares > MAX_HECTARES)
+      return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: `Provide a holding name and hectares between 0 and ${MAX_HECTARES}.` }, { status: 422, headers: PRIVATE_JSON })
 
     const starterFieldName = String(request.get('first_field_name') ?? '').trim().slice(0, 140)
     const starterFieldCrop = String(request.get('first_field_crop') ?? '').trim().slice(0, 80)

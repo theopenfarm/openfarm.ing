@@ -45,7 +45,8 @@ const cert = farm && overview ? ins.measuredCertificate(farm.name, overview).cer
 const recordedHa = Number(summary?.farm?.hectares ?? summary?.totals.hectares)
 const totalHaForCalc = Number.isFinite(recordedHa) && recordedHa > 0 ? recordedHa : 0
 const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
-const harvestLots = farm ? lotsMod.listHarvestLots(farm.id).slice(0, 8) : []
+const allLots = farm ? lotsMod.listHarvestLots(farm.id) : []
+const harvestLots = allLots.slice(0, 8)
 // Every lockout still running, the last to end first, with when each part ends.
 const nowMs = Date.now()
 const activeLockouts = (farm ? phiMod.listFieldSprayLockouts(farm.id) : [])
@@ -72,6 +73,7 @@ const backlog = farm
       .map(spray => ({ ...spray, label: `${copy.sprayRecord.open}: ${spray.fieldName}, ${spray.productName}, ${spray.when}` }))
   : []
 const sprayBacklog = backlog.slice(0, 10)
+const moreText = hidden => strings.fillPlaceholders(copy.dashboard.moreRows, { count: hidden })
 const backlogHeading = strings.countText(backlog.length, copy.sprayRecord.headingOne, copy.sprayRecord.headingOther)
 const sprayJournalAudit = farm ? await applied.sprayJournal(farm.id, farm.name).catch(() => null) : null
 const sprayJournalAuditBanner = sprayJournalAudit && (sprayJournalAudit.incomplete.length > 0 || sprayJournalAudit.lateElectronicEntries.length > 0)
@@ -138,6 +140,12 @@ const canRecord = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fmis:w
 
 // Sentences with a value inside are filled here, in the request's locale.
 const unsprayedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.unsprayedShare, { percent: ledger.unsprayedSharePercent }) : ''
+const savingsModel = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/sustainability.ts'))
+const savingsBasis = strings.fillPlaceholders(copy.sustainabilityConsole.savingsBasis, {
+  litres: strings.formatFigure(savingsModel.BLANKET_PASS.herbicideLHa),
+  cost: strings.formatEuros(savingsModel.BLANKET_PASS.costEurHa),
+  co2: strings.formatFigure(savingsModel.BLANKET_PASS.co2eKgHa),
+})
 const scoutedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.scoutedMinimum, { hectares: ledger.scoutedHectares }) : ''
 const co2eAvoidedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.co2eAvoided, { kg: ledger.co2eAvoidedKg }) : ''
 const uniqueHectares = summary ? summary.totals.uniqueCoveredHectares : null
@@ -269,6 +277,7 @@ onDestroy(() => {
           </div>
           @endif
         </div>
+        <p class="mt-3 console-note">{{ savingsBasis }}</p>
         @if (report.nutrient.mineralNitrogenKg == null || (overview && !cert))
           <p class="mt-3 console-note">{t:sustainabilityConsole.notYet} @if (report.nutrient.mineralNitrogenKg == null){t:sustainabilityConsole.notYetNitrogen}@endif @if (overview && !cert){t:sustainabilityConsole.notYetInsurer}@endif</p>
         @endif
@@ -307,7 +316,7 @@ onDestroy(() => {
         <div class="grid gap-4 md:grid-cols-2 mt-4">
           <section class="console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:sustainabilityConsole.lotTraceability} ({{ harvestLots.length }})</h2>
+              <h2 class="console-panel-title">{t:sustainabilityConsole.lotTraceability} ({{ allLots.length }})</h2>
             </div>
             @if (harvestLots.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
@@ -318,6 +327,9 @@ onDestroy(() => {
                   </li>
                 @endforeach
               </ul>
+              @if (allLots.length > harvestLots.length)
+                <p class="m-0 mt-2 console-note">{{ moreText(allLots.length - harvestLots.length) }}</p>
+              @endif
             @else
               <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:sustainabilityConsole.noLots}</p>
             @endif
@@ -400,6 +412,7 @@ onDestroy(() => {
                       <details class="basis-full mt-1 no-print">
                         <summary aria-describedby="lockout-{{ lk.id }}-name" class="text-[0.78rem] text-[var(--text-3)] cursor-pointer">{t:enteredWrong.title}</summary>
                         <form method="POST" action="/api/agronomy/phi-rei/{{ lk.id }}/void" data-confirm="{t:enteredWrong.confirm}" class="flex flex-wrap gap-2 items-end mt-1.5">
+                          @include('form-refusal.stx')
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:enteredWrong.reason}</span>
@@ -549,6 +562,9 @@ onDestroy(() => {
                   </li>
                 @endforeach
               </ul>
+              @if (backlog.length > sprayBacklog.length)
+                <p class="m-0 mt-2 console-note">{{ moreText(backlog.length - sprayBacklog.length) }}</p>
+              @endif
             @endif
           </section>
         </div>

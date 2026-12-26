@@ -38,7 +38,7 @@ const sprayRows = (forecast?.sprayWindows ?? []).map(slot => ({
   hours: span(slot.fromMs, slot.untilMs),
   gust: `${strings.formatNumber(slot.maxGustMs, strings.pageLocale(), 1)} m/s`,
   dry: strings.fillPlaceholders(slot.dryToForecastEnd ? copy.weatherConsole.dryAtLeast : copy.weatherConsole.dryHours, { hours: slot.dryHoursAfter }),
-  bees: slot.afterBeeFlight ? span(slot.afterBeeFlight.fromMs, slot.afterBeeFlight.untilMs) : '-',
+  bees: slot.afterBeeFlight ? span(slot.afterBeeFlight.fromMs, slot.afterBeeFlight.untilMs) : copy.weatherConsole.beesNone,
 }))
 const frostRows = (forecast?.frostNights ?? []).map(night => ({
   day: strings.formatDay(night.day),

@@ -1,9 +1,13 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
-import { accessibleFarmsFor, hasHoldingScopePermission, scopedFieldIds } from '../../Support/dashboard'
+import { requestLocale } from '../../Support/account-preferences'
+import { consoleMenu } from '../../Support/console-sections'
+import { accessibleFarmsFor, scopedFieldIds } from '../../Support/dashboard'
 import { canImpersonateUsers } from '../../Support/impersonation'
 import { userFromNativeRequest } from '../../Support/session'
+import type { SiteLocale } from '../../Support/translations'
+import { formatFigure, translationsFor } from '../../Support/translations'
 
 const PRIVATE_JSON: Record<string, string> = {
   'Cache-Control': 'private, no-store',
@@ -25,6 +29,46 @@ function matchesQuery(q: string, ...parts: Array<string | null | undefined>): bo
     return true
   const hay = parts.filter(Boolean).join(' ').toLowerCase()
   return q.split(/\s+/).filter(Boolean).every(term => hay.includes(term))
+}
+
+/** English words a console page is also found by, whatever language the site is in. */
+const PAGE_WORDS: Record<string, string> = {
+  overview: 'overview dashboard home',
+  notifications: 'notifications inbox bell push email snooze',
+  flights: 'flights sorties calendar drone replay',
+  detections: 'findings detections weed disease pest',
+  weather: 'weather spray window frost wind forecast',
+  herding: 'herding livestock cattle sheep drive welfare',
+  security: 'security alarm incident lone worker halt permit compliance',
+  fields: 'fields parcels land herds boundary',
+  seasons: 'seasons crop history yield margin rotation',
+  trees: 'trees orchard adopt harvest shipment',
+  sustainability: 'sustainability cap gap spray journal nitrogen herbicide',
+  planning: 'planning route survey plan',
+  surveys: 'surveys evidence results',
+  drone: 'drone connect setup pair',
+  capabilities: 'capabilities features services',
+  fleet: 'fleet drone airworthy battery contractor maintenance',
+  team: 'team access invite role delegation',
+  integrations: 'integrations webhooks api keys quiet hours deputy routing',
+  portfolio: 'portfolio holdings all farms cooperative',
+  report: 'field report',
+  account: 'account settings profile password 2fa two factor gdpr digest',
+}
+
+/** The console's pages by the names the menu gives them. */
+function pageNames(locale: SiteLocale): Record<string, string> {
+  const copy = translationsFor(locale)
+  const { dashboard } = copy
+  return {
+    ...Object.fromEntries(['overview', 'flights', 'weather', 'planning', 'surveys', 'detections', 'herding', 'security', 'sustainability', 'fleet', 'fields', 'seasons', 'trees', 'team', 'integrations', 'portfolio']
+      .map(id => [id, (dashboard as unknown as Record<string, string>)[id]!])),
+    notifications: copy.notificationsCenter.navLabel,
+    drone: copy.droneConsole.heading,
+    capabilities: copy.capabilities.title,
+    report: copy.nav.fieldReport,
+    account: dashboard.settings,
+  }
 }
 
 /**
@@ -52,6 +96,9 @@ export const WorkspaceSearchAction = new Action({
     }
     catch {}
 
+    const locale = requestLocale(request)
+    const copy = translationsFor(locale)
+    const labels = copy.enums as unknown as Record<string, Record<string, string>>
     const holdings = await accessibleFarmsFor(farmer.id, farmer.email, farmer.emailVerified)
     const canSupportView = Boolean(farmer.emailVerified) && !farmer.impersonation && await canImpersonateUsers(farmer.id)
     const primaryFarmId = holdings[0]?.id ?? null
@@ -60,14 +107,14 @@ export const WorkspaceSearchAction = new Action({
 
     // 1. Accessible holdings.
     for (const h of holdings) {
-      if (matchesQuery(q, h.name, h.region, h.segment, 'holding', 'farm')) {
+      if (matchesQuery(q, h.name, h.region, h.segment, 'holding', 'farm', copy.dashboard.menuHolding)) {
         items.push({
           id: `holding:${h.id}`,
           group: 'holding',
           title: h.name,
-          subtitle: [h.region, h.hectares ? `${h.hectares} ha` : ''].filter(Boolean).join(' · '),
+          subtitle: [h.region, h.hectares ? `${formatFigure(h.hectares, locale)} ha` : ''].filter(Boolean).join(' · '),
           href: `/dashboard?farm=${h.id}`,
-          badge: h.accessVia === 'staff' ? 'Staff' : h.role,
+          badge: labels.teamRole![h.accessVia === 'staff' ? 'staff' : h.role],
         })
       }
     }
@@ -91,16 +138,18 @@ export const WorkspaceSearchAction = new Action({
         const label = String(r.label ?? '')
         const kind = String(r.kind ?? '')
         const sev = String(r.severity ?? 'medium')
+        const kindName = labels.detectionKind![kind] ?? kind
+        const severityName = labels.detectionSeverity![sev] ?? sev
         if (!q && sev !== 'high')
           continue
-        if (matchesQuery(q, label, kind, sev, h.name, 'finding', 'detection')) {
+        if (matchesQuery(q, label, kind, kindName, sev, severityName, h.name, 'finding', 'detection', copy.dashboard.detections)) {
           items.push({
             id: `finding:${h.id}:${Number(r.id)}`,
             group: 'finding',
             title: label,
-            subtitle: `${h.name} · ${kind}`,
+            subtitle: `${h.name} · ${kindName}`,
             href: `/dashboard/detections?farm=${h.id}#detection-${Number(r.id)}-name`,
-            badge: sev,
+            badge: severityName,
             urgent: sev === 'high',
           })
         }
@@ -124,12 +173,12 @@ export const WorkspaceSearchAction = new Action({
         for (const r of rows) {
           const fname = String(r.name ?? '')
           const crop = String(r.crop ?? '')
-          if (matchesQuery(q, fname, crop, h.name, 'field', 'parcel')) {
+          if (matchesQuery(q, fname, crop, h.name, 'field', 'parcel', copy.dashboard.fields)) {
             items.push({
               id: `field:${h.id}:${Number(r.id)}`,
               group: 'field',
               title: fname,
-              subtitle: `${h.name}${crop ? ` · ${crop}` : ''}${r.hectares ? ` · ${Number(r.hectares)} ha` : ''}`,
+              subtitle: `${h.name}${crop ? ` · ${crop}` : ''}${r.hectares ? ` · ${formatFigure(Number(r.hectares), locale)} ha` : ''}`,
               href: `/dashboard/fields?farm=${h.id}`,
             })
           }
@@ -137,32 +186,22 @@ export const WorkspaceSearchAction = new Action({
       }
     }
 
-    // 4. Key workspace destinations & quick actions.
+    // 4. The pages of the console's own menu, so a search never offers one the menu hides.
+    const names = pageNames(locale)
+    const groupNames: Record<string, string> = { today: copy.dashboard.menuToday, land: copy.dashboard.menuLand, equipment: copy.dashboard.menuEquipment, holding: copy.dashboard.menuHolding }
+    const pageWords: Record<string, string> = copy.commandPalette.words
     const primary = holdings[0] ?? null
-    const pages: Array<WorkspaceSearchItem & { keywords: string, allowed: boolean }> = [
-      { id: 'page:notifications', group: 'page', title: 'Notifications & push alerts', subtitle: 'Inbox, browser Web Push, email preferences & Live Activities', href: '/dashboard/notifications', keywords: 'notifications inbox bell push email snooze live activity', allowed: true },
-      { id: 'page:high-findings', group: 'page', title: 'High-severity findings', subtitle: 'Open detections filtered to high severity first', href: primaryFarmId ? `/dashboard/detections?farm=${primaryFarmId}&severity=high` : '/dashboard/detections', badge: 'High', urgent: true, keywords: 'high severity findings detections urgent weed disease', allowed: !primary || scopedFieldIds(primary, 'detections:read')?.length !== 0 },
-      { id: 'page:live-activities', group: 'page', title: 'Live Activities (Dynamic Island & Web Dock)', subtitle: 'Active shifts, herding drives, and live sortie preview', href: '/dashboard/notifications#live-activities', keywords: 'live activity dynamic island shift drive sortie preview', allowed: true },
-      { id: 'page:portfolio', group: 'page', title: 'All holdings (Portfolio)', subtitle: 'Multi-holding operational overview & benchmarks', href: '/dashboard/portfolio', keywords: 'portfolio holdings all farms cooperative', allowed: true },
-      { id: 'page:support-view', group: 'page', title: 'View as user (Audited support view)', subtitle: 'Inspect demo or customer accounts in read-only mode', href: '/dashboard/portfolio#support-view', badge: 'Admin', keywords: 'impersonate login as user support view demo account', allowed: canSupportView },
-      { id: 'page:flights', group: 'page', title: 'Flights & schedule', subtitle: 'Upcoming sorties, history, and replays', href: `/dashboard/flights${farmSuffix}`, keywords: 'flights sorties calendar drone replay', allowed: !primary || scopedFieldIds(primary, 'flights:read')?.length !== 0 },
-      { id: 'page:weather', group: 'page', title: 'Field weather & spray windows', subtitle: 'Spray-safe hours and frost night warnings', href: `/dashboard/weather${farmSuffix}`, keywords: 'weather spray window frost wind forecast', allowed: true },
-      { id: 'page:security', group: 'page', title: 'Property security & compliance', subtitle: 'Incidents, lone worker timers, permits & EU scorecard', href: `/dashboard/security${farmSuffix}`, keywords: 'security alarm incident lone worker halt permit compliance', allowed: !primary || hasHoldingScopePermission(primary, 'security:read') },
-      { id: 'page:herding', group: 'page', title: 'Automated herding & welfare', subtitle: 'Herd drives, grazing locks, and veterinary withdrawals', href: `/dashboard/herding${farmSuffix}`, keywords: 'herding livestock cattle sheep drive welfare', allowed: !primary || hasHoldingScopePermission(primary, 'herding:read') },
-      { id: 'page:trees', group: 'page', title: 'Orchard trees & harvest boxes', subtitle: 'Adoptable trees, updates, and adopter shipments', href: `/dashboard/trees${farmSuffix}`, keywords: 'trees orchard adopt harvest shipment', allowed: !primary || scopedFieldIds(primary, 'fields:read')?.length !== 0 },
-      { id: 'page:fleet', group: 'page', title: 'Fleet & airworthiness', subtitle: 'Drones, battery cycles, EASA logbook & contractor tickets', href: `/dashboard/fleet${farmSuffix}`, keywords: 'fleet drone airworthy battery contractor', allowed: !primary || hasHoldingScopePermission(primary, 'fleet:read') },
-      { id: 'page:sustainability', group: 'page', title: 'Sustainability & GAP', subtitle: 'Input savings, spray journal & insurer certificate', href: `/dashboard/sustainability${farmSuffix}`, keywords: 'sustainability gap spray journal nitrogen herbicide', allowed: !primary || hasHoldingScopePermission(primary, 'sustainability:read') },
-      { id: 'page:integrations', group: 'page', title: 'Alerts & connections', subtitle: 'Quiet hours, deputy routing, webhooks & API keys', href: `/dashboard/integrations${farmSuffix}`, keywords: 'integrations webhooks api keys quiet hours deputy routing', allowed: !primary || hasHoldingScopePermission(primary, 'webhooks:manage') },
-      { id: 'page:account', group: 'page', title: 'Account, 2FA & privacy', subtitle: 'Profile, two-factor auth, weekly digest & GDPR export', href: '/account', keywords: 'account profile password 2fa two factor gdpr digest', allowed: true },
-    ]
-
-    for (const p of pages) {
-      if (!p.allowed)
-        continue
-      if (matchesQuery(q, p.title, p.subtitle, p.keywords)) {
-        const { keywords: _k, allowed: _a, ...item } = p
-        items.push(item)
-      }
+    const offer = (item: Omit<WorkspaceSearchItem, 'group'>, words: string) => {
+      if (matchesQuery(q, item.title, item.subtitle, words))
+        items.push({ ...item, group: 'page' })
+    }
+    if (primary && scopedFieldIds(primary, 'detections:read')?.length !== 0)
+      offer({ id: 'page:high-findings', title: copy.commandPalette.highFindings, subtitle: names.detections!, href: `/dashboard/detections?farm=${primary.id}&severity=high`, badge: labels.detectionSeverity!.high, urgent: true }, 'high severity findings urgent')
+    if (canSupportView)
+      offer({ id: 'page:support-view', title: copy.commandPalette.supportView, subtitle: copy.commandPalette.supportViewNote, href: '/dashboard/portfolio#support-view' }, 'impersonate login as user support view demo account')
+    for (const group of consoleMenu(primary, '')) {
+      for (const section of group.sections)
+        offer({ id: `page:${section.id}`, title: names[section.id]!, subtitle: groupNames[group.id]!, href: section.everyHolding ? section.href : `${section.href}${farmSuffix}` }, `${PAGE_WORDS[section.id]} ${pageWords[section.id] ?? ''}`)
     }
 
     return Response.json({ ok: true, items: items.slice(0, 24) }, { status: 200, headers: PRIVATE_JSON })

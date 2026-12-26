@@ -1593,7 +1593,10 @@
     "herdsSummaryOne": "{count} herd, {head} head",
     "herdsSummaryOther": "{count} herds, {head} head",
     "capabilitiesConfigured": "{configured} of {total} configured",
-    "complianceNoRecords": "Compliance: not enough records"
+    "complianceNoRecords": "Compliance: not enough records",
+    "moreRows": "More that are not shown here: {count}",
+    "notRecorded": "Not recorded",
+    "notInRole": "Not part of your role"
   },
   "detail": {
     "moreIn": "More in"
@@ -2391,7 +2394,7 @@
     "dashHerdingTitle": "Herding - Open Farming",
     "dashHerdingDesc": "Moves waiting on your say-so, and the record of every one that has been flown.",
     "dashIntegrationsTitle": "Alerts & connections - Open Farming",
-    "dashIntegrationsDesc": "Manage signed outbound webhooks, scoped machine API keys, live SSE streams, and quiet-hours alert routing.",
+    "dashIntegrationsDesc": "Send events to other systems, manage keys for machines, and choose who is alerted and when.",
     "dashPortfolioTitle": "Cooperative portfolio - Open Farming",
     "dashPortfolioDesc": "Multi-holding operational rollup across all owned and delegated holdings.",
     "dashNotificationsTitle": "Notifications - Open Farming",
@@ -2710,7 +2713,7 @@
     "refusedNotAllowed": "Your role on this holding does not allow this.",
     "refusedInvalid": "Nothing was saved. Check what you entered and try again.",
     "refusedTooMany": "Too many attempts. Wait a minute and try again.",
-    "sthRootLabel": "STH root",
+    "sthRootLabel": "check value",
     "receiptLabel": "receipt",
     "opsNetworkError": "Network error running security operation.",
     "clipboardUnavailable": "Clipboard access is unavailable. Copy the token manually from the box above.",
@@ -2837,10 +2840,10 @@
     "canaryUnit": "decoys",
     "breakGlassUnit": "emergency access",
     "killSwitchesMonitored": "Features you can pause",
-    "exportOcsf": "Export OCSF SIEM (NDJSON)",
-    "exportCef": "Export ArcSight CEF",
-    "inspectMerkle": "Inspect Merkle Root",
-    "exportSbom": "Export CRA SBOM",
+    "exportOcsf": "Security events as OCSF (NDJSON)",
+    "exportCef": "Security events as CEF (ArcSight)",
+    "inspectMerkle": "Check value of the audit trail",
+    "exportSbom": "Software parts list (SBOM)",
     "downloadSdk": "Download TypeScript SDK",
     "opMintCanary": "Create a decoy credential",
     "opMintCanaryDone": "Canary tripwire minted for this holding.",
@@ -2984,7 +2987,7 @@
     "errGdprBreach": "Could not save the GDPR breach entry. Check the required fields and try again.",
     "errGdprDsar": "Could not save the GDPR data subject request. Check the required fields and try again.",
     "complianceTitle": "EU regulatory compliance & GDPR governance",
-    "complianceRopaExport": "Export Art. 30 RoPA (JSON)",
+    "complianceRopaExport": "Record of processing activities (Art. 30, JSON)",
     "complianceSignagePrint": "Print BDSG §4 entrance sign",
     "complianceScorecardExport": "Export scorecard (JSON)",
     "pillarAviation": "EU Aviation",
@@ -3317,7 +3320,8 @@
     "deliveryFailedRetry": "Failed ({error}), attempt {attempt}. Next attempt in about {minutes} min",
     "developerBody": "Technical files for whoever connects your software to Open Farming.",
     "openApiFile": "API description (OpenAPI)",
-    "partsList": "Software parts list (SBOM)"
+    "partsList": "Software parts list (SBOM)",
+    "deliveryDone": "Delivered (HTTP {status})"
   },
   "teamConsole": {
     "confirmRevokeGrant": "Revoke team access for this member?",
@@ -3366,7 +3370,9 @@
       "security": "Security incidents",
       "halt": "Emergency halt"
     },
-    "mayUse": "Allowed"
+    "mayUse": "Allowed",
+    "grantedTitle": "You now have access to {farm}",
+    "grantedBody": "Role: {role}. Given by {person}."
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Field added.",
@@ -3503,7 +3509,7 @@
     "certHeading": "Open Farming Official Compliance & Risk Certificate",
     "title": "Sustainability and records",
     "unsprayedShare": "{percent}% unsprayed",
-    "coverageInsufficient": "Not enough flight data yet",
+    "coverageInsufficient": "Not enough flights and spray records yet",
     "duevCompliant": "Fertiliser rules (Düngeverordnung) met",
     "duevCheckRequired": "Fertiliser rules (Düngeverordnung) need a check",
     "exportCapCsv": "CAP records (CSV)",
@@ -3592,7 +3598,8 @@
     "treatedTitle": "Sprayed so far this year",
     "treatedNote": "{applied} ha counting every pass, {prescribed} ha planned and ready",
     "addLot": "Add a step for a lot",
-    "addLockout": "Add a spraying"
+    "addLockout": "Add a spraying",
+    "savingsBasis": "Savings are modelled, not measured. They compare the hectares left unsprayed with a full pass at {litres} L and {cost} per hectare and {co2} kg CO2e."
   },
   "fleetConsole": {
     "title": "Drones and machines",
@@ -3685,16 +3692,16 @@
     "solarTitle": "Power from solar panels",
     "newTicket": "New job for a contractor",
     "examplesTitle": "Sample calculations",
-    "okOccurrenceRecorded": "EASA aviation occurrence recorded and 72-hour ECCAIRS clock started.",
-    "okOccurrenceReported": "ECCAIRS authority filing reference saved.",
+    "okOccurrenceRecorded": "Occurrence recorded. Report it to the authority within 72 hours if it has to be reported.",
+    "okOccurrenceReported": "The authority's reference is saved.",
     "okOccurrenceReleased": "Inspector grounding release recorded on the audit trail.",
     "errOccurrence": "Could not save the aviation occurrence update. Check the fields and try again.",
     "easaOccTitle": "EASA 72-hour occurrences & grounding holds",
-    "easaOccExportEccairs": "Export ECCAIRS 2 JSON",
+    "easaOccExportEccairs": "Occurrences for the authority (ECCAIRS 2, JSON)",
     "easaOccEmpty": "No Reg. (EU) 376/2014 aviation occurrences recorded on this holding.",
     "easaOccColId": "ID",
     "easaOccColKind": "Event kind",
-    "easaOccColDeadline": "72 h ECCAIRS deadline",
+    "easaOccColDeadline": "Report within 72 hours",
     "easaOccColGrounding": "Airframe hold",
     "easaOccOverdue": "Overdue",
     "easaOccGrounded": "Grounded",
@@ -3708,10 +3715,11 @@
     "easaOccReleaseBtn": "Release hold",
     "easaOccReleaseEvidence": "Inspection evidence (min 12 chars)",
     "easaOccReported": "Filed",
-    "easaOccMarkReported": "Log ECCAIRS filing",
-    "easaOccEccairsRef": "ECCAIRS 2 reference",
+    "easaOccMarkReported": "Record the report",
+    "easaOccEccairsRef": "Reference from the authority (ECCAIRS 2)",
     "easaOccCorrectiveAction": "Corrective action (optional)",
-    "easaOccMarkReportedBtn": "Save filing"
+    "easaOccMarkReportedBtn": "Save filing",
+    "noReportNeeded": "No report needed"
   },
   "weatherConsole": {
     "show": "Show",
@@ -3761,7 +3769,8 @@
     "freezing": "Freezing, 0 °C",
     "lowest": "Coldest: {value} on {day}, {time}.",
     "alertsLink": "Frost & spray alerts",
-    "frostBanner": "Frost forecast on {day}: down to {lowest} around {at}."
+    "frostBanner": "Frost forecast on {day}: down to {lowest} around {at}.",
+    "beesNone": "None that day"
   },
   "portfolioConsole": {
     "title": "All farms",
@@ -4332,6 +4341,16 @@
       "fulfilled": "Done",
       "partially_fulfilled_statutory_override": "Done in part, the rest must be kept by law",
       "refused_unfounded": "Refused as unfounded"
+    },
+    "flightOccurrence": {
+      "fatal_or_serious_injury": "Somebody was killed or badly hurt",
+      "manned_aircraft_collision_or_airprox": "Collision or near miss with a manned aircraft",
+      "flyaway_or_loss_of_containment": "The drone flew away or left its area",
+      "ground_impact_populated_area": "Crash near people",
+      "c2_or_fts_failure": "Lost control link or failed emergency stop",
+      "battery_thermal_runaway": "Battery fire or overheating",
+      "airspace_incursion": "Flew into closed airspace",
+      "minor_technical_defect": "Small technical fault"
     }
   },
   "diagrams": {
@@ -5262,7 +5281,8 @@
       "weather": "It waits for better weather.",
       "weather_unknown": "It waits for a weather report. Without one it does not take off."
     },
-    "thisFlight": "This flight"
+    "thisFlight": "This flight",
+    "neverSeen": "Not yet"
   },
   "staffView": {
     "title": "Staff view.",
@@ -5710,7 +5730,7 @@
     "okDeviceRemoved": "Push device removed.",
     "errInvalid": "That notification action could not be completed.",
     "openHighOnly": "High severity only",
-    "liveActivitiesTitle": "Live Activities (iOS Dynamic Island & Web Dock)",
+    "liveActivitiesTitle": "Happening now",
     "liveActivitiesBody": "Real-time progress and countdowns for active lone-worker safety shifts, herding drives, and drone scouting sorties, synced to both the console top dock and Craft iOS Lock Screen Live Activities.",
     "liveActivitiesEmpty": "No active field shifts, herding drives, or flights right now. Start a live preview above to test the Live Activity dock.",
     "startLivePreviewBtn": "Start live preview",
@@ -5730,11 +5750,11 @@
     "okLiveRemoved": "Live Activity device token removed.",
     "soundOn": "Sound on",
     "soundOff": "Sound off",
-    "okFlushed": "Pending alert outbox flushed.",
+    "okFlushed": "Waiting alerts were sent again.",
     "outboxWaitingOne": "{count} delivery waiting in outbox",
     "outboxWaitingOther": "{count} deliveries waiting in outbox",
-    "outboxClear": "Outbox clear",
-    "flushOutboxBtn": "Flush pending queue",
+    "outboxClear": "No alerts are waiting",
+    "flushOutboxBtn": "Send waiting alerts now",
     "exportJsonBtn": "Export JSON",
     "docsGuideLink": "Preview all alerts",
     "searchPlaceholder": "Filter notifications by keyword or farm...",
@@ -5753,7 +5773,17 @@
     "testEmailUnconfirmed": "No email was sent, because your address is not confirmed yet.",
     "testPushNone": "No device is set up for push messages.",
     "testPush": "Push messages delivered: {delivered} of {devices}.",
-    "emailOwnerOnly": "Alert emails go to the owner of the holding. In the app and on your devices you are told here."
+    "emailOwnerOnly": "Alert emails go to the owner of the holding. In the app and on your devices you are told here.",
+    "deliverySent": "Sent",
+    "deliveryNotSent": "Not sent",
+    "deliveryChannel": {
+      "push": "Push message",
+      "email": "Email",
+      "database": "Inbox",
+      "sms": "Text message"
+    },
+    "inboxFailed": "Your notifications could not be read. Reload the page to try again.",
+    "nothingYet": "You have no notifications yet."
   },
   "commandPalette": {
     "openAria": "Open quick jump (Cmd+K)",
@@ -5763,7 +5793,27 @@
     "loading": "Searching workspace...",
     "resultsAria": "Quick jump results",
     "hintNav": "Up/Down to move · Enter to open · Esc to close",
-    "hintNotif": "Alt+N for notifications"
+    "hintNotif": "Alt+N for notifications",
+    "highFindings": "Findings to look at first",
+    "supportView": "View as a user",
+    "supportViewNote": "Read only, and recorded",
+    "words": {
+      "flights": "sorties schedule",
+      "detections": "weeds disease",
+      "weather": "spray frost",
+      "herding": "livestock",
+      "security": "alarm lone worker",
+      "fields": "land herds",
+      "seasons": "yield margin",
+      "trees": "adopters boxes",
+      "sustainability": "spray journal",
+      "fleet": "battery contractor",
+      "team": "invite",
+      "integrations": "webhooks keys",
+      "notifications": "inbox push",
+      "account": "password privacy",
+      "drone": "connect"
+    }
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

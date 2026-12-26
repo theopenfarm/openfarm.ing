@@ -67,6 +67,7 @@ const decoratedLive = liveActivities.map(a => ({
 const decoratedDeliveries = deliveries.map(d => ({
   ...d,
   sentText: strings.formatDateTime(d.sentAt),
+  outcomeText: `${copy.notificationsCenter.deliveryChannel[d.channel] ?? d.channel} · ${d.status === 'sent' ? copy.notificationsCenter.deliverySent : copy.notificationsCenter.deliveryNotSent}`,
 }))
 const decoratedItems = inbox.items.map(item => ({
   ...item,
@@ -281,13 +282,13 @@ async function handleDisablePush() {
                   </div>
                   <div class="flex flex-wrap gap-2">
                     @if (row.highFindings > 0)
-                      <a href="{{ row.highDetectionsHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openHighOnly}</a>
+                      <a href="{{ row.highDetectionsHref }}" aria-label="{t:notificationsCenter.openHighOnly}: {{ row.farmName }}" class="console-chip console-chip-link">{t:notificationsCenter.openHighOnly}</a>
                     @endif
                     @if (row.openFindings > 0)
-                      <a href="{{ row.detectionsHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openDetections}</a>
+                      <a href="{{ row.detectionsHref }}" aria-label="{t:notificationsCenter.openDetections}: {{ row.farmName }}" class="console-chip console-chip-link">{t:notificationsCenter.openDetections}</a>
                     @endif
                     @if (row.openIncidents > 0)
-                      <a href="{{ row.securityHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openSecurity}</a>
+                      <a href="{{ row.securityHref }}" aria-label="{t:notificationsCenter.openSecurity}: {{ row.farmName }}" class="console-chip console-chip-link">{t:notificationsCenter.openSecurity}</a>
                     @endif
                   </div>
                 </li>
@@ -340,7 +341,7 @@ async function handleDisablePush() {
                       <span class="text-[0.74rem] text-[var(--text-3)] telemetry">@if (act.state.trailingText){{ act.state.trailingText }} · @endif{{ act.updatedText }}</span>
                     </div>
                   </div>
-                  <a href="{{ act.actionHref }}" class="console-chip console-chip-link">{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}</a>
+                  <a href="{{ act.actionHref }}" aria-label="{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}: {{ act.title }}" class="console-chip console-chip-link">{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}</a>
                 </li>
               @endforeach
             </ul>
@@ -351,7 +352,7 @@ async function handleDisablePush() {
             <ul class="m-0 mt-3 p-0 pt-3 list-none text-[0.8rem] border-[var(--line-soft)] border-t divide-[var(--line-soft)] divide-y">
               @foreach (liveTokens as tok)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-1.5">
-                  <span><strong id="live-tok-{{ tok.id }}-name">{{ tok.deviceLabel }}</strong> · <code class="text-[0.74rem]">{{ tok.kind }}:{{ tok.entityId }}</code></span>
+                  <span><strong id="live-tok-{{ tok.id }}-name">{{ tok.deviceLabel }}</strong></span>
                   <form method="POST" action="/api/live-activities/unregister">
                     <input type="hidden" name="id" value="{{ tok.id }}">
                     <button type="submit" class="console-chip" aria-describedby="live-tok-{{ tok.id }}-name">{t:notificationsCenter.removeDevice}</button>
@@ -412,7 +413,7 @@ async function handleDisablePush() {
                     @endif
                   </div>
                   <div class="flex flex-wrap gap-1.5 items-center shrink-0">
-                    <a href="{{ item.href }}" class="console-chip console-chip-link">{t:notificationsCenter.openItem}</a>
+                    <a href="{{ item.href }}" aria-label="{t:notificationsCenter.openItem}: {{ item.title }}" class="console-chip console-chip-link">{t:notificationsCenter.openItem}</a>
                     @if (!isSupportView)
                       @if (item.isUnread)
                         <form method="POST" action="/api/notifications/read">
@@ -429,8 +430,17 @@ async function handleDisablePush() {
                 </li>
               @endforeach
             </ul>
+            @if (inbox.matchingCount > decoratedItems.length)
+              <p class="m-0 mt-2 console-note">{{ strings.fillPlaceholders(copy.dashboard.moreRows, { count: inbox.matchingCount - decoratedItems.length }) }}</p>
+            @endif
           @else
-            <p class="mt-3 text-[0.86rem] text-[var(--text-3)]">{t:notificationsCenter.emptyInbox}</p>
+            @if (inbox.failed)
+              <p role="alert" class="mt-3 console-banner console-banner-error">{t:notificationsCenter.inboxFailed}</p>
+            @elseif (inbox.totalCount === 0)
+              <p class="mt-3 text-[0.86rem] text-[var(--text-3)]">{t:notificationsCenter.nothingYet}</p>
+            @else
+              <p class="mt-3 text-[0.86rem] text-[var(--text-3)]">{t:notificationsCenter.emptyInbox}</p>
+            @endif
           @endif
         </section>
 
@@ -469,7 +479,7 @@ async function handleDisablePush() {
                     <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                       <div>
                         <strong id="push-dev-{{ dev.id }}-name">{{ dev.deviceLabel }}</strong>
-                        <span class="block text-[0.74rem] text-[var(--text-3)] telemetry">{{ dev.kind }} · {{ dev.endpointHost }}</span>
+                        <span class="block text-[0.74rem] text-[var(--text-3)] telemetry">{{ dev.endpointHost }}</span>
                       </div>
                       <form method="POST" action="/api/notifications/push/unsubscribe">
                         <input type="hidden" name="id" value="{{ dev.id }}">
@@ -590,7 +600,7 @@ async function handleDisablePush() {
               @foreach (decoratedDeliveries as d)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                   <div>
-                    <span class="state-tag @if (d.status === 'sent') state-active @else state-requested @endif">{{ d.channel }} · {{ d.status }}</span>
+                    <span class="state-tag @if (d.status === 'sent') state-active @else state-requested @endif">{{ d.outcomeText }}</span>
                     <strong class="ml-1.5">{{ d.subject }}</strong>
                     <span class="block text-[0.74rem] text-[var(--text-3)] telemetry">{{ d.recipient }}@if (d.error) · {{ d.error }}@endif</span>
                   </div>

@@ -16,6 +16,7 @@ import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
 import { WEBHOOK_EVENT_TYPES } from '../../app/Support/integrations/webhooks'
 import { EDGE_DEVICE_CLASSES } from '../../app/Support/security/edge-enrollment'
 import { EMERGENCY_RESPONDER_KINDS } from '../../app/Support/security/emergency-pass'
+import { EASA_OCCURRENCE_KINDS } from '../../app/Support/fleet/easa-occurrence'
 import { GDPR_BREACH_DATA_CATEGORIES, GDPR_BREACH_IMPACTS, GDPR_DSAR_RIGHTS, GDPR_DSAR_STATUSES } from '../../app/Support/security/gdpr-governance'
 import { INCIDENT_DISMISS_REASONS } from '../../app/Support/security/incidents'
 import { SOLO_TASK_TYPES } from '../../app/Support/security/lone-worker-safety'
@@ -104,6 +105,7 @@ const DOMAINS: Record<string, () => string[]> = {
   killSwitchReason: () => sourceUnion('app/Support/security/feature-killswitch.ts', 'type HoldingFeatureStateReason = '),
   complianceStatus: () => sourceUnion('app/Support/security/compliance-scorecard.ts', 'type PillarStatus = '),
   complianceFinding: () => complianceFindingCodes(),
+  flightOccurrence: () => [...EASA_OCCURRENCE_KINDS],
   gdprBreachCategory: () => [...GDPR_BREACH_DATA_CATEGORIES],
   gdprBreachImpact: () => [...GDPR_BREACH_IMPACTS],
   gdprBreachOutcome: () => sourceUnion('app/Support/security/gdpr-governance.ts', 'triageOutcome: '),

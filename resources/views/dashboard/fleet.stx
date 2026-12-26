@@ -56,11 +56,14 @@ const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 
   { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, maxRatedCycles: 300, cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
   { packSerial: 'BAT-A-02', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 8.8, cycleCount: 118, maxRatedCycles: 300, cellInternalResistanceMOhm: 6.2, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
 ])
-const contractorTickets = primaryFarmId ? contractor.listContractorTickets(primaryFarmId).slice(0, 8) : []
-const easaOccurrences = primaryFarmId ? easaOccMod.listEasaOccurrences(primaryFarmId).slice(0, 12) : []
+const { openFirst } = await import(nodePath.join(process.cwd(), 'app/Support/open-first.ts'))
+const ticketList = openFirst(primaryFarmId ? contractor.listContractorTickets(primaryFarmId) : [], ticket => ticket.status === 'dispatched' || ticket.status === 'review', 8)
+const contractorTickets = ticketList.rows
+const occurrenceList = openFirst(primaryFarmId ? easaOccMod.listEasaOccurrences(primaryFarmId) : [], occ => (occ.groundingRequired && !occ.groundingReleasedAt) || (occ.mandatory72hReport && !occ.reportedToAuthorityAt), 12)
+const easaOccurrences = occurrenceList.rows
 const easaOccKinds = easaOccMod.EASA_OCCURRENCE_KINDS
 const now = new Date()
-const nowIso = now.toISOString()
+const latestMinute = (await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))).isoToWallMinute(now.toISOString())
 
 const dbDrones = primaryFarmId ? await safely(() => Drone.where('farm_id', primaryFarmId).get(), []) : []
 
@@ -144,6 +147,7 @@ const fleetLede = [
   strings.countText(assets.length, copy.fleetConsole.assetsOne, copy.fleetConsole.assetsOther),
   strings.countText(holdings.length, copy.fleetConsole.holdingsOne, copy.fleetConsole.holdingsOther),
 ].join(' · ')
+const moreText = hidden => strings.fillPlaceholders(copy.dashboard.moreRows, { count: hidden })
 const adrCases = adrManifest.fireproofContainmentCasesRequired
 const adrSummary = strings.fillPlaceholders(adrCases === 1 ? copy.fleetConsole.adrSummaryOne : copy.fleetConsole.adrSummaryOther, {
   approved: adrManifest.approvedPacks,
@@ -264,7 +268,7 @@ onDestroy(() => {
                         <strong class="block mt-1 text-[0.76rem]">{t:fleetConsole.inspectionDue}</strong>
                       @endif
                     </td>
-                    <td class="telemetry">{{ Number.isFinite(item.batteryCycles) ? item.batteryCycles : '-' }} / {{ item.maxBatteryCycles }}</td>
+                    <td class="telemetry">{{ Number.isFinite(item.batteryCycles) ? item.batteryCycles : copy.dashboard.notRecorded }} / {{ item.maxBatteryCycles }}</td>
                   </tr>
                 @endforeach
               </tbody>
@@ -341,7 +345,7 @@ onDestroy(() => {
         @endif
 
         <section class="mt-4 console-panel">
-              <h2 class="console-panel-title">{t:fleetConsole.ticketsTitle} ({{ contractorTickets.length }})</h2>
+              <h2 class="console-panel-title">{t:fleetConsole.ticketsTitle} ({{ contractorTickets.length + ticketList.hidden }})</h2>
             @if (contractorTickets.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (contractorTickets as tk)
@@ -389,6 +393,9 @@ onDestroy(() => {
                   </li>
                 @endforeach
               </ul>
+              @if (ticketList.hidden > 0)
+                <p class="m-0 mt-2 console-note">{{ moreText(ticketList.hidden) }}</p>
+              @endif
             @else
               <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:fleetConsole.noTickets}</p>
             @endif
@@ -476,24 +483,31 @@ onDestroy(() => {
                     <tr>
                       <td id="easa-occ-{{ occ.occurrenceId }}" class="telemetry">{{ occ.occurrenceId }}</td>
                       <td class="telemetry">{{ occ.assetSerial }}</td>
-                      <td>{{ occ.kind }}</td>
+                      <td>{t:enums.flightOccurrence.{{ occ.kind }}}</td>
                       <td class="telemetry">
                         @if (occ.reportedToAuthorityAt)
                           <span>{t:fleetConsole.easaOccReported} · {{ occ.eccairsReference }}</span>
                         @elseif (occ.overdue72h)
                           <strong>{t:fleetConsole.easaOccOverdue}</strong>
                         @else
-                          {{ occ.reportingDeadlineAt ? strings.formatDateTime(occ.reportingDeadlineAt) : '-' }}
+                          {{ occ.reportingDeadlineAt ? strings.formatDateTime(occ.reportingDeadlineAt) : copy.fleetConsole.noReportNeeded }}
                         @endif
                         @if (canWriteFleet && occ.mandatory72hReport && !occ.reportedToAuthorityAt)
                           <details class="mt-1.5">
                             <summary aria-describedby="easa-occ-{{ occ.occurrenceId }}" class="cursor-pointer font-semibold text-[0.76rem]">{t:fleetConsole.easaOccMarkReported}</summary>
                             <form method="POST" action="/api/fleet/occurrences" class="grid gap-1.5 mt-1.5">
+                              @include('form-refusal.stx')
                               <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                               <input type="hidden" name="operation" value="mark_reported">
                               <input type="hidden" name="occurrence_id" value="{{ occ.occurrenceId }}">
-                              <input type="text" name="eccairs_reference" required maxlength="120" placeholder="{t:fleetConsole.easaOccEccairsRef}" class="flight-input">
-                              <input type="text" name="corrective_action" maxlength="1000" placeholder="{t:fleetConsole.easaOccCorrectiveAction}" class="flight-input">
+                              <label class="grid gap-1 text-[0.76rem]">
+                                <span>{t:fleetConsole.easaOccEccairsRef}</span>
+                                <input type="text" name="eccairs_reference" required maxlength="120" class="flight-input">
+                              </label>
+                              <label class="grid gap-1 text-[0.76rem]">
+                                <span>{t:fleetConsole.easaOccCorrectiveAction}</span>
+                                <input type="text" name="corrective_action" maxlength="1000" class="flight-input">
+                              </label>
                               <button type="submit" aria-describedby="easa-occ-{{ occ.occurrenceId }}" class="w-fit capability-button">{t:fleetConsole.easaOccMarkReportedBtn}</button>
                             </form>
                           </details>
@@ -504,10 +518,14 @@ onDestroy(() => {
                           <strong class="telemetry">{t:fleetConsole.easaOccGrounded}</strong>
                           @if (canWriteFleet)
                             <form method="POST" action="/api/fleet/occurrences" class="grid gap-1.5 mt-2">
+                              @include('form-refusal.stx')
                               <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                               <input type="hidden" name="operation" value="release_grounding">
                               <input type="hidden" name="occurrence_id" value="{{ occ.occurrenceId }}">
-                              <input type="text" name="evidence" required minlength="12" maxlength="1000" placeholder="{t:fleetConsole.easaOccReleaseEvidence}" class="flight-input">
+                              <label class="grid gap-1 text-[0.76rem]">
+                                <span>{t:fleetConsole.easaOccReleaseEvidence}</span>
+                                <input type="text" name="evidence" required minlength="12" maxlength="1000" class="flight-input">
+                              </label>
                               <button type="submit" aria-describedby="easa-occ-{{ occ.occurrenceId }}" class="w-fit capability-button">{t:fleetConsole.easaOccReleaseBtn}</button>
                             </form>
                           @endif
@@ -522,11 +540,15 @@ onDestroy(() => {
                 </tbody>
               </table>
             </div>
+            @if (occurrenceList.hidden > 0)
+              <p class="m-0 mt-2 console-note">{{ moreText(occurrenceList.hidden) }}</p>
+            @endif
           @endif
           @if (canWriteFleet)
             <details class="mt-4 pt-3 border-[var(--line-soft)] border-t">
               <summary class="cursor-pointer font-semibold text-[0.86rem]">{t:fleetConsole.easaOccLogNew}</summary>
               <form method="POST" action="/api/fleet/occurrences" class="grid gap-2.5 sm:grid-cols-2 mt-3">
+                @include('form-refusal.stx')
                 <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                 <input type="hidden" name="operation" value="record">
                 <label class="grid gap-1 text-[0.78rem]">
@@ -535,15 +557,16 @@ onDestroy(() => {
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:fleetConsole.easaOccColKind}</span>
-                  <select name="kind" class="flight-input">
+                  <select name="kind" required class="flight-input">
+                    <option value="">{t:securityConsole.choose}</option>
                     @foreach (easaOccKinds as occKind)
-                      <option value="{{ occKind }}">{{ occKind }}</option>
+                      <option value="{{ occKind }}">{t:enums.flightOccurrence.{{ occKind }}}</option>
                     @endforeach
                   </select>
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:fleetConsole.easaOccOccurredAt}</span>
-                  <input type="text" name="occurred_at_iso" value="{{ nowIso }}" required class="flight-input">
+                  <input type="datetime-local" name="occurred_at_iso" max="{{ latestMinute }}" required class="flight-input">
                 </label>
                 <label class="grid gap-1 sm:col-span-2 text-[0.78rem]">
                   <span>{t:fleetConsole.easaOccSummary}</span>

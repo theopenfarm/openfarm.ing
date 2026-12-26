@@ -1593,7 +1593,10 @@
     "herdsSummaryOne": "{count} kudde, {head} dieren",
     "herdsSummaryOther": "{count} kuddes, {head} dieren",
     "capabilitiesConfigured": "{configured} van {total} ingericht",
-    "complianceNoRecords": "Naleving: te weinig gegevens"
+    "complianceNoRecords": "Naleving: te weinig gegevens",
+    "moreRows": "Meer die hier niet worden getoond: {count}",
+    "notRecorded": "Niet vastgelegd",
+    "notInRole": "Geen onderdeel van uw rol"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -2391,7 +2394,7 @@
     "dashHerdingTitle": "Kudde verplaatsen - Open Farming",
     "dashHerdingDesc": "Verplaatsingen die op uw akkoord wachten, en het verslag van elke verplaatsing die al is gevlogen.",
     "dashIntegrationsTitle": "Meldingen & koppelingen - Open Farming",
-    "dashIntegrationsDesc": "Ondertekende uitgaande webhooks, afgebakende API-sleutels voor machines, live SSE-streams en het doorsturen van meldingen tijdens stille uren beheren.",
+    "dashIntegrationsDesc": "Stuur gebeurtenissen naar andere systemen, beheer sleutels voor machines en kies wie wanneer wordt gewaarschuwd.",
     "dashPortfolioTitle": "Coöperatieportfolio - Open Farming",
     "dashPortfolioDesc": "Overzicht over alle eigen en gedelegeerde bedrijven samen.",
     "dashNotificationsTitle": "Meldingen - Open Farming",
@@ -2710,7 +2713,7 @@
     "refusedNotAllowed": "Uw rol op dit bedrijf staat dit niet toe.",
     "refusedInvalid": "Er is niets opgeslagen. Controleer uw invoer en probeer het opnieuw.",
     "refusedTooMany": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
-    "sthRootLabel": "STH-root",
+    "sthRootLabel": "controlewaarde",
     "receiptLabel": "ontvangstbewijs",
     "opsNetworkError": "Netwerkfout bij het uitvoeren van de beveiligingshandeling.",
     "clipboardUnavailable": "Geen toegang tot het klembord. Kopieer het token handmatig uit het vak hierboven.",
@@ -2837,10 +2840,10 @@
     "canaryUnit": "lokmiddelen",
     "breakGlassUnit": "noodtoegang",
     "killSwitchesMonitored": "Functies die u kunt pauzeren",
-    "exportOcsf": "OCSF-SIEM exporteren (NDJSON)",
-    "exportCef": "ArcSight-CEF exporteren",
-    "inspectMerkle": "Merkle-root bekijken",
-    "exportSbom": "CRA-SBOM exporteren",
+    "exportOcsf": "Beveiligingsgebeurtenissen als OCSF (NDJSON)",
+    "exportCef": "Beveiligingsgebeurtenissen als CEF (ArcSight)",
+    "inspectMerkle": "Controlewaarde van het controlespoor",
+    "exportSbom": "Softwarestuklijst (SBOM)",
     "downloadSdk": "TypeScript-SDK downloaden",
     "opMintCanary": "Lokmiddel aanmaken",
     "opMintCanaryDone": "Canary-struikeldraad aangemaakt voor dit bedrijf.",
@@ -2984,7 +2987,7 @@
     "errGdprBreach": "Het AVG-datalek kon niet worden opgeslagen. Controleer de verplichte velden.",
     "errGdprDsar": "Het AVG-verzoek kon niet worden opgeslagen. Controleer de verplichte velden.",
     "complianceTitle": "EU-naleving & AVG-beheer",
-    "complianceRopaExport": "Exporteer Art. 30-register (JSON)",
+    "complianceRopaExport": "Register van verwerkingsactiviteiten (art. 30, JSON)",
     "complianceSignagePrint": "BDSG §4-toegangsbord afdrukken",
     "complianceScorecardExport": "Scorecard exporteren (JSON)",
     "pillarAviation": "EU-luchtvaart",
@@ -3317,7 +3320,8 @@
     "deliveryFailedRetry": "Mislukt ({error}), poging {attempt}. Volgende poging over ongeveer {minutes} min.",
     "developerBody": "Technische bestanden voor wie uw software met Open Farming verbindt.",
     "openApiFile": "API-beschrijving (OpenAPI)",
-    "partsList": "Softwarestuklijst (SBOM)"
+    "partsList": "Softwarestuklijst (SBOM)",
+    "deliveryDone": "Afgeleverd (HTTP {status})"
   },
   "teamConsole": {
     "confirmRevokeGrant": "Teamtoegang voor dit lid intrekken?",
@@ -3366,7 +3370,9 @@
       "security": "Beveiligingsincidenten",
       "halt": "Noodstop"
     },
-    "mayUse": "Toegestaan"
+    "mayUse": "Toegestaan",
+    "grantedTitle": "U hebt nu toegang tot {farm}",
+    "grantedBody": "Rol: {role}. Gegeven door {person}."
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Perceel aangemaakt.",
@@ -3503,7 +3509,7 @@
     "certHeading": "Officieel compliance- en risicocertificaat van Open Farming",
     "title": "Duurzaamheid en administratie",
     "unsprayedShare": "{percent}% onbespoten",
-    "coverageInsufficient": "Nog te weinig vluchtgegevens",
+    "coverageInsufficient": "Nog te weinig vluchten en spuitregistraties",
     "duevCompliant": "Aan de mestregels (Düngeverordnung) voldaan",
     "duevCheckRequired": "Mestregels (Düngeverordnung) nakijken",
     "exportCapCsv": "GLB-gegevens (CSV)",
@@ -3592,7 +3598,8 @@
     "treatedTitle": "Dit jaar bespoten",
     "treatedNote": "{applied} ha met alle werkgangen, {prescribed} ha gepland en klaar",
     "addLot": "Stap van een partij toevoegen",
-    "addLockout": "Bespuiting toevoegen"
+    "addLockout": "Bespuiting toevoegen",
+    "savingsBasis": "De besparingen zijn berekend, niet gemeten. Ze vergelijken de niet bespoten hectares met een volledige werkgang van {litres} l en {cost} per hectare en {co2} kg CO2e."
   },
   "fleetConsole": {
     "title": "Drones en machines",
@@ -3685,16 +3692,16 @@
     "solarTitle": "Stroom van zonnepanelen",
     "newTicket": "Nieuwe opdracht voor een loonwerker",
     "examplesTitle": "Voorbeeldberekeningen",
-    "okOccurrenceRecorded": "EASA-voorval vastgelegd en 72-uurs ECCAIRS-termijn gestart.",
-    "okOccurrenceReported": "ECCAIRS-meldingsnummer opgeslagen.",
+    "okOccurrenceRecorded": "Voorval vastgelegd. Meld het binnen 72 uur bij de autoriteit als dat verplicht is.",
+    "okOccurrenceReported": "Het kenmerk van de autoriteit is opgeslagen.",
     "okOccurrenceReleased": "Vrijgave door inspecteur vastgelegd in het controlelogboek.",
     "errOccurrence": "Het luchtvaartvoorval kon niet worden opgeslagen. Controleer de velden.",
     "easaOccTitle": "EASA 72-uursvoorvallen & vliegverboden",
-    "easaOccExportEccairs": "Exporteer ECCAIRS 2 JSON",
+    "easaOccExportEccairs": "Voorvallen voor de autoriteit (ECCAIRS 2, JSON)",
     "easaOccEmpty": "Geen voorvallen onder Verordening (EU) 376/2014 geregistreerd.",
     "easaOccColId": "Nummer",
     "easaOccColKind": "Soort voorval",
-    "easaOccColDeadline": "72-uurs ECCAIRS-deadline",
+    "easaOccColDeadline": "Melden binnen 72 uur",
     "easaOccColGrounding": "Blokkade",
     "easaOccOverdue": "Te laat",
     "easaOccGrounded": "Aan de grond",
@@ -3708,10 +3715,11 @@
     "easaOccReleaseBtn": "Blokkade opheffen",
     "easaOccReleaseEvidence": "Inspectiebewijs (min. 12 tekens)",
     "easaOccReported": "Gemeld",
-    "easaOccMarkReported": "ECCAIRS-melding vastleggen",
-    "easaOccEccairsRef": "ECCAIRS-2-referentie",
+    "easaOccMarkReported": "Melding vastleggen",
+    "easaOccEccairsRef": "Kenmerk van de autoriteit (ECCAIRS 2)",
     "easaOccCorrectiveAction": "Corrigerende maatregel (optioneel)",
-    "easaOccMarkReportedBtn": "Melding opslaan"
+    "easaOccMarkReportedBtn": "Melding opslaan",
+    "noReportNeeded": "Geen melding nodig"
   },
   "weatherConsole": {
     "show": "Tonen",
@@ -3761,7 +3769,8 @@
     "freezing": "Vriespunt, 0 °C",
     "lowest": "Het koudst: {value} op {day}, {time}.",
     "alertsLink": "Vorst- & spuitmeldingen",
-    "frostBanner": "Vorstverwachting op {day}: tot {lowest} rond {at}."
+    "frostBanner": "Vorstverwachting op {day}: tot {lowest} rond {at}.",
+    "beesNone": "Geen die dag"
   },
   "portfolioConsole": {
     "title": "Alle bedrijven",
@@ -4332,6 +4341,16 @@
       "fulfilled": "Afgehandeld",
       "partially_fulfilled_statutory_override": "Deels afgehandeld, de rest moet wettelijk bewaard blijven",
       "refused_unfounded": "Afgewezen als ongegrond"
+    },
+    "flightOccurrence": {
+      "fatal_or_serious_injury": "Iemand is overleden of zwaargewond",
+      "manned_aircraft_collision_or_airprox": "Botsing of bijna-botsing met een bemand luchtvaartuig",
+      "flyaway_or_loss_of_containment": "De drone vloog weg of verliet het gebied",
+      "ground_impact_populated_area": "Crash in de buurt van mensen",
+      "c2_or_fts_failure": "Verbinding verloren of noodstop werkte niet",
+      "battery_thermal_runaway": "Accubrand of oververhitting",
+      "airspace_incursion": "In gesloten luchtruim gevlogen",
+      "minor_technical_defect": "Klein technisch defect"
     }
   },
   "diagrams": {
@@ -5262,7 +5281,8 @@
       "weather": "Hij wacht op beter weer.",
       "weather_unknown": "Hij wacht op weergegevens. Zonder die gegevens vertrekt hij niet."
     },
-    "thisFlight": "Deze vlucht"
+    "thisFlight": "Deze vlucht",
+    "neverSeen": "Nog niet"
   },
   "staffView": {
     "title": "Teamweergave.",
@@ -5710,7 +5730,7 @@
     "okDeviceRemoved": "Pushapparaat verwijderd.",
     "errInvalid": "Die meldingsactie kon niet worden voltooid.",
     "openHighOnly": "Alleen hoge ernst",
-    "liveActivitiesTitle": "Live Activities (iOS Dynamic Island & Web-balk)",
+    "liveActivitiesTitle": "Nu bezig",
     "liveActivitiesBody": "Realtime voortgang en aftelklokken voor actieve alleenwerkmeldingen, kuddeverplaatsingen en droneverkenningen, gesynchroniseerd met de consolebalk en Craft iOS Live Activities.",
     "liveActivitiesEmpty": "Momenteel geen actieve diensten, verplaatsingen of vluchten. Start hierboven een livevoorbeeld om de Live Activity-balk te testen.",
     "startLivePreviewBtn": "Livevoorbeeld starten",
@@ -5730,11 +5750,11 @@
     "okLiveRemoved": "Live Activity-apparaattoken verwijderd.",
     "soundOn": "Geluid aan",
     "soundOff": "Geluid uit",
-    "okFlushed": "Wachtende meldingswachtrij verzonden.",
+    "okFlushed": "Wachtende meldingen zijn opnieuw verzonden.",
     "outboxWaitingOne": "{count} bezorging wacht in uitvak",
     "outboxWaitingOther": "{count} bezorgingen wachten in uitvak",
-    "outboxClear": "Uitvak leeg",
-    "flushOutboxBtn": "Wachtrij nu verzenden",
+    "outboxClear": "Er wachten geen meldingen",
+    "flushOutboxBtn": "Wachtende meldingen nu verzenden",
     "exportJsonBtn": "JSON exporteren",
     "docsGuideLink": "Alle meldingen bekijken",
     "searchPlaceholder": "Filter meldingen op trefwoord of bedrijf...",
@@ -5753,7 +5773,17 @@
     "testEmailUnconfirmed": "Er is geen e-mail verzonden, omdat uw adres nog niet is bevestigd.",
     "testPushNone": "Er is geen apparaat ingesteld voor pushberichten.",
     "testPush": "Afgeleverde pushberichten: {delivered} van {devices}.",
-    "emailOwnerOnly": "Alarmmails gaan naar de eigenaar van het bedrijf. U krijgt de meldingen in de app en op uw apparaten."
+    "emailOwnerOnly": "Alarmmails gaan naar de eigenaar van het bedrijf. U krijgt de meldingen in de app en op uw apparaten.",
+    "deliverySent": "Verzonden",
+    "deliveryNotSent": "Niet verzonden",
+    "deliveryChannel": {
+      "push": "Pushmelding",
+      "email": "E-mail",
+      "database": "Inbox",
+      "sms": "Sms"
+    },
+    "inboxFailed": "Uw meldingen konden niet worden gelezen. Laad de pagina opnieuw.",
+    "nothingYet": "U hebt nog geen meldingen."
   },
   "commandPalette": {
     "openAria": "Snel zoeken openen (Cmd+K)",
@@ -5763,7 +5793,27 @@
     "loading": "Zoeken in werkruimte...",
     "resultsAria": "Zoekresultaten",
     "hintNav": "Omhoog/Omlaag om te kiezen · Enter om te openen · Esc om te sluiten",
-    "hintNotif": "Alt+N voor meldingen"
+    "hintNotif": "Alt+N voor meldingen",
+    "highFindings": "Vondsten om eerst te bekijken",
+    "supportView": "Bekijken als gebruiker",
+    "supportViewNote": "Alleen lezen, wordt vastgelegd",
+    "words": {
+      "flights": "vluchtplan agenda",
+      "detections": "onkruid ziekte plagen",
+      "weather": "spuitvenster vorst wind regen",
+      "herding": "vee koeien schapen drijven",
+      "security": "alarm incident alleen werken privacy",
+      "fields": "veld akker kuddes",
+      "seasons": "oogst opbrengst vruchtwisseling",
+      "trees": "boom adoptie oogst doos",
+      "sustainability": "spuitjournaal stikstof bemesting",
+      "fleet": "accu onderhoud loonwerker",
+      "team": "uitnodigen rol medewerker",
+      "integrations": "stille uren sleutel koppeling",
+      "notifications": "meldingen inbox",
+      "account": "wachtwoord account privacy",
+      "drone": "verbinden koppelen"
+    }
   },
   "shortcuts": {
     "title": "Sneltoetsen",

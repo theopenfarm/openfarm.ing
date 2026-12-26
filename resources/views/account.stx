@@ -478,7 +478,7 @@ onDestroy(() => {
               @foreach (securityAuditEntries as aRow)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
                   <span><strong>{{ strings.auditActionText(aRow.action) }}</strong>@if (aRow.target !== `holding:${ownFarm?.id}`) · {{ aRow.target }}@endif</span>
-                  <span class="text-[var(--text-3)]">{t:enums.auditOutcome.{{ aRow.outcome }}}@if (aRow.ipMasked !== 'unknown') · {{ aRow.ipMasked }}@endif</span>
+                  <span class="text-[var(--text-3)]">{{ strings.formatDateTime(aRow.timestamp) }} · {t:enums.auditOutcome.{{ aRow.outcome }}}@if (aRow.ipMasked !== 'unknown') · {{ aRow.ipMasked }}@endif</span>
                 </li>
               @endforeach
             </ul>

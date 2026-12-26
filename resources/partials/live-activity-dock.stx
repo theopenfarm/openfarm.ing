@@ -43,7 +43,7 @@ const laActivities = laUser
           </div>
           <span class="live-activity-progress" aria-hidden="true"><span style="width:{{ act.progressPct }}%"></span></span>
           <span class="live-activity-trailing telemetry" @if (act.timerEndsAt > 0) data-live-timer-end="{{ act.timerEndsAt }}" @endif>{{ act.state.trailingText || '' }}</span>
-          <a href="{{ act.actionHref }}" class="live-activity-action">{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}</a>
+          <a href="{{ act.actionHref }}" aria-label="{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}: {{ act.title }}" class="live-activity-action">{{ act.actionLabel || '{t:notificationsCenter.openItem}' }}</a>
         </div>
       @endforeach
     </div>

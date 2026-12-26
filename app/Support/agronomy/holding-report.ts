@@ -86,7 +86,7 @@ export async function holdingReport(farmId: number, farmName: string, now = new 
     const sprays = passSummary(scoped.filter(p => p.nitrogenKg === null), areas)
     const scoutedHectares = [...surveyed.values()].reduce((a, b) => a + b, 0)
     const ledger = computeSustainabilityLedger({ farmName, totalHectares, scoutedHectares, treatedHectares: sprays.unique ?? sprays.applied,
-      detectionsTotal, detectionsTreated, uncertainOverlap: sprays.unique === null })
+      detectionsTotal, detectionsTreated, uncertainOverlap: sprays.unique === null, treatmentsRecorded: sprays.applied > 0 })
     return { ledger, journal: scope ? null : journal, nutrient: { from, until, ...nutrientTotals(scoped) },
       activity: { from, until, flightsCompleted, openDetections, detectionsTotal, detectionsTreated, scoutedHectares, scoutingBasis: 'largest confirmed survey per field', sprayPassHectares: sprays.applied, uniqueSprayedHectares: sprays.unique } }
   })

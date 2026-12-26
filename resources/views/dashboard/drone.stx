@@ -44,7 +44,7 @@ const drones = overview.drones.map(drone => ({
   stateKey: drone.state === 'held' && !drone.hold ? 'ready' : drone.state,
   fix: drone.state === 'held' ? FIXES[drone.hold] ?? null : null,
   asksPapers: drone.state === 'held' && (drone.hold === 'papers' || drone.hold === 'papers_expired'),
-  seenText: drone.lastSeenAt ? strings.formatDateTime(drone.lastSeenAt) : '-',
+  seenText: drone.lastSeenAt ? strings.formatDateTime(drone.lastSeenAt) : copy.droneConsole.neverSeen,
   nextText: drone.next ? flightText(drone.next) : copy.droneConsole.noFlight,
   lastText: drone.last ? `${flightText(drone.last)}, ${strings.countText(drone.last.findings, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther)}` : copy.droneConsole.noFlightYet,
   surveyNames: drone.surveys.map(purposeName),

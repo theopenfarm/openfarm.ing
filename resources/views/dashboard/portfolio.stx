@@ -105,7 +105,7 @@ for (const h of holdings) {
   portfolioRows.push({
     id: h.id,
     name: h.name,
-    region: h.region || '-',
+    region: h.region || '',
     segment: h.segment || '',
     thumb: property.describedPhotos(fromAbove.slice(0, 1)).map(marked => ({ ...marked, alt: strings.fillPlaceholders(copy.aerial.thumbAlt, { name: h.name }) }))[0] ?? null,
     role: h.role,
@@ -162,7 +162,7 @@ const totalHighText = totalHighDetections > 0
   ? strings.countText(totalHighDetections, copy.dashboard.highFirstOne, copy.dashboard.highFirstOther)
   : copy.dashboard.noneHigh
 const totalFieldsText = strings.countText(totalFields, copy.dashboard.inFieldsOne, copy.dashboard.inFieldsOther)
-const distinctRegions = new Set(portfolioRows.map(r => r.region).filter(r => r && r !== '-')).size
+const distinctRegions = new Set(portfolioRows.map(r => r.region).filter(Boolean)).size
 const distinctRegionsText = strings.countText(distinctRegions, copy.portfolioConsole.regionsOne, copy.portfolioConsole.regionsOther)
 
 const holdingsText = strings.countText(portfolioRows.length, copy.portfolioConsole.holdingsOne, copy.portfolioConsole.holdingsOther)
@@ -286,13 +286,13 @@ onDestroy(() => {
                   </div>
                   <div class="flex flex-wrap gap-1.5">
                     @if (att.highFindings > 0)
-                      <a href="{{ att.highDetectionsHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openHighOnly}</a>
+                      <a href="{{ att.highDetectionsHref }}" aria-label="{t:notificationsCenter.openHighOnly}: {{ att.farmName }}" class="console-chip console-chip-link">{t:notificationsCenter.openHighOnly}</a>
                     @endif
                     @if (att.openFindings > 0)
-                      <a href="{{ att.detectionsHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openDetections}</a>
+                      <a href="{{ att.detectionsHref }}" aria-label="{t:notificationsCenter.openDetections}: {{ att.farmName }}" class="console-chip console-chip-link">{t:notificationsCenter.openDetections}</a>
                     @endif
                     @if (att.openIncidents > 0)
-                      <a href="{{ att.securityHref }}" class="console-chip console-chip-link">{t:notificationsCenter.openSecurity}</a>
+                      <a href="{{ att.securityHref }}" aria-label="{t:notificationsCenter.openSecurity}: {{ att.farmName }}" class="console-chip console-chip-link">{t:notificationsCenter.openSecurity}</a>
                     @endif
                   </div>
                 </li>
@@ -337,7 +337,7 @@ onDestroy(() => {
                           @endif
                           <span>
                             <strong>{{ row.name }}</strong>
-                            <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.region }}@if (row.dronesReadyText) · {{ row.dronesReadyText }}@endif@if (row.treesCountText) · {{ row.treesCountText }}@endif</span>
+                            <span class="block text-[0.76rem] text-[var(--text-3)]">{{ [row.region, row.dronesReadyText, row.treesCountText].filter(Boolean).join(' · ') }}</span>
                           </span>
                         </div>
                       </td>
@@ -365,20 +365,20 @@ onDestroy(() => {
                         </td>
                         <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>
                       @else
-                        <td>-</td>
-                        <td class="telemetry">-</td>
+                        <td>{t:dashboard.notInRole}</td>
+                        <td>{t:dashboard.notInRole}</td>
                       @endif
                       <td>
                         <div class="flex flex-wrap gap-1.5">
-                          <a href="/dashboard?farm={{ row.id }}" class="console-chip console-chip-link">{t:dashboard.overview}</a>
+                          <a href="/dashboard?farm={{ row.id }}" aria-label="{t:dashboard.overview}: {{ row.name }}" class="console-chip console-chip-link">{t:dashboard.overview}</a>
                           @if (row.canSeeSecurity)
-                            <a href="/dashboard/security?farm={{ row.id }}" class="console-chip console-chip-link">{t:nav.security}</a>
+                            <a href="/dashboard/security?farm={{ row.id }}" aria-label="{t:nav.security}: {{ row.name }}" class="console-chip console-chip-link">{t:nav.security}</a>
                           @endif
                           @if (row.canSeeFleet)
-                            <a href="/dashboard/fleet?farm={{ row.id }}" class="console-chip console-chip-link">{t:dashboard.fleet}</a>
+                            <a href="/dashboard/fleet?farm={{ row.id }}" aria-label="{t:dashboard.fleet}: {{ row.name }}" class="console-chip console-chip-link">{t:dashboard.fleet}</a>
                           @endif
                           @if (row.treesCount > 0)
-                            <a href="/dashboard/trees?farm={{ row.id }}" class="console-chip console-chip-link">{t:dashboard.trees}</a>
+                            <a href="/dashboard/trees?farm={{ row.id }}" aria-label="{t:dashboard.trees}: {{ row.name }}" class="console-chip console-chip-link">{t:dashboard.trees}</a>
                           @endif
                           @if (row.signedBundleLabel)
                             <a href="/api/compliance/signed-bundle?farm={{ row.id }}" data-stx-no-router download class="console-chip console-chip-link" aria-label="{{ row.signedBundleLabel }}">{t:portfolioConsole.signedBundleShort}</a>

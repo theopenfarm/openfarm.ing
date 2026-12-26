@@ -46,9 +46,10 @@ export const FarmProfileUpdateAction = new Action({
         return refuse('farm_name', 'name must be 2 to 160 characters.')
       patch.name = name
     }
-    const region = String(request.get('region') ?? '').trim()
-    if (region)
-      patch.region = region.slice(0, 120)
+    // Left empty, the region is not recorded.
+    const rawRegion = request.get('region')
+    if (rawRegion !== undefined && rawRegion !== null)
+      patch.region = String(rawRegion).trim().slice(0, 120)
     // One of the catalog's segments. A holding still recorded under an older
     // value keeps it until the farmer picks one.
     const segment = String(request.get('segment') ?? '').trim()

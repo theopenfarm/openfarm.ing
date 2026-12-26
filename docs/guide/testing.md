@@ -19,6 +19,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/catalog.test.ts` | Content modules, bidirectional cross-references, translation parity, and the demonstration field figures |
 | `tests/unit/catalog-persistence.test.ts` | `catalog:sync` idempotency, ownership guards, and orthomosaic preservation |
 | `tests/unit/catalog-sync.test.ts` | `catalog:sync --dry-run` writes nothing, and a rerun replaces the demo flight's children with foreign keys intact |
+| `tests/unit/open-first.test.ts` | A list cut short keeps every open row and counts the ones left out |
 | `tests/unit/catalog-lookup.test.ts` | `findFeature` and `findUseCase` read the cached catalog and fall back to the authored content |
 | `tests/unit/capabilities.test.ts` | The catalog-to-holding bridge: statuses, cadence, `nextDue`, `requiresVisit` |
 | `tests/unit/capability-scopes.test.ts` | Field overrides inheriting holding approval, kept cadence on pause, archived fields refused, and cancellation deferral |

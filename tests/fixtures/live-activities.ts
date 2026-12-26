@@ -280,6 +280,13 @@ assert.equal(searchFieldRes.status, 200)
 const searchField = await searchFieldRes.json() as { ok: boolean, items: Array<{ group: string, title: string }> }
 assert(searchField.items.some(i => i.group === 'field' && i.title.includes('Oberer')), 'workspace search finds field by name')
 
+// It speaks the language of the page it was opened on, and offers the menu's own pages.
+const searchGermanRes = await req(new Request(`${origin}/api/workspace/search?q=Spritzfenster`, { method: 'GET', headers: { ...authHeaders(), Referer: `${origin}/de/dashboard` } }))
+const searchGerman = await searchGermanRes.json() as { items: Array<{ id: string, title: string }> }
+assert.deepEqual(searchGerman.items.map(i => [i.id, i.title]), [['page:weather', 'Wetter']])
+const holdingItem = searchAll.items.find(i => i.group === 'holding') as { badge?: string } | undefined
+assert.equal(holdingItem?.badge, 'Owner', 'a role is named, not shown as a code')
+
 // 7. SSR verification of Command Palette dialog, detections quick-filter pills, and account notifications card.
 assert(dashWithDock.includes('id="of-cmd-palette"'), 'command palette dialog rendered')
 assert(dashWithDock.includes('id="of-cmd-open"'), 'command palette nav trigger rendered')

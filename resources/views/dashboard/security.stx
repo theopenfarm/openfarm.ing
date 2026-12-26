@@ -151,7 +151,10 @@ const emergencyPasses = farm && canWriteSecurity ? passMod.listEmergencyResponde
 const regionalFeed = watchLocated
   ? regWatch.queryRegionalAdvisories(watchLat, watchLon, new Date(), farm?.id)
   : { centerGeohash5: '', cellsQueried: [], advisories: [] }
-const enrolledDevices = farm ? edgeEnroll.listEdgeDevices(farm.id).slice(0, 8) : []
+const { openFirst } = await import(nodePath.join(process.cwd(), 'app/Support/open-first.ts'))
+const moreText = hidden => strings.fillPlaceholders(copy.dashboard.moreRows, { count: hidden })
+const deviceList = openFirst(farm ? edgeEnroll.listEdgeDevices(farm.id) : [], device => device.status !== 'revoked', 8)
+const enrolledDevices = deviceList.rows
 const holdingAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 25) : []
 const holdingKillSwitches = farm
   ? [
@@ -184,22 +187,19 @@ const complianceScorecard = farm && overview
   ? scorecardMod.evaluateHoldingComplianceScorecard({ farmId: farm.id, farmName: farm.name, overview })
   : null
 // What is still open comes first, so a deadline is never below the cut.
-const openFirst = isOpen => (a, b) => Number(isOpen(b)) - Number(isOpen(a))
 const breachOpen = breach => (breach.notifyAuthorityRequired && !breach.authorityNotifiedAt) || (breach.notifySubjectsRequired && !breach.subjectsNotifiedAt)
 const deadlineText = (at, waiting, overdue) => at && waiting ? strings.fillPlaceholders(overdue ? copy.securityConsole.deadlinePassed : copy.securityConsole.deadlineBy, { date: strings.formatDateTime(at) }) : ''
-const gdprBreaches = farm
-  ? gdprGovMod.listGdprBreaches(farm.id).sort(openFirst(breachOpen)).slice(0, 8).map(breach => ({
-      ...breach,
-      outcomeText: copy.enums.gdprBreachOutcome[breach.triageOutcome],
-      deadlineText: deadlineText(breach.authorityDeadlineAt, !breach.authorityNotifiedAt, breach.overdue72h),
-    }))
-  : []
-const gdprDsars = farm
-  ? gdprGovMod.listGdprDsars(farm.id).sort(openFirst(request => request.daysUntilDue !== null)).slice(0, 8).map(request => ({
-      ...request,
-      deadlineText: deadlineText(request.dueAt, request.daysUntilDue !== null, request.overdue),
-    }))
-  : []
+const breachList = openFirst(farm ? gdprGovMod.listGdprBreaches(farm.id) : [], breachOpen, 8)
+const gdprBreaches = breachList.rows.map(breach => ({
+  ...breach,
+  outcomeText: copy.enums.gdprBreachOutcome[breach.triageOutcome],
+  deadlineText: deadlineText(breach.authorityDeadlineAt, !breach.authorityNotifiedAt, breach.overdue72h),
+}))
+const requestList = openFirst(farm ? gdprGovMod.listGdprDsars(farm.id) : [], request => request.daysUntilDue !== null || request.processingRestrictedArt18, 8)
+const gdprDsars = requestList.rows.map(request => ({
+  ...request,
+  deadlineText: deadlineText(request.dueAt, request.daysUntilDue !== null, request.overdue),
+}))
 const gdprBreachCategories = gdprGovMod.GDPR_BREACH_DATA_CATEGORIES
 const gdprBreachImpacts = gdprGovMod.GDPR_BREACH_IMPACTS
 const gdprDsarRights = gdprGovMod.GDPR_DSAR_RIGHTS
@@ -290,10 +290,10 @@ const standoffLine = overview ? strings.fillPlaceholders(copy.securityConsole.st
 const privacyLine = overview ? strings.fillPlaceholders(copy.securityConsole.privacyLine, { masks: privacyMasksText, hours: strings.formatFigure(overview.zone.retentionHours) }) : ''
 const killSwitchIntro = farm ? strings.fillPlaceholders(copy.securityConsole.killSwitchIntro, { farm: String(farm.name ?? '') }) : ''
 const compliancePillars = complianceScorecard
-  ? [['euAviation', 'pillarAviation'], ['plantProtection', 'pillarPlantProtection'], ['tierSchGWelfare', 'pillarWelfare'], ['gdprBdsg', 'pillarGdpr']].map(([key, label]) => {
+  ? [['euAviation', copy.securityConsole.pillarAviation], ['plantProtection', copy.securityConsole.pillarPlantProtection], ['tierSchGWelfare', copy.securityConsole.pillarWelfare], ['gdprBdsg', copy.securityConsole.pillarGdpr]].map(([key, name]) => {
       const pillar = complianceScorecard.pillars[key]
       return {
-        name: copy.securityConsole[label],
+        name,
         score: pillar.score,
         statusText: copy.enums.complianceStatus[pillar.status],
         reasons: pillar.findings.map(finding => strings.fillPlaceholders(copy.enums.complianceFinding[finding.code], { count: finding.count ?? 0, detail: finding.detail })),
@@ -716,6 +716,7 @@ onMount(() => {
                 <div class="flex flex-wrap gap-3 items-center mt-3">
                   @if (canWriteSecurity)
                   <form method="POST" action="/api/security/incidents/{{ incident.id }}/legal-hold" class="flex flex-wrap gap-2 items-center">
+                    @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="legal_hold" value="{{ incident.legalHold ? 'false' : 'true' }}">
                     <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="{t:securityConsole.caseRefPlaceholder}" aria-label="{{ caseRefAria(incident.id) }}" class="text-[0.8rem] flight-input">
@@ -725,7 +726,7 @@ onMount(() => {
                   </form>
                   @endif
                   @if (canWriteSecurity)
-                  <a href="/api/security/incidents/{{ incident.id }}/evidence?farm_id={{ farm.id }}" data-stx-no-router class="text-[0.82rem] underline">
+                  <a href="/api/security/incidents/{{ incident.id }}/evidence?farm_id={{ farm.id }}" aria-describedby="incident-{{ incident.id }}-name" data-stx-no-router class="text-[0.82rem] underline">
                     {t:securityConsole.exportManifest}
                   </a>
                   @endif
@@ -867,8 +868,8 @@ onMount(() => {
                       @else
                         <td>{t:securityConsole.sensorAwaitingContact}</td>
                         <td class="telemetry">{{ sensor.transport }}</td>
-                        <td class="telemetry">-</td>
-                        <td class="telemetry">-</td>
+                        <td>{t:dashboard.notRecorded}</td>
+                        <td>{t:dashboard.notRecorded}</td>
                       @endif
                     </tr>
                   @endforeach
@@ -1310,6 +1311,9 @@ onMount(() => {
                   </li>
                 @endforeach
               </ul>
+              @if (deviceList.hidden > 0)
+                <p class="m-0 mt-2 console-note">{{ moreText(deviceList.hidden) }}</p>
+              @endif
             @else
               <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:securityConsole.edgeEmpty}</p>
             @endif
@@ -1575,6 +1579,9 @@ onMount(() => {
                     </li>
                   @endforeach
                 </ul>
+                @if (breachList.hidden > 0)
+                  <p class="m-0 mt-2 console-note">{{ moreText(breachList.hidden) }}</p>
+                @endif
               @endif
               @if (canWriteSecurity)
                 <details class="mt-3 no-print">
@@ -1680,6 +1687,9 @@ onMount(() => {
                     </li>
                   @endforeach
                 </ul>
+                @if (requestList.hidden > 0)
+                  <p class="m-0 mt-2 console-note">{{ moreText(requestList.hidden) }}</p>
+                @endif
               @endif
               @if (canWriteSecurity)
                 <details class="mt-3 no-print">

@@ -19,6 +19,7 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
+import { enteredTime } from '../../Support/local-time'
 import { requireScopedHolding } from '../../Support/session'
 
 /**
@@ -137,7 +138,7 @@ export const EasaOccurrenceRecordAction = new Action({
       return scoped.response
 
     const htmlMode = wantsHtml(request)
-    const body = bodyOrForm(request, {
+    const entered = bodyOrForm(request, {
       operation: 'operation',
       assetSerial: 'asset_serial',
       kind: 'kind',
@@ -150,6 +151,7 @@ export const EasaOccurrenceRecordAction = new Action({
       correctiveAction: 'corrective_action',
       evidence: 'evidence',
     })
+    const body = { ...entered, occurredAtIso: enteredTime(entered.occurredAtIso) }
     const op = parseAssessmentInput({ operation: maybe.oneOf(['record', 'mark_reported', 'release_grounding']) }, body)
     if (!op.ok)
       return htmlMode ? seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=occurrence`, request) : assessmentRefusal(op, scoped.headers)

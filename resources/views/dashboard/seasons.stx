@@ -33,9 +33,9 @@ const fieldNames = new Map(fields.map(field => [field.id, field.name]))
 const openFields = fields.filter(field => field.status !== 'archived' && mayEdit(field.id))
 const showMoney = fields.some(field => mayEdit(field.id))
 
-const number = (value, digits) => value === null ? '-' : strings.formatNumber(value, strings.pageLocale(), digits)
+const number = (value, digits) => value === null ? copy.dashboard.notRecorded : strings.formatNumber(value, strings.pageLocale(), digits)
 // Whole euros, grouped: 1,798 rather than 1798. The column heading names the unit.
-const euros = value => value === null ? '-' : strings.formatEuros(value).replace('EUR ', '')
+const euros = value => value === null ? copy.dashboard.notRecorded : strings.formatEuros(value).replace('EUR ', '')
 const figureNames = seasons.SEASON_FIGURES
 const allSeasons = farm ? await seasons.seasonsFor(farm.id, readable) : []
 const rows = allSeasons
@@ -49,9 +49,9 @@ const rows = allSeasons
       crop: season.crop,
       field: fieldNames.get(season.fieldId),
       yieldText: number(season.yield_t_ha, 2),
-      incomeText: edit ? euros(margin.incomeEurHa) : '-',
-      costsText: edit ? euros(margin.costsEurHa) : '-',
-      marginText: edit ? euros(margin.marginEurHa) : '-',
+      incomeText: edit ? euros(margin.incomeEurHa) : copy.dashboard.notInRole,
+      costsText: edit ? euros(margin.costsEurHa) : copy.dashboard.notInRole,
+      marginText: edit ? euros(margin.marginEurHa) : copy.dashboard.notInRole,
       missingText: edit && margin.missing.length
         ? strings.fillPlaceholders(copy.seasonsConsole.missing, { figures: margin.missing.map(name => copy.seasonsConsole.figure[name]).join(', ') })
         : '',
@@ -84,7 +84,7 @@ const effectRows = (farm ? await sprays.treatmentEffects(farm.id, board.scopedFi
     before: lookText(effect.before),
     after: lookText(effect.after),
     state: effect.state,
-    change: effect.changePercent === null ? '-' : `${effect.changePercent > 0 ? '+' : ''}${number(effect.changePercent, 0)} %`,
+    change: effect.changePercent === null ? copy.dashboard.notRecorded : `${effect.changePercent > 0 ? '+' : ''}${number(effect.changePercent, 0)} %`,
   }))
 const thisYear = new Date().getUTCFullYear()
 const ok = qs.queryParam(pageUrl, 'ok')
@@ -196,6 +196,7 @@ onDestroy(() => {
                         <details class="mt-1">
                           <summary aria-describedby="season-{{ season.id }}-name-1 season-{{ season.id }}-name-2" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:seasonsConsole.edit}</summary>
                           <form method="POST" action="/api/dashboard/seasons/{{ season.id }}" class="grid gap-2 items-end sm:grid-cols-3 mt-2 pb-2">
+                            @include('form-refusal.stx')
                             <input type="hidden" name="farm_id" value="{{ farm.id }}">
                             <label class="grid gap-1 text-[0.76rem]">
                               <span>{t:seasonsConsole.year}</span>

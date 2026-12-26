@@ -158,7 +158,8 @@ const findingsByField = new Map((selectedFarm && canSeeDetections ? insights.sev
   .map(row => [row.key, { ...row, text: strings.countText(row.total, copy.dashboard.openCountOne, copy.dashboard.openCountOther), label: severityText(row) }]))
 const findingsOf = id => findingsByField.get(id) ?? { total: 0, parts: [], text: copy.dashboard.nothingOpenShort, label: '' }
 const fieldsCountText = strings.countText(data?.totals?.fields ?? 0, copy.dashboard.inFieldsOne, copy.dashboard.inFieldsOther)
-const lastFlight = data?.flights.find(flight => flight.flownOn) ?? null
+// From every field's own last flight: the recent list may hold only planned ones.
+const lastFlight = (data?.fields ?? []).filter(field => field.lastFlown).sort((a, b) => b.lastFlown.localeCompare(a.lastFlown))[0] ?? null
 const herdingWaitingText = strings.countText(herdingWaiting, copy.dashboard.movesAwaitingOne, copy.dashboard.movesAwaitingOther)
 const actuarialNoteText = actuarialPosture
   ? strings.fillPlaceholders(copy.dashboard.actuarialNote, { score: actuarialPosture.resilienceScore })
@@ -395,8 +396,8 @@ onDestroy(() => {
             @if (canSeeFlights)
             <article class="console-card">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-drone" aria-hidden="true"></i>{t:dashboard.lastFlight}</p>
-              <p class="console-metric console-metric-text">@if (lastFlight){{ strings.formatDay(lastFlight.flownOn) }}@else{t:dashboard.noFlightYet}@endif</p>
-              <p class="console-note"><a href="/dashboard/flights?farm={{ selectedFarm.id }}" class="underline">@if (lastFlight){{ lastFlight.field }}@else{t:dashboard.noFlightYetNote}@endif</a></p>
+              <p class="console-metric console-metric-text">@if (lastFlight){{ strings.formatDay(lastFlight.lastFlown) }}@else{t:dashboard.noFlightYet}@endif</p>
+              <p class="console-note"><a href="/dashboard/flights?farm={{ selectedFarm.id }}" class="underline">@if (lastFlight){{ lastFlight.name }}@else{t:dashboard.noFlightYetNote}@endif</a></p>
             </article>
             @endif
 
@@ -440,9 +441,10 @@ onDestroy(() => {
                       @if (n.body)
                         <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{{ n.body }}</p>
                       @endif
+                      <p class="m-0 mt-0.5 text-[0.74rem] text-[var(--text-3)] telemetry">{{ n.timeText }}</p>
                     </div>
                     <div class="flex flex-wrap gap-1.5 items-center shrink-0">
-                      <a href="{{ n.href }}" class="console-chip console-chip-link">{t:notificationsCenter.openItem}</a>
+                      <a href="{{ n.href }}" aria-label="{t:notificationsCenter.openItem}: {{ n.title }}" class="console-chip console-chip-link">{t:notificationsCenter.openItem}</a>
                       @if (n.readAt === null && !staffLooks && !farmer?.impersonation)
                         <button type="button" class="console-chip" data-notif-read-id="{{ n.id }}" aria-describedby="dash-notif-{{ n.id }}-title">{t:notificationsCenter.markRead}</button>
                       @endif

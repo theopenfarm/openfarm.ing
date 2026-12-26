@@ -4,7 +4,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import SendTeamInvitationJob from '../../Jobs/SendTeamInvitation'
 import Field from '../../Models/Field'
-import { requestLocale } from '../../Support/account-preferences'
+import { requestLocale, savedAccountLocale } from '../../Support/account-preferences'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
 import { auditHoldingAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
@@ -17,6 +17,7 @@ import { revokeEdgeBootstrapTokens } from '../../Support/security/edge-enrollmen
 import { requireRecentConfirmation } from '../../Support/step-up'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
+import { fillPlaceholders, translationsFor } from '../../Support/translations'
 import { announcesGrant, FARM_ROLE_PERMISSIONS, grantFarmTeamAccess, listTeamGrants, revokeFarmTeamAccess } from '../../Support/team/access'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -135,8 +136,10 @@ export const TeamGrantAction = new Action({
         .executeTakeFirst() as { id?: number | string, email_verified_at?: unknown } | undefined
       const targetUid = Number(targetUser?.id ?? 0)
       if (targetUid > 0 && targetUid !== Number(farmer.id) && targetUser?.email_verified_at) {
-        const title = `Holding access granted: ${farm.name}`
-        const body = `Role: ${result.grant.role} · Granted by ${farmer.email}`
+        // In the language the recipient chose, not the one the owner works in.
+        const words = translationsFor(await savedAccountLocale(targetUid) ?? requestLocale(request))
+        const title = fillPlaceholders(words.teamConsole.grantedTitle, { farm: farm.name })
+        const body = fillPlaceholders(words.teamConsole.grantedBody, { role: words.enums.teamRole[result.grant.role], person: farmer.email })
         const href = `/dashboard?farm=${farm.id}`
         if (await isChannelEnabledForUser(targetUid, 'in_app', 'operations')) {
           await createInboxNotification(targetUid, {

@@ -1593,7 +1593,10 @@
     "herdsSummaryOne": "{count} Herde, {head} Tiere",
     "herdsSummaryOther": "{count} Herden, {head} Tiere",
     "capabilitiesConfigured": "{configured} von {total} eingerichtet",
-    "complianceNoRecords": "Nachweise: zu wenige Aufzeichnungen"
+    "complianceNoRecords": "Nachweise: zu wenige Aufzeichnungen",
+    "moreRows": "Weitere, die hier nicht gezeigt werden: {count}",
+    "notRecorded": "Nicht erfasst",
+    "notInRole": "Nicht Teil Ihrer Rolle"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -2391,7 +2394,7 @@
     "dashHerdingTitle": "Herdenführung - Open Farming",
     "dashHerdingDesc": "Umtriebe, die auf Ihre Freigabe warten, und das Protokoll jedes bereits geflogenen.",
     "dashIntegrationsTitle": "Alarme & Anbindungen - Open Farming",
-    "dashIntegrationsDesc": "Signierte ausgehende Webhooks, eingeschränkte API-Schlüssel für Maschinen, Live-SSE-Streams und die Weiterleitung von Warnungen in Ruhezeiten verwalten.",
+    "dashIntegrationsDesc": "Ereignisse an andere Systeme senden, Schlüssel für Maschinen verwalten und festlegen, wer wann alarmiert wird.",
     "dashPortfolioTitle": "Betriebs-Portfolio - Open Farming",
     "dashPortfolioDesc": "Betriebsübergreifende Zusammenfassung über alle eigenen und freigegebenen Betriebe.",
     "dashNotificationsTitle": "Benachrichtigungen - Open Farming",
@@ -2710,7 +2713,7 @@
     "refusedNotAllowed": "Ihre Rolle auf diesem Betrieb erlaubt das nicht.",
     "refusedInvalid": "Es wurde nichts gespeichert. Prüfen Sie Ihre Eingaben und versuchen Sie es erneut.",
     "refusedTooMany": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut.",
-    "sthRootLabel": "STH-Wurzel",
+    "sthRootLabel": "Prüfwert",
     "receiptLabel": "Beleg",
     "opsNetworkError": "Netzwerkfehler bei der Sicherheitsoperation.",
     "clipboardUnavailable": "Kein Zugriff auf die Zwischenablage. Kopieren Sie das Token manuell aus dem Feld oben.",
@@ -2837,10 +2840,10 @@
     "canaryUnit": "Köder",
     "breakGlassUnit": "Notfallzugriff",
     "killSwitchesMonitored": "Anhaltbare Funktionen",
-    "exportOcsf": "OCSF-SIEM exportieren (NDJSON)",
-    "exportCef": "ArcSight-CEF exportieren",
-    "inspectMerkle": "Merkle-Wurzel ansehen",
-    "exportSbom": "CRA-SBOM exportieren",
+    "exportOcsf": "Sicherheitsereignisse als OCSF (NDJSON)",
+    "exportCef": "Sicherheitsereignisse als CEF (ArcSight)",
+    "inspectMerkle": "Prüfwert des Prüfverlaufs",
+    "exportSbom": "Software-Stückliste (SBOM)",
     "downloadSdk": "TypeScript-SDK herunterladen",
     "opMintCanary": "Köder-Zugang anlegen",
     "opMintCanaryDone": "Canary-Stolperdraht für diesen Betrieb erzeugt.",
@@ -2984,7 +2987,7 @@
     "errGdprBreach": "Der DSGVO-Vorfall konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder.",
     "errGdprDsar": "Die DSGVO-Anfrage konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder.",
     "complianceTitle": "EU-Compliance & DSGVO-Nachweise",
-    "complianceRopaExport": "Art.-30-Verzeichnis (JSON)",
+    "complianceRopaExport": "Verzeichnis der Verarbeitungstätigkeiten (Art. 30, JSON)",
     "complianceSignagePrint": "BDSG-§4-Hinweisschild drucken",
     "complianceScorecardExport": "Compliance-Scorecard (JSON)",
     "pillarAviation": "EU-Luftrecht",
@@ -3317,7 +3320,8 @@
     "deliveryFailedRetry": "Fehlgeschlagen ({error}), Versuch {attempt}. Nächster Versuch in etwa {minutes} Min.",
     "developerBody": "Technische Dateien für alle, die Ihre Software mit Open Farming verbinden.",
     "openApiFile": "API-Beschreibung (OpenAPI)",
-    "partsList": "Software-Stückliste (SBOM)"
+    "partsList": "Software-Stückliste (SBOM)",
+    "deliveryDone": "Zugestellt (HTTP {status})"
   },
   "teamConsole": {
     "confirmRevokeGrant": "Teamzugriff für dieses Mitglied widerrufen?",
@@ -3366,7 +3370,9 @@
       "security": "Sicherheitsvorfälle",
       "halt": "Not-Halt"
     },
-    "mayUse": "Erlaubt"
+    "mayUse": "Erlaubt",
+    "grantedTitle": "Sie haben jetzt Zugriff auf {farm}",
+    "grantedBody": "Rolle: {role}. Vergeben von {person}."
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Schlag angelegt.",
@@ -3503,7 +3509,7 @@
     "certHeading": "Offizielles Compliance- und Risikozertifikat von Open Farming",
     "title": "Nachhaltigkeit und Nachweise",
     "unsprayedShare": "{percent} % ungespritzt",
-    "coverageInsufficient": "Noch zu wenig Flugdaten",
+    "coverageInsufficient": "Noch zu wenige Flüge und Spritzaufzeichnungen",
     "duevCompliant": "Düngeverordnung eingehalten",
     "duevCheckRequired": "Düngeverordnung prüfen",
     "exportCapCsv": "GAP-Nachweise (CSV)",
@@ -3592,7 +3598,8 @@
     "treatedTitle": "In diesem Jahr gespritzt",
     "treatedNote": "{applied} ha mit allen Überfahrten, {prescribed} ha geplant und bereit",
     "addLot": "Schritt einer Partie eintragen",
-    "addLockout": "Spritzung eintragen"
+    "addLockout": "Spritzung eintragen",
+    "savingsBasis": "Die Einsparungen sind berechnet, nicht gemessen. Verglichen werden die nicht gespritzten Hektar mit einer ganzflächigen Überfahrt zu {litres} l und {cost} je Hektar sowie {co2} kg CO2e."
   },
   "fleetConsole": {
     "title": "Drohnen und Maschinen",
@@ -3685,16 +3692,16 @@
     "solarTitle": "Strom aus der Photovoltaik",
     "newTicket": "Neuer Auftrag für ein Lohnunternehmen",
     "examplesTitle": "Beispielrechnungen",
-    "okOccurrenceRecorded": "EASA-Ereignis erfasst und 72-Stunden-ECCAIRS-Frist gestartet.",
-    "okOccurrenceReported": "ECCAIRS-Behördenreferenz gespeichert.",
+    "okOccurrenceRecorded": "Vorfall erfasst. Meldepflichtige Vorfälle müssen binnen 72 Stunden bei der Behörde sein.",
+    "okOccurrenceReported": "Das Aktenzeichen der Behörde ist gespeichert.",
     "okOccurrenceReleased": "Prüfer-Freigabe im Prüfprotokoll dokumentiert.",
     "errOccurrence": "Das Luftfahrt-Ereignis konnte nicht gespeichert werden. Prüfen Sie Ihre Angaben.",
     "easaOccTitle": "EASA 72-Stunden-Ereignisse & Flugverbote",
-    "easaOccExportEccairs": "ECCAIRS-2-JSON exportieren",
+    "easaOccExportEccairs": "Vorfälle für die Behörde (ECCAIRS 2, JSON)",
     "easaOccEmpty": "Keine Ereignisse nach VO (EU) 376/2014 auf diesem Betrieb erfasst.",
     "easaOccColId": "Kennung",
     "easaOccColKind": "Ereignisart",
-    "easaOccColDeadline": "72-Std.-ECCAIRS-Frist",
+    "easaOccColDeadline": "Meldung binnen 72 Stunden",
     "easaOccColGrounding": "Sperre",
     "easaOccOverdue": "Überfällig",
     "easaOccGrounded": "Gesperrt",
@@ -3708,10 +3715,11 @@
     "easaOccReleaseBtn": "Sperre aufheben",
     "easaOccReleaseEvidence": "Prüfnachweis (mind. 12 Zeichen)",
     "easaOccReported": "Gemeldet",
-    "easaOccMarkReported": "ECCAIRS-Meldung eintragen",
-    "easaOccEccairsRef": "ECCAIRS-2-Referenz",
+    "easaOccMarkReported": "Meldung eintragen",
+    "easaOccEccairsRef": "Aktenzeichen der Behörde (ECCAIRS 2)",
     "easaOccCorrectiveAction": "Korrekturmaßnahme (optional)",
-    "easaOccMarkReportedBtn": "Meldung speichern"
+    "easaOccMarkReportedBtn": "Meldung speichern",
+    "noReportNeeded": "Keine Meldung nötig"
   },
   "weatherConsole": {
     "show": "Anzeigen",
@@ -3761,7 +3769,8 @@
     "freezing": "Gefrierpunkt, 0 °C",
     "lowest": "Am kältesten: {value} am {day}, {time}.",
     "alertsLink": "Frost- & Spritzwarnungen",
-    "frostBanner": "Frostvorhersage für {day}: bis {lowest} gegen {at}."
+    "frostBanner": "Frostvorhersage für {day}: bis {lowest} gegen {at}.",
+    "beesNone": "Keine an diesem Tag"
   },
   "portfolioConsole": {
     "title": "Alle Betriebe",
@@ -4332,6 +4341,16 @@
       "fulfilled": "Erledigt",
       "partially_fulfilled_statutory_override": "Teilweise erledigt, der Rest ist aufbewahrungspflichtig",
       "refused_unfounded": "Als unbegründet abgelehnt"
+    },
+    "flightOccurrence": {
+      "fatal_or_serious_injury": "Jemand wurde getötet oder schwer verletzt",
+      "manned_aircraft_collision_or_airprox": "Zusammenstoß oder Beinahezusammenstoß mit einem bemannten Luftfahrzeug",
+      "flyaway_or_loss_of_containment": "Die Drohne flog davon oder verließ ihr Gebiet",
+      "ground_impact_populated_area": "Absturz in der Nähe von Menschen",
+      "c2_or_fts_failure": "Funkverbindung verloren oder Notabschaltung versagt",
+      "battery_thermal_runaway": "Akkubrand oder Überhitzung",
+      "airspace_incursion": "In gesperrten Luftraum geflogen",
+      "minor_technical_defect": "Kleiner technischer Mangel"
     }
   },
   "diagrams": {
@@ -5262,7 +5281,8 @@
       "weather": "Sie wartet auf besseres Wetter.",
       "weather_unknown": "Sie wartet auf Wetterdaten. Ohne sie startet sie nicht."
     },
-    "thisFlight": "Dieser Flug"
+    "thisFlight": "Dieser Flug",
+    "neverSeen": "Noch nicht"
   },
   "staffView": {
     "title": "Team-Ansicht.",
@@ -5710,7 +5730,7 @@
     "okDeviceRemoved": "Push-Gerät entfernt.",
     "errInvalid": "Diese Benachrichtigungsaktion konnte nicht ausgeführt werden.",
     "openHighOnly": "Nur hoher Schweregrad",
-    "liveActivitiesTitle": "Live-Aktivitäten (iOS Dynamic Island & Web-Leiste)",
+    "liveActivitiesTitle": "Läuft gerade",
     "liveActivitiesBody": "Echtzeit-Fortschritt und Countdowns für laufende Alleinarbeits-Schichten, Herdenumtriebe und Drohnen-Erkundungsflüge, synchronisiert mit der Konsolenleiste und Craft iOS Live-Aktivitäten.",
     "liveActivitiesEmpty": "Derzeit keine laufenden Schichten, Umtriebe oder Flüge. Starten Sie oben eine Live-Vorschau, um die Live-Aktivitätsleiste zu testen.",
     "startLivePreviewBtn": "Live-Vorschau starten",
@@ -5730,11 +5750,11 @@
     "okLiveRemoved": "Live-Aktivitäts-Token entfernt.",
     "soundOn": "Ton an",
     "soundOff": "Ton aus",
-    "okFlushed": "Ausstehende Benachrichtigungswarteschlange gesendet.",
+    "okFlushed": "Wartende Alarme wurden erneut gesendet.",
     "outboxWaitingOne": "{count} Zustellung wartet im Ausgang",
     "outboxWaitingOther": "{count} Zustellungen warten im Ausgang",
-    "outboxClear": "Ausgang leer",
-    "flushOutboxBtn": "Warteschlange jetzt senden",
+    "outboxClear": "Keine Alarme warten",
+    "flushOutboxBtn": "Wartende Alarme jetzt senden",
     "exportJsonBtn": "JSON exportieren",
     "docsGuideLink": "Alle Warnungen ansehen",
     "searchPlaceholder": "Benachrichtigungen nach Stichwort oder Betrieb filtern...",
@@ -5753,7 +5773,17 @@
     "testEmailUnconfirmed": "Es ging keine E-Mail hinaus, weil Ihre Adresse noch nicht bestätigt ist.",
     "testPushNone": "Für Push-Nachrichten ist kein Gerät eingerichtet.",
     "testPush": "Zugestellte Push-Nachrichten: {delivered} von {devices}.",
-    "emailOwnerOnly": "Alarm-E-Mails gehen an die Betriebsleitung. Sie selbst werden in der App und auf Ihren Geräten benachrichtigt."
+    "emailOwnerOnly": "Alarm-E-Mails gehen an die Betriebsleitung. Sie selbst werden in der App und auf Ihren Geräten benachrichtigt.",
+    "deliverySent": "Gesendet",
+    "deliveryNotSent": "Nicht gesendet",
+    "deliveryChannel": {
+      "push": "Push-Nachricht",
+      "email": "E-Mail",
+      "database": "Posteingang",
+      "sms": "SMS"
+    },
+    "inboxFailed": "Ihre Benachrichtigungen konnten nicht gelesen werden. Laden Sie die Seite bitte neu.",
+    "nothingYet": "Sie haben noch keine Benachrichtigungen."
   },
   "commandPalette": {
     "openAria": "Schnellsuche öffnen (Cmd+K)",
@@ -5763,7 +5793,27 @@
     "loading": "Suche im Workspace...",
     "resultsAria": "Suchergebnisse",
     "hintNav": "Hoch/Runter zum Auswählen · Enter zum Öffnen · Esc zum Schließen",
-    "hintNotif": "Alt+N für Benachrichtigungen"
+    "hintNotif": "Alt+N für Benachrichtigungen",
+    "highFindings": "Vordringliche Funde",
+    "supportView": "Als Nutzer ansehen",
+    "supportViewNote": "Nur lesend, wird protokolliert",
+    "words": {
+      "flights": "Flugplan Einsatz Kalender",
+      "detections": "Unkraut Krankheit Schädlinge",
+      "weather": "Spritzfenster Frost Wind Regen",
+      "herding": "Vieh Rinder Schafe treiben",
+      "security": "Alarm Vorfall Alleinarbeit Datenschutz",
+      "fields": "Feld Acker Fläche Herden",
+      "seasons": "Ernte Ertrag Fruchtfolge Deckungsbeitrag",
+      "trees": "Baum Patenschaft Ernte Kiste",
+      "sustainability": "Spritztagebuch Stickstoff Düngung",
+      "fleet": "Akku Wartung Lohnunternehmer",
+      "team": "einladen Rolle Mitarbeiter",
+      "integrations": "Ruhezeiten Schlüssel Schnittstelle",
+      "notifications": "Benachrichtigungen Posteingang",
+      "account": "Passwort Konto Datenschutz",
+      "drone": "verbinden koppeln"
+    }
   },
   "shortcuts": {
     "title": "Tastenkürzel",

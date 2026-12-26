@@ -336,9 +336,9 @@ function parseInboxRow(row: {
 export async function listUserInbox(
   userId: number,
   options: { limit?: number, unreadOnly?: boolean, urgentOnly?: boolean, category?: NotificationCategory | null } = {},
-): Promise<{ items: InboxItem[], unreadCount: number, urgentUnreadCount: number, totalCount: number }> {
+): Promise<{ items: InboxItem[], unreadCount: number, urgentUnreadCount: number, totalCount: number, matchingCount: number, failed: boolean }> {
   if (!Number.isSafeInteger(userId) || userId <= 0)
-    return { items: [], unreadCount: 0, urgentUnreadCount: 0, totalCount: 0 }
+    return { items: [], unreadCount: 0, urgentUnreadCount: 0, totalCount: 0, matchingCount: 0, failed: false }
   try {
     const raw = await useDatabase().getUserNotifications(userId)
     const parsed = raw.map(parseInboxRow)
@@ -357,11 +357,13 @@ export async function listUserInbox(
       unreadCount,
       urgentUnreadCount,
       totalCount: parsed.length,
+      matchingCount: filtered.length,
+      failed: false,
     }
   }
   catch (error) {
     log.warn(`[notifications] failed loading inbox for user ${userId}: ${error instanceof Error ? error.message : String(error)}`)
-    return { items: [], unreadCount: 0, urgentUnreadCount: 0, totalCount: 0 }
+    return { items: [], unreadCount: 0, urgentUnreadCount: 0, totalCount: 0, matchingCount: 0, failed: true }
   }
 }
 

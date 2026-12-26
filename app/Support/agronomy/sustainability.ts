@@ -25,7 +25,12 @@ export interface SustainabilityLedgerInput {
    */
   nitrogenRequirementKgHa?: number
   uncertainOverlap?: boolean
+  /** Whether any spray pass is on record. Without one nothing is known about what was left unsprayed. */
+  treatmentsRecorded?: boolean
 }
+
+/** What a blanket pass is assumed to use, cost and emit per hectare. The page names them beside the savings. */
+export const BLANKET_PASS = { herbicideLHa: 2.4, costEurHa: 78, co2eKgHa: 14.5 } as const
 
 export interface SustainabilityLedgerReport {
   farmName: string
@@ -49,16 +54,16 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
   const totalHa = Math.max(0, Number(input.totalHectares) || 0)
   const scoutedHa = Math.max(0, Number(input.scoutedHectares) || 0)
   const treatedHa = Math.max(0, Math.min(scoutedHa || totalHa, Number(input.treatedHectares) || 0))
-  const baseHa = input.uncertainOverlap ? 0 : Math.min(totalHa, scoutedHa)
+  const baseHa = input.uncertainOverlap || input.treatmentsRecorded === false ? 0 : Math.min(totalHa, scoutedHa)
   const savedHa = Math.max(0, baseHa - treatedHa)
   const unsprayedSharePercent = baseHa > 0 ? Math.round((savedHa / baseHa) * 100) : 0
 
-  const rateLHa = input.blanketHerbicideLHa ?? 2.4
-  const costEurHa = input.blanketInputCostEurHa ?? 78
+  const rateLHa = input.blanketHerbicideLHa ?? BLANKET_PASS.herbicideLHa
+  const costEurHa = input.blanketInputCostEurHa ?? BLANKET_PASS.costEurHa
   const herbicideSavedLitres = Math.round(savedHa * rateLHa * 10) / 10
   const inputCostSavedEur = Math.round(savedHa * costEurHa)
-  // Embodied herbicide manufacturing + avoided tractor pass diesel (~14.5 kg CO2e/ha saved).
-  const co2eAvoidedKg = Math.round(savedHa * 14.5)
+  // Making the herbicide, and the diesel of the tractor pass that was not driven.
+  const co2eAvoidedKg = Math.round(savedHa * BLANKET_PASS.co2eKgHa)
 
   const known = (value: number | undefined): number | null => value != null && Number.isFinite(value) && value >= 0 ? value : null
   const nitrogenCeilingKgHa = known(input.nitrogenRequirementKgHa)
