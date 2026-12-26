@@ -17,6 +17,7 @@ import { evaluateSoilErosion } from '../../app/Support/agronomy/soil-erosion'
 import { analyzeStripTrial } from '../../app/Support/agronomy/strip-trial'
 import { evaluateViticultureStatus } from '../../app/Support/agronomy/viticulture'
 import { evaluateGreenhouseClimate } from '../../app/Support/agronomy/greenhouse-vpd'
+import { readIngredient } from '../../app/Support/agronomy/allergen-words'
 import { buildHofladenLmivLabel } from '../../app/Support/agronomy/hofladen-recall'
 import { evaluateOrganicCertificationAudit } from '../../app/Support/agronomy/organic-audit'
 import { evaluateParametricInsurance } from '../../app/Support/agronomy/parametric-insurance'
@@ -427,7 +428,7 @@ describe('farm-shop allergen label', () => {
     [['Rye flour', 'Prawns', 'Anchovies', 'Mussels'], ['gluten', 'crustaceans', 'fish', 'molluscs']],
     [['Hafermilch', 'Erdnussbutter', 'Pindakaas'], ['gluten', 'peanuts']],
     [['Knollensellerie', 'Senfkörner', 'Sesam', 'Süßlupinenmehl', 'Kaliummetabisulfit'], ['celery', 'mustard', 'sesame', 'sulphites', 'lupin']],
-    [['Garnalen', 'vissaus', 'sojasaus', 'hazelnoten', 'mosselen', 'mosterd', 'selderij'], ['crustaceans', 'fish', 'soybeans', 'tree_nuts', 'celery', 'mustard', 'molluscs']],
+    [['Garnalen', 'zalm', 'sojabonen', 'hazelnoten', 'mosselen', 'mosterd', 'selderij'], ['crustaceans', 'fish', 'soybeans', 'tree_nuts', 'celery', 'mustard', 'molluscs']],
   ])('finds what is not declared in %p', (ingredients, allergens) => {
     const undeclared = label(ingredients)
     expect(new Set<string>(undeclared.undeclaredAllergens)).toEqual(new Set(allergens))
@@ -447,6 +448,42 @@ describe('farm-shop allergen label', () => {
     expect(label(['Tomaten', 'Gewürzmischung'], { reviewedIngredients: ['gewürzmischung'] }).lmivCompliant).toBe(true)
     // Looking an ingredient up does not talk an allergen away.
     expect(label(['Vollmilch'], { reviewedIngredients: ['Vollmilch'] }).lmivCompliant).toBe(false)
+  })
+
+  it.each([
+    ['Kakaomilch', ['milk']],
+    ['Reissahne', ['milk']],
+    ['Nussbutter', ['milk', 'tree_nuts']],
+    ['Mandelsahne', ['milk', 'tree_nuts']],
+    ['Eiernudeln', ['eggs', 'gluten']],
+    ['Butterkekse', ['milk', 'gluten']],
+    ['Milchbrötchen', ['milk', 'gluten']],
+    ['Peanut butter cups', ['peanuts', 'milk']],
+    ['Haselnussmilchschokolade', ['tree_nuts', 'milk']],
+    ['egg noodles', ['eggs', 'gluten']],
+    ['roomboterkoekjes', ['milk', 'gluten']],
+    ['volkorenbrood', ['gluten']],
+    // Soy sauce is mostly brewed with wheat, which its name does not say.
+    ['sojasaus', ['soybeans']],
+  ])('names what %p says and leaves the rest of it to a person', (ingredient, allergens) => {
+    const reading = readIngredient(ingredient)
+    expect([new Set<string>(reading.allergens), reading.known]).toEqual([new Set(allergens), false])
+  })
+
+  it('reads plant drinks and butters as the plant they are made of', () => {
+    const plants = ['Hafermilch', 'oat milk', 'havermelk', 'Mandelmilch', 'almond milk', 'amandelmelk', 'Kokosmilch', 'coconut milk', 'Kakaobutter', 'shea butter', 'apple butter', 'peanut butter']
+    expect(plants.map(name => [readIngredient(name).allergens.join(), readIngredient(name).known])).toEqual([
+      ['gluten', true], ['gluten', true], ['gluten', true], ['tree_nuts', true], ['tree_nuts', true], ['tree_nuts', true],
+      ['', true], ['', true], ['', true], ['', true], ['', true], ['peanuts', true],
+    ])
+  })
+
+  it('knows a baked or pasta ingredient once its own parts are listed', () => {
+    expect(readIngredient('Kekse (Weizenmehl, Butter, Eier)')).toEqual({ allergens: ['gluten', 'milk', 'eggs'], known: true })
+    expect(readIngredient('Kekse')).toEqual({ allergens: ['gluten'], known: false })
+    expect(readIngredient('Reisnudeln')).toEqual({ allergens: [], known: false })
+    // Carob is no bread.
+    expect(readIngredient('Johannisbrotkernmehl').allergens).toEqual([])
   })
 
   it('never turns down an allergen the maker declares', () => {
