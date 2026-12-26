@@ -60,7 +60,7 @@ const overview = farm ? await sec.securityOverviewFor(farm.id) : null
 const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
 // The same alarm reported again is counted on the incident, not raised anew.
 const repeatedLine = repeats => repeats
-  ? strings.fillPlaceholders(copy.securityConsole.repeatedLine, { count: repeats.count, time: localTime.isoToWallMinute(repeats.lastAt).replace('T', ' ') })
+  ? strings.fillPlaceholders(copy.securityConsole.repeatedLine, { count: repeats.count, time: strings.formatDateTime(repeats.lastAt) })
   : ''
 const soraExpiryDay = localTime.isoToWallDay(overview?.permit.soraExpiresAt)
 const permit = overview?.permit

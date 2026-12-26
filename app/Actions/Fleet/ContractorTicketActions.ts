@@ -2,6 +2,7 @@ import type { ContractorWorkTicket } from '../../Support/fleet/contractor-ticket
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
+import { savedAccountLocale } from '../../Support/account-preferences'
 import { jsonBodyOf } from '../../Support/assessment'
 import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, ImplausibleArea, listContractorTickets, resolveContractorTicketReview } from '../../Support/fleet/contractor-tickets'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
@@ -10,13 +11,15 @@ import { sendPushToUser } from '../../Support/notifications/push'
 import { publishHoldingEvent } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
+import type { SiteLocale } from '../../Support/translations'
+import { fillPlaceholders, formatFigure, translationsFor } from '../../Support/translations'
 
 async function notifyContractorTicketUser(params: {
   userId: number
   type: string
   severity: 'high' | 'info'
-  title: string
-  body: string
+  /** Written in the language the recipient chose. */
+  text: (copy: ReturnType<typeof translationsFor>, locale: SiteLocale) => { title: string, body: string }
   farmId: number
   farmName: string
   href: string
@@ -26,13 +29,15 @@ async function notifyContractorTicketUser(params: {
   if (!Number.isSafeInteger(params.userId) || params.userId <= 0)
     return
   try {
+    const locale = await savedAccountLocale(params.userId) ?? 'en'
+    const { title, body } = params.text(translationsFor(locale), locale)
     if (await isChannelEnabledForUser(params.userId, 'in_app', 'operations')) {
       await createInboxNotification(params.userId, {
         type: params.type,
         category: 'operations',
         severity: params.severity,
-        title: params.title,
-        body: params.body,
+        title,
+        body,
         farmId: params.farmId,
         farmName: params.farmName,
         href: params.href,
@@ -41,8 +46,8 @@ async function notifyContractorTicketUser(params: {
     }
     if (!getNotificationSnoozeUntil(params.userId) && await isChannelEnabledForUser(params.userId, 'push', 'operations')) {
       await sendPushToUser(params.userId, {
-        title: params.title,
-        body: params.body,
+        title,
+        body,
         url: params.href,
         tag: params.sourceKey,
         severity: params.severity,
@@ -51,8 +56,8 @@ async function notifyContractorTicketUser(params: {
     }
     if (params.publishStream) {
       publishHoldingEvent(params.farmId, 'notification.created', {
-        title: params.title,
-        body: params.body,
+        title,
+        body,
         href: params.href,
         severity: params.severity,
         category: 'operations',
@@ -140,8 +145,10 @@ export const ContractorTicketCreateAction = new Action({
             userId: targetUid,
             type: 'contractor.ticket_dispatched',
             severity: 'info',
-            title: `Work ticket assigned: ${ticket.fieldName || ticket.taskKind}`,
-            body: `${ticket.plannedHectares} ha · ${ticket.contractorName}`,
+            text: (copy, locale) => ({
+              title: fillPlaceholders(copy.ticketNotices.assigned, { work: ticket.fieldName || copy.enums.contractorTask[ticket.taskKind] }),
+              body: `${formatFigure(ticket.plannedHectares, locale)} ha · ${ticket.contractorName}`,
+            }),
             farmId: scoped.farmId,
             farmName: String(farmRow?.name ?? ''),
             href: `/dashboard?farm=${scoped.farmId}`,
@@ -228,8 +235,10 @@ export const ContractorTicketCompleteAction = new Action({
           userId: ownerId,
           type: 'contractor.ticket_completed',
           severity: needsReview ? 'high' : 'info',
-          title: `Contractor ticket ${needsReview ? 'needs review' : 'completed'}: ${completed.fieldName || completed.taskKind}`,
-          body: `${completed.contractorName} reported ${completed.actualHectares} ha`,
+          text: (copy, locale) => ({
+            title: fillPlaceholders(needsReview ? copy.ticketNotices.review : copy.ticketNotices.completed, { work: completed.fieldName || copy.enums.contractorTask[completed.taskKind] }),
+            body: fillPlaceholders(copy.ticketNotices.reported, { person: completed.contractorName, hectares: formatFigure(Number(completed.actualHectares), locale) }),
+          }),
           farmId: scoped.farmId,
           farmName: String(farmRow?.name ?? ''),
           href: `/dashboard/fleet?farm=${scoped.farmId}`,

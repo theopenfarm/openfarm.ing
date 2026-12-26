@@ -96,7 +96,7 @@ const agriPvSnap = microgrid.evaluateMicrogridAgriPv({
 const noiseSnap = noiseMod.evaluateDroneNoiseBudget({
   aircraftSourceLwaDb: 82,
   distanceToNearestDwellingM: 220,
-  localHour24: now.getHours(),
+  localHour24: Number(latestMinute.slice(11, 13)),
   villageZone: 'mixed_rural_dorfgebiet',
 })
 const rtkSnap = rtkMod.evaluateRtkGnss({

@@ -166,7 +166,7 @@ const distinctRegions = new Set(portfolioRows.map(r => r.region).filter(Boolean)
 const distinctRegionsText = strings.countText(distinctRegions, copy.portfolioConsole.regionsOne, copy.portfolioConsole.regionsOther)
 
 const holdingsText = strings.countText(portfolioRows.length, copy.portfolioConsole.holdingsOne, copy.portfolioConsole.holdingsOther)
-const totalHaText = strings.fillPlaceholders(copy.portfolioConsole.haTotal, { hectares: totalHa })
+const totalHaText = strings.fillPlaceholders(copy.portfolioConsole.haTotal, { hectares: strings.formatFigure(totalHa) })
 // Totals cover what this person may read, and are left out when that is nothing.
 const detectionsText = strings.countText(totalOpenDetections, copy.portfolioConsole.detectionsOne, copy.portfolioConsole.detectionsOther)
 const incidentsText = strings.countText(totalOpenIncidents, copy.portfolioConsole.incidentsOne, copy.portfolioConsole.incidentsOther)

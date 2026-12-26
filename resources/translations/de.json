@@ -6886,5 +6886,20 @@
     "lookAtDrone": "Bitte nach der Drohne sehen",
     "openFindings": "Funde ansehen",
     "openFlights": "Flüge öffnen"
+  },
+  "treeNotices": {
+    "adopted": "Baum übernommen: {tree}",
+    "adoptedBody": "{farm}. Ihre Urkunde hat die Nummer {code}.",
+    "subscriber": "Neue Patenschaft für {tree}",
+    "subscriberYear": "{person}: {count} zu je {price} im Jahr",
+    "subscriberMonth": "{person}: {count} zu je {price} im Monat",
+    "update": "Neues von Ihrem Baum: {tree}",
+    "shipped": "Ihre Erntekiste ist unterwegs: {tree}"
+  },
+  "ticketNotices": {
+    "assigned": "Neuer Arbeitsauftrag: {work}",
+    "completed": "Arbeitsauftrag erledigt: {work}",
+    "review": "Arbeitsauftrag bitte prüfen: {work}",
+    "reported": "{person} hat {hectares} ha gemeldet"
   }
 }

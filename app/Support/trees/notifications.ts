@@ -7,10 +7,14 @@ import {
   composeTreeNewSubscriberNotice,
   composeTreeShipmentDispatchedEmail,
 } from '../../Mail/TreeAdoptionEmails'
+import { savedAccountLocale } from '../account-preferences'
 import { createInboxNotification, getNotificationSnoozeUntil, isChannelEnabledForUser } from '../notifications/inbox'
 import { sendPushToUser } from '../notifications/push'
 import { publishHoldingEvent } from '../realtime/stream-hub'
+import { fillPlaceholders, translationsFor } from '../translations'
 import { formatTreeAmount } from './billing'
+
+type TreeNoticeCopy = ReturnType<typeof translationsFor>['treeNotices']
 
 function certificateCodeFor(adoptionId: number): string {
   return `OF-TREE-${String(adoptionId).padStart(5, '0')}`
@@ -19,8 +23,8 @@ function certificateCodeFor(adoptionId: number): string {
 async function deliverTreeInboxAndPush(params: {
   userId: number
   type: string
-  title: string
-  body: string
+  /** Written in the language the recipient chose. */
+  text: (copy: TreeNoticeCopy) => { title: string, body: string }
   farmId: number
   farmName: string
   href: string
@@ -30,13 +34,14 @@ async function deliverTreeInboxAndPush(params: {
   if (!Number.isSafeInteger(params.userId) || params.userId <= 0)
     return
   try {
+    const { title, body } = params.text(translationsFor(await savedAccountLocale(params.userId) ?? 'en').treeNotices)
     if (await isChannelEnabledForUser(params.userId, 'in_app', 'operations')) {
       await createInboxNotification(params.userId, {
         type: params.type,
         category: 'operations',
         severity: 'info',
-        title: params.title,
-        body: params.body,
+        title,
+        body,
         farmId: params.farmId,
         farmName: params.farmName,
         href: params.href,
@@ -45,8 +50,8 @@ async function deliverTreeInboxAndPush(params: {
     }
     if (!getNotificationSnoozeUntil(params.userId) && await isChannelEnabledForUser(params.userId, 'push', 'operations')) {
       await sendPushToUser(params.userId, {
-        title: params.title,
-        body: params.body,
+        title,
+        body,
         url: params.href,
         tag: params.sourceKey,
         severity: 'info',
@@ -55,8 +60,8 @@ async function deliverTreeInboxAndPush(params: {
     }
     if (params.publishToHolding) {
       publishHoldingEvent(params.farmId, 'notification.created', {
-        title: params.title,
-        body: params.body,
+        title,
+        body,
         href: params.href,
         severity: 'info',
         category: 'operations',
@@ -141,8 +146,7 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
     await deliverTreeInboxAndPush({
       userId: Number(adopter.id),
       type: 'tree.adopted',
-      title: `Tree adopted: ${treeName}`,
-      body: `${farmName} · Certificate ${certificateCode}`,
+      text: copy => ({ title: fillPlaceholders(copy.adopted, { tree: treeName }), body: fillPlaceholders(copy.adoptedBody, { farm: farmName, code: certificateCode }) }),
       farmId,
       farmName,
       href: '/my-trees',
@@ -174,8 +178,10 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
         await deliverTreeInboxAndPush({
           userId: Number(farm.user_id),
           type: 'tree.new_subscriber',
-          title: `New tree subscriber: ${treeName}`,
-          body: `${String(adopter.name || adopter.email)} · ${quantity}x (${formattedPrice}/${interval})`,
+          text: copy => ({
+            title: fillPlaceholders(copy.subscriber, { tree: treeName }),
+            body: fillPlaceholders(interval === 'month' ? copy.subscriberMonth : copy.subscriberYear, { person: String(adopter.name || adopter.email), count: quantity, price: formattedPrice }),
+          }),
           farmId,
           farmName,
           href: `/dashboard/trees?farm=${farmId}`,
@@ -236,8 +242,7 @@ export async function queueTreeJournalUpdateEmails(updateId: number): Promise<nu
       await deliverTreeInboxAndPush({
         userId: Number(user.id),
         type: 'tree.journal_update',
-        title: `Orchard update: ${String(offering.name ?? '')}`,
-        body: `${String(update.title ?? '')} (${String(farm.name ?? '')})`,
+        text: copy => ({ title: fillPlaceholders(copy.update, { tree: String(offering.name ?? '') }), body: `${String(update.title ?? '')} (${String(farm.name ?? '')})` }),
         farmId: Number(farm.id),
         farmName: String(farm.name ?? ''),
         href: offering.slug ? `/trees/${String(offering.slug)}` : '/my-trees',
@@ -301,8 +306,7 @@ export async function queueTreeShipmentDispatchedEmail(shipmentId: number): Prom
     await deliverTreeInboxAndPush({
       userId: Number(adopter.id),
       type: 'tree.shipment_dispatched',
-      title: `Harvest box shipped: ${String(offering.name ?? '')}`,
-      body: shipmentMeta || String(farm.name ?? ''),
+      text: copy => ({ title: fillPlaceholders(copy.shipped, { tree: String(offering.name ?? '') }), body: shipmentMeta || String(farm.name ?? '') }),
       farmId: Number(farm.id),
       farmName: String(farm.name ?? ''),
       href: '/my-trees',

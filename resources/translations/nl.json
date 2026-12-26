@@ -6886,5 +6886,20 @@
     "lookAtDrone": "Controleer de drone",
     "openFindings": "Vondsten bekijken",
     "openFlights": "Vluchten openen"
+  },
+  "treeNotices": {
+    "adopted": "Boom geadopteerd: {tree}",
+    "adoptedBody": "{farm}. Uw certificaat heeft nummer {code}.",
+    "subscriber": "Nieuwe adoptie van {tree}",
+    "subscriberYear": "{person}: {count} voor {price} per stuk per jaar",
+    "subscriberMonth": "{person}: {count} voor {price} per stuk per maand",
+    "update": "Nieuws van uw boom: {tree}",
+    "shipped": "Uw oogstdoos is onderweg: {tree}"
+  },
+  "ticketNotices": {
+    "assigned": "Nieuwe werkbon: {work}",
+    "completed": "Werkbon afgerond: {work}",
+    "review": "Controleer deze werkbon: {work}",
+    "reported": "{person} heeft {hectares} ha gemeld"
   }
 }

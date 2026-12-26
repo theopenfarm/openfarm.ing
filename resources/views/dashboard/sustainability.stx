@@ -146,8 +146,8 @@ const savingsBasis = strings.fillPlaceholders(copy.sustainabilityConsole.savings
   cost: strings.formatEuros(savingsModel.BLANKET_PASS.costEurHa),
   co2: strings.formatFigure(savingsModel.BLANKET_PASS.co2eKgHa),
 })
-const scoutedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.scoutedMinimum, { hectares: ledger.scoutedHectares }) : ''
-const co2eAvoidedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.co2eAvoided, { kg: ledger.co2eAvoidedKg }) : ''
+const scoutedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.scoutedMinimum, { hectares: strings.formatFigure(ledger.scoutedHectares) }) : ''
+const co2eAvoidedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityConsole.co2eAvoided, { kg: strings.formatFigure(ledger.co2eAvoidedKg) }) : ''
 const uniqueHectares = summary ? summary.totals.uniqueCoveredHectares : null
 const treatedArea = uniqueHectares == null ? copy.sustainabilityConsole.unknownLower : `${strings.formatFigure(uniqueHectares)} ha`
 const treatedNote = summary

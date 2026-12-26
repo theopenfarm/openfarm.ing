@@ -6886,5 +6886,20 @@
     "lookAtDrone": "Look at the drone",
     "openFindings": "See findings",
     "openFlights": "Open flights"
+  },
+  "treeNotices": {
+    "adopted": "Tree adopted: {tree}",
+    "adoptedBody": "{farm}. Your certificate is {code}.",
+    "subscriber": "Somebody adopted {tree}",
+    "subscriberYear": "{person}: {count} for {price} each a year",
+    "subscriberMonth": "{person}: {count} for {price} each a month",
+    "update": "News from your tree: {tree}",
+    "shipped": "Your harvest box is on its way: {tree}"
+  },
+  "ticketNotices": {
+    "assigned": "New work ticket: {work}",
+    "completed": "Work ticket finished: {work}",
+    "review": "Please check this work ticket: {work}",
+    "reported": "{person} reported {hectares} ha"
   }
 }
