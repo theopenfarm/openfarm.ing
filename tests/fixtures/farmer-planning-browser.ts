@@ -8,6 +8,10 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { authCookieName } from '@stacksjs/auth'
 import { launch, waitFor } from '@stacksjs/testing/browser'
+import { translationsFor } from '../../app/Support/translations'
+
+// The pages' own wording, so rewording one does not fail the browser run.
+const { planningConsole: planningCopy, surveysConsole: surveysCopy } = translationsFor('en')
 
 interface BrowserTenant {
   farmId: number
@@ -47,7 +51,7 @@ async function verifySurveyReview(cdp: Cdp, base: URL, first: BrowserTenant, sec
   const open = async () => {
     const navigation = await cdp.send('Page.navigate', { url: page })
     assert(!navigation.errorText, navigation.errorText)
-    await waitFor(async () => (await text('h1')) === 'Saved surveys', 10000, { label: 'saved surveys heading' })
+    await waitFor(async () => (await text('h1')) === surveysCopy.title, 10000, { label: 'saved surveys heading' })
   }
   const signIn = async (tenant: BrowserTenant) => {
     const cookie = await cdp.send('Network.setCookie', { name: authCookieName(), value: tenant.token, url: base.href, httpOnly: true, sameSite: 'Lax' })
@@ -64,7 +68,7 @@ async function verifySurveyReview(cdp: Cdp, base: URL, first: BrowserTenant, sec
 
   await cdp.send('Network.deleteCookies', { name: authCookieName(), url: base.href })
   await open()
-  await waitFor(async () => (await text('#main')).includes('Sign in to review'), 10000, { label: 'guest survey denial' })
+  await waitFor(async () => (await text('#main')).includes(surveysCopy.signInBody), 10000, { label: 'guest survey denial' })
   assert.equal(await cdp.evaluate(`document.querySelector('meta[name="robots"]')?.content`), 'noindex, nofollow')
   assert.equal(await cdp.evaluate(`Boolean(document.querySelector('.console-rail a[href="/dashboard/surveys"][aria-current="page"]'))`), true)
   await signIn(first)
@@ -115,7 +119,7 @@ async function verifySurveyReview(cdp: Cdp, base: URL, first: BrowserTenant, sec
   assert.match(await text(selector), /Private field 2/)
   assert.doesNotMatch(await text(selector), /Private field 1/)
   await choose(`${second.farmId}:${second.fieldId}`)
-  await waitFor(async () => (await text('#main')).includes('No saved surveys'), 10000, { label: 'second grower empty result' })
+  await waitFor(async () => (await text('#main')).includes(surveysCopy.emptyList), 10000, { label: 'second grower empty result' })
   assert.equal(await text(link), '')
   const foreign = await cdp.evaluate<number>(`fetch(${JSON.stringify(downloadPath)}, { cache: 'no-store' }).then(response => response.status)`)
   assert.equal(foreign, 404)
@@ -142,7 +146,7 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       if (server.exitCode !== null) throw new Error(logs)
       try {
         const response = await fetch(page, { signal: AbortSignal.timeout(2500) })
-        return response.ok && (await response.text()).includes('Field planner')
+        return response.ok && (await response.text()).includes(planningCopy.title)
       }
       catch { return false }
     }, 45000, { label: 'native frontend and planning view startup' })
@@ -153,7 +157,7 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       const openPlanner = async () => {
         const result = await cdp.send('Page.navigate', { url: page })
         assert(!result.errorText, result.errorText)
-        await waitFor(async () => (await text('h1')) === 'Field planner', 10000, { label: 'planning page heading' })
+        await waitFor(async () => (await text('h1')) === planningCopy.title, 10000, { label: 'planning page heading' })
       }
       const signIn = async (tenant: BrowserTenant) => {
         const cookie = await cdp.send('Network.setCookie', { name: authCookieName(), value: tenant.token, url: base.href, httpOnly: true, sameSite: 'Lax' })
@@ -181,7 +185,7 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       try {
 
       await openPlanner()
-      await waitFor(async () => (await text('#main')).includes('Sign in to preview'), 10000, { label: 'guest planning gate' })
+      await waitFor(async () => (await text('#main')).includes(planningCopy.signInBody), 10000, { label: 'guest planning gate' })
       await signIn(first)
       assert.match(await text(selector), /Private field 1/)
       assert.doesNotMatch(await text(selector), /Private field 2|Archived field/)
@@ -190,10 +194,10 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       await selectField(first)
       await attach(fileB)
       await submit()
-      await waitFor(async () => (await text('[role="alert"]')).includes('different farm or field'), 10000, { label: 'mismatched declaration refusal' })
+      await waitFor(async () => (await text('[role="alert"]')).includes(planningCopy.errDeclarationMismatch), 10000, { label: 'mismatched declaration refusal' })
       await attach(fileA)
       await submit()
-      await waitFor(async () => (await text('#planning-result-title')) === 'The planned flight', 20000, { label: 'pinned Drone plan rendered in the console' })
+      await waitFor(async () => (await text('#planning-result-title')) === planningCopy.resultTitle, 20000, { label: 'pinned Drone plan rendered in the console' })
       assert.match(await text('[data-planning-area]'), /2\.56 m²/)
       assert.equal(await cdp.evaluate('document.querySelectorAll("[data-planning-lanes] tr").length'), 5)
       assert.equal(await text('[data-planning-digest]'), createHash('sha256').update(raw).digest('hex'))
