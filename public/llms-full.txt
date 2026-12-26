@@ -466,7 +466,7 @@
 - `POST /api/agronomy/wsg-protection-check`: Audit German WHG §§ 51/52 & SchALVO Drinking-Water Protection Zones (WSG I, II, III) bans on slurry, W-Auflagen PPP, clamps, and autumn nitrate
 - `POST /api/herding/sow-welfare`: Audit sow farrowing pens, 5-day crate limit, 5.0 m^2 mating groups, weaning age, and non-routine tail-docking under TierSchNutztV §30 & Dir. 2008/120/EC
 - `POST /api/herding/mutilation-traceability-check`: Audit TierSchG §§ 4c/5/6 anaesthesia & non-therapeutic mutilation bans, TierSchNutztV §11 calf water/roughage/iron, and ViehVerkV / EU 2016/429 7-day HIT-Datenbank traceability
-- `POST /api/herding/transport-fitness-check`: Evaluate Reg. (EC) 1/2005 fitness to travel, German TierSchTrV §10a 28-day calf age & §12 8-hour slaughter cap, thermal limits, and driver competency
+- `POST /api/herding/transport-fitness-check`: Evaluate Reg. (EC) 1/2005 fitness to travel, German TierSchTrV §10 28-day calf age & 8-hour slaughter cap, thermal limits, and driver competency
 - `POST /api/herding/tierhaltkennzg-check`: Audit German TierHaltKennzG Levels 1-5 animal husbandry labelling, authority Kennnummer, and TierSchNutztV barn NH3/CO2/H2S/daylight/noise limits
 - `POST /api/herding/biosecurity-antimicrobial-check`: Audit German TAMG §58 antimicrobial therapy frequency Kennzahl 1/2, Reg. (EU) 2022/1255 reserve-antibiotic & prophylaxis bans, TÄHAV §12c antibiogram, and SchwHaltHygV biosecurity
 - `POST /api/herding/pasture-welfare-check`: Audit TierSchG §2 & BMEL year-round outdoor pasture keeping (Witterungsschutz, dry lying area, frost-free water, toxic plants, equine fencing, mud depth)
