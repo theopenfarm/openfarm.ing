@@ -330,7 +330,7 @@ describe('mobile screens', () => {
       return path.includes('/native/dashboard') ? dashboard() : { data: { farmName: 'A', overallStatus: 'all_clear', summary: 'Ready', items: [] } }
     })
     await shows(screen, 'Ready')
-    tap(screen, 'Feuerwehr')
+    tap(screen, 'Fire brigade')
     await shows(screen, 'Create 4-hour pass')
     tap(screen, 'Create 4-hour pass')
     await shows(screen, 'Say which gate')

@@ -1,5 +1,7 @@
 <script client>
 import type { FarmField, FarmFlight, FarmProfile } from '../openfarm-client'
+import { fill, i18n } from '../native-i18n'
+import { farmStatusTone, flightPurposeLabel } from '../../functions/openfarm-tones'
 import {
   activeProfile,
   cancelFarmFlight,
@@ -12,6 +14,8 @@ import {
   scheduleFarmFlight,
   triggerHaptic,
 } from '../openfarm-client'
+import { fill, i18n } from '../native-i18n'
+import { farmStatusTone, flightPurposeLabel } from '../../functions/openfarm-tones'
 import { holdingLoader, nativeErrorText, onScreenShown, secondTap, sendOrQueue, sendQueued } from '../native-actions'
 
 const NO_TOTALS = { fields: 0, hectares: 0, detections: 0, treatedHectares: 0 }
@@ -59,7 +63,7 @@ async function refresh(): Promise<void> {
     load.failed()
     if (!load.current())
       return
-    errorText.set(err instanceof Error ? err.message : 'Unable to load fields.')
+    errorText.set(err instanceof Error ? err.message : i18n.native.mobile.fields.loadError)
     triggerHaptic('error')
   }
   finally {
@@ -76,12 +80,12 @@ async function scheduleFlightForField(field: FarmField): Promise<void> {
   actionNotice.set('')
   try {
     const res = await scheduleFarmFlight(profile(), field.id, schedulePurpose())
-    actionNotice.set(res.status === 'already' ? `Flight already scheduled for ${field.name}.` : `Scheduled ${schedulePurpose()} over ${field.name}.`)
+    actionNotice.set(res.status === 'already' ? fill(i18n.native.mobile.fields.alreadyScheduled, { field: field.name }) : fill(i18n.native.mobile.fields.scheduled, { field: field.name, purpose: flightPurposeLabel(schedulePurpose()) }))
     triggerHaptic('success')
     await refresh()
   }
   catch (err) {
-    actionNotice.set(nativeErrorText(err, 'The flight was not booked'))
+    actionNotice.set(nativeErrorText(err, i18n.native.mobile.fields.notBooked))
     triggerHaptic('error')
   }
   finally {
@@ -94,7 +98,7 @@ async function cancelFlight(flight: FarmFlight): Promise<void> {
     return
   triggerHaptic('selection')
   if (!cancelTap.confirmed(String(flight.id))) {
-    actionNotice.set(`Tap Confirm cancel within 10 seconds to cancel the flight over ${flight.field}.`)
+    actionNotice.set(fill(i18n.native.mobile.fields.confirmCancelHint, { field: flight.field }))
     return
   }
   actionBusy.set(true)
@@ -106,12 +110,12 @@ async function cancelFlight(flight: FarmFlight): Promise<void> {
       flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
     // Until the server has it the flight can still go ahead, so it is not shown as cancelled.
     actionNotice.set(outcome === 'sent'
-      ? `Cancelled flight for ${flight.field}.`
-      : `No connection. The flight over ${flight.field} is still booked: the cancellation is saved on this phone and sent when you refresh with a connection.`)
+      ? fill(i18n.native.mobile.fields.cancelled, { field: flight.field })
+      : fill(i18n.native.mobile.fields.cancelledOffline, { field: flight.field }))
     triggerHaptic('success')
   }
   catch (err) {
-    actionNotice.set(nativeErrorText(err, 'The flight was not cancelled'))
+    actionNotice.set(nativeErrorText(err, i18n.native.mobile.fields.notCancelled))
     triggerHaptic('error')
   }
   finally {
@@ -136,25 +140,25 @@ onMount(() => {
   <view class="pb-5 pt-5 px-4 bg-gradient-to-br from-[#0c0f0b] to-[#354f2a] via-[#1a2815]">
     <view class="flex-row items-center justify-between">
       <view>
-        <text class="font-bold text-2xl text-white">Fields &amp; Flights</text>
-        <text class="text-white/80 text-xs" :text="formatCount(totals().fields) + ' parcels · ' + formatHectares(totals().hectares)"></text>
+        <text class="font-bold text-2xl text-white" :text="i18n.native.mobile.fields.title"></text>
+        <text class="text-white/80 text-xs" :text="fill(totals().fields === 1 ? i18n.native.mobile.fields.summary.one : i18n.native.mobile.fields.summary.other, { count: formatCount(totals().fields), hectares: formatHectares(totals().hectares) })"></text>
       </view>
-      <a class="px-3.5 py-2 bg-white/20 rounded-full" aria-label="Refresh" @click="refresh">
-        <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Refresh'"></text>
+      <a class="px-3.5 py-2 bg-white/20 rounded-full" :aria-label="i18n.native.labels.refresh" @click="refresh">
+        <text class="font-semibold text-white text-xs" :text="loading() ? i18n.native.mobile.fields.syncing : i18n.native.mobile.fields.refresh"></text>
       </a>
     </view>
 
     <view class="flex-row gap-2.5 mt-4">
       <view class="flex-1 p-3 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs">Treated</text>
+        <text class="text-white/75 text-xs" :text="i18n.native.mobile.fields.statTreated"></text>
         <text class="mt-0.5 font-bold text-lg text-white" :text="formatHectares(totals().treatedHectares)"></text>
       </view>
       <view class="flex-1 p-3 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs">Scheduled</text>
+        <text class="text-white/75 text-xs" :text="i18n.native.mobile.fields.statScheduled"></text>
         <text class="mt-0.5 font-bold text-lg text-white" :text="formatCount(scheduledCount())"></text>
       </view>
       <view class="flex-1 p-3 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs">Flights</text>
+        <text class="text-white/75 text-xs" :text="i18n.native.mobile.fields.statFlights"></text>
         <text class="mt-0.5 font-bold text-lg text-white" :text="formatCount(flights().length)"></text>
       </view>
     </view>
@@ -176,30 +180,30 @@ onMount(() => {
     @endif
 
     <view class="gap-2.5 p-3.5 bg-white dark:bg-[#151a13] rounded-2xl">
-      <text class="font-semibold text-neutral-900 text-xs dark:text-white">Quick Scout Purpose</text>
+      <text class="font-semibold text-neutral-900 text-xs dark:text-white" :text="i18n.native.mobile.fields.purposeTitle"></text>
       <view class="flex-row flex-wrap gap-1.5">
         <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'targeted-weed-control' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" :aria-pressed="schedulePurpose() === 'targeted-weed-control'" @click="schedulePurpose.set('targeted-weed-control')">
-          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'targeted-weed-control' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Weed Control</text>
+          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'targeted-weed-control' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="i18n.native.mobile.fields.purposes.weedControl"></text>
         </a>
         <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'plant-disease-detection' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" :aria-pressed="schedulePurpose() === 'plant-disease-detection'" @click="schedulePurpose.set('plant-disease-detection')">
-          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'plant-disease-detection' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Disease Scouting</text>
+          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'plant-disease-detection' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="i18n.native.mobile.fields.purposes.diseaseScouting"></text>
         </a>
         <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'field-mapping' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" :aria-pressed="schedulePurpose() === 'field-mapping'" @click="schedulePurpose.set('field-mapping')">
-          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'field-mapping' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Field Mapping</text>
+          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'field-mapping' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="i18n.native.mobile.fields.purposes.fieldMapping"></text>
         </a>
       </view>
     </view>
 
     <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
       <view class="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Monitored Fields</text>
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="i18n.native.mobile.fields.monitoredTitle"></text>
       </view>
       @if(fields().length === 0)
         <view class="p-4">
           <OpenFarmEmptyState
             symbol="map.fill"
-            title="No fields loaded yet"
-            description="Sign in to sync your monitored parcels and trigger ad-hoc scout flights."
+            :title="i18n.native.mobile.fields.fieldsEmptyTitle"
+            :description="i18n.native.mobile.fields.fieldsEmptyDescription"
             accent="#4a6b3f"
           />
         </view>
@@ -208,10 +212,10 @@ onMount(() => {
           <view class="flex-row gap-2 items-center justify-between px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
             <view class="flex-1 pr-2">
               <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="field.name"></text>
-              <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="field.crop + ' · ' + formatHectares(field.hectares) + ' · ' + formatCount(field.detections) + ' detections'"></text>
+              <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="fill(field.detections === 1 ? i18n.native.mobile.fields.fieldMeta.one : i18n.native.mobile.fields.fieldMeta.other, { crop: field.crop, hectares: formatHectares(field.hectares), count: formatCount(field.detections) })"></text>
             </view>
-            <a class="px-3 py-1.5 bg-[#b34614] rounded-lg" :aria-label="'Book a flight over ' + field.name" @click="scheduleFlightForField(field)">
-              <text class="font-semibold text-[11px] text-white" :text="actionBusy() ? '...' : 'Fly'"></text>
+            <a class="px-3 py-1.5 bg-[#b34614] rounded-lg" :aria-label="fill(i18n.native.mobile.fields.bookLabel, { field: field.name })" @click="scheduleFlightForField(field)">
+              <text class="font-semibold text-[11px] text-white" :text="actionBusy() ? '...' : i18n.native.mobile.fields.fly"></text>
             </a>
           </view>
         @endforeach
@@ -220,14 +224,14 @@ onMount(() => {
 
     <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
       <view class="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Recent Flights</text>
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="i18n.native.mobile.fields.flightsTitle"></text>
       </view>
       @if(flights().length === 0)
         <view class="p-4">
           <OpenFarmEmptyState
             symbol="airplane"
-            title="No flights recorded"
-            description="Tap Fly on any field above to queue an autonomous scouting mission."
+            :title="i18n.native.mobile.fields.flightsEmptyTitle"
+            :description="i18n.native.mobile.fields.flightsEmptyDescription"
             accent="#f0762f"
           />
         </view>
@@ -235,14 +239,14 @@ onMount(() => {
         @foreach(flights() as fl)
           <view class="flex-row gap-2 items-center justify-between px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
             <view class="flex-1 pr-2">
-              <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="fl.field + ' · ' + fl.purpose"></text>
-              <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="formatHectares(fl.hectares) + ' · ' + (fl.flownOn || fl.status)"></text>
+              <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="fl.field + ' · ' + flightPurposeLabel(fl.purpose)"></text>
+              <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="formatHectares(fl.hectares) + ' · ' + (fl.flownOn || farmStatusTone(fl.status).label)"></text>
             </view>
             <view class="flex-row gap-1.5 items-center">
               <OpenFarmStatusBadge kind="status" :value="fl.status" />
               @if(fl.status === 'scheduled')
-                <a class="px-2 py-1 bg-red-500/15 rounded-lg" :aria-label="(cancelToConfirm() === String(fl.id) ? 'Confirm: cancel the flight over ' : 'Cancel the flight over ') + fl.field" @click="cancelFlight(fl)">
-                  <text class="font-semibold text-[#991b1b] text-[10px] dark:text-red-400" :text="cancelToConfirm() === String(fl.id) ? 'Confirm cancel' : 'Cancel'"></text>
+                <a class="px-2 py-1 bg-red-500/15 rounded-lg" :aria-label="fill(cancelToConfirm() === String(fl.id) ? i18n.native.mobile.fields.confirmCancelLabel : i18n.native.mobile.fields.cancelLabel, { field: fl.field })" @click="cancelFlight(fl)">
+                  <text class="font-semibold text-[#991b1b] text-[10px] dark:text-red-400" :text="cancelToConfirm() === String(fl.id) ? i18n.native.mobile.fields.confirmCancel : i18n.native.mobile.fields.cancel"></text>
                 </a>
               @endif
             </view>
@@ -251,8 +255,8 @@ onMount(() => {
       @endif
     </view>
 
-    <a class="items-center py-3 bg-[#b34614] rounded-xl" aria-label="Open the flight planner in the web console" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/planning')">
-      <text class="font-semibold text-sm text-white">Open Flight Planner in Web</text>
+    <a class="items-center py-3 bg-[#b34614] rounded-xl" :aria-label="i18n.native.labels.plannerOnWeb" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/planning')">
+      <text class="font-semibold text-sm text-white" :text="i18n.native.mobile.fields.openPlanner"></text>
     </a>
   </view>
 </scroll-view>
