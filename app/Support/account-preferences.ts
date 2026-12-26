@@ -20,6 +20,14 @@ export async function accountPreferences(userId: number): Promise<AccountPrefere
   return row ? { locale: siteLocale(row.locale), weeklyDigest: Boolean(row.weekly_digest) } : DEFAULTS
 }
 
+/** The language an account is used in, or null when it has not chosen one. */
+export async function savedAccountLocale(userId: number): Promise<SiteLocale | null> {
+  if (!Number.isSafeInteger(userId) || userId <= 0)
+    return null
+  const row = await db.selectFrom('account_preferences').select(['locale']).where('user_id', '=', userId).executeTakeFirst()
+  return row?.locale ? siteLocale(row.locale) : null
+}
+
 /** Store what was chosen; anything not named keeps its value. */
 export async function saveAccountPreferences(userId: number, chosen: Partial<AccountPreferences>): Promise<void> {
   const next = { ...await accountPreferences(userId), ...chosen }

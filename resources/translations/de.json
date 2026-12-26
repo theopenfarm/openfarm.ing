@@ -3014,7 +3014,9 @@
     "complianceDsarArt18Off": "Nicht eingeschränkt",
     "complianceDsarArt18On": "Eingeschränkt (Art. 18 aktiv)",
     "complianceDsarStatutoryBasis": "Gesetzliche Aufbewahrungsgrundlage (optional)",
-    "complianceDsarUpdateSubmit": "Anfrage aktualisieren"
+    "complianceDsarUpdateSubmit": "Anfrage aktualisieren",
+    "loneUnheard": "Bleibt Ihre Rückmeldung aus, erfahren nur Sie selbst davon: Niemand sonst bekommt die Alarme dieses Betriebs.",
+    "loneUnheardFix": "Vertretung eintragen"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
@@ -3278,7 +3280,7 @@
     "channelDeputy": "Vertretung, per E-Mail",
     "channelControlRoom": "Leitstelle",
     "channelWebhooks": "Andere verbundene Systeme",
-    "channelPhone": "SMS, Anrufe und Push-Nachrichten",
+    "channelPhone": "SMS und Anrufe",
     "channelWebhookCount": "{active} aktiv, {paused} pausiert",
     "channelSet": "eingerichtet",
     "channelMissing": "nicht eingerichtet",
@@ -5065,7 +5067,13 @@
     "gdprBreachSubjects": "Hochrisiko-Vorfall {id} erfordert eine unverzügliche Benachrichtigung der Betroffenen nach Art. 34.",
     "gdprDsar": "DSGVO-Anfrage",
     "gdprDsarOverdue": "Betroffenenanfrage {id} ({right}) hat die 1-Monats-Frist nach Art. 12 Abs. 3 überschritten.",
-    "gdprDsarDue": "Betroffenenanfrage {id} ({right}) ist in {days} Tag(en) fällig."
+    "gdprDsarDue": "Betroffenenanfrage {id} ({right}) ist in {days} Tag(en) fällig.",
+    "webhookPaused": "Webhook angehalten",
+    "webhookPausedFailing": "{webhook}: Fünf Zustellungen in Folge sind fehlgeschlagen. Er erhält keine Alarme mehr. Prüfen Sie die Adresse und setzen Sie ihn unter Integrationen fort.",
+    "webhookPausedCreatorLeft": "{webhook}: Wer ihn eingerichtet hat, darf keine Webhooks mehr verwalten. Er erhält keine Alarme mehr. Prüfen Sie die Adresse und setzen Sie ihn unter Integrationen fort.",
+    "apiKey": "API-Schlüssel",
+    "apiKeyExpiresOne": "läuft in {count} Tag ab. Was ihn nutzt, funktioniert dann nicht mehr.",
+    "apiKeyExpiresOther": "läuft in {count} Tagen ab. Was ihn nutzt, funktioniert dann nicht mehr."
   },
   "frostEmail": {
     "titleFrost": "Frost heute Nacht erwartet",
@@ -5592,7 +5600,7 @@
     "colInApp": "In-App",
     "colEmail": "E-Mail",
     "colPush": "Push-Meldung",
-    "safetyAlwaysOn": "Lebens- und Sicherheitsalarme (stiller Überfallalarm, überfällige Alleinarbeit, Not-Halt und kritische Eindringlinge) umgehen Ruhezeiten und Abwahlen immer.",
+    "safetyAlwaysOn": "Alarme, bei denen es um Leben geht (überfällige Alleinarbeit, Not-Halt, Eindringlinge, Stromausfall, fehlende Tiere), kommen trotz Ruhezeiten und dieser Einstellungen. Ein stiller Überfallalarm erscheint hier nie: Er geht nur an die Vertretung, die Leitstelle und Ihre Webhooks.",
     "savePrefsBtn": "Einstellungen speichern",
     "manageRoutingLink": "Ruhezeiten & Vertretung",
     "sendTestBtn": "Test-Alarm senden",
@@ -5606,7 +5614,6 @@
     "okDeleted": "Benachrichtigung entfernt.",
     "okPrefsSaved": "Benachrichtigungskanäle gespeichert.",
     "okDeviceRemoved": "Push-Gerät entfernt.",
-    "okTestSent": "Test-Benachrichtigung an Posteingang, E-Mail-Adresse und verbundene Push-Geräte gesendet.",
     "errInvalid": "Diese Benachrichtigungsaktion konnte nicht ausgeführt werden.",
     "openHighOnly": "Nur hoher Schweregrad",
     "liveActivitiesTitle": "Live-Aktivitäten (iOS Dynamic Island & Web-Leiste)",
@@ -5645,7 +5652,14 @@
     "kpiUrgent": "Hoch & kritisch",
     "kpiDevices": "Push-Geräte",
     "kpiLive": "Live-Aktivitäten",
-    "filterUrgent": "Hoch & kritisch"
+    "filterUrgent": "Hoch & kritisch",
+    "testInbox": "Sie liegt in Ihrem Posteingang.",
+    "testEmailSent": "Die E-Mail wurde verschickt.",
+    "testEmailFailed": "Die E-Mail konnte nicht verschickt werden. Bitte versuchen Sie es später noch einmal.",
+    "testEmailUnconfirmed": "Es ging keine E-Mail hinaus, weil Ihre Adresse noch nicht bestätigt ist.",
+    "testPushNone": "Für Push-Nachrichten ist kein Gerät eingerichtet.",
+    "testPush": "Zugestellte Push-Nachrichten: {delivered} von {devices}.",
+    "emailOwnerOnly": "Alarm-E-Mails gehen an die Betriebsleitung. Sie selbst werden in der App und auf Ihren Geräten benachrichtigt."
   },
   "commandPalette": {
     "openAria": "Schnellsuche öffnen (Cmd+K)",
@@ -6687,5 +6701,45 @@
       "testConnection": "Die Verbindung testen",
       "openWebConsole": "Die Webkonsole öffnen"
     }
+  },
+  "liveActivity": {
+    "example": "Beispiel",
+    "shiftActive": "Alleinarbeit läuft",
+    "shiftOverdue": "Rückmeldung überfällig",
+    "shiftEnded": "Alleinarbeit beendet",
+    "ended": "Beendet",
+    "overdue": "Überfällig",
+    "minutesLeft": "noch {minutes} Min.",
+    "checkInNow": "Jetzt zurückmelden",
+    "timerRunning": "Zeit läuft",
+    "checkIn": "Zurückmelden",
+    "openSecurity": "Sicherheit öffnen",
+    "driveTitle": "Umtrieb #{id}",
+    "driveAuthorised": "Umtrieb freigegeben",
+    "driveFlying": "Umtrieb läuft",
+    "driveComplete": "Herde angekommen",
+    "driveMissingOne": "Umtrieb beendet, {count} Tier fehlt",
+    "driveMissingOther": "Umtrieb beendet, {count} Tiere fehlen",
+    "driveAborted": "Umtrieb abgebrochen, bitte nach der Herde sehen",
+    "driveLapsed": "Umtrieb findet nicht statt",
+    "driveDetail": "{herd}: {from} nach {to}",
+    "driveStale": "Keine Meldung vom Umtrieb",
+    "headOne": "{count} Tier",
+    "headOther": "{count} Tiere",
+    "checkOnTheSpot": "Jemand muss nachsehen",
+    "replayDrive": "Umtrieb ansehen",
+    "openHerding": "Umtriebe öffnen",
+    "flightScheduled": "Flug geplant",
+    "flightActive": "Drohne in der Luft",
+    "flightFailed": "Flug nicht abgeschlossen",
+    "flightComplete": "Flug abgeschlossen",
+    "flightStale": "Keine Meldung von der Drohne",
+    "findingsOne": "{count} Fund",
+    "findingsOther": "{count} Funde",
+    "seriousOne": "{count} schwerer Fund",
+    "seriousOther": "{count} schwere Funde",
+    "lookAtDrone": "Bitte nach der Drohne sehen",
+    "openFindings": "Funde ansehen",
+    "openFlights": "Flüge öffnen"
   }
 }

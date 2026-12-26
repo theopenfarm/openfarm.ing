@@ -1,7 +1,9 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
+import { inBackground } from '../Support/background'
 import { eventKeyOf } from '../Support/notifications/alerts'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { publishLoneWorkerShift } from '../Support/notifications/live-activity'
 import { deliveryOutcomes } from '../Support/notifications/outbox'
 import { fanOutSecurityEvent } from '../Support/security/fanout'
 import { evaluateLoneWorkerCheckIns, listAllLoneWorkerFarmIds, recordLoneWorkerEscalation } from '../Support/security/lone-worker-safety'
@@ -45,8 +47,10 @@ export default new Job({
 
       // One alarm at a time: a failure for one worker never holds back the next.
       for (const overdue of result.undeliveredEscalations) {
-        if (isNew.has(overdue.id))
+        if (isNew.has(overdue.id)) {
+          inBackground(`lone-worker overdue live activity ${overdue.id}`, () => publishLoneWorkerShift(farmId, overdue))
           log.error(`[lone-worker] OVERDUE check-in on farm ${farmId}: worker=${overdue.workerId} task=${overdue.taskType} location=${overdue.locationLabel}`)
+        }
         const payload = {
           farm_id: farmId,
           severity: 'critical',

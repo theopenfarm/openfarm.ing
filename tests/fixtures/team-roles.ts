@@ -8,6 +8,7 @@ import { mail, onMailSent } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import SendTeamInvitation from '../../app/Jobs/SendTeamInvitation'
+import { publishHoldingEvent } from '../../app/Support/realtime/stream-hub'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { noteCredentialCheck } from '../../app/Support/step-up'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
@@ -110,11 +111,35 @@ assert.equal(await act('owner', 'remove', 1), 200)
 assert(!(await nearby()).some(item => item.advisoryId === spotted.advisoryId))
 seed.exec('DELETE FROM fields WHERE id = 9')
 
-// Live events reach whoever may read security, and nobody else.
-for (const who of people) {
+// Everybody who works on the holding may listen. What each hears follows their role,
+// and a grant for some fields does not reach what concerns the whole holding.
+const hears: Record<Person, string[] | null> = {
+  owner: ['incident.created', 'herd_move.completed', 'flight.completed', 'tree.shipped', 'something.new'],
+  co_manager: ['incident.created', 'herd_move.completed', 'flight.completed', 'tree.shipped'],
+  agronomist: [],
+  contractor: ['flight.completed'],
+  night_watch: ['incident.created'],
+  field_manager: [],
+  neighbour: null,
+  staff: ['incident.created', 'herd_move.completed', 'flight.completed'],
+}
+for (const [i, who] of people.entries()) {
   const stream = await send(who, '/api/stream/holding?farm=1')
-  assert.equal(stream.status, ['owner', 'co_manager', 'night_watch', 'staff'].includes(who) ? 200 : 403, `stream: ${who}`)
-  await stream.body?.cancel()
+  assert.equal(stream.status, hears[who] ? 200 : 403, `stream: ${who}`)
+  if (!hears[who])
+    continue
+  for (const event of ['incident.created', 'herd_move.completed', 'flight.completed', 'tree.shipped', 'something.new'])
+    publishHoldingEvent(1, event, { farmId: 1 })
+  publishHoldingEvent(1, 'notification.created', { readers: { [i + 1]: { title: 'Only for you' } } })
+  const reader = stream.body!.getReader()
+  const decoder = new TextDecoder()
+  let heard = ''
+  while (!heard.includes('Only for you'))
+    heard += decoder.decode((await reader.read()).value)
+  await reader.cancel()
+  const names = [...heard.matchAll(/^event: (.+)$/gm)].map(match => match[1]!).filter(name => /^(?:incident|herd_move|flight|tree|something)\./.test(name))
+  assert.deepEqual(names, hears[who], `heard on the stream: ${who}`)
+  assert(!heard.includes('"readers"'), 'who else was told stays private')
 }
 
 // Staff read every holding, leave no write behind, and the owner can tell.

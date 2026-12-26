@@ -19,13 +19,18 @@ import {
   markFindingNotificationsReadForHolding,
 } from '../../app/Support/notifications/inbox'
 import {
-  buildLoneWorkerActivityState,
+  describeLiveActivity,
+  listActiveLiveActivitiesForUser,
   listUserLiveActivityTokens,
-  publishLiveActivityUpdate,
+  publishHerdMove,
+  publishLiveActivity,
   registerLiveActivityToken,
 } from '../../app/Support/notifications/live-activity'
-import { recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
+import { waitingDeliveries } from '../../app/Support/notifications/outbox'
+import { recentHoldingEvents, streamViewFor } from '../../app/Support/realtime/stream-hub'
 import { fanOutSecurityEvent } from '../../app/Support/security/fanout'
+import { grantFarmTeamAccess } from '../../app/Support/team/access'
+import { translationsFor } from '../../app/Support/translations'
 import { unbalancedTags } from '../support/html-balance'
 import { renderPage } from '../support/render-page'
 
@@ -98,61 +103,82 @@ const regRes = await req(new Request(`${origin}/api/live-activities/register`, {
 assert.equal(regRes.status, 201, 'valid ActivityKit token registered')
 assert.equal(listUserLiveActivityTokens(Number(owner.id)).length, 1)
 
-// Register a second stale token directly for the same entity to test HTTP 410 BadDeviceToken pruning.
-const secondReg = registerLiveActivityToken({
-  userId: Number(owner.id) + 900,
-  farmId: Number(farm.id),
-  kind: 'lone_worker',
-  entityId: 'lw-shift-1',
-  pushToken: validHex2,
-  deviceLabel: 'Stale iPhone',
-})
-assert.equal(secondReg.ok, true)
+// A colleague who may read security follows the same shift, in German; one who may not is turned away.
+const colleague = async (email: string, role: 'co_manager' | 'agronomist', locale: string) => {
+  const user = await db.insertInto('users').values({ name: email, email, password: 'x', email_verified_at: '2026-01-01 00:00:00' } as any).returning(['id']).executeTakeFirst() as any
+  await db.insertInto('account_preferences').values({ user_id: Number(user.id), locale, weekly_digest: 0 } as any).execute()
+  assert(grantFarmTeamAccess({ farmId: Number(farm.id), email, displayName: email, role, invitedByUserId: Number(owner.id) }).ok)
+  return Number(user.id)
+}
+const managerId = await colleague('verwalter@farm.test', 'co_manager', 'de')
+const agronomistId = await colleague('agronom@farm.test', 'agronomist', 'nl')
+for (const userId of [managerId, agronomistId])
+  assert(registerLiveActivityToken({ userId, farmId: Number(farm.id), kind: 'lone_worker', entityId: 'lw-shift-1', pushToken: userId === managerId ? validHex2 : validHex2.replace('f0', 'aa') }).ok)
+const agronomist = await Auth.loginUsingId(agronomistId)
+const refused = await req(new Request(`${origin}/api/live-activities/register`, {
+  method: 'POST',
+  headers: { ...authHeaders({ 'Content-Type': 'application/json' }), Cookie: `${authCookieName()}=${encodeURIComponent(String(agronomist!.token))}` },
+  body: JSON.stringify({ farm_id: Number(farm.id), kind: 'lone_worker', entity_id: 'lw-shift-1', push_token: validHex1 }),
+}))
+assert.equal(refused.status, 403, 'nobody follows a colleague\'s shift without the right to read security')
 
-// 2. Publish Live Activity update: verifies full craftActivityState payload, SSE broadcast, delivery log, and 410 pruning.
-let capturedState: Record<string, unknown> | null = null
+// 2. An update reaches each phone in its owner's language, and a phone that is gone or may no longer look is forgotten.
+const pushed: Record<string, string> = {}
 const now = new Date('2026-06-15T12:00:00Z')
-const lwState = buildLoneWorkerActivityState({
+const { id: shiftId, push } = await publishLiveActivity({
   farmId: Number(farm.id),
-  sessionId: 'lw-shift-1',
-  taskLabel: 'slurry pit check',
-  locationLabel: 'South barn',
-  startedAt: new Date(now.getTime() - 10 * 60_000).toISOString(),
-  nextDueAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
-  status: 'active',
-  now,
-})
-const { snapshot, push } = await publishLiveActivityUpdate({
-  farmId: Number(farm.id),
-  kind: 'lone_worker',
-  entityId: 'lw-shift-1',
-  title: `${farm.name} · South barn`,
-  href: `/dashboard/security?farm=${farm.id}`,
-  state: lwState,
-  event: 'update',
+  workerId: 'solo@farm.test',
+  subject: {
+    kind: 'lone_worker',
+    sessionId: 'lw-shift-1',
+    taskType: 'slurry_pit_work',
+    place: 'South barn',
+    startedAt: new Date(now.getTime() - 10 * 60_000).toISOString(),
+    nextDueAt: new Date(now.getTime() + 20 * 60_000).toISOString(),
+    status: 'active',
+  },
   now,
   liveActivitySender: async (tokens, update) => {
-    const arr = Array.isArray(tokens) ? tokens : [tokens]
-    capturedState = update.contentState as Record<string, unknown>
+    const list = Array.isArray(tokens) ? tokens : [tokens]
+    for (const token of list)
+      pushed[token] = String((update.contentState as Record<string, unknown>).detail)
     return {
       success: true,
       provider: 'apns',
       message: 'ok',
-      data: {
-        results: arr.map(t => t === validHex2
-          ? { success: false, status: 410, reason: 'Unregistered' }
-          : { success: true, status: 200, messageId: 'apns-la-1' }),
-      },
-    }
+      data: { results: list.map(token => token === validHex2 ? { success: false, status: 410, reason: 'Unregistered' } : { success: true, status: 200, messageId: 'apns-la-1' }) },
+    } as any
   },
 })
+assert.deepEqual(pushed, {
+  [validHex1]: `${translationsFor('en').enums.soloTask.slurry_pit_work} · South barn`,
+  [validHex2]: `${translationsFor('de').enums.soloTask.slurry_pit_work} · South barn`,
+})
+assert.deepEqual([push.attempted, push.delivered, push.pruned], [2, 1, 1])
+assert.equal(listUserLiveActivityTokens(managerId).length, 0, 'an unregistered phone is forgotten')
+assert.equal(listUserLiveActivityTokens(agronomistId).length, 0, 'so is one whose owner may not look')
 
-assert.equal(push.attempted, 2)
-assert.equal(push.delivered, 1)
-assert.equal(push.pruned, 1, 'HTTP 410 ActivityKit token pruned automatically')
-assert.equal(listUserLiveActivityTokens(Number(owner.id) + 900).length, 0, 'stale token removed from storage')
-assert(capturedState && typeof (capturedState as any).status === 'string' && typeof (capturedState as any).progress === 'number', 'full Craft ActivityKit contentState dispatched')
-assert(recentHoldingEvents(Number(farm.id)).some(e => e.event === 'live_activity.updated' && e.data.id === snapshot.id), 'SSE stream broadcast live_activity.updated')
+// The console stream: whoever may read security, the worker themself, each in their language.
+const shiftEvent = recentHoldingEvents(Number(farm.id)).find(e => e.event === 'live_activity.updated' && e.data.id === shiftId)!
+const reads = (scopes: string[]) => (scope: string | null) => scope !== null && scopes.includes(scope)
+assert.match(String((streamViewFor({ userId: managerId, email: 'verwalter@farm.test', locale: 'de' }, reads(['security:read']))(shiftEvent)!.data.state as any).status), new RegExp(translationsFor('de').liveActivity.shiftActive))
+assert.equal(streamViewFor({ userId: agronomistId, email: 'agronom@farm.test', locale: 'nl' }, reads(['fields:read']))(shiftEvent), null)
+assert(streamViewFor({ userId: 0, email: 'Solo@farm.test', locale: 'en' }, reads([]))(shiftEvent), 'a lone worker sees their own shift')
+
+// A herd move is shown by its names, and ends when it is over, however it ends.
+const move = await db.selectFrom('herd_moves').innerJoin('herds', 'herds.id', '=', 'herd_moves.herd_id').select(['herd_moves.id as id', 'herds.name as herd'] as never).where('herd_moves.farm_id' as never, '=', Number(farm.id)).limit(1).executeTakeFirst() as any
+if (move) {
+  for (const [status, missing, event, shown] of [['flying', null, 'update', 'driveFlying'], ['expired', null, 'end', 'driveLapsed'], ['complete', 0, 'end', 'driveComplete'], ['complete', 2, 'end', 'driveMissingOther']] as const) {
+    await db.updateTable('herd_moves').set({ status, head_stragglers: missing } as any).where('id', '=', Number(move.id)).execute()
+    await publishHerdMove(Number(farm.id), Number(move.id))
+    const last = recentHoldingEvents(Number(farm.id)).findLast(e => e.event === 'live_activity.updated')!
+    const { state } = (last.data.texts as any).en
+    assert.equal(last.data.event, event)
+    assert.equal(state.status, translationsFor('en').liveActivity[shown].replace('{count}', '2'))
+    assert(state.detail.startsWith(`${move.herd}: `), state.detail)
+  }
+}
+assert.equal(describeLiveActivity({ kind: 'lone_worker', sessionId: 'x', taskType: 'night_harvest', place: 'Hill', startedAt: '2026-06-15T10:00:00Z', nextDueAt: '2026-06-15T11:00:00Z', status: 'active' }, { id: 1, name: 'Farm' }, 'de', now).state.status, translationsFor('de').liveActivity.shiftOverdue, 'late is late before the watchdog says so')
 
 const deliveries = await listRecentDeliveriesForUser(Number(owner.id), 10)
 assert(deliveries.some(d => d.channel === 'push' && d.recipient.startsWith('apns-live:') && d.status === 'sent'), 'live_activity delivery logged in notification_deliveries')
@@ -168,7 +194,10 @@ assert.equal(demoStartRes.status, 200)
 const dashWithDock = await renderPage('dashboard', { token })
 assert.deepEqual(unbalancedTags(dashWithDock), [], 'dashboard with Live Activity dock has balanced HTML')
 assert(dashWithDock.includes('id="of-live-activity-dock"'), 'Web Live Activity dock rendered')
-assert(dashWithDock.includes('Drone scouting active'), 'live sortie pill visible in dock')
+assert(dashWithDock.includes(translationsFor('en').liveActivity.flightActive), 'live sortie pill visible in dock')
+assert(dashWithDock.includes(`${translationsFor('en').liveActivity.example}: `), 'and it says that it is an example')
+const managerSees = await listActiveLiveActivitiesForUser(managerId, 'verwalter@farm.test', true, 'de')
+assert(!managerSees.some(item => item.isDemo), 'nobody else sees the example')
 assert(dashWithDock.includes('severity=high'), 'high-severity quick filter link rendered on dashboard')
 
 const notifHtml = await renderPage('dashboard/notifications', { token })
@@ -204,6 +233,9 @@ await notifyHighSeverityFinding({
 })
 await deliverDueAlerts({ farmId: Number(farm.id), now: new Date('2026-06-15T12:00:00Z') })
 assert.equal(sentEmails.length, emailsBeforeRoutine, 'routine finding email held during snooze')
+assert(waitingDeliveries(Number(farm.id)).some(item => item.id.includes('77701') && item.attempts === 0), 'held, not lost')
+await deliverDueAlerts({ farmId: Number(farm.id), now: new Date(Date.now() + 61 * 60_000) })
+assert.equal(sentEmails.length, emailsBeforeRoutine + 1, 'and it arrives when the snooze ends')
 
 const emailsBeforeHalt = sentEmails.length
 await fanOutSecurityEvent('emergency.halt', {

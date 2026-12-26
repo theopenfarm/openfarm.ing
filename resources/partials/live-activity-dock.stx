@@ -8,6 +8,7 @@ const laPath = require('node:path')
 const laSession = await import(laPath.join(process.cwd(), 'app/Support/session.ts'))
 const laBoard = await import(laPath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const laMod = await import(laPath.join(process.cwd(), 'app/Support/notifications/live-activity.ts'))
+const laStrings = await import(laPath.join(process.cwd(), 'app/Support/translations.ts'))
 const laRawUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const laPathname = (() => {
   try { return new URL(laRawUrl || '/', 'https://openfarm.ing').pathname.replace(/^\/(de|nl)(?=\/|$)/, '') || '/' }
@@ -19,7 +20,7 @@ const laHolding = laUser
   : null
 const laFarmId = laHolding?.id ?? ''
 const laActivities = laUser
-  ? (await laMod.listActiveLiveActivitiesForUser(Number(laUser.id), laUser.email, laUser.emailVerified)).map(a => ({
+  ? (await laMod.listActiveLiveActivitiesForUser(Number(laUser.id), laUser.email, laUser.emailVerified, laStrings.pageLocale())).map(a => ({
       ...a,
       progressPct: Math.max(8, Math.min(100, Math.round(Number(a.state.progress ?? 0) * 100))),
       isWarning: a.state.detailAccentTone === 'warning',

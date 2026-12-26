@@ -1,13 +1,18 @@
 import type { APNSConfig, CraftActivityState } from '@stacksjs/push'
+import type { AccessibleHolding } from '../dashboard'
+import type { LoneWorkerSession } from '../security/lone-worker-safety'
+import type { SiteLocale } from '../translations'
 import { randomUUID } from 'node:crypto'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { recordNotificationDelivery } from '@stacksjs/notifications'
 import { craftActivityState, isUnregisteredApplePush, sendLiveActivity } from '@stacksjs/push'
+import { savedAccountLocale } from '../account-preferences'
 import { accessibleFarmsFor, hasHoldingScopePermission } from '../dashboard'
 import { publishHoldingEvent } from '../realtime/stream-hub'
 import { isLoneWorker, listLoneWorkerSessions } from '../security/lone-worker-safety'
 import { opsKvDeleteKeys, opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { countText, fillPlaceholders, formatFigure, translationsFor } from '../translations'
 
 /**
  * Native iOS / Craft Live Activities (`@stacksjs/push` `sendLiveActivity` +
@@ -34,23 +39,30 @@ export interface RegisteredLiveActivityToken {
   lastPushedAt: string | null
 }
 
-export interface LiveActivitySnapshot {
+/** A live activity as one reader sees it. */
+export interface LiveActivitySnapshot extends ActivityText {
   id: string
   farmId: number
   farmName: string
   kind: LiveActivityKind
   entityId: string
-  title: string
   href: string
-  event: 'update' | 'end'
-  state: CraftActivityState
-  craftPayload: Record<string, unknown>
   updatedAt: string
-  staleAt: string | null
+  /** This reader's phone shows it too. */
   hasAppleToken: boolean
-  /** Optional worker identifier for `lone_worker` activities so non-security colleagues never see another worker's location. */
+  isDemo: boolean
+}
+
+interface StoredLiveActivity {
+  farmId: number
+  farmName: string
+  entityId: string
+  subject: LiveActivitySubject
+  event: 'update' | 'end'
+  updatedAt: string
+  /** The worker a `lone_worker` activity is about, who may follow it without reading security. */
   workerId?: string
-  isDemo?: boolean
+  exampleFor?: number
 }
 
 export interface LiveActivityPushResult {
@@ -64,6 +76,8 @@ const NS_LIVE_TOKENS = 'notifications:live_activity_tokens'
 const NS_LIVE_STATES = 'notifications:live_activity_states'
 const ACTIVE_STATE_TTL_SECONDS = 8 * 3600
 const ENDED_STATE_TTL_SECONDS = 120
+/** A phone marks an activity as stale when nothing was heard for this long. */
+const STALE_AFTER_MS = 30 * 60_000
 const TOKEN_TTL_SECONDS = 12 * 3600
 const MAX_LIVE_TOKENS_PER_USER = 12
 
@@ -150,228 +164,226 @@ export function eraseUserLiveActivities(userId: number): number {
   return keys.length > 0 ? opsKvDeleteKeys(NS_LIVE_TOKENS, keys) : 0
 }
 
-/** Builds a complete Craft Live Activity state for a lone-worker safety shift. */
-export function buildLoneWorkerActivityState(params: {
-  farmId: number
-  sessionId: string
-  taskLabel: string
-  locationLabel: string
-  startedAt: string
-  nextDueAt: string
-  status: 'active' | 'overdue_escalated' | 'closed'
-  now?: Date
-}): CraftActivityState {
-  const nowMs = (params.now ?? new Date()).getTime()
-  const startedMs = Date.parse(params.startedAt) || nowMs
-  const dueMs = Date.parse(params.nextDueAt) || (nowMs + 1800_000)
-  const remainingSeconds = params.status === 'closed' ? 0 : Math.max(0, Math.round((dueMs - nowMs) / 1000))
-  const overdue = params.status === 'overdue_escalated' || (params.status === 'active' && dueMs <= nowMs)
-  const durationSeconds = Math.max(0, Math.round((nowMs - startedMs) / 1000))
-  const windowMs = Math.max(60_000, dueMs - startedMs)
-  const progress = params.status === 'closed' ? 1 : Math.max(0.05, Math.min(0.99, (nowMs - startedMs) / windowMs))
+/**
+ * What is going on, as facts. The words are made where somebody reads them, in
+ * their language, so nothing stored or sent to several people carries a sentence.
+ */
+export type LiveActivitySubject
+  = | { kind: 'lone_worker', sessionId: string, taskType: string, place: string, startedAt: string, nextDueAt: string, status: 'active' | 'overdue_escalated' | 'closed' }
+    | { kind: 'herd_move', moveId: number, herd: string, from: string, to: string, head: number, missing: number, status: HerdMoveActivityStatus, startedAt: string | null }
+    | { kind: 'flight', flightId: number, field: string, purpose: string, status: 'scheduled' | 'in_progress' | 'complete' | 'failed', hectaresCovered?: number, highFindings?: number, totalFindings?: number, durationMinutes?: number }
 
+type HerdMoveActivityStatus = 'authorised' | 'flying' | 'complete' | 'aborted' | 'expired' | 'rejected'
+
+interface ActivityText { title: string, state: CraftActivityState }
+
+const entityIdOf = (subject: LiveActivitySubject): string =>
+  subject.kind === 'lone_worker' ? subject.sessionId : String(subject.kind === 'herd_move' ? subject.moveId : subject.flightId)
+
+/** Whether nothing more will happen in it, so it leaves the dock and the lock screen. */
+function hasEnded(subject: LiveActivitySubject): boolean {
+  if (subject.kind === 'lone_worker')
+    return subject.status === 'closed'
+  if (subject.kind === 'herd_move')
+    return subject.status !== 'authorised' && subject.status !== 'flying'
+  return subject.status === 'complete' || subject.status === 'failed'
+}
+
+/** Whether somebody has to look now, so a phone shows it as an alert and not as a quiet update. */
+function needsSomebody(subject: LiveActivitySubject): boolean {
+  if (subject.kind === 'lone_worker')
+    return subject.status === 'overdue_escalated'
+  if (subject.kind === 'herd_move')
+    return subject.status === 'aborted' || subject.missing > 0
+  return false
+}
+
+function hrefOf(subject: LiveActivitySubject, farmId: number): string {
+  if (subject.kind === 'lone_worker')
+    return `/dashboard/security?farm=${farmId}`
+  if (subject.kind === 'herd_move')
+    return subject.status === 'complete' ? `/dashboard/replay?move=${subject.moveId}&farm=${farmId}` : `/dashboard/herding?farm=${farmId}`
+  return subject.highFindings ? `/dashboard/detections?farm=${farmId}&severity=high` : `/dashboard/flights?farm=${farmId}`
+}
+
+/** A live activity in words, with its progress, for one reader's language. */
+export function describeLiveActivity(subject: LiveActivitySubject, farm: { id: number, name: string }, locale: SiteLocale, now = new Date()): ActivityText {
+  const copy = translationsFor(locale).liveActivity
+  const deepLink = hrefOf(subject, farm.id)
+  if (subject.kind === 'lone_worker')
+    return { title: `${farm.name} · ${subject.place}`, state: loneWorkerState(subject, deepLink, locale, now) }
+  if (subject.kind === 'herd_move')
+    return { title: `${farm.name} · ${fillPlaceholders(copy.driveTitle, { id: String(subject.moveId) }, locale)}`, state: herdMoveState(subject, deepLink, locale, now) }
+  return { title: `${farm.name} · ${subject.field}`, state: flightState(subject, deepLink, locale) }
+}
+
+function loneWorkerState(subject: Extract<LiveActivitySubject, { kind: 'lone_worker' }>, deepLink: string, locale: SiteLocale, now: Date): CraftActivityState {
+  const { liveActivity: copy, enums } = translationsFor(locale)
+  const nowMs = now.getTime()
+  const startedMs = Date.parse(subject.startedAt) || nowMs
+  const dueMs = Date.parse(subject.nextDueAt) || nowMs
+  const closed = subject.status === 'closed'
+  const overdue = !closed && (subject.status === 'overdue_escalated' || dueMs <= nowMs)
+  const remainingSeconds = closed ? 0 : Math.max(0, Math.round((dueMs - nowMs) / 1000))
+  const progress = closed || overdue ? 1 : Math.max(0.05, Math.min(0.99, (nowMs - startedMs) / Math.max(60_000, dueMs - startedMs)))
   return {
-    status: params.status === 'closed'
-      ? 'Shift ended safely'
-      : overdue
-        ? 'Check-in overdue'
-        : 'Lone worker shift active',
-    detail: `${params.taskLabel} · ${params.locationLabel}`,
-    staleStatus: 'Check-in overdue',
-    durationSeconds,
+    status: closed ? copy.shiftEnded : overdue ? copy.shiftOverdue : copy.shiftActive,
+    detail: `${enums.soloTask[subject.taskType as keyof typeof enums.soloTask] ?? subject.taskType} · ${subject.place}`,
+    staleStatus: copy.shiftOverdue,
+    durationSeconds: Math.max(0, Math.round((nowMs - startedMs) / 1000)),
     progress,
     sessionStartedAt: startedMs,
     timerStartedAt: startedMs,
     timerEndsAt: dueMs,
     remainingSeconds,
     steps: 3,
-    step: params.status === 'closed' ? 3 : overdue ? 3 : 2,
-    stepProgress: overdue ? 1 : progress,
-    trailingText: params.status === 'closed'
-      ? 'Closed'
-      : overdue
-        ? 'Overdue'
-        : `${Math.max(1, Math.ceil(remainingSeconds / 60))}m left`,
-    detailAccent: overdue ? 'Check in now' : 'Safety timer live',
+    step: closed || overdue ? 3 : 2,
+    stepProgress: progress,
+    trailingText: closed ? copy.ended : overdue ? copy.overdue : fillPlaceholders(copy.minutesLeft, { minutes: Math.max(1, Math.ceil(remainingSeconds / 60)) }, locale),
+    detailAccent: closed ? undefined : overdue ? copy.checkInNow : copy.timerRunning,
     detailAccentTone: overdue ? 'warning' : 'positive',
-    actions: params.status === 'closed'
-      ? [{ label: 'Open security', deepLink: `/dashboard/security?farm=${params.farmId}` }]
-      : [{ label: 'Check in', deepLink: `/dashboard/security?farm=${params.farmId}` }],
+    actions: [{ label: closed ? copy.openSecurity : copy.checkIn, deepLink }],
   }
 }
 
-/** Builds a complete Craft Live Activity state for a multi-step herding drive. */
-export function buildHerdMoveActivityState(params: {
-  farmId: number
-  moveId: number
-  herdName: string
-  fromField: string
-  toField: string
-  headCount: number
-  status: 'planned' | 'authorised' | 'flying' | 'complete' | 'aborted'
-  startedAt?: string | null
-  distanceMeters?: number
-  now?: Date
-}): CraftActivityState {
-  const nowMs = (params.now ?? new Date()).getTime()
-  const startedMs = params.startedAt ? Date.parse(params.startedAt) : nowMs
-  const stepMap = { planned: 1, authorised: 2, flying: 3, complete: 4, aborted: 4 } as const
-  const progressMap = { planned: 0.25, authorised: 0.5, flying: 0.78, complete: 1, aborted: 1 } as const
-  const labelMap = {
-    planned: 'Drive planned',
-    authorised: 'Drive authorised',
-    flying: 'Herding drive active',
-    complete: 'Herd arrived safely',
-    aborted: 'Drive aborted - check mob',
-  } as const
-  const isWarning = params.status === 'aborted'
-
+function herdMoveState(subject: Extract<LiveActivitySubject, { kind: 'herd_move' }>, deepLink: string, locale: SiteLocale, now: Date): CraftActivityState {
+  const copy = translationsFor(locale).liveActivity
+  const nowMs = now.getTime()
+  const startedMs = subject.startedAt ? Date.parse(subject.startedAt) : Number.NaN
+  const step = subject.status === 'authorised' ? 2 : subject.status === 'flying' ? 3 : 4
+  const status = {
+    authorised: copy.driveAuthorised,
+    flying: copy.driveFlying,
+    complete: subject.missing > 0 ? countText(subject.missing, copy.driveMissingOne, copy.driveMissingOther) : copy.driveComplete,
+    aborted: copy.driveAborted,
+    expired: copy.driveLapsed,
+    rejected: copy.driveLapsed,
+  }[subject.status]
+  const warning = needsSomebody(subject)
   return {
-    status: labelMap[params.status],
-    detail: `${params.herdName}: ${params.fromField} to ${params.toField}`,
-    staleStatus: 'Check drive telemetry',
-    distanceMeters: Math.max(0, Math.round(params.distanceMeters ?? 0)),
-    durationSeconds: params.startedAt && Number.isFinite(startedMs) ? Math.max(0, Math.round((nowMs - startedMs) / 1000)) : 0,
-    progress: progressMap[params.status],
-    showsDistance: Boolean(params.distanceMeters && params.distanceMeters > 0),
-    ...(params.startedAt && Number.isFinite(startedMs) ? { sessionStartedAt: startedMs } : {}),
+    status,
+    detail: fillPlaceholders(copy.driveDetail, { herd: subject.herd, from: subject.from, to: subject.to }, locale),
+    staleStatus: copy.driveStale,
+    distanceMeters: 0,
+    showsDistance: false,
+    durationSeconds: Number.isFinite(startedMs) ? Math.max(0, Math.round((nowMs - startedMs) / 1000)) : 0,
+    // By step: nobody measures how far the herd has come.
+    progress: step / 4,
+    ...(Number.isFinite(startedMs) ? { sessionStartedAt: startedMs } : {}),
     steps: 4,
-    step: stepMap[params.status],
-    stepProgress: progressMap[params.status],
-    trailingText: `${params.headCount} head`,
-    detailAccent: isWarning ? 'Field check needed' : params.status === 'flying' ? 'In flight' : undefined,
-    detailAccentTone: isWarning ? 'warning' : 'positive',
-    actions: [
-      { label: params.status === 'complete' ? 'Replay drive' : 'Open herding', deepLink: params.status === 'complete' ? `/dashboard/replay?move=${params.moveId}&farm=${params.farmId}` : `/dashboard/herding?farm=${params.farmId}` },
-    ],
+    step,
+    stepProgress: step / 4,
+    trailingText: countText(subject.head, copy.headOne, copy.headOther),
+    detailAccent: warning ? copy.checkOnTheSpot : undefined,
+    detailAccentTone: warning ? 'warning' : 'positive',
+    actions: [{ label: subject.status === 'complete' ? copy.replayDrive : copy.openHerding, deepLink }],
   }
 }
 
-/** Builds a complete Craft Live Activity state for a drone scouting sortie. */
-export function buildFlightActivityState(params: {
-  farmId: number
-  flightId: number
-  fieldName: string
-  purposeLabel: string
-  status: 'scheduled' | 'in_progress' | 'complete' | 'failed'
-  hectaresCovered?: number
-  highFindings?: number
-  totalFindings?: number
-  durationMinutes?: number
-}): CraftActivityState {
-  const step = params.status === 'scheduled' ? 1 : params.status === 'in_progress' ? 2 : 3
-  const progress = params.status === 'scheduled' ? 0.2 : params.status === 'in_progress' ? 0.65 : 1
-  const high = params.highFindings ?? 0
-  const total = params.totalFindings ?? 0
-  const statusText = params.status === 'scheduled'
-    ? 'Flight scheduled'
-    : params.status === 'in_progress'
-      ? 'Drone scouting active'
-      : params.status === 'failed'
-        ? 'Flight did not complete'
-        : high > 0
-          ? `Flight complete · ${high} high-severity`
-          : 'Flight complete'
-
+function flightState(subject: Extract<LiveActivitySubject, { kind: 'flight' }>, deepLink: string, locale: SiteLocale): CraftActivityState {
+  const { liveActivity: copy, features } = translationsFor(locale)
+  const step = subject.status === 'scheduled' ? 1 : subject.status === 'in_progress' ? 2 : 3
+  const high = subject.highFindings ?? 0
+  const total = subject.totalFindings ?? 0
+  const failed = subject.status === 'failed'
+  const purpose = (features as Record<string, { name?: string } | undefined>)[subject.purpose]?.name
   return {
-    status: statusText,
-    detail: `${params.fieldName} · ${params.purposeLabel}`,
-    staleStatus: 'Awaiting telemetry',
-    durationSeconds: Math.max(0, Math.round((params.durationMinutes ?? 0) * 60)),
-    progress,
+    status: subject.status === 'scheduled' ? copy.flightScheduled : subject.status === 'in_progress' ? copy.flightActive : failed ? copy.flightFailed : copy.flightComplete,
+    detail: purpose ?? subject.field,
+    staleStatus: copy.flightStale,
+    durationSeconds: Math.max(0, Math.round((subject.durationMinutes ?? 0) * 60)),
+    progress: step / 3,
     steps: 3,
     step,
-    stepProgress: progress,
-    trailingText: params.hectaresCovered ? `${params.hectaresCovered} ha` : total > 0 ? `${total} findings` : 'Live',
-    detailAccent: high > 0 ? `${high} high priority` : params.status === 'failed' ? 'Review drone' : 'On schedule',
-    detailAccentTone: high > 0 || params.status === 'failed' ? 'warning' : 'positive',
-    actions: [
-      {
-        label: high > 0 ? 'Inspect findings' : 'Open flights',
-        deepLink: high > 0
-          ? `/dashboard/detections?farm=${params.farmId}&severity=high`
-          : `/dashboard/flights?farm=${params.farmId}`,
-      },
-    ],
+    stepProgress: step / 3,
+    trailingText: subject.hectaresCovered ? `${formatFigure(subject.hectaresCovered, locale)} ha` : total > 0 ? countText(total, copy.findingsOne, copy.findingsOther) : '',
+    detailAccent: high > 0 ? countText(high, copy.seriousOne, copy.seriousOther) : failed ? copy.lookAtDrone : undefined,
+    detailAccentTone: high > 0 || failed ? 'warning' : 'positive',
+    actions: [{ label: high > 0 ? copy.openFindings : copy.openFlights, deepLink }],
   }
+}
+
+/** Who may follow an activity: by role, and a lone worker always their own shift. */
+export function mayFollowLiveActivity(
+  holding: AccessibleHolding | undefined,
+  email: string,
+  kind: LiveActivityKind,
+  workerId?: string,
+): boolean {
+  if (!holding)
+    return false
+  if (kind === 'herd_move')
+    return hasHoldingScopePermission(holding, 'herding:read')
+  if (kind === 'flight')
+    return hasHoldingScopePermission(holding, 'flights:read')
+  return hasHoldingScopePermission(holding, 'security:read')
+    || Boolean(workerId && isLoneWorker({ workerId }, email) && hasHoldingScopePermission(holding, 'lone_worker:self'))
+}
+
+/** The phones that follow an activity and still may, by the language of their account. Others are forgotten. */
+async function followers(farmId: number, kind: LiveActivityKind, entityId: string, workerId: string | undefined, viewerUserId: number | undefined, nowMs: number): Promise<Array<{ key: string, value: RegisteredLiveActivityToken, locale: SiteLocale }>> {
+  const tokens = opsKvList<RegisteredLiveActivityToken>(NS_LIVE_TOKENS, nowMs)
+    .filter(({ value }) => value.farmId === farmId && value.kind === kind && value.entityId === entityId)
+    .filter(({ value }) => viewerUserId === undefined || value.userId === viewerUserId)
+  const out: Array<{ key: string, value: RegisteredLiveActivityToken, locale: SiteLocale }> = []
+  for (const { key, value } of tokens) {
+    const user = await db.selectFrom('users').select(['email', 'email_verified_at']).where('id', '=', value.userId).where('disabled_at', 'is', null).executeTakeFirst() as { email?: string, email_verified_at?: unknown } | undefined
+    const email = String(user?.email ?? '')
+    const holding = user ? (await accessibleFarmsFor(value.userId, email, Boolean(user.email_verified_at))).find(item => item.id === farmId) : undefined
+    if (mayFollowLiveActivity(holding, email, kind, workerId))
+      out.push({ key, value, locale: await savedAccountLocale(value.userId) ?? 'en' })
+    else
+      opsKvDeleteKeys(NS_LIVE_TOKENS, [key])
+  }
+  return out
 }
 
 /**
- * Persists the authoritative Live Activity state, emits a live SSE update to the
- * holding's web console dock, and pushes the full `craftActivityState` payload
- * via APNs (`@stacksjs/push` `sendLiveActivity`) to any registered iOS tokens.
+ * Show how an activity stands now: on the consoles of everybody who may see
+ * it, and on the phones that follow it.
  */
-export async function publishLiveActivityUpdate(params: {
+export async function publishLiveActivity(params: {
   farmId: number
-  kind: LiveActivityKind
-  entityId: string
-  title: string
-  href: string
-  state: CraftActivityState
-  event?: 'update' | 'end'
-  staleAfterSeconds?: number
-  alert?: { title?: string, body: string, sound?: string }
+  subject: LiveActivitySubject
   workerId?: string
-  isDemo?: boolean
+  /** An example started by this person, which nobody else sees. */
+  exampleFor?: number
   now?: Date
   apnsCredentials?: APNSConfig
   liveActivitySender?: typeof sendLiveActivity
-}): Promise<{ snapshot: LiveActivitySnapshot, push: LiveActivityPushResult }> {
+}): Promise<{ id: string, push: LiveActivityPushResult }> {
+  const { farmId, subject, workerId, exampleFor } = params
   const now = params.now ?? new Date()
-  const event = params.event ?? 'update'
-  const entityId = cleanEntityId(params.entityId)
-  const craftPayload = craftActivityState(params.state)
-  const staleAt = event === 'end'
-    ? null
-    : new Date(now.getTime() + (params.staleAfterSeconds ?? 30 * 60) * 1000).toISOString()
-
-  const farmRow = await Promise.resolve(
-    db.selectFrom('farms').select(['name']).where('id', '=', params.farmId).executeTakeFirst() as Promise<{ name?: unknown } | undefined>,
-  ).catch(() => undefined)
-  const farmName = String(farmRow?.name ?? `#${params.farmId}`)
-
-  // Locate every registered Craft iOS token subscribed to this holding entity.
-  const matchingTokens = opsKvList<RegisteredLiveActivityToken>(NS_LIVE_TOKENS, now.getTime())
-    .filter(r => r.value.farmId === params.farmId && r.value.kind === params.kind && r.value.entityId === entityId)
-
-  const snapshot: LiveActivitySnapshot = {
-    id: `${params.farmId}:${params.kind}:${entityId}`,
-    farmId: params.farmId,
-    farmName,
-    kind: params.kind,
+  const entityId = exampleFor ? `example-${exampleFor}` : cleanEntityId(entityIdOf(subject))
+  const event = hasEnded(subject) ? 'end' as const : 'update' as const
+  const farmRow = await db.selectFrom('farms').select(['name']).where('id', '=', farmId).executeTakeFirst() as { name?: unknown } | undefined
+  const stored: StoredLiveActivity = {
+    farmId,
+    farmName: String(farmRow?.name ?? `#${farmId}`),
     entityId,
-    title: params.title.slice(0, 120),
-    href: params.href.startsWith('/') && !params.href.startsWith('//') ? params.href : '/dashboard/notifications',
+    subject,
     event,
-    state: params.state,
-    craftPayload,
     updatedAt: now.toISOString(),
-    staleAt,
-    hasAppleToken: matchingTokens.length > 0,
-    ...(params.workerId ? { workerId: params.workerId } : {}),
-    ...(params.isDemo ? { isDemo: true } : {}),
+    ...(workerId ? { workerId } : {}),
+    ...(exampleFor ? { exampleFor } : {}),
   }
+  opsKvSet(NS_LIVE_STATES, stateKey(farmId, subject.kind, entityId), stored, event === 'end' ? ENDED_STATE_TTL_SECONDS : ACTIVE_STATE_TTL_SECONDS, now.getTime())
 
-  opsKvSet(
-    NS_LIVE_STATES,
-    stateKey(params.farmId, params.kind, entityId),
-    snapshot,
-    event === 'end' ? ENDED_STATE_TTL_SECONDS : ACTIVE_STATE_TTL_SECONDS,
-    now.getTime(),
-  )
-
+  const id = `${farmId}:${subject.kind}:${entityId}`
+  const text = (locale: SiteLocale) => textOf(stored, locale, now)
   try {
-    publishHoldingEvent(params.farmId, 'live_activity.updated', {
-      id: snapshot.id,
-      farmId: snapshot.farmId,
-      farmName: snapshot.farmName,
-      kind: snapshot.kind,
-      entityId: snapshot.entityId,
-      title: snapshot.title,
-      href: snapshot.href,
-      event: snapshot.event,
-      state: snapshot.state,
-      updatedAt: snapshot.updatedAt,
+    publishHoldingEvent(farmId, 'live_activity.updated', {
+      id,
+      farmId,
+      farmName: stored.farmName,
+      kind: subject.kind,
+      entityId,
+      href: hrefOf(subject, farmId),
+      event,
+      updatedAt: stored.updatedAt,
+      ...(workerId ? { workerId } : {}),
+      ...(exampleFor ? { userId: exampleFor } : {}),
+      texts: { en: text('en'), de: text('de'), nl: text('nl') },
     })
   }
   catch {
@@ -379,208 +391,187 @@ export async function publishLiveActivityUpdate(params: {
   }
 
   const push: LiveActivityPushResult = { attempted: 0, delivered: 0, pruned: 0, skippedUnconfigured: false }
-  if (matchingTokens.length === 0)
-    return { snapshot, push }
+  const following = await followers(farmId, subject.kind, entityId, workerId, exampleFor, now.getTime())
+  for (const [locale, group] of Map.groupBy(following, follower => follower.locale)) {
+    if (!await pushTo(group, text(locale), { ...params, event, entityId, now, push }))
+      break
+  }
+  return { id, push }
+}
 
-  const sender = params.liveActivitySender ?? sendLiveActivity
-  const rawTokens = matchingTokens.map(t => t.value.apnsToken)
-  push.attempted = rawTokens.length
-
+/** Push one text to the phones of its language. False when pushing is not set up here, so no more is tried. */
+async function pushTo(
+  group: Array<{ key: string, value: RegisteredLiveActivityToken }>,
+  { title, state }: ActivityText,
+  options: { farmId: number, subject: LiveActivitySubject, event: 'update' | 'end', entityId: string, now: Date, push: LiveActivityPushResult, apnsCredentials?: APNSConfig, liveActivitySender?: typeof sendLiveActivity },
+): Promise<boolean> {
+  const { event, now, push, subject } = options
+  push.attempted += group.length
   try {
-    const res = await sender(rawTokens, {
+    const res = await (options.liveActivitySender ?? sendLiveActivity)(group.map(item => item.value.apnsToken), {
       event,
-      contentState: craftPayload,
+      contentState: craftActivityState(state),
       timestamp: now,
-      ...(staleAt ? { staleDate: new Date(staleAt) } : {}),
-      ...(event === 'end' ? { dismissalDate: new Date(now.getTime() + 5 * 60_000) } : {}),
-      ...(params.alert ? { alert: params.alert } : {}),
+      ...(event === 'end' ? { dismissalDate: new Date(now.getTime() + 5 * 60_000) } : { staleDate: new Date(now.getTime() + STALE_AFTER_MS) }),
+      ...(needsSomebody(subject) ? { alert: { title: state.status, body: state.detail ?? title } } : {}),
       priority: 'high',
-      relevanceScore: params.state.detailAccentTone === 'warning' ? 100 : 75,
-    }, params.apnsCredentials)
+      relevanceScore: state.detailAccentTone === 'warning' ? 100 : 75,
+    }, options.apnsCredentials)
 
     if (!res.success && /APNs requires|not configured|missing/i.test(String(res.message ?? ''))) {
       push.skippedUnconfigured = true
-      return { snapshot, push }
+      return false
     }
 
     const perToken = Array.isArray(res.data?.results) ? res.data.results : []
-    for (let i = 0; i < matchingTokens.length; i++) {
-      const entry = matchingTokens[i]!
+    for (const [i, entry] of group.entries()) {
       const outcome = perToken[i]
-      if (outcome?.success || (perToken.length === 0 && res.success)) {
-        push.delivered++
-        if (event === 'end') {
-          opsKvDeleteKeys(NS_LIVE_TOKENS, [entry.key])
-        }
-        else {
-          opsKvSet(NS_LIVE_TOKENS, entry.key, { ...entry.value, lastPushedAt: now.toISOString() }, TOKEN_TTL_SECONDS, now.getTime())
-        }
-        await recordNotificationDelivery({
-          userId: entry.value.userId,
-          channel: 'push',
-          recipient: `apns-live:${entry.value.id}`,
-          subject: snapshot.title,
-          body: snapshot.state.status,
-          status: 'sent',
-          sentAt: now.toISOString(),
-          metadata: { transport: 'live_activity', kind: params.kind, entityId, event, farmId: params.farmId },
-        }).catch(() => {})
-      }
-      else if (outcome && isUnregisteredApplePush(outcome)) {
-        opsKvDeleteKeys(NS_LIVE_TOKENS, [entry.key])
+      const accepted = Boolean(outcome?.success || (perToken.length === 0 && res.success))
+      const gone = !accepted && outcome && isUnregisteredApplePush(outcome)
+      if (!accepted && !gone)
+        continue
+      if (gone)
         push.pruned++
-        await recordNotificationDelivery({
-          userId: entry.value.userId,
-          channel: 'push',
-          recipient: `apns-live:${entry.value.id}`,
-          subject: snapshot.title,
-          body: snapshot.state.status,
-          status: 'failed',
-          sentAt: now.toISOString(),
-          error: outcome.reason || `HTTP ${outcome.status}`,
-          metadata: { transport: 'live_activity', kind: params.kind, entityId, pruned: true },
-        }).catch(() => {})
-      }
+      else
+        push.delivered++
+      if (gone || event === 'end')
+        opsKvDeleteKeys(NS_LIVE_TOKENS, [entry.key])
+      else
+        opsKvSet(NS_LIVE_TOKENS, entry.key, { ...entry.value, lastPushedAt: now.toISOString() }, TOKEN_TTL_SECONDS, now.getTime())
+      await recordNotificationDelivery({
+        userId: entry.value.userId,
+        channel: 'push',
+        recipient: `apns-live:${entry.value.id}`,
+        subject: title.slice(0, 120),
+        body: state.status,
+        status: gone ? 'failed' : 'sent',
+        sentAt: now.toISOString(),
+        ...(gone ? { error: outcome.reason || `HTTP ${outcome.status}` } : {}),
+        metadata: { transport: 'live_activity', kind: subject.kind, entityId: options.entityId, event, farmId: options.farmId, ...(gone ? { pruned: true } : {}) },
+      }).catch(() => {})
     }
   }
   catch (error) {
-    log.warn(`[live-activity] APNs push failed for ${snapshot.id}: ${error instanceof Error ? error.message : String(error)}`)
+    log.warn(`[live-activity] APNs push failed for ${options.farmId}:${subject.kind}:${options.entityId}: ${error instanceof Error ? error.message : String(error)}`)
   }
+  return true
+}
 
-  return { snapshot, push }
+function textOf(stored: Pick<StoredLiveActivity, 'subject' | 'farmId' | 'farmName' | 'exampleFor'>, locale: SiteLocale, now: Date): ActivityText {
+  const { title, state } = describeLiveActivity(stored.subject, { id: stored.farmId, name: stored.farmName }, locale, now)
+  return { title: stored.exampleFor ? `${translationsFor(locale).liveActivity.example}: ${title}` : title, state }
+}
+
+type LoneWorkerShift = Pick<LoneWorkerSession, 'id' | 'workerId' | 'taskType' | 'locationLabel' | 'startedAt' | 'nextDueAt' | 'status'>
+
+const shiftSubject = (shift: LoneWorkerShift): LiveActivitySubject => ({
+  kind: 'lone_worker',
+  sessionId: shift.id,
+  taskType: shift.taskType,
+  place: shift.locationLabel,
+  startedAt: shift.startedAt,
+  nextDueAt: shift.nextDueAt,
+  status: shift.status,
+})
+
+/** Show how a lone worker's shift stands. */
+export async function publishLoneWorkerShift(farmId: number, shift: LoneWorkerShift): Promise<void> {
+  await publishLiveActivity({ farmId, subject: shiftSubject(shift), workerId: shift.workerId })
+}
+
+interface HerdMoveRow { id: unknown, status: unknown, started_at: unknown, head_before: unknown, head_after: unknown, head_stragglers: unknown, herd: unknown, from_field: unknown, to_field: unknown, updated_at: unknown }
+
+function herdMoveRows(farmId: number) {
+  return db.selectFrom('herd_moves')
+    .leftJoin('herds', 'herds.id', '=', 'herd_moves.herd_id')
+    .leftJoin('fields as origin', 'origin.id', '=', 'herd_moves.from_field_id')
+    .leftJoin('fields as target', 'target.id', '=', 'herd_moves.to_field_id')
+    .select(['herd_moves.id as id', 'herd_moves.status as status', 'herd_moves.started_at as started_at', 'herd_moves.updated_at as updated_at', 'herd_moves.head_before as head_before', 'herd_moves.head_after as head_after', 'herd_moves.head_stragglers as head_stragglers', 'herds.name as herd', 'origin.name as from_field', 'target.name as to_field'] as never)
+    .where('herd_moves.farm_id' as never, '=', farmId)
+}
+
+function moveSubject(row: HerdMoveRow): LiveActivitySubject {
+  return {
+    kind: 'herd_move',
+    moveId: Number(row.id),
+    herd: String(row.herd ?? ''),
+    from: String(row.from_field ?? ''),
+    to: String(row.to_field ?? ''),
+    head: Number(row.head_after ?? row.head_before ?? 0),
+    missing: Number(row.head_stragglers ?? 0),
+    status: String(row.status) as HerdMoveActivityStatus,
+    startedAt: row.started_at ? String(row.started_at) : null,
+  }
+}
+
+/** Show how a herd move stands, read from its row. A plan nobody has authorised is not going on yet. */
+export async function publishHerdMove(farmId: number, moveId: number): Promise<void> {
+  const row = await herdMoveRows(farmId).where('herd_moves.id' as never, '=', moveId).executeTakeFirst() as HerdMoveRow | undefined
+  if (row && String(row.status) !== 'planned')
+    await publishLiveActivity({ farmId, subject: moveSubject(row) })
 }
 
 /**
- * Returns every currently active Live Activity across the signed-in user's
- * accessible holdings, combining tracked state records with live SQLite/KV
- * lone-worker shifts, active herding drives, and in-progress flights.
+ * Show how a drone flight stands. A drone reports several times a minute, so
+ * the same news is told again only before it would count as stale.
+ */
+export async function publishFlight(
+  farmId: number,
+  flightId: number,
+  status: 'in_progress' | 'complete' | 'failed',
+  figures: Pick<Extract<LiveActivitySubject, { kind: 'flight' }>, 'hectaresCovered' | 'highFindings' | 'totalFindings' | 'durationMinutes'> = {},
+  now = new Date(),
+): Promise<void> {
+  const shown = opsKvGet<StoredLiveActivity>(NS_LIVE_STATES, stateKey(farmId, 'flight', String(flightId)), now.getTime())
+  if (status === 'in_progress' && shown?.event === 'update' && now.getTime() - Date.parse(shown.updatedAt) < STALE_AFTER_MS / 2)
+    return
+  const row = await db.selectFrom('missions').leftJoin('fields', 'fields.id', '=', 'missions.field_id')
+    .select(['missions.purpose as purpose', 'fields.name as field'] as never)
+    .where('missions.id' as never, '=', flightId).where('missions.farm_id' as never, '=', farmId)
+    .executeTakeFirst() as { purpose?: unknown, field?: unknown } | undefined
+  if (row)
+    await publishLiveActivity({ farmId, subject: { kind: 'flight', flightId, field: String(row.field ?? ''), purpose: String(row.purpose ?? ''), status, ...figures }, now })
+}
+
+/**
+ * What is going on across the holdings somebody can reach, in their language.
+ * Shifts and herd moves are read from their own records, so an entry never
+ * outlives what it is about.
  */
 export async function listActiveLiveActivitiesForUser(
   userId: number,
   email: string,
   emailVerified: boolean,
+  locale: SiteLocale,
   now = new Date(),
 ): Promise<LiveActivitySnapshot[]> {
   const holdings = await accessibleFarmsFor(userId, email, emailVerified)
-  if (holdings.length === 0)
-    return []
-
-  const holdingById = new Map(holdings.map(h => [h.id, h]))
-  const userTokens = opsKvList<RegisteredLiveActivityToken>(NS_LIVE_TOKENS, now.getTime(), false, `${userId}:`)
-  const tokenIndex = new Set(userTokens.map(t => `${t.value.farmId}:${t.value.kind}:${t.value.entityId}`))
-  const byId = new Map<string, LiveActivitySnapshot>()
-
-  // 1. Persisted active live-activity states for accessible holdings (strictly role-scoped).
-  const selfActor = String(email || `user:${userId}`)
-  for (const h of holdings) {
-    const canSeeAllSecurity = hasHoldingScopePermission(h, 'security:read')
-    const canSeeHerding = hasHoldingScopePermission(h, 'herding:read')
-    const canSeeFlights = hasHoldingScopePermission(h, 'flights:read')
-    const stored = opsKvList<LiveActivitySnapshot>(NS_LIVE_STATES, now.getTime(), false, `${h.id}:`)
-    for (const row of stored) {
-      const snap = row.value
-      if (snap.event === 'end')
-        continue
-      if (snap.kind === 'lone_worker' && !canSeeAllSecurity) {
-        if (!snap.workerId || snap.workerId.toLowerCase() !== selfActor.toLowerCase())
-          continue
-      }
-      if (snap.kind === 'herd_move' && !canSeeHerding)
-        continue
-      if (snap.kind === 'flight' && !canSeeFlights)
-        continue
-      byId.set(snap.id, { ...snap, hasAppleToken: snap.hasAppleToken || tokenIndex.has(snap.id) })
+  const followed = new Set(opsKvList<RegisteredLiveActivityToken>(NS_LIVE_TOKENS, now.getTime(), false, `${userId}:`).map(({ value }) => `${value.farmId}:${value.kind}:${value.entityId}`))
+  const found: LiveActivitySnapshot[] = []
+  for (const holding of holdings) {
+    const farm = { farmId: holding.id, farmName: holding.name }
+    const add = (activity: StoredLiveActivity) => {
+      const id = `${holding.id}:${activity.subject.kind}:${activity.entityId}`
+      found.push({ ...farm, id, kind: activity.subject.kind, entityId: activity.entityId, href: hrefOf(activity.subject, holding.id), updatedAt: activity.updatedAt, hasAppleToken: followed.has(id), isDemo: Boolean(activity.exampleFor), ...textOf(activity, locale, now) })
     }
-  }
-
-  // 2. Derive live lone-worker shifts and active herding drives that may not have a cached state yet.
-  for (const h of holdings) {
-    const canSeeAllSecurity = hasHoldingScopePermission(h, 'security:read')
-    if (canSeeAllSecurity || hasHoldingScopePermission(h, 'lone_worker:self')) {
-      const shifts = listLoneWorkerSessions(h.id)
-        .filter(s => s.status !== 'closed' && (canSeeAllSecurity || isLoneWorker(s, selfActor)))
-      for (const s of shifts) {
-        const id = `${h.id}:lone_worker:${s.id}`
-        const state = buildLoneWorkerActivityState({
-          farmId: h.id,
-          sessionId: s.id,
-          taskLabel: s.taskType.replace(/_/g, ' '),
-          locationLabel: s.locationLabel,
-          startedAt: s.startedAt,
-          nextDueAt: s.nextDueAt,
-          status: s.status,
-          now,
-        })
-        byId.set(id, {
-          id,
-          farmId: h.id,
-          farmName: h.name,
-          kind: 'lone_worker',
-          entityId: s.id,
-          title: `${h.name} · ${s.locationLabel}`,
-          href: `/dashboard/security?farm=${h.id}`,
-          event: 'update',
-          state,
-          craftPayload: craftActivityState(state),
-          updatedAt: s.lastCheckInAt || s.startedAt,
-          staleAt: s.nextDueAt,
-          hasAppleToken: tokenIndex.has(id),
-          workerId: s.workerId,
-        })
-      }
+    for (const shift of listLoneWorkerSessions(holding.id)) {
+      if (shift.status !== 'closed' && mayFollowLiveActivity(holding, email, 'lone_worker', shift.workerId))
+        add({ ...farm, entityId: shift.id, subject: shiftSubject(shift), event: 'update', updatedAt: shift.lastCheckInAt || shift.startedAt })
     }
-
-    if (hasHoldingScopePermission(h, 'herding:read')) {
-      let activeMoves: Array<Record<string, unknown>> = []
-      try {
-        activeMoves = await db.selectFrom('herd_moves')
-          .select(['id', 'farm_id', 'herd_id', 'from_field_id', 'to_field_id', 'status', 'started_at', 'head_before'])
-          .where('farm_id', '=', h.id)
-          .where('status', 'in', ['flying', 'authorised'])
-          .orderBy('id', 'desc')
-          .limit(3)
-          .execute() as Array<Record<string, unknown>>
-      }
-      catch {
-        activeMoves = []
-      }
-      for (const m of activeMoves) {
-        const moveId = Number(m.id)
-        const id = `${h.id}:herd_move:${moveId}`
-        if (byId.has(id))
-          continue
-        const state = buildHerdMoveActivityState({
-          farmId: h.id,
-          moveId,
-          herdName: `Herd #${Number(m.herd_id ?? 0)}`,
-          fromField: `Field #${Number(m.from_field_id ?? 0)}`,
-          toField: `Field #${Number(m.to_field_id ?? 0)}`,
-          headCount: Number(m.head_before ?? 0),
-          status: String(m.status) === 'flying' ? 'flying' : 'authorised',
-          startedAt: m.started_at ? String(m.started_at) : null,
-          now,
-        })
-        byId.set(id, {
-          id,
-          farmId: h.id,
-          farmName: h.name,
-          kind: 'herd_move',
-          entityId: String(moveId),
-          title: `${h.name} · Drive #${moveId}`,
-          href: `/dashboard/herding?farm=${h.id}`,
-          event: 'update',
-          state,
-          craftPayload: craftActivityState(state),
-          updatedAt: String(m.started_at || now.toISOString()),
-          staleAt: null,
-          hasAppleToken: tokenIndex.has(id),
-        })
+    if (mayFollowLiveActivity(holding, email, 'herd_move')) {
+      const moves = await herdMoveRows(holding.id).where('herd_moves.status' as never, 'in', ['flying', 'authorised']).orderBy('herd_moves.id' as never, 'desc').limit(3).execute() as HerdMoveRow[]
+      for (const move of moves)
+        add({ ...farm, entityId: String(move.id), subject: moveSubject(move), event: 'update', updatedAt: String(move.started_at ?? move.updated_at ?? now.toISOString()) })
+    }
+    if (mayFollowLiveActivity(holding, email, 'flight')) {
+      for (const { value } of opsKvList<StoredLiveActivity>(NS_LIVE_STATES, now.getTime(), false, `${holding.id}:flight:`)) {
+        // Written by a release from before this kept facts, it runs out within hours.
+        if (value.subject && value.event !== 'end' && (!value.exampleFor || value.exampleFor === userId))
+          add(value)
       }
     }
   }
-
-  return [...byId.values()]
-    .filter(item => holdingById.has(item.farmId))
+  return found
     .sort((a, b) => Number(b.state.detailAccentTone === 'warning') - Number(a.state.detailAccentTone === 'warning') || b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, 6)
 }

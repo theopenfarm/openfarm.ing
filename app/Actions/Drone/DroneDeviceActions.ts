@@ -3,6 +3,7 @@ import type { DroneRow } from '../../Support/drone/dispatch'
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
+import { inBackground } from '../../Support/background'
 import { mustReturn, nextOrder, noteLinesFlown } from '../../Support/drone/dispatch'
 import { announceDrone, deviceKeyHash, parseDroneReport, printSetupCode, readSetupCode, reportedColumns, settleClaim } from '../../Support/drone/link'
 import { holdingId } from '../../Support/farmer-ownership'
@@ -10,6 +11,7 @@ import { analyzeAndRecordFlightBlackbox, DuplicateFlightError } from '../../Supp
 import { flightToRecord, parseFlightFrame, parseFlightTrack, saveFlightFrame, saveFlightTrack } from '../../Support/flight-recordings'
 import { parseFlightResults, recordFlightResults } from '../../Support/flight-results'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
+import { publishFlight } from '../../Support/notifications/live-activity'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 
 /**
@@ -103,37 +105,9 @@ export const DroneCheckInAction = new Action({
     if (report.state === 'in_flight') {
       const returnHome = await mustReturn(current, report.missionId, now)
       await db.updateTable('drones').set({ hold_reason: null }).where('id', '=', current.id).where('device_key_hash', '=', keyHash).execute()
-      if (report.missionId) {
-        void (async () => {
-          const { buildFlightActivityState, publishLiveActivityUpdate } = await import('../../Support/notifications/live-activity')
-          const mRow = await Promise.resolve(
-            db.selectFrom('missions')
-              .leftJoin('fields', 'fields.id', 'missions.field_id')
-              .select(['missions.purpose as purpose', 'fields.name as field_name'] as never)
-              .where('missions.id' as never, '=', report.missionId)
-              .where('missions.farm_id' as never, '=', current.farm_id)
-              .executeTakeFirst() as Promise<{ purpose?: unknown, field_name?: unknown } | undefined>,
-          ).catch(() => undefined)
-          const fieldName = String(mRow?.field_name ?? `Field`)
-          const purposeLabel = String(mRow?.purpose ?? 'scouting').replace(/-/g, ' ')
-          const state = buildFlightActivityState({
-            farmId: current.farm_id,
-            flightId: report.missionId!,
-            fieldName,
-            purposeLabel,
-            status: 'in_progress',
-          })
-          await publishLiveActivityUpdate({
-            farmId: current.farm_id,
-            kind: 'flight',
-            entityId: String(report.missionId!),
-            title: `${current.callsign} · ${fieldName}`,
-            href: `/dashboard/flights?farm=${current.farm_id}`,
-            event: 'update',
-            state,
-          })
-        })().catch(() => {})
-      }
+      const { missionId } = report
+      if (missionId)
+        inBackground(`flight live activity #${missionId}`, () => publishFlight(current.farm_id, missionId, 'in_progress'))
       return answer({ ...connected, returnHome, flight: null, hold: null, nextCheckInSeconds: CHECK_IN_SECONDS.flying })
     }
 

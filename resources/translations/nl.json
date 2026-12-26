@@ -3014,7 +3014,9 @@
     "complianceDsarArt18Off": "Niet beperkt",
     "complianceDsarArt18On": "Beperkt (Art. 18 actief)",
     "complianceDsarStatutoryBasis": "Wettelijke bewaargrond (optioneel)",
-    "complianceDsarUpdateSubmit": "Verzoek bijwerken"
+    "complianceDsarUpdateSubmit": "Verzoek bijwerken",
+    "loneUnheard": "Als u zich niet meldt, hoort alleen uzelf dat: niemand anders krijgt de alarmen van dit bedrijf.",
+    "loneUnheardFix": "Plaatsvervanger opgeven"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
@@ -3278,7 +3280,7 @@
     "channelDeputy": "Vervanger, per e-mail",
     "channelControlRoom": "Meldkamer",
     "channelWebhooks": "Andere gekoppelde systemen",
-    "channelPhone": "Sms, telefoongesprekken en pushberichten",
+    "channelPhone": "Sms en telefoongesprekken",
     "channelWebhookCount": "{active} actief, {paused} gepauzeerd",
     "channelSet": "ingesteld",
     "channelMissing": "niet ingesteld",
@@ -5065,7 +5067,13 @@
     "gdprBreachSubjects": "Hoog-risicodatalek {id} vereist onverwijlde melding aan betrokkenen (Art. 34).",
     "gdprDsar": "AVG-verzoek",
     "gdprDsarOverdue": "Verzoek {id} ({right}) heeft de wettelijke termijn van 1 maand (Art. 12 lid 3) overschreden.",
-    "gdprDsarDue": "Verzoek {id} ({right}) verloopt over {days} dag(en)."
+    "gdprDsarDue": "Verzoek {id} ({right}) verloopt over {days} dag(en).",
+    "webhookPaused": "Webhook gepauzeerd",
+    "webhookPausedFailing": "{webhook}: vijf bezorgingen op rij zijn mislukt. Hij krijgt geen meldingen meer. Controleer het adres en hervat hem onder Integraties.",
+    "webhookPausedCreatorLeft": "{webhook}: wie hem heeft ingesteld, mag geen webhooks meer beheren. Hij krijgt geen meldingen meer. Controleer het adres en hervat hem onder Integraties.",
+    "apiKey": "API-sleutel",
+    "apiKeyExpiresOne": "verloopt over {count} dag. Wat hem gebruikt, werkt dan niet meer.",
+    "apiKeyExpiresOther": "verloopt over {count} dagen. Wat hem gebruikt, werkt dan niet meer."
   },
   "frostEmail": {
     "titleFrost": "Vannacht vorst verwacht",
@@ -5592,7 +5600,7 @@
     "colInApp": "In de app",
     "colEmail": "E-mail",
     "colPush": "Pushmelding",
-    "safetyAlwaysOn": "Veiligheidsalarmen (stil overvalalarm, verlate alleenwerkmelding, noodstop en kritieke indringers) omzeilen stille uren en uitschakelingen altijd.",
+    "safetyAlwaysOn": "Alarmen waarbij levens in gevaar zijn (een alleenwerker die zich niet meldt, een noodstop, indringers, stroomuitval, ontbrekende dieren) negeren stille uren en deze instellingen. Een stil overvalalarm verschijnt hier nooit: dat gaat alleen naar de plaatsvervanger, de meldkamer en uw webhooks.",
     "savePrefsBtn": "Voorkeuren opslaan",
     "manageRoutingLink": "Stille uren & vervanger",
     "sendTestBtn": "Testmelding verzenden",
@@ -5606,7 +5614,6 @@
     "okDeleted": "Melding verwijderd.",
     "okPrefsSaved": "Voorkeuren voor meldingskanalen opgeslagen.",
     "okDeviceRemoved": "Pushapparaat verwijderd.",
-    "okTestSent": "Testmelding verzonden naar uw inbox, e-mailadres en gekoppelde pushapparaten.",
     "errInvalid": "Die meldingsactie kon niet worden voltooid.",
     "openHighOnly": "Alleen hoge ernst",
     "liveActivitiesTitle": "Live Activities (iOS Dynamic Island & Web-balk)",
@@ -5645,7 +5652,14 @@
     "kpiUrgent": "Hoog & kritiek",
     "kpiDevices": "Push-apparaten",
     "kpiLive": "Live-activiteiten",
-    "filterUrgent": "Hoog & kritiek"
+    "filterUrgent": "Hoog & kritiek",
+    "testInbox": "Het bericht staat in uw inbox.",
+    "testEmailSent": "De e-mail is verzonden.",
+    "testEmailFailed": "De e-mail kon niet worden verzonden. Probeer het later opnieuw.",
+    "testEmailUnconfirmed": "Er is geen e-mail verzonden, omdat uw adres nog niet is bevestigd.",
+    "testPushNone": "Er is geen apparaat ingesteld voor pushberichten.",
+    "testPush": "Afgeleverde pushberichten: {delivered} van {devices}.",
+    "emailOwnerOnly": "Alarmmails gaan naar de eigenaar van het bedrijf. U krijgt de meldingen in de app en op uw apparaten."
   },
   "commandPalette": {
     "openAria": "Snel zoeken openen (Cmd+K)",
@@ -6687,5 +6701,45 @@
       "testConnection": "De verbinding testen",
       "openWebConsole": "De webconsole openen"
     }
+  },
+  "liveActivity": {
+    "example": "Voorbeeld",
+    "shiftActive": "Alleen aan het werk",
+    "shiftOverdue": "Terugmelding te laat",
+    "shiftEnded": "Dienst beëindigd",
+    "ended": "Klaar",
+    "overdue": "Te laat",
+    "minutesLeft": "nog {minutes} min",
+    "checkInNow": "Nu terugmelden",
+    "timerRunning": "Tijd loopt",
+    "checkIn": "Terugmelden",
+    "openSecurity": "Beveiliging openen",
+    "driveTitle": "Verplaatsing #{id}",
+    "driveAuthorised": "Verplaatsing vrijgegeven",
+    "driveFlying": "Verplaatsing bezig",
+    "driveComplete": "Kudde aangekomen",
+    "driveMissingOne": "Verplaatsing klaar, {count} dier ontbreekt",
+    "driveMissingOther": "Verplaatsing klaar, {count} dieren ontbreken",
+    "driveAborted": "Verplaatsing gestopt, controleer de kudde",
+    "driveLapsed": "Verplaatsing gaat niet door",
+    "driveDetail": "{herd}: {from} naar {to}",
+    "driveStale": "Geen bericht van de verplaatsing",
+    "headOne": "{count} dier",
+    "headOther": "{count} dieren",
+    "checkOnTheSpot": "Er moet iemand gaan kijken",
+    "replayDrive": "Verplaatsing terugkijken",
+    "openHerding": "Kuddes openen",
+    "flightScheduled": "Vlucht gepland",
+    "flightActive": "Drone in de lucht",
+    "flightFailed": "Vlucht niet voltooid",
+    "flightComplete": "Vlucht voltooid",
+    "flightStale": "Geen bericht van de drone",
+    "findingsOne": "{count} vondst",
+    "findingsOther": "{count} vondsten",
+    "seriousOne": "{count} ernstige vondst",
+    "seriousOther": "{count} ernstige vondsten",
+    "lookAtDrone": "Controleer de drone",
+    "openFindings": "Vondsten bekijken",
+    "openFlights": "Vluchten openen"
   }
 }

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
-import { holdingForAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
+import { savedAccountLocale } from '../../Support/account-preferences'
+import { accessibleFarmsFor, farmFor, hasHoldingScopePermission } from '../../Support/dashboard'
+import { holdingForAction, holdingsForAction, ownedHoldingForAction, refuseHolding } from '../../Support/holding-request'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import {
   controlRoomSigningSecret,
@@ -19,7 +20,7 @@ import {
 import { stashSecretForReveal } from '../../Support/integrations/secret-reveal'
 import { getAlertRoutingRule, isEmailAddress, saveAlertRoutingRule } from '../../Support/notifications/alert-routing'
 import { alertChannelsFor } from '../../Support/notifications/alerts'
-import { createHoldingSseResponse } from '../../Support/realtime/stream-hub'
+import { createHoldingSseResponse, streamViewFor } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { allSessionTokensFromRequest, currentSessionTokenId, userFromNativeRequest } from '../../Support/session'
@@ -44,10 +45,15 @@ export const HoldingStreamAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const access = await holdingForAction(request, farmer, 'security:read')
+    // Everybody who works on the holding may listen; what each hears follows their role.
+    const access = await holdingsForAction(request, farmer, { any: ['security:read', 'herding:read', 'flights:read', 'fields:read', 'lone_worker:self'] })
     if (!access.ok)
       return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
-    const { farm } = access
+    const farm = access.reach[0]!
+    const holding = (await accessibleFarmsFor(Number(farmer.id), farmer.email, Boolean(farmer.emailVerified))).find(item => item.id === farm.id)
+    // Access that ended between the two reads.
+    if (!holding)
+      return Response.json({ ok: false, message: 'No holding in scope for this account.' }, { status: 403, headers: PRIVATE_JSON })
 
     const headers = (request as unknown as { headers?: Headers }).headers
     const lastEventId = headers?.get?.('last-event-id') ?? String(request.get('lastEventId') ?? '')
@@ -61,6 +67,7 @@ export const HoldingStreamAction = new Action({
       userId: Number(farmer.id),
       tokenId,
       sessionHash,
+      viewOf: streamViewFor({ userId: Number(farmer.id), email: String(farmer.email ?? ''), locale: siteLocale(request.get('lang') ?? await savedAccountLocale(Number(farmer.id))) }, scope => scope === null ? holding.accessVia === 'owner' : hasHoldingScopePermission(holding, scope)),
     })
   },
 })

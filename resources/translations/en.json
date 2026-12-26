@@ -3014,7 +3014,9 @@
     "complianceDsarArt18Off": "Not restricted",
     "complianceDsarArt18On": "Restricted (Art. 18 active)",
     "complianceDsarStatutoryBasis": "Statutory override basis (optional)",
-    "complianceDsarUpdateSubmit": "Save DSAR update"
+    "complianceDsarUpdateSubmit": "Save DSAR update",
+    "loneUnheard": "If you miss a check-in, only you are told: nobody else gets this holding's alarms.",
+    "loneUnheardFix": "Name a deputy"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
@@ -3278,7 +3280,7 @@
     "channelDeputy": "Deputy, by email",
     "channelControlRoom": "Control room",
     "channelWebhooks": "Other connected systems",
-    "channelPhone": "SMS, phone calls and push messages",
+    "channelPhone": "SMS and phone calls",
     "channelWebhookCount": "{active} active, {paused} paused",
     "channelSet": "set up",
     "channelMissing": "not set up",
@@ -5065,7 +5067,13 @@
     "gdprBreachSubjects": "High-risk breach {id} requires Art. 34 notification to affected data subjects without undue delay.",
     "gdprDsar": "GDPR subject request",
     "gdprDsarOverdue": "Data subject request {id} ({right}) passed its 1-month Art. 12(3) statutory deadline.",
-    "gdprDsarDue": "Data subject request {id} ({right}) is due in {days} day(s)."
+    "gdprDsarDue": "Data subject request {id} ({right}) is due in {days} day(s).",
+    "webhookPaused": "Webhook paused",
+    "webhookPausedFailing": "{webhook}: five deliveries in a row failed, so it gets no more alerts. Check the address, then resume it under Integrations.",
+    "webhookPausedCreatorLeft": "{webhook}: whoever set it up may no longer manage webhooks, so it gets no more alerts. Check the address, then resume it under Integrations.",
+    "apiKey": "API key",
+    "apiKeyExpiresOne": "runs out in {count} day. Whatever uses it stops working then.",
+    "apiKeyExpiresOther": "runs out in {count} days. Whatever uses it stops working then."
   },
   "frostEmail": {
     "titleFrost": "Frost expected tonight",
@@ -5592,7 +5600,7 @@
     "colInApp": "In-app",
     "colEmail": "Email",
     "colPush": "Push",
-    "safetyAlwaysOn": "Life-safety alerts (coercion alarms, overdue lone workers, emergency halts, and critical intrusions) always bypass quiet hours and channel opt-outs.",
+    "safetyAlwaysOn": "Alerts about a life (an overdue lone worker, an emergency halt, an intruder, a power cut, missing animals) ignore quiet hours and these settings. A silent coercion alarm never shows here: it goes to the deputy, the control room and your webhooks only.",
     "savePrefsBtn": "Save preferences",
     "manageRoutingLink": "Quiet hours & deputy routing",
     "sendTestBtn": "Send test alert",
@@ -5606,7 +5614,6 @@
     "okDeleted": "Notification dismissed.",
     "okPrefsSaved": "Notification channel preferences saved.",
     "okDeviceRemoved": "Push device removed.",
-    "okTestSent": "Test notification sent to your inbox, email address, and connected push devices.",
     "errInvalid": "That notification action could not be completed.",
     "openHighOnly": "High severity only",
     "liveActivitiesTitle": "Live Activities (iOS Dynamic Island & Web Dock)",
@@ -5645,7 +5652,14 @@
     "kpiUrgent": "High & critical",
     "kpiDevices": "Push devices",
     "kpiLive": "Live Activities",
-    "filterUrgent": "High & critical"
+    "filterUrgent": "High & critical",
+    "testInbox": "It is in your inbox.",
+    "testEmailSent": "The email was sent.",
+    "testEmailFailed": "The email could not be sent. Please try again later.",
+    "testEmailUnconfirmed": "No email was sent, because your address is not confirmed yet.",
+    "testPushNone": "No device is set up for push messages.",
+    "testPush": "Push messages delivered: {delivered} of {devices}.",
+    "emailOwnerOnly": "Alert emails go to the owner of the holding. In the app and on your devices you are told here."
   },
   "commandPalette": {
     "openAria": "Open quick jump (Cmd+K)",
@@ -6687,5 +6701,45 @@
       "testConnection": "Test the connection",
       "openWebConsole": "Open the web console"
     }
+  },
+  "liveActivity": {
+    "example": "Example",
+    "shiftActive": "Working alone",
+    "shiftOverdue": "Check-in overdue",
+    "shiftEnded": "Shift ended",
+    "ended": "Ended",
+    "overdue": "Overdue",
+    "minutesLeft": "{minutes} min left",
+    "checkInNow": "Check in now",
+    "timerRunning": "Timer running",
+    "checkIn": "Check in",
+    "openSecurity": "Open security",
+    "driveTitle": "Herd drive #{id}",
+    "driveAuthorised": "Drive authorised",
+    "driveFlying": "Drive under way",
+    "driveComplete": "Herd arrived",
+    "driveMissingOne": "Drive over, {count} animal missing",
+    "driveMissingOther": "Drive over, {count} animals missing",
+    "driveAborted": "Drive stopped, check the herd",
+    "driveLapsed": "Drive will not fly",
+    "driveDetail": "{herd}: {from} to {to}",
+    "driveStale": "No news from the drive",
+    "headOne": "{count} animal",
+    "headOther": "{count} animals",
+    "checkOnTheSpot": "Somebody has to go and look",
+    "replayDrive": "Replay drive",
+    "openHerding": "Open herding",
+    "flightScheduled": "Flight scheduled",
+    "flightActive": "Drone in the air",
+    "flightFailed": "Flight not completed",
+    "flightComplete": "Flight complete",
+    "flightStale": "No news from the drone",
+    "findingsOne": "{count} finding",
+    "findingsOther": "{count} findings",
+    "seriousOne": "{count} serious finding",
+    "seriousOther": "{count} serious findings",
+    "lookAtDrone": "Look at the drone",
+    "openFindings": "See findings",
+    "openFlights": "Open flights"
   }
 }

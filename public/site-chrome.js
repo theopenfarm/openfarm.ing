@@ -956,7 +956,7 @@
     if (notifEventSource) notifEventSource.close()
     notifEventSourceFarm = farmId
     try {
-      const es = new EventSource(`/api/stream/holding?farm=${encodeURIComponent(farmId)}`)
+      const es = new EventSource(`/api/stream/holding?farm=${encodeURIComponent(farmId)}&lang=${encodeURIComponent(document.documentElement.lang || 'en')}`)
       notifEventSource = es
       es.addEventListener('notification.created', (ev) => {
         try {

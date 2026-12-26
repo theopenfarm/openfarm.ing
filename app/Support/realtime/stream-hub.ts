@@ -1,3 +1,4 @@
+import type { SiteLocale } from '../translations'
 import { randomBytes } from 'node:crypto'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
 import { opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
@@ -19,6 +20,9 @@ export interface HoldingStreamEvent {
   timestamp: string
 }
 
+/** What one reader gets of an event, or null when it is not for them. */
+export type StreamView = (event: HoldingStreamEvent) => HoldingStreamEvent | null
+
 interface Subscriber {
   id: string
   farmId: number
@@ -26,6 +30,7 @@ interface Subscriber {
   tokenId?: number
   apiKeyId?: string
   sessionHash?: string
+  viewOf: StreamView
   lastDeliveredId?: string
   send: (chunk: string) => void
   close: () => void
@@ -54,6 +59,12 @@ function sequenceOf(id: string | undefined): number {
   return Number.isSafeInteger(seq) && seq > 0 ? seq : 0
 }
 
+function sendTo(sub: Pick<Subscriber, 'viewOf' | 'send'>, event: HoldingStreamEvent): void {
+  const view = sub.viewOf(event)
+  if (view)
+    sub.send(formatHoldingSseFrame(view))
+}
+
 /**
  * Send a subscriber every buffered event after the last one it got, in
  * sequence order. Events from every worker go through the same ring, so one
@@ -64,8 +75,51 @@ function deliverPending(sub: Subscriber, buffer: readonly HoldingStreamEvent[]):
   for (const event of buffer) {
     if (sequenceOf(event.id) <= after)
       continue
-    sub.send(formatHoldingSseFrame(event))
+    sendTo(sub, event)
     sub.lastDeliveredId = event.id
+  }
+}
+
+/**
+ * The permission an event on the stream needs, or null when no role but the
+ * owner's may see it. An event nobody listed here stays with the owner.
+ */
+export function scopeOfStreamEvent(event: string, data: Record<string, unknown> = {}): string | null {
+  if (event === 'live_activity.updated')
+    return data.kind === 'herd_move' ? 'herding:read' : data.kind === 'flight' ? 'flights:read' : 'security:read'
+  if (event.startsWith('incident.') || event.startsWith('security.') || event.startsWith('perimeter.') || ['emergency.halt', 'sensor.offline', 'lone_worker.overdue'].includes(event))
+    return 'security:read'
+  if (event.startsWith('herd'))
+    return 'herding:read'
+  if (event === 'flight.completed')
+    return 'flights:read'
+  if (event === 'notification.created')
+    return typeof data.requiredScope === 'string' ? data.requiredScope : null
+  // Adopters' orders: names and addresses are for whoever may change them.
+  if (event.startsWith('tree.'))
+    return 'fields:write'
+  return null
+}
+
+/**
+ * What one reader of a holding's stream gets: their own copy of a notification
+ * that names its readers, in their language, what is addressed to them alone,
+ * a lone worker's own shift, and for the rest what their permissions allow.
+ */
+export function streamViewFor(reader: { userId: number, email: string, locale: SiteLocale }, may: (scope: string | null) => boolean): StreamView {
+  return (event) => {
+    const { readers, texts, userId, ...data } = event.data
+    const own = (readers as Record<string, Record<string, unknown> | undefined> | undefined)?.[String(reader.userId)]
+    const view = { ...event, data: { ...data, ...(texts as Record<SiteLocale, Record<string, unknown>> | undefined)?.[reader.locale], ...own } }
+    if (readers)
+      return own ? view : null
+    if (event.event === 'live_activity.updated') {
+      if (userId !== undefined)
+        return Number(userId) === reader.userId ? view : null
+      if (data.workerId && String(data.workerId).toLowerCase() === reader.email.toLowerCase())
+        return view
+    }
+    return may(scopeOfStreamEvent(event.event, data)) ? (texts ? view : event) : null
   }
 }
 
@@ -200,6 +254,8 @@ export function createHoldingSseResponse(
     tokenId?: number
     apiKeyId?: string
     sessionHash?: string
+    /** Left out, the reader gets every event as it was published. */
+    viewOf?: StreamView
     maxDurationMs?: number
   } = {},
 ): Response {
@@ -294,6 +350,7 @@ export function createHoldingSseResponse(
         tokenId: options.tokenId,
         apiKeyId: options.apiKeyId,
         sessionHash: options.sessionHash,
+        viewOf: options.viewOf ?? (event => event),
         lastDeliveredId: options.lastEventId || latestExistingId,
         send,
         close,
@@ -309,7 +366,7 @@ export function createHoldingSseResponse(
         send(`retry: 5000\n: connected holding=${farmId}\n\n`)
         if (options.lastEventId) {
           for (const missed of recentHoldingEvents(farmId, options.lastEventId)) {
-            send(formatHoldingSseFrame(missed))
+            sendTo(sub, missed)
             sub.lastDeliveredId = missed.id
           }
         }

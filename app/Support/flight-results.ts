@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { sqliteWriteOptions } from '@stacksjs/database'
+import { log } from '@stacksjs/logging'
 import { REVIEW_BELOW_CONFIDENCE } from './review-threshold'
 import { inTransaction } from './transaction'
 import { isUtcInstant } from './validation-guards'
@@ -235,27 +236,19 @@ export async function recordFlightResults(farmId: number, missionId: number, res
     }
   }
   if (outcome.ok) {
-    const { buildFlightActivityState, publishLiveActivityUpdate } = await import('./notifications/live-activity')
+    const { publishFlight } = await import('./notifications/live-activity')
     const { inBackground } = await import('./background')
-    inBackground(`flight live activity #${missionId}`, () => publishLiveActivityUpdate({
-      farmId,
-      kind: 'flight',
-      entityId: String(missionId),
-      title: `Flight #${missionId}`,
-      href: insertedHigh.length > 0 ? `/dashboard/detections?farm=${farmId}&severity=high` : `/dashboard/flights?farm=${farmId}`,
-      state: buildFlightActivityState({
-        farmId,
-        flightId: missionId,
-        fieldName: resolvedFieldId ? `Field #${resolvedFieldId}` : 'Field',
-        purposeLabel: 'Drone survey',
-        status: outcome.status === 'complete' ? 'complete' : 'failed',
-        hectaresCovered: results.hectaresCovered,
-        highFindings: insertedHigh.length,
-        totalFindings: outcome.findings,
-        durationMinutes: results.durationMinutes,
-      }),
-      event: 'end',
+    inBackground(`flight live activity #${missionId}`, () => publishFlight(farmId, missionId, outcome.status === 'complete' ? 'complete' : 'failed', {
+      hectaresCovered: results.hectaresCovered,
+      highFindings: insertedHigh.length,
+      totalFindings: outcome.findings,
+      durationMinutes: results.durationMinutes,
     }))
+    if (outcome.status === 'complete') {
+      const { fanOutSecurityEvent } = await import('./security/fanout')
+      await fanOutSecurityEvent('flight.completed', { farm_id: farmId, missionId, fieldId: resolvedFieldId, completedAt: new Date().toISOString() }, { later: true })
+        .catch(error => log.error(`[flights] flight ${missionId} is recorded, but its flight.completed event was not sent: ${error instanceof Error ? error.message : String(error)}`))
+    }
   }
   return outcome
 }

@@ -1,18 +1,21 @@
 import type { LiveActivityKind } from '../../Support/notifications/live-activity'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { requestLocale } from '../../Support/account-preferences'
 import { accessibleFarmsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingForAction, refuseHolding } from '../../Support/holding-request'
 import {
-  buildFlightActivityState,
   listActiveLiveActivitiesForUser,
   listUserLiveActivityTokens,
-  publishLiveActivityUpdate,
+  mayFollowLiveActivity,
+  publishLiveActivity,
   registerLiveActivityToken,
   unregisterLiveActivityToken,
 } from '../../Support/notifications/live-activity'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { listLoneWorkerSessions } from '../../Support/security/lone-worker-safety'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON: Record<string, string> = {
@@ -39,7 +42,7 @@ export const LiveActivityIndexAction = new Action({
     if (!farmer?.id)
       return unauth(request)
 
-    const activities = await listActiveLiveActivitiesForUser(farmer.id, farmer.email, farmer.emailVerified)
+    const activities = await listActiveLiveActivitiesForUser(farmer.id, farmer.email, farmer.emailVerified, requestLocale(request))
     const tokens = listUserLiveActivityTokens(farmer.id)
     return Response.json({ ok: true, activities, tokens }, { status: 200, headers: PRIVATE_JSON })
   },
@@ -74,9 +77,10 @@ export const LiveActivityRegisterAction = new Action({
     }
 
     const holdings = await accessibleFarmsFor(farmer.id, farmer.email, farmer.emailVerified)
-    if (!holdings.some(h => h.id === farmId)) {
+    const workerId = rawKind === 'lone_worker' ? listLoneWorkerSessions(farmId).find(shift => shift.id === entityId)?.workerId : undefined
+    if (!mayFollowLiveActivity(holdings.find(h => h.id === farmId), farmer.email, rawKind as LiveActivityKind, workerId)) {
       return Response.json(
-        { ok: false, code: 'holding_forbidden', message: 'This account cannot subscribe to that holding.' },
+        { ok: false, code: 'holding_forbidden', message: 'This account cannot follow that activity.' },
         { status: 403, headers: PRIVATE_JSON },
       )
     }
@@ -125,8 +129,8 @@ export const LiveActivityUnregisterAction = new Action({
 
 /**
  * `POST /api/live-activities/demo` — lets signed-in admins/farmers launch,
- * advance, or end a live simulated Drone Scouting Live Activity so they can
- * preview the Web Live Activity Dock and Craft ActivityKit payload immediately.
+ * advance, or end an example flight to see what a live activity looks like.
+ * Only the person who started it sees it, and it says that it is an example.
  */
 export const LiveActivityDemoAction = new Action({
   name: 'LiveActivityDemoAction',
@@ -142,54 +146,28 @@ export const LiveActivityDemoAction = new Action({
     if (!farmer?.id)
       return unauth(request)
 
-    const holdings = await accessibleFarmsFor(farmer.id, farmer.email, farmer.emailVerified)
-    const requestedFarmId = holdingId(request.get('farm_id'))
-    const holding = (requestedFarmId ? holdings.find(h => h.id === requestedFarmId) : null) ?? holdings[0]
-    if (!holding) {
-      return wantsHtml(request)
-        ? seeOther('/dashboard/notifications?e=invalid', request)
-        : Response.json({ ok: false, code: 'no_holding', message: 'No accessible holding for Live Activity preview.' }, { status: 403, headers: PRIVATE_JSON })
-    }
+    const access = await holdingForAction(request, farmer, 'flights:read')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard/notifications?e=invalid', PRIVATE_JSON)
 
     const op = String(request.get('op') ?? 'start').trim().toLowerCase()
-    const entityId = `demo-sortie-${holding.id}`
-    const state = op === 'end'
-      ? buildFlightActivityState({
-          farmId: holding.id,
-          flightId: 0,
-          fieldName: 'Oberer Acker',
-          purposeLabel: 'Weed mapping',
-          status: 'complete',
-          hectaresCovered: 34.2,
-          highFindings: 2,
-          totalFindings: 9,
-          durationMinutes: 19,
-        })
-      : buildFlightActivityState({
-          farmId: holding.id,
-          flightId: 0,
-          fieldName: 'Oberer Acker',
-          purposeLabel: 'Weed mapping',
-          status: 'in_progress',
-          hectaresCovered: 22.4,
-          highFindings: 2,
-          totalFindings: 9,
-          durationMinutes: 12,
-        })
-
-    const { snapshot, push } = await publishLiveActivityUpdate({
-      farmId: holding.id,
-      kind: 'flight',
-      entityId,
-      title: `${holding.name} · Oberer Acker`,
-      href: `/dashboard/detections?farm=${holding.id}&severity=high`,
-      state,
-      event: op === 'end' ? 'end' : 'update',
-      isDemo: true,
+    const { id, push } = await publishLiveActivity({
+      farmId: access.farm.id,
+      exampleFor: farmer.id,
+      subject: {
+        kind: 'flight',
+        flightId: 0,
+        field: 'Oberer Acker',
+        purpose: 'targeted-weed-control',
+        status: op === 'end' ? 'complete' : 'in_progress',
+        hectaresCovered: op === 'end' ? 34.2 : 22.4,
+        totalFindings: 9,
+        durationMinutes: op === 'end' ? 19 : 12,
+      },
     })
 
     return wantsHtml(request)
       ? seeOther(`/dashboard/notifications?ok=${op === 'end' ? 'live_ended' : 'live_started'}#live-activities`, request)
-      : Response.json({ ok: true, activity: snapshot, push }, { status: 200, headers: PRIVATE_JSON })
+      : Response.json({ ok: true, id, push }, { status: 200, headers: PRIVATE_JSON })
   },
 })
