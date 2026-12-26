@@ -50,6 +50,12 @@ describe('workflows', () => {
     }
   })
 
+  it('are described in the README, each CI job too', () => {
+    const readme = readFileSync(resolve(directory, 'README.md'), 'utf8')
+    expect([...readme.matchAll(/^## \[[^\]]+\]\(\.\/([\w-]+\.yml)\)/gm)].map(([, file]) => file).sort()).toEqual(Object.keys(workflows).sort())
+    expect([...readme.matchAll(/^- \*\*([\w-]+)\*\*:/gm)].map(([, job]) => job).sort()).toEqual(Object.keys(ci.jobs).sort())
+  })
+
   it('installs the locked dependencies before anything runs Bun', () => {
     // Without node_modules, Bun fetches the newest version of every preload.
     for (const [file, { jobs }] of Object.entries(workflows)) {
