@@ -1,9 +1,9 @@
 /**
- * Reusable Home standalone runtime (`home-app` v0.3.6) bundler,
+ * Home runtime (the single `home` binary from `home-lang/home`) bundler,
  * checksum-verified runtime resolver, thin-launcher fallback, and Retina `.icns` optimizer.
  *
- * Replaces the ~95 MB Bun standalone runtime with Home's ~5.27 MB native
- * `home-app` binary + zstd-compressed sibling bundle (`launcher.bundle.js.zst`),
+ * Replaces the ~95 MB Bun standalone runtime with Home's native `home`
+ * binary + zstd-compressed sibling bundle (`launcher.bundle.js.zst`),
  * keeping Mach-O executables untouched for macOS Developer ID notarization.
  */
 import { Buffer } from 'node:buffer'
@@ -13,35 +13,42 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import process from 'node:process'
 
-export const HOME_APP_VERSION = '0.3.6'
-export const HOME_APP_TAG = `home-app-v${HOME_APP_VERSION}`
-export const HOME_APP_REPO = 'home-lang/home'
+export const HOME_VERSION = '0.1.0'
+export const HOME_TAG = `v${HOME_VERSION}`
+export const HOME_REPO = 'home-lang/home'
 
-export type HomeAppTarget = 'darwin-arm64' | 'linux-x64' | 'windows-x64'
+export type HomeTarget = 'darwin-arm64' | 'linux-x64' | 'windows-x64'
 
-export interface HomeAppAsset {
+export interface HomeAsset {
+  /** Release archive holding the single `home` binary. */
   readonly filename: string
+  /** Name of the binary inside the archive. */
+  readonly binary: string
   readonly url: string
+  /** SHA-256 of the archive. */
   readonly sha256: string
 }
 
-const RELEASE_BASE = `https://github.com/${HOME_APP_REPO}/releases/download/${HOME_APP_TAG}`
+const RELEASE_BASE = `https://github.com/${HOME_REPO}/releases/download/${HOME_TAG}`
 
-export const HOME_APP_ASSETS: Record<HomeAppTarget, HomeAppAsset> = {
+export const HOME_ASSETS: Record<HomeTarget, HomeAsset> = {
   'darwin-arm64': {
-    filename: 'home-app-darwin-arm64',
-    url: `${RELEASE_BASE}/home-app-darwin-arm64`,
-    sha256: '3f564bf95af7590f72f88eb4e8c87979ed8697f8c2718fbd68a21214b3031dd6',
+    filename: 'home-darwin-arm64.tar.gz',
+    binary: 'home',
+    url: `${RELEASE_BASE}/home-darwin-arm64.tar.gz`,
+    sha256: '9adc6ac1915ff521f4493ddfb506cb5bffd99333d70cdd7eb823332eba0700a3',
   },
   'linux-x64': {
-    filename: 'home-app-linux-x64',
-    url: `${RELEASE_BASE}/home-app-linux-x64`,
-    sha256: 'b77a6358b9ec5e3d67f06d222f94c52e2efa38d26f63bd8bc670bb60f0c7e379',
+    filename: 'home-linux-x64.tar.gz',
+    binary: 'home',
+    url: `${RELEASE_BASE}/home-linux-x64.tar.gz`,
+    sha256: '05c74dcb2ce0ba528827fa3659ca1f5530afa91fa2832f936aa185b7e6891ffd',
   },
   'windows-x64': {
-    filename: 'home-app-windows-x64.exe',
-    url: `${RELEASE_BASE}/home-app-windows-x64.exe`,
-    sha256: '75542ca2a4fe606d292fff115df10a5fb57ec71015350e37d7b70a5de8d236fc',
+    filename: 'home-windows-x64.zip',
+    binary: 'home.exe',
+    url: `${RELEASE_BASE}/home-windows-x64.zip`,
+    sha256: 'fe5dcf58e32b3f0061155be29e7f82c4a3c0dfa0cf4e46912cb7be7819ba2233',
   },
 }
 
@@ -115,42 +122,61 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-export async function resolveHomeAppRuntime(
-  target: HomeAppTarget,
-  options: { root?: string, cacheDir?: string, verifyEnvHash?: boolean } = {},
+/** Unpack the `home` binary from a verified release archive into `cacheDir`. */
+function unpackHome(archive: string, asset: HomeAsset, cacheDir: string): string {
+  const scratch = fs.mkdtempSync(path.join(cacheDir, 'unpack-'))
+  try {
+    // macOS and Windows ship bsdtar, which reads zip files too; GNU tar does not.
+    if (asset.filename.endsWith('.zip') && process.platform === 'linux')
+      execFileSync('unzip', ['-q', archive, '-d', scratch])
+    else
+      execFileSync('tar', ['-xf', archive, '-C', scratch])
+    const unpacked = path.join(scratch, asset.binary)
+    if (!fs.existsSync(unpacked))
+      throw new Error(`${asset.filename} does not contain ${asset.binary}`)
+    fs.chmodSync(unpacked, 0o755)
+    const binary = path.join(cacheDir, asset.filename.replace(/\.(?:tar\.gz|zip)$/, path.extname(asset.binary)))
+    fs.renameSync(unpacked, binary)
+    return binary
+  }
+  finally {
+    fs.rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Resolve the `home` binary for the given target:
+ * 1. Explicit env override (`HOME_RUNTIME_<TARGET>`, `HOME_RUNTIME`)
+ * 2. Cached release archive under `storage/framework/cache/home/v<version>/`
+ * 3. Download from `home-lang/home` GitHub Releases
+ *
+ * The archive's SHA-256 is checked on every call, and the binary is unpacked
+ * from it again, so a changed file in the cache never reaches a build.
+ */
+export async function resolveHomeRuntime(
+  target: HomeTarget,
+  options: { root?: string, cacheDir?: string } = {},
 ): Promise<string> {
-  const asset = HOME_APP_ASSETS[target]
-  const targetEnvKey = `HOME_APP_RUNTIME_${target.toUpperCase().replace(/-/g, '_')}`
-  const envOverride = [
-    process.env[targetEnvKey],
-    process.env.HOME_APP_RUNTIME,
-    process.env.ZIG_JS_RUNTIME,
-  ].find((candidate): candidate is string => Boolean(candidate && candidate.trim()))
+  const asset = HOME_ASSETS[target]
+  const targetEnvKey = `HOME_RUNTIME_${target.toUpperCase().replace(/-/g, '_')}`
+  const envOverride = [process.env[targetEnvKey], process.env.HOME_RUNTIME]
+    .find((candidate): candidate is string => Boolean(candidate && candidate.trim()))
 
   if (envOverride) {
     const resolved = path.resolve(envOverride.trim())
     if (!fs.existsSync(resolved))
-      throw new Error(`Configured home-app runtime does not exist: ${resolved}`)
-    if (options.verifyEnvHash) {
-      const actual = sha256File(resolved)
-      if (actual !== asset.sha256)
-        throw new Error(`SHA-256 mismatch for ${resolved}: expected ${asset.sha256}, got ${actual}`)
-    }
+      throw new Error(`Configured home runtime does not exist: ${resolved}`)
     return resolved
   }
 
   const root = options.root ?? process.cwd()
-  const cacheDir = options.cacheDir ?? path.join(root, 'storage/framework/cache/home-app', HOME_APP_TAG)
-  const cached = path.join(cacheDir, asset.filename)
+  const cacheDir = options.cacheDir ?? path.join(root, 'storage/framework/cache/home', HOME_TAG)
+  const archive = path.join(cacheDir, asset.filename)
 
-  if (fs.existsSync(cached)) {
-    const actual = sha256File(cached)
-    if (actual === asset.sha256) {
-      if (process.platform !== 'win32' && !cached.endsWith('.exe'))
-        fs.chmodSync(cached, 0o755)
-      return cached
-    }
-    fs.rmSync(cached, { force: true })
+  if (fs.existsSync(archive)) {
+    if (sha256File(archive) === asset.sha256)
+      return unpackHome(archive, asset, cacheDir)
+    fs.rmSync(archive, { force: true })
   }
 
   fs.mkdirSync(cacheDir, { recursive: true })
@@ -163,12 +189,10 @@ export async function resolveHomeAppRuntime(
   if (actual !== asset.sha256)
     throw new Error(`SHA-256 mismatch for ${asset.url}: expected ${asset.sha256}, got ${actual}`)
 
-  const tmp = `${cached}.${process.pid}.tmp`
+  const tmp = `${archive}.${process.pid}.tmp`
   fs.writeFileSync(tmp, bytes)
-  if (process.platform !== 'win32' && !cached.endsWith('.exe'))
-    fs.chmodSync(tmp, 0o755)
-  fs.renameSync(tmp, cached)
-  return cached
+  fs.renameSync(tmp, archive)
+  return unpackHome(archive, asset, cacheDir)
 }
 
 export async function bundleForHomeApp(
@@ -231,10 +255,10 @@ export async function bundleForHomeApp(
   })
 
   if (!built.success)
-    throw new Error(`Bundling ${entrypoint} for home-app failed: ${built.logs.map(l => l.message).join('; ')}`)
+    throw new Error(`Bundling ${entrypoint} for home failed: ${built.logs.map(l => l.message).join('; ')}`)
   const output = built.outputs[0]
   if (!output)
-    throw new Error(`Bundling ${entrypoint} for home-app produced no output.`)
+    throw new Error(`Bundling ${entrypoint} for home produced no output.`)
 
   const rawCode = (await output.text())
     .replace(/^#![^\n]*\n/, '')
@@ -351,7 +375,7 @@ int main(int argc, char **argv) {
 `
 
 export interface DesktopLauncher {
-  runtime: 'home-app' | 'thin-bun'
+  runtime: 'home' | 'thin-bun'
   binary: string
 }
 
@@ -362,11 +386,11 @@ export interface DesktopLauncher {
  */
 export async function resolveLauncher(
   distribution: 'development' | 'developer-id',
-  homeApp: () => Promise<string>,
+  home: () => Promise<string>,
   thin: () => string,
 ): Promise<DesktopLauncher> {
   try {
-    return { runtime: 'home-app', binary: await homeApp() }
+    return { runtime: 'home', binary: await home() }
   }
   catch (error) {
     if (distribution === 'developer-id')
@@ -379,7 +403,7 @@ export async function resolveLauncher(
 export function releaseBuildProblem(record: { distribution?: string, runtime?: string }): string | null {
   if (record.distribution !== 'developer-id')
     return `it is a ${record.distribution || 'unrecorded'} build, not a Developer ID one`
-  if (record.runtime !== 'home-app')
+  if (record.runtime !== 'home')
     return `its launcher is ${record.runtime || 'unrecorded'}, not the Home runtime`
   return null
 }

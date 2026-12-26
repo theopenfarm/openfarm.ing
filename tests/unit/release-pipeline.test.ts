@@ -16,13 +16,13 @@ describe('macOS release launcher', () => {
     await expect(resolveLauncher('developer-id', missing, thin)).rejects.toThrow('A release needs the Home runtime, and it could not be resolved: HTTP 404')
     expect(compiled).toBe(false)
     expect(await resolveLauncher('development', missing, thin)).toEqual({ runtime: 'thin-bun', binary: '/thin' })
-    expect(await resolveLauncher('developer-id', async () => '/home-app', thin)).toEqual({ runtime: 'home-app', binary: '/home-app' })
+    expect(await resolveLauncher('developer-id', async () => '/home', thin)).toEqual({ runtime: 'home', binary: '/home' })
   })
 
   it('refuses to publish anything but a Developer ID build on the Home runtime', () => {
-    expect(releaseBuildProblem({ distribution: 'developer-id', runtime: 'home-app' })).toBeNull()
+    expect(releaseBuildProblem({ distribution: 'developer-id', runtime: 'home' })).toBeNull()
     expect(releaseBuildProblem({ distribution: 'developer-id', runtime: 'thin-bun' })).toContain('thin-bun')
-    expect(releaseBuildProblem({ distribution: 'development', runtime: 'home-app' })).toContain('development')
+    expect(releaseBuildProblem({ distribution: 'development', runtime: 'home' })).toContain('development')
     expect(releaseBuildProblem({})).toContain('unrecorded')
   })
 })

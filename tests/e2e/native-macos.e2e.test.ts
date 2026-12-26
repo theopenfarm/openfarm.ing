@@ -73,20 +73,21 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
     }
   })
 
-  it('produces a compact pure-Craft + Home Open Farming.app bundle (< 15 MB, zero Bun, zero WebKit)', () => {
+  it('produces a compact pure-Craft + Home Open Farming.app bundle (< 30 MB, zero Bun, zero WebKit)', () => {
     expect(existsSync(E2E_APP_PATH)).toBe(true)
     const totalMb = totalDirBytes(E2E_APP_PATH) / (1024 * 1024)
     const agentMb = statSync(join(E2E_APP_PATH, 'Contents/MacOS/Open Farming')).size / (1024 * 1024)
     const hostMb = statSync(join(E2E_APP_PATH, 'Contents/MacOS/craft-runtime')).size / (1024 * 1024)
     const bundleKb = statSync(join(E2E_APP_PATH, 'Contents/Resources/launcher.bundle.js.zst')).size / 1024
 
-    expect(totalMb).toBeLessThan(15)
-    expect(agentMb).toBeLessThan(6.5)
+    // `home` is one binary for the runtime and the compiler, about 20 MB.
+    expect(totalMb).toBeLessThan(30)
+    expect(agentMb).toBeLessThan(22)
     expect(hostMb).toBeLessThan(6.5)
     expect(bundleKb).toBeLessThan(40)
   })
 
-  it('verifies home-app /native/session launch-token security, discovery cache, and scanRoots boundary E2E', async () => {
+  it('verifies home /native/session launch-token security, discovery cache, and scanRoots boundary E2E', async () => {
     const agent = await craft.probeAgent({ appPath: E2E_APP_PATH, timeout: 15_000 })
     try {
       await agent.assertRejectsUnauthenticated('/__desktop/local-projects')
