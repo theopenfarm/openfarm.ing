@@ -52,6 +52,17 @@ describe('Open Farming native desktop and mobile configuration', () => {
     expect(settingsStx).not.toContain('—')
   })
 
+  it('pins a Craft whose window can open a session with the agent and be driven by the end-to-end test', () => {
+    const templates = resolve(root, 'node_modules/craft-native/dist/macos/templates')
+    const host = ['CraftMacRuntime.swift', 'CraftMacApplication.swift'].map(file => readFileSync(join(templates, file), 'utf8')).join('\n')
+    // The agent refuses a window that does not present its launch token.
+    expect(host).toContain('STACKS_DESKTOP_LAUNCH_TOKEN')
+    expect(host).toContain('x-stacks-launch-token')
+    // besting names its folder in this variable, and drags split views.
+    expect(host).toContain('CRAFT_TEST_DIR')
+    expect(host).toContain('case "split"')
+  })
+
   it('pins every Pantry action in every workflow to one full commit', () => {
     const pins = new Set<string>()
     for (const file of new Bun.Glob('.github/**/*.yml').scanSync({ cwd: root, dot: true })) {
