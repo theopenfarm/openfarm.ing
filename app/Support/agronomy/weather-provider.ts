@@ -1,6 +1,6 @@
 import { log } from '@stacksjs/logging'
 import type { FrostInversionVerdict } from './field-science'
-import { assessFrostInversionRisk } from './field-science'
+import { DEFAULT_BLOSSOM_DAMAGE_C } from './orchard-frost'
 import { evaluateDeltaTSprayWindow } from './spray-compliance'
 import { evaluateWeatherWindow } from './sustainability'
 
@@ -58,6 +58,10 @@ export function weatherCircuitState(): { state: 'closed' | 'open', consecutiveFa
   }
 }
 
+function frostNotAssessed(advisory: string): FrostInversionVerdict {
+  return { risk: 'not_assessed', inversionStrengthC: null, estimatedCoolingRateCPerHr: null, hoursUntilDamageThreshold: null, mixingFlightEffective: false, advisory }
+}
+
 export function buildDeterministicFallbackWeather(latitude: number, longitude: number, now = new Date()): FieldWeatherSnapshot {
   // Approximate local solar hour from longitude (15 deg per hour) instead of raw UTC.
   const lonOffsetHours = Number.isFinite(longitude) ? Math.round(longitude / 15) : 0
@@ -88,14 +92,7 @@ export function buildDeterministicFallbackWeather(latitude: number, longitude: n
       scoutingPermitted: false, sprayingPermitted: false, herdingPermitted: false, ofr1GroundPermitted: false,
       thiHeatIndex: Number.NaN, reasons: ['Live observations unavailable. Sample weather cannot clear dispatch.'],
     },
-    frostRisk: {
-      risk: 'not_assessed',
-      inversionStrengthC: null,
-      estimatedCoolingRateCPerHr: null,
-      hoursUntilDamageThreshold: null,
-      mixingFlightEffective: false,
-      advisory: 'Live observations unavailable. Frost risk was not assessed.',
-    },
+    frostRisk: frostNotAssessed('Live observations unavailable. Frost risk was not assessed.'),
   }
 }
 
@@ -171,9 +168,7 @@ export async function fetchFieldWeather(
     const utcHour = observedDate.getUTCHours() + observedDate.getUTCMinutes() / 60
     const localSolarHour = ((utcHour + lon / 15) % 24 + 24) % 24
     const isNightOrDawn = localSolarHour >= 20 || localSolarHour < 7
-    const estimatedInversionDeltaC = isNightOrDawn && windSpeedMs < 2.5
-      ? (cloudCoverOctas <= 2 ? 1.8 : 0.4)
-      : -0.5
+    const inversionLikely = isNightOrDawn && windSpeedMs < 2.5 && cloudCoverOctas <= 2
 
     const deltaT = evaluateDeltaTSprayWindow(airTempC, rh)
     const snapshot: FieldWeatherSnapshot = {
@@ -198,15 +193,10 @@ export async function fetchFieldWeather(
         humidityPercent: rh,
         dewPointC,
         visibilityM,
-        inversionPresent: deltaT.band === 'inversion_drift_risk' || estimatedInversionDeltaC >= 1.5,
+        inversionPresent: deltaT.band === 'inversion_drift_risk' || inversionLikely,
       }),
-      frostRisk: assessFrostInversionRisk({
-        airTempAt1_5mC: airTempC,
-        inversionTempAt15mC: Number((airTempC + estimatedInversionDeltaC).toFixed(2)),
-        dewPointC,
-        windSpeedMs,
-        cloudCoverOctas,
-      }),
+      // Nobody measured the air at 15 m, and that decides whether a mixing flight helps or harms.
+      frostRisk: frostNotAssessed(`Frost risk was not assessed: the air temperature at 15 m was not measured. It is ${airTempC} C near the ground. Do not fly to mix the air on this forecast, and keep ground frost protection ready when it nears ${DEFAULT_BLOSSOM_DAMAGE_C} C.`),
     }
     setWeatherCache(key, { expiresAtMs: Math.min(observed + 30 * 60000, now.getTime() + 15 * 60_000), snapshot })
     return snapshot

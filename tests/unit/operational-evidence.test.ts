@@ -77,6 +77,13 @@ test('empty live weather cannot clear any flight or poison the live cache', asyn
   expect(live.operational).toBe(true)
   expect(live.precipitationMmH).toBe(4)
   expect(live.flightWindow.sprayingPermitted).toBe(false)
+  // Air at 15 m is no part of a forecast, so a clear calm night gives no frost verdict and no mixing flight.
+  const night = new Date('2026-05-08T02:00:00Z')
+  const frosty = await fetchFieldWeather(18, 13, { now: night, live: true, fetchImpl: fetchJson({ ...data,
+    current: { ...data.current, time: '2026-05-08T02:00', temperature_2m: 0, dew_point_2m: -1, wind_speed_10m: 0.5, precipitation: 0, cloud_cover: 0 } }) })
+  expect(frosty).toMatchObject({ operational: true, frostRisk: { risk: 'not_assessed', inversionStrengthC: null, mixingFlightEffective: false } })
+  expect(frosty.frostRisk.advisory).toContain('15 m was not measured')
+  expect(frosty.flightWindow.sprayingPermitted).toBe(false)
   // The DWD ICON endpoint answers visibility with null, so asking it left every lookup on sample weather.
   let asked = ''
   await fetchFieldWeather(14, 15, { now, live: true, fetchImpl: Object.assign(async (url: unknown) => {
