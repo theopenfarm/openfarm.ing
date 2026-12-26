@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -15,6 +16,7 @@ export interface RedBatteryCheckInput {
     label: string
     band: RadioBand
     eirpDbm: number
+    /** Required on 868 MHz, where the band limits it. */
     dutyCyclePct?: number
     ceMarkedAndRedDocOnFile: boolean
   }>
@@ -58,7 +60,7 @@ export function evaluateRedAndBatteryCompliance(input: RedBatteryCheckInput): Re
   const nowMs = input.evaluatedAtIso ? Date.parse(input.evaluatedAtIso) : Date.now()
 
   // 1. EU RED 2014/53/EU Radio Spectrum Checks
-  for (const link of input.radioLinks) {
+  for (const [index, link] of input.radioLinks.entries()) {
     if (!link.ceMarkedAndRedDocOnFile) {
       violations.push(`RED 2014/53/EU: radio link "${link.label}" lacks CE marking and EU Declaration of Conformity.`)
     }
@@ -74,8 +76,11 @@ export function evaluateRedAndBatteryCompliance(input: RedBatteryCheckInput): Re
     else if (link.band === 'eu_868_srd') {
       if (link.eirpDbm > 14)
         violations.push(`ETSI EN 300 220: "${link.label}" 868 MHz ERP (${link.eirpDbm} dBm) exceeds EU 14 dBm (25 mW) ceiling.`)
-      if (link.dutyCyclePct !== undefined && link.dutyCyclePct > 1.0)
+      requireFacts('868 MHz limits the duty cycle', { [`radioLinks[${index}].dutyCyclePct`]: link.dutyCyclePct })
+      if (link.dutyCyclePct! > 1.0)
         violations.push(`ETSI EN 300 220: "${link.label}" 868 MHz duty cycle (${link.dutyCyclePct}%) exceeds 1.0% EU sub-band ceiling.`)
+      else if (link.dutyCyclePct! > 0.1)
+        warnings.push(`ETSI EN 300 220: "${link.label}" at ${link.dutyCyclePct}% suits 868.0 to 868.6 MHz; 868.7 to 869.2 MHz allows only 0.1%. The sub-band was not checked.`)
     }
   }
 

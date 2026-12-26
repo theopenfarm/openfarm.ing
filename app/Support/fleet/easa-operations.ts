@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { MIN_EU_AVIATION_LIABILITY_EUR } from './maintenance'
 import { verifyEasaOperatorIdChecksum } from './remote-id'
@@ -52,16 +53,19 @@ export interface EasaOperationInput {
   /** Specific category authorisation / STS declaration / LUC reference and expiry. */
   specificAuthorisationRef?: string
   specificAuthorisationExpiresAtIso?: string
+  /** Required with an operational authorisation; a standard scenario fixes it at 120 m. */
   specificAuthorisationMaxAglM?: number
   /** Optional C2 low-speed mode (<= 3 m/s) permitting 5 m horizontal distance under A2. */
   c2LowSpeedModeActive?: boolean
-  /** Optional German LuftVO §21h proximity distances (m) and consents. */
-  distanceToAirfieldM?: number
-  distanceToFederalHighwayOrRailM?: number
-  distanceToHospitalOrEmergencyM?: number
-  insideNatureReserve?: boolean
+  /** German LuftVO §21h distances (m): to the nearest airfield, to a federal road, railway or federal waterway, and to a hospital or emergency scene. */
+  distanceToAirfieldM: number
+  distanceToFederalHighwayOrRailM: number
+  distanceToHospitalOrEmergencyM: number
+  insideNatureReserve: boolean
+  /** Required inside a nature reserve. */
   natureReserveExemptionGranted?: boolean
-  overResidentialProperty?: boolean
+  overResidentialProperty: boolean
+  /** Required over residential property. */
   residentialPropertyOwnerConsent?: boolean
   /** True when operating in a declared U-Space airspace (Reg. (EU) 2021/664). */
   uspaceFlightAuthorisationId?: string
@@ -305,6 +309,8 @@ export function evaluateEasaOperation(input: EasaOperationInput): EasaOperationV
     if (!ref || !Number.isFinite(expMs) || expMs <= nowMs) {
       violations.push(`Reg. (EU) 2019/947 Art. 5 & Art. 12: Specific category operation (${soraEstimate?.recommendedPathway ?? 'SORA'}, SAIL ${soraEstimate?.sail ?? '?'}) requires a valid, unexpired LBA/NAA operational authorisation, STS declaration, or LUC reference.`)
     }
+    if (ref && !soraEstimate?.recommendedPathway.startsWith('STS'))
+      requireFacts('the authorisation sets its own ceiling', { specificAuthorisationMaxAglM: input.specificAuthorisationMaxAglM })
     const maxAllowedAgl = typeof input.specificAuthorisationMaxAglM === 'number' && Number.isFinite(input.specificAuthorisationMaxAglM)
       ? input.specificAuthorisationMaxAglM
       : 120
@@ -333,17 +339,21 @@ export function evaluateEasaOperation(input: EasaOperationInput): EasaOperationV
     violations.push(`LuftVG §37(1)(a) & Reg. (EC) 785/2004: aviation liability cover (${input.liabilityCoverEur} EUR) is below the statutory 750,000 SDR floor (${MIN_EU_AVIATION_LIABILITY_EUR} EUR for MTOM < 500 kg).`)
   }
 
-  // 10. German LuftVO §21h Geographical Zones Distance & Consent Checks
-  if (input.distanceToAirfieldM !== undefined && input.distanceToAirfieldM < 1500 && !specificAuthorisationRequired) {
+  // 10. German LuftVO §21h(3) geographical zones, read at gesetze-im-internet.de/luftvo_2015/__21h.html on 2026-12-26
+  if (input.insideNatureReserve)
+    requireFacts('the flight is inside a nature reserve', { natureReserveExemptionGranted: input.natureReserveExemptionGranted })
+  if (input.overResidentialProperty)
+    requireFacts('the flight is over residential property', { residentialPropertyOwnerConsent: input.residentialPropertyOwnerConsent })
+  if (input.distanceToAirfieldM < 1500 && !specificAuthorisationRequired) {
     violations.push(`LuftVO §21h(3) Nr. 1: operation within 1500 m of an airfield (${input.distanceToAirfieldM} m) requires explicit aviation authority/airfield clearance.`)
   }
-  if (input.distanceToHospitalOrEmergencyM !== undefined && input.distanceToHospitalOrEmergencyM < 100) {
-    violations.push(`LuftVO §21h(3) Nr. 2 / Nr. 4: operation within 100 m of a hospital or emergency response scene (${input.distanceToHospitalOrEmergencyM} m) is prohibited.`)
+  if (input.distanceToHospitalOrEmergencyM < 100) {
+    violations.push(`LuftVO §21h(3) Nr. 10 / Nr. 11: operation within 100 m of a hospital or emergency response scene (${input.distanceToHospitalOrEmergencyM} m) is prohibited without the operator\'s or incident commander\'s consent, which this check does not take.`)
   }
-  if (input.distanceToFederalHighwayOrRailM !== undefined && input.distanceToFederalHighwayOrRailM < 100) {
-    const lateralClearanceOk = input.distanceToFederalHighwayOrRailM >= 10 && input.distanceToFederalHighwayOrRailM >= input.plannedAltitudeAglM && input.mtomKg < 25
+  if (input.distanceToFederalHighwayOrRailM < 100) {
+    const lateralClearanceOk = input.distanceToFederalHighwayOrRailM > 10 && input.distanceToFederalHighwayOrRailM > input.plannedAltitudeAglM && input.mtomKg < 25
     if (!lateralClearanceOk) {
-      violations.push(`LuftVO §21h(3) Nr. 5: operation within 100 m of a federal highway, railway, or federal waterway (${input.distanceToFederalHighwayOrRailM} m) breaches the statutory setback and 1:1 lateral rule (min 10 m lateral, altitude <= lateral distance).`)
+      violations.push(`LuftVO §21h(3) Nr. 5: operation within 100 m of a federal highway, railway, or federal waterway (${input.distanceToFederalHighwayOrRailM} m) breaches the statutory setback and 1:1 lateral rule (more than 10 m lateral, altitude below the lateral distance).`)
     }
     else {
       warnings.push('LuftVO §21h(3) Nr. 5: operating within 100 m of transport infrastructure under the 1:1 lateral distance rule (never cross over the carriageway/track).')

@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -22,6 +23,9 @@ export interface EasaLucOmAuditInput {
   uninvolvedPersonBriefingDocumented: boolean
   euDeclarationOfConformityOnFile: boolean
   unapprovedAirframeModificationsPresent: boolean
+  /** True when a subcontracted or external remote pilot flies the operation. */
+  externalPilotAssigned: boolean
+  /** Required for an external pilot. */
   externalPilotOmAcknowledgementSigned?: boolean
   technicalLogbookRetentionYears: number
   evaluatedAtIso?: string
@@ -99,7 +103,9 @@ export function evaluateEasaLucAndOmCompliance(input: EasaLucOmAuditInput): Easa
   if (input.unapprovedAirframeModificationsPresent) {
     violations.push('UAS.LUC.070 / Reg. (EU) 2019/945: unapproved airframe/payload modifications invalidate C-class marking and Specific authorisation; complete change-management review first.')
   }
-  if (input.externalPilotOmAcknowledgementSigned === false) {
+  if (input.externalPilotAssigned)
+    requireFacts('an external pilot flies the operation', { externalPilotOmAcknowledgementSigned: input.externalPilotOmAcknowledgementSigned })
+  if (input.externalPilotAssigned && !input.externalPilotOmAcknowledgementSigned) {
     violations.push('UAS.SPEC.050(1)(e): subcontracted or external remote pilot must sign written Operations Manual acknowledgement prior to dispatch.')
   }
   if (input.technicalLogbookRetentionYears < 3) {

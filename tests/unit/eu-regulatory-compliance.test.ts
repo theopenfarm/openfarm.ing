@@ -1,6 +1,7 @@
 import type { SecurityOverview } from '../../app/Support/security/security-overview'
 import { describe, expect, test } from 'bun:test'
 import { PflSchGGateAction } from '../../app/Actions/Agronomy/CropProtectionActions'
+import { EasaOperationCheckAction } from '../../app/Actions/Fleet/EasaComplianceActions'
 import { KitzrettungConfirmAction } from '../../app/Actions/Security/KitzrettungRescueAction'
 import { runComplianceAuditReport } from '../../app/Commands/ComplianceAudit'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
@@ -86,6 +87,19 @@ import { confirmFawnReleased, confirmFawnRescued, createKitzrettungLink, evaluat
 import { evaluateWildlifeMowingCorridor } from '../../app/Support/wildlife/wildlife-corridor-and-mowing'
 import { callAction } from '../support/call-action'
 
+/** The fields an evaluation is refused for, or null when it answers. */
+const refusedFor = (evaluate: () => unknown): string[] | null => {
+  try {
+    evaluate()
+    return null
+  }
+  catch (error) {
+    if (error instanceof AssessmentRefusal)
+      return error.missingFields
+    throw error
+  }
+}
+
 function validFullEasaOperatorId(country = 'DEU', base12 = '87awd3op2k1v', secret = 'xyz'): string {
   const check = computeEasaLuhnMod36CheckChar(`${base12}${secret}`)
   return `${country}${base12}${check}-${secret}`
@@ -114,6 +128,11 @@ describe('Strict EU Aviation Compliance (Reg. (EU) 2019/947, 2019/945, 2021/664,
     pilotCertificateExpiresAtIso: '2029-05-01T00:00:00Z',
     insuranceExpiresAtIso: '2028-01-01T00:00:00Z',
     liabilityCoverEur: 1_500_000,
+    distanceToAirfieldM: 8000,
+    distanceToFederalHighwayOrRailM: 900,
+    distanceToHospitalOrEmergencyM: 4000,
+    insideNatureReserve: false,
+    overResidentialProperty: false,
     evaluatedAtIso: '2026-12-23T12:00:00Z',
   }
 
@@ -147,7 +166,7 @@ describe('Strict EU Aviation Compliance (Reg. (EU) 2019/947, 2019/945, 2021/664,
     expect(verdict.violations.some(v => v.includes('Direct Remote ID'))).toBe(true)
     expect(verdict.violations.some(v => v.includes('16 years'))).toBe(true)
     expect(verdict.violations.some(v => v.includes('750,000 SDR'))).toBe(true)
-    expect(verdict.violations.some(v => v.includes('LuftVO §21h(3) Nr. 2'))).toBe(true)
+    expect(verdict.violations.some(v => v.includes('LuftVO §21h(3) Nr. 10'))).toBe(true)
     expect(verdict.violations.some(v => v.includes('LuftVO §21h(3) Nr. 6'))).toBe(true)
     expect(verdict.violations.some(v => v.includes('LuftVO §21h(3) Nr. 7'))).toBe(true)
   })
@@ -171,10 +190,55 @@ describe('Strict EU Aviation Compliance (Reg. (EU) 2019/947, 2019/945, 2021/664,
       pilotCertificate: 'SPECIFIC_SORA',
       specificAuthorisationRef: 'LBA-DE-SORA-2026-441',
       specificAuthorisationExpiresAtIso: '2028-06-01T00:00:00Z',
+      specificAuthorisationMaxAglM: 100,
       uspaceFlightAuthorisationId: 'USSP-AUTH-99182',
     })
     expect(cleared.compliant).toBe(true)
     expect(cleared.category).toBe('specific')
+  })
+
+  test('asks for the LuftVO §21h facts, the consents they call for and the authorised ceiling', async () => {
+    const body = { ...baseEasaOp, evaluatedAtIso: undefined }
+    for (const key of ['distanceToAirfieldM', 'distanceToFederalHighwayOrRailM', 'distanceToHospitalOrEmergencyM', 'insideNatureReserve', 'overResidentialProperty'])
+      expect((await callAction(EasaOperationCheckAction, { ...body, [key]: undefined })).body.missingFields).toEqual([key])
+    expect((await callAction(EasaOperationCheckAction, { ...body, insideNatureReserve: true })).body.missingFields).toEqual(['natureReserveExemptionGranted'])
+    expect(refusedFor(() => evaluateEasaOperation({ ...baseEasaOp, overResidentialProperty: true }))).toEqual(['residentialPropertyOwnerConsent'])
+    const authorised = { ...baseEasaOp, operationMode: 'bvlos' as const, specificAuthorisationRef: 'LBA-1', specificAuthorisationExpiresAtIso: '2028-06-01T00:00:00Z' }
+    expect(refusedFor(() => evaluateEasaOperation(authorised))).toEqual(['specificAuthorisationMaxAglM'])
+  })
+
+  test('beside a railway the height stays below the distance, and the distance above 10 m', () => {
+    const beside = (distanceToFederalHighwayOrRailM: number, plannedAltitudeAglM: number) =>
+      evaluateEasaOperation({ ...baseEasaOp, distanceToFederalHighwayOrRailM, plannedAltitudeAglM }).compliant
+    expect([beside(60, 59), beside(60, 60), beside(11, 5), beside(10, 5)]).toEqual([true, false, true, false])
+  })
+
+  test('radio, geo-caging and operations-manual checks ask for what decides them', () => {
+    const radio = (dutyCyclePct?: number) => evaluateRedAndBatteryCompliance({
+      radioLinks: [{ label: 'C2', band: 'eu_868_srd', eirpDbm: 14, dutyCyclePct, ceMarkedAndRedDocOnFile: true }],
+      batteryEnergyWh: 90, un383TestSummaryOnFile: true, packSwollenOrDamaged: false, storageStateOfChargePct: 40, roadTransportPlanned: false, evaluatedAtIso: '2026-12-23T12:00:00Z',
+    })
+    expect(refusedFor(radio)).toEqual(['radioLinks[0].dutyCyclePct'])
+    expect([radio(0.1).warnings.length, radio(1).warnings.length, radio(1).compliant, radio(1.1).compliant]).toEqual([0, 1, true, false])
+
+    const caging = {
+      aircraftType: 'multirotor' as const, cruiseSpeedMs: 10, flightHeightAglM: 60, reactionTimeSeconds: 2, gnssErrorMarginM: 1.04, declaredContingencyWidthM: 34, declaredGroundRiskBufferM: 90,
+      ftsParachuteEquipped: true, windSpeedMs: 9, ftsTriggersInsideContingencyVolume: true, grbClearOfUninvolvedPersonsAndRoads: true,
+    }
+    expect(refusedFor(() => evaluateGeoCagingAndGrb(caging))).toEqual(['parachuteSinkRateMs'])
+    // 20 + 12.5 + 1.04 = 33.54 m: 33.5 is too little although it rounds to the same.
+    const width = (declaredContingencyWidthM: number) => evaluateGeoCagingAndGrb({ ...caging, parachuteSinkRateMs: 6, declaredContingencyWidthM })
+    expect([width(33.5).compliant, width(33.54).compliant, width(33.5).minContingencyWidthM]).toEqual([false, true, 33.6])
+    // 9 / 6 x 60 = 90 m of drift.
+    expect([90, 89.96].map(declaredGroundRiskBufferM => evaluateGeoCagingAndGrb({ ...caging, parachuteSinkRateMs: 6, declaredGroundRiskBufferM }).compliant)).toEqual([true, false])
+
+    const manual = {
+      operatorName: 'Hof', holdsOrAppliesForLuc: false, accountableManagerNamed: true, safetyManagerNamedAndIndependent: true, operationsManualVersion: '3', operationsManualLastReviewedIso: '2026-06-01T00:00:00Z',
+      erpCoversAllFiveEmergencyScenarios: true, lastErpDrillDateIso: '2026-06-01T00:00:00Z', siteSurveyCompletedForParcel: true, uninvolvedPersonBriefingDocumented: true, euDeclarationOfConformityOnFile: true,
+      unapprovedAirframeModificationsPresent: false, technicalLogbookRetentionYears: 3, evaluatedAtIso: '2026-12-23T12:00:00Z',
+    }
+    expect(evaluateEasaLucAndOmCompliance({ ...manual, externalPilotAssigned: false }).compliant).toBe(true)
+    expect(refusedFor(() => evaluateEasaLucAndOmCompliance({ ...manual, externalPilotAssigned: true }))).toEqual(['externalPilotOmAcknowledgementSigned'])
   })
 
   test('airspace preflight blocks leaked EASA private suffix, missing night green strobe, >120m AGL, and poor VLOS visibility', () => {
@@ -1171,6 +1235,7 @@ describe('Round 4 Deep Statutory Controls (LUC/OM, Cross-Border, IPM, PPP Author
       uninvolvedPersonBriefingDocumented: false,
       euDeclarationOfConformityOnFile: false,
       unapprovedAirframeModificationsPresent: true,
+      externalPilotAssigned: true,
       externalPilotOmAcknowledgementSigned: false,
       technicalLogbookRetentionYears: 1,
       evaluatedAtIso: '2026-12-23T00:00:00Z',
@@ -1195,6 +1260,7 @@ describe('Round 4 Deep Statutory Controls (LUC/OM, Cross-Border, IPM, PPP Author
       uninvolvedPersonBriefingDocumented: true,
       euDeclarationOfConformityOnFile: true,
       unapprovedAirframeModificationsPresent: false,
+      externalPilotAssigned: true,
       externalPilotOmAcknowledgementSigned: true,
       technicalLogbookRetentionYears: 3,
       evaluatedAtIso: '2026-12-23T00:00:00Z',
@@ -1485,7 +1551,7 @@ describe('Round 5 Statutory Controls (STS/PDRA, LuftVO CTR, MRL/RASFF, DueV Red 
     expect(blocked.cleared).toBe(false)
     expect(blocked.violations.some(v => v.includes('LuftVG §25'))).toBe(true)
     expect(blocked.violations.some(v => v.includes('DFS ATC'))).toBe(true)
-    expect(blocked.violations.some(v => v.includes('Nr. 2'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('Nr. 11'))).toBe(true)
     expect(blocked.violations.some(v => v.includes('Nr. 7'))).toBe(true)
     expect(blocked.violations.some(v => v.includes('1:1 lateral'))).toBe(true)
   })
@@ -2227,19 +2293,6 @@ describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signa
     expect(journal.lateElectronicEntries[0]?.lagDays).toBeGreaterThan(30)
   })
 })
-
-/** The fields an evaluation is refused for, or null when it answers. */
-const refusedFor = (evaluate: () => unknown): string[] | null => {
-  try {
-    evaluate()
-    return null
-  }
-  catch (error) {
-    if (error instanceof AssessmentRefusal)
-      return error.missingFields
-    throw error
-  }
-}
 
 describe('a plant-protection or CAP answer without the fact that decides it', () => {
   const spray = {

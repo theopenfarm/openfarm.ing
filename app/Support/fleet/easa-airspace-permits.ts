@@ -53,7 +53,7 @@ export function evaluateGermanAirspacePermits(input: EasaAirspacePermitInput): E
   }
 
   if (input.activeEmergencyServiceSceneWithin100m && input.incidentCommanderClearance !== true) {
-    violations.push('LuftVO §21h(3) Nr. 2: operating within 100 m of an active police, fire, rescue, or disaster scene is strictly prohibited without incident-commander clearance.')
+    violations.push('LuftVO §21h(3) Nr. 11: operating within 100 m of an active police, fire, rescue, or disaster scene is strictly prohibited without incident-commander clearance.')
   }
 
   if (input.insideControlledAirspaceCtr) {
@@ -71,17 +71,20 @@ export function evaluateGermanAirspacePermits(input: EasaAirspacePermitInput): E
     if (!exemptTiny && !exemptHighDay) {
       violations.push('LuftVO §21h(3) Nr. 7: overflight of residential property with optical/acoustic sensors or > 250 g below 100 m AGL requires explicit owner/occupant consent.')
     }
+    else if (!exemptTiny) {
+      warnings.push('LuftVO §21h(3) Nr. 7c: without the owner\'s consent the overflight is only allowed when no other route exists, consent cannot reasonably be obtained, residents were told beforehand and noise limits are kept. These were not checked.')
+    }
   }
 
   if (input.within100mOfIndustrialSevesoOrPowerPlant && input.facilityOperatorConsentVerified !== true) {
-    violations.push('LuftVO §21h(3) Nr. 4: flight within 100 m of industrial SEVESO plants, substations, or energy generation/distribution facilities requires operator consent.')
+    violations.push('LuftVO §21h(3) Nr. 3: flight within 100 m of industrial SEVESO plants, substations, or energy generation/distribution facilities requires operator consent.')
   }
 
   if (input.within100mOfFederalHighwayRailOrWaterway && input.transportAuthorityExemptionVerified !== true) {
     const lat = input.lateralDistanceToTransportCorridorM ?? 0
-    const oneToOneOk = lat >= 10 && lat >= input.plannedAltitudeAglM
+    const oneToOneOk = lat > 10 && lat > input.plannedAltitudeAglM
     if (!oneToOneOk) {
-      violations.push(`LuftVO §21h(3) Nr. 5: flight within 100 m of federal highways, railways, or waterways failed the 1:1 lateral safety rule (lateral ${lat} m vs altitude ${input.plannedAltitudeAglM} m, min 10 m) and lacks authority exemption.`)
+      violations.push(`LuftVO §21h(3) Nr. 5: flight within 100 m of federal highways, railways, or waterways failed the 1:1 lateral safety rule (lateral ${lat} m vs altitude ${input.plannedAltitudeAglM} m, more than 10 m) and lacks authority exemption.`)
     }
   }
 

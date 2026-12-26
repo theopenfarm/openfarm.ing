@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -18,7 +19,7 @@ export interface GeoCagingGrbInput {
   declaredContingencyWidthM: number
   /** Declared Ground Risk Buffer (GRB) horizontal width outside contingency volume (m). */
   declaredGroundRiskBufferM: number
-  /** Optional FTS parachute recovery: wind speed (m/s) & canopy sink rate (m/s). */
+  /** FTS parachute recovery: wind speed (m/s) and, required with a parachute, canopy sink rate (m/s). */
   ftsParachuteEquipped: boolean
   windSpeedMs: number
   parachuteSinkRateMs?: number
@@ -40,6 +41,9 @@ export interface GeoCagingGrbVerdict {
   verdictSha256: string
 }
 
+/** A minimum shown to one decimal, rounded up so the shown figure is always enough. */
+const shownMinimum = (metres: number): number => Math.ceil(Number((metres * 10).toFixed(6))) / 10
+
 export function evaluateGeoCagingAndGrb(input: GeoCagingGrbInput): GeoCagingGrbVerdict {
   const violations: string[] = []
   const warnings: string[] = []
@@ -50,25 +54,27 @@ export function evaluateGeoCagingAndGrb(input: GeoCagingGrbInput): GeoCagingGrbV
 
   const g = 9.81
   const decelMs2 = input.aircraftType === 'multirotor' ? 4.0 : 2.0
-  const minContingencyWidthM = Number((
-    input.cruiseSpeedMs * input.reactionTimeSeconds
+  const contingencyWidthM = input.cruiseSpeedMs * input.reactionTimeSeconds
     + (input.cruiseSpeedMs * input.cruiseSpeedMs) / (2 * decelMs2)
     + input.gnssErrorMarginM
-  ).toFixed(1))
+  const minContingencyWidthM = shownMinimum(contingencyWidthM)
 
   const ballisticDropM = input.cruiseSpeedMs * Math.sqrt((2 * Math.max(0, input.flightHeightAglM)) / g)
-  const parachuteDriftM = input.ftsParachuteEquipped && (input.parachuteSinkRateMs ?? 0) > 0
+  if (input.ftsParachuteEquipped)
+    requireFacts('the parachute drift depends on it', { parachuteSinkRateMs: input.parachuteSinkRateMs })
+  const parachuteDriftM = input.ftsParachuteEquipped
     ? input.windSpeedMs * (input.flightHeightAglM / input.parachuteSinkRateMs!)
     : 0
   // SORA 2.5 rule: at least 1:1 height rule for multirotors or ballistic/parachute drift, whichever is greater
   const oneToOneM = input.flightHeightAglM
-  const minGroundRiskBufferM = Number(Math.max(oneToOneM, ballisticDropM, parachuteDriftM).toFixed(1))
+  const groundRiskBufferM = Math.max(oneToOneM, ballisticDropM, parachuteDriftM)
+  const minGroundRiskBufferM = shownMinimum(groundRiskBufferM)
   const totalSafetyBufferM = Number((minContingencyWidthM + minGroundRiskBufferM).toFixed(1))
 
-  if (input.declaredContingencyWidthM < minContingencyWidthM) {
+  if (input.declaredContingencyWidthM < contingencyWidthM) {
     violations.push(`SORA 2.5 Contingency Volume: declared width (${input.declaredContingencyWidthM} m) is below the calculated ${minContingencyWidthM} m stopping/reaction distance.`)
   }
-  if (input.declaredGroundRiskBufferM < minGroundRiskBufferM) {
+  if (input.declaredGroundRiskBufferM < groundRiskBufferM) {
     violations.push(`SORA 2.5 Ground Risk Buffer (GRB): declared buffer (${input.declaredGroundRiskBufferM} m) is below the required ${minGroundRiskBufferM} m (1:1 / ballistic / parachute drift).`)
   }
   if (!input.ftsTriggersInsideContingencyVolume) {
