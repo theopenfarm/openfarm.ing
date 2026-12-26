@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 import Farm from '../Models/Farm'
+import { verifyHoldingAuditChain } from '../Support/security/holding-audit'
 import { securityOverviewFor } from '../Support/security/incidents'
 import { evaluateInsuranceActuarialPosture, holdingActuarialInput } from '../Support/security/insurance-actuarial'
 
@@ -46,8 +47,11 @@ export default defineCommand({
         const input = holdingActuarialInput(farmId, overview)
         const report = evaluateInsuranceActuarialPosture(input)
         log.info(`[ops:resilience] farm ${farmId} grade=${report.grade} score=${report.resilienceScore}/100 merkleRoot=${report.merkleAuditRoot.slice(0, 16)}...`)
-        if (!input.hashChainedAuditVerified)
+        // A holding with no entries yet scores nothing for its trail; only a broken one is an alarm.
+        if (!verifyHoldingAuditChain(farmId).valid) {
+          log.error(`[ops:resilience] farm ${farmId}: the audit hash chain is broken.`)
           process.exitCode = 1
+        }
       }
     }
     catch (error) {
