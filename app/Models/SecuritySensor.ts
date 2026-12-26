@@ -1,6 +1,7 @@
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation'
 import { ownedFarmIds } from '../Support/farmer-ownership'
+import { SENSOR_KINDS } from '../Support/security/fusion'
 
 /**
  * Physical perimeter, asset, fence, and guardian-dog sensors feeding the
@@ -58,32 +59,7 @@ export default defineModel({
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.enum([
-          'thermal_camera',
-          'gate_contact',
-          'fence_energiser',
-          'fuel_ultrasonic',
-          'rtk_tamper',
-          'copper_loop',
-          'machinery_tracker',
-          'chemical_store',
-          'fire_thermal',
-          'seismic_radar',
-          'acoustic_node',
-          'dock_tamper',
-          'ups_power',
-          'guardian_collar',
-          'barn_life_support',
-          'battery_bms',
-          'wash_bay',
-          'water_trough',
-          'slurry_gas',
-          'silo_thermal',
-          'irrigation_valve',
-          'adsb_flarm',
-          'rf_spectrum',
-          'camera_tamper',
-        ]),
+        rule: schema.enum([...SENSOR_KINDS]),
       },
     },
 

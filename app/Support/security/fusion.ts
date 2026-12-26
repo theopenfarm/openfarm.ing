@@ -14,31 +14,35 @@ import { resolveSecurityMode } from './modes'
  * theft, fire, and jamming escalate cleanly.
  */
 
-export type SensorKind
-  = | 'thermal_camera'
-    | 'gate_contact'
-    | 'fence_energiser'
-    | 'fuel_ultrasonic'
-    | 'rtk_tamper'
-    | 'copper_loop'
-    | 'machinery_tracker'
-    | 'chemical_store'
-    | 'fire_thermal'
-    | 'seismic_radar'
-    | 'acoustic_node'
-    | 'dock_tamper'
-    | 'ups_power'
-    | 'guardian_collar'
-    | 'barn_life_support'
-    | 'battery_bms'
-    | 'wash_bay'
-    | 'water_trough'
-    | 'slurry_gas'
-    | 'silo_thermal'
-    | 'irrigation_valve'
-    | 'adsb_flarm'
-    | 'rf_spectrum'
-    | 'camera_tamper'
+/** Every kind of sensor a holding can register, and so every kind a trigger may name. */
+export const SENSOR_KINDS = [
+  'thermal_camera',
+  'gate_contact',
+  'fence_energiser',
+  'fuel_ultrasonic',
+  'rtk_tamper',
+  'copper_loop',
+  'machinery_tracker',
+  'chemical_store',
+  'fire_thermal',
+  'seismic_radar',
+  'acoustic_node',
+  'dock_tamper',
+  'ups_power',
+  'guardian_collar',
+  'barn_life_support',
+  'battery_bms',
+  'wash_bay',
+  'water_trough',
+  'slurry_gas',
+  'silo_thermal',
+  'irrigation_valve',
+  'adsb_flarm',
+  'rf_spectrum',
+  'camera_tamper',
+] as const
+
+export type SensorKind = typeof SENSOR_KINDS[number]
 
 export type ThreatKind
   = | 'intruder'
@@ -210,11 +214,18 @@ function classifyThreat(signals: readonly SensorTriggerSignal[]): { threatKind: 
   if (kinds.has('battery_bms'))
     return { threatKind: 'battery_thermal_runaway', subject: subjects[0] || 'dock_battery_thermal_runaway' }
 
+  // Slurry gas kills whoever walks into it. Called a fire, it would send people in to look.
+  if (kinds.has('slurry_gas'))
+    return { threatKind: 'barn_life_support', subject: subjects[0] || 'slurry_h2s_spike' }
+
   if (kinds.has('barn_life_support'))
     return { threatKind: 'barn_life_support', subject: subjects[0] || 'barn_ventilation_or_cooling_fault' }
 
-  if (kinds.has('silo_thermal') || kinds.has('slurry_gas'))
-    return { threatKind: 'fire_hotspot', subject: subjects[0] || (kinds.has('silo_thermal') ? 'grain_silo_heating' : 'slurry_h2s_spike') }
+  if (kinds.has('silo_thermal'))
+    return { threatKind: 'fire_hotspot', subject: subjects[0] || 'grain_silo_heating' }
+
+  if (kinds.has('water_trough'))
+    return { threatKind: 'barn_life_support', subject: subjects[0] || 'water_trough_failure' }
 
   if (kinds.has('wash_bay'))
     return { threatKind: 'biosecurity', subject: subjects[0] || 'wash_bay_bypass' }

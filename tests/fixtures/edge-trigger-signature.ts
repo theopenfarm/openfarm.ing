@@ -70,6 +70,15 @@ assert.equal(await post(a, holdingKey(a), { signals: [{ ...signals[0], sensor_na
 assert.equal(await post(a, holdingKey(a), { test: true }), 201, 'a test of the alarm chain is asked for')
 assert.equal(await incidents(a), 3)
 
+// Gas over a slurry pit and a dry trough put animals and people at risk. A kind nobody knows is named, not swallowed.
+for (const kind of ['slurry_gas', 'water_trough']) {
+  assert.equal(await post(a, holdingKey(a), { signals: [{ kind, zone_label: `Barn ${kind}`, subject: 'alarm', confidence: 0.95 }] }), 201, kind)
+  const raised = await db.selectFrom('security_incidents').select(['threat_kind']).where('farm_id', '=', a).orderBy('id', 'desc').limit(1).executeTakeFirst()
+  assert.equal(raised?.threat_kind, 'barn_life_support', kind)
+}
+assert.equal(await post(a, holdingKey(a), { signals: [{ ...signals[0], kind: 'crystal_ball' }] }), 422)
+assert.equal(await incidents(a), 5)
+
 // A dock that never got its answer sends the very same request again. With the
 // same idempotency key it gets the first answer; anything else is a replay.
 const raw = JSON.stringify({ farm_id: b, signals: [{ ...signals[0], sensor_name: 'Retry contact' }] })
