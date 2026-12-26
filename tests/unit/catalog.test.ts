@@ -299,6 +299,7 @@ describe('translations', () => {
         // German says "Person" and "Wolf", Dutch "Wolf" too, and both call the
         // drone's base station a "Dock".
         'enums.securitySubject.human',
+        'enums.securitySubject.person',
         'enums.securitySubject.wolf',
         'securityScenarioText.dock',
         'securityScenarioText.dock-ups',

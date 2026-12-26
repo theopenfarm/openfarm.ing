@@ -46,6 +46,8 @@ const alertsMod = await import(nodePath.join(process.cwd(), 'app/Support/notific
 const aloneUnheard = canWriteSecurity && await alertsMod.onlyTheyHearTheirAlarm(farm.id, Number(farmer.id))
 const soloTaskTypes = ['forestry_chainsaw', 'slurry_pit_work', 'silo_maintenance', 'night_harvest', 'remote_pasture_fencing']
 const isOwner = accessibleFarm?.accessVia === 'owner'
+const messages = await import(nodePath.join(process.cwd(), 'app/Support/security/messages.ts'))
+const subjectName = subject => messages.securityEnumLabel('securitySubject', String(subject ?? ''), strings.pageLocale())
 const resilience = await import(nodePath.join(process.cwd(), 'app/Support/security/resilience.ts'))
 const hasDisarmPin = Boolean(farm && resilience.getHoldingDuressPins(farm.id))
 // The owner hears nothing of a coercion alarm, so it needs somebody else to go to.
@@ -659,7 +661,7 @@ onMount(() => {
                 <div class="herd-move-head">
                   <div>
                     <p id="incident-{{ incident.id }}-name" class="m-0 font-semibold text-[0.95rem]">
-                      #{{ incident.id }} · {t:enums.threatKind.{{ incident.threatKind }}} ({{ incident.subject }}) · {t:securityConsole.tierLabel} {{ incident.escalationTier }}
+                      #{{ incident.id }} · {t:enums.threatKind.{{ incident.threatKind }}} ({{ subjectName(incident.subject) }}) · {t:securityConsole.tierLabel} {{ incident.escalationTier }}
                     </p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
                       {{ strings.formatDateTime(incident.createdAt) }} · {{ incident.zoneLabel }} · {t:enums.incidentSeverity.{{ incident.severity }}} · {t:enums.incidentStatus.{{ incident.status }}} · {t:securityConsole.platformLabel}: {t:enums.verificationPlatform.{{ incident.verificationPlatform }}} · {t:securityConsole.confidenceLabel} {{ Math.round(incident.confidence * 100) }}%
@@ -1082,7 +1084,7 @@ onMount(() => {
                     <tr>
                       <td class="telemetry">#{{ item.id }}</td>
                       <td class="telemetry">{{ strings.formatDateTime(item.createdAt) }}</td>
-                      <td>{t:enums.threatKind.{{ item.threatKind }}} · {{ item.subject }}@if (incidentReplays.has(item.id))<span class="block mt-1">@include('replay-link.stx', { href: incidentReplays.get(item.id), name: `#${item.id}` })</span>@endif</td>
+                      <td>{t:enums.threatKind.{{ item.threatKind }}} · {{ subjectName(item.subject) }}@if (incidentReplays.has(item.id))<span class="block mt-1">@include('replay-link.stx', { href: incidentReplays.get(item.id), name: `#${item.id}` })</span>@endif</td>
                       <td>{{ item.zoneLabel }}</td>
                       <td>{t:enums.incidentStatus.{{ item.status }}}</td>
                       <td>{t:enums.verificationPlatform.{{ item.verificationPlatform }}}</td>

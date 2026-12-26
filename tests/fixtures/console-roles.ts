@@ -52,6 +52,7 @@ const posts = (html: string) => [...new Set([...(html.split('<main')[1] ?? html)
 // An open incident used to throw the rest of the page out of its layout.
 const security = await renderPage('dashboard/security', { token: owner.token })
 assert(security.includes('{t:securityConsole.openIncidentsTitle}'), 'the incident is on the page')
+assert.match(await renderPage('dashboard/security', { token: owner.token, locale: 'nl' }), /class="m-0 font-semibold[^>]*>[^<]*\(Persoon\)/, 'who set it off is named in the reader\'s language')
 assert.deepEqual(unbalancedTags(security), [], 'every tag on the security page has its partner')
 assert.deepEqual(unbalancedTags(`${security}</div>`).length, 1, 'and a stray one would be noticed')
 for (const action of ['/api/emergency/halt', '/api/security/mode', '/api/security/permits', '/api/security/passes', '/api/security/kill-switches'])
