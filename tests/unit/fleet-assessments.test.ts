@@ -328,6 +328,17 @@ describe('what an engine does without a figure', () => {
     expect(planRotationalGrazing({ ...grazing, paddockName: '', averageLiveweightKg: 500.1 })).toMatchObject({ duev170Compliant: false, estimatedAnnualOrganicNKgHa: 170.1 })
   })
 
+  it('averages the whole year over the holding, not the paddock days over the holding', () => {
+    // 300 animals on 100 ha are 255 kg N/ha, however few days they spend on this paddock.
+    const crowded = { ...grazing, paddockName: '', headCount: 300 }
+    expect(planRotationalGrazing({ ...crowded, holdingGrasslandHectares: 100, annualGrazingDaysOnPaddock: 20 })).toMatchObject({ duev170Compliant: false, estimatedAnnualOrganicNKgHa: 255 })
+    expect(planRotationalGrazing({ ...crowded, holdingGrasslandHectares: 150, annualGrazingDaysOnPaddock: 20 }).duev170Compliant).toBe(true)
+    const unknown = planRotationalGrazing({ ...crowded, annualGrazingDaysOnPaddock: 10 })
+    expect(unknown.duev170Compliant).toBeNull()
+    expect(unknown.advisory).toContain('holdingGrasslandHectares')
+    expect(planRotationalGrazing({ ...grazing, paddockName: '', annualGrazingDaysOnPaddock: 10 }).duev170Compliant).toBe(true)
+  })
+
   it('needs to know how a battery travels', async () => {
     const { carriage: _, ...loose } = pack
     expect((await callAction(BatteryLifecycleAction, { packs: [loose] })).status).toBe(422)

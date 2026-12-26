@@ -19,7 +19,7 @@ export const GrazingPlanAction = defineAssessment({
     averageLiveweightKg: need.number({ min: 1, max: 2000 }),
     intakePctLiveweight: need.number({ min: 0.5, max: 10 }),
     startDateIso: maybe.timestamp(),
-    // Without these the nitrogen limit is checked as if the herd stayed on this paddock all year.
+    // The nitrogen limit is an average over the holding's grassland. Without that area the herd counts as staying on this paddock all year.
     holdingGrasslandHectares: maybe.number({ min: 0.01, max: 1_000_000 }),
     annualGrazingDaysOnPaddock: maybe.number({ min: 0, max: 365 }),
   },

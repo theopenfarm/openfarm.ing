@@ -646,6 +646,9 @@ describe('one figure for the same question', () => {
     expect(cattle().recommendedWindow).not.toContain('morning hours')
     expect(evaluateLivestockThermalWelfare({ ...herd, species: 'dairy_cattle', temperament: 'calm' })).toMatchObject({ herdingPermitted: false, herdingMaxThi: envelopeFor('calm', { lactatingDairy: true }).maxThi })
     expect(evaluateLivestockThermalWelfare({ ...herd, species: 'beef_cattle', emergencyMove: true }).herdingPermitted).toBe(true)
+    // THI 72.04 is over 72, although it prints as 72.0.
+    const barely = evaluateLivestockThermalWelfare({ ...herd, species: 'beef_cattle', ambientTempC: 25.2616, relativeHumidityPct: 50 })
+    expect(barely).toMatchObject({ thi: 72, herdingPermitted: false })
   })
 
   it('takes the blossom threshold from one table', () => {

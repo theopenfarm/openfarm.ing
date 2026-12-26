@@ -1,3 +1,4 @@
+import { isAbove, roundUp } from '../limits'
 import { pow } from './detmath'
 
 /**
@@ -133,10 +134,10 @@ export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): L
     recommendedWindow = 'Prefer morning hours before 11:00; cap walk speed <= 0.7 m/s'
     extraWaterPerHead = species === 'dairy_cattle' ? 14 : species === 'beef_cattle' ? 10 : 1.5
     guidance.push(`Mild heat load (THI ${shownThi}): reduce herding pace and allow shade pauses.`)
-    if (shownThi > herdingMaxThi) {
+    if (isAbove(thi, herdingMaxThi)) {
       herdingPermitted = Boolean(input.emergencyMove)
       recommendedWindow = 'Defer to early dawn (04:30-07:30) or dusk (20:00-22:00)'
-      warnings.push(`THI ${shownThi} is above ${herdingMaxThi}, the limit for driving ${species === 'dairy_cattle' ? 'dairy cows' : `a ${input.temperament ?? 'shy'} mob`}.`)
+      warnings.push(`THI ${roundUp(thi, 1)} is above ${herdingMaxThi}, the limit for driving ${species === 'dairy_cattle' ? 'dairy cows' : `a ${input.temperament ?? 'shy'} mob`}.`)
       if (species !== 'dairy_cattle' && input.temperament === undefined)
         guidance.push('The temperament of the mob was not given, so the limit of a shy one applies.')
     }

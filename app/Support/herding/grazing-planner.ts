@@ -19,9 +19,12 @@ export interface GrazingPlanInput {
   averageLiveweightKg: number
   intakePctLiveweight: number
   startDateIso?: string
-  /** Total holding grassland area (ha) for annual DueV 170 kg N/ha/yr ceiling (prevents false flags on short rotational strips). */
+  /** The holding's grassland (ha), over which the mob's nitrogen of the whole year is averaged for the 170 kg limit (DueV sec. 6(4)). */
   holdingGrasslandHectares?: number
-  /** Total days per year the herd grazes this paddock (defaults to 365 if holdingGrasslandHectares is omitted). */
+  /**
+   * Days a year the herd grazes this paddock, 365 when left out. They say what this paddock gets, not whether
+   * the holding keeps the limit: the rest of the year's nitrogen falls somewhere too.
+   */
   annualGrazingDaysOnPaddock?: number
 }
 
@@ -31,7 +34,8 @@ export interface GrazingPlanVerdict {
   herdGve: number
   stockingDensityGveHa: number
   estimatedAnnualOrganicNKgHa: number
-  duev170Compliant: boolean
+  /** Null when the limit is only broken if the herd never leaves this paddock, and nobody gave the holding's grassland. */
+  duev170Compliant: boolean | null
   availableBiomassKgDm: number
   herdDailyDemandKgDm: number
   grazingDaysAvailable: number
@@ -70,18 +74,17 @@ export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdi
   const rawGve = (head * avgWeight) / 500
   const herdGve = roundUp(rawGve, 2)
   const stockingDensityGveHa = roundUp(rawGve / ha, 2)
-  // 1 GVE produces ~85 kg N/year. Evaluate DueV 170 kg N/ha/yr on annualized holding grassland or annual grazing days,
-  // not instantaneous strip-grazing density when holding area or annual paddock grazing days are provided.
-  const holdingHa = Number.isFinite(Number(input.holdingGrasslandHectares)) && Number(input.holdingGrasslandHectares) > 0
-    ? Math.max(ha, Number(input.holdingGrasslandHectares))
-    : ha
+  // 1 GVE produces ~85 kg N/year. With the holding's grassland the limit is judged on the average over it, for the
+  // whole year. Without it, a herd that stays on this paddock all year is the worst case.
+  const holdingKnown = Number.isFinite(Number(input.holdingGrasslandHectares)) && Number(input.holdingGrasslandHectares) > 0
+  const holdingHa = holdingKnown ? Math.max(ha, Number(input.holdingGrasslandHectares)) : ha
   const annualDays = Number.isFinite(Number(input.annualGrazingDaysOnPaddock)) && Number(input.annualGrazingDaysOnPaddock) >= 0
     ? Math.min(365, Number(input.annualGrazingDaysOnPaddock))
     : 365
-  const annualGvePerHa = (rawGve / holdingHa) * (annualDays / 365)
-  const rawOrganicN = annualGvePerHa * 85
+  const wholeYearN = (rawGve / holdingHa) * 85
+  const rawOrganicN = holdingKnown ? wholeYearN : wholeYearN * (annualDays / 365)
   const estimatedAnnualOrganicNKgHa = roundUp(rawOrganicN, 1)
-  const duev170Compliant = !isAbove(rawOrganicN, 170)
+  const duev170Compliant = !isAbove(wholeYearN, 170) ? true : holdingKnown || annualDays === 365 ? false : null
 
   const netCoverPerHa = Math.max(0, preCover - residual)
   const rawDailyDemand = head * avgWeight * (intakePct / 100)
@@ -110,6 +113,9 @@ export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdi
     overgrazingRisk = 'moderate'
     advisory = `Less than 3 grazing days remaining (${grazingDaysAvailable}d): prepare autonomous herding move for ${recommendedNextMoveDate}.`
   }
+
+  if (duev170Compliant === null)
+    advisory += ' Whether the holding keeps the DueV limit of 170 kg N/ha was not assessed: give its grassland (holdingGrasslandHectares).'
 
   return {
     paddockName: String(input.paddockName ?? '').trim().slice(0, 120),
