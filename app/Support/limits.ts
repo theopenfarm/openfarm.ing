@@ -19,14 +19,19 @@ export function isBelow(value: number, limit: number): boolean {
   return limit - value > noise(value, limit)
 }
 
+/** Exact on every machine: the herding simulation, which has to replay to the bit, rounds with these too. */
+function powerOfTen(digits: number): number {
+  return Number(`1e${digits}`)
+}
+
 /** For a figure that must stay under a limit: shown rounded up, so the display never looks better than the verdict. */
 export function roundUp(value: number, digits: number): number {
-  const scale = 10 ** digits
+  const scale = powerOfTen(digits)
   return Math.ceil(value * scale - noise(value * scale, 0)) / scale
 }
 
 /** For a figure that must reach a limit: shown rounded down. */
 export function roundDown(value: number, digits: number): number {
-  const scale = 10 ** digits
+  const scale = powerOfTen(digits)
   return Math.floor(value * scale + noise(value * scale, 0)) / scale
 }
