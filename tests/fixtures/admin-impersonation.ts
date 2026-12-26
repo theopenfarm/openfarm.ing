@@ -17,6 +17,8 @@ import {
   enrichDemonstrationOperations,
   seedLocalAdminAccounts,
 } from '../../app/Support/demo-holdings'
+import { holdingSseSubscriberCount } from '../../app/Support/realtime/stream-hub'
+import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { IMPERSONATION_COOKIE } from '../../app/Support/impersonation'
 import { noteCredentialCheck } from '../../app/Support/step-up'
 import { unbalancedTags } from '../support/html-balance'
@@ -151,6 +153,9 @@ const disabledRes = await startJson(adminToken, {
 })
 assert.equal(disabledRes.status, 403, 'disabled subject rejected by policy callback')
 
+const adminSubjectRes = await startJson(adminToken, { subject_id: Number(plainAdminInsert.id), reason: 'Attempting to view another administrator' })
+assert.equal(adminSubjectRes.status, 422, 'an administrator, who sees every holding, is no subject')
+
 // 4. Valid start issues a 15-minute revocable credential and writes started audit row.
 const startedRes = await startJson(adminToken, {
   subject_id: Number(demoArableOwner.id),
@@ -223,12 +228,28 @@ const blockedHtmlPostRes = await dispatchRequest(new Request(`${origin}/api/dash
 assert.equal(blockedHtmlPostRes.status, 303, 'HTML POST redirects with read-only notice')
 assert(blockedHtmlPostRes.headers.get('location')?.includes('impersonation_read_only'))
 
+// 7b. The owner can tell who looked and why; nothing is exported, no key shown, and a live stream ends with the view.
+const viewedFarm = Number(nativeDashJson.farm.id)
+const visit = listHoldingAudit(viewedFarm).find(entry => entry.action === 'support_view')
+assert.deepEqual([visit?.actor, visit?.metadata.reason], [`staff:${Number(admin.id)}`, 'Inspecting Landgut Weidenhof dashboard as demo farmer'])
+const viewGet = (path: string) => dispatchRequest(new Request(`${origin}${path}`, { headers: { Cookie: impCookieHeader, Accept: 'application/json' } }))
+const exported = await viewGet('/api/account/gdpr-export')
+assert.deepEqual([exported.status, (await exported.json() as any).code], [403, 'impersonation_read_only'])
+const setupHtml = await renderPage('two-factor/setup', { token: adminToken, cookies: { [IMPERSONATION_COOKIE]: impCredential } })
+assert(!setupHtml.includes('/api/auth/two-factor/enable') && !setupHtml.includes('data:image'), 'no setup key in a support view')
+assert.equal((await db.selectFrom('two_factor_pending_secrets').select(['user_id']).where('user_id', '=', Number(demoArableOwner.id)).execute()).length, 0, 'and none was made')
+const streamsBefore = holdingSseSubscriberCount(viewedFarm)
+const viewStream = await viewGet(`/api/stream/holding?farm=${viewedFarm}`)
+assert.equal(viewStream.status, 200)
+assert.equal(holdingSseSubscriberCount(viewedFarm), streamsBefore + 1)
+
 // 8. Ending support view revokes the credential, clears the cookie, and logs ended audit entry.
 const stopRes = await dispatchRequest(new Request(`${origin}/api/admin/impersonation/stop`, {
   method: 'POST',
   headers: { Origin: origin, Cookie: impCookieHeader, Accept: 'application/json' },
 }))
 assert.equal(stopRes.status, 200, 'stop support view succeeds')
+assert.equal(holdingSseSubscriberCount(viewedFarm), streamsBefore, 'the stream ended with it')
 assert(stopRes.headers.get('set-cookie')?.includes(`${IMPERSONATION_COOKIE}=;`), 'clears impersonation cookie')
 
 // Using the revoked credential on SSR redirects cleanly to portfolio?e=impersonation_expired and clears cookie.

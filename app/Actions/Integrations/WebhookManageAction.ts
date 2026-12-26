@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { savedAccountLocale } from '../../Support/account-preferences'
@@ -20,7 +19,7 @@ import {
 import { stashSecretForReveal } from '../../Support/integrations/secret-reveal'
 import { getAlertRoutingRule, isEmailAddress, saveAlertRoutingRule } from '../../Support/notifications/alert-routing'
 import { alertChannelsFor } from '../../Support/notifications/alerts'
-import { createHoldingSseResponse, streamViewFor } from '../../Support/realtime/stream-hub'
+import { createHoldingSseResponse, sessionHashOf, streamViewFor } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { allSessionTokensFromRequest, currentSessionTokenId, userFromNativeRequest } from '../../Support/session'
@@ -58,7 +57,7 @@ export const HoldingStreamAction = new Action({
     const headers = (request as unknown as { headers?: Headers }).headers
     const lastEventId = headers?.get?.('last-event-id') ?? String(request.get('lastEventId') ?? '')
     const primaryToken = allSessionTokensFromRequest(request as unknown as { headers?: Headers })[0]
-    const sessionHash = primaryToken ? createHash('sha256').update(primaryToken, 'utf8').digest('hex').slice(0, 24) : undefined
+    const sessionHash = primaryToken ? sessionHashOf(primaryToken) : undefined
     // The token that signed this request in, so ending that session ends its stream.
     const tokenId = await currentSessionTokenId(Number(farmer.id), request as unknown as { headers?: Headers })
     return createHoldingSseResponse(farm.id, {
@@ -67,6 +66,8 @@ export const HoldingStreamAction = new Action({
       userId: Number(farmer.id),
       tokenId,
       sessionHash,
+      // A support view's stream ends with the view.
+      ...(farmer.impersonation ? { maxDurationMs: Math.max(1000, farmer.impersonation.expiresAt - Date.now()) } : {}),
       viewOf: streamViewFor({ userId: Number(farmer.id), email: String(farmer.email ?? ''), locale: siteLocale(request.get('lang') ?? await savedAccountLocale(Number(farmer.id))) }, scope => scope === null ? holding.accessVia === 'owner' : hasHoldingScopePermission(holding, scope)),
     })
   },

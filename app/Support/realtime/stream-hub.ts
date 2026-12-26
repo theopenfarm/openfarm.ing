@@ -1,5 +1,5 @@
 import type { SiteLocale } from '../translations'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
 import { opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 
@@ -227,6 +227,19 @@ export function closeHoldingStreamsForUser(
     }
   }
   return closed
+}
+
+/** How a stream remembers the session it was opened with. */
+export function sessionHashOf(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex').slice(0, 24)
+}
+
+/** End every stream opened with one session, whoever it was opened as. */
+export function closeHoldingStreamsForSession(sessionHash: string): number {
+  const opened = [...subscribers.values()].flatMap(set => [...set]).filter(sub => sub.sessionHash === sessionHash)
+  for (const sub of opened)
+    sub.close()
+  return opened.length
 }
 
 export function closeHoldingStreamsForApiKey(apiKeyId: string, farmId?: number): number {

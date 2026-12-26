@@ -12,8 +12,11 @@ import {
   listImpersonatableUsers,
   readImpersonationCredential,
 } from '../../Support/impersonation'
+import { closeHoldingStreamsForSession, sessionHashOf } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { requestSessionToken, resolveRawParentUser } from '../../Support/session'
+import { isStaff } from '../../Support/staff-access'
 import { requireRecentConfirmation } from '../../Support/step-up'
 import { countActiveAdoptionsForUser } from '../../Support/trees/catalog'
 
@@ -103,6 +106,12 @@ export const AdminImpersonationStartAction = new Action({
         ? seeOther('/dashboard/portfolio?e=impersonation_user#support-view', request)
         : Response.json({ ok: false, code: 'invalid_subject', message: 'Select another eligible account to view.' }, { status: 422, headers: PRIVATE_HEADERS })
     }
+    // An administrator is looked at by asking them: their account opens every holding.
+    if (await isStaff(subjectId)) {
+      return wantsHtml(request)
+        ? seeOther('/dashboard/portfolio?e=impersonation_user#support-view', request)
+        : Response.json({ ok: false, code: 'invalid_subject', message: 'Accounts of administrators cannot be opened in a support view.' }, { status: 422, headers: PRIVATE_HEADERS })
+    }
     if (reason.length < 10 || reason.length > 500) {
       return wantsHtml(request)
         ? seeOther('/dashboard/portfolio?e=impersonation_reason#support-view', request)
@@ -112,6 +121,10 @@ export const AdminImpersonationStartAction = new Action({
     try {
       const grant = await Auth.startImpersonation(subjectId, reason)
       const headers = new Headers(PRIVATE_HEADERS)
+      const subjectHoldings = await accessibleFarmsFor(subjectId)
+      // The owner reads in the holding's own trail that somebody from here looked, and why.
+      for (const holding of subjectHoldings)
+        recordHoldingAudit(holding.id, { actor: `staff:${actor.id}`, action: 'support_view', target: `user:${subjectId}`, metadata: { reason } })
 
       if (wantsHtml(request)) {
         headers.append('Set-Cookie', impersonationCookie(grant.credential, grant.session.expiresAt))
@@ -119,7 +132,6 @@ export const AdminImpersonationStartAction = new Action({
 
         // Land directly on the viewed user's primary workspace: dashboard if
         // they have a holding, my-trees if they hold orchard tree adoptions, else account.
-        const subjectHoldings = await accessibleFarmsFor(subjectId)
         const target = subjectHoldings.length > 0
           ? '/dashboard'
           : (await countActiveAdoptionsForUser(subjectId)) > 0
@@ -185,6 +197,9 @@ export const AdminImpersonationStopAction = new Action({
         await endSupportViewForToken(parentToken, credential)
       }
     }
+
+    if (parentToken)
+      closeHoldingStreamsForSession(sessionHashOf(parentToken))
 
     const headers = new Headers(PRIVATE_HEADERS)
     headers.append('Set-Cookie', clearImpersonationCookie())
