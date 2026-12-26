@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { nutrientTotals, passSummary } from '../../app/Support/agronomy/holding-report'
 import { computeSustainabilityLedger } from '../../app/Support/agronomy/sustainability'
 import { detectionIds, detectionStatus, coordinates } from '../../app/Support/detection-workflow'
-import { fieldSchedule, surveyStatus } from '../../app/Support/flight-cadence'
+import { fieldSchedule, isCapabilityInSeason, surveyStatus } from '../../app/Support/flight-cadence'
 import { measuredCertificate } from '../../app/Support/security/measured-readiness'
 
 test('calendar cadence distinguishes cancelled, postponed, pending and completed missions by field', () => {
@@ -12,7 +12,8 @@ test('calendar cadence distinguishes cancelled, postponed, pending and completed
   expect(due('cancelled').due).toBe('2026-01-11')
   expect(due('cancelled').flights).toBe(0)
   expect(due('weather_cancelled').dueNow).toBe(true)
-  expect(due('complete').due).toBe('2026-01-08')
+  // 23:59 UTC on 1 January is the first hour of 2 January on the farm.
+  expect(due('complete')).toMatchObject({ due: '2026-01-09', lastFlown: '2026-01-02' })
   expect(due('complete', 2).dueNow).toBe(true)
   // A flight that covered less than half the field leaves it due, soon but not the next morning.
   expect(due('partial')).toMatchObject({ due: '2026-01-04', dueNow: true, flights: 0, lastFlown: '' })
@@ -25,6 +26,17 @@ test('calendar cadence distinguishes cancelled, postponed, pending and completed
     { status: 'cancelled', field_id: 1, purpose: 'scouting', updated_at: '2025-12-20T10:00:00Z', total: 2 },
   ], now)
   expect(grouped.flights).toBe(5)
+})
+
+test('a season and a due day begin at midnight on the farm, not in UTC', () => {
+  // 22:30 UTC on 31 March is 00:30 on 1 April in Berlin.
+  const night = new Date('2026-03-31T22:30:00Z')
+  expect(isCapabilityInSeason('wildlife-rescue', night)).toBe(true)
+  expect(isCapabilityInSeason('wildlife-rescue', new Date('2026-03-31T21:30:00Z'))).toBe(false)
+  expect(isCapabilityInSeason('wildlife-rescue', new Date('2026-07-31T22:30:00Z'))).toBe(false)
+  expect(fieldSchedule('wildlife-rescue', 1, 7, [], night)).toMatchObject({ due: '2026-04-01', dueNow: true })
+  const flown = [{ status: 'complete', field_id: 1, purpose: 'scouting', flown_at: '2026-03-25T10:00:00Z' }]
+  expect(fieldSchedule('scouting', 1, 7, flown, night)).toMatchObject({ due: '2026-04-01', dueNow: true })
 })
 
 test('bulk IDs are unique before applying the limit and missing coordinates stay unknown', () => {

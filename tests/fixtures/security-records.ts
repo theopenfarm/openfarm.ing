@@ -134,6 +134,12 @@ const cues = async (at: string, localHour?: number) => {
 }
 assert.deepEqual(await cues('2026-07-01T20:30:00Z'), await cues('2026-07-01T20:30:00Z', 22))
 assert.notDeepEqual(await cues('2026-07-01T20:30:00Z', 22), await cues('2026-07-01T20:30:00Z', 20), 'the hour decides which cues are allowed')
+// So is the month: 22:30 UTC on 31 March is already April there, when this breeding season begins.
+const breeding = JSON.stringify([{ species: 'wild_boar', strictlyProtected: false, breedingSeasonStartMonth: 4, breedingSeasonEndMonth: 6 }])
+await db.updateTable('security_permits').set({ protected_species_rules: breeding } as any).where('farm_id', '=', farmId).execute()
+assert.match(String((await cues('2027-03-31T22:30:00Z', 14))?.blockedReason), /Breeding-season/)
+assert.equal((await cues('2027-03-31T21:30:00Z', 14))?.blockedReason, undefined)
+await db.updateTable('security_permits').set({ protected_species_rules: '[]' } as any).where('farm_id', '=', farmId).execute()
 const compliance = { soraPermitValid: false, nightStrobeVerified: false, gdprSignageVerified: true, privacyMaskDigestValid: true }
 const platform = (weather?: { localHour: number }) => fuseSecurityTriggers({ ...boar, mode: 'night_armed', compliance, weather, now: new Date('2026-07-01T18:30:00Z') }).verificationPlatform
 assert.equal(platform(), platform({ localHour: 20 }))

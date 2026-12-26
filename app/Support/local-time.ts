@@ -64,6 +64,11 @@ export function isoToWallDay(value: string | null | undefined, timeZone = appZon
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms))
 }
 
+/** The app-zone calendar month of an instant, 1 to 12, for a season or a closed period. */
+export function wallMonth(at: Date, timeZone = appZone()): number {
+  return Number(isoToWallDay(at.toISOString(), timeZone).slice(5, 7))
+}
+
 /** The app-zone wall time of an instant (`YYYY-MM-DDTHH:mm`), for a datetime-local input; empty when it is not one. */
 export function isoToWallMinute(value: string | null | undefined, timeZone = appZone()): string {
   const ms = Date.parse(String(value ?? ''))

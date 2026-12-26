@@ -1,3 +1,5 @@
+import { isoToWallDay, wallMonth } from './local-time'
+
 export const NON_SCHEDULED_CAPABILITIES = new Set([
   'automated-herding',
   'sustainability-dashboard',
@@ -16,12 +18,14 @@ const SEASONAL_CAPABILITY_MONTHS: Record<string, [number, number]> = {
   'yield-forecasting': [5, 10],
 }
 
-export function isCapabilityInSeason(slug: string, now = new Date()): boolean {
+function monthInSeason(slug: string, month: number): boolean {
   const window = SEASONAL_CAPABILITY_MONTHS[slug]
-  if (!window)
-    return true
-  const month = now.getUTCMonth() + 1
-  return month >= window[0] && month <= window[1]
+  return !window || (month >= window[0] && month <= window[1])
+}
+
+/** Whether the capability flies in the month it is on the holding's calendar. */
+export function isCapabilityInSeason(slug: string, now = new Date()): boolean {
+  return monthInSeason(slug, wallMonth(now))
 }
 
 interface FlightHistory {
@@ -47,17 +51,20 @@ export function surveyStatus(row: { status?: unknown, hectares_covered?: unknown
   return row.status === 'complete' && covered > 0 && covered < Number(row.planned_hectares) * 0.5 ? 'partial' : String(row.status)
 }
 
-/** UTC calendar days. Weather retries remain due. An operator cancellation
+/** Days on the holding's calendar. Weather retries remain due. An operator cancellation
  * defers one cycle without counting as a completed flight. One that covered less than half the
  * field leaves it due, a quarter of a cycle on: soon, without booking a field
  * that can never be covered whole again every day. */
 export function fieldSchedule(slug: string, fieldId: number, cadenceDays: number, history: FlightHistory[], today = new Date()) {
   const own = history.filter(f => Number(f.field_id) === fieldId && f.purpose === slug)
   const complete = own.filter(f => f.status === 'complete')
-  const latest = (dates: Array<string | undefined>) => dates.filter(d => d && Number.isFinite(Date.parse(d))).map(d => new Date(d!).toISOString().slice(0, 10)).sort().at(-1) ?? ''
+  const latest = (dates: Array<string | undefined>) => dates.filter(d => d && Number.isFinite(Date.parse(d))).map(d => isoToWallDay(d)).sort().at(-1) ?? ''
   const lastFlown = latest(complete.map(f => f.flown_at))
-  const baseline = latest([lastFlown, ...own.filter(f => f.status === 'cancelled').map(f => f.updated_at)])
-  const date = new Date(baseline || today)
+  const lastCancelled = latest(own.filter(f => f.status === 'cancelled').map(f => f.updated_at))
+  const baseline = lastCancelled > lastFlown ? lastCancelled : lastFlown
+  const localToday = isoToWallDay(today.toISOString())
+  // A calendar day, counted on at midnight UTC so that no clock change shifts it.
+  const date = new Date(baseline || localToday)
   if (baseline)
     date.setUTCDate(date.getUTCDate() + cadenceDays)
   const partial = latest(own.filter(f => f.status === 'partial').map(f => f.flown_at))
@@ -67,12 +74,12 @@ export function fieldSchedule(slug: string, fieldId: number, cadenceDays: number
     if (again > date)
       date.setTime(again.getTime())
   }
-  while (!isCapabilityInSeason(slug, date))
+  while (!monthInSeason(slug, date.getUTCMonth() + 1))
     date.setUTCDate(date.getUTCDate() + 1)
   const pending = own.some(f => ['scheduled', 'flying', 'processing'].includes(f.status))
   const due = date.toISOString().slice(0, 10)
   // A grouped row stands for `total` missions; an ungrouped one for itself.
   const flights = complete.reduce((n, f) => n + (f.total === undefined ? 1 : Math.max(0, Number(f.total) || 0)), 0)
   return { lastFlown, flights, due, pending,
-    dueNow: !pending && !NON_SCHEDULED_CAPABILITIES.has(slug) && isCapabilityInSeason(slug, today) && due <= today.toISOString().slice(0, 10) }
+    dueNow: !pending && !NON_SCHEDULED_CAPABILITIES.has(slug) && isCapabilityInSeason(slug, today) && due <= localToday }
 }

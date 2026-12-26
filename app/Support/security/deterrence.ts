@@ -11,6 +11,7 @@
  *    and wind-aware Nachtruhe neighbour acoustic shaping.
  */
 import type { SecurityMessage } from './messages'
+import { wallMonth } from '../local-time'
 import { renderSecurityMessage, securityMessage } from './messages'
 
 export type DeterrenceSpecies
@@ -75,7 +76,7 @@ export interface DeterrencePlanRequest {
   protectedRules?: readonly ProtectedSpeciesRule[]
   /** Recent deterrence outcomes for anti-habituation rotation. */
   history?: readonly DeterrenceHistoryEntry[]
-  /** Current month 1..12 for breeding-season checks. */
+  /** Month 1..12 on the holding's calendar for breeding-season checks. */
   month?: number
   /** The holding has paused active deterrence with its kill-switch: observe only. */
   activeDeterrencePaused?: boolean
@@ -198,7 +199,7 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
   }
 
   const profile = SPECIES_DEFAULTS[request.species]
-  const month = request.month ?? (new Date().getUTCMonth() + 1)
+  const month = request.month ?? wallMonth(new Date())
 
   // Regional protected-species and breeding-season guardrails.
   const matchedRule = (request.protectedRules ?? []).find(

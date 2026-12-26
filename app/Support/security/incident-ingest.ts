@@ -10,6 +10,7 @@ import PerimeterZone from '../../Models/PerimeterZone'
 import SecurityIncident from '../../Models/SecurityIncident'
 import SecurityPermit from '../../Models/SecurityPermit'
 import { civilHour } from '../herding/weather'
+import { wallMonth } from '../local-time'
 import { inTransaction } from '../transaction'
 import { planNonLethalResponse } from './deterrence'
 import { HOLDING_FEATURES, isHoldingFeatureEnabled } from './feature-killswitch'
@@ -145,7 +146,7 @@ export async function ingestSecurityTriggers(
         humanStandoffAglM: Number(zoneRow?.human_standoff_agl_m ?? 35),
         quietZones: safeJsonArray<QuietZoneSector>(zoneRow?.quiet_zones),
         protectedRules: safeJsonArray<ProtectedSpeciesRule>(permitRow?.protected_species_rules),
-        month: now.getUTCMonth() + 1,
+        month: wallMonth(now),
         activeDeterrencePaused: !isHoldingFeatureEnabled(HOLDING_FEATURES.activeDeterrence, farmId).enabled,
       })
     : null

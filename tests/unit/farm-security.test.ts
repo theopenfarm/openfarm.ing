@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setSystemTime, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { createNativeDesktopAgentHandler } from '../../app/Desktop/local-discovery'
 import { isSameOriginRequest } from '../../app/Support/sameOrigin'
@@ -191,6 +191,20 @@ describe('non-lethal deterrence & standoff safety', () => {
     expect(plan.observationOnly).toBe(true)
     expect(plan.selectedCue).toBe('standoff_observation_only')
     expect(plan.blockedReason).toBeTruthy()
+  })
+
+  test('keeps the breeding season by the month on the farm', () => {
+    const protectedRules = [{ species: 'badger' as const, strictlyProtected: false, writtenPermitGranted: true, breedingSeasonStartMonth: 4, breedingSeasonEndMonth: 6 }]
+    try {
+      // 22:30 UTC on 31 March is already 1 April in Berlin.
+      setSystemTime(new Date('2026-03-31T22:30:00Z'))
+      expect(planNonLethalResponse({ species: 'badger', localHour: 0, protectedRules }).blockedReason).toMatch(/Breeding-season/)
+      setSystemTime(new Date('2026-03-31T21:30:00Z'))
+      expect(planNonLethalResponse({ species: 'badger', localHour: 23, protectedRules }).blockedReason).toBeUndefined()
+    }
+    finally {
+      setSystemTime()
+    }
   })
 
   test('observes only while the holding has paused active deterrence', () => {
