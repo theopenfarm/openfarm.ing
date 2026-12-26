@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { deleteSeason, readSeason, saveSeason } from '../../Support/agronomy/field-seasons'
-import { accessibleFarmsFor, allowedFieldIdsForScope, hasHoldingScopePermission } from '../../Support/dashboard'
+import { accessibleFarmsFor, scopedFieldIds } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -32,9 +32,11 @@ async function editor(request: RequestInstance): Promise<{ farmId: number, field
     return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
   const farmId = holdingId(request.get('farm_id'))
   const farm = (await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)).find(holding => holding.id === farmId)
-  if (!farm || !hasHoldingScopePermission(farm, 'fields:write'))
+  // A grant for some fields is enough for the seasons of those fields.
+  const fieldIds = scopedFieldIds(farm, 'fields:write')
+  if (!farm || fieldIds?.length === 0)
     return refuse(request, 'notfound')
-  return { farmId: farm.id, fieldIds: allowedFieldIdsForScope(farm, 'fields:write') }
+  return { farmId: farm.id, fieldIds }
 }
 
 export const SeasonSaveAction = new Action({

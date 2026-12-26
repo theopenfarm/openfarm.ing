@@ -30,6 +30,7 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 
+    // Not narrowed to the holding a request names: a stop reaches any drive this person may stop.
     const ownedIds = await farmIdsWithScope(farmer, 'herding:authorise', 'emergency:halt')
     if (ownedIds.length === 0) {
       return wantsHtml(request)

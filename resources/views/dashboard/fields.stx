@@ -30,6 +30,7 @@ const readableFieldIds = board.scopedFieldIds(accessibleFarm, 'fields:read')
 const roleBlocked = Boolean(accessibleFarm) && readableFieldIds?.length === 0
 const farm = roleBlocked ? null : accessibleFarm
 const canWriteFields = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fields:write')
+const canWriteField = id => Boolean(farm) && board.hasHoldingScopePermission(farm, 'fields:write', id)
 const canSeeHerds = Boolean(farm) && board.hasHoldingScopePermission(farm, 'herding:read')
 const applications = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/applications.ts'))
 const choices = farm?.accessVia === 'owner' ? await applications.prescriptionChoices(farm.id).catch(() => null) : {}
@@ -326,7 +327,7 @@ onDestroy(() => {
                       @endif
                     </div>
                   </div>
-                  @if (canWriteFields)
+                  @if (canWriteField(field.id))
                   <div class="row-tools">
                   <details class="mt-2">
                     <summary aria-describedby="parcel-{{ field.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editParcel}</summary>

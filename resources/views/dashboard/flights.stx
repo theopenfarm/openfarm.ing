@@ -28,7 +28,10 @@ const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id),
 const flightFieldIds = board.scopedFieldIds(accessibleFarm, 'flights:read')
 const roleBlocked = Boolean(accessibleFarm) && flightFieldIds?.length === 0
 const farm = roleBlocked ? null : accessibleFarm
-const canBook = Boolean(farm) && board.hasHoldingScopePermission(farm, 'flights:write')
+// Somebody trusted with a few fields books and cancels flights over those.
+const flyable = board.scopedFieldIds(farm, 'flights:write')
+const mayFly = id => flyable === null || flyable.includes(id)
+const canBook = flyable === null || flyable.length > 0
 const canSubscribe = Boolean(farm) && board.hasHoldingScopePermission(farm, 'calendar:read')
 
 const calendarLink = canSubscribe ? calendar.calendarLinkOf(farm.id, Number(farmer.id)) : null
@@ -41,7 +44,7 @@ const calendarAppUrl = calendarUrl.replace(/^https?:/, 'webcal:')
 
 const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 // Only a field in use can be flown.
-const bookable = fields.filter(field => field.status === 'active')
+const bookable = fields.filter(field => field.status === 'active' && (!canBook || mayFly(field.id)))
 const capabilities = catalog.capabilityOptions()
 
 // Scheduled first: what is coming is the part a farmer can still change.
@@ -281,7 +284,7 @@ onDestroy(() => {
                     <div>
                     <div class="flex gap-3 items-baseline justify-between">
                       <p id="flight-{{ flight.id }}-name" class="console-row-title">{{ flight.field }}</p>
-                      @if (canBook)
+                      @if (mayFly(flight.fieldId))
                       <form method="POST" action="/api/dashboard/flight-cancel" data-confirm="{t:flights.confirmCancel} ({{ flight.field }})">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="flight_id" value="{{ flight.id }}">

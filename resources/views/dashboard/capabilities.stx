@@ -19,14 +19,16 @@ const farmer = await session.currentUser()
 const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 // The list names fields and when each was last flown, so it takes the role's
 // `flights:read`; changing what is flown takes `flights:write`.
-const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'flights:read')
+const flightFieldIds = board.scopedFieldIds(accessibleFarm, 'flights:read')
+const roleBlocked = Boolean(accessibleFarm) && flightFieldIds?.length === 0
 const farm = roleBlocked ? null : accessibleFarm
-const canChange = Boolean(farm) && board.hasHoldingScopePermission(farm, 'flights:write')
+// What covers the whole holding is not for somebody trusted with a few fields to change.
+const canChangeOn = fieldId => Boolean(farm) && board.hasHoldingScopePermission(farm, 'flights:write', fieldId)
 
 // The catalog leads: every capability the site sells appears here, whether or
 // not this holding has taken it. A dashboard that listed only what was already
 // switched on would quietly offer less than the marketing pages promise.
-const groups = farm ? await caps.managedCapabilities(farm.id) : []
+const groups = farm ? await caps.managedCapabilities(farm.id, flightFieldIds) : []
 const running = caps.activeCount(groups)
 const offered = caps.offeredCount(groups)
 const requestedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c => c.status === 'requested').length, 0)
@@ -128,7 +130,7 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
 
             <ul class="capability-list">
               @foreach (inOrder(group.capabilities).filter(item => item.status !== 'off') as capability)
-                @include('capability-row.stx', { capability, farm, canChange, strings, cadenceText, flightsText })
+                @include('capability-row.stx', { capability, farm, canChange: canChangeOn(capability.fieldIds[0]), strings, cadenceText, flightsText })
               @endforeach
             </ul>
             @if (group.capabilities.some(item => item.status === 'off'))
@@ -136,7 +138,7 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
                 <summary aria-describedby="group-{{ group.key }}" class="font-semibold text-[0.88rem]">{t:capabilities.notOn} ({{ group.capabilities.filter(item => item.status === 'off').length }})</summary>
                 <ul class="capability-list">
                   @foreach (group.capabilities.filter(item => item.status === 'off') as capability)
-                    @include('capability-row.stx', { capability, farm, canChange, strings, cadenceText, flightsText })
+                    @include('capability-row.stx', { capability, farm, canChange: canChangeOn(capability.fieldIds[0]), strings, cadenceText, flightsText })
                   @endforeach
                 </ul>
               </details>

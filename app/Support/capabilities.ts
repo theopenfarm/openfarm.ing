@@ -153,8 +153,9 @@ export function capabilityCadence(raw: unknown, intent: CapabilityIntent, existi
  * The catalog leads: the list is built from `features`, and a farm's rows are
  * folded in. A capability with no row is `off` - offered, not yet taken.
  */
-export async function managedCapabilities(farmId: number): Promise<CapabilityGroup[]> {
-  const [rows, fields, flights] = await Promise.all([
+/** `fieldIds` narrows it to what concerns those fields; null is the whole holding. */
+export async function managedCapabilities(farmId: number, fieldIds: number[] | null = null): Promise<CapabilityGroup[]> {
+  const [allRows, allFields, flights] = await Promise.all([
     safely(() => FarmCapability.where('farm_id', farmId).get(), []),
     safely(() => Field.where('farm_id', farmId).get(), []),
     safely(() => db.unsafe(
@@ -166,6 +167,9 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
     ), [] as Record<string, unknown>[]),
   ])
 
+  const concerns = (id: unknown) => fieldIds === null || fieldIds.includes(Number(id))
+  const rows = allRows.filter(row => row.field_id == null || concerns(row.field_id))
+  const fields = allFields.filter(field => concerns(field.id))
   const fieldNames = new Map<number, string>()
   for (const field of fields)
     fieldNames.set(Number(field.id), String(field.name ?? ''))

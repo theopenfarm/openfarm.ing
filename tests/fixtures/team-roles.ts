@@ -12,6 +12,7 @@ import { publishHoldingEvent } from '../../app/Support/realtime/stream-hub'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { noteCredentialCheck } from '../../app/Support/step-up'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
+import { renderPage } from '../support/render-page'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -45,8 +46,10 @@ seed.run('INSERT OR IGNORE INTO roles(name, guard_name) VALUES (\'admin\', \'web
 await assignRole({ id: people.indexOf('staff') + 1 }, 'admin')
 
 const cookies = new Map<Person, string>()
+const tokens = new Map<Person, string>()
 for (const [i, name] of people.entries()) {
   const token = String((await Auth.loginUsingId(i + 1))!.token)
+  tokens.set(name, token)
   cookies.set(name, `${authCookieName()}=${token}`)
   // New keys and grants ask who is at the keyboard. Everybody here just said.
   noteCredentialCheck(token, i + 1)
@@ -191,6 +194,33 @@ assert.equal(await formTo('co_manager', '/api/dashboard/flight', { farm_id: 1, f
 assert.equal(await formTo('agronomist', '/api/dashboard/detection', { farm_id: 1, detection_id: 1, intent: 'dismiss' }), '/dashboard/detections?ok=dismissed&farm=1')
 assert.equal(await formTo('co_manager', '/api/dashboard/capability', { farm_id: 1, slug: 'field-mapping', intent: 'enable' }), '/dashboard/capabilities?ok=active&farm=1')
 assert.equal(await formTo('agronomist', '/api/dashboard/capability', { farm_id: 1, slug: 'field-mapping', intent: 'enable' }), '/dashboard?e=noholding')
+
+// The pages offer that person what the forms would accept, and nothing else.
+const page = async (who: Person, path: string) => renderPage(path, { token: tokens.get(who)!, query: 'farm=1' })
+const flightsPage = await page('field_manager', 'dashboard/flights')
+assert(flightsPage.includes('action="/api/dashboard/flight"') && flightsPage.includes('Paddock') && !flightsPage.includes('Meadow'))
+const fieldsPage = await page('field_manager', 'dashboard/fields')
+assert(fieldsPage.includes('action="/api/dashboard/fields/1"') && !fieldsPage.includes('action="/api/dashboard/fields/2"') && !fieldsPage.includes('action="/api/dashboard/fields"'))
+const capabilitiesPage = await page('field_manager', 'dashboard/capabilities')
+const scopes = [...capabilitiesPage.matchAll(/name="field_id" value="([^"]+)"/g)].map(match => match[1])
+assert.deepEqual(scopes, ['1'], 'only the capability of their own field can be changed')
+assert.equal(await formTo('field_manager', '/api/dashboard/seasons', { farm_id: 1, field_id: 1, year: 2026, crop: 'Clover' }), '/dashboard/seasons?farm=1&ok=saved')
+assert.equal(await formTo('field_manager', '/api/dashboard/seasons', { farm_id: 1, field_id: 2, year: 2026, crop: 'Clover' }), '/dashboard/seasons?farm=1&e=notfound')
+
+// A herd named with another holding is not found, and a stop still reaches its drive.
+assert.equal(await status('owner', '/api/herding/plan', { farm_id: 2, herd_id: 1, to_field_id: 2 }), 404)
+assert.equal(await status('owner', '/api/herding/plan', { farm_id: 3, herd_id: 1, to_field_id: 2 }), 403)
+assert.equal(await status('owner', '/api/herding/preflight', { farm_id: 2, herd_id: 1 }), 404)
+seed.exec("INSERT INTO herd_moves(id, uuid, farm_id, herd_id, from_field_id, to_field_id, status) VALUES (1, 'hm1', 1, 1, 1, 2, 'planned')")
+for (const step of ['authorise', 'reject', 'start', 'complete'])
+  assert.equal(await status('owner', `/api/herding/1/${step}`, { farm_id: 3 }), 403, step)
+assert.equal((seed.query('SELECT status FROM herd_moves WHERE id = 1').get() as { status: string }).status, 'planned')
+
+// The fleet of the holding that was asked for, for those who may read it.
+seed.exec("INSERT INTO drones(id, uuid, farm_id, callsign, model, payload) VALUES (1, 'dr1', 1, 'Dock one', 'M3', 'rgb'), (2, 'dr2', 2, 'Dock two', 'M3', 'rgb')")
+const fleet = async (who: Person, query: string) => ((await (await send(who, `/api/fleet/summary${query}`)).json()) as { data?: { assets: unknown[] } }).data?.assets.length
+assert.deepEqual([await fleet('owner', ''), await fleet('owner', '?farm=1'), await fleet('contractor', '?farm=1'), await fleet('neighbour', '')], [2, 1, 1, 0])
+await matrix('fleet summary', '/api/fleet/summary?farm=1', undefined, ['owner', 'co_manager', 'contractor', 'staff'])
 
 // The native app shows a shared holding, and only the parts the role reads.
 type NativeBody = Record<string, any>

@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { farmIdsForAction, refuseHolding } from '../../Support/holding-request'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { rejectMove } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
@@ -30,12 +30,10 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsWithScope(farmer, 'herding:authorise')
-    if (ownedIds.length === 0) {
-      return wantsHtml(request)
-        ? seeOther('/dashboard?e=noholding', request)
-        : Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
-    }
+    const access = await farmIdsForAction(request, farmer, 'herding:authorise')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const ownedIds = access.farmIds
 
     const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
     const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null

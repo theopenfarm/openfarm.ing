@@ -1,5 +1,5 @@
 import type { ScopeActor } from './dashboard'
-import { accessibleFarmsFor, allowedFieldIdsForScope } from './dashboard'
+import { accessibleFarmsFor, allowedFieldIdsForScope, farmIdsWithScope } from './dashboard'
 import { holdingId } from './farmer-ownership'
 import { seeOther, wantsHtml } from './formResponse'
 import { recordHoldingAudit } from './security/holding-audit'
@@ -100,6 +100,23 @@ export async function holdingForAction(
     return found
   const whole = found.reach.find(holding => holding.fieldIds === null)
   return whole ? { ok: true, farm: { id: whole.id, name: whole.name } } : outOfScope()
+}
+
+/**
+ * The holdings where this person has one of `scopes` for all of it, narrowed
+ * to the one the request names. A record of another holding is then not found,
+ * instead of acted on.
+ */
+export async function farmIdsForAction(
+  request: HoldingRequest,
+  actor: ScopeActor,
+  ...scopes: string[]
+): Promise<{ ok: true, farmIds: number[] } | HoldingRefusal> {
+  const requested = requestedHolding(request)
+  if (!requested.ok)
+    return requested
+  const farmIds = (await farmIdsWithScope(actor, ...scopes)).filter(id => requested.id === null || id === requested.id)
+  return farmIds.length > 0 ? { ok: true, farmIds } : outOfScope()
 }
 
 /** The holdings of `reach` a permission covers whole. */

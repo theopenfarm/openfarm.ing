@@ -47,7 +47,7 @@ export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'ho
     id: 'equipment',
     sections: [
       { id: 'drone', href: '/dashboard/drone', icon: 'i-hugeicons-drone', needs: 'fleet:read' },
-      { id: 'capabilities', href: '/dashboard/capabilities', icon: 'i-hugeicons-checkmark-square-02', needs: 'flights:read' },
+      { id: 'capabilities', href: '/dashboard/capabilities', icon: 'i-hugeicons-checkmark-square-02', needs: 'flights:read', perField: true },
       { id: 'fleet', href: '/dashboard/fleet', icon: 'i-hugeicons-wrench-01', needs: 'fleet:read' },
     ],
   },

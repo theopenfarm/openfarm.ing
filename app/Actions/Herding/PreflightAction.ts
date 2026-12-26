@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Herd from '../../Models/Herd'
 import { checkFieldEntryClearance } from '../../Support/agronomy/phi-rei-lockout'
-import { farmIdsWithScope } from '../../Support/dashboard'
+import { farmIdsForAction, refuseHolding } from '../../Support/holding-request'
 import { holdingId } from '../../Support/farmer-ownership'
 import { launchHold } from '../../Support/fleet/flight-blackbox'
 import { assessPreflightWelfare, envelopeFor } from '../../Support/herding/envelope'
@@ -36,9 +36,10 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsWithScope(farmer, 'herding:read')
-    if (ownedIds.length === 0)
-      return Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+    const access = await farmIdsForAction(request, farmer, 'herding:read')
+    if (!access.ok)
+      return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
+    const ownedIds = access.farmIds
 
     const herdId = holdingId(request.get('herd_id'))
     if (herdId === null)

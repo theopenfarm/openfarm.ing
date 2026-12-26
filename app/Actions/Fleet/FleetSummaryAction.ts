@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import { AssessmentRefusal, assessmentRefusal, jsonBodyOf, need, parseAssessmentInput } from '../../Support/assessment'
-import { farmsFor } from '../../Support/dashboard'
+import { holdingsForAction, refuseHolding, requestedHolding } from '../../Support/holding-request'
 import type { FleetAssetRecord } from '../../Support/fleet/maintenance'
 import { contractorBilling } from '../../Support/fleet/contractor-tickets'
 import { buildContractorBillingCsv, detectFleetConflicts, evaluateAssetAirworthiness, fleetAssetFromDrone } from '../../Support/fleet/maintenance'
@@ -46,7 +46,15 @@ export const FleetSummaryAction = new Action({
       const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
       if (!farmer?.id)
         return new Response(null, { status: 401, headers: PRIVATE_JSON })
-      holdings = await farmsFor(Number(farmer.id))
+      const requested = requestedHolding(request)
+      if (!requested.ok)
+        return refuseHolding(requested, request, '/dashboard?e=noholding', PRIVATE_JSON)
+      const access = await holdingsForAction(request, farmer, 'fleet:read')
+      // Staff name the holding they look at.
+      holdings = access.ok ? access.reach.filter(holding => holding.fieldIds === null && (!holding.staff || requested.id !== null)) : []
+      // An account without a holding has an empty fleet; a holding it names and may not read is refused.
+      if (holdings.length === 0 && requested.id !== null)
+        return Response.json({ ok: false, message: 'No holding in scope for this account.' }, { status: 403, headers: PRIVATE_JSON })
     }
     const billing = holdings.flatMap(contractorBilling)
 
