@@ -88,7 +88,7 @@ const livestock = allHoldings.find(h => h.name === DEMO_LIVESTOCK_FARM.name)!
 const checks: Array<[string, string, string[]]> = [
   ['dashboard', `farm=${arable.id}`, ['Landgut Weidenhof', 'Oberer Acker', '{t:dashboard.orchardTrees}', '{t:staffView.title}']],
   ['dashboard/portfolio', '', ['Hofgut Lindenbach', 'Weidehof Sonnenau', 'Landgut Weidenhof', '{t:portfolioConsole.kpiHoldings}']],
-  ['dashboard/trees', `farm=${arable.id}`, ['Boskoop Heritage Apple #04', 'DHL GoGreen', 'Hannah Weber']],
+  ['dashboard/trees', `farm=${arable.id}`, ['Boskoop Heritage Apple #04', '{t:treesConsole.adoptersHidden}']],
   ['dashboard/fleet', `farm=${arable.id}`, ['OFRMA2026000201', 'Agrarservice Vorpommern eG']],
   ['dashboard/sustainability', `farm=${arable.id}`, ['WW-2026-OA01', 'Atlantis Flex (Spot)']],
   ['dashboard/security', `farm=${arable.id}`, ['Diesel tank bay', 'Molkerei tanker']],
@@ -103,5 +103,12 @@ for (const [page, query, needles] of checks) {
     assert(html.includes(needle) || text.includes(needle), `${page}: expected "${needle}"`)
   }
 }
+
+// Who adopted a tree and where the boxes go is for whoever ships them, not for staff looking in.
+const treesPage = async (userId: number) => renderPage('dashboard/trees', { token: String((await Auth.loginUsingId(userId))!.token), query: `farm=${arable.id}` })
+assert(!(await treesPage(Number(firstAdmin.id))).includes('Hannah Weber'))
+const arableOwner = await db.selectFrom('farms').select(['user_id']).where('id', '=', arable.id).executeTakeFirst()
+const ownersTrees = await treesPage(Number(arableOwner!.user_id))
+assert(ownersTrees.includes('Hannah Weber') && ownersTrees.includes('DHL GoGreen'), 'the owner sees subscribers and shipments')
 
 console.log(JSON.stringify({ oracle: 'demo-fill-and-admins', admins: expectedAdmins.length, holdings: allHoldings.length }))

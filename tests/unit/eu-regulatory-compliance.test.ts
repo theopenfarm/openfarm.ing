@@ -2307,6 +2307,7 @@ describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signa
       mode: 'working_day',
       zone: { zoneDigestSha256: 'c'.repeat(64), retentionHours: 72, privacyMaskCount: 2, humanStandoffM: 30, humanStandoffAglM: 25 },
       metrics: { legalHolds: 0, purgedCount: 4 },
+      sensors: [{ id: 1, kind: 'gate_contact' }],
       permit: {
         soraPermitRef: 'DE-LBA-SORA-2026-10',
         soraValid: true,
