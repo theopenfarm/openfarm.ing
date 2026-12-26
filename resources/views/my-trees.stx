@@ -38,12 +38,13 @@ const adoptions = rawAdoptions.map(item => ({
     : null,
   shipments: item.shipments.map(s => ({
     ...s,
+    label: treeCatalog.boxLabelText(s.seasonLabel),
     weightText: s.weightKg !== null ? `${strings.formatNumber(s.weightKg, strings.pageLocale(), 1)} kg` : '',
   })),
 }))
 
 const activeCount = adoptions.filter(a => a.status === 'active' || a.status === 'canceling').length
-const upcomingShipments = adoptions.reduce((sum, a) => sum + a.shipments.filter(s => s.status !== 'delivered').length, 0)
+const upcomingShipments = treeCatalog.countOpenBoxes(rawAdoptions)
 const deliveredShipments = adoptions.reduce((sum, a) => sum + a.shipments.filter(s => s.status === 'delivered').length, 0)
 
 const transactions = rawTransactions.map(tx => ({
@@ -158,7 +159,7 @@ const transactions = rawTransactions.map(tx => ({
                     @foreach (item.shipments as box)
                       <li class="flex flex-wrap gap-2 items-center justify-between px-3 py-2 bg-[var(--bg-2)] border border-[var(--line-soft)] rounded-[8px] text-[0.82rem]">
                         <span>
-                          <strong>{{ box.seasonLabel }}</strong>
+                          <strong>{{ box.label }}</strong>
                           @if (box.carrier) <span class="text-[var(--text-3)]"> - {{ box.carrier }}</span>@endif
                           @if (box.trackingCode) <span class="text-[var(--text-3)] telemetry"> ({{ box.trackingCode }})</span>@endif
                         </span>

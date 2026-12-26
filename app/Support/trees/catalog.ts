@@ -3,10 +3,12 @@ import TreeAdoption from '../../Models/TreeAdoption'
 import TreeOffering from '../../Models/TreeOffering'
 import TreeShipment from '../../Models/TreeShipment'
 import TreeUpdate from '../../Models/TreeUpdate'
+import type { SiteLocale } from '../translations'
 import { holdingId } from '../farmer-ownership'
 import { buildHoldingCalendarIcs, toSafeCsv } from '../interoperability'
 import type { CalendarEventItem } from '../interoperability'
 import { queryFallback } from '../query-fallback'
+import { fillPlaceholders, pageLocale, translationsFor } from '../translations'
 
 const safely = queryFallback('trees')
 
@@ -442,9 +444,35 @@ export function readTreeAdoptionProfileInput(get: (key: string) => unknown): Tre
   }
 }
 
+/** Month names a farmer types, in English, German and Dutch, by their first letters. */
+const MONTH_PREFIXES: ReadonlyArray<readonly string[]> = [
+  ['jan', 'jän'],
+  ['feb'],
+  ['mar', 'mär', 'mrt', 'maa', 'mae'],
+  ['apr'],
+  ['may', 'mai', 'mei'],
+  ['jun'],
+  ['jul'],
+  ['aug'],
+  ['sep'],
+  ['oct', 'okt'],
+  ['nov'],
+  ['dec', 'dez'],
+]
+
+/** The month a harvest window opens in, 0 to 11, or null when the text names none. */
+function harvestMonthIndex(window: string): number | null {
+  const text = window.toLowerCase()
+  const index = MONTH_PREFIXES.findIndex(names => names.some(name => text.startsWith(name)))
+  return index === -1 ? null : index
+}
+
 /**
- * Generates the initial annual harvest box schedule for a newly activated
- * tree adoption based on `shipments_per_year` and `harvest_months`.
+ * The harvest boxes one paid year holds, from `shipments_per_year` and
+ * `harvest_months`: every box falls within the twelve months from `startDate`,
+ * the soonest first, so nobody is promised a box in a month already past.
+ * With more boxes than harvest months, a month carries several. A window that
+ * names no month keeps the farmer's own wording and the start year.
  */
 export function buildInitialShipmentSchedule(
   offering: { shipments_per_year: number, harvest_months: string, box_weight_kg?: number | null },
@@ -456,17 +484,39 @@ export function buildInitialShipmentSchedule(
     .map(part => part.trim())
     .filter(Boolean)
   const year = startDate.getUTCFullYear()
-  const out: Array<{ season_label: string, scheduled_for: string, weight_kg: number | null }> = []
-  for (let i = 0; i < count; i++) {
-    const windowLabel = months[i % Math.max(1, months.length)] || `Harvest ${i + 1}`
-    const targetYear = i > 0 && months.length > 1 && i >= months.length ? year + 1 : year
-    out.push({
-      season_label: `Box ${i + 1} of ${count} (${windowLabel} ${targetYear})`,
-      scheduled_for: `${windowLabel} ${targetYear}`,
-      weight_kg: typeof offering.box_weight_kg === 'number' && Number.isFinite(offering.box_weight_kg) ? offering.box_weight_kg : null,
+  const thisMonth = startDate.getUTCMonth()
+  const windows = (months.length > 0 ? months : ['Harvest'])
+    .map((label, position) => {
+      const month = harvestMonthIndex(label)
+      const monthsAhead = month === null ? position : (month - thisMonth + 12) % 12
+      return { when: `${label} ${month !== null && month < thisMonth ? year + 1 : year}`, monthsAhead, position }
     })
-  }
-  return out
+    .sort((a, b) => a.monthsAhead - b.monthsAhead || a.position - b.position)
+  const weight = typeof offering.box_weight_kg === 'number' && Number.isFinite(offering.box_weight_kg) ? offering.box_weight_kg : null
+  return Array.from({ length: count }, (_, i) => {
+    const slot = count > windows.length ? Math.floor((i * windows.length) / count) : i
+    const { when } = windows[slot]!
+    return { season_label: `Box ${i + 1} of ${count} (${when})`, scheduled_for: when, weight_kg: weight }
+  })
+}
+
+/**
+ * A box's label in the reader's language. Boxes are stored under the English
+ * label the schedule gave them; one the farmer named keeps that name.
+ */
+export function boxLabelText(seasonLabel: string, locale: SiteLocale = pageLocale()): string {
+  const scheduled = /^Box (\d+) of (\d+) \((.+)\)$/.exec(seasonLabel)
+  if (!scheduled)
+    return seasonLabel
+  const [, number, total, when] = scheduled
+  return fillPlaceholders(translationsFor(locale).trees.boxLabel, { number: number!, total: total!, when: when! }, locale)
+}
+
+/** Boxes still to be delivered to people whose adoption is running. */
+export function countOpenBoxes(adoptions: ReadonlyArray<Pick<TreeAdoptionRecord, 'status' | 'shipments'>>): number {
+  return adoptions
+    .filter(adoption => adoption.status !== 'canceled')
+    .reduce((sum, adoption) => sum + adoption.shipments.filter(box => box.status !== 'delivered').length, 0)
 }
 
 function mapUpdate(row: Record<string, unknown>): TreeUpdateRecord {
@@ -965,7 +1015,7 @@ export async function createTreeOfferingForHolding(farmId: number, input: TreeOf
   return { id: Number(created.id), slug }
 }
 
-export async function updateTreeOfferingForHolding(farmId: number, offeringId: number, input: TreeOfferingInput): Promise<{ updated: boolean, priceChanged: boolean }> {
+export async function updateTreeOfferingForHolding(farmId: number, offeringId: number, input: TreeOfferingInput, options: { keepPosition?: boolean } = {}): Promise<{ updated: boolean, priceChanged: boolean }> {
   const existing = await db
     .selectFrom('tree_offerings')
     .select(['id', 'annual_price_cents', 'currency', 'billing_interval'])
@@ -1003,8 +1053,7 @@ export async function updateTreeOfferingForHolding(farmId: number, offeringId: n
       region: input.region || null,
       story: input.story || null,
       planted_year: input.planted_year,
-      latitude: input.latitude,
-      longitude: input.longitude,
+      ...(options.keepPosition ? {} : { latitude: input.latitude, longitude: input.longitude }),
       annual_price_cents: input.annual_price_cents,
       currency: input.currency,
       billing_interval: input.billing_interval,
@@ -1190,9 +1239,9 @@ export async function ensureInitialShipmentsForAdoption(
 }
 
 /**
- * Schedules the next cycle's harvest boxes on a subscription renewal,
- * deduplicating by `season_label` so repeated webhook deliveries never
- * create duplicate shipments.
+ * Schedules the next cycle's harvest boxes on a subscription renewal. A month
+ * that already holds its boxes gets no more, whatever number they carry, so
+ * neither a repeated webhook nor a monthly renewal creates a box twice.
  */
 export async function scheduleRenewalShipmentsForAdoption(
   adoptionId: number,
@@ -1201,15 +1250,22 @@ export async function scheduleRenewalShipmentsForAdoption(
 ): Promise<number> {
   const existing = await db
     .selectFrom('tree_shipments')
-    .select(['season_label'])
+    .select(['scheduled_for'])
     .where('tree_adoption_id', '=', adoptionId)
     .execute()
-  const existingLabels = new Set(existing.map(row => String(row.season_label ?? '')))
+  const planned = new Map<string, number>()
+  for (const row of existing) {
+    const when = String(row.scheduled_for ?? '')
+    planned.set(when, (planned.get(when) ?? 0) + 1)
+  }
   const schedule = buildInitialShipmentSchedule(offering, renewalDate)
   let added = 0
   for (const box of schedule) {
-    if (existingLabels.has(box.season_label))
+    const already = planned.get(box.scheduled_for) ?? 0
+    if (already > 0) {
+      planned.set(box.scheduled_for, already - 1)
       continue
+    }
     await TreeShipment.create({
       tree_adoption_id: adoptionId,
       tree_offering_id: offering.id,
@@ -1250,7 +1306,8 @@ export async function buildTreeShipmentsCsv(farmId: number, statusFilter = ''): 
   const rows: unknown[][] = []
   for (const adoption of adoptions) {
     for (const box of adoption.shipments) {
-      if (statusFilter === 'open' && box.status === 'delivered')
+      // An open box of a cancelled adoption is not going anywhere.
+      if (statusFilter === 'open' && (box.status === 'delivered' || adoption.status === 'canceled'))
         continue
       if (statusFilter && statusFilter !== 'open' && statusFilter !== 'all' && box.status !== statusFilter)
         continue
@@ -1425,29 +1482,40 @@ export async function confirmTreeShipmentDeliveryForUser(
 }
 
 /**
- * Bulk-advances open harvest boxes on a holding (optionally filtered to one
- * tree offering) to `packed` or `shipped`, returning the updated shipment IDs
- * and those that newly transitioned into `shipped`.
+ * Moves the next open harvest box of every running adoption on a holding
+ * (optionally of one tree offering) to `packed` or `shipped`, returning the
+ * updated shipment IDs and those that newly became `shipped`. Boxes planned
+ * for later in the year stay as they are, and a cancelled adoption gets none.
  */
 export async function bulkDispatchTreeShipmentsForHolding(
   farmId: number,
   input: { targetStatus: 'packed' | 'shipped', offeringId?: number | null, carrier?: string, notes?: string },
 ): Promise<{ updatedIds: number[], shippedIds: number[] }> {
-  const eligibleStatuses = input.targetStatus === 'packed'
-    ? ['scheduled', 'harvested']
-    : ['scheduled', 'harvested', 'packed']
-
   let q = db
     .selectFrom('tree_shipments')
-    .select(['id', 'status', 'harvested_at', 'shipped_at', 'carrier', 'notes'])
+    .select(['id', 'tree_adoption_id', 'status', 'harvested_at', 'shipped_at', 'carrier', 'notes'])
     .where('farm_id', '=', farmId)
-    .where('status', 'in', eligibleStatuses)
+    .where('status', 'in', ['scheduled', 'harvested', 'packed'])
   if (input.offeringId && input.offeringId > 0)
     q = q.where('tree_offering_id', '=', input.offeringId)
 
-  const rows = await q.execute()
-  if (rows.length === 0)
+  const open = await q.orderBy('id', 'asc').execute()
+  if (open.length === 0)
     return { updatedIds: [], shippedIds: [] }
+
+  const running = await db
+    .selectFrom('tree_adoptions')
+    .select(['id'])
+    .where('farm_id', '=', farmId)
+    .where('status', 'in', ['active', 'canceling'])
+    .execute()
+  const waiting = new Set(running.map(row => Number(row.id)))
+  const rows = open.filter((row) => {
+    // The first open box is the next one; deleting the adoption skips its later boxes.
+    if (!waiting.delete(Number(row.tree_adoption_id)))
+      return false
+    return !(input.targetStatus === 'packed' && row.status === 'packed')
+  })
 
   const now = new Date().toISOString()
   const cleanCarrier = String(input.carrier ?? '').trim().slice(0, 80)

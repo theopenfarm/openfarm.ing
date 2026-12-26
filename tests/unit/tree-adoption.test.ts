@@ -8,7 +8,9 @@ import {
 import { treeOfferingStructuredData } from '../../app/Support/structured-data'
 import { formatRevenueByCurrency, formatTreeAmount } from '../../app/Support/trees/billing'
 import {
+  boxLabelText,
   buildInitialShipmentSchedule,
+  countOpenBoxes,
   readTreeOfferingInput,
   readTreeShipmentInput,
   readTreeUpdateInput,
@@ -102,11 +104,35 @@ describe('orchard tree adoption helpers', () => {
     )
     expect(schedule).toEqual([
       { season_label: 'Box 1 of 2 (Nov 2026)', scheduled_for: 'Nov 2026', weight_kg: 5 },
-      { season_label: 'Box 2 of 2 (Feb 2026)', scheduled_for: 'Feb 2026', weight_kg: 5 },
+      { season_label: 'Box 2 of 2 (Feb 2027)', scheduled_for: 'Feb 2027', weight_kg: 5 },
     ])
 
     expect(slugifyTreeBase('Valencia Orange #14', 'orange')).toBe('valencia-orange-14-orange')
     expect(formatTreeAmount(8900, 'eur')).toContain('89')
+  })
+
+  test('never plans a box in a month already past, and keeps a paid year within twelve months', () => {
+    const planned = (harvest_months: string, shipments_per_year: number, from: string) =>
+      buildInitialShipmentSchedule({ shipments_per_year, harvest_months }, new Date(from)).map(box => box.scheduled_for)
+
+    // Adopting in December used to promise "Nov 2026" and "Feb 2026".
+    expect(planned('Nov, Feb', 2, '2026-12-10T00:00:00Z')).toEqual(['Feb 2027', 'Nov 2027'])
+    expect(planned('Oktober, März', 2, '2026-11-02T00:00:00Z')).toEqual(['März 2027', 'Oktober 2027'])
+    expect(planned('mei', 1, '2026-05-31T00:00:00Z')).toEqual(['mei 2026'])
+    expect(planned('Nov, Feb', 4, '2026-05-01T00:00:00Z')).toEqual(['Nov 2026', 'Nov 2026', 'Feb 2027', 'Feb 2027'])
+    expect(planned('late summer', 1, '2026-05-01T00:00:00Z')).toEqual(['late summer 2026'])
+  })
+
+  test('shows a scheduled box in the reader\'s language and leaves a farmer\'s own label alone', () => {
+    expect(boxLabelText('Box 1 of 2 (Nov 2026)', 'de')).toBe('Kiste 1 von 2 (Nov 2026)')
+    expect(boxLabelText('Box 1 of 2 (Nov 2026)', 'nl')).toBe('Pakket 1 van 2 (Nov 2026)')
+    expect(boxLabelText('Winterernte, zweite Kiste', 'nl')).toBe('Winterernte, zweite Kiste')
+    expect(formatTreeAmount(8950, 'eur', 'de').replace(/\s/g, ' ')).toBe('89,50 €')
+  })
+
+  test('does not count the boxes of a cancelled adoption as open', () => {
+    const boxes = [{ status: 'scheduled' }, { status: 'delivered' }] as never
+    expect(countOpenBoxes([{ status: 'active', shipments: boxes }, { status: 'canceled', shipments: boxes }])).toBe(1)
   })
 
   test('groups annualized revenue strictly per currency without mixing currencies', () => {

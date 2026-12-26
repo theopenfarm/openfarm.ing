@@ -3,6 +3,7 @@ import { rateLimit } from '@stacksjs/router'
 import { accessibleFarmsFor, hasHoldingScopePermission } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingForAction, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 import { syncOfferingPaymentProduct } from '../../Support/trees/billing'
@@ -93,7 +94,9 @@ export const TreeOfferingUpdateAction = new Action({
     const input = readTreeOfferingInput(key => request.get(key))
     if (!offeringId || !input)
       return refuse(request, 'invalid', access.farmId)
-    const result = await updateTreeOfferingForHolding(access.farmId, offeringId, input)
+    // A request that names no position leaves the tree where it stands.
+    const keepPosition = request.get('latitude') == null && request.get('longitude') == null
+    const result = await updateTreeOfferingForHolding(access.farmId, offeringId, input, { keepPosition })
     if (!result.updated)
       return refuse(request, 'notfound', access.farmId)
     await syncOfferingPaymentProduct(offeringId, { rotatePrice: result.priceChanged })
@@ -205,12 +208,11 @@ export const TreeShipmentExportAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const rawFarm = request.get('farm') ?? request.get('farm_id')
-    const requestedFarmId = rawFarm != null && String(rawFarm).trim() !== '' ? holdingId(rawFarm) : null
-    const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)
-    const farm = holdings.find(holding => (requestedFarmId === null || holding.id === requestedFarmId) && hasHoldingScopePermission(holding, 'fields:read'))
-    if (!farm)
-      return Response.json({ ok: false, message: 'Holding not found.' }, { status: 404, headers: PRIVATE_JSON })
+    // The manifest holds names, emails and home addresses: only for whoever ships the boxes.
+    const access = await holdingForAction(request, farmer, 'fields:write')
+    if (!access.ok)
+      return refuseHolding(access, request, PAGE, PRIVATE_JSON)
+    const { farm } = access
 
     const statusFilter = String(request.get('status') ?? '').trim().toLowerCase()
     const csv = await buildTreeShipmentsCsv(farm.id, statusFilter)
@@ -238,7 +240,11 @@ export const TreeShipmentBulkDispatchAction = new Action({
     if (targetRaw !== 'packed' && targetRaw !== 'shipped')
       return refuse(request, 'invalid', access.farmId)
     const rawOffering = request.get('tree_offering_id')
-    const offeringId = rawOffering != null && String(rawOffering).trim() !== '' ? holdingId(rawOffering) : null
+    const oneOffering = rawOffering != null && String(rawOffering).trim() !== ''
+    const offeringId = oneOffering ? holdingId(rawOffering) : null
+    // A tree named badly must not stand for every tree on the holding.
+    if (oneOffering && offeringId === null)
+      return refuse(request, 'invalid', access.farmId)
     const carrier = String(request.get('carrier') ?? '').trim()
     const notes = String(request.get('notes') ?? '').trim()
 

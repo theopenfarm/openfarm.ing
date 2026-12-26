@@ -5371,7 +5371,8 @@
       "shipped": "Versendet",
       "delivered": "Zugestellt"
     },
-    "errNotFound": "Dieser Patenbaum wurde nicht gefunden."
+    "errNotFound": "Dieser Patenbaum wurde nicht gefunden.",
+    "boxLabel": "Kiste {number} von {total} ({when})"
   },
   "myTrees": {
     "title": "Meine adoptierten Bäume",
@@ -5404,12 +5405,12 @@
     "okUpdatePosted": "Saison-Update im Baumprofil veröffentlicht.",
     "okShipmentAdded": "Erntelieferung hinzugefügt.",
     "okShipmentSaved": "Lieferstatus gespeichert.",
-    "okBulkShipped": "Offene Erntekisten aktualisiert und Versandbenachrichtigungen eingereiht.",
-    "bulkDispatchSummary": "Offene Erntekisten gesammelt aktualisieren",
-    "bulkTargetLabel": "Offene Kisten setzen auf",
+    "okBulkShipped": "Die nächsten Erntekisten sind aktualisiert. Wessen Kiste versandt wurde, erhält eine Nachricht.",
+    "bulkDispatchSummary": "Nächste Erntekiste aller Abos gesammelt aktualisieren",
+    "bulkTargetLabel": "Nächste Kiste je Abo setzen auf",
     "bulkTreeLabel": "Obstbaum",
     "bulkAllTrees": "Alle Bäume des Betriebs",
-    "bulkDispatchButton": "Offene Kisten aktualisieren",
+    "bulkDispatchButton": "Nächste Kisten aktualisieren",
     "errInvalid": "Bitte prüfen Sie Name, Preis (mindestens 5,00), Erntemonate und Kisteninhalt.",
     "metricTrees": "Gelistete Bäume",
     "metricAdoptions": "Aktive Abonnenten",
@@ -5481,7 +5482,12 @@
       "paused": "Pausiert",
       "archived": "Archiviert"
     },
-    "latestUpdate": "Letzter Eintrag"
+    "latestUpdate": "Letzter Eintrag",
+    "adoptionsEmptyFiltered": "Keine Kiste passt zu diesem Filter.",
+    "adoptersHidden": "Namen, Adressen und Kisten der Abonnenten sehen nur Personen, die die Bäume dieses Betriebs verwalten dürfen.",
+    "errNotFound": "Dieser Baum, dieses Abo oder diese Kiste gehört nicht mehr zu diesem Betrieb, oder Ihre Rolle darf sie nicht ändern.",
+    "errField": "Der gewählte Obstblock gehört nicht zu diesem Betrieb.",
+    "scheduledForText": "geplant für {when}"
   },
   "impersonation": {
     "bannerAria": "Support-Ansicht aktiv",

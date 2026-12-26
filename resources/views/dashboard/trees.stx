@@ -45,21 +45,28 @@ const adoptions = rawAdoptions.map(item => ({
   priceText: treeBilling.formatTreeAmount(item.unitPriceCents * item.quantity, item.currency),
   shipments: item.shipments.map(s => ({
     ...s,
+    label: treeCatalog.boxLabelText(s.seasonLabel),
     weightValue: s.weightKg !== null ? String(s.weightKg) : '',
-    metaLine: [s.weightKg !== null ? `${s.weightKg} kg` : '', s.carrier, s.trackingCode].filter(Boolean).join(' · '),
+    metaLine: [
+      s.scheduledFor && !s.seasonLabel.includes(s.scheduledFor) ? strings.fillPlaceholders(copy.treesConsole.scheduledForText, { when: s.scheduledFor }) : '',
+      s.weightKg !== null ? `${strings.formatFigure(s.weightKg)} kg` : '',
+      s.carrier,
+      s.trackingCode,
+    ].filter(Boolean).join(' · '),
   })),
 }))
 
 const activeAdoptionsCount = adoptions.filter(a => a.status === 'active' || a.status === 'canceling').length
 const annualRevenueText = treeBilling.formatRevenueByCurrency(adoptions, 'eur')
-const pendingShipmentsCount = adoptions.reduce((sum, a) => sum + a.shipments.filter(s => s.status !== 'delivered').length, 0)
+const pendingShipmentsCount = treeCatalog.countOpenBoxes(rawAdoptions)
 const shipmentFilter = qs.queryParam(pageUrl, 'shipments') || 'all'
-const filteredAdoptions = adoptions
+// Subscribers' names and addresses are for whoever ships the boxes, not for everyone who may see the fields.
+const filteredAdoptions = !canEdit ? [] : adoptions
   .map(adoption => ({
     ...adoption,
     shipments: adoption.shipments.filter((box) => {
       if (shipmentFilter === 'open')
-        return box.status !== 'delivered'
+        return box.status !== 'delivered' && adoption.status !== 'canceled'
       if (shipmentFilter === 'shipped' || shipmentFilter === 'delivered')
         return box.status === shipmentFilter
       return true
@@ -127,6 +134,10 @@ const error = qs.queryParam(pageUrl, 'e')
           <p role="status" class="console-banner console-banner-ok">{t:treesConsole.okShipmentSaved}</p>
         @elseif (ok === 'bulk_shipped')
           <p role="status" class="console-banner console-banner-ok">{t:treesConsole.okBulkShipped}</p>
+        @elseif (error === 'notfound')
+          <p role="alert" class="console-banner console-banner-error">{t:treesConsole.errNotFound}</p>
+        @elseif (error === 'field_not_found')
+          <p role="alert" class="console-banner console-banner-error">{t:treesConsole.errField}</p>
         @elseif (error)
           <p role="alert" class="console-banner console-banner-error">{t:treesConsole.errInvalid}</p>
         @endif
@@ -371,6 +382,16 @@ const error = qs.queryParam(pageUrl, 'e')
                               <input type="number" name="capacity" value="{{ tree.capacity }}" min="1" max="500" required class="flight-input">
                             </label>
                           </div>
+                          <div class="grid gap-2 grid-cols-2">
+                            <label class="grid gap-1 text-[0.76rem]">
+                              <span>{t:treesConsole.latitudeLabel}</span>
+                              <input type="number" inputmode="decimal" name="latitude" value="{{ tree.latitude ?? '' }}" min="-90" max="90" step="any" class="flight-input">
+                            </label>
+                            <label class="grid gap-1 text-[0.76rem]">
+                              <span>{t:treesConsole.longitudeLabel}</span>
+                              <input type="number" inputmode="decimal" name="longitude" value="{{ tree.longitude ?? '' }}" min="-180" max="180" step="any" class="flight-input">
+                            </label>
+                          </div>
                           <label class="grid gap-1 text-[0.76rem]">
                             <span>{t:treesConsole.harvestMonthsLabel}</span>
                             <input type="text" name="harvest_months" value="{{ tree.harvestMonths }}" maxlength="120" required class="flight-input">
@@ -410,7 +431,7 @@ const error = qs.queryParam(pageUrl, 'e')
         <section class="console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:treesConsole.adoptionsTitle} ({{ adoptions.length }})</h2>
-            @if (adoptions.length)
+            @if (canEdit && adoptions.length)
               <div class="flex flex-wrap gap-2 items-center">
                 @foreach (shipmentFilterLinks as f)
                   <a href="{{ f.href }}" class="console-chip @if (f.active) console-chip-link @endif" @if (f.active) aria-current="page" @endif>
@@ -471,7 +492,7 @@ const error = qs.queryParam(pageUrl, 'e')
                         {{ adoption.offeringName }}@if (adoption.treeNickname) ({{ adoption.treeNickname }})@endif
                       </h3>
                       <p class="mt-0.5 text-[0.82rem] text-[var(--text-3)]">
-                        {{ adoption.adopterName }} ({{ adoption.adopterEmail }}) - <span class="telemetry">{{ adoption.priceText }}</span>
+                        {{ adoption.adopterName }} ({{ adoption.adopterEmail }}), <span class="telemetry">{{ adoption.priceText }}</span>
                       </p>
                       @if (adoption.shippingAddress)
                         <p class="mt-1 text-[0.8rem] text-[var(--text-2)]">
@@ -488,7 +509,7 @@ const error = qs.queryParam(pageUrl, 'e')
                         <div class="p-3 bg-[var(--panel)] border border-[var(--line-soft)] rounded-[8px]">
                           <div class="flex flex-wrap gap-2 items-center justify-between">
                             <div>
-                              <span id="tree-shipment-{{ box.id }}" class="font-semibold text-[0.84rem]">{{ box.seasonLabel }}</span>
+                              <span id="tree-shipment-{{ box.id }}" class="font-semibold text-[0.84rem]">{{ box.label }}</span>
                               @if (box.metaLine)
                                 <span class="block text-[0.76rem] text-[var(--text-3)] telemetry">{{ box.metaLine }}</span>
                               @endif
@@ -555,6 +576,10 @@ const error = qs.queryParam(pageUrl, 'e')
                 </article>
               @endforeach
             </div>
+          @elseif (!canEdit)
+            <p class="mt-3 console-empty">{t:treesConsole.adoptersHidden}</p>
+          @elseif (adoptions.length)
+            <p class="mt-3 console-empty">{t:treesConsole.adoptionsEmptyFiltered}</p>
           @else
             <p class="mt-3 console-empty">{t:treesConsole.adoptionsEmpty}</p>
           @endif

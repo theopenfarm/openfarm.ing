@@ -1,4 +1,5 @@
 import type { Stripe } from '@stacksjs/payments'
+import type { SiteLocale } from '../translations'
 import { randomUUID } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
@@ -20,6 +21,7 @@ import {
 import { normalizedAppUrl } from '../formResponse'
 import { publishHoldingEvent } from '../realtime/stream-hub'
 import { inTransaction } from '../transaction'
+import { numberLocale, pageLocale } from '../translations'
 import { ensureInitialShipmentsForAdoption, scheduleRenewalShipmentsForAdoption } from './catalog'
 import type { TreeAdoptionProfileInput } from './catalog'
 import { queueTreeAdoptionActivatedEmails } from './notifications'
@@ -48,10 +50,10 @@ export function treeBillingStatus(): TreeBillingStatus {
   }
 }
 
-/** Format minor-unit amounts using `@stacksjs/payments`'s currency-aware formatter. */
-export function formatTreeAmount(amountCents: number, currency = 'eur'): string {
+/** A minor-unit amount as the reader's language writes it: "€89.50", "89,50 €". */
+export function formatTreeAmount(amountCents: number, currency = 'eur', locale: SiteLocale = pageLocale()): string {
   try {
-    return Payment.formatAmount(amountCents, currency)
+    return new Intl.NumberFormat(numberLocale(locale), { style: 'currency', currency: currency.toUpperCase() }).format(amountCents / 100)
   }
   catch {
     const code = currency.toUpperCase()

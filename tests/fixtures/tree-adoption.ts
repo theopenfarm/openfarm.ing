@@ -5,9 +5,11 @@ import { Auth, authCookieName } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { StripeWebhookAction } from '../../app/Actions/Payments/StripeWebhookAction'
+import { TreeShipmentExportAction } from '../../app/Actions/Trees/TreeManageActions'
 import { TreeHarvestCalendarAction, TreeUpdatesAtomAction } from '../../app/Actions/Trees/TreeAdoptionActions'
 import Farm from '../../app/Models/Farm'
 import TreeAdoption from '../../app/Models/TreeAdoption'
+import { grantFarmTeamAccess } from '../../app/Support/team/access'
 import {
   applyTreeStripeEvent,
   cancelTreeAdoptionForUser,
@@ -29,9 +31,11 @@ import {
   getPublicTreeProfile,
   getUserAdoptionForOffering,
   listHoldingAdoptionsAndShipments,
+  listHoldingTreeOfferings,
   listPublicTreeOfferings,
   listUserAdoptions,
   listUserTreeTransactions,
+  readTreeOfferingInput,
   setTreeOfferingStatusForHolding,
   updateAdoptionProfileForUser,
   updateTreeOfferingForHolding,
@@ -373,7 +377,7 @@ await applyTreeStripeEvent({
 } as unknown as Stripe.Event)
 assert.equal((await getUserAdoptionForOffering(secondAdopterId, olive.id))?.status, 'past_due')
 
-const nextYearStartSec = Math.floor(new Date('2027-05-01T00:00:00Z').getTime() / 1000)
+const nextYearStartSec = Math.floor(Date.now() / 1000) + 86400 * 365
 const renewalInvoiceEvent = {
   id: 'evt_test_tree_inv_paid_2027',
   type: 'invoice.paid',
@@ -531,8 +535,30 @@ const bulkPacked = await bulkDispatchTreeShipmentsForHolding(Number(farmA.id), {
   carrier: 'DHL GoGreen',
   notes: 'Packed fresh in Valencia',
 })
-assert(bulkPacked.updatedIds.length >= 1, 'bulk dispatch packed open orange boxes')
+assert.equal(bulkPacked.updatedIds.length, 1, 'only the next box is packed, not the ones planned for later')
 assert.equal(bulkPacked.shippedIds.length, 0, 'packing does not emit shipped IDs')
+const packedAgain = await bulkDispatchTreeShipmentsForHolding(Number(farmA.id), { targetStatus: 'packed', offeringId: orange.id })
+assert.deepEqual(packedAgain.updatedIds, [], 'packing twice does not reach for the box after the next one')
+const bulkAdoption = (await listHoldingAdoptionsAndShipments(Number(farmA.id))).find(item => item.shipments.some(box => bulkPacked.updatedIds.includes(box.id)))!
+await db.updateTable('tree_adoptions').set({ status: 'canceled' }).where('id', '=', bulkAdoption.id).execute()
+const afterCancel = await bulkDispatchTreeShipmentsForHolding(Number(farmA.id), { targetStatus: 'shipped', offeringId: bulkAdoption.treeOfferingId })
+assert.deepEqual(afterCancel.updatedIds, [], 'a cancelled adoption is sent no box')
+await db.updateTable('tree_adoptions').set({ status: bulkAdoption.status }).where('id', '=', bulkAdoption.id).execute()
+
+// Editing a tree keeps its position unless the request names one, and the page's own form names it.
+const offeringInput = readTreeOfferingInput(key => ({
+  name: 'Valencia Orange Tree #14',
+  species: 'orange',
+  annual_price_eur: '89.00',
+  shipments_per_year: '2',
+  harvest_months: 'Nov, Feb',
+  box_contents: '5 kg tree-ripened Valencia oranges',
+  capacity: '1',
+} as Record<string, string>)[key])!
+await db.updateTable('tree_offerings').set({ latitude: 37.3891, longitude: -5.9845 }).where('id', '=', orange.id).execute()
+await updateTreeOfferingForHolding(Number(farmA.id), orange.id, offeringInput, { keepPosition: true })
+const placed = (await listHoldingTreeOfferings(Number(farmA.id))).find(tree => tree.id === orange.id)
+assert.deepEqual([placed?.latitude, placed?.longitude], [37.3891, -5.9845], 'an edit without a position keeps the tree where it stands')
 
 // Verify StripeWebhookAction rejects missing config / missing signature.
 const prevSecret = process.env.STRIPE_WEBHOOK_SECRET
@@ -585,6 +611,29 @@ try {
   assert(signedInHtml.includes('Valencia Orange Tree #14'), 'farmer console renders holding tree offering')
   assert(signedInHtml.includes('/api/dashboard/trees/shipments/export'), 'farmer console links to CSV shipping manifest')
   assert(signedInHtml.includes('/api/dashboard/trees/shipments/bulk'), 'farmer console renders bulk dispatch form')
+  assert(signedInHtml.includes('name="latitude" value="37.3891"'), 'the edit form carries the tree\'s position')
+  assert(signedInHtml.includes('mina@adopter.test'), 'the farmer sees who adopted')
+
+  // Somebody who may only look at the fields sees neither the adopters nor their addresses.
+  const scoutId = await createUser('Tom Scout', 'scout@agronomy.test')
+  assert(grantFarmTeamAccess({ farmId: Number(farmA.id), email: 'scout@agronomy.test', displayName: 'Tom Scout', role: 'agronomist', invitedByUserId: farmerAId }).ok)
+  const scoutIssued = await Auth.createToken({ id: scoutId, name: 'Tom Scout', email: 'scout@agronomy.test' } as any, 'tree-scout-test')
+  const scoutToken = typeof scoutIssued === 'string' ? scoutIssued : String((scoutIssued as { plainTextToken?: string, token?: string }).plainTextToken ?? (scoutIssued as { token?: string }).token ?? '')
+  const asScout = (path: string, body: Record<string, unknown> = {}) => ({
+    method: 'GET',
+    url: `https://openfarm.ing${path}`,
+    headers: new Headers({ authorization: `Bearer ${scoutToken}`, accept: 'application/json' }),
+    get: (key: string) => body[key],
+  }) as unknown as RequestInstance
+  ctx.requestContext = {
+    url: () => `https://openfarm.ing/dashboard/trees?farm=${farmA.id}`,
+    cookie: (name: string) => name === authCookieName() ? scoutToken : null,
+  }
+  const scoutHtml = await renderTemplate(resolve('resources/views/dashboard/trees.stx'), { context: {}, options: stxOptions, processClientScripts: false, templateOnly: true })
+  assert(scoutHtml.includes('Valencia Orange Tree #14'), 'an agronomist sees the trees')
+  assert(!scoutHtml.includes('mina@adopter.test') && !scoutHtml.includes('/shipments/export'), 'but no adopter and no address list')
+  const refusedCsv = await TreeShipmentExportAction.handle(asScout('/api/dashboard/trees/shipments/export', { farm: farmA.id }))
+  assert.equal(refusedCsv.status, 403, 'the shipping manifest is not theirs to download')
   assert(!signedInHtml.includes('—') && !signedInHtml.includes('–'), 'zero em-dashes in rendered console')
 
   // Public directory /trees renders search form

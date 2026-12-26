@@ -5371,7 +5371,8 @@
       "shipped": "Shipped",
       "delivered": "Delivered"
     },
-    "errNotFound": "That adoptable tree could not be found."
+    "errNotFound": "That adoptable tree could not be found.",
+    "boxLabel": "Box {number} of {total} ({when})"
   },
   "myTrees": {
     "title": "My adopted trees",
@@ -5404,12 +5405,12 @@
     "okUpdatePosted": "Seasonal journal update published to the tree profile.",
     "okShipmentAdded": "Harvest shipment box added.",
     "okShipmentSaved": "Harvest shipment status saved.",
-    "okBulkShipped": "Open harvest boxes updated and shipment notifications queued.",
-    "bulkDispatchSummary": "Bulk update open harvest boxes",
-    "bulkTargetLabel": "Move open boxes to",
+    "okBulkShipped": "The next harvest boxes are updated. Subscribers whose box shipped get a message.",
+    "bulkDispatchSummary": "Update the next harvest box for every subscriber",
+    "bulkTargetLabel": "Move each subscriber's next box to",
     "bulkTreeLabel": "Orchard tree",
     "bulkAllTrees": "All holding trees",
-    "bulkDispatchButton": "Update open boxes",
+    "bulkDispatchButton": "Update next boxes",
     "errInvalid": "Please check the tree details, price (at least 5.00), harvest months, and box contents.",
     "metricTrees": "Listed trees",
     "metricAdoptions": "Active subscribers",
@@ -5481,7 +5482,12 @@
       "paused": "Paused",
       "archived": "Archived"
     },
-    "latestUpdate": "Latest journal"
+    "latestUpdate": "Latest journal",
+    "adoptionsEmptyFiltered": "No box matches this filter.",
+    "adoptersHidden": "Names, addresses and boxes of subscribers are shown only to people who can manage this holding's trees.",
+    "errNotFound": "That tree, subscriber or box is no longer on this holding, or your role may not change it.",
+    "errField": "The orchard block you chose is not on this holding.",
+    "scheduledForText": "planned for {when}"
   },
   "impersonation": {
     "bannerAria": "Support view session",

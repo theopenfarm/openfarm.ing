@@ -5371,7 +5371,8 @@
       "shipped": "Verzonden",
       "delivered": "Bezorgd"
     },
-    "errNotFound": "Deze adopteerbare boom kon niet worden gevonden."
+    "errNotFound": "Deze adopteerbare boom kon niet worden gevonden.",
+    "boxLabel": "Pakket {number} van {total} ({when})"
   },
   "myTrees": {
     "title": "Mijn geadopteerde bomen",
@@ -5404,12 +5405,12 @@
     "okUpdatePosted": "Seizoensupdate gepubliceerd op het boomprofiel.",
     "okShipmentAdded": "Oogstpakket toegevoegd.",
     "okShipmentSaved": "Status van oogstzending opgeslagen.",
-    "okBulkShipped": "Open oogstpakketten bijgewerkt en verzendmeldingen in de wachtrij geplaatst.",
-    "bulkDispatchSummary": "Open oogstpakketten in één keer bijwerken",
-    "bulkTargetLabel": "Zet open pakketten op",
+    "okBulkShipped": "De volgende oogstpakketten zijn bijgewerkt. Wie een verzonden pakket krijgt, ontvangt een bericht.",
+    "bulkDispatchSummary": "Volgende oogstpakket van alle abonnees in één keer bijwerken",
+    "bulkTargetLabel": "Zet het volgende pakket per abonnee op",
     "bulkTreeLabel": "Boomgaardboom",
     "bulkAllTrees": "Alle bomen van het bedrijf",
-    "bulkDispatchButton": "Open pakketten bijwerken",
+    "bulkDispatchButton": "Volgende pakketten bijwerken",
     "errInvalid": "Controleer de boomgegevens, prijs (minimaal 5,00), oogstmaanden en inhoud van het pakket.",
     "metricTrees": "Aangeboden bomen",
     "metricAdoptions": "Actieve abonnees",
@@ -5481,7 +5482,12 @@
       "paused": "Gepauzeerd",
       "archived": "Gearchiveerd"
     },
-    "latestUpdate": "Laatste verslag"
+    "latestUpdate": "Laatste verslag",
+    "adoptionsEmptyFiltered": "Geen pakket past bij dit filter.",
+    "adoptersHidden": "Namen, adressen en pakketten van abonnees zijn alleen zichtbaar voor wie de bomen van dit bedrijf mag beheren.",
+    "errNotFound": "Deze boom, abonnee of dit pakket hoort niet meer bij dit bedrijf, of uw rol mag het niet wijzigen.",
+    "errField": "Het gekozen boomgaardblok hoort niet bij dit bedrijf.",
+    "scheduledForText": "gepland voor {when}"
   },
   "impersonation": {
     "bannerAria": "Supportweergave actief",

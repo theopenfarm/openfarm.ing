@@ -83,6 +83,7 @@ const adopterView = adoption
       startedText: adoption.startedAt ? strings.formatDay(adoption.startedAt) : '',
       shipments: adoption.shipments.map(s => ({
         ...s,
+        label: treeCatalog.boxLabelText(s.seasonLabel),
         weightText: s.weightKg !== null ? `${strings.formatNumber(s.weightKg, strings.pageLocale(), 1)} kg` : '',
         shippedText: s.shippedAt ? strings.formatDay(s.shippedAt) : '',
         deliveredText: s.deliveredAt ? strings.formatDay(s.deliveredAt) : '',
@@ -311,7 +312,7 @@ onDestroy(() => {
                   @foreach (adopterView.shipments as box)
                     <li class="p-3 bg-[var(--bg-2)] border border-[var(--line-soft)] rounded-[6px]">
                       <div class="flex flex-wrap gap-2 items-center justify-between">
-                        <strong class="text-[0.86rem]">{{ box.seasonLabel }}</strong>
+                        <strong class="text-[0.86rem]">{{ box.label }}</strong>
                         <span class="chip telemetry">{t:trees.shipmentStatus.{{ box.status }}}</span>
                       </div>
                       @if (box.weightText || box.carrier || box.trackingCode)
