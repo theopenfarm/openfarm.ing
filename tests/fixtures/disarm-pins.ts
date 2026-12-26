@@ -5,10 +5,12 @@ import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { getAlertRoutingRule, saveAlertRoutingRule } from '../../app/Support/notifications/alert-routing'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { getHoldingDuressPins } from '../../app/Support/security/resilience'
 import { noteCredentialCheck } from '../../app/Support/step-up'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
+import { renderPage } from '../support/render-page'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -121,5 +123,11 @@ await db.updateTable('security_incidents').set({ created_at: new Date(Date.now()
 confirmed(1)
 assert.equal((await send(1, `/api/security/incidents/${alarm.id}/evidence`)).status, 200)
 assert.match((await send(1, '/api/account/gdpr-export')).text, /duress_coercion/, 'and the export is complete again')
+
+// 6. The owner reads on the form whether the second PIN would reach anybody.
+const ownerPage = () => renderPage('dashboard/security', { token: tokens[0]!, query: 'farm=1' })
+assert((await ownerPage()).includes('{t:securityConsole.duressReachesNobody}'))
+saveAlertRoutingRule({ ...getAlertRoutingRule(1), deputyEmail: 'deputy@farm.test' })
+assert((await ownerPage()).includes('{t:securityConsole.duressReaches}'))
 
 console.log(JSON.stringify({ oracle: 'disarm-pins' }))

@@ -47,6 +47,9 @@ const soloTaskTypes = ['forestry_chainsaw', 'slurry_pit_work', 'silo_maintenance
 const isOwner = accessibleFarm?.accessVia === 'owner'
 const resilience = await import(nodePath.join(process.cwd(), 'app/Support/security/resilience.ts'))
 const hasDisarmPin = Boolean(farm && resilience.getHoldingDuressPins(farm.id))
+// The owner hears nothing of a coercion alarm, so it needs somebody else to go to.
+const alarmChannels = farm && isOwner ? await alertsMod.alertChannelsFor(farm.id) : null
+const duressReaches = Boolean(alarmChannels && (alarmChannels.deputyEmail || alarmChannels.controlRoom || alarmChannels.activeWebhooks > 0))
 const incidentQuickActions = [
   { action: 'floodlights', label: '{t:securityConsole.actFloodlights}' },
   { action: 'verify_drone', label: '{t:securityConsole.actVerifyDrone}' },
@@ -776,6 +779,11 @@ onMount(() => {
             <details class="mt-3 text-[0.85rem]">
               <summary class="font-semibold cursor-pointer">@if (hasDisarmPin) {t:securityConsole.pinsChange} @else {t:securityConsole.pinsSet} @endif</summary>
               <p class="mt-2 max-w-[68ch] text-[var(--text-2)]">{t:securityConsole.pinsIntro}</p>
+              @if (duressReaches)
+                <p class="mt-2 max-w-[68ch] text-[var(--text-2)]">{t:securityConsole.duressReaches}</p>
+              @else
+                <p class="mt-2 max-w-[68ch] font-semibold text-[var(--text)]">{t:securityConsole.duressReachesNobody} <a href="/dashboard/integrations?farm={{ farm.id }}" class="underline">{t:securityConsole.duressAddContact}</a></p>
+              @endif
               <form method="POST" action="/api/security/pins" autocomplete="off" class="flight-form">
                 @include('form-refusal.stx')
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
