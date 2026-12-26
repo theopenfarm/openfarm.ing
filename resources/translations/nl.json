@@ -4097,7 +4097,8 @@
       "drone_papers": "Papieren van de drone ingevuld",
       "drone_disconnected": "Drone losgekoppeld",
       "staff_view": "Bekeken door het team van Open Farming",
-      "flight_frames_removed": "Camerabeelden van een vlucht verwijderd"
+      "flight_frames_removed": "Camerabeelden van een vlucht verwijderd",
+      "support_view": "Geopend in een supportweergave"
     },
     "advisoryCategory": {
       "predator_sighting": "Roofdierwaarneming",

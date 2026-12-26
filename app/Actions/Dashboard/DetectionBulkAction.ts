@@ -7,7 +7,7 @@ import Field from '../../Models/Field'
 import { everyDetectionFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
-import { holdingsForAction, refuseHolding } from '../../Support/holding-request'
+import { holdingsForAction, noteRecordView, refuseHolding } from '../../Support/holding-request'
 import { toSafeCsv } from '../../Support/interoperability'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -102,6 +102,7 @@ export const DetectionExportAction = new Action({
     if (!access.ok)
       return Response.json({ ok: false, message: access.message }, { status: access.status, headers: PRIVATE_JSON })
     const { id: selectedFarmId, fieldIds } = access.reach[0]!
+    noteRecordView(access.reach, selectedFarmId, farmer)
 
     let rows: Awaited<ReturnType<typeof everyDetectionFor>>
     try {

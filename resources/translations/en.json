@@ -4097,7 +4097,8 @@
       "drone_papers": "Drone papers recorded",
       "drone_disconnected": "Drone disconnected",
       "staff_view": "Viewed by Open Farming staff",
-      "flight_frames_removed": "Camera pictures of a flight deleted"
+      "flight_frames_removed": "Camera pictures of a flight deleted",
+      "support_view": "Opened in a support view"
     },
     "advisoryCategory": {
       "predator_sighting": "Predator sighting",

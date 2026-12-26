@@ -4097,7 +4097,8 @@
       "drone_papers": "Papiere der Drohne eingetragen",
       "drone_disconnected": "Drohne getrennt",
       "staff_view": "Vom Team von Open Farming angesehen",
-      "flight_frames_removed": "Kamerabilder eines Flugs gelöscht"
+      "flight_frames_removed": "Kamerabilder eines Flugs gelöscht",
+      "support_view": "In einer Supportansicht geöffnet"
     },
     "advisoryCategory": {
       "predator_sighting": "Raubtiersichtung",
