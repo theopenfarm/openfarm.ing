@@ -29,7 +29,7 @@ import {
   buildIslandModeSnapshot,
   hashSecurityPin,
   runSecurityReadinessDrill,
-  verifyArmingCode,
+  verifyArmingCodeAsync,
 } from '../../app/Support/security/resilience'
 import { checkAirGroundDeconfliction } from '../../app/Support/security/rover-safety'
 
@@ -245,12 +245,12 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     expect(rogue.countermeasurePolicy).toBe('passive_log_and_alert_only')
   })
 
-  test('enforces silent duress, Island Mode and readiness drill', () => {
+  test('enforces silent duress, Island Mode and readiness drill', async () => {
     const keys = generateC2KeyPair()
     const primaryHash = hashSecurityPin('135790')
     const duressHash = hashSecurityPin('991100')
-    expect(verifyArmingCode('135790', { primaryHash, duressHash }).matched).toBe('primary')
-    expect(verifyArmingCode('991100', { primaryHash, duressHash }).matched).toBe('duress')
+    expect((await verifyArmingCodeAsync('135790', { primaryHash, duressHash })).matched).toBe('primary')
+    expect((await verifyArmingCodeAsync('991100', { primaryHash, duressHash })).matched).toBe('duress')
 
     const now = new Date('2026-12-17T12:00:00.000Z')
 

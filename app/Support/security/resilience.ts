@@ -73,13 +73,7 @@ function parsePinHash(encoded: string | null | undefined): { salt: string, expec
   return { salt: DUMMY_SALT, expected: DUMMY_KEY, okFormat: false }
 }
 
-function checkPinHash(pin: string, encoded: string | null | undefined): boolean {
-  const { salt, expected, okFormat } = parsePinHash(encoded)
-  const actual = scryptSync(pin, salt, KEY_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P })
-  return timingSafeEqual(actual, expected) && okFormat
-}
-
-async function checkPinHashAsync(pin: string, encoded: string | null | undefined): Promise<boolean> {
+async function checkPinHash(pin: string, encoded: string | null | undefined): Promise<boolean> {
   const { salt, expected, okFormat } = parsePinHash(encoded)
   const actual = await new Promise<Buffer>((resolve, reject) => {
     scrypt(pin, salt, KEY_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P }, (err, derivedKey) => {
@@ -90,22 +84,6 @@ async function checkPinHashAsync(pin: string, encoded: string | null | undefined
   return actual.length === expected.length && timingSafeEqual(actual, expected) && okFormat
 }
 
-export function verifyArmingCode(
-  inputPin: string,
-  hashes: { primaryHash: string, duressHash?: string | null },
-): { matched: 'primary' | 'duress' | 'none' } {
-  const clean = String(inputPin ?? '').trim()
-  if (!clean)
-    return { matched: 'none' }
-  const isPrimary = checkPinHash(clean, hashes.primaryHash)
-  const isDuress = checkPinHash(clean, hashes.duressHash)
-  if (isPrimary)
-    return { matched: 'primary' }
-  if (isDuress)
-    return { matched: 'duress' }
-  return { matched: 'none' }
-}
-
 export async function verifyArmingCodeAsync(
   inputPin: string,
   hashes: { primaryHash: string, duressHash?: string | null },
@@ -114,8 +92,8 @@ export async function verifyArmingCodeAsync(
   if (!clean || clean.length > 64)
     return { matched: 'none' }
   const [isPrimary, isDuress] = await Promise.all([
-    checkPinHashAsync(clean, hashes.primaryHash),
-    checkPinHashAsync(clean, hashes.duressHash),
+    checkPinHash(clean, hashes.primaryHash),
+    checkPinHash(clean, hashes.duressHash),
   ])
   if (isPrimary)
     return { matched: 'primary' }

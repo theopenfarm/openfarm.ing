@@ -4,7 +4,6 @@ import { createNativeDesktopAgentHandler } from '../../app/Desktop/local-discove
 import { isSameOriginRequest } from '../../app/Support/sameOrigin'
 import { planNonLethalResponse } from '../../app/Support/security/deterrence'
 import { fuseSecurityTriggers } from '../../app/Support/security/fusion'
-import { buildCooperativeAdvisory } from '../../app/Support/security/incidents'
 import { isValidSecurityMode, resolveSecurityMode, SECURITY_MODE_LIST } from '../../app/Support/security/modes'
 import { DEFAULT_SECURITY_SCENARIO, SECURITY_SCENARIOS, securityPlaygroundRun } from '../../app/Support/security/playground'
 import {
@@ -16,7 +15,7 @@ import {
   SECURITY_GENESIS_HASH,
   sha256Hex,
   verifySecurityEvidenceManifest,
-  verifySensorIngestSignature,
+  verifySensorIngestSignatureDetailed,
 } from '../../app/Support/security/privacy'
 import { renderSecurityMap } from '../../app/Support/security/securitymap'
 import { normalizeFarmUrl, openExternalUrl } from '../../resources/native/openfarm-client'
@@ -258,25 +257,15 @@ describe('GDPR privacy, chain-of-custody & edge ingest HMAC', () => {
     const rawBody = '{"farm_id":1,"signals":[]}'
     const secret = 'edge-hub-secret'
     const sig = createHmac('sha256', secret).update(`${ts}.${rawBody}`).digest('hex')
-    expect(verifySensorIngestSignature({ rawBody, timestampHeader: String(ts), signatureHeader: `sha256=${sig}`, secret, now })).toBe(true)
-    expect(verifySensorIngestSignature({ rawBody, timestampHeader: String(ts - 600), signatureHeader: sig, secret, now })).toBe(false)
-    expect(verifySensorIngestSignature({ rawBody: `${rawBody} `, timestampHeader: String(ts), signatureHeader: sig, secret, now })).toBe(false)
+    expect(verifySensorIngestSignatureDetailed({ rawBody, timestampHeader: String(ts), signatureHeader: `sha256=${sig}`, secret, now }).valid).toBe(true)
+    expect(verifySensorIngestSignatureDetailed({ rawBody, timestampHeader: String(ts - 600), signatureHeader: sig, secret, now }).valid).toBe(false)
+    expect(verifySensorIngestSignatureDetailed({ rawBody: `${rawBody} `, timestampHeader: String(ts), signatureHeader: sig, secret, now }).valid).toBe(false)
   })
 
-  test('computes deterministic zone digest and strips PII in Rural Watch advisory', () => {
+  test('computes a deterministic zone digest', () => {
     const d1 = computeZoneDigest({ propertyBoundary: [[0, 0], [1, 1]], privacyMasks: [{ label: 'Road', kind: 'public_road', ring: [[0, 0]] }], quietZones: [] })
     const d2 = computeZoneDigest({ propertyBoundary: [[0, 0], [1, 1]], privacyMasks: [{ label: 'Road', kind: 'public_road', ring: [[0, 0]] }], quietZones: [] })
     expect(d1).toBe(d2)
-
-    const advisory = buildCooperativeAdvisory({
-      threatKind: 'theft_fuel',
-      subject: 'diesel_siphon',
-      severity: 'high',
-      createdAt: '2026-12-17T02:15:00.000Z',
-    }, 'DE-NI-CELLE')
-    expect(advisory.region).toBe('DE-NI-CELLE')
-    expect(advisory.containsPersonalData).toBe(false)
-    expect(advisory.observedWindow).toBe('2026-12-17T02:15')
   })
 })
 

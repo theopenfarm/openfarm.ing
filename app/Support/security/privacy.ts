@@ -319,15 +319,3 @@ export function verifySensorIngestSignatureDetailed(input: {
     return { valid: false }
   return { valid: true, ts, sigHex }
 }
-
-/** Verify incoming HMAC-SHA256 webhook/edge-sensor signatures with replay-window check. */
-export function verifySensorIngestSignature(input: {
-  secret: string
-  timestampHeader: string | null
-  signatureHeader: string | null
-  rawBody: string
-  now?: Date
-  maxSkewSeconds?: number
-}): boolean {
-  return verifySensorIngestSignatureDetailed(input).valid
-}
