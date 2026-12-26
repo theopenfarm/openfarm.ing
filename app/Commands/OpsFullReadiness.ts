@@ -4,6 +4,7 @@ import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 import { sendAlert } from '@stacksjs/notifications'
 import Farm from '../Models/Farm'
+import { liveHoldings } from '../Support/holdings'
 import { summarizeAiActGovernance } from '../Support/security/ai-act-ledger'
 import { evaluateOpenFarmProdPosture } from '../Support/security/feature-killswitch'
 import { verifyHoldingKeyTransparency } from '../Support/security/shamir-key-transparency'
@@ -42,11 +43,18 @@ export default defineCommand({
       let pendingAi = 0
       const ktBroken: number[] = []
       const auditBroken: number[] = []
+      const unreadable = new Set<number>()
       let complianceNonCompliant = 0
       for (const farm of farms) {
         if (!farm?.id) continue
         const id = Number(farm.id)
-        pendingAi += summarizeAiActGovernance(id).pendingHumanReview
+        try {
+          pendingAi += summarizeAiActGovernance(id).pendingHumanReview
+        }
+        catch (err) {
+          log.error(`[ops:readiness] AI Act ledger of farm ${id} cannot be read: ${err instanceof Error ? err.message : String(err)}`)
+          unreadable.add(id)
+        }
         try {
           if (!verifyHoldingKeyTransparency(id).valid) ktBroken.push(id)
         }
@@ -58,11 +66,18 @@ export default defineCommand({
 
       if (!dbFailed) {
         try {
-          const compliance = await runComplianceAuditReport()
-          complianceNonCompliant = compliance.nonCompliantCount
-          for (const entry of compliance.entries) {
-            if (!entry.auditChainValid)
-              auditBroken.push(entry.farmId)
+          // One holding at a time, so a ledger that cannot be read hides only its own holding.
+          for (const holding of await liveHoldings()) {
+            try {
+              const compliance = await runComplianceAuditReport({ holdings: [holding] })
+              complianceNonCompliant += compliance.nonCompliantCount
+              if (compliance.brokenAuditChains > 0)
+                auditBroken.push(holding.id)
+            }
+            catch (err) {
+              log.error(`[ops:readiness] Compliance records of farm ${holding.id} cannot be read: ${err instanceof Error ? err.message : String(err)}`)
+              unreadable.add(holding.id)
+            }
           }
         }
         catch (err) {
@@ -70,7 +85,7 @@ export default defineCommand({
         }
       }
 
-      log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken.length}, auditBroken=${auditBroken.length}, complianceNonCompliant=${complianceNonCompliant}, aiPendingHitl=${pendingAi}`)
+      log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken.length}, auditBroken=${auditBroken.length}, complianceNonCompliant=${complianceNonCompliant}, unreadable=${unreadable.size}, aiPendingHitl=${pendingAi}`)
       for (const finding of posture.findings.filter(finding => finding.severity === 'warning'))
         log.warn(`[ops:readiness] ${finding.code}: ${finding.message}`)
       // A burnt error budget is reported, never a reason to refuse a release:
@@ -88,6 +103,18 @@ export default defineCommand({
           detail: [
             `Farm ids: ${ktBroken.join(', ')}`,
             'Entries of the append-only device key log were changed, removed or cannot be read. Investigate before trusting the device keys of these holdings.',
+          ],
+          url: 'https://openfarm.ing/docs/guide/operations',
+        })
+      }
+      if (unreadable.size > 0) {
+        log.error(`[ops:readiness] AI Act ledger or compliance records UNREADABLE for farm(s) ${[...unreadable].join(', ')}. The release goes ahead; repair them.`)
+        await sendAlert({
+          title: `AI Act ledger or compliance records unreadable for ${unreadable.size} holding(s)`,
+          source: 'ops:readiness',
+          detail: [
+            `Farm ids: ${[...unreadable].join(', ')}`,
+            'A stored record is damaged, so pending human reviews, the compliance scorecard and the audit chain of these holdings were not checked. The deploy log names the error.',
           ],
           url: 'https://openfarm.ing/docs/guide/operations',
         })

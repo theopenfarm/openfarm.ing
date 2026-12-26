@@ -279,7 +279,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/missed-jobs.test.ts` | A daily job missed during a restart is queued once when the server is back |
 | `tests/unit/nightly-upkeep.test.ts` | The night's upkeep shrinks the write-ahead log and moves stored files out of text |
 | `tests/unit/background-health.test.ts` | `/api/health/jobs` answers 503 once the scheduler, a job or the queue worker has stopped, while `/api/health/ready` only reports it |
-| `tests/unit/ops-commands.test.ts` | The ops reports run through buddy, the readiness gate refuses production without its keys, and a broken key log is alerted without failing it |
+| `tests/unit/ops-commands.test.ts` | The ops reports run through buddy, the readiness gate refuses production without its keys, and a broken key log or unreadable ledger is alerted without failing it or hiding another holding |
 | `tests/unit/repo-checks.test.ts` | CI and the pre-push hook run one list of checks, the split suite leaves no part out, the deploy names missing settings, and the watch on production opens and closes its issue |
 | `tests/unit/demo-account.test.ts` | `demo:account` attaches the busiest farm, detaches, and `--dry-run` changes nothing |
 | `tests/unit/app-command-names.test.ts` | No app command registers or declares a name a built-in command already has |
