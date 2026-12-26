@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { opsKvGet, opsKvSet, opsKvTransaction, opsKvUpdate } from '../sqlite-kv'
+import { currentClientIp } from './client-ip'
 import { resolveRightmostUntrustedIp } from './network-threat-guard'
 import { scrubSecretsFromObject } from './secret-scrubber'
 
@@ -81,7 +82,7 @@ export function recordHoldingAudit(
       action: input.action.trim().slice(0, 80),
       target: input.target.trim().slice(0, 120),
       outcome: input.outcome ?? 'allow',
-      ipMasked: maskClientIp(input.ip),
+      ipMasked: maskClientIp(input.ip ?? currentClientIp()),
       metadata: scrubSecretsFromObject(input.metadata ?? {}),
       timestamp: new Date().toISOString(),
       previousHash: last?.entryHash ?? 'GENESIS',
