@@ -221,6 +221,9 @@ describe('translations', () => {
         // has "offen" and "Sensor" and is translated.
         'detections.openCount',
         'securityPlayground.sensorsOne',
+        'enums.gdprRequestStatus.open',
+        // Dutch mail programs call it "Inbox" too.
+        'notificationsCenter.deliveryChannel.database',
         // Alternate Open Graph locale codes naturally overlap across two of the three locales.
         'og.alt1',
         'og.alt2',

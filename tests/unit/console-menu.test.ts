@@ -27,7 +27,7 @@ describe('the console menu', () => {
 
   it('leaves out pages a role cannot open', () => {
     expect(ids(member('night_watch'))).toEqual(['overview', 'notifications', 'security', 'portfolio', 'report', 'account'])
-    expect(ids(member('contractor', [3]))).toEqual(['overview', 'notifications', 'flights', 'detections', 'weather', 'fields', 'seasons', 'portfolio', 'report', 'account'])
+    expect(ids(member('contractor', [3]))).toEqual(['overview', 'notifications', 'flights', 'detections', 'weather', 'fields', 'seasons', 'capabilities', 'portfolio', 'report', 'account'])
     expect(ids(member('co_manager'))).toEqual(every.map(section => section.id).filter(id => !['planning', 'surveys', 'team'].includes(id)))
     expect(ids(member('nobody'))).toEqual(['overview', 'notifications', 'portfolio', 'report', 'account'])
   })

@@ -50,7 +50,7 @@ adopters, developers, volunteers, or emergency responders directly:
 | `/playground/security` & `/playground/security/{scenario}` | 12 deterministic farm-security scenarios running the live fusion, standoff, and compliance engines |
 | `/playground/agronomy` | Public agronomy lab: set weather, date, crop state, axle load, and dock charge and run 18 calculators on an example farm |
 | `/trees`, `/trees/{slug}`, `/my-trees` | Public orchard tree adoption catalog, individual tree journal profiles, recurring Stripe-backed tree adoption checkout, and the adopter's subscription & harvest-box portal |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 432 documented operations across 412 paths |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 434 documented operations across 414 paths |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads, 1-tap Mark Rescued controls, and post-mowing fawn release confirmation |
 | `/emergency/{token}` | Expiring zero-login first-responder (`Feuerwehr`, vet, police) pass showing gate coordinates, contact details, water access, chemical store, and battery isolation notes |
 

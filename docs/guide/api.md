@@ -23,7 +23,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **432 documented HTTP operations across 412 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **434 documented HTTP operations across 414 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -540,7 +540,7 @@ native model ownership (`ownedFarmIds`) confining lists and individual rows to
 the caller's current holdings:
 
 - **Operations (9):** `/api/farms`, `/api/fields`, `/api/drones`, `/api/farm-capabilities`, `/api/herds`, `/api/herd-moves`, `/api/missions`, `/api/detections`, `/api/treatment-maps`
-- **Security (5):** `/api/authorized-presences`, `/api/perimeter-zones`, `/api/security-incidents`, `/api/security-permits`, `/api/security-sensors`
+- **Security (5):** `/api/authorized-presences`, `/api/perimeter-zones`, `/api/security-incidents` (one: `/api/security-incidents/{id}`), `/api/security-permits`, `/api/security-sensors`
 
 All fourteen expose `index` and `show` only; domain Actions own mutations. `/api/security-incidents` answers in the same shape from its own two Actions, because it leaves out silent coercion alarms. See
 [Architecture](/guide/architecture#multi-tenancy).
