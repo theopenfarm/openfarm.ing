@@ -313,6 +313,45 @@ describe('translations', () => {
         'securityAlertEmail.rowIncident',
         'enums.securitySubject.lynx',
         'securityScenarioText.ofr-1-rover',
+        // The native apps: units, and patterns that only join two values.
+        'native.tones.percent',
+        'native.client.countThousands',
+        'native.client.hectares',
+        'native.actions.other',
+        'native.actions.readings.windSpeedMs',
+        // Words all three languages share on a small button or label.
+        'native.tones.status.online',
+        'native.tones.status.offline',
+        'native.detectionMeta.idLabel',
+        'native.detectionMeta.scouting',
+        'native.sync.sourceCloud',
+        'native.client.soloTasks.silo_maintenance',
+        'native.mobile.briefing.live',
+        'native.mobile.settings.liveMode',
+        'native.mobile.settings.codePlaceholder',
+        'native.desktopSettings.code',
+        'native.desktop.nav.briefing',
+        'native.desktop.common.web',
+        'native.desktop.common.status',
+        'native.desktop.sidebar.live',
+        'native.desktop.fields.cropStatus',
+        'native.desktop.fleet.assetStatus',
+        'native.desktop.herding.simulator',
+        'native.desktop.herding.route',
+        // German says "Inversion", "Version" and "Compliance" as English does.
+        'native.mobile.briefing.inversion',
+        'native.mobile.settings.version',
+        'native.desktopSettings.version',
+        'native.desktop.security.compliance',
+        // Dutch writes "open", "recent" and "sync" as English does.
+        'native.tones.status.open',
+        'native.tones.detectionStatus.open',
+        'native.client.digestRecent',
+        'native.mobile.detections.statOpen',
+        'native.mobile.detections.filters.open',
+        'native.mobile.security.sync',
+        'native.desktop.statusWords.open',
+        'native.desktop.detections.filterOpen',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root
@@ -329,12 +368,13 @@ describe('translations', () => {
         return cur
       }
 
+      const declared = new Set(flatten(translated))
       const untranslated = flatten(english)
         .filter(key => !allowed.has(key))
         // Only keys this locale actually declares: one it has not been given
         // yet renders the English by design, and is counted by the coverage
         // test above rather than here.
-        .filter(key => flatten(translated).includes(key))
+        .filter(key => declared.has(key))
         .filter(key => readKey(english, key) === readKey(translated, key))
 
       expect({ locale, untranslated }).toEqual({ locale, untranslated: [] })

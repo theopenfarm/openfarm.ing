@@ -312,6 +312,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/native-client-storage.test.ts` | Native sign-in tokens kept in the keychain, renewed and ended on removal, writes that name their holding, and queued herding aborts never lost silently |
 | `tests/unit/native-writes.test.ts` | The native apps change their own findings, flights and capabilities over the real routes, and never another holding's |
 | `tests/unit/native-screens.test.ts` | Every native desktop and mobile screen bundles, and an abort that did not get through says the flight was not stopped |
+| `tests/unit/native-i18n.test.ts` | Native app text: every string the screens read exists in English, German and Dutch with the same placeholders, and no screen keeps hard-coded English |
 
 ### Outside `tests/unit/`
 
