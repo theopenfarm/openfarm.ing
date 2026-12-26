@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { AssessmentRefusal } from './assessment-refusal'
-import { registerAssessmentSchema } from './assessment-schemas'
+import { registerAssessmentSchema, registerRequestSchema } from './assessment-schemas'
 import { isValidIsoTimestamp, parseStrictFiniteNumber } from './validation-guards'
 
 /**
@@ -209,6 +209,42 @@ function fieldsSchema(fields: AssessmentFields): Record<string, unknown> {
   }
 }
 
+/** The same fields, with these ones needed: for an operation that is stricter than the list it shares. */
+export function requiring(fields: AssessmentFields, ...keys: string[]): AssessmentFields {
+  return Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, keys.includes(key) ? { ...field, required: true } : field]))
+}
+
+/**
+ * Publishes the body of an action that calls `parseAssessmentInput` itself, so
+ * the OpenAPI document names the fields it refuses to do without. `rules` says
+ * in JSON Schema what turns on another field.
+ */
+export function publishRequest(path: string, fields: AssessmentFields, rules: Record<string, unknown> = {}): void {
+  registerRequestSchema(path, { ...fieldsSchema(fields), ...rules })
+}
+
+/**
+ * The same for an action that does several things: `key` names the operation,
+ * and each has its own fields. The first is what the action does when `key` is
+ * left out, unless `keyRequired`.
+ */
+export function publishOperations(path: string, key: string, operations: Record<string, AssessmentFields>, options: { keyRequired?: boolean } = {}): void {
+  registerRequestSchema(path, {
+    type: 'object',
+    ...(options.keyRequired ? { required: [key] } : {}),
+    oneOf: Object.entries(operations).map(([operation, fields], index) => {
+      const schema = fieldsSchema(fields) as { properties: Record<string, unknown>, required?: string[] }
+      const required = [...(index > 0 || options.keyRequired ? [key] : []), ...(schema.required ?? [])]
+      return {
+        title: operation,
+        type: 'object',
+        properties: { ...schema.properties, [key]: { const: operation } },
+        ...(required.length > 0 ? { required } : {}),
+      }
+    }),
+  })
+}
+
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
 }
@@ -286,11 +322,13 @@ export interface AssessmentDefinition<F extends AssessmentFields> {
   fields: F
   /** Ends every refusal, for a check where "no answer" must not read as "go ahead". */
   refusalNote?: string
+  /** What the published schema adds where one field turns on another, in JSON Schema. */
+  rules?: Record<string, unknown>
   evaluate: (input: AssessmentInput<F>, request: RequestInstance) => unknown
 }
 
 export function defineAssessment<const F extends AssessmentFields>(definition: AssessmentDefinition<F>) {
-  registerAssessmentSchema(definition.path, fieldsSchema(definition.fields))
+  registerAssessmentSchema(definition.path, { ...fieldsSchema(definition.fields), ...definition.rules })
   return new Action({
     name: definition.name,
     description: definition.description,

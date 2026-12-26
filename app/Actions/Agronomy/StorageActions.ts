@@ -9,7 +9,7 @@ import { calculateGrainDrying, DRYING_CROPS } from '../../Support/agronomy/grain
 import { evaluateSilageAndBiogas } from '../../Support/agronomy/silage-biogas'
 import { evaluateSiloCo2Aeration } from '../../Support/agronomy/silo-co2-aeration'
 import { evaluateWoodchipBiomass } from '../../Support/agronomy/woodchip-biomass'
-import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput, publishRequest } from '../../Support/assessment'
 import { evaluateDairyTankPickup } from '../../Support/herding/dairy-tank'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requireScopedHolding } from '../../Support/session'
@@ -68,6 +68,8 @@ const DAIRY_TANK_FIELDS = {
   // When the authority was told of a breached average: from then on there are three months to correct it.
   limitBreachNotifiedAtIso: maybe.timestamp(),
 }
+
+publishRequest('/api/herding/dairy-tank', DAIRY_TANK_FIELDS)
 
 export const DairyTankPickupAction = new Action({
   name: 'DairyTankPickupAction',

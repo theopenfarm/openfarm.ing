@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput, publishRequest } from '../../Support/assessment'
 import { evaluateLoRaWanBudget } from '../../Support/fleet/lorawan-budget'
 import { evaluateDroneNoiseBudget, NOISE_ZONES } from '../../Support/fleet/noise-budget'
 import { evaluateEasaRemoteId } from '../../Support/fleet/remote-id'
@@ -24,6 +24,8 @@ const firmwareFields = {
   expectedArtifactSha256: maybe.string(),
   minVersion: maybe.string(),
 }
+
+publishRequest('/api/security/firmware-attest', firmwareFields)
 
 export const FirmwareAttestAction = new Action({
   name: 'FirmwareAttestAction',

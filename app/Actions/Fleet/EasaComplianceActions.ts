@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput, publishOperations } from '../../Support/assessment'
 import { evaluateGermanAirspacePermits } from '../../Support/fleet/easa-airspace-permits'
 import { evaluateBatteryChargingFireSafety } from '../../Support/fleet/easa-battery-charging-fire'
 import { evaluateEasaCrossBorderCompliance } from '../../Support/fleet/easa-crossborder'
@@ -123,6 +123,8 @@ const occurrenceReleaseFields = {
   occurrenceId: need.string({ maxLength: 64 }),
   evidence: need.string({ maxLength: 1000 }),
 }
+
+publishOperations('/api/fleet/occurrences', 'operation', { record: occurrenceRecordFields, mark_reported: occurrenceReportFields, release_grounding: occurrenceReleaseFields })
 
 export const EasaOccurrenceRecordAction = new Action({
   name: 'EasaOccurrenceRecordAction',

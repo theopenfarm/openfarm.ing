@@ -5,7 +5,7 @@ import { evaluateFloodHydrology } from '../../Support/agronomy/flood-hydrology'
 import { evaluateIrrigationSalinity } from '../../Support/agronomy/irrigation-salinity'
 import { evaluateRainwaterHarvest } from '../../Support/agronomy/rainwater-harvest'
 import { listWaterPermits, recordWaterAbstraction, registerWaterPermit } from '../../Support/agronomy/water-permit'
-import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput, publishOperations } from '../../Support/assessment'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { requireScopedHolding } from '../../Support/session'
@@ -53,6 +53,8 @@ const PERMIT_SCOPE = {
 const PERMIT_FIELDS = { ...PERMIT_SCOPE, sourceName: need.string(), annualLimitM3: need.number({ min: 0 }) }
 
 const METER_READING_FIELDS = { ...PERMIT_SCOPE, eventId: need.string({ maxLength: 128 }), addVolumeM3: need.number({ min: 0 }) }
+
+publishOperations('/api/agronomy/water-permits', 'intent', { reading: METER_READING_FIELDS, register: PERMIT_FIELDS, amend: PERMIT_FIELDS })
 
 export const WaterPermitRecordAction = new Action({
   name: 'WaterPermitRecordAction',

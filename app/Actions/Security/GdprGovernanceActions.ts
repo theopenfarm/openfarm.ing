@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
-import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput, publishOperations } from '../../Support/assessment'
 import { OPERATOR } from '../../Support/content/operator'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -76,6 +76,8 @@ export const GdprBreachListAction = new Action({
     }, { headers: scoped.headers })
   },
 })
+
+publishOperations('/api/security/gdpr/breaches', 'operation', { record: breachCreateFields, mark_notified: breachNotifyFields })
 
 export const GdprBreachManageAction = new Action({
   name: 'GdprBreachManageAction',
@@ -275,6 +277,8 @@ export const GdprDsarListAction = new Action({
     }, { headers: scoped.headers })
   },
 })
+
+publishOperations('/api/security/gdpr/dsar', 'operation', { record: dsarCreateFields, update: dsarUpdateFields })
 
 export const GdprDsarManageAction = new Action({
   name: 'GdprDsarManageAction',

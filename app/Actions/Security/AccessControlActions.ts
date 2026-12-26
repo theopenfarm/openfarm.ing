@@ -4,7 +4,7 @@ import type { HoldingMacaroon } from '../../Support/security/macaroon-delegation
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
-import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput, publishOperations, publishRequest, requiring } from '../../Support/assessment'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { evaluateHoldingAbac, validateHoldingRedirect } from '../../Support/security/abac-bulkhead'
@@ -46,6 +46,8 @@ const killSwitchFields = {
   enabled: maybe.boolean(),
   globalKillSwitch: maybe.boolean(),
 }
+
+publishRequest('/api/security/kill-switches', { featureKey: need.oneOf(HOLDING_FEATURE_KEYS), ...killSwitchFields }, { anyOf: [{ required: ['enabled'] }, { required: ['globalKillSwitch'] }] })
 
 export const FeatureKillSwitchUpdateAction = new Action({
   name: 'FeatureKillSwitchUpdateAction',
@@ -130,6 +132,9 @@ export const CanaryListAction = new Action({
   },
 })
 
+const canaryFields = { placementLabel: need.string({ maxLength: 120 }) }
+publishRequest('/api/security/canaries', canaryFields)
+
 export const CanaryMintAction = new Action({
   name: 'CanaryMintAction',
   description: 'Mint an inert honey-token canary credential (of_canary_...) that alerts immediately if presented',
@@ -143,7 +148,7 @@ export const CanaryMintAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const parsed = parseAssessmentInput({ placementLabel: need.string({ maxLength: 120 }) }, jsonBodyOf(request))
+    const parsed = parseAssessmentInput(canaryFields, jsonBodyOf(request))
     if (!parsed.ok)
       return assessmentRefusal(parsed)
     const minted = mintHoldingCanaryToken(scoped.farmId, parsed.input.placementLabel)
@@ -173,6 +178,12 @@ const breakGlassFields = {
   ticketId: maybe.string(),
   ttlSeconds: maybe.number({ min: 1 }),
 }
+
+publishOperations('/api/security/break-glass', 'operation', {
+  request: requiring(breakGlassFields, 'scope', 'reason'),
+  approve: requiring(breakGlassFields, 'grantId'),
+  revoke: requiring(breakGlassFields, 'grantId'),
+})
 
 export const BreakGlassManageAction = new Action({
   name: 'BreakGlassManageAction',
@@ -292,6 +303,8 @@ const combineFields = {
   }), { minItems: 2, maxItems: 32 }),
 }
 
+publishOperations('/api/security/shamir-escrow', 'operation', { split: splitFields, combine: combineFields })
+
 export const ShamirEscrowAction = new Action({
   name: 'ShamirEscrowAction',
   description: 'Split or reconstruct a holding recovery seed using GF(256) Shamir Secret Sharing (k-of-n)',
@@ -402,6 +415,8 @@ const leaseFields = {
   ttlSeconds: maybe.number({ min: 1, description: 'Held between 60 and 14400. 900 when left out' }),
 }
 
+publishOperations('/api/security/secret-leases', 'operation', { issue: leaseFields, revoke_prefix: { prefix: leaseFields.prefix } })
+
 export const SecretLeaseAction = new Action({
   name: 'SecretLeaseAction',
   description: 'Issue ephemeral holding secret leases or bulk-revoke active leases by prefix',
@@ -446,6 +461,14 @@ const macaroonFields = {
   subject: need.string({ maxLength: 32 }),
   caveats: need.array(need.string({ maxLength: 200 }), { minItems: 1, maxItems: 30 }),
 }
+
+const macaroonToken = need.json('The macaroon as it was minted')
+publishOperations('/api/security/macaroon', 'operation', {
+  mint: macaroonFields,
+  attenuate: { token: macaroonToken, caveat: need.string() },
+  verify: { token: macaroonToken, parcel: maybe.string(), action: maybe.string() },
+  revoke: { identifier: need.string() },
+})
 
 export const MacaroonCapabilityAction = new Action({
   name: 'MacaroonCapabilityAction',
@@ -531,6 +554,8 @@ const sealFields = {
   kekId: maybe.string({ maxLength: 64 }),
   resourceLabel: maybe.string({ maxLength: 120 }),
 }
+
+publishOperations('/api/security/envelope-kms', 'operation', { seal: sealFields, open: { envelope: need.json('The envelope as it was sealed') } })
 
 export const EnvelopeKmsAction = new Action({
   name: 'EnvelopeKmsAction',

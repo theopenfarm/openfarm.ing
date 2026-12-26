@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { auditRegulatoryPolicySunsets } from '../../Commands/OpsSunsetAudit'
 import { gates } from '../../Gates'
-import { assessmentRefusal, jsonBodyOf, MAX_REQUEST_TEXT, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, jsonBodyOf, MAX_REQUEST_TEXT, maybe, need, parseAssessmentInput, publishOperations, publishRequest } from '../../Support/assessment'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { CHAOS_DRILL_SCENARIOS, runCyberPhysicalChaosDrill } from '../../Support/security/chaos-drill'
 import { attestArtifactSlsa, buildProjectCycloneDxSbom, verifyArtifactSlsa } from '../../Support/security/cra-sbom-slsa'
@@ -93,6 +93,8 @@ const attestationCheckFields = {
   expectedContent: maybe.string({ maxLength: MAX_REQUEST_TEXT }),
 }
 
+publishOperations('/api/security/slsa-attest', 'operation', { attest: attestFields, verify: attestationCheckFields })
+
 export const SlsaAttestAction = new Action({
   name: 'SlsaAttestAction',
   description: 'Create or verify Ed25519 in-toto / SLSA v1.0 build provenance attestations',
@@ -158,6 +160,8 @@ const chaosDrillFields = {
   hasLocalFailSafeCache: maybe.boolean(),
   upsRuntimeMinutes: maybe.number({ min: 0, max: 100_000 }),
 }
+
+publishRequest('/api/security/chaos-drill', chaosDrillFields)
 
 export const ChaosDrillAction = new Action({
   name: 'ChaosDrillAction',

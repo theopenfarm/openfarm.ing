@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
-import { assessmentRefusal, bodyOrForm, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, bodyOrForm, maybe, need, parseAssessmentInput, publishRequest } from '../../Support/assessment'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { checkVeterinaryDispatchClearance, listVeterinaryTreatments, LIVESTOCK_DISPATCH_ACTIVITIES, recordVeterinaryTreatment, voidVeterinaryTreatment, WITHDRAWAL_DAYS_MAX } from '../../Support/herding/veterinary-withdrawal'
@@ -65,6 +65,8 @@ const treatmentFields = {
   administeredAt: maybe.timestamp(),
   vetPrescriptionRef: maybe.string(),
 }
+
+publishRequest('/api/herding/veterinary', treatmentFields)
 
 export const VeterinaryTreatmentRecordAction = new Action({
   name: 'VeterinaryTreatmentRecordAction',

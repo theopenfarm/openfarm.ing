@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput, publishOperations, requiring } from '../../Support/assessment'
 import { inBackground } from '../../Support/background'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { publishLoneWorkerShift } from '../../Support/notifications/live-activity'
@@ -57,6 +57,16 @@ const laborFields = {
   hoursRestSinceLastShift: need.number({ min: 0, max: 100_000 }),
   wbgtTempC: need.number({ min: -60, max: 70 }),
 }
+
+publishOperations('/api/security/lone-worker', 'operation', {
+  start: requiring(loneWorkerFields, 'taskType', 'locationLabel', 'ropsAndPtoChecked'),
+  check_in: requiring(loneWorkerFields, 'sessionId'),
+  close: requiring(loneWorkerFields, 'sessionId'),
+  end: requiring(loneWorkerFields, 'sessionId'),
+  list: {},
+  check_overdue: {},
+  evaluate_labor: laborFields,
+})
 
 export const LoneWorkerAction = new Action({
   name: 'LoneWorkerAction',

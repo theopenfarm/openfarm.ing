@@ -285,6 +285,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/demo-account.test.ts` | `demo:account` attaches the busiest farm, detaches, and `--dry-run` changes nothing |
 | `tests/unit/app-command-names.test.ts` | No app command registers or declares a name a built-in command already has |
 | `tests/unit/sbom-lockfile.test.ts` | The CycloneDX SBOM built from `bun.lock` |
+| `tests/unit/request-schemas.test.ts` | Each endpoint that reads its own body publishes, per operation, exactly the fields it refuses to do without |
 | `tests/unit/openapi-contract.test.ts` | OpenAPI 3.1 parity against `routes/api.ts`, CORS headers, and `/rescue/**` hardening |
 | `tests/unit/server-header-rules.test.ts` | Path header rules in `config/server.ts` match, keep private pages out of caches, and leave API caching to each action |
 | `tests/unit/platform-slo.test.ts` | The error budget counts real API answers over 28 days, and says so when there are none |

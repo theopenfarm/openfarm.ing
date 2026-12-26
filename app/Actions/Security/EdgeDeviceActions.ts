@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { problemResponse } from '../../Support/problem-response'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
-import { assessmentRefusal, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, jsonBodyOf, maybe, need, parseAssessmentInput, publishOperations, publishRequest } from '../../Support/assessment'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { verifyDockMtlsPin } from '../../Support/security/canary-mtls'
@@ -34,6 +34,8 @@ const bootstrapFields = {
   label: maybe.string({ maxLength: 120 }),
   ttlSeconds: maybe.integer({ min: 60, max: 3600, description: '900 when left out' }),
 }
+
+publishRequest('/api/security/devices/bootstrap', bootstrapFields)
 
 export const EdgeBootstrapAction = new Action({
   name: 'EdgeBootstrapAction',
@@ -72,6 +74,8 @@ const enrollFields = {
   challengeSignatureBase64Url: need.string({ maxLength: 512 }),
 }
 
+publishRequest('/api/security/devices/enroll', enrollFields)
+
 export const EdgeEnrollAction = new Action({
   name: 'EdgeEnrollAction',
   description: 'Exchange a single-use bootstrap token and Ed25519 CSR signature to pin edge hardware identity',
@@ -104,6 +108,10 @@ const rotateFields = {
   newPublicKeyPem: maybe.string({ maxLength: 4096 }),
   graceSeconds: maybe.integer({ min: 0, max: 86_400, description: '3600 when left out' }),
 }
+
+publishRequest('/api/security/devices/rotate', rotateFields, {
+  anyOf: [{ required: ['newPublicKeyPem'] }, { required: ['revoke'], properties: { revoke: { const: true } } }],
+})
 
 export const EdgeRotateKeyAction = new Action({
   name: 'EdgeRotateKeyAction',
@@ -157,6 +165,9 @@ export const EdgeRotateKeyAction = new Action({
   },
 })
 
+const mtlsFields = { presentedSha256: need.string(), certNotAfterIso: maybe.timestamp() }
+publishRequest('/api/security/mtls-verify', mtlsFields)
+
 export const MtlsVerifyAction = new Action({
   name: 'MtlsVerifyAction',
   description: 'Verify a dock or rover client X.509 mTLS certificate SHA-256 pin and renewal window',
@@ -169,7 +180,7 @@ export const MtlsVerifyAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
     if (!scoped.ok)
       return scoped.response
-    const parsed = parseAssessmentInput({ presentedSha256: need.string(), certNotAfterIso: maybe.timestamp() }, jsonBodyOf(request))
+    const parsed = parseAssessmentInput(mtlsFields, jsonBodyOf(request))
     if (!parsed.ok)
       return assessmentRefusal(parsed)
     // Load mTLS certificate pins strictly from the holding's server-side enrolled edge device registry.
@@ -205,6 +216,8 @@ const entitlementCheckFields = {
   expectedHardwareId: maybe.string({ maxLength: 64 }),
   requiredFeature: maybe.string({ maxLength: 64 }),
 }
+
+publishOperations('/api/security/edge-entitlements', 'operation', { sign: entitlementFields, verify: entitlementCheckFields })
 
 export const EdgeEntitlementAction = new Action({
   name: 'EdgeEntitlementAction',
@@ -308,6 +321,8 @@ const dpopFields = {
   expectedJkt: maybe.string(),
 }
 
+publishRequest('/api/security/dpop-verify', dpopFields)
+
 export const DpopVerifyAction = new Action({
   name: 'DpopVerifyAction',
   description: 'Verify an RFC 9449 Ed25519 DPoP proof-of-possession JWT with SQLite jti anti-replay',
@@ -340,6 +355,8 @@ const bloomFields = {
   revokedIds: need.array(need.string(), { maxItems: 500 }),
 }
 
+publishRequest('/api/security/bloom-revocation', bloomFields)
+
 export const BloomRevocationAction = new Action({
   name: 'BloomRevocationAction',
   description: 'Build a compact base64 Island-Mode Bloom revocation filter for offline edge docks',
@@ -371,6 +388,8 @@ const clockFields = {
   maxPastSkewMs: maybe.number({ min: 0, max: 86_400_000, description: '5000 when left out' }),
   maxFutureSkewMs: maybe.number({ min: 0, max: 86_400_000, description: '2000 when left out' }),
 }
+
+publishOperations('/api/security/clock-cert-guard', 'mode', { clock: clockFields, cert: certificateFields })
 
 export const ClockCertGuardAction = new Action({
   name: 'ClockCertGuardAction',

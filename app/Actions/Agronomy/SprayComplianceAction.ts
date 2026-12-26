@@ -9,7 +9,7 @@ import {
   evaluateDeltaTSprayWindow,
 } from '../../Support/agronomy/spray-compliance'
 import { fetchFieldWeather } from '../../Support/agronomy/weather-provider'
-import { AssessmentRefusal, assessmentRefusal, bodyOrForm, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, bodyOrForm, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput, publishRequest } from '../../Support/assessment'
 import { holdingId } from '../../Support/farmer-ownership'
 import { forecastDockEnergyAutonomy } from '../../Support/fleet/dock-energy'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
@@ -80,6 +80,8 @@ const SPRAY_RECORD_FIELDS = {
   deltaTC: maybe.number({ min: 0, max: 40 }),
   waterwayBufferM: maybe.number({ min: 0, max: 10_000 }),
 }
+
+publishRequest('/api/compliance/spray-journal', SPRAY_RECORD_FIELDS)
 
 export const SprayJournalRecordAction = new Action({
   name: 'SprayJournalRecordAction',
@@ -180,6 +182,16 @@ export const WeatherWindowAction = defineAssessment({
     pyrethroidMixNote: BEE_FIELDS.pyrethroidMixNote,
     hiveDistanceM: BEE_FIELDS.hiveDistanceM,
     beekeeperConsent: BEE_FIELDS.beekeeperConsent,
+  },
+  rules: {
+    anyOf: [{ required: ['latitude', 'longitude'] }, { required: ['airTempC', 'relativeHumidityPercent'] }],
+    dependentRequired: {
+      latitude: ['longitude'],
+      longitude: ['latitude'],
+      airTempC: ['relativeHumidityPercent'],
+      relativeHumidityPercent: ['airTempC'],
+      beeClass: Object.entries(BEE_FIELDS).filter(([key, field]) => field.required && key !== 'beeClass').map(([key]) => key),
+    },
   },
   evaluate: async (input, request) => {
     // Weather is looked up only for a position the caller gives: a spray

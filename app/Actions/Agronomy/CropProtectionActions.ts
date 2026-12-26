@@ -26,7 +26,7 @@ import { CHEMICAL_FAMILIES, DRIFT_REDUCTION_CLASSES, evaluateTankMixPlan, FORMUL
 import { evaluateThermalInversionSpray } from '../../Support/agronomy/thermal-inversion-spray'
 import { evaluateWsgProtectionZone, WSG_ZONES } from '../../Support/agronomy/water-protection-wsg-check'
 import { evaluateWeedThreshold } from '../../Support/agronomy/weed-threshold'
-import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, bodyOrForm, defineAssessment, maybe, need, parseAssessmentInput, publishRequest } from '../../Support/assessment'
 import { recordsUnavailable, seeOther, wantsHtml } from '../../Support/formResponse'
 import { evaluateDriftBufferZones, isSensitiveFeatureGeometry, SENSITIVE_FEATURE_KINDS } from '../../Support/geospatial/buffer-zones'
 import { defineLedgerVoid } from '../../Support/ledger-void-action'
@@ -177,6 +177,8 @@ const LOCKOUT_FIELDS = {
   // Left out, the intervals run from now, which is never too early.
   sprayedAt: maybe.timestamp(),
 }
+
+publishRequest('/api/agronomy/phi-rei', LOCKOUT_FIELDS)
 
 export const PhiReiLockoutCreateAction = new Action({
   name: 'PhiReiLockoutCreateAction',

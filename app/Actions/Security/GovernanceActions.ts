@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { assessmentRefusal, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, jsonBodyOf, maybe, need, parseAssessmentInput, publishOperations, publishRequest } from '../../Support/assessment'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { AI_ACT_DOMAINS, AI_ACT_RISK_TIERS, listHoldingAiDecisions, recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance } from '../../Support/security/ai-act-ledger'
 import { recordHoldingConsent, verifyHoldingConsentState } from '../../Support/security/consent-siem'
@@ -49,6 +49,8 @@ const aiDecisionFields = {
   confidence: maybe.json('0 to 1'),
   sensorAgeMinutes: maybe.json('Minutes, 0 or more'),
 }
+
+publishOperations('/api/security/ai-act', 'operation', { record: aiDecisionFields, review: aiReviewFields })
 
 export const AiActDecisionRecordAction = new Action({
   name: 'AiActDecisionRecordAction',
@@ -123,6 +125,9 @@ const consentFields = {
   granted: need.boolean(),
 }
 
+const consentCheckFields = { ...consentSubjectFields, requiredVersion: maybe.string() }
+publishOperations('/api/security/consents', 'operation', { record: consentFields, verify: consentCheckFields })
+
 export const ConsentLedgerAction = new Action({
   name: 'ConsentLedgerAction',
   description: 'Record or verify GDPR Art. 7 hash-chained consent state for farm privacy and data-sharing purposes',
@@ -141,7 +146,7 @@ export const ConsentLedgerAction = new Action({
     if (!asked.ok)
       return assessmentRefusal(asked)
     if (asked.input.operation === 'verify') {
-      const question = parseAssessmentInput({ ...consentSubjectFields, requiredVersion: maybe.string() }, body)
+      const question = parseAssessmentInput(consentCheckFields, body)
       if (!question.ok)
         return assessmentRefusal(question)
       const { subjectId, purpose, requiredVersion } = question.input
@@ -173,6 +178,8 @@ const insuranceFields = {
   floodPumpsRedundant: maybe.boolean(),
   offlineIslandBackupReady: maybe.boolean(),
 }
+
+publishRequest('/api/security/insurance-actuarial', insuranceFields)
 
 export const InsuranceActuarialAction = new Action({
   name: 'InsuranceActuarialAction',
@@ -221,6 +228,8 @@ const benchmarkFields = {
   epsilon: maybe.number({ min: 0.1, max: 2 }),
   sensitivity: maybe.number({ min: 0.0001, max: 1_000_000, description: 'How far one holding can move the average. 0.35 when left out' }),
 }
+
+publishRequest('/api/security/coop-benchmarks', benchmarkFields)
 
 export const CoopPrivacyBenchmarkAction = new Action({
   name: 'CoopPrivacyBenchmarkAction',

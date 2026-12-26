@@ -8,7 +8,7 @@ import { evaluateOilseedRapeAutumn } from '../../Support/agronomy/oilseed-rape-a
 import { computeVariableSeedingPlan } from '../../Support/agronomy/seeding-rate'
 import { evaluateSpectralPass } from '../../Support/agronomy/spectral-indices'
 import { analyzeStripTrial } from '../../Support/agronomy/strip-trial'
-import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput, publishRequest } from '../../Support/assessment'
 import { holdingId } from '../../Support/farmer-ownership'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requireScopedHolding } from '../../Support/session'
@@ -109,6 +109,8 @@ const BRIEFING_FIELDS = {
   slurryH2sPpm: maybe.number({ min: 0 }),
   slurryO2Pct: maybe.number({ min: 0, max: 100 }),
 }
+
+publishRequest('/api/agronomy/briefing', { fieldId: maybe.integer({ min: 1 }), ...BRIEFING_FIELDS })
 
 export const GroundedBriefingAction = new Action({
   name: 'GroundedBriefingAction',

@@ -5,7 +5,7 @@ import { rateLimit } from '@stacksjs/router'
 import { Buffer } from 'node:buffer'
 import { createPublicKey, verify } from 'node:crypto'
 import { holdingReport } from '../../Support/agronomy/holding-report'
-import { assessmentRefusal, jsonBodyOf, MAX_REQUEST_TEXT, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { assessmentRefusal, jsonBodyOf, MAX_REQUEST_TEXT, maybe, need, parseAssessmentInput, publishOperations, publishRequest, requiring } from '../../Support/assessment'
 import { holdingForAction } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { buildSignedComplianceBundle } from '../../Support/security/audit-bundle'
@@ -186,6 +186,8 @@ function isCommittable(payload: unknown): payload is string | Record<string, unk
   return typeof payload === 'string' || (typeof payload === 'object' && payload !== null)
 }
 
+publishOperations('/api/security/commit-reveal', 'operation', { lock: commitmentFields, reveal: revealFields })
+
 export const CommitRevealAction = new Action({
   name: 'CommitRevealAction',
   description: 'Lock a SHA-256 cryptographic commitment or verify a commit-reveal proof for mission plans and sealed bids',
@@ -252,6 +254,8 @@ const keyTransparencyFields = {
   action: need.oneOf(['register', 'rotate', 'revoke']),
   proofSignatureBase64Url: maybe.string({ maxLength: 1000 }),
 }
+
+publishRequest('/api/security/key-transparency', requiring(keyTransparencyFields, 'proofSignatureBase64Url'))
 
 export const KeyTransparencyAppendAction = new Action({
   name: 'KeyTransparencyAppendAction',
@@ -425,6 +429,8 @@ const manifestFields = {
   chunkSizeBytes: maybe.integer({ min: 1024, max: MAX_CHUNK_SIZE_BYTES, description: '262144 when left out' }),
 }
 
+publishOperations('/api/security/detached-jws', 'operation', { manifest: manifestFields, sign: jwsSignFields, verify: jwsVerifyFields })
+
 export const DetachedJwsManifestAction = new Action({
   name: 'DetachedJwsManifestAction',
   description: 'Sign or verify RFC 7797 Ed25519 detached JWS payloads and SHA-256 chunked survey/ISOXML manifests',
@@ -507,6 +513,8 @@ const pseudonymFields = {
   identifier: need.string({ maxLength: 128 }),
   preservePrefixLength: maybe.integer({ min: 0, max: 6 }),
 }
+
+publishOperations('/api/security/fpe-attestation', 'operation', { pseudonymize: pseudonymFields, attest: attestationClaimFields, set_policy: attestationPolicyFields })
 
 export const FpeAttestationAction = new Action({
   name: 'FpeAttestationAction',
@@ -603,6 +611,11 @@ const receiptFields = {
   target: need.string({ maxLength: 120 }),
   payload: maybe.string({ maxLength: MAX_RECEIPT_PAYLOAD_BYTES }),
 }
+
+publishOperations('/api/security/signed-receipt', 'operation', {
+  issue: receiptFields,
+  verify: { receipt: need.json('The receipt as it was issued'), expectedPayload: maybe.string({ maxLength: MAX_RECEIPT_PAYLOAD_BYTES }) },
+})
 
 export const SignedReceiptAction = new Action({
   name: 'SignedReceiptAction',

@@ -9,7 +9,7 @@ import { listHarvestLots, LOT_STAGES, LotRefusal, recordHarvestLotEvent, verifyH
 import { evaluateOrganicCertificationAudit, ORGANIC_CROP_KINDS } from '../../Support/agronomy/organic-audit'
 import { evaluatePlasticsRecycling } from '../../Support/agronomy/plastics-recycling'
 import { evaluateSeedPassport } from '../../Support/agronomy/seed-passport'
-import { AssessmentRefusal, assessmentRefusal, bodyOrForm, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, bodyOrForm, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput, publishOperations, publishRequest } from '../../Support/assessment'
 import { recordsUnavailable, seeOther, wantsHtml } from '../../Support/formResponse'
 import { wallTimeToIso } from '../../Support/local-time'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -50,6 +50,18 @@ const LOT_FIELDS = {
   occurredAt: maybe.string(),
   sources: maybe.array(need.object({ lotCode: need.string({ maxLength: 48 }), tonnes: need.number({ min: 0 }) })),
 }
+
+/** What the ledger asks of a stage beyond the fields every event has. */
+const STAGE_NEEDS: Partial<Record<typeof LOT_STAGES[number], string[]>> = {
+  harvest: ['tonnes'],
+  silo_intake: ['siloId'],
+  buyer_delivery: ['buyerRef', 'tonnes'],
+  blend: ['sources'],
+  harvest_review: ['evidenceRef'],
+}
+publishRequest('/api/agronomy/lots', LOT_FIELDS, {
+  allOf: Object.entries(STAGE_NEEDS).map(([stage, required]) => ({ if: { properties: { stage: { const: stage } } }, then: { required } })),
+})
 
 export const HarvestLotRecordAction = new Action({
   name: 'HarvestLotRecordAction',
@@ -244,6 +256,8 @@ export const HofladenRecallAction = defineAssessment({
     }
   },
 })
+// Each mode needs its own fields, which the one list above cannot say.
+publishOperations('/api/agronomy/hofladen-recall', 'mode', { label: LABEL_FIELDS, recall: RECALL_FIELDS }, { keyRequired: true })
 
 export const SeedPassportAction = defineAssessment({
   name: 'SeedPassportAction',

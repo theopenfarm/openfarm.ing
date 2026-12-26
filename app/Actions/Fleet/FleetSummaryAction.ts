@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
-import { AssessmentRefusal, assessmentRefusal, jsonBodyOf, need, parseAssessmentInput } from '../../Support/assessment'
+import { AssessmentRefusal, assessmentRefusal, jsonBodyOf, need, parseAssessmentInput, publishRequest } from '../../Support/assessment'
 import { holdingsForAction, refuseHolding, requestedHolding } from '../../Support/holding-request'
 import type { FleetAssetRecord } from '../../Support/fleet/maintenance'
 import { contractorBilling } from '../../Support/fleet/contractor-tickets'
@@ -101,6 +101,8 @@ export const FleetSummaryAction = new Action({
     }, { headers: { ...PRIVATE_JSON, ...extraHeaders } })
   },
 })
+
+publishRequest('/api/fleet/conflicts', conflictFields)
 
 /**
  * `POST /api/fleet/conflicts`
