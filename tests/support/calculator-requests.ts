@@ -161,7 +161,8 @@ export const AGRONOMY_CALCULATORS: [Calculator, string, Record<string, unknown>]
   [PflSchGGateAction, 'pflschg-gate', {
     operatorSachkundeId: 'SK-1', lastFortbildungDateIso: '2026-02-10T00:00:00Z', sprayerInspectionExpiresAtIso: '2028-06-30T00:00:00Z',
     applicationPlatform: 'tractor_boom', bvlRegistrationNo: '024120-00', productName: 'Test product', productAuthorisationExpiresAtIso: '2029-12-31T00:00:00Z',
-    requiredJkiDriftClassPct: 50, installedJkiDriftClassPct: 90, requiredWaterwayBufferM: 10, actualWaterwayDistanceM: 25, slopeTowardWaterPercent: 1,
+    requiredJkiDriftClassPct: 50, installedJkiDriftClassPct: 90, revokedImmediateBan: false,
+    productCarriesNw800DrainageBan: false, productCarriesNgGroundwaterBan: false, requiredWaterwayBufferM: 10, actualWaterwayDistanceM: 25, slopeTowardWaterPercent: 1,
     operatorPpeVerified: true, ipmThresholdVerified: true, nonChemicalAlternativesEvaluated: true, sealedOrNonAgriculturalSurface: false,
     inPflSchAnwVProtectedArea: false, cropEppoCode: 'TRZAW', iacsParcelOrCoords: 'DENILI0412340001',
   }],
@@ -185,7 +186,7 @@ export const AGRONOMY_CALCULATORS: [Calculator, string, Record<string, unknown>]
   [PppDisposalAction, 'ppp-disposal-check', {
     bannedOrExpiredUnitsCount: 0, quarantinedSeparatelyFromActiveStock: true, emptyContainersTripleOrPressureRinsed: true,
     emptyContainersDrainedDriedCapsRemoved: true, disposedViaPamiraOrLicensedCollector: true, burnedOrMunicipalWasteUsed: false,
-    rinsateHandling: 'in_field_1_to_10_dilution_on_treated_crop',
+    rinsateHandling: 'closed_phytobac_or_biobed',
   }],
   [SeedBiocontrolAction, 'seed-biocontrol-check', {
     lotOrBatchName: 'LOT-1', isRegulatedPlantMaterial: false, quarantinePestSuspected: false, isFarmSavedSeedNachbau: false, releasesBiologicalControlAgent: false,

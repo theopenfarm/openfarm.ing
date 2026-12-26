@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -55,7 +56,9 @@ export function evaluateGaecCapConditionality(input: GaecCapConditionalityInput)
     breachedStandards.push('GAEC_4')
     violations.push(`GLÖZ 4 (GAPKondV §15): waterway buffer strip (${input.waterwayBufferStripM} m) is below the mandatory 3 m no-PPP / no-fertiliser CAP minimum.`)
   }
-  if ((input.erosionClass === 'KWasser1' || input.erosionClass === 'KWasser2') && input.winterPloughingPerformedDecToFeb) {
+  if (input.erosionClass !== 'none')
+    requireFacts(`the parcel is in erosion class ${input.erosionClass}`, { winterPloughingPerformedDecToFeb: input.winterPloughingPerformedDecToFeb })
+  if (input.erosionClass !== 'none' && input.winterPloughingPerformedDecToFeb) {
     breachedStandards.push('GAEC_5')
     violations.push(`GLÖZ 5 (GAPKondV §16): ploughing on ${input.erosionClass} water-erosion parcels between 1 December and 15 February is prohibited.`)
   }

@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { BVL_REG_NO_RE } from './spray-compliance'
 
@@ -40,7 +41,7 @@ export interface PflSchGGateInput {
   /** Active BVL authorisation expiry date. */
   productAuthorisationExpiresAtIso: string
   /** True if the product was revoked with immediate ban for human/environmental health (zero Aufbrauchfrist). */
-  revokedImmediateBan?: boolean
+  revokedImmediateBan: boolean
   /** Optional statutory use-up deadline (Aufbrauchfrist, max 18 months after expiry under PflSchG §12(5) / Art. 46). */
   useUpDeadlineIso?: string
   /** Required JKI drift-reduction nozzle class from product NT/NW Auflage (0, 50, 75, 90 %). */
@@ -56,11 +57,11 @@ export interface PflSchGGateInput {
   /** Field slope toward surface water (%). Above 2 % triggers NW701/NW706 20 m vegetated runoff strip check. */
   slopeTowardWaterPercent: number
   vegetatedRunoffStripM?: number
-  /** True when the parcel is tile-drained and product carries NW800 drainage restriction. */
+  /** Whether the label carries the NW800 drainage restriction; then the parcel's drains have to be known. */
+  productCarriesNw800DrainageBan: boolean
   parcelTileDrained?: boolean
-  productCarriesNw800DrainageBan?: boolean
-  /** True when parcel lies in a groundwater/karst sensitivity zone and product carries NG restriction. */
-  productCarriesNgGroundwaterBan?: boolean
+  /** Whether the label carries an NG groundwater restriction; then the parcel's groundwater zone has to be known. */
+  productCarriesNgGroundwaterBan: boolean
   inGroundwaterSensitivityZone?: boolean
   /** Operator PPE confirmed against BVL SB-Auflagen (gloves, protective suit, visor/respirator). */
   operatorPpeVerified: boolean
@@ -100,6 +101,10 @@ export interface PflSchGGateVerdict {
 const THREE_YEARS_MS = (3 * 365 + 1) * 86_400_000
 
 export function evaluatePflSchGGate(input: PflSchGGateInput): PflSchGGateVerdict {
+  if (input.productCarriesNw800DrainageBan)
+    requireFacts('the label carries NW800', { parcelTileDrained: input.parcelTileDrained })
+  if (input.productCarriesNgGroundwaterBan)
+    requireFacts('the label carries an NG groundwater condition', { inGroundwaterSensitivityZone: input.inGroundwaterSensitivityZone })
   const violations: string[] = []
   const warnings: string[] = []
   const legalReferences = [
@@ -165,8 +170,9 @@ export function evaluatePflSchGGate(input: PflSchGGateInput): PflSchGGateVerdict
   }
   else {
     const useUpMs = input.useUpDeadlineIso ? Date.parse(input.useUpDeadlineIso) : Number.NaN
-    const maxStatutoryGraceMs = authExpMs + 18 * 31 * 86_400_000
-    if (Number.isFinite(useUpMs) && useUpMs >= nowMs && useUpMs <= maxStatutoryGraceMs) {
+    const latestUseUp = new Date(authExpMs)
+    latestUseUp.setUTCMonth(latestUseUp.getUTCMonth() + 18)
+    if (Number.isFinite(useUpMs) && useUpMs >= nowMs && useUpMs <= latestUseUp.getTime()) {
       authorisationState = 'grace_use_up_period'
       warnings.push(`PflSchG §12(5): product is in its statutory Aufbrauchfrist (use-up period until ${new Date(useUpMs).toISOString().slice(0, 10)}); remaining stock must be disposed of as hazardous waste afterwards.`)
     }

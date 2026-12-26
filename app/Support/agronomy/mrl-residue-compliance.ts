@@ -28,11 +28,13 @@ export interface MrlResidueInput {
 export interface MrlResidueVerdict {
   standard: 'EU-396-2005-178-2002-MRL-Residue-v1'
   marketReleasePermitted: boolean
-  rasffNotificationArt19Required: boolean
+  /** null while the acute reference dose is not known: then the acute risk was not assessed. */
+  rasffNotificationArt19Required: boolean | null
   effectiveCeilingMgPerKg: number
   mrlUtilizationPct: number
   violations: string[]
   warnings: string[]
+  notAssessed: string[]
   legalReferences: string[]
   certificateSha256: string
 }
@@ -54,7 +56,11 @@ export function evaluateMrlResidueCompliance(input: MrlResidueInput): MrlResidue
     ? Number(((input.measuredResidueMgPerKg / effectiveCeilingMgPerKg) * 100).toFixed(1))
     : 999
 
-  let rasffNotificationArt19Required = false
+  const notAssessed: string[] = []
+  // No residue, no acute dose. Anything above that needs the share of the ARfD to be judged.
+  let rasffNotificationArt19Required: boolean | null = input.arfdUtilizationPct === undefined && input.measuredResidueMgPerKg > 0 ? null : false
+  if (rasffNotificationArt19Required === null)
+    notAssessed.push('Acute risk and the Art. 19 withdrawal duty: arfdUtilizationPct was not given.')
 
   if (!input.substanceAuthorisedForCrop && input.measuredResidueMgPerKg > defaultLoq) {
     violations.push(`Reg. (EC) 396/2005 Art. 18(1)(b): unauthorised substance "${input.activeSubstance}" detected at ${input.measuredResidueMgPerKg} mg/kg (> 0.01 mg/kg default LOQ); lot blocked from market (Verkehrsverbot).`)
@@ -88,6 +94,7 @@ export function evaluateMrlResidueCompliance(input: MrlResidueInput): MrlResidue
     mrlUtilizationPct,
     violations,
     warnings,
+    notAssessed,
     legalReferences,
   }
 

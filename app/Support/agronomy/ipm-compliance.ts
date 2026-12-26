@@ -35,11 +35,33 @@ export interface IpmComplianceInput {
 export interface IpmComplianceVerdict {
   standard: 'DE-PflSchG-3-EU-2009-128-IPM-v1'
   compliant: boolean
-  resistanceRotationRisk: 'low' | 'high_consecutive_moa'
+  /** `not_assessed` when a group in the spray history cannot be read. */
+  resistanceRotationRisk: 'low' | 'high_consecutive_moa' | 'not_assessed'
   violations: string[]
   warnings: string[]
   legalReferences: string[]
   auditSha256: string
+}
+
+/** HRAC letters used until 2020 and the numbers that replaced them. F3 became several groups, so it cannot be read. */
+const HRAC_LETTERS: Record<string, string> = { A: '1', B: '2', C1: '5', C2: '5', C3: '6', D: '22', E: '14', F1: '12', F2: '27', F4: '13', G: '9', H: '10', I: '18', K1: '3', K2: '23', K3: '15', L: '29', N: '15', O: '4' }
+
+/**
+ * "FRAC 3", "FRAC-03", "Gruppe 3" and "3" are one group, so is an IRAC or HRAC subgroup
+ * and its main group. Null when no group can be read from the text.
+ */
+function modeOfActionGroup(text: string): { scheme: string | null, code: string } | null {
+  const match = /^(FRAC|IRAC|HRAC|WSSA)?(?:CODE|GRUPPE|GROUP|GROEP|MOA)?([A-Z]{0,2}\d{1,3}|[A-O])[A-Z]?$/.exec(text.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+  if (!match)
+    return null
+  const scheme = match[1] === 'WSSA' ? 'HRAC' : match[1] ?? null
+  const code = match[2]!.replace(/^([A-Z]*)0+(?=\d)/, '$1')
+  if (/^\d/.test(code))
+    return { scheme, code }
+  if (scheme === 'HRAC')
+    return HRAC_LETTERS[code] ? { scheme, code: HRAC_LETTERS[code] } : null
+  // A letter alone may be an old HRAC group or a FRAC one ("M5" and "BM2" are FRAC's own).
+  return scheme === null && /^[A-LNO]\d?$/.test(code) ? null : { scheme, code }
 }
 
 export function evaluateIpmCompliance(input: IpmComplianceInput): IpmComplianceVerdict {
@@ -63,22 +85,26 @@ export function evaluateIpmCompliance(input: IpmComplianceInput): IpmComplianceV
     warnings.push('Dir. 2009/128/EC Annex III Principle 6: consider precision spot-spraying or reduced-rate zone prescriptions to minimize active-substance load.')
 
   const planned = input.plannedMoaGroup.trim().toUpperCase()
-  const prior = input.priorSeasonMoaGroups.map(m => m.trim().toUpperCase()).filter(Boolean)
-  const consecutiveRepeat = Boolean(planned) && prior.length > 0 && prior[prior.length - 1] === planned
-  const seasonCount = planned ? prior.filter(m => m === planned).length : 0
+  const plannedGroup = modeOfActionGroup(planned)
+  const prior = input.priorSeasonMoaGroups.map(modeOfActionGroup)
+  const unreadable = input.priorSeasonMoaGroups.filter((_, index) => prior[index] === null)
+  // Without a scheme on both sides the number alone has to do, which can only find more repeats.
+  const repeats = prior.map(group => group !== null && plannedGroup !== null && group.code === plannedGroup.code
+    && (group.scheme === null || plannedGroup.scheme === null || group.scheme === plannedGroup.scheme))
+  const consecutiveRepeat = repeats.at(-1) === true
+  const seasonCount = repeats.filter(Boolean).length
   const resistanceRotationRisk: IpmComplianceVerdict['resistanceRotationRisk'] = consecutiveRepeat || seasonCount >= 2
     ? 'high_consecutive_moa'
-    : 'low'
+    : plannedGroup === null || unreadable.length > 0 ? 'not_assessed' : 'low'
 
-  if (!planned) {
-    violations.push('Dir. 2009/128/EC Annex III Principle 7: specify the FRAC/IRAC/HRAC mode-of-action group for resistance management.')
-  }
-  else if (consecutiveRepeat) {
+  if (plannedGroup === null)
+    violations.push('Dir. 2009/128/EC Annex III Principle 7: specify the FRAC/IRAC/HRAC mode-of-action group for resistance management (e.g. "FRAC 3").')
+  else if (unreadable.length > 0)
+    violations.push(`Dir. 2009/128/EC Annex III Principle 7: the rotation cannot be checked, because these entries name no mode-of-action group: ${unreadable.map(entry => `"${entry}"`).join(', ')}.`)
+  if (consecutiveRepeat)
     violations.push(`Dir. 2009/128/EC Annex III Principle 7: consecutive application of identical mode-of-action group "${planned}" on ${input.parcelName} violates anti-resistance rotation; rotate MoA.`)
-  }
-  else if (seasonCount >= 2) {
+  else if (seasonCount >= 2)
     warnings.push(`Mode-of-action group "${planned}" already applied ${seasonCount} times this season on ${input.parcelName}; switch mode of action to slow resistance.`)
-  }
 
   if (!input.operatorPpeVerified) {
     violations.push('BVL SB/SS/SF clauses & GefStoffV: verify mandatory operator PPE (chemical-resistant gloves, protective suit, eye/face shield) before mixing and loading.')

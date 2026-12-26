@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -49,6 +50,7 @@ export function evaluateSeedAndBiocontrolCompliance(input: SeedAndBiocontrolInpu
     violations.push('Reg. (EU) 2016/2031 Art. 14: suspected Union quarantine pest triggers immediate mandatory notification to Pflanzenschutzdienst and parcel/lot movement halt.')
   }
   if (input.isFarmSavedSeedNachbau) {
+    requireFacts('the seed is farm-saved', { isProtectedHybridVariety: input.isProtectedHybridVariety })
     if (input.isProtectedHybridVariety)
       violations.push('German SortG §10a(2): farm-saved seed (Nachbau) propagation of protected hybrid varieties is unlawful without breeder licence.')
     if (input.nachbauDeclarationFiled !== true)

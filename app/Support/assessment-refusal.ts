@@ -14,3 +14,13 @@ export class AssessmentRefusal extends RangeError {
     this.missingFields = missingFields
   }
 }
+
+/**
+ * Refuses a case that turns on facts nobody gave, naming them: `because` says
+ * what makes them count here, e.g. "treated seed is sown".
+ */
+export function requireFacts(because: string, facts: Record<string, unknown>): void {
+  const missing = Object.keys(facts).filter(name => facts[name] === undefined || facts[name] === null || facts[name] === '')
+  if (missing.length > 0)
+    throw new AssessmentRefusal(`Required: ${missing.join(', ')}, because ${because}.`, missing)
+}

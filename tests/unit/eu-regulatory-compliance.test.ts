@@ -1,5 +1,6 @@
 import type { SecurityOverview } from '../../app/Support/security/security-overview'
 import { describe, expect, test } from 'bun:test'
+import { PflSchGGateAction } from '../../app/Actions/Agronomy/CropProtectionActions'
 import { KitzrettungConfirmAction } from '../../app/Actions/Security/KitzrettungRescueAction'
 import { runComplianceAuditReport } from '../../app/Commands/ComplianceAudit'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
@@ -21,6 +22,7 @@ import { validateAgronomicSafetyClamps } from '../../app/Support/agronomy/prescr
 import { evaluateSeedAndBiocontrolCompliance } from '../../app/Support/agronomy/seed-and-biocontrol-compliance'
 import { buildSprayJournal, electronicRecordingLagDays, missingRecordContent } from '../../app/Support/agronomy/spray-compliance'
 import { evaluateWsgProtectionZone } from '../../app/Support/agronomy/water-protection-wsg-check'
+import { AssessmentRefusal } from '../../app/Support/assessment-refusal'
 import { evaluateGermanAirspacePermits } from '../../app/Support/fleet/easa-airspace-permits'
 import { evaluateBatteryChargingFireSafety } from '../../app/Support/fleet/easa-battery-charging-fire'
 import { evaluateEasaCrossBorderCompliance } from '../../app/Support/fleet/easa-crossborder'
@@ -82,6 +84,7 @@ import { evaluateUspaceZones, parseEd269Zones } from '../../app/Support/security
 import { evaluateBirdDeterrenceCompliance } from '../../app/Support/wildlife/bird-deterrence-compliance'
 import { confirmFawnReleased, confirmFawnRescued, createKitzrettungLink, evaluateKitzrettungCompliance } from '../../app/Support/wildlife/kitzrettung'
 import { evaluateWildlifeMowingCorridor } from '../../app/Support/wildlife/wildlife-corridor-and-mowing'
+import { callAction } from '../support/call-action'
 
 function validFullEasaOperatorId(country = 'DEU', base12 = '87awd3op2k1v', secret = 'xyz'): string {
   const check = computeEasaLuhnMod36CheckChar(`${base12}${secret}`)
@@ -277,6 +280,9 @@ describe('Strict Plant-Protection Compliance (PflSchG, PflSchAnwV, PflSchGerätV
     productAuthorisationExpiresAtIso: '2029-12-31T00:00:00Z',
     requiredJkiDriftClassPct: 75 as const,
     installedJkiDriftClassPct: 90 as const,
+    revokedImmediateBan: false,
+    productCarriesNw800DrainageBan: false,
+    productCarriesNgGroundwaterBan: false,
     requiredWaterwayBufferM: 10,
     actualWaterwayDistanceM: 15,
     slopeTowardWaterPercent: 1.5,
@@ -2219,5 +2225,109 @@ describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signa
     expect(journal.incomplete.length).toBe(1)
     expect(journal.lateElectronicEntries.length).toBe(1)
     expect(journal.lateElectronicEntries[0]?.lagDays).toBeGreaterThan(30)
+  })
+})
+
+/** The fields an evaluation is refused for, or null when it answers. */
+const refusedFor = (evaluate: () => unknown): string[] | null => {
+  try {
+    evaluate()
+    return null
+  }
+  catch (error) {
+    if (error instanceof AssessmentRefusal)
+      return error.missingFields
+    throw error
+  }
+}
+
+describe('a plant-protection or CAP answer without the fact that decides it', () => {
+  const spray = {
+    operatorSachkundeId: 'SK-1', lastFortbildungDateIso: '2026-02-10T00:00:00Z', sprayerInspectionExpiresAtIso: '2028-06-30T00:00:00Z', applicationPlatform: 'tractor_boom' as const,
+    bvlRegistrationNo: '024120-00', productName: 'P', productAuthorisationExpiresAtIso: '2029-12-31T00:00:00Z', revokedImmediateBan: false, requiredJkiDriftClassPct: 50 as const,
+    installedJkiDriftClassPct: 90 as const, requiredWaterwayBufferM: 10, actualWaterwayDistanceM: 25, slopeTowardWaterPercent: 1, productCarriesNw800DrainageBan: false,
+    productCarriesNgGroundwaterBan: false, operatorPpeVerified: true, ipmThresholdVerified: true, nonChemicalAlternativesEvaluated: true, sealedOrNonAgriculturalSurface: false,
+    inPflSchAnwVProtectedArea: false, cropEppoCode: 'TRZAW', iacsParcelOrCoords: 'DENILI0412340001', evaluatedAtIso: '2026-12-23T08:00:00Z',
+  }
+
+  test('the spray gate asks for the revocation, drainage and groundwater facts', async () => {
+    const body = { ...spray, evaluatedAtIso: undefined }
+    for (const key of ['revokedImmediateBan', 'productCarriesNw800DrainageBan', 'productCarriesNgGroundwaterBan'])
+      expect([key, (await callAction(PflSchGGateAction, { ...body, [key]: undefined })).body.missingFields]).toEqual([key, [key]])
+    expect(refusedFor(() => evaluatePflSchGGate({ ...spray, productCarriesNw800DrainageBan: true }))).toEqual(['parcelTileDrained'])
+    expect(refusedFor(() => evaluatePflSchGGate({ ...spray, productCarriesNgGroundwaterBan: true }))).toEqual(['inGroundwaterSensitivityZone'])
+    expect([false, true].map(parcelTileDrained => evaluatePflSchGGate({ ...spray, productCarriesNw800DrainageBan: true, parcelTileDrained }).permitted)).toEqual([true, false])
+  })
+
+  test('the use-up period ends 18 calendar months after the authorisation', () => {
+    const expired = { ...spray, productAuthorisationExpiresAtIso: '2026-01-31T00:00:00Z' }
+    expect(['2027-07-31T00:00:00Z', '2027-08-02T00:00:00Z'].map(useUpDeadlineIso => evaluatePflSchGGate({ ...expired, useUpDeadlineIso }).authorisationState))
+      .toEqual(['grace_use_up_period', 'expired_or_revoked'])
+  })
+
+  test('a substance is only permitted under a name the BVL lists as approved', () => {
+    const check = (activeSubstance: string, change = {}) => evaluateSubstanceBanAndNtMatrix({
+      activeSubstance, inWaterOrSpringProtectionArea: false, inCoreNatureProtectedArea: false, ntConditionCode: 'none', distanceToTerrestrialEdgeStructureM: 30, installedJkiDriftClassPct: 90, ...change,
+    })
+    for (const name of ['Atrazin', 'atrazine', 'Chlorthalonil', 'S-Metolachlor', 'Diquat dibromide', 'Glufosinat-ammonium', 'Lindan', 'glyphosate-trimesium'])
+      expect([name, check(name).permitted, check(name).substanceStatus]).toEqual([name, false, 'prohibited'])
+    for (const name of ['banana', 'glyphosate + 2,4-D', 'Tebuconazoll'])
+      expect([name, check(name).permitted, check(name).substanceStatus]).toEqual([name, false, 'unknown'])
+    for (const name of ['tebuconazole', 'Tebuconazol', 'MCPA-Dimethylammonium', 'Clodinafop-propargyl', 'sulphur', '2,4-D'])
+      expect([name, check(name).permitted]).toEqual([name, true])
+    // A salt of glyphosate is glyphosate.
+    expect(check('Glyphosat-Isopropylammonium').permitted).toBe(false)
+    expect(check('Glyphosat-Isopropylammonium', { glyphosatePurpose: 'perennial_weed_spot_or_stubble' }).substanceStatus).toBe('restricted_conditions_met')
+    expect(refusedFor(() => check('tebuconazole', { inCoreNatureProtectedArea: true }))).toEqual(['herbicideOrBeeHazardousInsecticide'])
+    expect(check('MCPA', { inCoreNatureProtectedArea: true, herbicideOrBeeHazardousInsecticide: true }).permitted).toBe(false)
+  })
+
+  test('sowing treated seed needs the dust, the wind and the deflector', () => {
+    const sowing = {
+      nwConditionCode: 'NW605_1' as const, installedJkiDriftClassPct: 90 as const, labelBaseDistanceM: 5, actualWaterwayDistanceM: 20, permanentGreenStripAlongWater: true, slopeTowardWaterPercent: 1,
+      sowingTreatedSeed: true, pneumaticPlanterDeflectorInstalled: true, seedHeubachDustGPer100kSeeds: 0.4, windSpeedAtSowingMs: 3,
+    }
+    expect(evaluateDriftWaterAndSeedDust(sowing).permitted).toBe(true)
+    for (const key of ['pneumaticPlanterDeflectorInstalled', 'seedHeubachDustGPer100kSeeds', 'windSpeedAtSowingMs'])
+      expect(refusedFor(() => evaluateDriftWaterAndSeedDust({ ...sowing, [key]: undefined }))).toEqual([key])
+  })
+
+  test('rinsate, erosion class and farm-saved seed ask for what they turn on', () => {
+    const disposal = {
+      bannedOrExpiredUnitsCount: 0, quarantinedSeparatelyFromActiveStock: true, emptyContainersTripleOrPressureRinsed: true, emptyContainersDrainedDriedCapsRemoved: true,
+      disposedViaPamiraOrLicensedCollector: true, burnedOrMunicipalWasteUsed: false, rinsateHandling: 'in_field_1_to_10_dilution_on_treated_crop' as const,
+    }
+    expect(refusedFor(() => evaluatePppDisposalCompliance(disposal))).toEqual(['inFieldRinsateExceedsLabelMaxRate'])
+    expect([false, true].map(inFieldRinsateExceedsLabelMaxRate => evaluatePppDisposalCompliance({ ...disposal, inFieldRinsateExceedsLabelMaxRate }).compliant)).toEqual([true, false])
+    const gaec = {
+      parcelName: 'N', permanentGrasslandPloughedWithoutPermit: false, peatlandOrWetlandDrainedOrDeepPloughed: false, waterwayBufferStripM: 5, erosionClass: 'KWasser2' as const,
+      arableWinterSoilCoverPct: 85, consecutiveYearsSameMainCrop: 1, landscapeElementRemovedOrHedgeCutInBreedingBan: false,
+    }
+    expect(refusedFor(() => evaluateGaecCapConditionality(gaec))).toEqual(['winterPloughingPerformedDecToFeb'])
+    expect(evaluateGaecCapConditionality({ ...gaec, erosionClass: 'none' }).compliant).toBe(true)
+    const seed = { lotOrBatchName: 'L', isRegulatedPlantMaterial: false, quarantinePestSuspected: false, isFarmSavedSeedNachbau: true, releasesBiologicalControlAgent: false }
+    expect(refusedFor(() => evaluateSeedAndBiocontrolCompliance(seed))).toEqual(['isProtectedHybridVariety'])
+  })
+
+  test('an acute dose nobody gave is not "no withdrawal needed"', () => {
+    const residue = {
+      lotCode: 'L', cropName: 'Wheat', activeSubstance: 'tebuconazole', measuredResidueMgPerKg: 0.05, statutoryEuMrlMgPerKg: 0.3, substanceAuthorisedForCrop: true,
+      infantOrBabyFoodContract: false, oneStepBackForwardTraceabilityVerified: true,
+    }
+    expect(evaluateMrlResidueCompliance(residue)).toMatchObject({ rasffNotificationArt19Required: null, notAssessed: [expect.stringContaining('arfdUtilizationPct')] })
+    expect([40, 120].map(arfdUtilizationPct => evaluateMrlResidueCompliance({ ...residue, arfdUtilizationPct }).rasffNotificationArt19Required)).toEqual([false, true])
+  })
+
+  test('mode-of-action groups are compared however they are written', () => {
+    const rotation = (plannedMoaGroup: string, ...priorSeasonMoaGroups: string[]) => evaluateIpmCompliance({
+      parcelName: 'N', targetPestOrWeed: 'T', preventiveCulturalMeasuresDocumented: true, fieldMonitoringCompleted: true, economicDamageThresholdExceeded: true, nonChemicalAlternativeEvaluated: true,
+      doseMinimizedOrSpotTreated: true, plannedMoaGroup, priorSeasonMoaGroups, operatorPpeVerified: true, cabCat4FilterRequired: false, reentryNoticePostedForWorkers: true,
+    })
+    for (const [planned, prior] of [['FRAC 3', 'FRAC-3'], ['FRAC 3', '3'], ['FRAC 03', 'Frac Gruppe 3'], ['HRAC B', 'HRAC 2'], ['IRAC 4A', 'IRAC 4C']] as const)
+      expect([planned, prior, rotation(planned, prior).resistanceRotationRisk]).toEqual([planned, prior, 'high_consecutive_moa'])
+    for (const [planned, prior] of [['FRAC 3', 'FRAC 7'], ['HRAC 3', 'FRAC 3'], ['FRAC M5', 'FRAC 5']] as const)
+      expect([planned, prior, rotation(planned, prior).resistanceRotationRisk, rotation(planned, prior).compliant]).toEqual([planned, prior, 'low', true])
+    for (const [planned, prior] of [['FRAC 3', 'unknown'], ['FRAC 3', ''], ['azole', 'FRAC 7']] as const)
+      expect([planned, prior, rotation(planned, prior).resistanceRotationRisk, rotation(planned, prior).compliant]).toEqual([planned, prior, 'not_assessed', false])
   })
 })

@@ -1,3 +1,4 @@
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -69,8 +70,10 @@ export function evaluatePppDisposalCompliance(input: PppDisposalInput): PppDispo
   if (input.rinsateHandling === 'yard_drain_or_ditch_discharge' || input.rinsateHandling === 'unrinsed_dumping') {
     violations.push('WHG §§ 32, 48: discharging sprayer rinsate onto yard surfaces, storm drains, or ditches is an unlawful point-source water-pollution offence.')
   }
-  else if (input.rinsateHandling === 'in_field_1_to_10_dilution_on_treated_crop' && input.inFieldRinsateExceedsLabelMaxRate) {
-    violations.push('PflSchG §12 / Gute Fachliche Praxis: in-field 1:10 diluted rinsate must never exceed the product maximum authorised label dose on the treated crop.')
+  else if (input.rinsateHandling === 'in_field_1_to_10_dilution_on_treated_crop') {
+    requireFacts('the rinsate goes onto the treated crop', { inFieldRinsateExceedsLabelMaxRate: input.inFieldRinsateExceedsLabelMaxRate })
+    if (input.inFieldRinsateExceedsLabelMaxRate)
+      violations.push('PflSchG §12 / Gute Fachliche Praxis: in-field 1:10 diluted rinsate must never exceed the product maximum authorised label dose on the treated crop.')
   }
 
   const core = {

@@ -1,4 +1,5 @@
 import type { JkiDriftClass } from './pflschg-gate'
+import { requireFacts } from '../assessment-refusal'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
 /**
@@ -87,13 +88,18 @@ export function evaluateDriftWaterAndSeedDust(input: DriftWaterMatrixInput): Dri
   }
 
   if (input.sowingTreatedSeed) {
+    requireFacts('treated seed is sown', {
+      pneumaticPlanterDeflectorInstalled: input.pneumaticPlanterDeflectorInstalled,
+      seedHeubachDustGPer100kSeeds: input.seedHeubachDustGPer100kSeeds,
+      windSpeedAtSowingMs: input.windSpeedAtSowingMs,
+    })
     if (input.pneumaticPlanterDeflectorInstalled !== true) {
       violations.push('BVL NH677-NH681 / JKI: pneumatic vacuum planters sowing treated seed require a JKI-listed >= 90% exhaust-air dust deflector directing air into the furrow.')
     }
-    if (input.seedHeubachDustGPer100kSeeds !== undefined && input.seedHeubachDustGPer100kSeeds > 0.75) {
+    if (!(input.seedHeubachDustGPer100kSeeds! <= 0.75)) {
       violations.push(`JKI Heubach seed-abrasion dust (${input.seedHeubachDustGPer100kSeeds} g/100,000 seeds) exceeds the 0.75 g statutory pollinator-protection limit; do not sow this seed lot.`)
     }
-    if (input.windSpeedAtSowingMs !== undefined && input.windSpeedAtSowingMs > 5.0) {
+    if (!(input.windSpeedAtSowingMs! <= 5)) {
       violations.push(`BVL NH681: sowing treated seed is prohibited at wind speeds > 5.0 m/s (measured: ${input.windSpeedAtSowingMs} m/s) to prevent insecticide dust drift onto flowering margins.`)
     }
   }
