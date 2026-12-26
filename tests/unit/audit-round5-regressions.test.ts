@@ -35,7 +35,9 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
   it('enforces Shamir integrity commitment and rejects corrupted shares (#55)', () => {
     const shares = splitHoldingRecoveryKey('openfarming-recovery-master-2026', 3, 2)
     expect(combineHoldingRecoveryShares([shares[0]!, shares[1]!])).toBe('openfarming-recovery-master-2026')
-    const corrupted = { ...shares[1]!, dataHex: `${shares[1]!.dataHex.slice(0, -2)}ff` }
+    // Another last byte than the one it has, whichever that is.
+    const { dataHex } = shares[1]!
+    const corrupted = { ...shares[1]!, dataHex: `${dataHex.slice(0, -2)}${dataHex.endsWith('ff') ? '00' : 'ff'}` }
     expect(() => combineHoldingRecoveryShares([shares[0]!, corrupted])).toThrow(/integrity|commitment|corrupt/i)
   })
 

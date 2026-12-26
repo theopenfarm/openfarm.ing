@@ -11,6 +11,7 @@ import FarmCapability from '../../app/Models/FarmCapability'
 import Field from '../../app/Models/Field'
 import { managedCapabilities, offeredCount, requiresVisit } from '../../app/Support/capabilities'
 import { features } from '../../app/Support/content/features'
+import { isoToWallDay } from '../../app/Support/local-time'
 import Mission from '../../app/Models/Mission'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -94,7 +95,8 @@ assert.equal(await FarmCapability.where('field_id', Number(archived.id)).first()
 const cancelledAt = new Date()
 await Mission.create({ farm_id: farmId, field_id: fields[2]!, purpose: gated, status: 'cancelled', planned_hectares: 4, hectares_covered: 0, summary: 'Cancelled by the operator' } as any)
 await db.updateTable('missions').set({ updated_at: cancelledAt.toISOString() }).where('field_id', '=', fields[2]!).where('status', '=', 'cancelled').execute()
-const expectedDue = new Date(cancelledAt)
+// Counted from the day it is on the farm, which after midnight there is one ahead of UTC.
+const expectedDue = new Date(isoToWallDay(cancelledAt.toISOString()))
 expectedDue.setUTCDate(expectedDue.getUTCDate() + 14)
 const managed = (await managedCapabilities(farmId)).flatMap(group => group.capabilities)
 const holdingWide = managed.find(c => c.slug === gated && c.fieldIds.length === 0)
