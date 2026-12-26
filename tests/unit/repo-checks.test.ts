@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { postureWarnings } from '../../.github/scripts/posture-warnings'
-import { CHECKS, runCheck } from '../../scripts/check'
+import { CHECKS, CONTRACT_TESTS, runCheck } from '../../scripts/check'
+import { BUDDY } from '../support/processes'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
@@ -16,7 +17,13 @@ describe('bun run check', () => {
     expect(project.scripts.check).toBe('bun scripts/check.ts')
     expect(project['git-hooks']['pre-push']).toBe('bun run check')
     expect(workflow('ci.yml').jobs.lint!.steps.some(step => step.run === 'bun run check')).toBe(true)
-    expect(CHECKS.map(check => check.name)).toEqual(['types', 'lint', 'i18n', 'docs', 'migrations', 'integrity', 'dependencies', 'sunsets', 'discovery'])
+    expect(CHECKS.map(check => check.name)).toEqual(['types', 'lint', 'i18n', 'docs', 'migrations', 'contracts', 'integrity', 'dependencies', 'sunsets', 'discovery'])
+  })
+
+  it('runs contract tests that exist, and none that starts a process or database of its own', () => {
+    // bun test passes over a file that is not there, so a renamed one would go unrun.
+    for (const file of CONTRACT_TESTS)
+      expect([file, /runPrivateDatabaseFixture|Bun\.(?:serve|spawn)/.test(read(file))]).toEqual([file, false])
   })
 
   it('fails on a failed command and on a generated file that was stale', async () => {
@@ -39,6 +46,34 @@ describe('bun run check', () => {
       rmSync(directory, { recursive: true, force: true })
     }
   })
+})
+
+describe('the docs audit', () => {
+  it('exits non-zero from docs:audit when the docs have a gap, and says which', () => {
+    // The project with its own copy of the docs, so one can be broken.
+    const project = mkdtempSync(join(tmpdir(), 'open-farming-docs-audit-'))
+    try {
+      for (const entry of readdirSync(ROOT).filter(name => name !== 'docs'))
+        symlinkSync(join(ROOT, entry), join(project, entry))
+      cpSync(join(ROOT, 'docs'), join(project, 'docs'), { recursive: true, filter: path => !path.includes('node_modules') })
+      const audit = () => {
+        const run = Bun.spawnSync([process.execPath, '--no-install', '--no-env-file', BUDDY, 'docs:audit'], { cwd: project, stdout: 'pipe', stderr: 'pipe', timeout: 60_000 })
+        return { exitCode: run.exitCode, output: run.stdout.toString() + run.stderr.toString() }
+      }
+
+      const clean = audit()
+      expect(clean.output).toContain('passed=true')
+      expect(clean.exitCode).toBe(0)
+
+      writeFileSync(join(project, 'docs/guide/forgotten.md'), '# Forgotten\n')
+      const broken = audit()
+      expect(broken.output).toContain('forgotten')
+      expect(broken.exitCode).toBe(1)
+    }
+    finally {
+      rmSync(project, { recursive: true, force: true })
+    }
+  }, 60_000)
 })
 
 describe('the test suite in CI', () => {

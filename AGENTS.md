@@ -353,8 +353,8 @@ sentences. This is the single most common AI design tell and it is a pre-flight 
 
 ## Before finishing
 
-- Run `bun run check`: types, lint, translations, docs, migrations, integrity, dependency rules
-  and generated files, about 15 seconds. CI and the pre-push hook run the same list
+- Run `bun run check`: types, lint, translations, docs, migrations, the quick contract tests,
+  integrity, dependency rules and generated files, about 20 seconds. CI and the pre-push hook run the same list
   (`scripts/check.ts`). Then run the relevant tests with `buddy test`.
 - To type check alone, `bun run typecheck`: `typecheck:app` covers `app/`, `config/`,
   `resources/` and `routes/`, and `typecheck:tests` covers `tests/` and the repo scripts against

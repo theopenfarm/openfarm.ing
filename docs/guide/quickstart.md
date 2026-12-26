@@ -106,8 +106,9 @@ bun run check
 ./buddy test
 ```
 
-`bun run check` runs all nine CI pre-flight checks in one command: `types`
+`bun run check` runs all ten CI pre-flight checks in one command: `types`
 (`typecheck:app` and `typecheck:tests`), `lint`, `i18n`, `docs`, `migrations`,
+`contracts` (the quick tests that hold routes, jobs and texts to their lists),
 `integrity` (`security:fim-audit`), `dependencies` (`security:deps-audit`),
 `sunsets` (`security:sunset-audit`), and `discovery` (`site:discovery` freshness).
 Name specific checks to run a faster subset while iterating:

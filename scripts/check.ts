@@ -1,7 +1,8 @@
 /**
  * bun run check [name...]
  *
- * Everything CI checks apart from the tests and the builds, in one command.
+ * Everything CI checks apart from the full test suite and the builds, in one
+ * command, with the quick tests that a change elsewhere most often breaks.
  * CI's lint job and the pre-push hook both run this list, so what passes here
  * passes there. Name checks to run only those: `bun run check lint i18n`.
  */
@@ -19,6 +20,26 @@ export interface Check {
   generates?: string[]
 }
 
+/**
+ * Tests that hold one part of the repo to another: a new route to the API guide
+ * and its example request, a new job to the watch list, a new text to its
+ * translations, a repeated button to its row. The change that breaks one is
+ * usually somewhere else, so it used to show only in CI, on main, where it held
+ * up every deploy. Only tests that need no database or server of their own.
+ */
+export const CONTRACT_TESTS = [
+  'agronomy-calculators',
+  'audit-round4-regressions',
+  'catalog',
+  'console-menu',
+  'docs-hygiene',
+  'fleet-agronomy-fmis',
+  'missed-jobs',
+  'openapi-contract',
+  'redirect-notices',
+  'view-rules',
+].map(name => `tests/unit/${name}.test.ts`)
+
 export const CHECKS: Check[] = [
   { name: 'types', command: ['bun', 'run', 'typecheck'] },
   { name: 'lint', command: ['bun', 'buddy', 'lint'], hint: 'bun buddy lint --fix settles most of it.' },
@@ -27,6 +48,8 @@ export const CHECKS: Check[] = [
   // A rollback restores the code and not the database, so the previous
   // release has to run against every new migration (see the script).
   { name: 'migrations', command: ['bun', '.github/scripts/check-migrations.ts'] },
+  // One process for all of them: each file on its own starts the framework again.
+  { name: 'contracts', command: ['bun', 'test', '--timeout', '60000', ...CONTRACT_TESTS], hint: 'Each failed test names what is missing. A calculator route needs an example in tests/support/calculator-requests.ts, any route a line in docs/guide/api.md.' },
   { name: 'integrity', command: ['bun', 'buddy', 'security:fim-audit'], hint: 'After reviewing the change: bun buddy security:fim-audit --update-baseline' },
   { name: 'dependencies', command: ['bun', 'buddy', 'security:deps-audit'] },
   { name: 'sunsets', command: ['bun', 'buddy', 'security:sunset-audit'] },

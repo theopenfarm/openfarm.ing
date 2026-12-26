@@ -399,9 +399,11 @@ bun test --isolate --timeout 30000 --timings tests/timings.json --update-timings
 bun run check
 ```
 
-`check` runs the nine checks in `scripts/check.ts`: types, lint, translations,
-docs, migrations, integrity, dependency rules, regulatory sunsets, and the
-generated public files. CI and the pre-push hook run the same list. Name one to
+`check` runs the ten checks in `scripts/check.ts`: types, lint, translations,
+docs, migrations, contract tests, integrity, dependency rules, regulatory
+sunsets, and the generated public files. The contract tests are the quick ones
+that hold one part of the repo to another, such as a new route to the API guide
+and its example request; `CONTRACT_TESTS` in that file lists them. CI and the pre-push hook run the same list. Name one to
 run it alone, such as `bun run check lint`. The types check is `typecheck:app`
 (the application) and `typecheck:tests` (the suite in `tests/` and the scripts
 in `scripts/` and `.github/scripts/`, checked against the application).

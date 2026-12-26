@@ -515,8 +515,8 @@ cp .env.example .env
 | `./buddy publish:core <pkg>` | Bring one framework package back into the tree to edit it |
 | `./buddy unpublish:core --all` | Move back to the published packages |
 
-`bun run check` runs all nine repository quality gates (`typecheck:app` and
-`typecheck:tests`, `lint`, `i18n:audit`, `docs:audit`, migration safety,
+`bun run check` runs all ten repository quality gates (`typecheck:app` and
+`typecheck:tests`, `lint`, `i18n:audit`, `docs:audit`, migration safety, the quick contract tests,
 `security:fim-audit`, `security:deps-audit`, `security:sunset-audit`, and
 `site:discovery` freshness). CI runs six gated jobs before `deploy`: `lint`
 (including `bun run check` and `bun audit`), `docs` (`./buddy build:docs`),
