@@ -6447,8 +6447,8 @@
         "markTreated": "Mark Treated",
         "dismiss": "Dismiss",
         "reopen": "Reopen Detection",
-        "marked": "Marked \"{label}\" as {status}.",
-        "markedOffline": "No connection. \"{label}\" is marked as {status} on this computer and sent later."
+        "marked": "Marked “{label}” as {status}.",
+        "markedOffline": "No connection. “{label}” is marked as {status} on this computer and sent later."
       },
       "flights": {
         "searchPlaceholder": "Filter flights by field or purpose...",

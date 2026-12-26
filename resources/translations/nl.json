@@ -6447,7 +6447,7 @@
         "markTreated": "Markeer als behandeld",
         "dismiss": "Afwijzen",
         "reopen": "Detectie heropenen",
-        "marked": "\"{label}\" gemarkeerd als {status}.",
+        "marked": "‘{label}’ gemarkeerd als {status}.",
         "markedOffline": "Geen verbinding. ‘{label}’ is op deze computer gemarkeerd als {status} en wordt later verstuurd."
       },
       "flights": {
