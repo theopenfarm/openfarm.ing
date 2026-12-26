@@ -75,7 +75,7 @@ type Calculator = Parameters<typeof callAction>[0]
 
 const pack = {
   packSerial: 'BAT-1', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, maxRatedCycles: 300,
-  cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false,
+  cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false, carriage: 'alone' as const,
 }
 const field = { fieldId: 1, fieldName: 'Near', lat: 48.622, lon: 12.182, hectares: 12 }
 const transport = { species: 'cattle', headCount: 8, averageLiveweightKg: 600, trailerFloorAreaM2: 20, plannedJourneyHours: 3, ambientTempC: 18 } as const
@@ -326,6 +326,11 @@ describe('what an engine does without a figure', () => {
     // 16 animals of 500 kg on 8 ha are 2.0 GVE/ha: exactly 170 kg N.
     expect(planRotationalGrazing({ ...grazing, paddockName: '' })).toMatchObject({ duev170Compliant: true, estimatedAnnualOrganicNKgHa: 170 })
     expect(planRotationalGrazing({ ...grazing, paddockName: '', averageLiveweightKg: 500.1 })).toMatchObject({ duev170Compliant: false, estimatedAnnualOrganicNKgHa: 170.1 })
+  })
+
+  it('needs to know how a battery travels', async () => {
+    const { carriage: _, ...loose } = pack
+    expect((await callAction(BatteryLifecycleAction, { packs: [loose] })).status).toBe(422)
   })
 
   it('holds poultry density and open pop-holes to what was said about them', () => {

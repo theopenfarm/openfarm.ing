@@ -303,7 +303,7 @@ describe('high loads of farm produce, StVO sec. 18 and 22', () => {
 })
 
 describe('batteries on the road, ADR UN3480 and UN3481', () => {
-  const pack = { packSerial: 'B', nominalWh: 90, nominalCapacityAh: 10, measuredCapacityAh: 9.5, cycleCount: 10, maxRatedCycles: 300, cellInternalResistanceMOhm: 4.5, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false }
+  const pack = { packSerial: 'B', nominalWh: 90, nominalCapacityAh: 10, measuredCapacityAh: 9.5, cycleCount: 10, maxRatedCycles: 300, cellInternalResistanceMOhm: 4.5, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false, carriage: 'alone' as const }
 
   it('names packs alone UN3480, and packs with or in a drone UN3481', () => {
     expect(buildAdrUn3481Manifest('Van', [pack])).toMatchObject({ unNumbers: ['UN3480'], shippingNames: ['LITHIUM ION BATTERIES'] })

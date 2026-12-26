@@ -315,6 +315,7 @@ describe('VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrollment, A
       baselineResistanceMOhm: 4.5,
       highTempStorageHours: 0,
       swollenOrDamaged: true,
+      carriage: 'alone',
     })
     expect(badPack.status).toBe('retire_quarantine')
     expect(badPack.roadTransportAllowed).toBe(false)
@@ -329,6 +330,7 @@ describe('VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrollment, A
       baselineResistanceMOhm: 4.5,
       highTempStorageHours: 0,
       swollenOrDamaged: true,
+      carriage: 'alone',
     }])
     expect(adr.roadTransportApproved).toBe(false)
     expect(adr.blockedDamagedPacks).toContain('BAT-SWOLLEN-9')
@@ -439,7 +441,8 @@ describe('VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrollment, A
     expect((await GroundedBriefingAction.handle(makeMockRequest({ jsonBody: { farmId: 1, ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(401)
     expect((await BatteryLifecycleAction.handle(makeMockRequest({ jsonBody: { nominalWh: 222 } }))).status).toBe(422)
     const pack = { packSerial: 'BAT-1', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, maxRatedCycles: 300, cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false }
-    expect((await BatteryLifecycleAction.handle(makeMockRequest({ jsonBody: { packs: [pack] } }))).status).toBe(200)
+    expect((await BatteryLifecycleAction.handle(makeMockRequest({ jsonBody: { packs: [pack] } }))).status).toBe(422)
+    expect((await BatteryLifecycleAction.handle(makeMockRequest({ jsonBody: { packs: [{ ...pack, carriage: 'alone' }] } }))).status).toBe(200)
     expect((await StorageHazardEvaluateAction.handle(makeMockRequest({ jsonBody: { facilityKind: 'slurry_pit', h2sPpm: 12 } }))).status).toBe(422)
     expect((await StorageHazardEvaluateAction.handle(makeMockRequest({ jsonBody: { facilityKind: 'slurry_pit', h2sPpm: 12, o2Pct: 20.8 } }))).status).toBe(200)
     expect((await CspReportIngestAction.handle(makeMockRequest({ jsonBody: { 'csp-report': { 'effective-directive': 'img-src', 'blocked-uri': 'https://bad.example/a.png' } } }))).status).toBe(202)

@@ -27,8 +27,8 @@ export interface BatteryPackInput {
   highTempStorageHours: number
   /** Somebody looked at the pack: true or false. Anything else counts as not inspected. */
   swollenOrDamaged: boolean
-  /** Left out, the pack travels alone. */
-  carriage?: BatteryCarriage
+  /** Decides the UN number and the shipping name on the transport document. */
+  carriage: BatteryCarriage
 }
 
 export interface BatterySoHAssessment {
@@ -145,7 +145,7 @@ export function buildAdrUn3481Manifest(
     packs.reduce((sum, p) => sum + (Number.isFinite(p.nominalWh) && p.nominalWh > 0 ? p.nominalWh : 0), 0).toFixed(1),
   )
   const exceedsSp188CellLimit = packs.some(p => !Number.isFinite(p.nominalWh) || p.nominalWh > 100)
-  const entries = BATTERY_CARRIAGE.filter(carriage => packs.some(p => (p.carriage ?? 'alone') === carriage)).map(carriage => ADR_ENTRY[carriage])
+  const entries = BATTERY_CARRIAGE.filter(carriage => packs.some(p => p.carriage === carriage)).map(carriage => ADR_ENTRY[carriage])
   const unNumbers = [...new Set(entries.map(entry => entry.unNumber))]
   const unText = unNumbers.join(' and ')
   const fireproofContainmentCasesRequired = Math.max(1, Math.ceil(packs.length / 2))

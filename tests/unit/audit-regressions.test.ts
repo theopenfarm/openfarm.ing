@@ -383,6 +383,7 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
     // NaN fail-closed checks
     const badBattery = evaluateBatteryPackSoH({
       packSerial: 'BAT-NAN',
+      carriage: 'alone',
       nominalWh: Number.NaN,
       nominalCapacityAh: 10,
       measuredCapacityAh: 9,

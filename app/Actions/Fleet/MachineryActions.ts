@@ -28,8 +28,7 @@ export const BatteryLifecycleAction = defineAssessment({
       baselineResistanceMOhm: need.number({ min: 0.01, max: 100_000 }),
       highTempStorageHours: need.number({ min: 0, max: 1_000_000 }),
       swollenOrDamaged: need.boolean(),
-      // Left out, the pack travels alone: UN3480.
-      carriage: maybe.oneOf(BATTERY_CARRIAGE),
+      carriage: need.oneOf(BATTERY_CARRIAGE),
     }), { minItems: 1, maxItems: 100 }),
   },
   evaluate: ({ vehicleLabel, packs }) => ({

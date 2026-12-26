@@ -53,8 +53,8 @@ const blackboxLogs = recentLogs.map(log => ({
   purposeText: copy.features?.[log.missionPurpose]?.name ?? log.missionPurpose,
 }))
 const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 1', [
-  { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, maxRatedCycles: 300, cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
-  { packSerial: 'BAT-A-02', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 8.8, cycleCount: 118, maxRatedCycles: 300, cellInternalResistanceMOhm: 6.2, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false },
+  { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, maxRatedCycles: 300, cellInternalResistanceMOhm: 5.1, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false, carriage: 'alone' },
+  { packSerial: 'BAT-A-02', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 8.8, cycleCount: 118, maxRatedCycles: 300, cellInternalResistanceMOhm: 6.2, baselineResistanceMOhm: 4.5, highTempStorageHours: 0, swollenOrDamaged: false, carriage: 'alone' },
 ])
 const { openFirst } = await import(nodePath.join(process.cwd(), 'app/Support/open-first.ts'))
 const ticketList = openFirst(primaryFarmId ? contractor.listContractorTickets(primaryFarmId) : [], ticket => ticket.status === 'dispatched' || ticket.status === 'review', 8)
