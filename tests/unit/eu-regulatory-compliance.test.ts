@@ -1527,8 +1527,85 @@ describe('Round 5 Statutory Controls (STS/PDRA, LuftVO CTR, MRL/RASFF, DueV Red 
     expect(blocked.minWaterwayBufferM).toBe(5)
     expect(blocked.violations.some(v => v.includes('-20% Red-Zone'))).toBe(true)
     expect(blocked.violations.some(v => v.includes('170 kg N/ha'))).toBe(true)
-    expect(blocked.violations.some(v => v.includes('Sperrfrist'))).toBe(true)
+    expect(blocked.violations.some(v => v.includes('sec. 6(8)'))).toBe(true)
+    expect(blocked.inBlockingPeriod).toBe(true)
     expect(blocked.violations.some(v => v.includes('Zwischenfrucht'))).toBe(true)
+  })
+
+  describe('DüV field check', () => {
+    type Input = Parameters<typeof evaluateDuevRedZoneCompliance>[0]
+    const spring: Input = {
+      parcelName: 'Nord',
+      inNitrateRedZoneSection13a: false,
+      landUse: 'arable',
+      fertiliserType: 'mineral_or_slurry',
+      applicationDateIso: '2026-04-12T08:00:00Z',
+      calculatedNDemandKgHa: 170,
+      plannedTotalNKgHa: 130,
+      parcelOrganicNKgHa: 80,
+      soilFloodedWaterloggedSnowOrFrozen: false,
+      slopeTowardWaterPercent: 1,
+      waterwayDistanceM: 30,
+      boundarySpreadingDeviceUsed: false,
+      crop: 'other_winter_crop',
+      lastMainCropHarvestDateIso: '2025-08-02',
+      manureLabAnalysisOnFile: true,
+      annualSoilNminSampleOnFile: true,
+    }
+    const check = (change: Partial<Input> = {}) => evaluateDuevRedZoneCompliance({ ...spring, ...change })
+    const grass: Partial<Input> = { landUse: 'grassland', crop: undefined, lastMainCropHarvestDateIso: undefined, annualSoilNminSampleOnFile: undefined }
+
+    test('permits what keeps every rule', () => {
+      for (const change of [{}, { inNitrateRedZoneSection13a: true }, grass, { ...grass, inNitrateRedZoneSection13a: true }])
+        expect([check(change).violations, check(change).permitted]).toEqual([[], true])
+    })
+
+    test('closes arable land from the harvest on, with the exceptions of the law', () => {
+      const autumn = { applicationDateIso: '2026-09-05T08:00:00Z', lastMainCropHarvestDateIso: '2026-07-28' }
+      expect(check(autumn)).toMatchObject({ permitted: false, inBlockingPeriod: true })
+      expect(check({ ...autumn, lastMainCropHarvestDateIso: undefined })).toMatchObject({ permitted: false, inBlockingPeriod: null, missingFacts: ['lastMainCropHarvestDateIso'] })
+      expect(check({ ...autumn, crop: undefined }).missingFacts).toEqual(['crop'])
+      const rape: Partial<Input> = { ...autumn, crop: 'winter_rape', sowingDateIso: '2026-08-30', nRateKgHa: 55, ammoniumNRateKgHa: 28, autumnNitrogenNeedDocumented: true }
+      expect(check(rape)).toMatchObject({ permitted: true, inBlockingPeriod: false })
+      expect(check({ ...rape, nRateKgHa: 70 }).permitted).toBe(false)
+      // Solid manure is not bound by the arable closure, only by its own period.
+      expect(check({ ...autumn, fertiliserType: 'solid_manure_or_compost' }).permitted).toBe(true)
+    })
+
+    test('caps autumn nitrogen on grassland and closes red grassland from October', () => {
+      const september = { ...grass, applicationDateIso: '2026-09-20T08:00:00Z' }
+      expect(check(september).missingFacts).toEqual(['nRateKgHa'])
+      expect([80, 81].map(nRateKgHa => check({ ...september, nRateKgHa }).permitted)).toEqual([true, false])
+      expect([60, 61].map(nRateKgHa => check({ ...september, nRateKgHa, inNitrateRedZoneSection13a: true }).permitted)).toEqual([true, false])
+      const october = { ...grass, nRateKgHa: 40, applicationDateIso: '2026-10-10T08:00:00Z' }
+      expect([false, true].map(inNitrateRedZoneSection13a => check({ ...october, inNitrateRedZoneSection13a }).permitted)).toEqual([true, false])
+    })
+
+    test('bans solid manure for longer in a red area, by the calendar in Germany', () => {
+      const solid = (applicationDateIso: string, red: boolean) => check({ ...grass, fertiliserType: 'solid_manure_or_compost', applicationDateIso, inNitrateRedZoneSection13a: red }).permitted
+      expect([solid('2026-11-10T08:00:00Z', false), solid('2026-11-10T08:00:00Z', true)]).toEqual([true, false])
+      expect([solid('2027-01-20T08:00:00Z', false), solid('2027-01-20T08:00:00Z', true)]).toEqual([true, false])
+      // 23:30 UTC on 30 November is already 1 December in Germany.
+      expect(solid('2026-11-30T23:30:00Z', false)).toBe(false)
+    })
+
+    test('never asks for less distance on a steeper slope', () => {
+      const distances = [0, 4.9, 5, 10, 15].map(slopeTowardWaterPercent => check({ slopeTowardWaterPercent }).minWaterwayBufferM)
+      expect(distances).toEqual([4, 4, 4, 5, 10])
+      expect(check({ slopeTowardWaterPercent: 6, waterwayDistanceM: 3.5, slopeIncorporationOrCoverMet: true }).permitted).toBe(false)
+    })
+
+    test('asks about spring crops and the catch crop where a red area makes them decide', () => {
+      const red = { inNitrateRedZoneSection13a: true, crop: undefined }
+      expect(check(red).missingFacts).toContain('isSpringCropFollowing')
+      expect(check({ ...red, crop: 'spring_sown_crop' }).missingFacts).toEqual(['catchCropGrownBeforeSpringCrop'])
+      expect([true, false].map(catchCropGrownBeforeSpringCrop => check({ ...red, crop: 'spring_sown_crop', catchCropGrownBeforeSpringCrop }).permitted)).toEqual([true, false])
+    })
+
+    test('compares the nitrogen cap before rounding it', () => {
+      const red = { inNitrateRedZoneSection13a: true, calculatedNDemandKgHa: 170.2 }
+      expect([136.16, 136.17].map(plannedTotalNKgHa => check({ ...red, plannedTotalNKgHa }).permitted)).toEqual([true, false])
+    })
   })
 
   test('TierHaltKennzG Levels 1-5, TierSchNutztV barn air/light & TAMG §58 / TAHAV §12c biosecurity antimicrobial gates', () => {

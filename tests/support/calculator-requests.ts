@@ -145,7 +145,7 @@ export const AGRONOMY_CALCULATORS: [Calculator, string, Record<string, unknown>]
     slopeTowardWaterPercent: 1, sowingTreatedSeed: false,
   }],
   [DuevRedZoneCheckAction, 'duev-red-zone-check', {
-    parcelName: 'North', inNitrateRedZoneSection13a: false, landUse: 'arable', fertiliserType: 'mineral_or_slurry', applicationDateIso: '2026-04-12T08:00:00Z',
+    parcelName: 'North', inNitrateRedZoneSection13a: false, landUse: 'grassland', fertiliserType: 'mineral_or_slurry', applicationDateIso: '2026-04-12T08:00:00Z',
     calculatedNDemandKgHa: 170, plannedTotalNKgHa: 150, parcelOrganicNKgHa: 80, soilFloodedWaterloggedSnowOrFrozen: false, slopeTowardWaterPercent: 1,
     waterwayDistanceM: 30, boundarySpreadingDeviceUsed: true,
   }],

@@ -21,6 +21,7 @@ import { evaluatePppStorageCompliance } from '../../Support/agronomy/ppp-storage
 import { evaluateHerbicideResistanceRisk, HRAC_GROUPS } from '../../Support/agronomy/resistance-guard'
 import { evaluateSeedAndBiocontrolCompliance } from '../../Support/agronomy/seed-and-biocontrol-compliance'
 import { evaluateSeedPotatoVirus } from '../../Support/agronomy/seed-potato-virus'
+import { SLURRY_CROPS } from '../../Support/agronomy/slurry-spreading'
 import { evaluateSprayerWashpadPhytobac } from '../../Support/agronomy/sprayer-washpad-phytobac'
 import { CHEMICAL_FAMILIES, DRIFT_REDUCTION_CLASSES, evaluateTankMixPlan, FORMULATIONS, RATE_UNITS } from '../../Support/agronomy/tank-mix'
 import { evaluateThermalInversionSpray } from '../../Support/agronomy/thermal-inversion-spray'
@@ -602,6 +603,16 @@ export const DuevRedZoneCheckAction = defineAssessment({
     slopeTowardWaterPercent: need.number({ min: 0, max: 100 }),
     waterwayDistanceM: need.number({ min: 0, max: 100_000 }),
     boundarySpreadingDeviceUsed: need.boolean(),
+    // Asked for in the answer (`missingFacts`) when the date, slope or red area makes them decide.
+    crop: maybe.oneOf(SLURRY_CROPS),
+    lastMainCropHarvestDateIso: maybe.timestamp(),
+    sowingDateIso: maybe.timestamp(),
+    autumnNitrogenNeedDocumented: maybe.boolean(),
+    catchCropUsedAsFeed: maybe.boolean(),
+    availableSoilNitrogenKgHa: maybe.number({ min: 0 }),
+    nRateKgHa: maybe.number({ min: 0 }),
+    ammoniumNRateKgHa: maybe.number({ min: 0 }),
+    slopeIncorporationOrCoverMet: maybe.boolean(),
     manureLabAnalysisOnFile: maybe.boolean(),
     annualSoilNminSampleOnFile: maybe.boolean(),
     catchCropGrownBeforeSpringCrop: maybe.boolean(),
