@@ -65,19 +65,38 @@ export function nativeFormatLocale(locale: NativeLocale = nativeLocale): string 
   return FORMAT_LOCALES[locale]
 }
 
+/*
+ * Numbers and times are written here and not with `Intl`: the Mac app's compact
+ * engine has none, and a call to it there throws and takes the screen's data along.
+ */
+
+/**
+ * `value` to `digits` decimals in the language's notation, a half rounded away
+ * from zero. It rounds the number as written, so 9.95 gives 10 as `Intl` does;
+ * `toFixed` alone rounds the binary value just below it, to 9.9.
+ */
+function writeDecimals(value: number, digits: number, locale: NativeLocale): string {
+  const scaled = Number(`${Math.abs(value)}e${digits}`)
+  const size = Number.isFinite(scaled) ? Number(`${Math.round(scaled)}e-${digits}`) : Math.abs(value)
+  // Rounded away to nothing is a plain zero, never `-0`.
+  const text = (value < 0 && size !== 0 ? -size : size).toFixed(digits)
+  return locale === 'en' ? text : text.replace('.', ',')
+}
+
 /** A number as the language writes it, with a decimal comma in German and Dutch and no grouping. */
 export function formatNativeNumber(value: number, maximumFractionDigits = 2, locale: NativeLocale = nativeLocale): string {
-  return new Intl.NumberFormat(FORMAT_LOCALES[locale], { maximumFractionDigits, useGrouping: false }).format(value)
+  const text = writeDecimals(value, maximumFractionDigits, locale)
+  return /[.,]/.test(text) ? text.replace(/[.,]?0+$/, '') : text
 }
 
-/** A number to a fixed count of decimals, as `toFixed` gives it, in the language's notation. */
+/** A number to a fixed count of decimals, in the language's notation. */
 export function formatNativeFixed(value: number, digits: number, locale: NativeLocale = nativeLocale): string {
-  return new Intl.NumberFormat(FORMAT_LOCALES[locale], { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value)
+  return writeDecimals(value, digits, locale)
 }
 
-/** A clock time (`06:40`) as the language writes it. */
-export function formatNativeClock(date: Date, locale: NativeLocale = nativeLocale): string {
-  return new Intl.DateTimeFormat(FORMAT_LOCALES[locale], { hour: '2-digit', minute: '2-digit' }).format(date)
+/** A clock time (`06:40`), which all three languages write the same way. */
+export function formatNativeClock(date: Date): string {
+  return [date.getHours(), date.getMinutes()].map(part => String(part).padStart(2, '0')).join(':')
 }
 
 /**

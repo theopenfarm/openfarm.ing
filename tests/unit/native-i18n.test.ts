@@ -4,7 +4,7 @@ import de from '../../resources/translations/de.json'
 import en from '../../resources/translations/en.json'
 import nl from '../../resources/translations/nl.json'
 import { airworthinessTone, detectionSeverityTone, flightPurposeLabel, securityModeLabel } from '../../resources/functions/openfarm-tones'
-import { fill, formatNativeFixed, formatNativeNumber, nativeLocaleFrom, nativeStringsFor, plural } from '../../resources/native/native-i18n'
+import { fill, formatNativeClock, formatNativeFixed, formatNativeNumber, nativeFormatLocale, nativeLocaleFrom, nativeStringsFor, plural } from '../../resources/native/native-i18n'
 import { formatHectares, maskToken } from '../../resources/native/openfarm-client'
 
 type Tree = { [key: string]: string | Tree }
@@ -160,5 +160,27 @@ describe('the native locale', () => {
     expect(plural(1, 'one {count}', 'other {count}', {}, 'de')).toBe('one 1')
     expect(nativeStringsFor('de').native.tones.airworthy).toBe('LUFTTÜCHTIG')
     expect(nativeStringsFor('nl').native.tones.grounded).toBe('VLIEGVERBOD')
+  })
+
+  it('writes them exactly as Intl does', () => {
+    const values = [0, 0.0000001, 0.004, 0.5, 1, 1.005, 1.5, 2.345, 4.25, 9.95, 10, 42.4, 99.999, 1000, 12500.75, 1234567.891, -0.5, -4.25, -12.3]
+    for (const locale of ['en', 'de', 'nl'] as const) {
+      for (const value of values) {
+        for (const digits of [0, 1, 2, 6]) {
+          const most = new Intl.NumberFormat(nativeFormatLocale(locale), { maximumFractionDigits: digits, useGrouping: false }).format(value)
+          const exactly = new Intl.NumberFormat(nativeFormatLocale(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value)
+          // Intl writes `-0` for a negative number rounded away; a farmer reads 0.
+          expect({ locale, value, digits, most: formatNativeNumber(value, digits, locale) }).toEqual({ locale, value, digits, most: most.replace(/^-0$/, '0') })
+          expect({ locale, value, digits, exactly: formatNativeFixed(value, digits, locale) }).toEqual({ locale, value, digits, exactly: exactly.replace(/^-(0(?:[.,]0*)?)$/, '$1') })
+        }
+      }
+      for (const at of [new Date(2026, 0, 5, 0, 7), new Date(2026, 6, 14, 6, 40), new Date(2026, 11, 26, 23, 59)])
+        expect(formatNativeClock(at)).toBe(new Intl.DateTimeFormat(nativeFormatLocale(locale), { hour: '2-digit', minute: '2-digit' }).format(at))
+    }
+  })
+
+  it('needs no Intl, which the Mac app\'s engine does not have', async () => {
+    const users = (await nativeSources()).filter(({ text }) => /\bIntl\s*\./.test(text.replace(/`Intl`/g, ''))).map(({ file }) => file)
+    expect(users).toEqual([])
   })
 })
