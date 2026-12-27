@@ -147,7 +147,8 @@ async function main(): Promise<void> {
 
   if (!skipChecks) {
     run('bun', ['run', 'typecheck:app'])
-    run('bunx', ['--bun', 'pickier', 'app', 'config', 'resources', 'routes', 'scripts', 'tests'])
+    // The lint CI runs. A bare pickier has other rules and refuses code CI has passed.
+    run('./buddy', ['lint'])
     run('bun', ['test', 'tests/unit/native-desktop.test.ts', 'tests/unit/native-client-storage.test.ts', 'tests/unit/native-screens.test.ts'])
     await verifyAppleConfig()
     verifyEncryptedEnvProduction()
