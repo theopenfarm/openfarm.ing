@@ -247,7 +247,7 @@ describe('mobile screens', () => {
   }, 60_000)
 
   it('drops the rows of the old holding as soon as another one is opened', async () => {
-    let release = () => {}
+    let release: (() => void) | undefined
     const screen = mount('Fields', async (path) => {
       if (!path.includes('farm_id=9'))
         return dashboard({ farms, fields: [{ id: 1, name: 'Hill top', crop: 'Wheat', hectares: 4 }] })
@@ -262,7 +262,9 @@ describe('mobile screens', () => {
     screen.stored[key] = JSON.stringify({ ...stored, profiles: stored.profiles.map((item: any) => ({ ...item, farmId: 9 })) })
     screen.appear()
     await waitFor(() => !screen.texts().some(text => text.includes('Hill top')), 'the old rows to go')
-    release()
+    // The rows go before the request is made; answering earlier answers nobody.
+    await waitFor(() => release !== undefined, 'the other holding to be asked for')
+    release!()
     await shows(screen, 'Valley floor')
   }, 60_000)
 
