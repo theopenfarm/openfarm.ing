@@ -51,12 +51,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/craft/toolchain/zig-js-slim-aarch64-macos.13.0
-          key: openfarm-zig-js-slim-8bb5132e-macos13-arm64
+          key: openfarm-zig-js-slim-e269c5aa-macos13-arm64
 
-      - name: Checkout slim zig-js (v0.2.5)
+      - name: Checkout slim zig-js (v0.2.5 in local time)
         run: |
           set -euo pipefail
-          ZIG_JS_COMMIT=8bb5132e2531378c02bc440b08415b9389cc156c
+          ZIG_JS_COMMIT=e269c5aaa1113ca51146d63d5a7ffe31a660a1df
           git init --quiet "$RUNNER_TEMP/zig-js-slim"
           git -C "$RUNNER_TEMP/zig-js-slim" fetch --quiet --depth 1 https://github.com/zig-utils/zig-js.git "$ZIG_JS_COMMIT"
           git -C "$RUNNER_TEMP/zig-js-slim" checkout --quiet --detach "$ZIG_JS_COMMIT"

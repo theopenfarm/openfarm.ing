@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveSlimZigJs } from '../../scripts/slim-zig-js'
@@ -54,5 +54,23 @@ describe('the slim zig-js engine a Mac build links', () => {
 
   it('says so when the environment names a library that is not there', () => {
     expect(() => resolveSlimZigJs('13.0', { CRAFT_ZIG_JS_LIB: join(home, 'gone.a') }, home)).toThrow('CRAFT_ZIG_JS_LIB')
+  })
+})
+
+describe('the zig-js revision GitHub builds', () => {
+  const pin = (workflow: string) => {
+    const text = readFileSync(join(import.meta.dir, '../../.github/workflows', workflow), 'utf8')
+    return {
+      commit: text.match(/ZIG_JS_COMMIT=([0-9a-f]{40})\n/)?.[1],
+      cacheKey: text.match(/key: openfarm-zig-js-slim-([0-9a-f]{8})-/)?.[1],
+    }
+  }
+
+  it('is the same for the release and for the test that clicks through the app', () => {
+    const release = pin('release.yml')
+    expect(release.commit).toBeDefined()
+    expect(pin('native-e2e.yml')).toEqual(release)
+    // The key names the revision, or the old engine would come back from the cache.
+    expect(release.cacheKey).toBe(release.commit!.slice(0, 8))
   })
 })

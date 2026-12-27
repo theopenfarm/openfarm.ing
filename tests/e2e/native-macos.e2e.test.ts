@@ -492,6 +492,8 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           env: {
             STACKS_DESKTOP_AGENT_MANIFEST: manifestPath,
             XDG_CONFIG_HOME: sandboxDir,
+            // Not GitHub's own zone (UTC), and half an hour off every full one.
+            TZ: 'Asia/Kolkata',
           },
         }, app => showingScreenOnFailure(app, async () => {
           // 1. Pure native AppKit (zero WebViews), session authorized, zero JS errors
@@ -508,6 +510,14 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           await app.waitForText('Gut Hof E2E')
           await app.waitForText('Black-grass patch near north drainage')
           await app.waitForText('2 open detections across your fields')
+
+          // The clock runs in the Mac's time zone: the engine has no zone tables and must ask the system.
+          await app.waitForText('Synced ')
+          const clock = app.visibleTexts().join('\n').match(/Synced (\d{2}):(\d{2})/)
+          expect(clock).not.toBeNull()
+          const shown = Number(clock![1]) * 60 + Number(clock![2])
+          const inKolkata = (Math.floor(Date.now() / 60_000) + 330) % 1440
+          expect((inKolkata - shown + 1440) % 1440).toBeLessThan(5)
 
           // 3. Detections section: draggable CraftMacSplit + horizontal toolbar scroll + STX components
           await app.press('nav-detections')
