@@ -606,7 +606,7 @@ jobs:
     # TestFlight first: the registry serves a version at once, and Apple may still
     # refuse it. Skipped, when no store upload was asked for, is not refused.
     needs: [meta, macos, ios, testflight]
-    if: ${{ !failure() && !cancelled() && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.meta.outputs.publish_pantry == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.testflight.result != 'cancelled' && needs.meta.outputs.publish_pantry == 'true' }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -632,7 +632,8 @@ jobs:
     name: Publish GitHub Release & Trigger Pantry
     needs: [meta, ci, macos, ios, registry, testflight]
     # A delivery that was not asked for is skipped; one that failed stops this.
-    if: ${{ !failure() && !cancelled() && needs.macos.result == 'success' && needs.ios.result == 'success' }}
+    # So does one that never got a runner, which GitHub calls cancelled, not failed.
+    if: ${{ !failure() && !cancelled() && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.testflight.result != 'cancelled' && needs.registry.result != 'cancelled' }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -670,6 +671,28 @@ jobs:
             exit 1
           fi
 
+      # The release's own part of CHANGELOG.md. Notes made from the whole git
+      # history can pass GitHub's 125,000 characters, and then nothing is published.
+      - name: Write the release notes
+        id: notes
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="${RUNNER_TEMP:?}/release-notes.md"
+          awk '/^\[Compare changes\]/ { if (seen++) exit } seen' CHANGELOG.md > "$notes"
+          if ! head -n 1 "$notes" | grep -qF "...$TAG)"; then
+            echo "::warning title=No release notes::The newest part of CHANGELOG.md is not about $TAG."
+            echo "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md)." > "$notes"
+          elif [ "$(wc -c < "$notes")" -gt 100000 ]; then
+            # Whole lines only.
+            LC_ALL=C awk '{ size += length($0) + 1 } size > 90000 { exit } { print }' "$notes" > "$notes.short"
+            printf '\nThe rest is in [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md).\n' "$GITHUB_REPOSITORY" "$TAG" >> "$notes.short"
+            mv "$notes.short" "$notes"
+          fi
+          end="end-of-notes-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          { echo "notes<<$end"; cat "$notes"; echo "$end"; } >> "$GITHUB_OUTPUT"
+
       - name: Publish GitHub Release via Pantry
         uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
@@ -682,7 +705,8 @@ jobs:
           release-files: |
             release-artifacts/*
           release-checksums: 'true'
-          release-changelog: auto
+          release-changelog: none
+          release-notes: ${{ steps.notes.outputs.notes }}
           release-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Trigger Pantry desktop catalog sync

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join, resolve } from 'node:path'
 
 interface Step { name?: string, id?: string, uses?: string, run?: string, if?: string, with?: Record<string, string>, env?: Record<string, string> }
 interface Job { needs?: string | string[], if?: string, steps: Step[], outputs?: Record<string, string> }
@@ -120,7 +121,7 @@ describe('release', () => {
     // A build that was skipped is not a build.
     const context = { failure: () => false, cancelled: () => false }
     for (const [name, job] of outside) {
-      const runs = (ios: string) => runsWhen(job.if!, { ...context, needs: { meta: { outputs: { publish_pantry: 'true', upload_stores: 'true' } }, macos: { result: 'success' }, ios: { result: ios } } })
+      const runs = (ios: string) => runsWhen(job.if!, { ...context, needs: { meta: { outputs: { publish_pantry: 'true', upload_stores: 'true' } }, macos: { result: 'success' }, ios: { result: ios }, testflight: { result: 'success' }, registry: { result: 'success' } } })
       expect([runs('success'), runs('skipped')], name).toEqual([true, false])
     }
     expect([...ancestors(release.jobs, 'publish')]).toEqual(expect.arrayContaining(['registry', 'testflight']))
@@ -134,7 +135,46 @@ describe('release', () => {
       cancelled: () => false,
       needs: { meta: { outputs: { publish_pantry: 'true' } }, macos: { result: 'success' }, ios: { result: 'success' }, testflight: { result: testflight } },
     })
-    expect([runs('success'), runs('skipped'), runs('failure')]).toEqual([true, true, false])
+    expect([runs('success'), runs('skipped'), runs('failure'), runs('cancelled')]).toEqual([true, true, false, false])
+  })
+
+  it('does not publish around a delivery that never got a runner', () => {
+    // GitHub calls such a job cancelled; failure() and cancelled() are both false.
+    const runs = (testflight: string, registry: string) => runsWhen(release.jobs.publish!.if!, {
+      failure: () => false,
+      cancelled: () => false,
+      needs: { macos: { result: 'success' }, ios: { result: 'success' }, testflight: { result: testflight }, registry: { result: registry } },
+    })
+    expect([runs('success', 'success'), runs('skipped', 'skipped'), runs('success', 'cancelled'), runs('cancelled', 'success')]).toEqual([true, true, false, false])
+  })
+
+  it('keeps the release notes within what GitHub accepts', () => {
+    const step = release.jobs.publish!.steps.find(step => step.id === 'notes')!
+    const notes = (changelog: string) => {
+      const dir = mkdtempSync(join(tmpdir(), 'release-notes-'))
+      try {
+        writeFileSync(join(dir, 'CHANGELOG.md'), changelog)
+        const ran = Bun.spawnSync(['bash', '-c', step.run!], { cwd: dir, env: { PATH: '/usr/bin:/bin', TAG: 'v2.0.0', RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, 'output'), GITHUB_REPOSITORY: 'owner/repo' }, timeout: 10_000 })
+        expect(ran.exitCode).toBe(0)
+        return readFileSync(join(dir, 'output'), 'utf8').split('\n').slice(1, -2).join('\n')
+      }
+      finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    const part = (from: string, to: string, lines: string) => `[Compare changes](https://example.test/${from}...${to})\n\n${lines}\n\n`
+    const older = part('v1.0.0', 'v1.1.0', '- old change')
+
+    const short = notes(`# Changelog\n\n${part('v1.1.0', 'v2.0.0', '- new change ✨')}${older}`)
+    expect(short).toContain('- new change ✨')
+    expect(short).not.toContain('- old change')
+
+    const long = notes(`# Changelog\n\n${part('v1.1.0', 'v2.0.0', '- a change ✨\n'.repeat(20_000))}${older}`)
+    expect(long.length).toBeLessThan(125_000)
+    expect(long).toEndWith('- a change ✨\n\nThe rest is in [CHANGELOG.md](https://github.com/owner/repo/blob/v2.0.0/CHANGELOG.md).')
+
+    // A changelog that stops at an earlier version says nothing about this one.
+    expect(notes(`# Changelog\n\n${older}`)).toBe('See [CHANGELOG.md](https://github.com/owner/repo/blob/v2.0.0/CHANGELOG.md).')
   })
 
   it('warns when the catalog cannot be told about the release', () => {
