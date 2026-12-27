@@ -60,7 +60,7 @@ import {
 } from '../openfarm-client'
 import { fill, i18n, plural } from '../native-i18n'
 import { aircraftToFly, BRIEFING_INPUTS, clockNow, disarmsPerimeter, HERDING_CONFIRM_MS, herdingDoneText, herdingNotes, holdingLoader, lastCheckedText, nativeErrorText, readBriefingInputs, refusedText, secondTap, sendOrQueue } from '../native-actions'
-import { detectionKindLabel, detectionSeverityTone, flightPurposeLabel, securityModeLabel } from '../../functions/openfarm-tones'
+import { detectionKindLabel, detectionSeverityTone, detectionStatusLabel, flightPurposeLabel, securityModeLabel } from '../../functions/openfarm-tones'
 import {
   copyToClipboard,
   getDesktopUpdateStatus,

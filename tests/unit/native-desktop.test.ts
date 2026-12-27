@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
+import { Glob } from 'bun'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
 import { formatConfidencePct } from '../../resources/functions/openfarm-tones'
@@ -50,6 +51,29 @@ describe('Open Farming native desktop and mobile configuration', () => {
     expect(settingsStx).toContain('<SettingsWindow')
     expect(settingsStx).toContain('<SettingsUpdateRow')
     expect(settingsStx).not.toContain('—')
+  })
+
+  // The type checker does not read .stx files, and a call to a name nobody imported fails only when it is pressed.
+  it('imports every shared helper a native screen calls', () => {
+    const files = (pattern: string) => [...new Glob(pattern).scanSync(root)]
+    const helpers = new Set(['resources/native/*.ts', 'resources/native/client/*.ts', 'resources/functions/openfarm-tones.ts']
+      .flatMap(files)
+      .flatMap(file => new Bun.Transpiler({ loader: 'ts' }).scan(readFileSync(resolve(root, file), 'utf8')).exports))
+    const importLine = /import\s+(?:type\s+)?\{([^}]*)\}\s*from/g
+    const missing: string[] = []
+    for (const file of ['resources/native/**/*.stx', 'resources/components/*.stx'].flatMap(files)) {
+      const source = readFileSync(resolve(root, file), 'utf8')
+      const imported = new Set([...source.matchAll(importLine)].flatMap(match => match[1]!.split(',').map(name => name.trim().split(/\s+as\s+/).pop()!)))
+      const body = source.replace(importLine, '').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '')
+      for (const name of helpers) {
+        const called = new RegExp(`(?<![\\w.$'"-])${name}\\(`).test(body)
+        const declared = new RegExp(`(?:function|const|let)\\s+${name}\\b`).test(body)
+        if (called && !declared && !imported.has(name))
+          missing.push(`${file}: ${name}`)
+      }
+    }
+    expect(helpers.size).toBeGreaterThan(50)
+    expect(missing).toEqual([])
   })
 
   it('pins a Craft whose window can open a session with the agent and be driven by the end-to-end test', () => {
