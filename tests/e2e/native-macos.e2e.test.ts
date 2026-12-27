@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
+import type { CraftApp } from './besting'
 import { craft, stacks, stx } from './besting'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -19,6 +20,17 @@ function totalDirBytes(dir: string): number {
       sum += statSync(full).size
   }
   return sum
+}
+
+/** Print everything on the screen when a step fails: the driver's own message stops after twenty texts. */
+async function showingScreenOnFailure(app: CraftApp, drive: () => Promise<void>): Promise<void> {
+  try {
+    await drive()
+  }
+  catch (error) {
+    console.error(`On screen:\n${app.visibleTexts().join('\n')}`)
+    throw error
+  }
 }
 
 // Builds and launches the real app, so it runs only when asked for
@@ -481,7 +493,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
             STACKS_DESKTOP_AGENT_MANIFEST: manifestPath,
             XDG_CONFIG_HOME: sandboxDir,
           },
-        }, async (app) => {
+        }, app => showingScreenOnFailure(app, async () => {
           // 1. Pure native AppKit (zero WebViews), session authorized, zero JS errors
           app
             .assertPureNative()
@@ -634,7 +646,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           expect(statSync(shotPath).size).toBeGreaterThan(10_000)
 
           app.assertNoErrors().assertNoSessionError().assertPureNative()
-        })
+        }))
       }
       catch (error) {
         // The agent writes to this file, not to the driver's output, and it is removed below.
