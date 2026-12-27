@@ -500,6 +500,10 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
             .assertNoSessionError()
             .assertNoErrors()
 
+          // macOS narrows a new window to the screen, and GitHub's Mac has one 1024 points wide. Give the
+          // window the size the app asks for, or the detail pane's minimum stops the divider at 415.
+          await app.resize(1220, 780)
+
           // 2. Overview hydrates live mock holding telemetry
           await app.waitForText('Gut Hof E2E')
           await app.waitForText('Black-grass patch near north drainage')
