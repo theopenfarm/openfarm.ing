@@ -127,6 +127,14 @@ describe('release', () => {
     expect([...ancestors(release.jobs, 'publish')]).toEqual(expect.arrayContaining(['registry', 'testflight']))
   })
 
+  it('records the commit that was built in every delivery', () => {
+    // The default is the commit the run started on. For a run started by hand that is main, not the tag.
+    for (const [name, job] of outside) {
+      const step = job.steps.find(step => step.with && ['release', 'release-pantry', 'release-app-store'].some(key => step.with![key] === 'true'))!
+      expect(step.with!['release-source-revision'], name).toBe('${{ needs.meta.outputs.sha }}')
+    }
+  })
+
   it('gives the registry nothing Apple refused, and still publishes when no store upload was asked for', () => {
     expect(needs(release.jobs.registry!)).toContain('testflight')
     // A job skips itself when one it waits for failed, unless its condition says otherwise.

@@ -589,6 +589,7 @@ jobs:
           version: '0.11.126'
           install: 'false'
           release-app-store: 'true'
+          release-source-revision: ${{ needs.meta.outputs.sha }}
           release-app-store-platform: ${{ matrix.platform }}
           release-app-store-package: release-store/openfarming-${{ needs.meta.outputs.version }}-build.${{ needs.meta.outputs.build_number }}.${{ matrix.extension }}
           release-app-store-bundle-id: ing.openfarm.app
@@ -623,6 +624,7 @@ jobs:
           install: 'false'
           token: ${{ secrets.PANTRY_TOKEN }}
           release-pantry: 'true'
+          release-source-revision: ${{ needs.meta.outputs.sha }}
           release-pantry-domain: openfarm.ing
           release-pantry-artifact: release-macos/OpenFarming-${{ needs.meta.outputs.version }}-darwin-arm64.dmg
           release-pantry-version: ${{ needs.meta.outputs.version }}
@@ -699,6 +701,7 @@ jobs:
           version: '0.11.126'
           install: 'false'
           release: 'true'
+          release-source-revision: ${{ needs.meta.outputs.sha }}
           release-tag: ${{ needs.meta.outputs.tag }}
           release-prerelease: auto
           release-make-latest: auto
