@@ -1,5 +1,363 @@
 # Changelog
 
+[Compare changes](https://github.com/theopenfarm/openfarm.ing/compare/v1.0.0-rc.2...v1.0.0-rc.3)
+
+## ✨ Features
+
+- **i18n**: tree and work ticket notices in the reader's language ([e522a2a](https://github.com/theopenfarm/openfarm.ing/commit/e522a2a)) _(by Chris)_
+- **security**: accept triggers signed by an enrolled edge device ([fe94a53](https://github.com/theopenfarm/openfarm.ing/commit/fe94a53)) _(by Chris)_
+- **live**: show live activities by role and in the reader's language ([b05c42c](https://github.com/theopenfarm/openfarm.ing/commit/b05c42c)) _(by Chris)_
+- **native**: translate the macOS desktop app ([fec993f](https://github.com/theopenfarm/openfarm.ing/commit/fec993f)) _(by Chris)_
+- **native**: translate the mobile app's screens ([640e549](https://github.com/theopenfarm/openfarm.ing/commit/640e549)) _(by Chris)_
+- **native**: show native app text in the device language ([363ea6c](https://github.com/theopenfarm/openfarm.ing/commit/363ea6c)) _(by Chris)_
+- **i18n**: count nested reads like i18n.native.fleet.title in the audit ([b3eac91](https://github.com/theopenfarm/openfarm.ing/commit/b3eac91)) _(by Chris)_
+- **notifications**: add urgent filter, KPI strip, and shortcuts modal ([091f689](https://github.com/theopenfarm/openfarm.ing/commit/091f689)) _(by Chris)_
+- **live-activities**: stream herding and in-flight drone updates ([4c71438](https://github.com/theopenfarm/openfarm.ing/commit/4c71438)) _(by Chris)_
+- **console**: add notification UI, Live Activity dock, search, and PWA ([ea4c2de](https://github.com/theopenfarm/openfarm.ing/commit/ea4c2de)) _(by Chris)_
+- **notifications**: add inbox, Web Push, Live Activities, and APIs ([7e98f82](https://github.com/theopenfarm/openfarm.ing/commit/7e98f82)) _(by Chris)_
+- **auth**: add audited read-only super-admin support view ([89fd079](https://github.com/theopenfarm/openfarm.ing/commit/89fd079)) _(by Chris)_
+- **demo**: enrich demonstration holdings and seed local admin accounts ([442c88c](https://github.com/theopenfarm/openfarm.ing/commit/442c88c)) _(by Chris)_
+- **ops**: wire compliance and audit-chain checks into ops:readiness ([299e7d4](https://github.com/theopenfarm/openfarm.ing/commit/299e7d4)) _(by Chris)_
+- **compliance**: audit prescription checks and surface EU 2023/564 UI ([ea994f0](https://github.com/theopenfarm/openfarm.ing/commit/ea994f0)) _(by Chris)_
+- **compliance**: enforce SORA and EASA holds in herding and dispatch ([6ee58f2](https://github.com/theopenfarm/openfarm.ing/commit/6ee58f2)) _(by Chris)_
+- **trees**: add Atom feed, bulk dispatch, delivery confirm and search ([c097126](https://github.com/theopenfarm/openfarm.ing/commit/c097126)) _(by Chris)_
+- **ui**: add inline ECCAIRS, breach, DSAR, and fawn release controls ([d4c2641](https://github.com/theopenfarm/openfarm.ing/commit/d4c2641)) _(by Chris)_
+- **compliance**: deepen scorecard, watchdog, and compliance:audit CLI ([197c13e](https://github.com/theopenfarm/openfarm.ing/commit/197c13e)) _(by Chris)_
+- **compliance**: add Art. 18 alert guard, export audit, and v2 archive ([1d1e0c0](https://github.com/theopenfarm/openfarm.ing/commit/1d1e0c0)) _(by Chris)_
+- **compliance**: enforce EASA holds and SORA checks in preflight ([00cd5d8](https://github.com/theopenfarm/openfarm.ing/commit/00cd5d8)) _(by Chris)_
+- **ui**: add regulatory compliance panels, fawn release UI, and i18n ([9b6af41](https://github.com/theopenfarm/openfarm.ing/commit/9b6af41)) _(by Chris)_
+- **compliance**: wire watchdog alerts and GDPR Art. 18 digest guard ([e1bd07b](https://github.com/theopenfarm/openfarm.ing/commit/e1bd07b)) _(by Chris)_
+- **compliance**: add ECCAIRS 2, BDSG HTML signage, and audit chaining ([abe96ff](https://github.com/theopenfarm/openfarm.ing/commit/abe96ff)) _(by Chris)_
+- **trees**: add harvest calendar feed, JSON-LD and dashboard card ([d988d68](https://github.com/theopenfarm/openfarm.ing/commit/d988d68)) _(by Chris)_
+- **trees**: add daily tree subscription reconciliation job ([5f9bcb4](https://github.com/theopenfarm/openfarm.ing/commit/5f9bcb4)) _(by Chris)_
+- **trees**: add transactional adoption, update and shipment emails ([2daa3e7](https://github.com/theopenfarm/openfarm.ing/commit/2daa3e7)) _(by Chris)_
+- **nav**: make signed-in top nav role-aware with tree badge ([85ba8d0](https://github.com/theopenfarm/openfarm.ing/commit/85ba8d0)) _(by Chris)_
+- **trees**: upgrade tree views, certificate and farmer console ([9a15739](https://github.com/theopenfarm/openfarm.ing/commit/9a15739)) _(by Chris)_
+- **trees**: add shipment CSV export, status toggle and SVG telemetry ([15ee0e6](https://github.com/theopenfarm/openfarm.ing/commit/15ee0e6)) _(by Chris)_
+- **nav**: show workspace top navigation for signed-in users ([7643145](https://github.com/theopenfarm/openfarm.ing/commit/7643145)) _(by Chris)_
+- **trees**: add tree directory, profile, adopter and farmer views ([5969330](https://github.com/theopenfarm/openfarm.ing/commit/5969330)) _(by Chris)_
+- **trees**: add tree adoption billing service and API routes ([26047e8](https://github.com/theopenfarm/openfarm.ing/commit/26047e8)) _(by Chris)_
+- **trees**: add orchard tree adoption models and automated migrations ([8a96f68](https://github.com/theopenfarm/openfarm.ing/commit/8a96f68)) _(by Chris)_
+- **compliance**: wire Round 7 routes, OpenAPI and EU sunsets ([ef28724](https://github.com/theopenfarm/openfarm.ing/commit/ef28724)) _(by Chris)_
+- **gdpr**: add Art. 28 subprocessor and retention conflict gates ([38dcd15](https://github.com/theopenfarm/openfarm.ing/commit/38dcd15)) _(by Chris)_
+- **welfare**: add BienSeuchV apiary and small-ruminant audits ([e81641b](https://github.com/theopenfarm/openfarm.ing/commit/e81641b)) _(by Chris)_
+- **agronomy**: add Plant Passport, biocontrol and WSG gates ([b10043a](https://github.com/theopenfarm/openfarm.ing/commit/b10043a)) _(by Chris)_
+- **aviation**: add VdS 3103 battery fire and SORA GRB gates ([f9f96c0](https://github.com/theopenfarm/openfarm.ing/commit/f9f96c0)) _(by Chris)_
+- **compliance**: wire Round 6 statutory routes and OpenAPI 3.1 ([a701a21](https://github.com/theopenfarm/openfarm.ing/commit/a701a21)) _(by Chris)_
+- **gdpr**: add EU Data Act and NIS2 incident coordination gates ([5b1c4db](https://github.com/theopenfarm/openfarm.ing/commit/5b1c4db)) _(by Chris)_
+- **welfare**: add outdoor pasture and wildlife mowing gates ([1319bfa](https://github.com/theopenfarm/openfarm.ing/commit/1319bfa)) _(by Chris)_
+- **agronomy**: add KrWG PPP disposal and EU CAP GAEC gates ([21d987c](https://github.com/theopenfarm/openfarm.ing/commit/21d987c)) _(by Chris)_
+- **aviation**: add CAMP LLP airworthiness and icing/Kp gates ([b7c679a](https://github.com/theopenfarm/openfarm.ing/commit/b7c679a)) _(by Chris)_
+- **compliance**: wire Round 5 statutory routes and OpenAPI 3.1 ([4eb1453](https://github.com/theopenfarm/openfarm.ing/commit/4eb1453)) _(by Chris)_
+- **gdpr**: add TDDDG cookie, EU AI Act and SORA warning checks ([f1e1f92](https://github.com/theopenfarm/openfarm.ing/commit/f1e1f92)) _(by Chris)_
+- **welfare**: add TierHaltKennzG, TAMG and biosecurity gates ([9927209](https://github.com/theopenfarm/openfarm.ing/commit/9927209)) _(by Chris)_
+- **agronomy**: add EU MRL residue and DueV red-zone gates ([623df9d](https://github.com/theopenfarm/openfarm.ing/commit/623df9d)) _(by Chris)_
+- **aviation**: add STS/PDRA and LuftVO CTR airspace permit gates ([3d16b60](https://github.com/theopenfarm/openfarm.ing/commit/3d16b60)) _(by Chris)_
+- **compliance**: add scorecard, watchdog, CLI audit and routes ([c630f7a](https://github.com/theopenfarm/openfarm.ing/commit/c630f7a)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **release**: lint with the rules CI uses ([1f262f6](https://github.com/theopenfarm/openfarm.ing/commit/1f262f6)) _(by Chris)_
+- **desktop**: show times in the Mac's own time zone ([f1ffc98](https://github.com/theopenfarm/openfarm.ing/commit/f1ffc98)) _(by Chris)_
+- **native**: let the Mac app copy the detections digest ([c2e3e9c](https://github.com/theopenfarm/openfarm.ing/commit/c2e3e9c)) _(by Chris)_
+- **native**: write numbers and times without Intl ([5841c16](https://github.com/theopenfarm/openfarm.ing/commit/5841c16)) _(by Chris)_
+- **console**: offer the server parts list to administrators only ([3a2e68f](https://github.com/theopenfarm/openfarm.ing/commit/3a2e68f)) _(by Chris)_
+- **herding**: round without the ** operator ([f0583e7](https://github.com/theopenfarm/openfarm.ing/commit/f0583e7)) _(by Chris)_
+- **ops**: only a broken audit chain fails the resilience report ([6d6f330](https://github.com/theopenfarm/openfarm.ing/commit/6d6f330)) _(by Chris)_
+- **console**: name incident subjects and flight times in plain words ([c938c94](https://github.com/theopenfarm/openfarm.ing/commit/c938c94)) _(by Chris)_
+- **herding**: let a mob leave a sprayed block ([3a4e89b](https://github.com/theopenfarm/openfarm.ing/commit/3a4e89b)) _(by Chris)_
+- **dates**: take months and days on the holding's clock ([bfe9e49](https://github.com/theopenfarm/openfarm.ing/commit/bfe9e49)) _(by Chris)_
+- **agronomy**: give no frost verdict on a guessed inversion ([c58c70a](https://github.com/theopenfarm/openfarm.ing/commit/c58c70a)) _(by Chris)_
+- **herding**: average grazing nitrogen over the holding's year ([b07f190](https://github.com/theopenfarm/openfarm.ing/commit/b07f190)) _(by Chris)_
+- **fleet**: ask how a battery pack travels ([b67e499](https://github.com/theopenfarm/openfarm.ing/commit/b67e499)) _(by Chris)_
+- **herding**: compare cubicles and troughs before rounding ([2ad476b](https://github.com/theopenfarm/openfarm.ing/commit/2ad476b)) _(by Chris)_
+- **security**: ask for what a privacy audit turns on ([f0ca2af](https://github.com/theopenfarm/openfarm.ing/commit/f0ca2af)) _(by Chris)_
+- **herding**: one set of transport rules, and ask what a check needs ([c306bf9](https://github.com/theopenfarm/openfarm.ing/commit/c306bf9)) _(by Chris)_
+- **fleet**: ask for the facts an operation check turns on ([e13cef1](https://github.com/theopenfarm/openfarm.ing/commit/e13cef1)) _(by Chris)_
+- **agronomy**: ask for the facts a plant-protection answer turns on ([35d9a4f](https://github.com/theopenfarm/openfarm.ing/commit/35d9a4f)) _(by Chris)_
+- **prescriptions**: verify nitrogen maps against their approved need ([1ee0c64](https://github.com/theopenfarm/openfarm.ing/commit/1ee0c64)) _(by Chris)_
+- **agronomy**: check red areas with the slurry gate's closed periods ([1bc6228](https://github.com/theopenfarm/openfarm.ing/commit/1bc6228)) _(by Chris)_
+- **agronomy**: send doubtful allergen names to a person ([4afb3e4](https://github.com/theopenfarm/openfarm.ing/commit/4afb3e4)) _(by Chris)_
+- **ci**: ask production before checking out the scripts ([cc19078](https://github.com/theopenfarm/openfarm.ing/commit/cc19078)) _(by Chris)_
+- **api**: publish the fields each endpoint requires ([8821ceb](https://github.com/theopenfarm/openfarm.ing/commit/8821ceb)) _(by Chris)_
+- **api**: keep request limits across a restart ([efc8b76](https://github.com/theopenfarm/openfarm.ing/commit/efc8b76)) _(by Chris)_
+- **jobs**: give up on a scheduled job that hangs ([4bb5d16](https://github.com/theopenfarm/openfarm.ing/commit/4bb5d16)) _(by Chris)_
+- **release**: publish to the registry only after TestFlight accepts ([057b310](https://github.com/theopenfarm/openfarm.ing/commit/057b310)) _(by Chris)_
+- **ops**: keep one damaged AI Act ledger from stopping every deploy ([e3ffac5](https://github.com/theopenfarm/openfarm.ing/commit/e3ffac5)) _(by Chris)_
+- **ci**: keep an open issue while the native app test fails ([95754ec](https://github.com/theopenfarm/openfarm.ing/commit/95754ec)) _(by Chris)_
+- **ci**: find, update and close the open outage issue ([7ee3164](https://github.com/theopenfarm/openfarm.ing/commit/7ee3164)) _(by Chris)_
+- **ci**: roll a failed deploy back to the exact release it replaced ([3cbfe80](https://github.com/theopenfarm/openfarm.ing/commit/3cbfe80)) _(by Chris)_
+- **access**: tell a holding when staff export its findings ([80e6137](https://github.com/theopenfarm/openfarm.ing/commit/80e6137)) _(by Chris)_
+- **console**: plain words, kept forms and nothing hidden below a cut ([7e6595f](https://github.com/theopenfarm/openfarm.ing/commit/7e6595f)) _(by Chris)_
+- **console**: score, record and offer only what is really there ([56f02ce](https://github.com/theopenfarm/openfarm.ing/commit/56f02ce)) _(by Chris)_
+- **access**: act only on the holding a request names ([2fc7b8e](https://github.com/theopenfarm/openfarm.ing/commit/2fc7b8e)) _(by Chris)_
+- **detections**: refuse a bulk close with a filter it cannot read ([3016e0b](https://github.com/theopenfarm/openfarm.ing/commit/3016e0b)) _(by Chris)_
+- **security**: say whether the emergency PIN would reach anybody ([bdf9628](https://github.com/theopenfarm/openfarm.ing/commit/bdf9628)) _(by Chris)_
+- **security**: ask again before an account export or predator dossier ([35764c3](https://github.com/theopenfarm/openfarm.ing/commit/35764c3)) _(by Chris)_
+- **auth**: close the gaps of the support view ([da2eb8b](https://github.com/theopenfarm/openfarm.ing/commit/da2eb8b)) _(by Chris)_
+- **auth**: let someone with their last recovery code back in ([7c8a0f1](https://github.com/theopenfarm/openfarm.ing/commit/7c8a0f1)) _(by Chris)_
+- **security**: leave silent coercion alarms out of the incident API ([e00fd1e](https://github.com/theopenfarm/openfarm.ing/commit/e00fd1e)) _(by Chris)_
+- **security**: note where a change came from in every audit entry ([de9d551](https://github.com/theopenfarm/openfarm.ing/commit/de9d551)) _(by Chris)_
+- **alerts**: lose no alert and tell the owner when one cannot go out ([bc19cc6](https://github.com/theopenfarm/openfarm.ing/commit/bc19cc6)) _(by Chris)_
+- **security**: read slurry gas and water trough sensors ([3ae0725](https://github.com/theopenfarm/openfarm.ing/commit/3ae0725)) _(by Chris)_
+- **trees**: keep position, addresses private, and boxes in season ([cf2718c](https://github.com/theopenfarm/openfarm.ing/commit/cf2718c)) _(by Chris)_
+- **desktop**: build with the pinned Craft on every machine ([3e29b89](https://github.com/theopenfarm/openfarm.ing/commit/3e29b89)) _(by Chris)_
+- **desktop**: build the Mac app with a Craft that can open its session ([69e0704](https://github.com/theopenfarm/openfarm.ing/commit/69e0704)) _(by Chris)_
+- **native**: use typographic quotes in the detection notices ([033f22f](https://github.com/theopenfarm/openfarm.ing/commit/033f22f)) _(by Chris)_
+- **desktop**: run the Mac app on the single home binary ([83bfab3](https://github.com/theopenfarm/openfarm.ing/commit/83bfab3)) _(by Chris)_
+- **deploy**: make the docs release readable before it goes live ([f9e0595](https://github.com/theopenfarm/openfarm.ing/commit/f9e0595)) _(by Chris)_
+- **desktop**: build the Mac host from the engine's own source ([bd0a855](https://github.com/theopenfarm/openfarm.ing/commit/bd0a855)) _(by Chris)_
+
+## ⚡ Performance Improvements
+
+- **playground**: work out robustness proofs at deploy, and never block the server for one ([5690110](https://github.com/theopenfarm/openfarm.ing/commit/5690110)) _(by Chris)_
+- **herding**: read only the drives a rest or a due date depends on ([4435cbf](https://github.com/theopenfarm/openfarm.ing/commit/4435cbf)) _(by Chris)_
+- **dashboard**: read findings through their own farm index ([794a6fd](https://github.com/theopenfarm/openfarm.ing/commit/794a6fd)) _(by Chris)_
+- **db**: index the expiry sweep, consent and evidence lookups, drop four covered indexes ([9740439](https://github.com/theopenfarm/openfarm.ing/commit/9740439)) _(by Chris)_
+- **store**: read one holding's operational rows by key range ([c68a3c1](https://github.com/theopenfarm/openfarm.ing/commit/c68a3c1)) _(by Chris)_
+- **jobs**: read every holding's security posture in one pass ([e35a630](https://github.com/theopenfarm/openfarm.ing/commit/e35a630)) _(by Chris)_
+- **tenancy**: scope detections and treatment maps by holding ([0302e93](https://github.com/theopenfarm/openfarm.ing/commit/0302e93)) _(by Chris)_
+- **images**: add a 1080w candidate and recompress the 1344w photos ([4672511](https://github.com/theopenfarm/openfarm.ing/commit/4672511)) _(by Chris)_
+- **herding**: spread spatial grid cells across the hash table ([a82eed6](https://github.com/theopenfarm/openfarm.ing/commit/a82eed6)) _(by Chris)_
+- **catalog**: keep the demonstration field's report per process ([c6a7d41](https://github.com/theopenfarm/openfarm.ing/commit/c6a7d41)) _(by Chris)_
+- **dashboard**: drop the fallbacks that loaded every mission and finding ([0323d07](https://github.com/theopenfarm/openfarm.ing/commit/0323d07)) _(by Chris)_
+- **herding**: load each farm once when planning herd moves ([115817d](https://github.com/theopenfarm/openfarm.ing/commit/115817d)) _(by Chris)_
+- **catalog**: serve capability and use-case pages from the cached catalog ([841f057](https://github.com/theopenfarm/openfarm.ing/commit/841f057)) _(by Chris)_
+- **home**: paint the hero headline at full opacity on the first frame ([e1f62cb](https://github.com/theopenfarm/openfarm.ing/commit/e1f62cb)) _(by Chris)_
+
+## ♻️ Code Refactoring
+
+- **security**: drop functions only their tests called ([ad1ff6f](https://github.com/theopenfarm/openfarm.ing/commit/ad1ff6f)) _(by Chris)_
+- **native**: split the app client by subject ([dd46a38](https://github.com/theopenfarm/openfarm.ing/commit/dd46a38)) _(by Chris)_
+- **herding**: split the pilot into smaller modules ([9cf84f4](https://github.com/theopenfarm/openfarm.ing/commit/9cf84f4)) _(by Chris)_
+- **actions**: name the Wave actions after what they do ([0849008](https://github.com/theopenfarm/openfarm.ing/commit/0849008)) _(by Chris)_
+- **security**: split the incidents module by stage ([81c0ac0](https://github.com/theopenfarm/openfarm.ing/commit/81c0ac0)) _(by Chris)_
+- **security**: remove the SMS and voice ladder that nothing ran ([626e818](https://github.com/theopenfarm/openfarm.ing/commit/626e818)) _(by Chris)_
+- **agronomy**: share the frost verdict type and drop two guards the request schemas replaced ([d98f053](https://github.com/theopenfarm/openfarm.ing/commit/d98f053)) _(by Chris)_
+- **api**: let a signed-in calculator add its quota headers to a refusal ([f681e7a](https://github.com/theopenfarm/openfarm.ing/commit/f681e7a)) _(by Chris)_
+- **herding**: split the move lifecycle into one file per stage ([eec2e3a](https://github.com/theopenfarm/openfarm.ing/commit/eec2e3a)) _(by Chris)_
+- **security**: remove safety checks that nothing but their tests called ([3936ab7](https://github.com/theopenfarm/openfarm.ing/commit/3936ab7)) _(by Chris)_
+- log failures that empty catch blocks hid ([72c2233](https://github.com/theopenfarm/openfarm.ing/commit/72c2233)) _(by Chris)_
+- **geo**: measure every distance with one great-circle function ([9112a10](https://github.com/theopenfarm/openfarm.ing/commit/9112a10)) _(by Chris)_
+- escape every page, email, SVG and XML export with one function ([400fa2e](https://github.com/theopenfarm/openfarm.ing/commit/400fa2e)) _(by Chris)_
+- **security**: move the event fan-out out of app/Listeners ([351daa1](https://github.com/theopenfarm/openfarm.ing/commit/351daa1)) _(by Chris)_
+- **i18n**: read diagram and unit text from the translations ([905f935](https://github.com/theopenfarm/openfarm.ing/commit/905f935)) _(by Chris)_
+- **console**: copy and reload through shared helpers ([fd808b9](https://github.com/theopenfarm/openfarm.ing/commit/fd808b9)) _(by Chris)_
+- **console**: share one no-holding and one signed-out state ([c91d1c5](https://github.com/theopenfarm/openfarm.ing/commit/c91d1c5)) _(by Chris)_
+- **ops**: read ops:fim-audit --update-baseline from its parsed options ([205608e](https://github.com/theopenfarm/openfarm.ing/commit/205608e)) _(by Chris)_
+- **jobs**: run the capability schedule on a given day ([2f1c0be](https://github.com/theopenfarm/openfarm.ing/commit/2f1c0be)) _(by Chris)_
+- **i18n**: pick singular and plural through the shared countText ([a6fe104](https://github.com/theopenfarm/openfarm.ing/commit/a6fe104)) _(by Chris)_
+- **account**: use the shared query fallback and day formatter ([549778f](https://github.com/theopenfarm/openfarm.ing/commit/549778f)) _(by Chris)_
+- **drone**: type the planning preview the wire parser validates ([b2b34a5](https://github.com/theopenfarm/openfarm.ing/commit/b2b34a5)) _(by Chris)_
+- **db**: create holdings, import parcels and publish the catalog in typed transactions ([a6e69a3](https://github.com/theopenfarm/openfarm.ing/commit/a6e69a3)) _(by Chris)_
+- **auth**: read the two-factor challenge through the typed primary builder ([538a56c](https://github.com/theopenfarm/openfarm.ing/commit/538a56c)) _(by Chris)_
+- **herding**: expire moves and build reports with the typed builder ([20f404d](https://github.com/theopenfarm/openfarm.ing/commit/20f404d)) _(by Chris)_
+- **support**: share the query fallback and day helpers ([4c13e0d](https://github.com/theopenfarm/openfarm.ing/commit/4c13e0d)) _(by Chris)_
+- **imagery**: name the remote URL pattern instead of silencing the linter ([f163267](https://github.com/theopenfarm/openfarm.ing/commit/f163267)) _(by Chris)_
+- **herding**: judge herd moves due against one injected instant ([b45c29e](https://github.com/theopenfarm/openfarm.ing/commit/b45c29e)) _(by Chris)_
+
+## 📝 Documentation
+
+- **site**: refresh the public API index ([99cf750](https://github.com/theopenfarm/openfarm.ing/commit/99cf750)) _(by Chris)_
+- **ops**: show the readiness answer the code gives ([67c92c8](https://github.com/theopenfarm/openfarm.ing/commit/67c92c8)) _(by Chris)_
+- **ci**: describe the workflows and jobs that exist ([ddc287a](https://github.com/theopenfarm/openfarm.ing/commit/ddc287a)) _(by Chris)_
+- **api**: count and list the security incident address ([755fb9e](https://github.com/theopenfarm/openfarm.ing/commit/755fb9e)) _(by Chris)_
+- **notifications**: add trilingual previews, shortcuts, and quickstart ([49267b4](https://github.com/theopenfarm/openfarm.ing/commit/49267b4)) _(by Chris)_
+- **catalog**: update capability, build, robotics, and guide references ([d0e0a26](https://github.com/theopenfarm/openfarm.ing/commit/d0e0a26)) _(by Chris)_
+- **notifications**: showcase all alerts in BunPress with live previews ([491686c](https://github.com/theopenfarm/openfarm.ing/commit/491686c)) _(by Chris)_
+- **compliance**: add EU 2023/564 test and sync API/compliance docs ([2a85de5](https://github.com/theopenfarm/openfarm.ing/commit/2a85de5)) _(by Chris)_
+- document regulatory console flows, exports, and parity updates ([4141b71](https://github.com/theopenfarm/openfarm.ing/commit/4141b71)) _(by Chris)_
+- **compliance**: document VdS 3103, GRB, WSG, BienSeuchV and Art. 28 ([5cded39](https://github.com/theopenfarm/openfarm.ing/commit/5cded39)) _(by Chris)_
+- **compliance**: document CAMP, GAEC, Data Act and NIS2 gates ([6da4e6f](https://github.com/theopenfarm/openfarm.ing/commit/6da4e6f)) _(by Chris)_
+- **compliance**: document STS/PDRA, MRL, DueV, TAMG and AI Act ([fc615fa](https://github.com/theopenfarm/openfarm.ing/commit/fc615fa)) _(by Chris)_
+- **compliance**: document EU aviation, PflSchG, TierSchG and GDPR ([83ec065](https://github.com/theopenfarm/openfarm.ing/commit/83ec065)) _(by Chris)_
+- **guide**: describe the console pages as they are now ([4e874b9](https://github.com/theopenfarm/openfarm.ing/commit/4e874b9)) _(by Chris)_
+- **operations**: keep offsite backups recoverable from a stolen key ([f206bf1](https://github.com/theopenfarm/openfarm.ing/commit/f206bf1)) _(by Chris)_
+- describe the checks, API and operations as they are now ([1c58757](https://github.com/theopenfarm/openfarm.ing/commit/1c58757)) _(by Chris)_
+- **testing**: list the console chart tests ([66093ad](https://github.com/theopenfarm/openfarm.ing/commit/66093ad)) _(by Chris)_
+- **replay**: describe replays, drone recordings and demo:fill ([e19adc7](https://github.com/theopenfarm/openfarm.ing/commit/e19adc7)) _(by Chris)_
+- **drones**: describe how a drone connects and what is checked before a flight ([26194e3](https://github.com/theopenfarm/openfarm.ing/commit/26194e3)) _(by Chris)_
+- **architecture**: count the two new models in the overview ([1f342ca](https://github.com/theopenfarm/openfarm.ing/commit/1f342ca)) _(by Chris)_
+- **api**: name both battery transport numbers and refresh the site listings ([25ecb52](https://github.com/theopenfarm/openfarm.ing/commit/25ecb52)) _(by Chris)_
+- **guide**: describe the corrected tank, noise, transport and animal space rules ([b64d57c](https://github.com/theopenfarm/openfarm.ing/commit/b64d57c)) _(by Chris)_
+- **ops**: restore the snapshot from before the damage, and name the release to go back to ([ae8757a](https://github.com/theopenfarm/openfarm.ing/commit/ae8757a)) _(by Chris)_
+- state the merged API size, and shorten the security page's description ([983515f](https://github.com/theopenfarm/openfarm.ing/commit/983515f)) _(by Chris)_
+- list the account preference model, and refresh the discovery files ([32b1a8d](https://github.com/theopenfarm/openfarm.ing/commit/32b1a8d)) _(by Chris)_
+- **api**: describe the account forms and the digest unsubscribe ([38ab841](https://github.com/theopenfarm/openfarm.ing/commit/38ab841)) _(by Chris)_
+- **i18n**: keep the wording of the pass refusal ([a5b1ccf](https://github.com/theopenfarm/openfarm.ing/commit/a5b1ccf)) _(by Chris)_
+- **security**: say how alerts are really sent ([4834860](https://github.com/theopenfarm/openfarm.ing/commit/4834860)) _(by Chris)_
+- **agronomy**: say that every calculator on the page needs its deciding inputs ([e305fb8](https://github.com/theopenfarm/openfarm.ing/commit/e305fb8)) _(by Chris)_
+- say what the zone, outbreak, CSP and billing endpoints read, and cover booking checks ([e8b091b](https://github.com/theopenfarm/openfarm.ing/commit/e8b091b)) _(by Chris)_
+- list the folders that exist, and the gate sensor endpoint that does ([f8dfd7e](https://github.com/theopenfarm/openfarm.ing/commit/f8dfd7e)) _(by Chris)_
+- **events**: say what the herd move listener does ([eb37f96](https://github.com/theopenfarm/openfarm.ing/commit/eb37f96)) _(by Chris)_
+- **env**: list every variable the server reads in .env.example ([5a9a423](https://github.com/theopenfarm/openfarm.ing/commit/5a9a423)) _(by Chris)_
+- **testing**: name every test file by area, and fail when one is left out ([47a6348](https://github.com/theopenfarm/openfarm.ing/commit/47a6348)) _(by Chris)_
+- **agents**: map the repository as it is ([0ef1c9f](https://github.com/theopenfarm/openfarm.ing/commit/0ef1c9f)) _(by Chris)_
+- count four sites and 24 commands, and keep the folder lists honest ([3c87f70](https://github.com/theopenfarm/openfarm.ing/commit/3c87f70)) _(by Chris)_
+- **api**: say which zone and permit version is in force ([a739323](https://github.com/theopenfarm/openfarm.ing/commit/a739323)) _(by Chris)_
+- **account**: describe how account deletion works ([e70ec37](https://github.com/theopenfarm/openfarm.ing/commit/e70ec37)) _(by Chris)_
+- **catalog**: give fieldReport one doc comment ([c689b34](https://github.com/theopenfarm/openfarm.ing/commit/c689b34)) _(by Chris)_
+- retake the interface screenshots and caption what they show ([72ca5e0](https://github.com/theopenfarm/openfarm.ing/commit/72ca5e0)) _(by Chris)_
+- **ops**: describe the backup, restore-test and checkpoint commands as they run ([e22b97a](https://github.com/theopenfarm/openfarm.ing/commit/e22b97a)) _(by Chris)_
+- **api**: say how many use cases a capability resolves ([4d38fd8](https://github.com/theopenfarm/openfarm.ing/commit/4d38fd8)) _(by Chris)_
+- keep bold spans on one line so the markdown lint passes clean ([a1e192b](https://github.com/theopenfarm/openfarm.ing/commit/a1e192b)) _(by Chris)_
+- **security**: drop the PGP key the policy inherited from the template ([b5b694f](https://github.com/theopenfarm/openfarm.ing/commit/b5b694f)) _(by Chris)_
+- **changelog**: merge the two v1.0.0-rc.1 sections ([10b7842](https://github.com/theopenfarm/openfarm.ing/commit/10b7842)) _(by Chris)_
+- **auth**: describe the login CSRF guard on the sign-in routes ([7e2cf40](https://github.com/theopenfarm/openfarm.ing/commit/7e2cf40)) _(by Chris)_
+- **readme**: say what catalog:sync replaces instead of that it truncates ([1dc1801](https://github.com/theopenfarm/openfarm.ing/commit/1dc1801)) _(by Chris)_
+- **api**: quote the current OpenAPI operation and path counts ([f7b810e](https://github.com/theopenfarm/openfarm.ing/commit/f7b810e)) _(by Chris)_
+- say which endpoints are public and list the new command and job tests ([268bb1b](https://github.com/theopenfarm/openfarm.ing/commit/268bb1b)) _(by Chris)_
+- **agents**: describe cloud/ as it is and add the project rules ([c44fd83](https://github.com/theopenfarm/openfarm.ing/commit/c44fd83)) _(by Chris)_
+
+## 💄 Styles
+
+- settle the lint findings from the merged branches ([cb62f90](https://github.com/theopenfarm/openfarm.ing/commit/cb62f90)) _(by Chris)_
+- **integrations**: sort the classes of the rights list ([4c25c0d](https://github.com/theopenfarm/openfarm.ing/commit/4c25c0d)) _(by Chris)_
+
+## ✅ Tests
+
+- **native**: give the Mac window its size on a small screen ([ecb15b5](https://github.com/theopenfarm/openfarm.ing/commit/ecb15b5)) _(by Chris)_
+- **native**: print the whole screen when a Mac app step fails ([9ca5d8f](https://github.com/theopenfarm/openfarm.ing/commit/9ca5d8f)) _(by Chris)_
+- stop two tests failing by chance or after midnight ([75852e8](https://github.com/theopenfarm/openfarm.ing/commit/75852e8)) _(by Chris)_
+- match hidden subscriber names and the watched-holding scorecard ([6d78e9c](https://github.com/theopenfarm/openfarm.ing/commit/6d78e9c)) _(by Chris)_
+- **ci**: test the issue script where it lives now ([ce550b8](https://github.com/theopenfarm/openfarm.ing/commit/ce550b8)) _(by Chris)_
+- **i18n**: notices follow the reader's language, tree forms keep values ([f172174](https://github.com/theopenfarm/openfarm.ing/commit/f172174)) _(by Chris)_
+- **native**: print the app's log when the Mac app test fails ([c4e2bb7](https://github.com/theopenfarm/openfarm.ing/commit/c4e2bb7)) _(by Chris)_
+- **native**: expect typographic quotes in the marked-detection notice ([9a88a9b](https://github.com/theopenfarm/openfarm.ing/commit/9a88a9b)) _(by Chris)_
+- **native**: check the native strings exist in every language ([6d4784b](https://github.com/theopenfarm/openfarm.ing/commit/6d4784b)) _(by Chris)_
+- **planning**: read page wording from the translations ([308dd02](https://github.com/theopenfarm/openfarm.ing/commit/308dd02)) _(by Chris)_
+- **notifications**: cover inbox, push, Live Activities, and SW ([1ffdff1](https://github.com/theopenfarm/openfarm.ing/commit/1ffdff1)) _(by Chris)_
+- **trees**: cover Atom feed, bulk dispatch, delivery confirm and search ([f7f27be](https://github.com/theopenfarm/openfarm.ing/commit/f7f27be)) _(by Chris)_
+- **compliance**: add E2E tests and update regulatory docs ([f6a66e0](https://github.com/theopenfarm/openfarm.ing/commit/f6a66e0)) _(by Chris)_
+- **compliance**: add E2E tests for exports, watchdog, and release ([17f2ee8](https://github.com/theopenfarm/openfarm.ing/commit/17f2ee8)) _(by Chris)_
+- **trees**: cover emails, reconciliation job, calendar and JSON-LD ([2f5c963](https://github.com/theopenfarm/openfarm.ing/commit/2f5c963)) _(by Chris)_
+- **trees**: cover renewals, CSV export, telemetry SVG and role nav ([bb36350](https://github.com/theopenfarm/openfarm.ing/commit/bb36350)) _(by Chris)_
+- **trees**: add tree adoption, billing and signed-in nav tests ([9300c95](https://github.com/theopenfarm/openfarm.ing/commit/9300c95)) _(by Chris)_
+- **agronomy**: file requests for the seed and water zone checks ([02263ef](https://github.com/theopenfarm/openfarm.ing/commit/02263ef)) _(by Chris)_
+- **compliance**: add Round 7 EU statutory compliance unit tests ([3fc207b](https://github.com/theopenfarm/openfarm.ing/commit/3fc207b)) _(by Chris)_
+- **api**: file two new calculator requests and drop a repeated count ([c25aa63](https://github.com/theopenfarm/openfarm.ing/commit/c25aa63)) _(by Chris)_
+- **compliance**: add Round 6 EU statutory compliance unit tests ([b534648](https://github.com/theopenfarm/openfarm.ing/commit/b534648)) _(by Chris)_
+- **agronomy**: file a request for each new compliance calculator ([c7bedf9](https://github.com/theopenfarm/openfarm.ing/commit/c7bedf9)) _(by Chris)_
+- **planning**: expect the planner's new result heading ([e618428](https://github.com/theopenfarm/openfarm.ing/commit/e618428)) _(by Chris)_
+- **compliance**: add Round 5 EU statutory compliance unit tests ([0139f1f](https://github.com/theopenfarm/openfarm.ing/commit/0139f1f)) _(by Chris)_
+- **compliance**: add EU regulatory compliance unit test suite ([407c034](https://github.com/theopenfarm/openfarm.ing/commit/407c034)) _(by Chris)_
+- **fleet**: expect the solar heading in plain words ([31357f7](https://github.com/theopenfarm/openfarm.ing/commit/31357f7)) _(by Chris)_
+- **drone**: match the survey to its field revision ([2b52b63](https://github.com/theopenfarm/openfarm.ing/commit/2b52b63)) _(by Chris)_
+- **drone**: damage the stored survey file where it is kept now ([583e5be](https://github.com/theopenfarm/openfarm.ing/commit/583e5be)) _(by Chris)_
+- give every fixture its own app key ([4172a05](https://github.com/theopenfarm/openfarm.ing/commit/4172a05)) _(by Chris)_
+- share the database fixture setup ([34452dc](https://github.com/theopenfarm/openfarm.ing/commit/34452dc)) _(by Chris)_
+- name the Wave suites after what they cover ([32593c1](https://github.com/theopenfarm/openfarm.ing/commit/32593c1)) _(by Chris)_
+- **surveys**: wait for the owned fields before reading the list ([12c85fb](https://github.com/theopenfarm/openfarm.ing/commit/12c85fb)) _(by Chris)_
+- **planning**: wait for the field list to be filled before reading it ([2890813](https://github.com/theopenfarm/openfarm.ing/commit/2890813)) _(by Chris)_
+- **drones**: expect a bearer header beside a sign-in cookie to need the CSRF token ([d09a4d2](https://github.com/theopenfarm/openfarm.ing/commit/d09a4d2)) _(by Chris)_
+- **drones**: play a farmer and a drone through setup, flights and trouble ([ab0b0b7](https://github.com/theopenfarm/openfarm.ing/commit/ab0b0b7)) _(by Chris)_
+- **herds**: check that a recounted drive is in the herd's history ([b483c8d](https://github.com/theopenfarm/openfarm.ing/commit/b483c8d)) _(by Chris)_
+- **dashboard**: stop asking for the incident map that was taken off the page ([d90f2ac](https://github.com/theopenfarm/openfarm.ing/commit/d90f2ac)) _(by Chris)_
+- bring the merged branches' tests in line with each other ([eec3737](https://github.com/theopenfarm/openfarm.ing/commit/eec3737)) _(by Chris)_
+- **rescue**: compare refusals without their request ID ([c8f61e9](https://github.com/theopenfarm/openfarm.ing/commit/c8f61e9)) _(by Chris)_
+- **dashboard**: cover the overview timer and who may ask for break-glass access ([c31c057](https://github.com/theopenfarm/openfarm.ing/commit/c31c057)) _(by Chris)_
+- **dashboard**: give the review findings their holding ([3914f45](https://github.com/theopenfarm/openfarm.ing/commit/3914f45)) _(by Chris)_
+- **scheduler**: follow the merged schedule, alert emails and digest rules ([3e80b07](https://github.com/theopenfarm/openfarm.ing/commit/3e80b07)) _(by Chris)_
+- **account**: check the page after a digest unsubscribe ([942eae0](https://github.com/theopenfarm/openfarm.ing/commit/942eae0)) _(by Chris)_
+- **pages**: pin that a capability page does not repeat itself ([b6880b8](https://github.com/theopenfarm/openfarm.ing/commit/b6880b8)) _(by Chris)_
+- **account**: cover the account forms end to end ([2e4b539](https://github.com/theopenfarm/openfarm.ing/commit/2e4b539)) _(by Chris)_
+- **flights**: type the refused days ([ef579ad](https://github.com/theopenfarm/openfarm.ing/commit/ef579ad)) _(by Chris)_
+- **agronomy**: pin that half a position, reading, bee check or field block is refused ([b089ccd](https://github.com/theopenfarm/openfarm.ing/commit/b089ccd)) _(by Chris)_
+- **weather**: pin that the stand-in forecast reports frost as not assessed ([ef763d9](https://github.com/theopenfarm/openfarm.ing/commit/ef763d9)) _(by Chris)_
+- **security**: render the break-glass and PIN forms ([03f7e9f](https://github.com/theopenfarm/openfarm.ing/commit/03f7e9f)) _(by Chris)_
+- **native**: cover the native write endpoints, refusals across holdings included ([0bc0c16](https://github.com/theopenfarm/openfarm.ing/commit/0bc0c16)) _(by Chris)_
+
+## 👷 Build System
+
+- **typecheck**: typecheck the release scripts in cloud/ ([33dbdfc](https://github.com/theopenfarm/openfarm.ing/commit/33dbdfc)) _(by Chris)_
+
+## 💚 Continuous Integration
+
+- **native**: fetch the engine with the Mac's own Git ([3b6ff02](https://github.com/theopenfarm/openfarm.ing/commit/3b6ff02)) _(by Chris)_
+- run the checks, tests and advisories as separate watched jobs ([26fe6f0](https://github.com/theopenfarm/openfarm.ing/commit/26fe6f0)) _(by Chris)_
+- refresh the discovery files, and give two tests what a clean runner lacks ([a593f69](https://github.com/theopenfarm/openfarm.ing/commit/a593f69)) _(by Chris)_
+- **release**: deliver only when both builds reported success ([d5e2903](https://github.com/theopenfarm/openfarm.ing/commit/d5e2903)) _(by Chris)_
+- build the tagged commit, install first, run checks in parallel and roll back partial deploys ([8ff9c6f](https://github.com/theopenfarm/openfarm.ing/commit/8ff9c6f)) _(by Chris)_
+- **security**: flag integrity-watched files a pull request changes ([37bb54c](https://github.com/theopenfarm/openfarm.ing/commit/37bb54c)) _(by Chris)_
+- **release**: pin the Pantry action to the same commit as every other workflow ([85d530a](https://github.com/theopenfarm/openfarm.ing/commit/85d530a)) _(by Chris)_
+- **deploy**: require the SSH key and Hetzner token before deploying ([1e0e658](https://github.com/theopenfarm/openfarm.ing/commit/1e0e658)) _(by Chris)_
+- **boot**: boot the bundles after the same release steps production runs ([97c96b1](https://github.com/theopenfarm/openfarm.ing/commit/97c96b1)) _(by Chris)_
+- fail when the committed discovery files are stale ([9a46952](https://github.com/theopenfarm/openfarm.ing/commit/9a46952)) _(by Chris)_
+- reuse Bun's package cache and the built drone worker between runs ([76890a3](https://github.com/theopenfarm/openfarm.ing/commit/76890a3)) _(by Chris)_
+- **deps**: run CI on buddy-bot pull requests and keep its token to its own steps ([63dcbc5](https://github.com/theopenfarm/openfarm.ing/commit/63dcbc5)) _(by Chris)_
+- deploy from a manual run only when it is on main ([018d787](https://github.com/theopenfarm/openfarm.ing/commit/018d787)) _(by Chris)_
+- **release**: build a release only from a commit CI passed on main ([b3915cb](https://github.com/theopenfarm/openfarm.ing/commit/b3915cb)) _(by Chris)_
+- **release**: refuse to release unsigned or without the iOS build ([b6a1b1d](https://github.com/theopenfarm/openfarm.ing/commit/b6a1b1d)) _(by Chris)_
+- **security**: renew security.txt from a monthly workflow before it expires ([0b6dd12](https://github.com/theopenfarm/openfarm.ing/commit/0b6dd12)) _(by Chris)_
+- **release**: pin pantry and zig-js, and bound the remaining jobs ([6d5eff5](https://github.com/theopenfarm/openfarm.ing/commit/6d5eff5)) _(by Chris)_
+- **buddy-bot**: grant the update job read access to Actions, not write ([d9816bf](https://github.com/theopenfarm/openfarm.ing/commit/d9816bf)) _(by Chris)_
+- drop the unused id-token permission from the deploy job ([cfd2bae](https://github.com/theopenfarm/openfarm.ing/commit/cfd2bae)) _(by Chris)_
+- pin actions/checkout to the v6.1.0 commit ([e1d53fe](https://github.com/theopenfarm/openfarm.ing/commit/e1d53fe)) _(by Chris)_
+- build the docs the way the deploy does and prove pages were written ([1753d96](https://github.com/theopenfarm/openfarm.ing/commit/1753d96)) _(by Chris)_
+- typecheck the test suite and repo scripts ([f26d1a1](https://github.com/theopenfarm/openfarm.ing/commit/f26d1a1)) _(by Chris)_
+- cold-boot the production bundles before deploying, and smoke-test after ([6de0dd1](https://github.com/theopenfarm/openfarm.ing/commit/6de0dd1)) _(by Chris)_
+
+## 🔧 Chores
+
+- **deps**: move to bun-query-builder 0.6.17 ([5ea85d1](https://github.com/theopenfarm/openfarm.ing/commit/5ea85d1)) _(by Chris)_
+- **check**: run the quick contract tests before every push ([08f2ae0](https://github.com/theopenfarm/openfarm.ing/commit/08f2ae0)) _(by Chris)_
+- **email**: keep initial password policy for chris mailbox ([9454d2c](https://github.com/theopenfarm/openfarm.ing/commit/9454d2c)) _(by Chris)_
+- **deps**: upgrade stacks to 0.76.8 and adopt payments core helpers ([eadefe3](https://github.com/theopenfarm/openfarm.ing/commit/eadefe3)) _(by Chris)_
+- **framework**: refresh the managed config and types from 0.76.5 ([98b2190](https://github.com/theopenfarm/openfarm.ing/commit/98b2190)) _(by Chris)_
+- **buddy**: refresh the launcher and bootstrap from stacks 0.76.5 ([6bef824](https://github.com/theopenfarm/openfarm.ing/commit/6bef824)) _(by Chris)_
+- ignore the agent skills setup:ai generates ([a83dde7](https://github.com/theopenfarm/openfarm.ing/commit/a83dde7)) _(by Chris)_
+- **deps**: move to stacks 0.76.5 ([752d5a3](https://github.com/theopenfarm/openfarm.ing/commit/752d5a3)) _(by Chris)_
+- **content**: refresh demo figures, share cards and site index ([0e2af58](https://github.com/theopenfarm/openfarm.ing/commit/0e2af58)) _(by Chris)_
+- **lint**: keep request types when fixing ([f2633be](https://github.com/theopenfarm/openfarm.ing/commit/f2633be)) _(by Chris)_
+- **deps**: move to stacks 0.76.2, stx 0.2.1078 and bunpress 0.2.43 ([96d2f43](https://github.com/theopenfarm/openfarm.ing/commit/96d2f43)) _(by Chris)_
+- **commands**: give four checks names Stacks does not use itself ([6b55180](https://github.com/theopenfarm/openfarm.ing/commit/6b55180)) _(by Chris)_
+- **security**: record the reviewed staff gates in the integrity baseline ([59cb656](https://github.com/theopenfarm/openfarm.ing/commit/59cb656)) _(by Chris)_
+- **discovery**: regenerate the public discovery files ([010bced](https://github.com/theopenfarm/openfarm.ing/commit/010bced)) _(by Chris)_
+- list the photo picker helper among the auto-imports ([7a0e7cc](https://github.com/theopenfarm/openfarm.ing/commit/7a0e7cc)) _(by Chris)_
+- log or explain every error that was swallowed silently ([163ce22](https://github.com/theopenfarm/openfarm.ing/commit/163ce22)) _(by Chris)_
+- list the file picker helper among the auto-imports ([ea2d594](https://github.com/theopenfarm/openfarm.ing/commit/ea2d594)) _(by Chris)_
+- **types**: rebuild the generated lists after merging the improvement branches ([ab77eb4](https://github.com/theopenfarm/openfarm.ing/commit/ab77eb4)) _(by Chris)_
+- **deps**: move fast-uri to 3.1.9 for its seven advisories ([33df0eb](https://github.com/theopenfarm/openfarm.ing/commit/33df0eb)) _(by Chris)_
+- **types**: list the new model and actions for auto-import ([52e993f](https://github.com/theopenfarm/openfarm.ing/commit/52e993f)) _(by Chris)_
+- **types**: regenerate the database types ([c67f33a](https://github.com/theopenfarm/openfarm.ing/commit/c67f33a)) _(by Chris)_
+- **docs**: regenerate the public discovery files ([594daaf](https://github.com/theopenfarm/openfarm.ing/commit/594daaf)) _(by Chris)_
+- **lint**: reject var and lint the test fixtures ([21e038a](https://github.com/theopenfarm/openfarm.ing/commit/21e038a)) _(by Chris)_
+- **security**: record the reviewed server header rules in the integrity baseline ([2d55b85](https://github.com/theopenfarm/openfarm.ing/commit/2d55b85)) _(by Chris)_
+- **geo**: remove the unused extractXmlTagBodies helper ([9544cee](https://github.com/theopenfarm/openfarm.ing/commit/9544cee)) _(by Chris)_
+- remove the template's counter functions ([184832e](https://github.com/theopenfarm/openfarm.ing/commit/184832e)) _(by Chris)_
+- **cloud**: drop the template's staging and development environments ([0a12050](https://github.com/theopenfarm/openfarm.ing/commit/0a12050)) _(by Chris)_
+- **cloud**: remove the Dockerfile that could not run the app ([8669bc2](https://github.com/theopenfarm/openfarm.ing/commit/8669bc2)) _(by Chris)_
+- **discovery**: list GET /api/csrf in llms.txt ([6325583](https://github.com/theopenfarm/openfarm.ing/commit/6325583)) _(by Chris)_
+- **auto-imports**: export the agronomy text and API domain types ([3cfb411](https://github.com/theopenfarm/openfarm.ing/commit/3cfb411)) _(by Chris)_
+- **discovery**: refresh the committed llms index ([73adbe8](https://github.com/theopenfarm/openfarm.ing/commit/73adbe8)) _(by Chris)_
+- **newsletter**: drop the database import the purge no longer uses ([5c2813c](https://github.com/theopenfarm/openfarm.ing/commit/5c2813c)) _(by Chris)_
+- **security**: record the reviewed server config in the integrity baseline ([f7e75fe](https://github.com/theopenfarm/openfarm.ing/commit/f7e75fe)) _(by Chris)_
+- **assets**: regenerate the share cards from the current copy ([7a42584](https://github.com/theopenfarm/openfarm.ing/commit/7a42584)) _(by Chris)_
+- **deps**: pin buddy-bot as an exact dev dependency ([431e012](https://github.com/theopenfarm/openfarm.ing/commit/431e012)) _(by Chris)_
+- **cloud**: remove the AWS-only blocks from the Hetzner deploy config ([b9030c2](https://github.com/theopenfarm/openfarm.ing/commit/b9030c2)) _(by Chris)_
+- **env**: bring .env.example in line with what the app reads ([10ff675](https://github.com/theopenfarm/openfarm.ing/commit/10ff675)) _(by Chris)_
+- **deps**: remove the stx version overrides ([384407e](https://github.com/theopenfarm/openfarm.ing/commit/384407e)) _(by Chris)_
+- **deps**: drop the template's hello-world workspaces ([5cedcac](https://github.com/theopenfarm/openfarm.ing/commit/5cedcac)) _(by Chris)_
+- **github**: remove the Probot stale config and the template's blog link ([b93743e](https://github.com/theopenfarm/openfarm.ing/commit/b93743e)) _(by Chris)_
+- **discovery**: regenerate llms.txt for the current API ([e47097c](https://github.com/theopenfarm/openfarm.ing/commit/e47097c)) _(by Chris)_
+- **security**: record the reviewed server config in the integrity baseline ([32b8356](https://github.com/theopenfarm/openfarm.ing/commit/32b8356)) _(by Chris)_
+- **auto-imports**: register the use-case rail functions ([4e10c1a](https://github.com/theopenfarm/openfarm.ing/commit/4e10c1a)) _(by Chris)_
+- **security**: record the reviewed server config in the integrity baseline ([53500a1](https://github.com/theopenfarm/openfarm.ing/commit/53500a1)) _(by Chris)_
+- **deps**: match buddy-bot's strategy to the workflow and skip framework manifests ([5357656](https://github.com/theopenfarm/openfarm.ing/commit/5357656)) _(by Chris)_
+- **cloud**: remove the unused AWS serverless deploy class ([002d607](https://github.com/theopenfarm/openfarm.ing/commit/002d607)) _(by Chris)_
+- **cloud**: drop the AWS template examples from the deploy config ([62d4f1a](https://github.com/theopenfarm/openfarm.ing/commit/62d4f1a)) _(by Chris)_
+- **lint**: skip the build entry points buddy generates ([2fc9562](https://github.com/theopenfarm/openfarm.ing/commit/2fc9562)) _(by Chris)_
+- **assets**: remove an aerial thumbnail nothing references ([6240e36](https://github.com/theopenfarm/openfarm.ing/commit/6240e36)) _(by Chris)_
+- **site**: describe the theme and dismiss scripts where they live ([ba8ec57](https://github.com/theopenfarm/openfarm.ing/commit/ba8ec57)) _(by Chris)_
+
+## ⏪ Reverts
+
+- **agronomy**: leave the habitat share to the shared eco-scheme rule on the other agronomy branch ([70185bb](https://github.com/theopenfarm/openfarm.ing/commit/70185bb)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/theopenfarm/openfarm.ing/compare/v1.0.0-rc.1...v1.0.0-rc.2)
 
 ## ✨ Features
