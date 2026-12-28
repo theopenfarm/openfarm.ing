@@ -671,7 +671,7 @@ for (const locale of ['en', 'de', 'nl'] as const) {
     assert(html.includes('Hof &lt;Brief&gt;') && !html.includes('<Brief>'), `${locale} ${wanted.kind}: a name is text`)
     assert(!/\{\w+\}|\{\{|undefined|\{t:/.test(`${subject}${html}${text}`), `${locale} ${wanted.kind}: nothing is left to fill in`)
     assert(html.includes(`lang="${locale}"`))
-    assert(!html.includes('#3b82f6') && (!html.includes('href=') || html.includes('#b34614')), `${locale} ${wanted.kind}: in our color`)
+    assert(!html.includes('#3b82f6') && (!html.includes('class="mail-button"') || html.includes('background-color:#a84011')), `${locale} ${wanted.kind}: in our color`)
     if (wanted.kind === 'question') {
       assert(html.includes('Is &lt;b&gt;this&lt;/b&gt; open?'), 'what somebody wrote is text')
       await run(null)

@@ -1,0 +1,22 @@
+<script server>
+// A paragraph in an email: the heading, body text, or a quieter small print.
+interface MailTextProps {
+  size?: 'heading' | 'body' | 'small'
+  space?: string
+}
+
+const props = defineProps<MailTextProps>()
+const size = props.size || 'body'
+const looks: Record<string, { name: string, style: string, space: string }> = {
+  heading: { name: 'mail-heading', style: 'color:#10160d;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-0.025em;', space: '14px' },
+  body: { name: 'mail-text', style: 'color:#3b4436;font-size:16px;line-height:1.6;', space: '16px' },
+  small: { name: 'mail-muted', style: 'color:#525d4a;font-size:14px;line-height:1.6;', space: '10px' },
+}
+const look = looks[size] || looks.body
+const space = props.space || look.space
+</script>
+@if (size === 'heading')
+<h1 class="{{ look.name }}" style="margin:0 0 {{ space }};{{ look.style }}"><slot /></h1>
+@else
+<p class="{{ look.name }}" style="margin:0 0 {{ space }};{{ look.style }}"><slot /></p>
+@endif

@@ -1,0 +1,10 @@
+<script server>
+// A tinted box inside an email, for what stands apart from the running text.
+</script>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:0 0 20px;border-collapse:separate;">
+  <tr>
+    <td class="mail-panel" style="padding:16px 18px;background-color:#f3f5ef;border:1px solid #e4e9db;border-radius:10px;">
+      <slot />
+    </td>
+  </tr>
+</table>

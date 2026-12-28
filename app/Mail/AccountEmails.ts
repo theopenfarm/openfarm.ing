@@ -1,8 +1,10 @@
 import type { PasswordResetDelivery } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
+import { db } from '@stacksjs/database'
 import { mail, template } from '@stacksjs/email'
 import type { FarmTeamRole } from '../Support/team/access'
 import type { SiteLocale } from '../Support/translations'
+import { isAdministratorNow } from '../Support/staff-invitations'
 import { fillPlaceholders, formatDateTime, formatDay, translationsFor } from '../Support/translations'
 
 /**
@@ -98,6 +100,7 @@ export async function sendStaffInvitationEmail({ to, locale, inviter, expiresAt 
 export async function sendPasswordResetEmail(delivery: PasswordResetDelivery, locale: SiteLocale): Promise<void> {
   const copy = translationsFor(locale).passwordResetEmail
   const setup = delivery.purpose === 'setup'
+  const person = setup ? await db.selectFrom('users').select(['name']).where('id', '=', delivery.userId).executeTakeFirst() : undefined
   const subject = fillPlaceholders(setup ? copy.subjectSetup : copy.subject, { appName: appName() }, locale)
   const expireMinutes = Math.max(1, Math.round((delivery.expiresAt.getTime() - Date.now()) / 60_000))
   const { html, text } = await template('password-reset', {
@@ -107,6 +110,9 @@ export async function sendPasswordResetEmail(delivery: PasswordResetDelivery, lo
       resetUrl: localizedSiteUrl(delivery.url, locale),
       expireMinutes,
       purpose: delivery.purpose,
+      email: delivery.email,
+      name: person?.name ?? '',
+      administrator: setup && await isAdministratorNow(delivery.userId),
     },
   })
   await mail.sendOrFail({ tag: 'transactional', to: delivery.email, subject, html, text })

@@ -4930,7 +4930,12 @@
     "buttonSetup": "Mijn wachtwoord kiezen",
     "expiry": "De link werkt één keer en verloopt over {expiry}.",
     "ignore": "Heeft u hier niet om gevraagd? Negeer deze e-mail. Uw wachtwoord blijft ongewijzigd.",
-    "ignoreSetup": "Had u dit niet verwacht? Negeer deze e-mail."
+    "ignoreSetup": "Had u dit niet verwacht? Negeer deze e-mail.",
+    "greeting": "Beste {name},",
+    "introAdmin": "U bent nu beheerder van {appName}. Kies een wachtwoord en u kunt inloggen.",
+    "address": "U logt in met dit adres",
+    "adminNote": "Beheerders zien de bedrijven van anderen, dus een wachtwoord alleen is niet genoeg. Zet na het inloggen meteen",
+    "adminLink": "inloggen in twee stappen aan"
   },
   "accountExistsEmail": {
     "subject": "U hebt al een account bij {appName}",

@@ -4930,7 +4930,12 @@
     "buttonSetup": "Passwort festlegen",
     "expiry": "Der Link funktioniert einmal und läuft in {expiry} ab.",
     "ignore": "Falls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail. Ihr Passwort bleibt unverändert.",
-    "ignoreSetup": "Falls Sie das nicht erwartet haben, ignorieren Sie diese E-Mail."
+    "ignoreSetup": "Falls Sie das nicht erwartet haben, ignorieren Sie diese E-Mail.",
+    "greeting": "Guten Tag {name},",
+    "introAdmin": "Sie verwalten {appName} jetzt mit. Legen Sie ein Passwort fest, dann können Sie sich anmelden.",
+    "address": "Mit dieser Adresse melden Sie sich an",
+    "adminNote": "Administratoren sehen die Betriebe anderer Leute, deshalb reicht ein Passwort allein nicht. Schalten Sie nach dem Anmelden bitte gleich die",
+    "adminLink": "Zwei-Faktor-Anmeldung ein"
   },
   "accountExistsEmail": {
     "subject": "Sie haben bereits ein Konto bei {appName}",

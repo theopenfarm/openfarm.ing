@@ -4930,7 +4930,12 @@
     "buttonSetup": "Choose my password",
     "expiry": "The link works once and expires in {expiry}.",
     "ignore": "If you did not ask for this, ignore this email. Your password stays as it is.",
-    "ignoreSetup": "If you were not expecting this, ignore this email."
+    "ignoreSetup": "If you were not expecting this, ignore this email.",
+    "greeting": "Hello {name},",
+    "introAdmin": "You are now an administrator of {appName}. Choose a password and you can sign in.",
+    "address": "You sign in with this address",
+    "adminNote": "Administrators can see other people's farms, so a password alone is not enough. Once you are signed in, please",
+    "adminLink": "turn on two-factor sign-in"
   },
   "accountExistsEmail": {
     "subject": "You already have a {appName} account",
