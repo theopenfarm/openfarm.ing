@@ -1,9 +1,9 @@
 {
-  "baselineDigestSha256": "92f3f29693ca2d6b8563282618a5b56ae7f277527237a6a329b61c81d0865c63",
+  "baselineDigestSha256": "9f671d06194526ccb7f7a0a83915f45e91d07829b1d83018b7cbaf2c2dac1c25",
   "files": {
     "config/security.ts": "5a303ded4b22f5a75886b2f97eddb69f6da1fdf86d8054ed6a28d2380b607262",
     "config/cors.ts": "b9a73fa95a1f340276479333ed18e13217e659def01b53449617ca39532cd1c1",
-    "config/server.ts": "63283f55fa49a317fc0413b358bca82e330f6267c67e7b25f165a47cea61dfc4",
+    "config/server.ts": "1498d6e570ae73abda18b39d22a06e3f71fd821ee30d69e5ac0abb74260e0aab",
     "app/Gates.ts": "f02dd85962f6ab5010363e21345ffd96f1bd1ecbe94ebc9a05a66e27c7cccb90",
     "app/Middleware/FarmScope.ts": "555cd3d578c0ea66184d31e6335d5555248d2e86372bf79a9f90bcc97ad5c2a8",
     "public/.well-known/security.txt": "f8e60f314332dcffb11c433f976d556313e03c4ae1b2190d56a37d36d5924c74"

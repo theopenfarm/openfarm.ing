@@ -251,6 +251,10 @@ export default {
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
+    // The offline script decides what is kept on a device, so a new one has to arrive at once.
+    '/sw.js': {
+      'Cache-Control': 'no-cache',
+    },
     '/site.css': {
       'Cache-Control': 'public, max-age=31536000, immutable',
     },
