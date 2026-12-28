@@ -2,7 +2,9 @@ import type { FarmPhotoRef } from './profiles'
 import { createHash } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { inTransaction } from '../transaction'
+import type { PhotoWidth } from './photo-sizes'
 import { cleanLine } from './fields'
+import { smallPhoto } from './photo-sizes'
 import { editablePageId } from './profiles'
 
 /**
@@ -66,16 +68,28 @@ export async function changePhoto(farmId: number, photoId: number, change: { rem
   return Boolean(row)
 }
 
-/** A picture's bytes. `hidden` also reads one that staff took down. */
-export async function photoBytes(profileId: number, photoId: number, options: { hidden?: boolean } = {}): Promise<Uint8Array<ArrayBuffer> | null> {
-  const row = await db.selectFrom('farm_photos').select(['content', 'hidden_at']).where('id', '=', photoId).where('farm_profile_id', '=', profileId).executeTakeFirst() as { content?: unknown, hidden_at?: unknown } | undefined
-  return row?.content instanceof Uint8Array && (options.hidden || !row.hidden_at) ? new Uint8Array(row.content) : null
+export interface PhotoFile { bytes: Uint8Array<ArrayBuffer>, type: 'image/jpeg' | 'image/webp' }
+
+/** A picture to send, whole or in one of the small widths. `hidden` also reads one that staff took down. */
+export async function photoFile(profileId: number, photoId: number, width: PhotoWidth | null, options: { hidden?: boolean } = {}): Promise<PhotoFile | null> {
+  const row = await db.selectFrom('farm_photos').select(['sha256', 'hidden_at']).where('id', '=', photoId).where('farm_profile_id', '=', profileId).executeTakeFirst()
+  if (!row || (row.hidden_at && !options.hidden))
+    return null
+  const read = async (): Promise<Uint8Array<ArrayBuffer> | null> => {
+    const stored = await db.selectFrom('farm_photos').select(['content']).where('id', '=', photoId).executeTakeFirst() as { content?: unknown } | undefined
+    return stored?.content instanceof Uint8Array ? new Uint8Array(stored.content) : null
+  }
+  const small = width ? await smallPhoto(String(row.sha256), width, read) : null
+  if (small)
+    return { bytes: small, type: 'image/webp' }
+  const bytes = await read()
+  return bytes && { bytes, type: 'image/jpeg' }
 }
 
 /** A picture that is not shown to everybody, for the people of the farm (`farmIds`) or for staff (null). */
-export async function hiddenPhotoBytes(slug: string, photoId: number, farmIds: readonly number[] | null): Promise<Uint8Array<ArrayBuffer> | null> {
+export async function hiddenPhotoFile(slug: string, photoId: number, width: PhotoWidth | null, farmIds: readonly number[] | null): Promise<PhotoFile | null> {
   const profile = await db.selectFrom('farm_profiles').select(['id', 'farm_id']).where('slug', '=', slug).executeTakeFirst()
   if (!profile || (farmIds && !farmIds.includes(Number(profile.farm_id))))
     return null
-  return photoBytes(Number(profile.id), photoId, { hidden: true })
+  return photoFile(Number(profile.id), photoId, width, { hidden: true })
 }

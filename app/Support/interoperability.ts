@@ -256,7 +256,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/farm-profiles/{slug}': { get: { summary: 'Get one farm\'s public page with its products, photos, posts and reviews', public: true } },
       '/api/farm-profiles/{slug}/updates.xml': { get: { summary: 'Atom 1.0 XML feed of what a farm posted', public: true } },
       '/api/farm-profiles/{slug}/qr.svg': { get: { summary: 'QR code that leads to a farm\'s public page, as SVG', public: true } },
-      '/api/farm-profiles/{slug}/photos/{id}': { get: { summary: 'A picture from a farm\'s public page, as JPEG', public: true } },
+      '/api/farm-profiles/{slug}/photos/{id}': { get: { summary: 'A picture from a farm\'s public page, as JPEG (width=320, 640, 960 or 1280 for a smaller one, as WebP)', public: true } },
       '/api/farm-profiles/{slug}/cover.svg': { get: { summary: 'Drawn landscape for a farm without a cover photo, as SVG', public: true } },
       '/api/farm-profiles/{slug}/map.svg': { get: { summary: 'Drawn map around a farm, or around the area it is in, as SVG', public: true } },
       '/api/farm-profiles/{slug}/claim': { post: { summary: 'Claim a listed farm by email code, website file or a check by our team' } },

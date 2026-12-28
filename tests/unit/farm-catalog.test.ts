@@ -6,6 +6,7 @@ import { readPosition, readPrice, readProduct } from '../../app/Support/farms/fi
 import { distanceKm, publicLocation } from '../../app/Support/farms/location'
 import { directoryMap, farmMap } from '../../app/Support/farms/map-page'
 import { isServedTile } from '../../app/Support/farms/map-tiles'
+import { PHOTO_WIDTHS, photoHref, photoSrcset, photoWidth, smallPhoto } from '../../app/Support/farms/photo-sizes'
 import { directionsHref, priceField, priceText, seasonText } from '../../app/Support/farms/present'
 import { ratingScore, readFarmSearch } from '../../app/Support/farms/profiles'
 import { readReviewQuery } from '../../app/Support/farms/reviews'
@@ -14,6 +15,68 @@ import { kilometres, nearestPins } from '../../resources/functions/farm-map'
 import { farmMapSource } from '../../scripts/build-farm-map'
 
 const form = (values: Record<string, unknown>) => (key: string) => values[key]
+
+describe('photos in the size they are shown at', () => {
+  const file = () => Bun.file('public/images/photos/farm-patchwork.jpg').bytes()
+  const measure = async (bytes: Uint8Array) => {
+    const { width, height, format } = await new Bun.Image(bytes).metadata()
+    return { width, height, format }
+  }
+
+  test('only the known widths have an address', () => {
+    expect(photoHref('hof', 7)).toBe('/api/farm-profiles/hof/photos/7')
+    expect(photoSrcset('hof', 7).split(', ')[1]).toBe('/api/farm-profiles/hof/photos/7?width=640 640w')
+    expect(PHOTO_WIDTHS.map(width => photoWidth(String(width)))).toEqual([...PHOTO_WIDTHS])
+    for (const other of [undefined, null, '', '1', '641', '0640', '640px', ['640'], '99999'])
+      expect(photoWidth(other)).toBeNull()
+  })
+
+  test('a small one keeps its shape, is much lighter, and is made once', async () => {
+    let reads = 0
+    const read = async () => {
+      reads++
+      return file()
+    }
+    const [first, second] = await Promise.all([smallPhoto('patchwork', 320, read), smallPhoto('patchwork', 320, read)])
+    const third = await smallPhoto('patchwork', 320, read)
+    expect(reads).toBe(1)
+    expect(second).toEqual(first)
+    expect(third).toEqual(first)
+    expect(await measure(first!)).toEqual({ width: 320, height: 240, format: 'webp' })
+    expect(first!.length).toBeLessThan((await file()).length / 10)
+  })
+
+  test('a picture is never enlarged', async () => {
+    const narrow = await new Bun.Image(await file()).resize(400, 300).jpeg({ quality: 95 }).bytes()
+    expect(await measure((await smallPhoto('narrow', 1280, async () => narrow))!)).toEqual({ width: 400, height: 300, format: 'webp' })
+  })
+
+  test('what cannot be made smaller is sent whole, and not tried again', async () => {
+    const whole = await file()
+    // The same small file, saying it is 65000 pixels each way.
+    const huge = new Uint8Array(whole)
+    let at = 2
+    while (huge[at + 1]! < 0xC0 || huge[at + 1]! > 0xC2)
+      at += 2 + (huge[at + 2]! << 8 | huge[at + 3]!)
+    huge.set([0xFD, 0xE8, 0xFD, 0xE8], at + 5)
+    expect((await new Bun.Image(huge, { maxPixels: 2 ** 32 }).metadata()).width).toBe(65000)
+    for (const [name, bytes] of [['huge', huge], ['broken', whole.slice(0, 40)]] as const) {
+      let reads = 0
+      for (let i = 0; i < 2; i++) {
+        expect(await smallPhoto(name, 640, async () => {
+          reads++
+          return bytes
+        })).toBeNull()
+      }
+      expect(reads).toBe(1)
+    }
+  })
+
+  test('a picture that is gone is not remembered', async () => {
+    expect(await smallPhoto('later', 320, async () => null)).toBeNull()
+    expect(await smallPhoto('later', 320, file)).not.toBeNull()
+  })
+})
 
 describe('what a farm sells', () => {
   test('a price is read the way people write it', () => {

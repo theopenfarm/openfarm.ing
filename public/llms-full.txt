@@ -151,7 +151,7 @@
 - `GET /api/farm-profiles/{slug}`: Get one farm's public page with its products, photos, posts and reviews
 - `GET /api/farm-profiles/{slug}/updates.xml`: Atom 1.0 XML feed of what a farm posted
 - `GET /api/farm-profiles/{slug}/qr.svg`: QR code that leads to a farm's public page, as SVG
-- `GET /api/farm-profiles/{slug}/photos/{id}`: A picture from a farm's public page, as JPEG
+- `GET /api/farm-profiles/{slug}/photos/{id}`: A picture from a farm's public page, as JPEG (width=320, 640, 960 or 1280 for a smaller one, as WebP)
 - `GET /api/farm-profiles/{slug}/cover.svg`: Drawn landscape for a farm without a cover photo, as SVG
 - `GET /api/farm-profiles/{slug}/map.svg`: Drawn map around a farm, or around the area it is in, as SVG
 - `POST /api/farm-profiles/{slug}/claim`: Claim a listed farm by email code, website file or a check by our team

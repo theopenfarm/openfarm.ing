@@ -1,6 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { holdingId } from '../../Support/farmer-ownership'
-import { hiddenPhotoBytes, photoBytes } from '../../Support/farms/photos'
+import type { PhotoFile } from '../../Support/farms/photos'
+import { photoWidth } from '../../Support/farms/photo-sizes'
+import { hiddenPhotoFile, photoFile } from '../../Support/farms/photos'
 import { publicFarmJson, publicFarmPage, publicProfile, readFarmSearch, searchFarms } from '../../Support/farms/profiles'
 import { holdingsOf, PRIVATE_JSON, slugParam, visitorOf } from '../../Support/farms/request'
 import { readReviewQuery } from '../../Support/farms/reviews'
@@ -95,11 +97,12 @@ export const FarmPhotoShowAction = new Action({
     const photoId = holdingId(request.getParam('id'))
     if (!photoId)
       return notFound()
-    const image = (bytes: Uint8Array<ArrayBuffer>, cache: string) => new Response(bytes, {
-      headers: { 'Cache-Control': cache, 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'default-src \'none\'; sandbox' },
+    const width = photoWidth(request.get('width'))
+    const image = (photo: PhotoFile, cache: string) => new Response(photo.bytes, {
+      headers: { 'Cache-Control': cache, 'Content-Type': photo.type, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'default-src \'none\'; sandbox' },
     })
     const profile = await publicProfile(slug)
-    const shown = profile ? await photoBytes(profile.id, photoId) : null
+    const shown = profile ? await photoFile(profile.id, photoId, width) : null
     // A new picture gets a new address, so browsers may keep this one. An hour, so one that is taken down goes soon.
     if (shown)
       return image(shown, 'public, max-age=3600')
@@ -107,7 +110,7 @@ export const FarmPhotoShowAction = new Action({
     const person = await visitorOf(request)
     if (!person?.id)
       return notFound()
-    const bytes = await hiddenPhotoBytes(slug, photoId, await isStaff(person.id) ? null : (await holdingsOf(person)).runs)
-    return bytes ? image(bytes, 'private, no-store') : notFound()
+    const photo = await hiddenPhotoFile(slug, photoId, width, await isStaff(person.id) ? null : (await holdingsOf(person)).runs)
+    return photo ? image(photo, 'private, no-store') : notFound()
   },
 })
