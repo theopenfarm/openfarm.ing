@@ -20,6 +20,7 @@ import { publicFarmPage, readFarmSearch, searchFarms, upcomingEvents } from '../
 import { openQuestionsOf, questionsForFarm } from '../../app/Support/farms/questions'
 import { reviewsOf } from '../../app/Support/farms/reviews'
 import { visitSums } from '../../app/Support/farms/visits'
+import { clearNotificationSnooze, setNotificationSnooze } from '../../app/Support/notifications/inbox'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
 import { fakePlaces, fakeTiles } from '../support/farm-maps'
 import { holding, read, submit, visitor } from '../support/console-visitor'
@@ -194,12 +195,64 @@ assert.equal(where(await ask('Do you deliver to Munich?', unverified)), `${FARM}
 for (const insider of [owner, manager, agronomist])
   assert.equal(where(await ask('Do we deliver to Munich?', insider)), `${FARM}?e=question_own#ask`)
 assert.equal(where(await ask('Hm?')), `${FARM}?e=question_invalid#ask`)
+/** The emails since the last look: who got one, and what it says. */
+const mailed = () => {
+  const messages = (CaptureEmailDriver.all() as any[]).map(item => item.message ?? item)
+  CaptureEmailDriver.clear()
+  return messages.map(({ to, subject, html, text }) => ({ to: [to].flat().map((address: any) => String(address.address ?? address)).join(), subject: String(subject), html: String(html), text: String(text) })).sort((a, b) => a.to.localeCompare(b.to))
+}
+await saveAccountPreferences(manager.id, { locale: 'de' })
+mailed()
 for (let i = 0; i < 2; i++)
   assert.equal(where(await ask('Do you deliver to Munich?')), `${FARM}?ok=asked#questions`)
+const [toManager, toOwner, ...toNobodyElse] = mailed()
+assert.deepEqual([toManager?.to, toOwner?.to, toNobodyElse.length], [manager.email, owner.email, 0], 'one email each for those who run the page')
+assert.deepEqual([toManager!.subject, toOwner!.subject], ['Eine Frage an Hof Grünwald', 'A question for Hof Grünwald'], 'each in their own language')
+for (const { html, text } of [toManager!, toOwner!]) {
+  assert(html.includes('Do you deliver to Munich?') && text.includes('Do you deliver to Munich?') && html.includes('Greta G.'))
+  assert(!`${html}${text}`.includes('Guest') && !`${html}${text}`.includes(guest.email), 'who asks is named as in the editor, no further')
+  assert(html.includes(`/dashboard/profile?farm=${farm.id}#questions`) && html.includes('/dashboard/notifications#channels'), 'where to answer, and where to turn it off')
+}
 assert.equal((await rows('farm_questions')).length, 1, 'sent twice, asked once')
 assert.deepEqual([(await inbox(owner.id, 'farm.question')).length, (await inbox(manager.id, 'farm.question')).length, (await inbox(agronomist.id, 'farm.question')).length], [1, 1, 0])
+// Turned off means no email, and still a notice on the site.
+const everyChannel = Object.fromEntries(['findings', 'security', 'herding', 'weather', 'operations'].flatMap(category => ['in_app', 'email', 'push'].map(channel => [`pref_${category}_${channel}`, '1'])))
+const { pref_operations_email: _off, ...withoutEmail } = everyChannel
+assert.match(where(await submit('/api/notifications/preferences', withoutEmail, { token: manager.token })), /ok=prefs_saved/)
 await ask('Can we bring our dog?')
+assert.deepEqual(mailed().map(message => message.to), [owner.email])
+assert.equal((await inbox(manager.id, 'farm.question')).length, 2)
+// Snoozed, it waits in the queue until that ends, and nobody waits for it.
+setNotificationSnooze(owner.id, 60)
+const queueDriver = process.env.QUEUE_DRIVER
+process.env.QUEUE_DRIVER = 'database'
 await ask('Is there a playground?')
+if (queueDriver === undefined)
+  delete process.env.QUEUE_DRIVER
+else
+  process.env.QUEUE_DRIVER = queueDriver
+const held = (await rows('jobs')).filter(row => String(row.payload).includes('SendFarmEmail'))
+assert.equal(held.length, 1, 'only for the one who wants emails')
+const heldFor = Number(held[0]!.available_at) - Date.now() / 1000
+assert(heldFor > 3500 && heldFor <= 3601, `it waits ${heldFor} seconds`)
+await db.deleteFrom('jobs').where('id', '=', Number(held[0]!.id)).execute()
+assert.deepEqual(mailed(), [])
+const playground = Number((await rows('farm_questions')).at(-1)!.id)
+const emailAbout = async (questionId: number, person = owner) => {
+  await deliverFarmEmail({ kind: 'question', questionId, userId: person.id })
+  return mailed().length
+}
+assert.equal(await emailAbout(playground), 0, 'still snoozed')
+clearNotificationSnooze(owner.id)
+assert.equal(await emailAbout(playground), 1)
+for (const person of [manager, agronomist, guest])
+  assert.equal(await emailAbout(playground, person), 0, `${person.email}: turned off, or not theirs to answer`)
+await submit('/api/notifications/preferences', everyChannel, { token: manager.token })
+assert.equal(await emailAbout(playground, manager), 1, 'turned on again')
+await db.updateTable('users').set({ email_verified_at: null }).where('id', '=', owner.id).execute()
+assert.equal(await emailAbout(playground), 0, 'not to an address nobody has confirmed')
+await db.updateTable('users').set({ email_verified_at: new Date().toISOString() }).where('id', '=', owner.id).execute()
+await saveAccountPreferences(manager.id, { locale: 'en' })
 assert.equal(where(await ask('And a fourth question?')), `${FARM}?e=question_waiting#ask`)
 const asked = (await rows('farm_questions')).map(row => Number(row.id))
 const publicJson = async () => JSON.stringify(await json(await read('/api/farm-profiles/hof-gruenwald')))
@@ -219,6 +272,9 @@ assert.deepEqual([(await questionsForFarm(Number(draft!.id))).open.length, (awai
 assert.equal(where(await act(`/questions/${asked[2]}/remove`, {}, stranger)), `${FARM}?e=unavailable#questions`, 'only one\'s own')
 assert.equal(where(await act(`/questions/${asked[2]}/remove`, {})), `${FARM}?ok=question_removed#questions`)
 assert.equal((await rows('farm_questions')).length, 2)
+mailed()
+for (const id of asked)
+  assert.equal(await emailAbout(id), 0, 'answered, put aside or taken back: nothing left to ask')
 
 // --- How often the page is looked at: sums, without the farm's own people. ---
 const look = (what: string, token?: string) => submit('/api/farm-profiles/hof-gruenwald/visits', { what }, token ? { token } : {})
@@ -570,6 +626,8 @@ const claimIn = async (status: string) => {
   await db.deleteFrom('farm_claims').where('user_id', '=', claimant.id).execute()
   return Number((await db.insertInto('farm_claims').values({ uuid: crypto.randomUUID(), farm_profile_id: Number(any!.id), user_id: claimant.id, method: 'email', status, target_farm_id: status === 'approved' ? Number(ownerless!.id) : null, created_at: written } as never).returning(['id']).executeTakeFirstOrThrow()).id)
 }
+const theirs = await holding(claimant, 'Hof Brief', [])
+const run = async (farmId: number | null) => await db.updateTable('farm_profiles').set({ farm_id: farmId }).where('id', '=', any!.id as number).execute()
 const subjects = new Set<string>()
 for (const locale of ['en', 'de', 'nl'] as const) {
   await saveAccountPreferences(claimant.id, { locale })
@@ -579,6 +637,11 @@ for (const locale of ['en', 'de', 'nl'] as const) {
     async () => ({ kind: 'claim_decided' as const, claimId: await claimIn('approved') }),
     async () => ({ kind: 'claim_decided' as const, claimId: await claimIn('rejected') }),
     async () => ({ kind: 'report_decided' as const, reportId: Number(reported!.id), locale }),
+    async () => {
+      await run(theirs.id)
+      const [question] = await db.unsafe<{ id: number }>('INSERT INTO farm_questions (uuid, farm_profile_id, user_id, body, created_at) VALUES (?, ?, ?, \'Is <b>this</b> open?\', ?) RETURNING id', [crypto.randomUUID(), Number(any!.id), stranger.id, written])
+      return { kind: 'question' as const, questionId: Number(question!.id), userId: claimant.id }
+    },
   ]
   for (const email of emails) {
     CaptureEmailDriver.clear()
@@ -590,12 +653,17 @@ for (const locale of ['en', 'de', 'nl'] as const) {
     assert(html.includes('Hof &lt;Brief&gt;') && !html.includes('<Brief>'), `${locale} ${wanted.kind}: a name is text`)
     assert(!/\{\w+\}|\{\{|undefined|\{t:/.test(`${subject}${html}${text}`), `${locale} ${wanted.kind}: nothing is left to fill in`)
     assert(html.includes(`lang="${locale}"`))
-    if (locale !== 'en' && wanted.kind === 'claim_decided')
+    assert(!html.includes('#3b82f6') && (!html.includes('href=') || html.includes('#b34614')), `${locale} ${wanted.kind}: in our color`)
+    if (wanted.kind === 'question') {
+      assert(html.includes('Is &lt;b&gt;this&lt;/b&gt; open?'), 'what somebody wrote is text')
+      await run(null)
+    }
+    if (locale !== 'en' && (wanted.kind === 'claim_decided' || wanted.kind === 'question'))
       assert(html.includes(`/${locale}/`), `${locale}: the button leads to the page in that language`)
     subjects.add(subject)
   }
 }
-assert(subjects.size >= 9, 'each language has its own words')
+assert(subjects.size >= 12, 'each language has its own words')
 
 // --- Farms brought in from a file wait for staff like any other. ---
 const list = join(process.env.TMPDIR ?? '/tmp', `farms-${crypto.randomUUID()}.json`)

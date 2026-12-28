@@ -9,6 +9,7 @@ import { addDays, farmClock } from '../../app/Support/farms/hours'
 import { moderationQueue } from '../../app/Support/farms/moderation'
 import { publishSampleFarmPages } from '../../app/Support/farms/samples'
 import { holding, read, submit, visitor } from '../support/console-visitor'
+import { grantFarmTeamAccess } from '../../app/Support/team/access'
 import { fakePlaces, fakeTiles } from '../support/farm-maps'
 import { renderPage, visibleText } from '../support/render-page'
 
@@ -81,6 +82,19 @@ const editor = main(await renderPage('dashboard/profile', { token: owner.token, 
 safe(editor, 'editor')
 assert(editor.includes('{t:farmEditor.stateDraft}') && editor.includes('value="12.5"') && editor.includes('name="published" value="1"') && /name="offer_farm_shop" value="1"\s+checked/.test(editor) && editor.includes('/remove"'), 'the form shows what is saved')
 await edit('/publish', { published: 1 })
+
+// The emails somebody can get are the ones they can turn off: a co-manager's are the questions, saved as operations.
+const [manager, fieldHand] = [await visitor('manager@example.test'), await visitor('field-hand@example.test')]
+for (const [person, role] of [[manager, 'co_manager'], [fieldHand, 'agronomist']] as const)
+  assert(grantFarmTeamAccess({ farmId: farm.id, email: person.email, displayName: role, role, fieldIds: null, invitedByUserId: owner.id }).ok)
+const emailSwitches = async (token: string) => {
+  const html = main(await renderPage('dashboard/notifications', { token }))
+  const kept = (type: string) => [...html.matchAll(new RegExp(`<input type="${type}" name="pref_(\\w+)_email"`, 'g'))].map(match => match[1])
+  return { shown: kept('checkbox'), kept: kept('hidden'), note: /notificationsCenter\.(emailOwner\w+)/.exec(html)?.[1] }
+}
+assert.deepEqual(await emailSwitches(owner.token), { shown: ['findings', 'security', 'herding', 'weather', 'operations'], kept: [], note: undefined })
+assert.deepEqual(await emailSwitches(manager.token), { shown: ['operations'], kept: ['findings', 'security', 'herding', 'weather'], note: 'emailOwnerAndPage' })
+assert.deepEqual(await emailSwitches(fieldHand.token), { shown: [], kept: ['findings', 'security', 'herding', 'weather', 'operations'], note: 'emailOwnerOnly' })
 
 const page = await farmView(slug)
 safe(page, 'farm page')
