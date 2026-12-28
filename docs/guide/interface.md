@@ -123,7 +123,7 @@ email, holding, segment (unchosen until the farmer picks one), hectares
 - **`/playground/security`** and **`/playground/security/<scenario>`** run 12 deterministic farm-security scenarios through the live fusion, observation-only standoff, non-lethal wildlife deterrence, and GDPR privacy engines.
 - **`/playground/agronomy`** lets any visitor adjust weather, crop stage, axle load, and dock charge to inspect 18 live agronomy and EU compliance calculators on an example farm.
 - **`/trees`**, **`/trees/<slug>`**, and **`/my-trees`** publish the orchard tree adoption catalog, individual tree journals, and the adopter subscription and harvest-box portal.
-- **`/api-docs`** serves the interactive OpenAPI 3.1 explorer covering all 473 documented operations across 453 paths.
+- **`/api-docs`** serves the interactive OpenAPI 3.1 explorer covering all 477 documented operations across 457 paths.
 - **`/rescue/<token>`** and **`/emergency/<token>`** serve expiring zero-login views for Kitzrettung fawn-rescue volunteers and first responders (`Feuerwehr`, vets, police).
 
 ## The field report

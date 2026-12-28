@@ -180,6 +180,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/farm-catalog.test.ts` | Prices, seasons, map positions and areas, pins, drawn covers and search data of farm pages, photos in small sizes, and that the built map is current |
 | `tests/unit/farm-pages.test.ts` | Farm pages end to end: drafts, photos, posts, follows, products, reviews and votes, questions, events, visit counts, the map, reports, all three ways to claim, staff decisions, export and erasure |
 | `tests/unit/farm-pages-render.test.ts` | Every farm page as each kind of visitor sees it, with typed text printed as text and every form outcome in words |
+| `tests/unit/staff-access.test.ts` | Inviting an administrator end to end: who may, the email in three languages, a confirmed address and two factors before accepting, running out, withdrawing, removing access, export and erasure |
 | `tests/unit/team-roles.test.ts` | Each team role reaches what it was granted and nothing else, field grants stay on their fields, and a badly named holding is refused |
 | `tests/unit/security-audit-trail.test.ts` | Mode, permit, pass, incident, evidence, halt, team and API key changes each leave one audit entry with who did it and their masked address |
 | `tests/unit/emergency-halt-access.test.ts` | Only holdings granting `emergency:halt` can be halted, and a requested holding narrows the halt |

@@ -23,7 +23,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **473 documented HTTP operations across 453 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **477 documented HTTP operations across 457 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -698,6 +698,7 @@ How they work together is on [Farm pages](/guide/farm-pages).
 - `POST /api/farm-profiles/{slug}/follow` (`following=0` stops), `POST /api/farm-profiles/{slug}/reviews` (`product_id` for one of its products), `POST /api/farm-profiles/{slug}/reviews/remove`, `POST /api/farm-profiles/{slug}/reviews/{id}/helpful` (`helpful=0` takes it back), `POST /api/farm-profiles/{slug}/questions` (`body`), `POST /api/farm-profiles/{slug}/questions/{id}/remove`, `POST /api/farm-profiles/suggest` (signed in), `POST /api/farm-profiles/{slug}/report` and `POST /api/farm-profiles/{slug}/visits` (`what` is `view`, `directions`, `contact` or `link`; open to everybody).
 - `POST /api/farm-profiles/{slug}/claim` (`method` is `email`, `website` or `review`), `POST /api/farm-profiles/claims/{id}/verify`, `POST /api/farm-profiles/claims/{id}/withdraw` (signed in, with a confirmed email address).
 - `POST /api/dashboard/profile/start`, `POST /api/dashboard/profile` (`section` is `basics`, `contact`, `offer` or `hours`), `POST /api/dashboard/profile/publish`, `POST /api/dashboard/profile/products`, `POST /api/dashboard/profile/products/{id}/remove`, `POST /api/dashboard/profile/location` (`action` is `save`, `find` or `remove`; `precision` is `exact` or `area`), `POST /api/dashboard/profile/photos`, `POST /api/dashboard/profile/photos/{id}`, `POST /api/dashboard/profile/posts`, `POST /api/dashboard/profile/posts/{id}/remove`, `POST /api/dashboard/profile/reviews/{id}/reply`, `POST /api/dashboard/profile/questions/{id}/answer` (`answer`, or `dismiss=1`) (the owner or a co-manager).
+- `POST /api/dashboard/staff/invitations` (`email`), `POST /api/dashboard/staff/invitations/{id}/withdraw`, `POST /api/dashboard/staff/{id}/remove` (staff, after a recent confirmation), `POST /api/account/admin-invitation/accept` (whoever was invited).
 - `POST /api/dashboard/community/claims/{id}`, `POST /api/dashboard/community/listings/{id}`, `POST /api/dashboard/community/reports/{id}` (staff, with a `decision`).
 
 

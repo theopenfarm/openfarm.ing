@@ -29,7 +29,7 @@ features:
     details: "Every build page gives an open-source-first parts list with EU and US suppliers, and the in-house software that replaces the per-hectare licence."
   - title: OpenAPI 3.1 API & SDK
     icon: 📡
-    details: "473 documented operations across 453 paths, plus an auto-generated TypeScript SDK. Public catalog and demo endpoints are unauthenticated and marked as sample data."
+    details: "477 documented operations across 457 paths, plus an auto-generated TypeScript SDK. Public catalog and demo endpoints are unauthenticated and marked as sample data."
   - title: Honest about the law
     icon: ⚖️
     details: "Aerial application of plant protection products is prohibited by default in the EU. The product shape follows the rules rather than the pitch."
@@ -44,7 +44,7 @@ The platform already ships the marketing site, a deterministic demonstration
 field, a multi-holding farmer console (capabilities, flights, detections,
 fields, seasons, herding, security, agronomy, fleet, orchard tree adoption,
 surveys, replay, team RBAC, and integrations), three interactive playgrounds,
-native desktop and mobile apps, and 473 OpenAPI 3.1 endpoints including signed
+native desktop and mobile apps, and 477 OpenAPI 3.1 endpoints including signed
 ISOXML and Shapefile prescription exports. Live drone dispatch in real fields
 and field-validated perception models remain on the hardware and operations
 roadmap.
