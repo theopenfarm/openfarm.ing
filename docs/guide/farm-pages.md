@@ -1,5 +1,5 @@
 ---
-description: "Public farm pages: how a farm makes and edits its page, how a listed farm is claimed, and how products, reviews, the map, follows and reports work."
+description: "Public farm pages: how a farm makes its page, how a listed farm is claimed, and how products, reviews, questions, events and the map work."
 ---
 
 # Farm pages
@@ -26,8 +26,9 @@ may change it (the `profile:write` scope); other team roles may not.
 | What people find | Offers (farm shop, vending machine, visits and more), what helps on a visit (parking, toilets, card payment) and ways of farming |
 | Address and contact | Address, phone, email, website, Instagram, Facebook, YouTube |
 | On the map | The exact spot, or only an area |
-| Opening hours | Up to a few spans per day, such as `9:00-12:00, 14:00-18:00`, and a note |
-| News | News, harvest, offer or event, with a photo if you like |
+| Opening hours | Up to a few spans per day, such as `9:00-12:00, 14:00-18:00`, up to 12 holidays or breaks that differ, and a note |
+| News | News, harvest, offer or event, with a photo if you like. An event has a day and can have times |
+| Questions | What visitors asked, each with room for an answer |
 | Reviews | What people wrote, each with room for an answer |
 
 Each part saves on its own, so saving one never empties another. A page goes
@@ -38,8 +39,25 @@ when the farm is renamed, so printed QR codes keep working.
 Photos are made smaller in the browser, and the server removes everything but
 the picture, including where it was taken. Pages show each photo in a size that
 fits its place, so a card on a phone loads a few dozen kilobytes instead of the
-whole picture. Opening a photo shows it whole. A page without a cover photo gets a
+whole picture. Opening a photo shows it large, and the others are one swipe or
+arrow key away. A page without a cover photo gets a
 drawn landscape that fits what the farm grows, always the same one.
+
+## Opening hours and events
+
+The page says what the hours mean right now: **Open until 18:00**, or **Closed,
+opens tomorrow at 9:00**. Holidays and breaks replace the usual hours on their
+days, and a break without hours closes the farm. They go from the page once
+they are over. Times are those of the farms, `Europe/Berlin`.
+
+An event stays under **Coming up** until its day is over, on the farm's page and
+in the directory, the next one first. Visitors can put one event or all of them
+into their calendar (`/api/farm-profiles/{slug}/events.ics`).
+
+## Sharing
+
+A link to a farm's page is shown in chats and on social networks with the farm's
+own picture: its cover, or the first photo of its gallery.
 
 ## On the map
 
@@ -96,16 +114,25 @@ page can get the mark the same way.
 - **Reviews** open once somebody runs the page, so the farm can answer. A person can review the farm once and each of its products once, with 1 to 5 stars, a text and up to 4 photos, never as part of the farm's own team. It shows the first name and the first letter of the last name. Changing a review removes the farm's answer, because it answered other words, and the helpful votes with it.
 - **Stars** of a farm count only reviews of the farm itself; each product has its own. The directory's "Best rated" draws farms with few reviews towards the middle, so one time five stars does not beat forty good ones.
 - **Removing a product** keeps its reviews on the page under its name, so a bad review cannot be removed by listing the product again.
+- **Questions**: anybody with a confirmed email address can ask a farm that runs its page, up to 3 waiting questions at a time. Only the farm sees a question until it answers. Then both are on the page, without the name of who asked, and that person is told. The farm can change its answer or put a question aside, and the asker can take it back at any time.
 - Readers can mark a review as **helpful**, sort and search the reviews, and show only one product or one number of stars.
 - **Feeds**: each page has an Atom feed of its news (`/api/farm-profiles/{slug}/updates.xml`) and a QR code of its address (`/api/farm-profiles/{slug}/qr.svg`).
 
+## How often the page is visited
+
+The editor shows the last 30 days next to the 30 before: page views, and how
+often visitors used the directions, the contact details and the farm's links.
+The page reports each of these to our server, which adds one to a sum per day
+(`FarmPageDay`). It stores nothing about the visitor and sets no cookie, so
+somebody who comes twice counts twice. The farm's own team is not counted.
+
 ## Reports and staff decisions
 
-Everybody can report a page, a post, a product or a review, without an account. Staff
+Everybody can report a page, a post, a product, a review or an answered question, without an account. Staff
 decide on `/dashboard/community`, which nobody else can open:
 
 - **Claims** that need a person, with a warning when two people claim the same farm.
-- **Reports**: leave it, hide it, or take a page back from a false claim. Taking it back deletes the products, photos, posts, place on the map and contact details the false owner added and puts the listing up for a new check.
+- **Reports**: leave it, hide it, or take a page back from a false claim. Taking it back deletes the products, photos, posts, questions, visit counts, place on the map and contact details the false owner added and puts the listing up for a new check.
 - **Suggested farms**: list or do not list.
 - **Hidden pages** can be put back. A farm cannot republish a page that staff hid.
 
@@ -122,10 +149,10 @@ itself, and never a private person's address or number.
 
 The three demonstration holdings have pages, written by `buddy demo:fill` from
 `app/Support/content/demo-farm-pages.ts`. Each says that it is made up, and it
-cannot be edited, claimed, reviewed or reported.
+cannot be edited, claimed, asked, reviewed or reported.
 
 ## Deleting
 
-Deleting an account removes its follows, reviews, claims and reports, and the
+Deleting an account removes its follows, reviews, questions, claims and reports, and the
 pages of the holdings that go with it. The account's own copy of its data holds
-its pages, products, posts, reviews and follows.
+its pages, products, posts, reviews, questions and follows.
