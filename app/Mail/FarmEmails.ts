@@ -82,7 +82,7 @@ async function sendQuestion(questionId: number, userId: number): Promise<void> {
     return
   // Snoozed since it was queued: it goes out when that ends.
   if (getNotificationSnoozeUntil(userId)) {
-    await queueQuestionEmail(questionId, userId)
+    await queueQuestionEmail('question', questionId, userId)
     return
   }
   const { locale } = await accountPreferences(userId)
@@ -97,6 +97,32 @@ async function sendQuestion(questionId: number, userId: number): Promise<void> {
     detail: copy.questionDetail,
     button: { text: copy.questionButton, path: `/dashboard/profile?farm=${farmId}#questions` },
     footer: { text: fillPlaceholders(copy.questionFooter, values, locale), link: copy.questionSettings, path: '/dashboard/notifications#channels' },
+  })
+}
+
+/** The farm's answer, to whoever asked. Looked up again when it is sent: the page may be offline or the question taken down by now. */
+async function sendAnswer(questionId: number, userId: number): Promise<void> {
+  const [row] = await db.unsafe<Record<string, unknown>>(`
+    SELECT q.body, q.answer, p.name, p.slug, u.email, u.email_verified_at
+    FROM farm_questions q JOIN farm_profiles p ON p.id = q.farm_profile_id JOIN users u ON u.id = q.user_id
+    WHERE q.id = ? AND q.user_id = ? AND q.answer IS NOT NULL AND q.hidden_at IS NULL AND p.status = 'published' AND u.disabled_at IS NULL`, [questionId, userId])
+  if (!row?.email_verified_at || !await isChannelEnabledForUser(userId, 'email', 'operations'))
+    return
+  if (getNotificationSnoozeUntil(userId)) {
+    await queueQuestionEmail('answer', questionId, userId)
+    return
+  }
+  const { locale } = await accountPreferences(userId)
+  const copy = translationsFor(locale).farmEmails
+  const values = { appName: appName(), farm: String(row.name), question: String(row.body) }
+  await send({
+    to: String(row.email),
+    locale,
+    subject: fillPlaceholders(copy.answerSubject, values, locale),
+    intro: fillPlaceholders(copy.answerIntro, values, locale),
+    quote: String(row.answer),
+    detail: copy.answerDetail,
+    button: { text: copy.answerButton, path: `/farms/${String(row.slug)}#question-${questionId}` },
   })
 }
 
@@ -142,6 +168,11 @@ export async function deliverFarmEmail(email: FarmEmail): Promise<void> {
 
   if (email.kind === 'question') {
     await sendQuestion(Number(email.questionId), Number(email.userId))
+    return
+  }
+
+  if (email.kind === 'answer') {
+    await sendAnswer(Number(email.questionId), Number(email.userId))
     return
   }
 

@@ -7097,7 +7097,11 @@
     "questionDetail": "Bisher sehen die Frage nur die Menschen, die die Seite führen. Mit Ihrer Antwort steht beides auf der Seite, ohne den Namen der Person, und wir geben ihr Bescheid. Bitte antworten Sie dort, denn eine Antwort auf diese E-Mail kommt bei ihr nicht an.",
     "questionButton": "Frage beantworten",
     "questionFooter": "Sie erhalten diese E-Mail, weil Sie die Seite von {farm} führen. Wenn Sie solche E-Mails nicht mehr möchten, schalten Sie in Ihren Einstellungen E-Mail für {category} aus.",
-    "questionSettings": "Zu den Einstellungen"
+    "questionSettings": "Zu den Einstellungen",
+    "answerSubject": "{farm} hat Ihre Frage beantwortet",
+    "answerIntro": "Sie haben auf {appName} gefragt: „{question}“",
+    "answerDetail": "Ihre Frage und diese Antwort stehen jetzt auf der Seite des Hofs, ohne Ihren Namen.",
+    "answerButton": "Auf der Seite ansehen"
   },
   "farms": {
     "title": "Einen Hof finden",

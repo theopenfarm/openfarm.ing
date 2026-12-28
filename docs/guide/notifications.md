@@ -479,7 +479,7 @@ What happens on a [farm page](/guide/farm-pages) reaches the people it concerns:
 | `farm.review` | The farm, about a new or changed review |
 | `farm.review_reply` | Whoever wrote the review, when the farm answers |
 | `farm.question` | Everybody who runs the page, in the app and by email |
-| `farm.answer` | Whoever asked, when the farm answers |
+| `farm.answer` | Whoever asked, when the farm answers, by email too unless they turned it off |
 | `farm.claim` | The claimant, when staff decide |
 | `farm.listing` | Whoever suggested a farm, when staff decide |
 | `farm.report` | Whoever reported something, when staff decide: in the app when signed in, by email when they left an address |

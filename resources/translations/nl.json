@@ -7097,7 +7097,11 @@
     "questionDetail": "Voorlopig zien alleen de mensen die de pagina beheren de vraag. Met uw antwoord staan beide op de pagina, zonder de naam van de vraagsteller, en wij laten het weten. Antwoord alstublieft daar, want een antwoord op deze e-mail komt niet aan bij de vraagsteller.",
     "questionButton": "Vraag beantwoorden",
     "questionFooter": "U krijgt deze e-mail omdat u de pagina van {farm} beheert. Wilt u deze e-mails niet meer, zet dan in uw instellingen E-mail uit voor {category}.",
-    "questionSettings": "Naar de instellingen"
+    "questionSettings": "Naar de instellingen",
+    "answerSubject": "{farm} heeft uw vraag beantwoord",
+    "answerIntro": "U vroeg op {appName}: “{question}”",
+    "answerDetail": "Uw vraag en dit antwoord staan nu op de pagina van de boerderij, zonder uw naam.",
+    "answerButton": "Op de pagina bekijken"
   },
   "farms": {
     "title": "Een boerderij vinden",

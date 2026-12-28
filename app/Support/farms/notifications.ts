@@ -64,6 +64,7 @@ export type FarmEmail
     | { kind: 'claim_decided', claimId: number }
     | { kind: 'report_decided', reportId: number, locale: SiteLocale }
     | { kind: 'question', questionId: number, userId: number }
+    | { kind: 'answer', questionId: number, userId: number }
 
 export async function queueFarmEmail(email: FarmEmail, waitSeconds = 0): Promise<boolean> {
   try {
@@ -77,16 +78,17 @@ export async function queueFarmEmail(email: FarmEmail, waitSeconds = 0): Promise
 }
 
 /**
- * Email one person who runs a page about a question. While they have their
- * notifications snoozed it waits until that ends. The sync queue would wait
- * inside the visitor's request, so there nothing is sent instead.
+ * Email one person about a question: whoever runs the page that it was asked,
+ * or whoever asked that it was answered. While they have their notifications
+ * snoozed it waits until that ends. The sync queue would wait inside the
+ * request that caused it, so there nothing is sent instead.
  */
-export async function queueQuestionEmail(questionId: number, userId: number, now = new Date()): Promise<boolean> {
+export async function queueQuestionEmail(kind: 'question' | 'answer', questionId: number, userId: number, now = new Date()): Promise<boolean> {
   const snoozedUntil = getNotificationSnoozeUntil(userId, now)
   if (snoozedUntil && resolveQueueDriver() === 'sync')
     return false
   const wait = snoozedUntil ? Math.ceil((Date.parse(snoozedUntil) - now.getTime()) / 1000) : 0
-  return await queueFarmEmail({ kind: 'question', questionId, userId }, wait)
+  return await queueFarmEmail({ kind, questionId, userId }, wait)
 }
 
 /** Queue telling the followers about a post. */
@@ -170,7 +172,7 @@ export async function notifyQuestion(questionId: number): Promise<void> {
         farmName: text(row.name),
       })
       if (await isChannelEnabledForUser(userId, 'email', 'operations'))
-        await queueQuestionEmail(questionId, userId)
+        await queueQuestionEmail('question', questionId, userId)
     }
   })
 }
@@ -187,6 +189,8 @@ export async function notifyAnswer(questionId: number): Promise<void> {
         sourceKey: `farm.answer:${questionId}`,
         farmName: text(row.name),
       })
+      if (await isChannelEnabledForUser(Number(row.user_id), 'email', 'operations'))
+        await queueQuestionEmail('answer', questionId, Number(row.user_id))
     }
   })
 }

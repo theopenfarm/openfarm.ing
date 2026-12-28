@@ -7097,7 +7097,11 @@
     "questionDetail": "Only the people who run the page can see it for now. Your answer puts both on the page, without the person's name, and we tell them. Please answer there, because a reply to this email does not reach them.",
     "questionButton": "Answer the question",
     "questionFooter": "You get this email because you run the page of {farm}. To stop these emails, untick Email for {category} in your settings.",
-    "questionSettings": "Notification settings"
+    "questionSettings": "Notification settings",
+    "answerSubject": "{farm} answered your question",
+    "answerIntro": "You asked on {appName}: “{question}”",
+    "answerDetail": "Your question and this answer are on the page of the farm now, without your name.",
+    "answerButton": "See it on the page"
   },
   "farms": {
     "title": "Find a farm",
