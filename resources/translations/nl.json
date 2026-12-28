@@ -4626,7 +4626,7 @@
     "farmPagesBody": "Een boerderij bepaalt zelf wat er op haar openbare pagina staat, en iedereen kan die lezen. Als u een boerderij volgt, ziet zij hoeveel mensen haar volgen, maar niet dat u dat doet. Als u een boerderij claimt of meldt, ziet alleen ons team wat u hebt geschreven.",
     "farmPagesReviews": "Als u een boerderij of een product beoordeelt, ziet iedereen uw voornaam, de eerste letter van uw achternaam, uw tekst, uw foto's en de datum. De plaats waar een foto is genomen, halen wij uit het bestand. U kunt een beoordeling altijd wijzigen of verwijderen.",
     "farmPagesMap": "Kaarten komen van onze eigen server, dus geen kaartdienst krijgt te weten welke boerderij u bekijkt. Als een boerderij haar adres voor de kaart laat opzoeken, vragen wij OpenStreetMap naar dat adres. De naam van de boerderij en het account krijgt die dienst niet.",
-    "farmPagesQuestions": "Als u een boerderij een vraag stelt, ziet de boerderij uw voornaam en de eerste letter van uw achternaam. Zodra zij antwoordt, kan iedereen vraag en antwoord lezen, zonder uw naam. U kunt een vraag altijd intrekken; het antwoord verdwijnt dan mee.",
+    "farmPagesQuestions": "Als u een boerderij een vraag stelt, zien de mensen die haar pagina beheren uw voornaam en de eerste letter van uw achternaam, daar en in een e-mail. Zodra de boerderij antwoordt, kan iedereen vraag en antwoord lezen, zonder uw naam. U kunt een vraag altijd intrekken; het antwoord verdwijnt dan mee.",
     "farmPagesCounts": "We tellen per dag hoe vaak de pagina van een boerderij wordt geopend en hoe vaak route, contactgegevens en links worden gebruikt, en tonen de boerderij deze aantallen. We bewaren niet wie het was en zetten daarvoor niets op uw apparaat."
   },
   "emergencyPage": {
@@ -5911,7 +5911,8 @@
       "sms": "Sms"
     },
     "inboxFailed": "Uw meldingen konden niet worden gelezen. Laad de pagina opnieuw.",
-    "nothingYet": "U hebt nog geen meldingen."
+    "nothingYet": "U hebt nog geen meldingen.",
+    "emailOwnerAndPage": "Alarmmails gaan naar de eigenaar van het bedrijf. U krijgt een e-mail als iemand een vraag stelt op de openbare pagina van de boerderij."
   },
   "commandPalette": {
     "openAria": "Snel zoeken openen (Cmd+K)",
@@ -7090,7 +7091,13 @@
     "reportUpheld": "We hebben naar uw melding over {farm} op {appName} gekeken en actie ondernomen. Bedankt.",
     "reportDismissed": "We hebben naar uw melding over {farm} op {appName} gekeken en de pagina gelaten zoals die is.",
     "reportDetail": "Denkt u dat dit niet klopt, laat het ons dan weten via de contactpagina. Dan kijkt er opnieuw iemand naar.",
-    "ignore": "U krijgt deze e-mail omdat dit adres op {site} is opgegeven."
+    "ignore": "U krijgt deze e-mail omdat dit adres op {site} is opgegeven.",
+    "questionSubject": "Een vraag voor {farm}",
+    "questionIntro": "{person} vroeg op de pagina van {farm} op {appName}:",
+    "questionDetail": "Voorlopig zien alleen de mensen die de pagina beheren de vraag. Met uw antwoord staan beide op de pagina, zonder de naam van de vraagsteller, en wij laten het weten. Antwoord alstublieft daar, want een antwoord op deze e-mail komt niet aan bij de vraagsteller.",
+    "questionButton": "Vraag beantwoorden",
+    "questionFooter": "U krijgt deze e-mail omdat u de pagina van {farm} beheert. Wilt u deze e-mails niet meer, zet dan in uw instellingen E-mail uit voor {category}.",
+    "questionSettings": "Naar de instellingen"
   },
   "farms": {
     "title": "Een boerderij vinden",

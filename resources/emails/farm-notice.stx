@@ -1,6 +1,6 @@
 <script server>
 // Everything about a farm's public page that goes out by mail: the code that
-// proves a claim, and how a claim or a report was decided. The sender
+// proves a claim, how a claim or a report was decided, and a question. The sender
 // (app/Mail/FarmEmails.ts) passes the text, already in the reader's language.
 const mailPath = require('node:path')
 const mailStrings = await import(mailPath.join(process.cwd(), 'app/Support/translations.ts'))
@@ -11,10 +11,13 @@ const year = props.year || new Date().getFullYear()
 const title = props.heading
 const intro = props.intro
 const code = props.code || ''
+const quote = props.quote || ''
 const detail = props.detail
 const buttonText = props.buttonText || ''
 const buttonUrl = props.buttonUrl || ''
-const ignore = mailStrings.translationsFor(lang).farmEmails.ignore.replace('{site}', 'openfarm.ing')
+const footerLink = props.footerLink || ''
+const footerUrl = props.footerUrl || ''
+const ignore = props.footer || mailStrings.translationsFor(lang).farmEmails.ignore.replace('{site}', 'openfarm.ing')
 </script>
 
 <!DOCTYPE html>
@@ -44,6 +47,9 @@ const ignore = mailStrings.translationsFor(lang).farmEmails.ignore.replace('{sit
               @if (code)
               <p style="color: #10160d; font-size: 30px; font-weight: 700; letter-spacing: 0.2em; margin: 0 0 14px;">{{ code }}</p>
               @endif
+              @if (quote)
+              <p style="color: #10160d; font-size: 17px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; background-color: #f3f5ef; border-radius: 8px; padding: 14px 16px; margin: 0 0 14px;">{{ quote }}</p>
+              @endif
               <p style="color: #4c5745; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
                 {{ detail }}
               </p>
@@ -60,6 +66,9 @@ const ignore = mailStrings.translationsFor(lang).farmEmails.ignore.replace('{sit
               @endif
               <p style="color: #4c5745; font-size: 14px; line-height: 1.6; margin: 0;">
                 {{ ignore }}
+                @if (footerUrl)
+                <a href="{{ footerUrl }}" style="color: {{ primaryColor }};">{{ footerLink }}</a>
+                @endif
               </p>
             </td>
           </tr>

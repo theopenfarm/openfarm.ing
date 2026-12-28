@@ -4626,7 +4626,7 @@
     "farmPagesBody": "Ein Hof bestimmt selbst, was auf seiner öffentlichen Seite steht, und jeder kann sie lesen. Wenn Sie einem Hof folgen, sieht er, wie viele ihm folgen, aber nicht, dass Sie es tun. Wenn Sie einen Hof beanspruchen oder melden, sieht nur unser Team, was Sie geschrieben haben.",
     "farmPagesReviews": "Wenn Sie einen Hof oder ein Produkt bewerten, sehen alle Ihren Vornamen, den ersten Buchstaben Ihres Nachnamens, Ihren Text, Ihre Fotos und das Datum. Den Aufnahmeort entfernen wir aus der Fotodatei. Sie können eine Bewertung jederzeit ändern oder entfernen.",
     "farmPagesMap": "Karten kommen von unserem eigenen Server, daher erfährt kein Kartendienst, welchen Hof Sie ansehen. Wenn ein Hof seine Adresse für die Karte suchen lässt, fragen wir OpenStreetMap nach dieser Adresse. Den Namen des Hofes und das Konto erfährt der Dienst nicht.",
-    "farmPagesQuestions": "Wenn Sie einem Hof eine Frage stellen, sieht der Hof Ihren Vornamen und den ersten Buchstaben Ihres Nachnamens. Sobald er antwortet, können alle Frage und Antwort lesen, ohne Ihren Namen. Sie können eine Frage jederzeit zurückziehen, die Antwort verschwindet dann mit.",
+    "farmPagesQuestions": "Wenn Sie einem Hof eine Frage stellen, sehen die Menschen, die seine Seite führen, Ihren Vornamen und den ersten Buchstaben Ihres Nachnamens, dort und in einer E-Mail. Sobald der Hof antwortet, können alle Frage und Antwort lesen, ohne Ihren Namen. Sie können eine Frage jederzeit zurückziehen, die Antwort verschwindet dann mit.",
     "farmPagesCounts": "Wir zählen pro Tag, wie oft die Seite eines Hofes geöffnet wird und wie oft Wegbeschreibung, Kontaktdaten und Links genutzt werden, und zeigen dem Hof diese Summen. Wir speichern nicht, wer es war, und legen dafür nichts auf Ihrem Gerät ab."
   },
   "emergencyPage": {
@@ -5911,7 +5911,8 @@
       "sms": "SMS"
     },
     "inboxFailed": "Ihre Benachrichtigungen konnten nicht gelesen werden. Laden Sie die Seite bitte neu.",
-    "nothingYet": "Sie haben noch keine Benachrichtigungen."
+    "nothingYet": "Sie haben noch keine Benachrichtigungen.",
+    "emailOwnerAndPage": "Alarm-E-Mails gehen an die Betriebsleitung. Sie bekommen eine E-Mail, wenn jemand auf der öffentlichen Seite des Hofes eine Frage stellt."
   },
   "commandPalette": {
     "openAria": "Schnellsuche öffnen (Cmd+K)",
@@ -7090,7 +7091,13 @@
     "reportUpheld": "Wir haben Ihre Meldung zu {farm} auf {appName} geprüft und gehandelt. Vielen Dank.",
     "reportDismissed": "Wir haben Ihre Meldung zu {farm} auf {appName} geprüft und die Seite unverändert gelassen.",
     "reportDetail": "Wenn Sie das für falsch halten, schreiben Sie uns über die Kontaktseite. Dann sieht es sich noch einmal jemand an.",
-    "ignore": "Sie erhalten diese E-Mail, weil diese Adresse auf {site} angegeben wurde."
+    "ignore": "Sie erhalten diese E-Mail, weil diese Adresse auf {site} angegeben wurde.",
+    "questionSubject": "Eine Frage an {farm}",
+    "questionIntro": "{person} hat auf der Seite von {farm} auf {appName} gefragt:",
+    "questionDetail": "Bisher sehen die Frage nur die Menschen, die die Seite führen. Mit Ihrer Antwort steht beides auf der Seite, ohne den Namen der Person, und wir geben ihr Bescheid. Bitte antworten Sie dort, denn eine Antwort auf diese E-Mail kommt bei ihr nicht an.",
+    "questionButton": "Frage beantworten",
+    "questionFooter": "Sie erhalten diese E-Mail, weil Sie die Seite von {farm} führen. Wenn Sie solche E-Mails nicht mehr möchten, schalten Sie in Ihren Einstellungen E-Mail für {category} aus.",
+    "questionSettings": "Zu den Einstellungen"
   },
   "farms": {
     "title": "Einen Hof finden",

@@ -1,7 +1,7 @@
 import type { SiteLocale } from '../translations'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
-import { job } from '@stacksjs/queue'
+import { job, resolveQueueDriver } from '@stacksjs/queue'
 import { savedAccountLocale } from '../account-preferences'
 import { createInboxNotification, getNotificationSnoozeUntil, holdingNotificationRecipients, isChannelEnabledForUser } from '../notifications/inbox'
 import { sendPushToUser } from '../notifications/push'
@@ -63,16 +63,30 @@ export type FarmEmail
   = | { kind: 'claim_code', claimId: number, locale: SiteLocale }
     | { kind: 'claim_decided', claimId: number }
     | { kind: 'report_decided', reportId: number, locale: SiteLocale }
+    | { kind: 'question', questionId: number, userId: number }
 
-export async function queueFarmEmail(email: FarmEmail): Promise<boolean> {
+export async function queueFarmEmail(email: FarmEmail, waitSeconds = 0): Promise<boolean> {
   try {
-    await job('SendFarmEmail', email).dispatch()
+    await (waitSeconds > 0 ? job('SendFarmEmail', email).delay(waitSeconds) : job('SendFarmEmail', email)).dispatch()
     return true
   }
   catch (error) {
     log.warn(`[farms/notifications] could not queue ${email.kind}: ${error instanceof Error ? error.message : String(error)}`)
     return false
   }
+}
+
+/**
+ * Email one person who runs a page about a question. While they have their
+ * notifications snoozed it waits until that ends. The sync queue would wait
+ * inside the visitor's request, so there nothing is sent instead.
+ */
+export async function queueQuestionEmail(questionId: number, userId: number, now = new Date()): Promise<boolean> {
+  const snoozedUntil = getNotificationSnoozeUntil(userId, now)
+  if (snoozedUntil && resolveQueueDriver() === 'sync')
+    return false
+  const wait = snoozedUntil ? Math.ceil((Date.parse(snoozedUntil) - now.getTime()) / 1000) : 0
+  return await queueFarmEmail({ kind: 'question', questionId, userId }, wait)
 }
 
 /** Queue telling the followers about a post. */
@@ -155,6 +169,8 @@ export async function notifyQuestion(questionId: number): Promise<void> {
         farmId,
         farmName: text(row.name),
       })
+      if (await isChannelEnabledForUser(userId, 'email', 'operations'))
+        await queueQuestionEmail(questionId, userId)
     }
   })
 }

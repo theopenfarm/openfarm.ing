@@ -4626,7 +4626,7 @@
     "farmPagesBody": "A farm decides what its public page says, and everybody can read it. If you follow a farm, it sees how many people follow it and not that you do. If you claim or report a farm, only our team sees what you wrote.",
     "farmPagesReviews": "If you review a farm or a product, everybody sees your first name, the first letter of your last name, your text, your photos and the date. We remove the place a photo was taken from its file. You can change or remove a review at any time.",
     "farmPagesMap": "Maps come from our own server, so no map service learns which farm you look at. If a farm has its address looked up for the map, we ask OpenStreetMap for that address. It learns neither the farm's name nor the account.",
-    "farmPagesQuestions": "If you ask a farm a question, the farm sees your first name and the first letter of your last name. Once it answers, everybody can read the question and the answer, without your name. You can take a question back at any time, the answer with it.",
+    "farmPagesQuestions": "If you ask a farm a question, the people who run its page see your first name and the first letter of your last name, there and in an email. Once the farm answers, everybody can read the question and the answer, without your name. You can take a question back at any time, the answer with it.",
     "farmPagesCounts": "We count per day how often a farm's page is opened and how often its directions, contact details and links are used, and show the farm these sums. We do not store who it was, and we put nothing on your device for it."
   },
   "emergencyPage": {
@@ -5911,7 +5911,8 @@
       "sms": "Text message"
     },
     "inboxFailed": "Your notifications could not be read. Reload the page to try again.",
-    "nothingYet": "You have no notifications yet."
+    "nothingYet": "You have no notifications yet.",
+    "emailOwnerAndPage": "Alert emails go to the owner of the holding. You get an email when somebody asks a question on the farm's public page."
   },
   "commandPalette": {
     "openAria": "Open quick jump (Cmd+K)",
@@ -7090,7 +7091,13 @@
     "reportUpheld": "We looked into your report about {farm} on {appName} and acted on it. Thank you.",
     "reportDismissed": "We looked into your report about {farm} on {appName} and left the page as it is.",
     "reportDetail": "If you think that is wrong, tell us through the contact page and a person will look at it again.",
-    "ignore": "You get this email because this address was given on {site}."
+    "ignore": "You get this email because this address was given on {site}.",
+    "questionSubject": "A question for {farm}",
+    "questionIntro": "{person} asked this on the page of {farm} on {appName}:",
+    "questionDetail": "Only the people who run the page can see it for now. Your answer puts both on the page, without the person's name, and we tell them. Please answer there, because a reply to this email does not reach them.",
+    "questionButton": "Answer the question",
+    "questionFooter": "You get this email because you run the page of {farm}. To stop these emails, untick Email for {category} in your settings.",
+    "questionSettings": "Notification settings"
   },
   "farms": {
     "title": "Find a farm",

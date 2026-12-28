@@ -5,6 +5,9 @@ import { db } from '@stacksjs/database'
 import { mail, template } from '@stacksjs/email'
 import { accountPreferences } from '../Support/account-preferences'
 import { CLAIM_CODE_MINUTES, issueClaimCode } from '../Support/farms/claims'
+import { publicPersonName } from '../Support/farms/fields'
+import { queueQuestionEmail } from '../Support/farms/notifications'
+import { getNotificationSnoozeUntil, holdingNotificationRecipients, isChannelEnabledForUser } from '../Support/notifications/inbox'
 import { fillPlaceholders, siteLocale, translationsFor } from '../Support/translations'
 import { localizedSiteUrl } from './AccountEmails'
 
@@ -16,8 +19,12 @@ interface FarmNotice {
   subject: string
   intro: string
   code?: string
+  /** What somebody else wrote, set apart from our own words. */
+  quote?: string
   detail: string
   button?: { text: string, path: string }
+  /** Why it was sent and where to turn it off, for mail that can be turned off. */
+  footer?: { text: string, link: string, path: string }
 }
 
 const appName = (): string => config.app.name || 'Open Farming'
@@ -32,14 +39,65 @@ async function isSuppressed(email: string): Promise<boolean> {
   return Boolean(await db.selectFrom('email_suppressions').select(['id']).where('email', '=', email.trim().toLowerCase()).executeTakeFirst())
 }
 
-async function send({ to, locale, subject, intro, code, detail, button }: FarmNotice): Promise<void> {
+async function send({ to, locale, subject, intro, code, quote, detail, button, footer }: FarmNotice): Promise<void> {
   if (!to || await isSuppressed(to))
     return
   const { html, text } = await template('farm-notice', {
     subject,
-    variables: { lang: locale, heading: subject, intro, code: code ?? '', detail, buttonText: button?.text ?? '', buttonUrl: button ? siteUrl(button.path, locale) : '' },
+    variables: {
+      lang: locale,
+      heading: subject,
+      intro,
+      code: code ?? '',
+      quote: quote ?? '',
+      detail,
+      buttonText: button?.text ?? '',
+      buttonUrl: button ? siteUrl(button.path, locale) : '',
+      footer: footer?.text ?? '',
+      footerLink: footer?.link ?? '',
+      footerUrl: footer ? siteUrl(footer.path, locale) : '',
+    },
   })
   await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
+}
+
+/**
+ * A question to somebody who runs the page. What was true when it was asked is
+ * looked up again: it may be answered or taken back by now, and they may have
+ * left the team or turned these emails off.
+ */
+async function sendQuestion(questionId: number, userId: number): Promise<void> {
+  const [row] = await db.unsafe<Record<string, unknown>>(`
+    SELECT q.body, p.name, p.farm_id, a.name AS person
+    FROM farm_questions q JOIN farm_profiles p ON p.id = q.farm_profile_id LEFT JOIN users a ON a.id = q.user_id
+    WHERE q.id = ? AND q.answered_at IS NULL AND q.dismissed_at IS NULL AND q.hidden_at IS NULL AND p.farm_id IS NOT NULL`, [questionId])
+  if (!row)
+    return
+  const farmId = Number(row.farm_id)
+  const recipient = (await holdingNotificationRecipients(farmId, 'profile:write')).find(person => person.userId === userId)
+  if (!recipient || !await isChannelEnabledForUser(userId, 'email', 'operations'))
+    return
+  const account = await db.selectFrom('users').select(['email_verified_at']).where('id', '=', userId).executeTakeFirst()
+  if (!account?.email_verified_at)
+    return
+  // Snoozed since it was queued: it goes out when that ends.
+  if (getNotificationSnoozeUntil(userId)) {
+    await queueQuestionEmail(questionId, userId)
+    return
+  }
+  const { locale } = await accountPreferences(userId)
+  const { farmEmails: copy, farmNotices, notificationsCenter } = translationsFor(locale)
+  const values = { appName: appName(), farm: String(row.name), person: publicPersonName(row.person) || farmNotices.somebody, category: notificationsCenter.cat.operations }
+  await send({
+    to: recipient.email,
+    locale,
+    subject: fillPlaceholders(copy.questionSubject, values, locale),
+    intro: fillPlaceholders(copy.questionIntro, values, locale),
+    quote: String(row.body),
+    detail: copy.questionDetail,
+    button: { text: copy.questionButton, path: `/dashboard/profile?farm=${farmId}#questions` },
+    footer: { text: fillPlaceholders(copy.questionFooter, values, locale), link: copy.questionSettings, path: '/dashboard/notifications#channels' },
+  })
 }
 
 export async function deliverFarmEmail(email: FarmEmail): Promise<void> {
@@ -79,6 +137,11 @@ export async function deliverFarmEmail(email: FarmEmail): Promise<void> {
         ? { text: copy.approvedButton, path: `/dashboard/profile?farm=${Number(row.target_farm_id)}` }
         : { text: copy.rejectedButton, path: `/farms/claim?farm=${String(row.slug)}` },
     })
+    return
+  }
+
+  if (email.kind === 'question') {
+    await sendQuestion(Number(email.questionId), Number(email.userId))
     return
   }
 

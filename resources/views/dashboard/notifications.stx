@@ -94,10 +94,15 @@ const unreadSummaryText = inbox.unreadCount > 0
   : copy.notificationsCenter.allCaughtUp
 const devicesCountText = strings.countText(pushDevices.length, copy.notificationsCenter.devicesOne, copy.notificationsCenter.devicesOther)
 
+// Alert emails about a holding go to its owner. Whoever else runs its public page gets the
+// questions asked there, which count as operations. For anything else a switch would do nothing.
+const ownsHolding = userHoldings.some(h => h.accessVia === 'owner')
+const runsPage = userHoldings.some(h => h.accessVia === 'delegated' && board.hasHoldingScopePermission(h, 'profile:write'))
 const categories = inboxMod.NOTIFICATION_CATEGORIES.map(cat => ({
   id: cat,
   inApp: preferences ? preferences[cat].in_app : true,
   email: preferences ? preferences[cat].email : true,
+  hasEmail: ownsHolding || (runsPage && cat === 'operations'),
   push: preferences ? preferences[cat].push : true,
 }))
 
@@ -113,8 +118,6 @@ const testResult = [
     ? '{t:notificationsCenter.testPushNone}'
     : strings.fillPlaceholders(copy.notificationsCenter.testPush, { delivered: testPushed, devices: testDevices }),
 ].join(' ')
-// Alert emails about a holding go to its owner, so for anybody else that column would switch nothing.
-const ownsHolding = userHoldings.some(h => h.accessVia === 'owner')
 const doneNotice = ({
   read: '{t:notificationsCenter.okRead}',
   deleted: '{t:notificationsCenter.okDeleted}',
@@ -518,7 +521,7 @@ async function handleDisablePush() {
                       <tr>
                         <th scope="col">{t:notificationsCenter.colCategory}</th>
                         <th scope="col">{t:notificationsCenter.colInApp}</th>
-                        @if (ownsHolding)
+                        @if (ownsHolding || runsPage)
                         <th scope="col">{t:notificationsCenter.colEmail}</th>
                         @endif
                         <th scope="col">{t:notificationsCenter.colPush}</th>
@@ -531,9 +534,11 @@ async function handleDisablePush() {
                           <td>
                             <input type="checkbox" name="pref_{{ cat.id }}_in_app" value="1" aria-label="{t:notificationsCenter.cat.{{ cat.id }}} - {t:notificationsCenter.colInApp}" @if (cat.inApp) checked @endif>
                           </td>
-                          @if (ownsHolding)
+                          @if (ownsHolding || runsPage)
                           <td>
+                            @if (cat.hasEmail)
                             <input type="checkbox" name="pref_{{ cat.id }}_email" value="1" aria-label="{t:notificationsCenter.cat.{{ cat.id }}} - {t:notificationsCenter.colEmail}" @if (cat.email) checked @endif>
+                            @endif
                           </td>
                           @endif
                           <td>
@@ -544,12 +549,14 @@ async function handleDisablePush() {
                     </tbody>
                   </table>
                 </div>
-                @if (!ownsHolding)
-                  @foreach (categories as cat)
-                    @if (cat.email)
-                      <input type="hidden" name="pref_{{ cat.id }}_email" value="1">
-                    @endif
-                  @endforeach
+                @foreach (categories as cat)
+                  @if (cat.email && !cat.hasEmail)
+                    <input type="hidden" name="pref_{{ cat.id }}_email" value="1">
+                  @endif
+                @endforeach
+                @if (runsPage && !ownsHolding)
+                  <p class="mt-2 text-[0.76rem] text-[var(--text-3)]">{t:notificationsCenter.emailOwnerAndPage}</p>
+                @elseif (!ownsHolding)
                   <p class="mt-2 text-[0.76rem] text-[var(--text-3)]">{t:notificationsCenter.emailOwnerOnly}</p>
                 @endif
                 <p class="mt-2 text-[0.76rem] text-[var(--text-3)]">{t:notificationsCenter.safetyAlwaysOn}</p>
