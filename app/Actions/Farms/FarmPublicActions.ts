@@ -1,11 +1,14 @@
 import { Action } from '@stacksjs/actions'
 import { holdingId } from '../../Support/farmer-ownership'
 import type { PhotoFile } from '../../Support/farms/photos'
+import type { FarmPostRecord } from '../../Support/farms/profiles'
 import { photoWidth } from '../../Support/farms/photo-sizes'
 import { hiddenPhotoFile, photoFile } from '../../Support/farms/photos'
-import { publicFarmJson, publicFarmPage, publicProfile, readFarmSearch, searchFarms } from '../../Support/farms/profiles'
+import { buildCalendar } from '../../Support/farms/calendar'
+import { publicFarmJson, publicFarmPage, publicProfile, readFarmSearch, searchFarms, upcomingEvents } from '../../Support/farms/profiles'
 import { holdingsOf, PRIVATE_JSON, slugParam, visitorOf } from '../../Support/farms/request'
 import { readReviewQuery } from '../../Support/farms/reviews'
+import { sharePicture } from '../../Support/farms/share-picture'
 import { buildFarmPostsAtomXml, farmQrSvg } from '../../Support/farms/sharing'
 import { isStaff } from '../../Support/staff-access'
 
@@ -34,14 +37,18 @@ export const FarmProfileShowAction = new Action({
     const farm = await publicFarmPage(slugParam(request), readReviewQuery(key => request.get(key)))
     if (!farm)
       return notFound()
-    const { gallery, posts, reviews, catalog, ...card } = farm
+    const { gallery, posts, events, reviews, catalog, questions, visitorPhotos, ...card } = farm
     const photo = (id: number) => `/api/farm-profiles/${farm.slug}/photos/${id}`
+    const postJson = (post: FarmPostRecord) => ({ id: post.id, kind: post.kind, title: post.title, body: post.body, happensOn: post.happensOn || null, startsAt: post.startsAt || null, endsAt: post.endsAt || null, photo: post.photoId ? photo(post.photoId) : null, createdAt: post.createdAt })
     return Response.json({
       ok: true,
       farm: {
         ...publicFarmJson(card),
         gallery: gallery.map(ref => ({ url: photo(ref.id), caption: ref.caption })),
-        posts: posts.map(post => ({ id: post.id, kind: post.kind, title: post.title, body: post.body, happensOn: post.happensOn || null, photo: post.photoId ? photo(post.photoId) : null, createdAt: post.createdAt })),
+        posts: posts.map(postJson),
+        events: events.map(postJson),
+        questions,
+        visitorPhotos: visitorPhotos.map(ref => ({ url: photo(ref.id), person: ref.person })),
         catalog: catalog.map(product => ({ id: product.id, name: product.name, category: product.category, description: product.description, priceCents: product.priceCents, unit: product.unit, season: product.season, availability: product.availability, photo: product.photo ? photo(product.photo.id) : null, rating: product.rating, reviewCount: product.reviewCount })),
         ratings: reviews.breakdown,
         reviewsTotal: reviews.total,
@@ -63,6 +70,39 @@ export const FarmUpdatesAtomAction = new Action({
     const xml = await buildFarmPostsAtomXml(slugParam(request))
     return xml
       ? new Response(xml, { headers: { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=600', 'Content-Type': 'application/atom+xml; charset=utf-8' } })
+      : notFound()
+  },
+})
+
+/** `GET /api/farm-profiles/{slug}/events.ics`; `post` picks one event. */
+export const FarmCalendarAction = new Action({
+  name: 'FarmCalendarAction',
+  description: 'Serve a farm\'s coming events as an iCalendar file',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const farm = await publicProfile(slugParam(request))
+    if (!farm)
+      return notFound()
+    const named = request.get('post')
+    const postId = named ? holdingId(named) : null
+    const events = (await upcomingEvents([farm.id], 50)).filter(event => !named || event.id === postId)
+    if (named && events.length === 0)
+      return notFound()
+    return new Response(buildCalendar(farm, events), { headers: { 'Cache-Control': 'public, max-age=300', 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `inline; filename="${farm.slug}.ics"`, 'X-Content-Type-Options': 'nosniff' } })
+  },
+})
+
+/** `GET /api/farm-profiles/{slug}/share.jpg` */
+export const FarmSharePictureAction = new Action({
+  name: 'FarmSharePictureAction',
+  description: 'Serve the picture shown with a link to a farm\'s page',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const picture = await sharePicture(slugParam(request))
+    return picture
+      ? new Response(picture, { headers: { 'Cache-Control': 'public, max-age=3600', 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'default-src \'none\'; sandbox' } })
       : notFound()
   },
 })

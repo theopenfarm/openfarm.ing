@@ -2,11 +2,13 @@ import { Action } from '@stacksjs/actions'
 import { requestLocale } from '../../Support/account-preferences'
 import { holdingId } from '../../Support/farmer-ownership'
 import { addListing, fileReport, setFollowing } from '../../Support/farms/community'
-import { notifyReview, notifyStaff } from '../../Support/farms/notifications'
+import { notifyQuestion, notifyReview, notifyStaff } from '../../Support/farms/notifications'
 import { publicProfile } from '../../Support/farms/profiles'
+import { askFarm, removeQuestion } from '../../Support/farms/questions'
 import { readPhoto } from '../../Support/finding-photos'
 import { removeReview, saveReview, setHelpful } from '../../Support/farms/reviews'
 import { answer, guardPost, holdingsOf, personPosting, slugParam, visitorOf } from '../../Support/farms/request'
+import { countVisit, isVisit } from '../../Support/farms/visits'
 
 const GONE = { e: 'unavailable', status: 404, message: 'Farm not found.' } as const
 
@@ -105,6 +107,78 @@ export const FarmReviewHelpfulAction = new Action({
     if (!done.ok)
       return answer(request, page, done.reason === 'none' ? { ...GONE, message: 'Review not found.' } : { e: 'helpful_own', status: 403, message: 'You cannot vote for your own words or your own farm.' })
     return answer(request, page, { ok: helpful ? 'helpful' : 'unhelpful', body: { helpful: done.helpful, mine: helpful } })
+  },
+})
+
+const QUESTION_REFUSALS = {
+  none: GONE,
+  unclaimed: { e: 'question_unclaimed', status: 409, message: 'Only a farm that runs its own page can be asked.' },
+  own: { e: 'question_own', status: 403, message: 'You cannot ask a farm you work on.' },
+  invalid: { e: 'question_invalid', status: 422, message: 'Write your question in 8 to 500 characters.' },
+  waiting: { e: 'question_waiting', status: 409, message: 'Three of your questions wait for this farm already.' },
+} as const
+
+/** `POST /api/farm-profiles/{slug}/questions` */
+export const FarmQuestionAskAction = new Action({
+  name: 'FarmQuestionAskAction',
+  description: 'Ask a farm something',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const page = `/farms/${slugParam(request)}#ask`
+    const person = await personPosting(request, ['farm-question', 20, 'hour'], page, { verified: true })
+    if (person instanceof Response)
+      return person
+    const asked = await askFarm(slugParam(request), Number(person.id), (await holdingsOf(person)).team, request.get('body'))
+    if (!asked.ok)
+      return answer(request, asked.reason === 'none' ? '/farms' : page, QUESTION_REFUSALS[asked.reason])
+    if (asked.isNew)
+      await notifyQuestion(asked.id)
+    return answer(request, `/farms/${slugParam(request)}#questions`, { ok: 'asked', status: asked.isNew ? 201 : 200, body: { id: asked.id } })
+  },
+})
+
+/** `POST /api/farm-profiles/{slug}/questions/{id}/remove` */
+export const FarmQuestionRemoveAction = new Action({
+  name: 'FarmQuestionRemoveAction',
+  description: 'Take back one\'s own question to a farm',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const page = `/farms/${slugParam(request)}#questions`
+    const person = await personPosting(request, ['farm-question', 20, 'hour'], page)
+    if (person instanceof Response)
+      return person
+    const questionId = holdingId(request.getParam('id'))
+    return questionId && await removeQuestion(slugParam(request), questionId, Number(person.id))
+      ? answer(request, page, { ok: 'question_removed' })
+      : answer(request, page, { ...GONE, message: 'You have no such question here.' })
+  },
+})
+
+/**
+ * `POST /api/farm-profiles/{slug}/visits` with `what`: `view`, `directions`,
+ * `contact` or `link`. Sent by the page itself. Adds one to a sum and keeps
+ * nothing else; the farm's own people are not counted.
+ */
+export const FarmVisitCountAction = new Action({
+  name: 'FarmVisitCountAction',
+  description: 'Count one look at a farm\'s page, or one use of its contact details',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const refused = await guardPost(request, ['farm-visit', 60, 'minute'])
+    if (refused)
+      return refused
+    const what = request.get('what')
+    const farm = isVisit(what) ? await publicProfile(slugParam(request)) : null
+    if (farm && isVisit(what)) {
+      const person = await visitorOf(request)
+      const own = person?.id && farm.farmId ? (await holdingsOf(person)).team.includes(farm.farmId) : false
+      if (!own)
+        await countVisit(farm.id, what)
+    }
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
   },
 })
 

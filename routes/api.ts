@@ -216,11 +216,11 @@ import { BiosecurityEvaluateAction } from '../app/Actions/Security/FarmHazardAct
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { StripeWebhookAction } from '../app/Actions/Payments/StripeWebhookAction'
 import { FarmClaimAction, FarmClaimVerifyAction, FarmClaimWithdrawAction } from '../app/Actions/Farms/FarmClaimActions'
-import { FarmFollowAction, FarmReportAction, FarmReviewHelpfulAction, FarmReviewRemoveAction, FarmReviewSaveAction, FarmSuggestAction } from '../app/Actions/Farms/FarmCommunityActions'
+import { FarmFollowAction, FarmQuestionAskAction, FarmQuestionRemoveAction, FarmReportAction, FarmReviewHelpfulAction, FarmReviewRemoveAction, FarmReviewSaveAction, FarmSuggestAction, FarmVisitCountAction } from '../app/Actions/Farms/FarmCommunityActions'
 import { FarmCoverArtAction, FarmMapPictureAction, FarmMapTileAction, FarmMapTilesAction, FarmOverviewMapAction } from '../app/Actions/Farms/FarmMapActions'
 import { FarmClaimDecideAction, FarmListingDecideAction, FarmReportDecideAction } from '../app/Actions/Farms/FarmModerationActions'
-import { FarmLocationAction, FarmPhotoAddAction, FarmPhotoChangeAction, FarmPostAddAction, FarmPostRemoveAction, FarmProductRemoveAction, FarmProductSaveAction, FarmProfilePublishAction, FarmProfileSaveAction, FarmProfileStartAction, FarmReviewReplyAction } from '../app/Actions/Farms/FarmProfileActions'
-import { FarmDirectoryAction, FarmPhotoShowAction, FarmProfileShowAction, FarmQrCodeAction, FarmUpdatesAtomAction } from '../app/Actions/Farms/FarmPublicActions'
+import { FarmLocationAction, FarmPhotoAddAction, FarmPhotoChangeAction, FarmPostAddAction, FarmPostRemoveAction, FarmProductRemoveAction, FarmProductSaveAction, FarmProfilePublishAction, FarmProfileSaveAction, FarmProfileStartAction, FarmQuestionAnswerAction, FarmReviewReplyAction } from '../app/Actions/Farms/FarmProfileActions'
+import { FarmCalendarAction, FarmDirectoryAction, FarmPhotoShowAction, FarmProfileShowAction, FarmQrCodeAction, FarmSharePictureAction, FarmUpdatesAtomAction } from '../app/Actions/Farms/FarmPublicActions'
 import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeHarvestCalendarAction, TreeProfileShowAction, TreeShipmentConfirmDeliveryAction, TreeUpdatesAtomAction } from '../app/Actions/Trees/TreeAdoptionActions'
 import { TreeOfferingCreateAction, TreeOfferingStatusAction, TreeOfferingUpdateAction, TreeShipmentBulkDispatchAction, TreeShipmentCreateAction, TreeShipmentExportAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
@@ -455,6 +455,8 @@ route.post('/farm-profiles/claims/{id}/verify', FarmClaimVerifyAction).skipCsrf(
 route.post('/farm-profiles/claims/{id}/withdraw', FarmClaimWithdrawAction).skipCsrf()
 route.get('/farm-profiles/{slug}', FarmProfileShowAction).rateLimit(120, 'minute')
 route.get('/farm-profiles/{slug}/updates.xml', FarmUpdatesAtomAction).rateLimit(120, 'minute')
+route.get('/farm-profiles/{slug}/events.ics', FarmCalendarAction).rateLimit(120, 'minute')
+route.get('/farm-profiles/{slug}/share.jpg', FarmSharePictureAction).rateLimit(60, 'minute')
 route.get('/farm-profiles/{slug}/qr.svg', FarmQrCodeAction).rateLimit(120, 'minute')
 route.get('/farm-profiles/{slug}/photos/{id}', FarmPhotoShowAction).rateLimit(1200, 'minute')
 route.get('/farm-profiles/{slug}/cover.svg', FarmCoverArtAction).rateLimit(600, 'minute')
@@ -467,6 +469,9 @@ route.post('/farm-profiles/{slug}/follow', FarmFollowAction).skipCsrf()
 route.post('/farm-profiles/{slug}/reviews', FarmReviewSaveAction).skipCsrf()
 route.post('/farm-profiles/{slug}/reviews/remove', FarmReviewRemoveAction).skipCsrf()
 route.post('/farm-profiles/{slug}/reviews/{id}/helpful', FarmReviewHelpfulAction).skipCsrf()
+route.post('/farm-profiles/{slug}/questions', FarmQuestionAskAction).skipCsrf()
+route.post('/farm-profiles/{slug}/questions/{id}/remove', FarmQuestionRemoveAction).skipCsrf()
+route.post('/farm-profiles/{slug}/visits', FarmVisitCountAction).skipCsrf()
 route.post('/farm-profiles/{slug}/report', FarmReportAction).skipCsrf()
 route.post('/dashboard/profile', FarmProfileSaveAction).skipCsrf()
 route.post('/dashboard/profile/start', FarmProfileStartAction).skipCsrf()
@@ -479,6 +484,7 @@ route.post('/dashboard/profile/location', FarmLocationAction).skipCsrf()
 route.post('/dashboard/profile/posts', FarmPostAddAction).skipCsrf()
 route.post('/dashboard/profile/posts/{id}/remove', FarmPostRemoveAction).skipCsrf()
 route.post('/dashboard/profile/reviews/{id}/reply', FarmReviewReplyAction).skipCsrf()
+route.post('/dashboard/profile/questions/{id}/answer', FarmQuestionAnswerAction).skipCsrf()
 route.post('/dashboard/community/claims/{id}', FarmClaimDecideAction).skipCsrf()
 route.post('/dashboard/community/listings/{id}', FarmListingDecideAction).skipCsrf()
 route.post('/dashboard/community/reports/{id}', FarmReportDecideAction).skipCsrf()

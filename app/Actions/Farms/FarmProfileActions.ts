@@ -1,12 +1,13 @@
 import { Action } from '@stacksjs/actions'
 import { holdingId } from '../../Support/farmer-ownership'
-import { addPost, readPost, removePost } from '../../Support/farms/community'
-import { isProfileSection, readPosition, readProduct, readProfileSection } from '../../Support/farms/fields'
+import { addPost, removePost } from '../../Support/farms/community'
+import { isProfileSection, readPosition, readPost, readProduct, readProfileSection } from '../../Support/farms/fields'
 import { exactPosition, findAddress, setLocation } from '../../Support/farms/location'
-import { notifyReviewReply, queuePostNotices } from '../../Support/farms/notifications'
+import { notifyAnswer, notifyReviewReply, queuePostNotices } from '../../Support/farms/notifications'
 import { addPhoto, changePhoto } from '../../Support/farms/photos'
 import { removeProduct, saveProduct } from '../../Support/farms/products'
 import { profileOfFarm, saveProfile, setPublished, startProfile } from '../../Support/farms/profiles'
+import { answerQuestion } from '../../Support/farms/questions'
 import { answer, personPosting, PRIVATE_JSON } from '../../Support/farms/request'
 import { replyToReview } from '../../Support/farms/reviews'
 import { readPhoto } from '../../Support/finding-photos'
@@ -26,12 +27,14 @@ const REFUSALS = {
   website: { status: 422, message: 'The website must be a web address.' },
   social: { status: 422, message: 'Give your Instagram, Facebook and YouTube pages as their address or as @name.' },
   hours: { status: 422, message: 'Write opening hours like 9:00-12:00, 14:00-18:00.' },
+  special: { status: 422, message: 'Give each special day or break its first day, a last day that is not before it, and hours like 9:00-12:00 or none. No two may share a day.' },
+  answer: { status: 422, message: 'Write an answer first.' },
   incomplete: { status: 409, message: 'Write what your farm is about and where it is before you publish.' },
   hidden: { status: 403, message: 'This page was taken offline by our team.' },
   photo: { status: 422, message: 'Provide the photo as a base64url-encoded JPEG of at most 750 KB.' },
   gallery_full: { status: 409, message: 'The gallery is full. Remove a photo first.' },
   photo_full: { status: 409, message: 'There is no room for more photos in posts. Remove an older post first.' },
-  post: { status: 422, message: 'Give the post a title and a text, and an event its day.' },
+  post: { status: 422, message: 'Give the post a title and a text, and an event its day. An end needs a beginning before it.' },
   too_many: { status: 429, message: 'That is enough posts for today.' },
   product_name: { status: 422, message: 'Give the product a name of 2 to 80 characters.' },
   price: { status: 422, message: 'Write the price like 3.50, or leave it empty.' },
@@ -235,6 +238,30 @@ export const FarmReviewReplyAction = new Action({
     if (outcome.replied)
       await notifyReviewReply(reviewId)
     return answer(request, page, { ok: 'replied' })
+  },
+})
+
+/** `POST /api/dashboard/profile/questions/{id}/answer`; `dismiss=1` puts the question aside instead. */
+export const FarmQuestionAnswerAction = new Action({
+  name: 'FarmQuestionAnswerAction',
+  description: 'Answer what somebody asked a holding, or put it aside',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const access = await editor(request, { verified: true })
+    if (access instanceof Response)
+      return access
+    const page = `${access.page}#questions`
+    const questionId = holdingId(request.getParam('id'))
+    const outcome = questionId ? await answerQuestion(access.farmId, questionId, request.get('dismiss') ? { dismiss: true } : { answer: request.get('answer') }) : 'gone'
+    if (!questionId || outcome === 'gone')
+      return refuse(request, page, 'gone')
+    if (outcome === 'empty')
+      return refuse(request, page, 'answer')
+    audit(request, access, `farm_page.question_${outcome}`, `question:${questionId}`)
+    if (outcome === 'answered')
+      await notifyAnswer(questionId)
+    return answer(request, page, { ok: outcome === 'dismissed' ? 'question_dismissed' : 'answered' })
   },
 })
 

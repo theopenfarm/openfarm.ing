@@ -255,6 +255,11 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/farm-profiles/claims/{id}/withdraw': { post: { summary: 'Withdraw your own open claim on a farm' } },
       '/api/farm-profiles/{slug}': { get: { summary: 'Get one farm\'s public page with its products, photos, posts and reviews', public: true } },
       '/api/farm-profiles/{slug}/updates.xml': { get: { summary: 'Atom 1.0 XML feed of what a farm posted', public: true } },
+      '/api/farm-profiles/{slug}/events.ics': { get: { summary: 'A farm\'s coming events as an iCalendar file, or one of them with post', public: true } },
+      '/api/farm-profiles/{slug}/share.jpg': { get: { summary: 'The picture shown with a link to a farm\'s page, as JPEG', public: true } },
+      '/api/farm-profiles/{slug}/visits': { post: { summary: 'Count a look at a farm\'s page, or a use of its directions, contact details or links', public: true } },
+      '/api/farm-profiles/{slug}/questions': { post: { summary: 'Ask a farm something' } },
+      '/api/farm-profiles/{slug}/questions/{id}/remove': { post: { summary: 'Take back your own question to a farm' } },
       '/api/farm-profiles/{slug}/qr.svg': { get: { summary: 'QR code that leads to a farm\'s public page, as SVG', public: true } },
       '/api/farm-profiles/{slug}/photos/{id}': { get: { summary: 'A picture from a farm\'s public page, as JPEG (width=320, 640, 960 or 1280 for a smaller one, as WebP)', public: true } },
       '/api/farm-profiles/{slug}/cover.svg': { get: { summary: 'Drawn landscape for a farm without a cover photo, as SVG', public: true } },
@@ -264,7 +269,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/farm-profiles/{slug}/reviews': { post: { summary: 'Review a farm or one of its products, or change your own review' } },
       '/api/farm-profiles/{slug}/reviews/{id}/helpful': { post: { summary: 'Say that a review was helpful, or take that back with helpful=0' } },
       '/api/farm-profiles/{slug}/reviews/remove': { post: { summary: 'Remove your own review of a farm or one of its products' } },
-      '/api/farm-profiles/{slug}/report': { post: { summary: 'Report a farm page, or a photo, post, product or review on it, with or without an account', public: true } },
+      '/api/farm-profiles/{slug}/report': { post: { summary: 'Report a farm page, or a photo, post, product, review or answered question on it, with or without an account', public: true } },
       '/api/dashboard/profile': { post: { summary: 'Save one section of a holding\'s public page' } },
       '/api/dashboard/profile/start': { post: { summary: 'Start the public page of a holding as a draft' } },
       '/api/dashboard/profile/publish': { post: { summary: 'Put a holding\'s public page online, or take it offline with published=0' } },
@@ -276,6 +281,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/dashboard/profile/posts': { post: { summary: 'Post news, a harvest, an offer or an event and tell the followers' } },
       '/api/dashboard/profile/posts/{id}/remove': { post: { summary: 'Remove a post from a holding\'s public page' } },
       '/api/dashboard/profile/reviews/{id}/reply': { post: { summary: 'Answer a review of a holding, or take the answer back' } },
+      '/api/dashboard/profile/questions/{id}/answer': { post: { summary: 'Answer a question somebody asked a holding, or put it aside with dismiss=1' } },
       '/api/dashboard/community/claims/{id}': { post: { summary: 'Approve or reject a claim on a farm, as an administrator' } },
       '/api/dashboard/community/listings/{id}': { post: { summary: 'Put a suggested farm online, decline it, or hide or restore a page, as an administrator' } },
       '/api/dashboard/community/reports/{id}': { post: { summary: 'Settle a report about a farm page, as an administrator' } },
@@ -720,6 +726,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/farm-profiles/{slug}/follow',
     'POST /api/farm-profiles/{slug}/reviews',
     'POST /api/farm-profiles/{slug}/reviews/remove',
+    'POST /api/farm-profiles/{slug}/questions',
+    'POST /api/farm-profiles/{slug}/questions/{id}/remove',
     'POST /api/dashboard/profile',
     'POST /api/dashboard/profile/start',
     'POST /api/dashboard/profile/publish',
@@ -728,6 +736,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/dashboard/profile/posts',
     'POST /api/dashboard/profile/posts/{id}/remove',
     'POST /api/dashboard/profile/reviews/{id}/reply',
+    'POST /api/dashboard/profile/questions/{id}/answer',
     'POST /api/dashboard/community/claims/{id}',
     'POST /api/dashboard/community/listings/{id}',
     'POST /api/dashboard/community/reports/{id}',
@@ -865,6 +874,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     '/api/farm-profiles/suggest',
     '/api/farm-profiles/{slug}/claim',
     '/api/farm-profiles/{slug}/reviews',
+    '/api/farm-profiles/{slug}/questions',
     '/api/farm-profiles/{slug}/report',
     '/api/dashboard/profile/start',
     '/api/dashboard/profile/photos',
@@ -971,7 +981,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
                 ? 'application/xml'
                 : pathKey === '/api/agriculture/survey-evidence/{evidenceId}/files/{fileId}'
                   ? 'application/octet-stream'
-                  : pathKey === '/api/dashboard/detections/{id}/photo' || pathKey === '/api/farm-profiles/{slug}/photos/{id}'
+                  : pathKey === '/api/dashboard/detections/{id}/photo' || pathKey === '/api/farm-profiles/{slug}/photos/{id}' || pathKey === '/api/farm-profiles/{slug}/share.jpg'
                     ? 'image/jpeg'
                     : pathKey === '/api/farm-profiles/{slug}/qr.svg'
                       ? 'image/svg+xml'
