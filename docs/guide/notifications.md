@@ -478,6 +478,8 @@ What happens on a [farm page](/guide/farm-pages) reaches the people it concerns:
 | `farm.post` | Everybody who follows the farm, through `NotifyFarmFollowers` |
 | `farm.review` | The farm, about a new or changed review |
 | `farm.review_reply` | Whoever wrote the review, when the farm answers |
+| `farm.question` | Everybody who runs the page, in the app and by email |
+| `farm.answer` | Whoever asked, when the farm answers |
 | `farm.claim` | The claimant, when staff decide |
 | `farm.listing` | Whoever suggested a farm, when staff decide |
 | `farm.report` | Whoever reported something, when staff decide: in the app when signed in, by email when they left an address |
@@ -485,8 +487,14 @@ What happens on a [farm page](/guide/farm-pages) reaches the people it concerns:
 | `farm.staff` | Staff, when a claim, a suggestion or a report waits for them |
 
 Emails go out through `SendFarmEmail` (`app/Mail/FarmEmails.ts` + `resources/emails/farm-notice.stx`),
-in the language the person uses: the 6-digit claim code, the decision on a
-claim, and the outcome of a report.
+in the language the person uses: the 6-digit claim code, a question to the farm,
+the decision on a claim, and the outcome of a report.
+
+A question goes to the owner and to team members who may edit the page, once
+each and only to confirmed addresses. Everybody can turn it off with **Email**
+for **Operations** in the notification center. While somebody has their
+notifications snoozed, the email waits until that ends. A question that has been
+answered, put aside or taken back by then is not sent.
 
 ```email
 from: Open Farming <hello@openfarm.ing>
@@ -498,6 +506,20 @@ Somebody says that **{farm}** is theirs and wants to run its page on Open Farmin
 **{code}**
 
 The code is valid for 30 minutes. If nobody at your farm asked for it, do not pass it on, and nothing will change.
+```
+
+```email
+from: Open Farming <hello@openfarm.ing>
+to: {everybody who runs the page}
+subject: A question for {farm}
+---
+{person} asked this on the page of **{farm}** on Open Farming:
+
+> {question}
+
+Only the people who run the page can see it for now. Your answer puts both on the page, without the person's name, and we tell them. Please answer there, because a reply to this email does not reach them.
+
+[Answer the question](https://openfarm.ing/dashboard/profile?farm=1#questions)
 ```
 
 ---
