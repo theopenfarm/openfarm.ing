@@ -41,6 +41,8 @@ export default {
   'demo:fill': 'DemoFill',
   // Brings farms into the public directory, for staff to check before they show.
   'farms:directory': 'FarmsDirectory',
+  // Emails an administrator whose account was made for them a link to choose a password.
+  'staff:password-link': 'StaffPasswordLink',
   // Attaches a flight's stitched orthomosaic, which is what lets the field
   // map show the ground rather than a plan of it.
   'imagery:attach': 'FieldImagery',

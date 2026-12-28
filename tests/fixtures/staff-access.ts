@@ -13,6 +13,7 @@ import { canImpersonateUsers } from '../../app/Support/impersonation'
 import { listUserInbox } from '../../app/Support/notifications/inbox'
 import { isStaff } from '../../app/Support/staff-access'
 import { acceptInvitation, invitationFor, inviteAdministrator, listAdministrators, openInvitations, removeAdministrator } from '../../app/Support/staff-invitations'
+import { sendAdministratorPasswordLink } from '../../app/Support/staff-password-link'
 import { noteCredentialCheck } from '../../app/Support/step-up'
 import { submit, visitor } from '../support/console-visitor'
 import { unbalancedTags } from '../support/html-balance'
@@ -71,7 +72,7 @@ assert.equal(sent.length, 1)
 assert.equal(sent[0]!.to, 'robert@example.test')
 assert.match(sent[0]!.subject, /eingeladen/, 'in the language of the page, for somebody who never chose one')
 assert(sent[0]!.body.includes('/de/account/admin-invitation'))
-assert(!sent[0]!.body.includes('{'), 'every placeholder is filled')
+assert(!/\{\w+\}|\{\{|undefined/.test(sent[0]!.body), 'every placeholder is filled')
 assert.equal((await submit(INVITE, { email: 'robert@example.test' }, { token: chris.token, json: true })).status, 201)
 assert.deepEqual((await openInvitations()).map(open => open.id), [invitation.id], 'a second invitation renews the first')
 
@@ -124,6 +125,18 @@ for (const code of ['ok=invited', 'ok=withdrawn', 'ok=removed', 'ok=joined', 'e=
   assert.match(shown, /class="console-banner console-banner-(?:ok|error)">[^<]{8,}</, code)
   assert.deepEqual(unbalancedTags(shown), [], code)
 }
+
+// An administrator whose account was made for them gets a link to choose a password, and nobody else does.
+sent.length = 0
+assert.equal(await sendAdministratorPasswordLink(' Second@Example.test '), 'sent')
+assert.deepEqual(sent.map(message => message.to), ['second@example.test'])
+assert.match(sent[0]!.subject, /^Choose your .+ password$/)
+assert.match(sent[0]!.body, /Hello Second Admin,/)
+assert(sent[0]!.body.includes('/reset-password?token=') && sent[0]!.body.includes('/two-factor/setup') && sent[0]!.body.includes('48 hours'))
+assert.equal(await sendAdministratorPasswordLink('second@example.test'), 'wait', 'not twice in a row')
+for (const other of ['farmer@example.test', 'nobody@example.test'])
+  assert.equal(await sendAdministratorPasswordLink(other), 'unknown')
+assert.equal(sent.length, 1)
 
 // 6. An invitation can be withdrawn, and runs out by itself.
 const later = await inviteAdministrator('marvin@example.test', chris.id)

@@ -12,7 +12,7 @@ Stacks; this page covers all 27 application commands registered in
 
 | Group | Commands |
 |---|---|
-| **Catalog, imagery & demo** | [`catalog:sync`](#catalogsync), [`imagery:attach`](#imageryattach), [`demo:account`](#demoaccount), [`demo:fill`](#demofill), [`surveys:import`](#surveysimport), [`farms:directory`](#farmsdirectory) |
+| **Catalog, imagery & demo** | [`catalog:sync`](#catalogsync), [`imagery:attach`](#imageryattach), [`demo:account`](#demoaccount), [`demo:fill`](#demofill), [`surveys:import`](#surveysimport), [`farms:directory`](#farmsdirectory), [`staff:password-link`](#staffpassword-link) |
 | **Herding simulation** | [`herding:sim`](#herdingsim), [`herding:precompute`](#herdingprecompute) |
 | **Security & compliance** | [`security:ops`](#securityops), [`security:verify-chain`](#securityverify-chain), [`security:fim-audit`](#securityfim-audit), [`security:deps-audit`](#securitydeps-audit), [`security:sunset-audit`](#securitysunset-audit), [`compliance:audit`](#complianceaudit) |
 | **Database & production ops** | [`db:backup` & `db:restore-test`](#dbbackup-and-dbrestore-test), [`db:verify-snapshot`](#dbverify-snapshot), [`db:checkpoint`](#dbcheckpoint), [`db:stats`](#dbstats), [`ops:audit`](#opsaudit), [`ops:slo-siem`](#opsslo-siem), [`ops:resilience`](#opsresilience), [`ops:readiness`](#opsreadiness), [`ops:sbom`](#opssbom) |
@@ -113,6 +113,19 @@ The file is a JSON list. Each farm needs `name`, `region`, `town` and
 `source_url` (a public page about it), and may have `website`, `email`, `phone`,
 `street`, `postal_code`, `products` and `about`. A farm that is listed already is
 left out, and the command says why. See [Farm pages](/guide/farm-pages).
+
+## staff:password-link
+
+Emails an administrator a link to choose their password, for an account that
+somebody else made for them. The link works once, for 48 hours, and a password
+they have already stays good until then. Nobody but an administrator gets one.
+
+```bash
+./buddy staff:password-link anna@example.com
+```
+
+To make somebody new an administrator, invite them on
+[`/dashboard/staff`](/guide/dashboard) instead.
 
 ## demo:fill
 
