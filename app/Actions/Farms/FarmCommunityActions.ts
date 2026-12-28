@@ -1,9 +1,11 @@
 import { Action } from '@stacksjs/actions'
 import { requestLocale } from '../../Support/account-preferences'
 import { holdingId } from '../../Support/farmer-ownership'
-import { addListing, fileReport, removeReview, saveReview, setFollowing } from '../../Support/farms/community'
+import { addListing, fileReport, setFollowing } from '../../Support/farms/community'
 import { notifyReview, notifyStaff } from '../../Support/farms/notifications'
 import { publicProfile } from '../../Support/farms/profiles'
+import { readPhoto } from '../../Support/finding-photos'
+import { removeReview, saveReview, setHelpful } from '../../Support/farms/reviews'
 import { answer, guardPost, holdingsOf, personPosting, slugParam, visitorOf } from '../../Support/farms/request'
 
 const GONE = { e: 'unavailable', status: 404, message: 'Farm not found.' } as const
@@ -33,22 +35,35 @@ const REVIEW_REFUSALS = {
   unclaimed: { e: 'review_unclaimed', status: 409, message: 'Only a farm that runs its own page can be reviewed.' },
   own: { e: 'review_own', status: 403, message: 'You cannot review a farm you work on.' },
   invalid: { e: 'review_invalid', status: 422, message: 'Give 1 to 5 stars and write 10 to 2000 characters.' },
+  photo: { e: 'review_photo', status: 422, message: 'Provide the photo as a base64url-encoded JPEG of at most 750 KB.' },
+  photo_full: { e: 'review_photo_full', status: 409, message: 'A review has room for 4 photos. Remove one first.' },
 } as const
 
-/** `POST /api/farm-profiles/{slug}/reviews` */
+/**
+ * `POST /api/farm-profiles/{slug}/reviews`, with `product_id` for one of its
+ * products. One picture at a time, since a request holds no more.
+ */
 export const FarmReviewSaveAction = new Action({
   name: 'FarmReviewSaveAction',
-  description: 'Review a farm, or change one\'s own review',
+  description: 'Review a farm or one of its products, or change one\'s own review',
   method: 'POST',
 
   async handle(request: RequestInstance) {
-    const page = `/farms/${slugParam(request)}`
-    const person = await personPosting(request, ['farm-review', 10, 'hour'], page, { verified: true })
+    const named = String(request.get('product_id') || '0')
+    const productId = named === '0' ? 0 : holdingId(named)
+    const page = `/farms/${slugParam(request)}${productId ? `?about=${productId}` : ''}`
+    const person = await personPosting(request, ['farm-review', 30, 'hour'], page, { verified: true })
     if (person instanceof Response)
       return person
-    const saved = await saveReview(slugParam(request), Number(person.id), (await holdingsOf(person)).team, { rating: request.get('rating'), body: request.get('body') })
+    if (productId === null)
+      return answer(request, `${page}#write`, REVIEW_REFUSALS.invalid)
+    const sent = request.get('photo')
+    const photo = sent ? readPhoto(sent) : null
+    if (sent && !photo)
+      return answer(request, `${page}#write`, REVIEW_REFUSALS.photo)
+    const saved = await saveReview(slugParam(request), Number(person.id), (await holdingsOf(person)).team, { rating: request.get('rating'), body: request.get('body'), productId, photo, removes: id => Boolean(request.get(`remove_photo_${id}`)) })
     if (!saved.ok)
-      return answer(request, saved.reason === 'none' ? '/farms' : `${page}#reviews`, REVIEW_REFUSALS[saved.reason])
+      return answer(request, saved.reason === 'none' ? '/farms' : `${page}#write`, REVIEW_REFUSALS[saved.reason])
     if (saved.isNew)
       await notifyReview(saved.id)
     return answer(request, `${page}#reviews`, { ok: 'reviewed', status: saved.isNew ? 201 : 200, body: { id: saved.id } })
@@ -63,12 +78,33 @@ export const FarmReviewRemoveAction = new Action({
 
   async handle(request: RequestInstance) {
     const page = `/farms/${slugParam(request)}`
-    const person = await personPosting(request, ['farm-review', 10, 'hour'], page)
+    const person = await personPosting(request, ['farm-review', 30, 'hour'], page)
     if (person instanceof Response)
       return person
-    return await removeReview(slugParam(request), Number(person.id))
+    return await removeReview(slugParam(request), Number(person.id), holdingId(request.get('product_id')) ?? 0)
       ? answer(request, `${page}#reviews`, { ok: 'review_removed' })
       : answer(request, page, { ...GONE, message: 'You have no review of this farm.' })
+  },
+})
+
+/** `POST /api/farm-profiles/{slug}/reviews/{id}/helpful`; `helpful=0` takes it back. */
+export const FarmReviewHelpfulAction = new Action({
+  name: 'FarmReviewHelpfulAction',
+  description: 'Say that a review was helpful, or take that back',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const reviewId = holdingId(request.getParam('id'))
+    const page = `/farms/${slugParam(request)}#review-${reviewId ?? 0}`
+    const person = await personPosting(request, ['farm-helpful', 60, 'minute'], page)
+    if (person instanceof Response)
+      return person
+    const sent = request.get('helpful')
+    const helpful = !(sent === '0' || sent === 0 || sent === false || sent === 'false')
+    const done = reviewId ? await setHelpful(slugParam(request), reviewId, Number(person.id), (await holdingsOf(person)).team, helpful) : { ok: false as const, reason: 'none' as const }
+    if (!done.ok)
+      return answer(request, page, done.reason === 'none' ? { ...GONE, message: 'Review not found.' } : { e: 'helpful_own', status: 403, message: 'You cannot vote for your own words or your own farm.' })
+    return answer(request, page, { ok: helpful ? 'helpful' : 'unhelpful', body: { helpful: done.helpful, mine: helpful } })
   },
 })
 

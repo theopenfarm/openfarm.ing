@@ -1,11 +1,14 @@
 import { Action } from '@stacksjs/actions'
 import { holdingId } from '../../Support/farmer-ownership'
-import { addPost, readPost, removePost, replyToReview } from '../../Support/farms/community'
-import { isProfileSection, readProfileSection } from '../../Support/farms/fields'
+import { addPost, readPost, removePost } from '../../Support/farms/community'
+import { isProfileSection, readPosition, readProduct, readProfileSection } from '../../Support/farms/fields'
+import { exactPosition, findAddress, setLocation } from '../../Support/farms/location'
 import { notifyReviewReply, queuePostNotices } from '../../Support/farms/notifications'
 import { addPhoto, changePhoto } from '../../Support/farms/photos'
-import { saveProfile, setPublished, startProfile } from '../../Support/farms/profiles'
+import { removeProduct, saveProduct } from '../../Support/farms/products'
+import { profileOfFarm, saveProfile, setPublished, startProfile } from '../../Support/farms/profiles'
 import { answer, personPosting, PRIVATE_JSON } from '../../Support/farms/request'
+import { replyToReview } from '../../Support/farms/reviews'
 import { readPhoto } from '../../Support/finding-photos'
 import { auditHoldingAction, holdingForAction, refuseHolding } from '../../Support/holding-request'
 import type { SignedInFarmer } from '../../Support/session'
@@ -30,6 +33,12 @@ const REFUSALS = {
   photo_full: { status: 409, message: 'There is no room for more photos in posts. Remove an older post first.' },
   post: { status: 422, message: 'Give the post a title and a text, and an event its day.' },
   too_many: { status: 429, message: 'That is enough posts for today.' },
+  product_name: { status: 422, message: 'Give the product a name of 2 to 80 characters.' },
+  price: { status: 422, message: 'Write the price like 3.50, or leave it empty.' },
+  products_full: { status: 409, message: 'There is room for 40 products. Remove one first.' },
+  position: { status: 422, message: 'Give a latitude and a longitude.' },
+  address_missing: { status: 409, message: 'Save the farm\'s town, and best its street, before looking it up.' },
+  address_unknown: { status: 404, message: 'The address was not found. Set the pin on the map instead.' },
   gone: { status: 404, message: 'That is no longer on your page.' },
 } as const
 
@@ -226,5 +235,99 @@ export const FarmReviewReplyAction = new Action({
     if (outcome.replied)
       await notifyReviewReply(reviewId)
     return answer(request, page, { ok: 'replied' })
+  },
+})
+
+/** `POST /api/dashboard/profile/products`: a new product, or a change to the one `product_id` names. */
+export const FarmProductSaveAction = new Action({
+  name: 'FarmProductSaveAction',
+  description: 'Add or change a product on a holding\'s public page',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const access = await editor(request)
+    if (access instanceof Response)
+      return access
+    const page = `${access.page}#products`
+    const named = request.get('product_id')
+    const productId = named ? holdingId(named) : null
+    if (named && !productId)
+      return refuse(request, page, 'gone')
+    const input = readProduct(key => request.get(key))
+    if (!input.ok)
+      return refuse(request, page, input.reason)
+    const sent = request.get('photo')
+    const photo = sent ? readPhoto(sent) : null
+    if (sent && !photo)
+      return refuse(request, page, 'photo')
+    const saved = await saveProduct(access.farmId, productId, input.values, photo, { removePhoto: Boolean(request.get('remove_photo')) })
+    if (!saved.ok)
+      return refuse(request, page, saved.reason)
+    audit(request, access, saved.isNew ? 'farm_page.product_added' : 'farm_page.product_saved', `product:${saved.id}`)
+    return answer(request, page, { ok: saved.isNew ? 'product_added' : 'product_saved', status: saved.isNew ? 201 : 200, body: { id: saved.id } })
+  },
+})
+
+/** `POST /api/dashboard/profile/products/{id}/remove` */
+export const FarmProductRemoveAction = new Action({
+  name: 'FarmProductRemoveAction',
+  description: 'Take a product off a holding\'s public page',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const access = await editor(request)
+    if (access instanceof Response)
+      return access
+    const page = `${access.page}#products`
+    const productId = holdingId(request.getParam('id'))
+    if (!productId || !await removeProduct(access.farmId, productId))
+      return refuse(request, page, 'gone')
+    audit(request, access, 'farm_page.product_removed', `product:${productId}`)
+    return answer(request, page, { ok: 'product_removed' })
+  },
+})
+
+/**
+ * `POST /api/dashboard/profile/location`: `action=save` with a latitude and a
+ * longitude, `find` to look up the saved address, or `remove`.
+ */
+export const FarmLocationAction = new Action({
+  name: 'FarmLocationAction',
+  description: 'Put a holding on the map, or take it off',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    const access = await editor(request)
+    if (access instanceof Response)
+      return access
+    const page = `${access.page}#map`
+    const precision = request.get('precision') === 'exact' ? 'exact' as const : 'area' as const
+    const action = request.get('action')
+    if (action === 'remove') {
+      if (!await setLocation(access.farmId, null, precision))
+        return refuse(request, page, 'none')
+      audit(request, access, 'farm_page.unlocated', `farm:${access.farmId}`)
+      return answer(request, page, { ok: 'location_removed' })
+    }
+    if (action === 'find') {
+      const farm = await profileOfFarm(access.farmId)
+      if (!farm || farm.source === 'sample')
+        return refuse(request, page, 'none')
+      if (!farm.town && !farm.postalCode)
+        return refuse(request, page, 'address_missing')
+      const place = await findAddress(farm)
+      if (!place || !await setLocation(access.farmId, place, precision))
+        return refuse(request, page, 'address_unknown')
+      audit(request, access, 'farm_page.located', precision)
+      return answer(request, page, { ok: place.precise ? 'located' : 'located_town', body: { latitude: place.latitude, longitude: place.longitude, precise: place.precise } })
+    }
+    // Without a new place, only how exactly it is shown changes.
+    const position = readPosition(request.get('latitude'), request.get('longitude')) ?? (request.get('latitude') ? null : await exactPosition(access.farmId))
+    if (!position)
+      return refuse(request, page, 'position')
+    if (!await setLocation(access.farmId, position, precision))
+      return refuse(request, page, 'none')
+    audit(request, access, 'farm_page.located', precision)
+    return answer(request, page, { ok: 'location_saved', body: { precision } })
   },
 })

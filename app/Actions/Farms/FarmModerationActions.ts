@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
 import { holdingId } from '../../Support/farmer-ownership'
 import { approveClaim, rejectClaim } from '../../Support/farms/claims'
+import { locateListing } from '../../Support/farms/location'
 import { decideListing, decideReport } from '../../Support/farms/moderation'
 import { notifyClaimDecided, notifyListingDecided, notifyReportsDecided } from '../../Support/farms/notifications'
 import { answer, staffPosting } from '../../Support/farms/request'
@@ -61,6 +62,9 @@ export const FarmListingDecideAction = new Action({
     if (!profileId || !decision || !await decideListing(profileId, decision))
       return answer(request, PAGE, GONE)
     log.info(`[farms] listing ${profileId}: ${decision} by staff ${staff.id}`)
+    // By its town, which the listing names anyway. Without an answer it is simply not on the map.
+    if (decision === 'approve')
+      await locateListing(profileId)
     if (decision === 'approve' || decision === 'decline')
       await notifyListingDecided(profileId)
     return answer(request, PAGE, { ok: LISTING_ANSWERS[decision] })
