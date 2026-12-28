@@ -14,9 +14,12 @@ import { collectAccountExport } from '../../app/Support/account-export'
 import { saveAccountPreferences } from '../../app/Support/account-preferences'
 import { fileClaim, issueClaimCode, verifyClaim } from '../../app/Support/farms/claims'
 import { listOwnerlessHoldings } from '../../app/Support/farms/community'
+import { addDays, farmClock } from '../../app/Support/farms/hours'
 import { moderationCount, moderationQueue } from '../../app/Support/farms/moderation'
-import { publicFarmPage, readFarmSearch, searchFarms } from '../../app/Support/farms/profiles'
+import { publicFarmPage, readFarmSearch, searchFarms, upcomingEvents } from '../../app/Support/farms/profiles'
+import { openQuestionsOf, questionsForFarm } from '../../app/Support/farms/questions'
 import { reviewsOf } from '../../app/Support/farms/reviews'
+import { visitSums } from '../../app/Support/farms/visits'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
 import { fakePlaces, fakeTiles } from '../support/farm-maps'
 import { holding, read, submit, visitor } from '../support/console-visitor'
@@ -145,6 +148,86 @@ for (let i = 0; i < 5; i++)
 assert.equal(where(await edit('/posts', { kind: 'news', title: 'One more', body: 'Something new.' })), `${PAGE}&e=too_many#posts`)
 assert.equal(where(await edit(`/posts/${Number(openDay!.id)}/remove`, {})), `${PAGE}&ok=post_removed#posts`)
 assert.equal((await rows('farm_photos', 'kind = \'post\'')).length, 0, 'the picture goes with its post')
+
+// Events that are still to come, also as a calendar file.
+resetRateLimiters()
+const inDays = (days: number) => addDays(farmClock(new Date()).date, days)
+assert.equal(where(await edit('/posts', { kind: 'event', title: 'Too late', body: 'It ends before it begins.', happens_on: inDays(30), starts_at: '16:00', ends_at: '10:00' })), `${PAGE}&e=post#posts`)
+await db.updateTable('farm_posts').set({ created_at: '2026-01-01T00:00:00.000Z' }).where('farm_profile_id', '=', Number(draft!.id)).execute()
+for (const [title, days] of [['Harvest feast', 40], ['Barn dance', 20], ['Long ago', -3]] as const)
+  assert.equal(where(await edit('/posts', { kind: 'event', title, body: 'Come along.', happens_on: inDays(days), starts_at: '10:00', ends_at: '16:00' })), `${PAGE}&ok=posted#posts`)
+const coming = (await json(await read('/api/farm-profiles/hof-gruenwald'))).farm.events as Record<string, any>[]
+assert.deepEqual(coming.map(event => [event.title, event.startsAt, event.endsAt]), [['Barn dance', '10:00', '16:00'], ['Harvest feast', '10:00', '16:00']], 'the next one first, and none that is over')
+assert.deepEqual((await upcomingEvents(null, 5)).map(event => event.title), ['Barn dance', 'Harvest feast'])
+const calendar = await read('/api/farm-profiles/hof-gruenwald/events.ics')
+const calendarText = await calendar.text()
+assert.deepEqual([calendar.headers.get('content-type'), calendarText.split('BEGIN:VEVENT').length - 1, calendarText.includes('Long ago')], ['text/calendar; charset=utf-8', 2, false])
+const dance = await (await read(`/api/farm-profiles/hof-gruenwald/events.ics?post=${coming[0]!.id}`)).text()
+assert(dance.includes('Barn dance') && !dance.includes('Harvest feast'))
+for (const missing of ['/api/farm-profiles/hof-gruenwald/events.ics?post=9999', '/api/farm-profiles/hof-gruenwald/events.ics?post=x', '/api/farm-profiles/nowhere/events.ics', '/api/farm-profiles/nowhere/share.jpg'])
+  assert.equal((await read(missing)).status, 404, missing)
+
+// Days that differ from the usual week.
+assert.equal(where(await edit('', { section: 'hours', day_4: '9-12, 14-18', special_0_from: inDays(5), special_0_until: inDays(1) })), `${PAGE}&e=special#hours`)
+assert.equal(where(await edit('', { section: 'hours', day_4: '9-12, 14-18', special_0_from: inDays(-1), special_0_until: inDays(3), special_0_note: 'Holiday' })), `${PAGE}&ok=saved#hours`)
+const holiday = (await publicFarmPage('hof-gruenwald'))!
+assert.deepEqual(holiday.specialDays, [{ from: inDays(-1), until: inDays(3), hours: [], note: 'Holiday' }])
+assert.equal((await searchFarms({ open: true })).total, 0, 'closed for the holiday, whatever weekday this runs on')
+assert.equal(where(await edit('', { section: 'hours', day_4: '9-12, 14-18', special_0_from: inDays(0), special_0_hours: '0-24' })), `${PAGE}&ok=saved#hours`)
+assert.equal((await searchFarms({ open: true })).total, 1)
+assert.equal(where(await edit('', { section: 'hours', day_4: '9-12, 14-18' })), `${PAGE}&ok=saved#hours`)
+assert.equal((await publicFarmPage('hof-gruenwald'))!.specialDays.length, 1, 'an app that knows only the usual week leaves them alone')
+await edit('', { section: 'hours', day_4: '9-12, 14-18', special_0_from: '' })
+assert.deepEqual((await publicFarmPage('hof-gruenwald'))!.specialDays, [])
+
+// The picture that goes with a link: the cover, as JPEG and light.
+assert.equal(where(await edit('/photos', { kind: 'cover', photo: landscape, caption: 'The yard' })), `${PAGE}&ok=photo_added#photos`)
+const shared = await read('/api/farm-profiles/hof-gruenwald/share.jpg')
+const sharedBytes = new Uint8Array(await shared.arrayBuffer())
+assert.deepEqual([shared.status, shared.headers.get('content-type'), sharedBytes[0], sharedBytes[1]], [200, 'image/jpeg', 0xFF, 0xD8])
+assert(sharedBytes.length <= Buffer.from(landscape, 'base64url').length, `${sharedBytes.length} bytes`)
+
+// --- Questions: between the two of them until the farm answers. ---
+const ask = (body: string, person = guest) => act('/questions', { body }, person)
+assert.equal(where(await submit('/api/farm-profiles/hof-gruenwald/questions', { body: 'Do you deliver to Munich?' })), `/login?next=${encodeURIComponent(`${FARM}#ask`)}`)
+assert.equal(where(await ask('Do you deliver to Munich?', unverified)), `${FARM}?e=verify#ask`)
+for (const insider of [owner, manager, agronomist])
+  assert.equal(where(await ask('Do we deliver to Munich?', insider)), `${FARM}?e=question_own#ask`)
+assert.equal(where(await ask('Hm?')), `${FARM}?e=question_invalid#ask`)
+for (let i = 0; i < 2; i++)
+  assert.equal(where(await ask('Do you deliver to Munich?')), `${FARM}?ok=asked#questions`)
+assert.equal((await rows('farm_questions')).length, 1, 'sent twice, asked once')
+assert.deepEqual([(await inbox(owner.id, 'farm.question')).length, (await inbox(manager.id, 'farm.question')).length, (await inbox(agronomist.id, 'farm.question')).length], [1, 1, 0])
+await ask('Can we bring our dog?')
+await ask('Is there a playground?')
+assert.equal(where(await ask('And a fourth question?')), `${FARM}?e=question_waiting#ask`)
+const asked = (await rows('farm_questions')).map(row => Number(row.id))
+const publicJson = async () => JSON.stringify(await json(await read('/api/farm-profiles/hof-gruenwald')))
+assert(!(await publicJson()).includes('Munich'), 'nobody reads what the farm has not answered')
+const respond = (id: number, values: Record<string, string | number>, person = owner) => edit(`/questions/${id}/answer`, values, person.token)
+assert.equal(where(await respond(asked[0]!, { answer: 'Yes' }, guest)), '/dashboard?e=noholding')
+assert.equal(where(await respond(asked[0]!, { answer: '  ' })), `${PAGE}&e=answer#questions`)
+assert.equal(where(await respond(9999, { answer: 'Yes' })), `${PAGE}&e=gone#questions`)
+assert.equal(where(await respond(asked[0]!, { answer: 'Yes, on Fridays.' })), `${PAGE}&ok=answered#questions`)
+const answeredJson = await publicJson()
+assert(answeredJson.includes('Munich') && answeredJson.includes('on Fridays') && !answeredJson.includes('Greta'), 'answered, everybody reads both, and not who asked')
+await respond(asked[0]!, { answer: 'Yes, on Fridays and Saturdays.' }, manager)
+assert.equal((await inbox(guest.id, 'farm.answer')).length, 1, 'told once, also when the answer changes')
+assert.equal(where(await respond(asked[1]!, { dismiss: 1 })), `${PAGE}&ok=question_dismissed#questions`)
+assert.equal(where(await respond(asked[1]!, { answer: 'After all, yes.' })), `${PAGE}&e=gone#questions`)
+assert.deepEqual([(await questionsForFarm(Number(draft!.id))).open.length, (await openQuestionsOf(Number(draft!.id), guest.id)).length], [1, 2], 'who asked is not told that it was put aside')
+assert.equal(where(await act(`/questions/${asked[2]}/remove`, {}, stranger)), `${FARM}?e=unavailable#questions`, 'only one\'s own')
+assert.equal(where(await act(`/questions/${asked[2]}/remove`, {})), `${FARM}?ok=question_removed#questions`)
+assert.equal((await rows('farm_questions')).length, 2)
+
+// --- How often the page is looked at: sums, without the farm's own people. ---
+const look = (what: string, token?: string) => submit('/api/farm-profiles/hof-gruenwald/visits', { what }, token ? { token } : {})
+for (const [what, token] of [['view'], ['view', guest.token], ['view', owner.token], ['view', agronomist.token], ['directions'], ['contact'], ['link'], ['nonsense'], ['constructor']] as [string, string?][])
+  assert.equal((await look(what, token)).status, 204)
+assert.equal((await submit('/api/farm-profiles/nowhere/visits', { what: 'view' })).status, 204)
+assert.deepEqual((await visitSums(Number(draft!.id))).now, { views: 2, directions: 1, contacts: 1, links: 1 })
+assert.deepEqual((await visitSums(Number(draft!.id), new Date(Date.now() + 30 * 86_400_000))), { now: { views: 0, directions: 0, contacts: 0, links: 0 }, before: { views: 2, directions: 1, contacts: 1, links: 1 } })
+assert.equal((await rows('farm_page_days')).length, 1, 'one row a day and nothing about who came')
 
 const qr = await read('/api/farm-profiles/hof-gruenwald/qr.svg')
 const qrText = await qr.text()
@@ -309,6 +392,16 @@ sold = (await rows('farm_products', `id = ${HONEY}`)) as typeof sold
 assert(sold[0]!.hidden_at)
 await db.deleteFrom('farm_reports').where('id', '=', Number(aboutHoney.id)).execute()
 
+// So does an answered question; one that waits is nobody's to report.
+const reportQuestion = (id: number) => act('/report', { subject: 'question', subject_id: id, reason: 'privacy', details: 'My address is in there.' }, stranger)
+assert.equal(where(await reportQuestion(asked[1]!)), `${FARM}?e=report_invalid#report`)
+assert.equal(where(await reportQuestion(asked[0]!)), `${FARM}?ok=reported#report`)
+const aboutQuestion = (await moderationQueue()).reports.find(item => item.excerpt.includes('Munich'))!
+await submit(`/api/dashboard/community/reports/${aboutQuestion.id}`, { decision: 'hide' }, { token: staff.token })
+assert(!(await publicJson()).includes('Munich'))
+await db.updateTable('farm_questions').set({ hidden_at: null }).where('id', '=', asked[0]!).execute()
+await db.deleteFrom('farm_reports').where('id', '=', Number(aboutQuestion.id)).execute()
+
 const [report] = await rows('farm_reports')
 assert.equal(where(await submit(`/api/dashboard/community/reports/${Number(report!.id)}`, { decision: 'hide' }, { token: owner.token })), '/dashboard', 'only staff decide')
 assert.equal((await submit(`/api/dashboard/community/reports/${Number(report!.id)}`, { decision: 'hide' }, { token: owner.token, json: true })).status, 404)
@@ -317,7 +410,7 @@ assert.equal(where(await submit(`/api/dashboard/community/reports/${Number(repor
 assert.equal(await moderationCount(), 0, 'both reports about the review are settled')
 page = await publicFarmPage('hof-gruenwald')
 assert.deepEqual([page!.reviewCount, page!.rating, page!.reviews.all], [0, null, 2], 'a hidden review counts for nothing')
-assert.equal((await inbox(stranger.id, 'farm.report')).length, 2, 'told about the honey and about the review')
+assert.equal((await inbox(stranger.id, 'farm.report')).length, 3, 'told about the honey, the question and the review')
 assert(CaptureEmailDriver.all().some((mail: any) => JSON.stringify(mail.to ?? mail.message?.to).includes('reader@example.test')), 'who left an address is answered by email')
 assert.equal(where(await submit(`/api/dashboard/community/reports/${Number(report!.id)}`, { decision: 'hide' }, { token: staff.token })), '/dashboard/community?e=gone')
 
@@ -325,7 +418,7 @@ assert.equal(where(await submit(`/api/dashboard/community/reports/${Number(repor
 const profileId = Number(draft!.id)
 assert.equal(where(await submit(`/api/dashboard/community/listings/${profileId}`, { decision: 'hide' }, { token: staff.token })), '/dashboard/community?ok=hidden')
 assert.equal((await read('/api/farm-profiles/hof-gruenwald')).status, 404)
-const hiddenPicture = `/api/farm-profiles/hof-gruenwald/photos/${Number(cover!.id)}`
+const hiddenPicture = `/api/farm-profiles/hof-gruenwald/photos/${Number((await rows('farm_photos', 'kind = \'cover\''))[0]!.id)}`
 assert.deepEqual([(await read(hiddenPicture)).status, (await read(hiddenPicture, guest.token)).status, (await read(hiddenPicture, owner.token)).status, (await read(hiddenPicture, staff.token)).status], [404, 404, 200, 200])
 assert.equal(where(await edit('/publish', { published: 1 })), `${PAGE}&e=hidden`)
 assert.equal(where(await submit(`/api/dashboard/community/listings/${profileId}`, { decision: 'restore' }, { token: staff.token })), '/dashboard/community?ok=restored')
@@ -346,6 +439,7 @@ assert.deepEqual((await searchFarms({ query: 'cheese bayern', unclaimed: true })
 assert.equal(where(await submit('/api/farm-profiles/suggest', suggestion, { token: stranger.token })), '/farms/suggest?farm=biohof-sommer&e=known')
 const listed = (path: string, values: Record<string, string | number>, person = stranger) => submit(`/api/farm-profiles/biohof-sommer${path}`, values, { token: person.token })
 assert.equal(where(await listed('/reviews', { rating: 1, body: 'Nobody could answer this one.' })), '/farms/biohof-sommer?e=review_unclaimed#write')
+assert.equal(where(await listed('/questions', { body: 'Is anybody there to answer?' })), '/farms/biohof-sommer?e=question_unclaimed#ask')
 
 // --- It is claimed with a code. ---
 const CLAIM = '/farms/claim?farm=biohof-sommer'
@@ -434,30 +528,36 @@ assert.equal(Number((await rows('farms', `id = ${Number(ownerless!.id)}`))[0]!.u
 
 // --- A claim that turns out to be false is taken back. ---
 await submit(`/api/farm-profiles/${site}/report`, { reason: 'impersonation', details: 'This is my farm, not theirs.' }, { token: stranger.token })
+const siteId = Number((await rows('farm_profiles', `slug = '${site}'`))[0]!.id)
+assert.equal(where(await submit(`/api/farm-profiles/${site}/questions`, { body: 'Is this really your farm?' }, { token: stranger.token })), `/farms/${site}?ok=asked#questions`)
+await submit(`/api/farm-profiles/${site}/visits`, { what: 'view' })
+assert.equal((await rows('farm_page_days', `farm_profile_id = ${siteId}`)).length, 1)
 await db.updateTable('farm_profiles').set({ instagram: 'https://www.instagram.com/not-the-farm' }).where('slug', '=', site).execute()
 const [falseClaim] = (await moderationQueue()).reports
 assert(falseClaim!.canRelease)
 assert.equal(where(await submit(`/api/dashboard/community/reports/${falseClaim!.id}`, { decision: 'release' }, { token: staff.token })), '/dashboard/community?ok=released')
 const [released] = await rows('farm_profiles', `slug = '${site}'`)
 assert.deepEqual([released!.farm_id, released!.claimed_at, released!.status, released!.email, released!.instagram], [null, null, 'pending', null, null], 'no contact of theirs stays')
+for (const table of ['farm_questions', 'farm_page_days'])
+  assert.equal((await rows(table, `farm_profile_id = ${siteId}`)).length, 0, `${table}: what people told or did there was not for the farm`)
 assert.equal((await inbox(guest.id, 'farm.removed')).length, 1)
 
 // --- The account's own copy, and what goes with the account. ---
 const copy = JSON.stringify(await collectAccountExport({ id: owner.id, name: 'Olga Owner', email: owner.email, emailVerified: true }))
 assert(copy.includes('Eggs & apples') && copy.includes('/api/farm-profiles/hof-gruenwald/photos/') && !copy.includes('guest@example.test'), 'the farm\'s page is in its owner\'s copy, its followers are not')
 const guestCopy = await collectAccountExport({ id: guest.id, name: 'Greta Guest', email: guest.email, emailVerified: true }) as Record<string, any[]>
-assert.deepEqual([guestCopy.farmsFollowed!.length, guestCopy.farmReviews!.length, guestCopy.farmsSuggested!.length], [1, 2, 1])
+assert.deepEqual([guestCopy.farmsFollowed!.length, guestCopy.farmReviews!.length, guestCopy.farmsSuggested!.length, guestCopy.farmQuestions!.length], [1, 2, 1, 2])
 assert(!JSON.stringify(guestCopy.farmClaims).includes('openfarm-claim-'))
 
 await eraseAccount({ id: guest.id, email: guest.email, emailVerified: true } as Parameters<typeof eraseAccount>[0])
-for (const table of ['farm_follows', 'farm_reviews', 'farm_review_votes', 'farm_claims'])
+for (const table of ['farm_follows', 'farm_reviews', 'farm_review_votes', 'farm_claims', 'farm_questions'])
   assert.equal((await rows(table, `user_id = ${guest.id}`)).length, 0, `${table}: nothing of the guest is left`)
 assert.equal((await rows('farm_photos', 'kind = \'review\'')).length, 0, 'nor their pictures')
 assert.equal((await rows('farm_profiles', `suggested_by = ${guest.id}`)).length, 0)
 assert((await publicFarmPage('biohof-sommer')) !== null, 'the farm they suggested stays')
 await eraseAccount({ id: owner.id, email: owner.email, emailVerified: true } as Parameters<typeof eraseAccount>[0])
 assert.equal(await publicFarmPage('hof-gruenwald'), null)
-for (const table of ['farm_photos', 'farm_posts', 'farm_products', 'farm_reviews', 'farm_reports'])
+for (const table of ['farm_photos', 'farm_posts', 'farm_products', 'farm_reviews', 'farm_reports', 'farm_questions', 'farm_page_days'])
   assert.equal((await rows(table, `farm_profile_id = ${profileId}`)).length, 0, `${table}: the page is gone with its farm`)
 assert.equal((await db.unsafe('PRAGMA foreign_key_check')).length, 0)
 

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { claimHosts, maskedEmail, websiteHasToken } from '../../app/Support/farms/claims'
-import { isCalendarDay, readPost } from '../../app/Support/farms/community'
-import { cleanLine, cleanText, completeness, openingHours, publicPersonName, readDayHours, readEmail, readPhone, readProducts, readProfileSection, readSocial, readWebsite, slugBase } from '../../app/Support/farms/fields'
+import { cleanLine, cleanText, completeness, isCalendarDay, openingHours, publicPersonName, readDayHours, readEmail, readPhone, readPost, readProducts, readProfileSection, readSocial, readWebsite, slugBase } from '../../app/Support/farms/fields'
 import { farmStructuredDataNodes } from '../../app/Support/structured-data'
 
 const form = (values: Record<string, unknown>) => (key: string) => values[key]
@@ -71,9 +70,14 @@ describe('what a farm types into its page', () => {
   })
 
   test('a post needs a title and a text, and an event its day', () => {
-    expect(readPost(form({ kind: 'news', title: 'Open day', body: 'Come by' }))).toEqual({ kind: 'news', title: 'Open day', body: 'Come by', happensOn: null })
+    expect(readPost(form({ kind: 'news', title: 'Open day', body: 'Come by' }))).toEqual({ kind: 'news', title: 'Open day', body: 'Come by', happensOn: null, startsAt: null, endsAt: null })
     expect(readPost(form({ kind: 'event', title: 'Open day', body: 'Come by' }))).toBeNull()
     expect(readPost(form({ kind: 'event', title: 'Open day', body: 'Come by', happens_on: '2027-05-01' }))?.happensOn).toBe('2027-05-01')
+    const event = (values: Record<string, string>) => readPost(form({ kind: 'event', title: 'Open day', body: 'Come by', happens_on: '2027-05-01', ...values }))
+    expect(event({ starts_at: '10:00', ends_at: '16:00' })).toMatchObject({ startsAt: '10:00', endsAt: '16:00' })
+    for (const bad of [{ ends_at: '16:00' }, { starts_at: '16:00', ends_at: '10:00' }, { starts_at: '25:00' }, { starts_at: 'noon' }])
+      expect(event(bad as Record<string, string>), JSON.stringify(bad)).toBeNull()
+    expect(readPost(form({ kind: 'news', title: 'Open day', body: 'Come by', starts_at: '10:00' }))?.startsAt).toBeNull()
     expect(isCalendarDay('2027-02-30')).toBeFalse()
     expect(isCalendarDay('2027-13-01')).toBeFalse()
   })
