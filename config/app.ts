@@ -13,6 +13,8 @@ export default {
   description: 'Autonomous drone scouting for farms. Scan the field, find the problem, treat only the square metres that need it.',
   env: env.APP_ENV ?? 'local',
   url: env.APP_URL ?? 'openfarming.localhost',
+  // Buttons and links in emails; without it the framework makes them blue.
+  primaryColor: '#b34614',
   redirectUrls: ['www.openfarm.ing'],
   debug: env.DEBUG ?? false,
   key: env.APP_KEY,
