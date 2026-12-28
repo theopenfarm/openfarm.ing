@@ -32,6 +32,7 @@
     "desktop:dev": "bun scripts/build-desktop-home.ts --distribution development --launch",
     "desktop:publish": "bun scripts/publish-desktop-pantry.ts",
     "build": "./buddy build",
+    "build:farm-map": "bun scripts/build-farm-map.ts",
     "prod": "./buddy build",
     "deploy": "./buddy deploy",
     "lint": "./buddy lint",
@@ -86,8 +87,9 @@
     "bun-plugin-stx": "0.2.1078",
     "craft-native": "0.0.613",
     "stacks": "0.76.8",
-    "ts-pantry": "0.11.126",
-    "ts-images": "0.2.41"
+    "ts-images": "0.2.41",
+    "ts-maps": "0.7.5",
+    "ts-pantry": "0.11.126"
   },
   "workspaces": [
     "storage/framework"

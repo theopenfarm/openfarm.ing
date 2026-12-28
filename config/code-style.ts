@@ -87,6 +87,8 @@ const config: PickierOptions = {
   },
 
   ignores: [
+    // Built from resources/maps/ by `bun run build:farm-map`
+    '**/public/farm-map.js',
     '**/coverage/**',
     '**/temp/**',
     // Build caches and vendored deps — never user-editable source

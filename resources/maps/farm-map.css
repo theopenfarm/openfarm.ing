@@ -1,0 +1,5 @@
+/* The site's look for the map that moves. Its pin is `.map-pin` in public/site.css. */
+.farm-map-marker { background: none; border: 0; }
+.farm-map-area { fill: var(--accent); fill-opacity: 0.16; stroke: var(--accent); stroke-width: 2; }
+.farm-map-name { color: var(--text); font-weight: 700; }
+.farm-map-detail { margin: 0.2rem 0 0; color: var(--text-2); font-size: 0.82rem; }

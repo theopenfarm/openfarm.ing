@@ -25,6 +25,8 @@ export default {
         'style-src': ['\'self\'', '\'unsafe-inline\''],
         'img-src': ['\'self\'', 'data:', 'blob:', 'https:'],
         'connect-src': ['\'self\'', 'https://analyticshq.org', 'https://cloudflareinsights.com'],
+        // The farm map (public/farm-map.js) unpacks its tiles in workers it starts from its own code.
+        'worker-src': ['\'self\'', 'blob:'],
         'object-src': ['\'none\''],
         'base-uri': ['\'self\''],
         'form-action': ['\'self\''],
@@ -50,7 +52,7 @@ export default {
    * Response headers by path. The server matches a pattern exactly, or as a
    * prefix when it ends in `/*` (`/dashboard/*` covers every page under it).
    * It sets the headers on every answer for the path, 404s included, so a
-   * year-long Cache-Control belongs only on the four stylesheets and scripts
+   * year-long Cache-Control belongs only on the stylesheets and scripts
    * at the end, which always exist and are requested with `?v=<hash>`. Other
    * assets (the fonts) carry the hash in their file name, and stx caches those
    * for a year itself while a missing one stays `no-store`.
@@ -259,6 +261,12 @@ export default {
       'Cache-Control': 'public, max-age=31536000, immutable',
     },
     '/site-chrome.js': {
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    },
+    '/farm-map.js': {
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    },
+    '/farm-map.css': {
       'Cache-Control': 'public, max-age=31536000, immutable',
     },
   },

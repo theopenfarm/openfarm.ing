@@ -11,6 +11,7 @@
         "craft-native": "0.0.613",
         "stacks": "0.76.8",
         "ts-images": "0.2.41",
+        "ts-maps": "0.7.5",
         "ts-pantry": "0.11.126",
       },
       "devDependencies": {
@@ -466,6 +467,8 @@
     "ts-images": ["ts-images@0.2.41", "", { "dependencies": { "@stacksjs/ts-avif": "^0.1.4", "@stacksjs/ts-bmp": "^0.1.0", "@stacksjs/ts-heic": "^0.0.3", "@stacksjs/ts-png": "^0.1.2", "@stacksjs/ts-svg": "0.1.8", "@stacksjs/ts-webp": "^0.1.7", "ts-gif": "^0.1.7", "ts-jpeg": "^0.3.1" }, "bin": { "imgx": "./dist/bin/cli.js" } }, "sha512-eXW8+cMSsFkblwLOsmKNB20ghcOj4Dkq+tHG0/Hjr6Dmxrw8iLzlSncCyOTfG5gVUf4IuNk0U1PnrlJNLddNrQ=="],
 
     "ts-jpeg": ["ts-jpeg@0.3.5", "", {}, "sha512-etdIfMDRDYDF44kDu++z0M5GbR7ph9IKmubSXQop1O8NTUc+xjxE8dPt/niosHRUhMiQ4gaLtuFh0DH6QvfopA=="],
+
+    "ts-maps": ["ts-maps@0.7.5", "", {}, "sha512-ZADCrBqv9VS5VCONFn6yEVYbMhO4T9+E06VanHmVY8RgRi86uYXWTGQvryDJuRgBp+r2dpZYwrVqCZSaVR2yqw=="],
 
     "ts-medium-editor": ["ts-medium-editor@0.2.5", "", {}, "sha512-vhz4Wt69X+0bl7sU5v8kIsXwv8OPUtKpHtQ6vrl8CXcgDZo5eJS5NDyj4tE8ASVH5j4zlv17qVkf0Ou75Lr7oA=="],
 
