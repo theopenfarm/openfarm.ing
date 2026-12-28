@@ -11,7 +11,7 @@
         "craft-native": "0.0.613",
         "stacks": "0.76.8",
         "ts-images": "0.2.41",
-        "ts-maps": "0.7.5",
+        "ts-maps": "0.7.6",
         "ts-pantry": "0.11.126",
       },
       "devDependencies": {
@@ -468,7 +468,7 @@
 
     "ts-jpeg": ["ts-jpeg@0.3.5", "", {}, "sha512-etdIfMDRDYDF44kDu++z0M5GbR7ph9IKmubSXQop1O8NTUc+xjxE8dPt/niosHRUhMiQ4gaLtuFh0DH6QvfopA=="],
 
-    "ts-maps": ["ts-maps@0.7.5", "", {}, "sha512-ZADCrBqv9VS5VCONFn6yEVYbMhO4T9+E06VanHmVY8RgRi86uYXWTGQvryDJuRgBp+r2dpZYwrVqCZSaVR2yqw=="],
+    "ts-maps": ["ts-maps@0.7.6", "", {}, "sha512-CPKto9nMFvdB+2u551WSeipI0k9w8wCaWm09K4RMAvqSF4OJ4zOtXzy6uMYqLkaE5vGr8O28ZTzj1rQSrj/lOg=="],
 
     "ts-medium-editor": ["ts-medium-editor@0.2.5", "", {}, "sha512-vhz4Wt69X+0bl7sU5v8kIsXwv8OPUtKpHtQ6vrl8CXcgDZo5eJS5NDyj4tE8ASVH5j4zlv17qVkf0Ou75Lr7oA=="],
 

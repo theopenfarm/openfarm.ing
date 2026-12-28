@@ -22,7 +22,7 @@ export const DIRECTORY_FRAME: Frame = { width: 640, height: 720, padding: 70, ma
 
 const cache = boundedFileCache('map-pictures', 60 * 1024 * 1024)
 /** Counts up when the drawing changes, so no picture from before is served. */
-const DRAWING = 2
+const DRAWING = 3
 
 /** Zoomed out this far, buildings and lanes are less than a pixel and only make the file large. */
 const FAR = 9
