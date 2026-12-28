@@ -143,6 +143,10 @@ body,
   font-size: 0.85em;
 }
 
+.dark .BPNavBarTitle-logo {
+  content: url('/docs/images/logos/mark-dark.svg');
+}
+
 /* The page color of the emails themselves (resources/components/Email/MailLayout.stx). */
 .bp-doc .bp-email-rendered {
   width: 100%;
@@ -224,6 +228,8 @@ body,
 const SITE = 'https://openfarm.ing'
 
 const config: BunPressOptions = {
+  // Browser tabs and search results. The header says `siteTitle`.
+  title: 'Open Farming Documentation',
   verbose: false,
   docsDir: './docs',
   outDir: './dist/docs',
@@ -454,7 +460,9 @@ const config: BunPressOptions = {
   },
 
   themeConfig: {
-    logo: '/images/logos/logo-transparent.svg',
+    // The site's mark (resources/partials/nav.stx). The stylesheet swaps in the dark one.
+    logo: '/images/logos/mark.svg',
+    siteTitle: 'Documentation',
     editLink: {
       pattern: 'https://github.com/theopenfarm/openfarm.ing/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
