@@ -145,10 +145,10 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `ProductUnit`, `ProductVariant`, `QuarantinedFile`, `QueryLog`, `QueueWorker`, `Receipt`, `Redirect`, `Referral` |
 | `auto-imports/models.ts` + ORM proxies | `ReferralCode`, `Release`, `Review`, `SecurityIncident`, `SecurityPermit`, `SecuritySensor`, `SenderDomain` |
 | `auto-imports/models.ts` + ORM proxies | `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site`, `SiteDomain`, `SmsOptOut`, `SocialAccount`, `SocialPost` |
-| `auto-imports/models.ts` + ORM proxies | `StorageItem`, `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription`, `SurveyEvidence` |
-| `auto-imports/models.ts` + ORM proxies | `SurveyEvidenceFile`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction`, `TreatmentMap` |
-| `auto-imports/models.ts` + ORM proxies | `TreeAdoption`, `TreeOffering`, `TreeShipment`, `TreeUpdate`, `UsageEvent`, `UseCase`, `User`, `WaitlistProduct` |
-| `auto-imports/models.ts` + ORM proxies | `WaitlistRestaurant`, `Websocket` |
+| `auto-imports/models.ts` + ORM proxies | `StaffInvitation`, `StorageItem`, `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription` |
+| `auto-imports/models.ts` + ORM proxies | `SurveyEvidence`, `SurveyEvidenceFile`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction` |
+| `auto-imports/models.ts` + ORM proxies | `TreatmentMap`, `TreeAdoption`, `TreeOffering`, `TreeShipment`, `TreeUpdate`, `UsageEvent`, `UseCase`, `User` |
+| `auto-imports/models.ts` + ORM proxies | `WaitlistProduct`, `WaitlistRestaurant`, `Websocket` |
 | `auto-imports/jobs.ts` | `AuditIntegrityAndEnergy`, `CheckSecurityExpiries`, `DeliverAlerts`, `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob` |
 | `auto-imports/jobs.ts` | `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `MonitorHerdDrives`, `MonitorLoneWorkerCheckIns` |
 | `auto-imports/jobs.ts` | `MonitorSecurityHeartbeats`, `NotifyFarmFollowers`, `OptimizeStorageImageJob`, `PlanHerdMoves`, `PruneAnalyticsEventsJob` |
@@ -157,9 +157,9 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/jobs.ts` | `RefreshAerials`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob`, `ResumeSleepingWorkflowsJob`, `RollupDailyAnalyticsJob` |
 | `auto-imports/jobs.ts` | `RunRetentionSweep`, `RunSecurityReadinessDrill`, `RunWave9ComplianceWatchdog`, `ScanStagedUploadJob`, `ScanStorageFileJob` |
 | `auto-imports/jobs.ts` | `ScheduleCapabilityFlights`, `SendCampaignJob`, `SendEmailJob`, `SendFarmEmail`, `SendNotificationJob`, `SendPasswordResetEmailJob` |
-| `auto-imports/jobs.ts` | `SendPasswordResetLink`, `SendSignUpEmail`, `SendTeamInvitation`, `SendTreeAdoptionEmail`, `SendVisitBookingNotice` |
-| `auto-imports/jobs.ts` | `SendWeeklyHoldingDigest`, `SendWelcomeEmail`, `SyncSearchIndexJob`, `TagStorageMediaJob`, `TranscodeStorageVideoJob` |
-| `auto-imports/jobs.ts` | `WarnFrostNights`, `WatchDrones` |
+| `auto-imports/jobs.ts` | `SendPasswordResetLink`, `SendSignUpEmail`, `SendStaffInvitation`, `SendTeamInvitation`, `SendTreeAdoptionEmail` |
+| `auto-imports/jobs.ts` | `SendVisitBookingNotice`, `SendWeeklyHoldingDigest`, `SendWelcomeEmail`, `SyncSearchIndexJob`, `TagStorageMediaJob` |
+| `auto-imports/jobs.ts` | `TranscodeStorageVideoJob`, `WarnFrostNights`, `WatchDrones` |
 | `auto-imports/controllers.ts` | `ComingSoonController`, `QueryController` |
 
 Platform globals keep their built-in meaning. Import colliding app exports explicitly.

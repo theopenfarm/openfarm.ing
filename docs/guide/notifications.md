@@ -65,13 +65,123 @@ A high-severity field detection needs your review. Open the detections page to i
 You receive this email as the owner of {farmName} on Open Farming. Quiet hours and the deputy are set under Alerts & connections.
 ```
 
+Every alert email uses `app/Mail/SecurityAlertEmail.ts` + `resources/emails/security-alert.stx`, with a red strip for an alert and an amber one for a notice. If the design cannot be rendered, the alert goes out as plain text.
+
 ::: details Rendered HTML preview (exact output of composeSecurityAlertEmail)
 ```email-html
 from: Open Farming <alerts@openfarm.ing>
 to: owner@landgut-weidenhof.de
 subject: High-severity finding: Blackgrass outbreak along north headland at Landgut Weidenhof
 ---
-<div lang="en" style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;"><p style="background:#991b1b;color:#ffffff;padding:8px 12px;border-radius:6px;font-weight:700;margin:0 0 12px;">High-severity finding: Blackgrass outbreak along north headland at Landgut Weidenhof</p><p style="margin:0 0 12px;">A high-severity field detection needs your review. Open the detections page to inspect it and decide whether to treat or dismiss.</p><table style="border-collapse:collapse;margin:0 0 14px;"><tr><td style="padding:3px 14px 3px 0;color:#4c5745;">Time</td><td style="padding:3px 0;">15 June 2026 at 06:42</td></tr><tr><td style="padding:3px 14px 3px 0;color:#4c5745;">Severity</td><td style="padding:3px 0;">High</td></tr><tr><td style="padding:3px 14px 3px 0;color:#4c5745;">Category</td><td style="padding:3px 0;">Weeds</td></tr><tr><td style="padding:3px 14px 3px 0;color:#4c5745;">Field</td><td style="padding:3px 0;">Nordfeld (14.2 ha)</td></tr><tr><td style="padding:3px 14px 3px 0;color:#4c5745;">Finding</td><td style="padding:3px 0;">#412</td></tr></table><p><a href="https://openfarm.ing/dashboard/detections?farm=1&amp;severity=high#detection-412-name" style="display:inline-block;padding:10px 14px;background:#b34614;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Open the console</a></p><p style="margin:14px 0 0;font-size:13px;color:#4c5745;">You receive this email as the owner of Landgut Weidenhof on Open Farming. Quiet hours and the deputy are set under Alerts &amp; connections.</p></div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="stx-build" content="my7umc25dthjhn">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>High-severity finding: Blackgrass outbreak along north headland</title>
+<style>
+table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+@media only screen and (max-width: 620px) {
+.mail-outer { padding: 20px 12px 28px !important; }
+.mail-pad { padding: 28px 22px 30px !important; }
+.mail-heading { font-size: 25px !important; }
+.mail-button { width: 100% !important; }
+.mail-button a { display: block !important; }
+}
+@media (prefers-color-scheme: dark) {
+.mail-page { background-color: #0c0f0b !important; }
+.mail-card { background-color: #151a13 !important; border-color: #29321f !important; }
+.mail-panel { background-color: #1a2018 !important; border-color: #29321f !important; }
+.mail-heading, .mail-strong { color: #e9eee4 !important; }
+.mail-text { color: #bcc7b3 !important; }
+.mail-muted, .mail-muted a { color: #a3b09a !important; }
+.mail-link, .mail-muted .mail-link { color: #ff8b48 !important; }
+.mail-rule { border-color: #29321f !important; }
+.mail-button td, .mail-button a { background-color: #f0762f !important; color: #180a03 !important; }
+}
+</style>
+</head>
+<body class="mail-page" style="margin:0;padding:0;background-color:#f3f5ef;font-family:-apple-system,BlinkMacSystemFont,&#39;Segoe UI&#39;,Roboto,&#39;Helvetica Neue&#39;,Arial,sans-serif;line-height:1.6;color:#10160d;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f3f5ef;mso-hide:all;">A high-severity field detection needs your review. Open the detections page to inspect it and decide whether to treat or dismiss.</div>
+<table role="presentation" class="mail-page" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;background-color:#f3f5ef;">
+<tr>
+<td class="mail-outer" align="center" style="padding:36px 20px 44px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:580px;border-collapse:collapse;">
+<tr>
+<td style="padding:0 4px 20px;text-align:left;">
+<a href="https://openfarm.ing" class="mail-strong" style="color:#10160d;text-decoration:none;font-size:18px;font-weight:700;letter-spacing:-0.02em;line-height:34px;"><img src="https://openfarm.ing/images/email/logo.png" width="34" height="34" alt="" style="display:inline-block;width:34px;height:34px;border:0;vertical-align:middle;margin-right:11px;"><span style="vertical-align:middle;">Open Farming</span></a>
+</td>
+</tr>
+<tr>
+<td>
+<table role="presentation" class="mail-card" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:separate;background-color:#ffffff;border:1px solid #d5ddc9;border-radius:16px;overflow:hidden;">
+<tr>
+<td height="8" style="height:8px;font-size:0;line-height:0;background-color:#b3201a;border-radius:15px 15px 0 0;">&nbsp;</td>
+</tr>
+<tr>
+<td class="mail-pad" style="padding:36px 40px 38px;text-align:left;">
+<p class="mail-muted" style="margin:0 0 6px;color:#525d4a;font-size:14px;line-height:1.6;">Landgut Weidenhof</p>
+<h1 class="mail-heading" style="margin:0 0 14px;color:#10160d;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-0.025em;">High-severity finding: Blackgrass outbreak along north headland</h1>
+<p class="mail-strong" style="margin:0 0 20px;color:#10160d;font-size:18px;line-height:1.55;">A high-severity field detection needs your review. Open the detections page to inspect it and decide whether to treat or dismiss.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:0 0 20px;border-collapse:separate;">
+<tr>
+<td class="mail-panel" style="padding:16px 18px;background-color:#f3f5ef;border:1px solid #e4e9db;border-radius:10px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">
+<tr>
+<td class="mail-muted mail-rule" width="36%" valign="top" style="width:36%;padding:9px 14px 9px 0;color:#525d4a;font-size:14px;line-height:1.5;">Time</td>
+<td class="mail-strong mail-rule" valign="top" style="padding:9px 0;color:#10160d;font-size:15px;line-height:1.5;font-weight:600;overflow-wrap:anywhere;">15 June 2026 at 06:42</td>
+</tr>
+<tr>
+<td class="mail-muted mail-rule" width="36%" valign="top" style="width:36%;padding:9px 14px 9px 0;color:#525d4a;font-size:14px;line-height:1.5;border-top:1px solid #d5ddc9;">Severity</td>
+<td class="mail-strong mail-rule" valign="top" style="padding:9px 0;color:#10160d;font-size:15px;line-height:1.5;font-weight:600;overflow-wrap:anywhere;border-top:1px solid #d5ddc9;">High</td>
+</tr>
+<tr>
+<td class="mail-muted mail-rule" width="36%" valign="top" style="width:36%;padding:9px 14px 9px 0;color:#525d4a;font-size:14px;line-height:1.5;border-top:1px solid #d5ddc9;">Category</td>
+<td class="mail-strong mail-rule" valign="top" style="padding:9px 0;color:#10160d;font-size:15px;line-height:1.5;font-weight:600;overflow-wrap:anywhere;border-top:1px solid #d5ddc9;">Weeds</td>
+</tr>
+<tr>
+<td class="mail-muted mail-rule" width="36%" valign="top" style="width:36%;padding:9px 14px 9px 0;color:#525d4a;font-size:14px;line-height:1.5;border-top:1px solid #d5ddc9;">Field</td>
+<td class="mail-strong mail-rule" valign="top" style="padding:9px 0;color:#10160d;font-size:15px;line-height:1.5;font-weight:600;overflow-wrap:anywhere;border-top:1px solid #d5ddc9;">Nordfeld</td>
+</tr>
+<tr>
+<td class="mail-muted mail-rule" width="36%" valign="top" style="width:36%;padding:9px 14px 9px 0;color:#525d4a;font-size:14px;line-height:1.5;border-top:1px solid #d5ddc9;">Finding</td>
+<td class="mail-strong mail-rule" valign="top" style="padding:9px 0;color:#10160d;font-size:15px;line-height:1.5;font-weight:600;overflow-wrap:anywhere;border-top:1px solid #d5ddc9;">#412</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+<table role="presentation" class="mail-button" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0;border-collapse:separate;">
+<tr>
+<td align="center" style="background-color:#a84011;border-radius:10px;">
+<a href="https://openfarm.ing/dashboard/detections?farm=1&amp;severity=high#detection-412-name" style="display:inline-block;padding:15px 28px;background-color:#a84011;color:#ffffff;border-radius:10px;font-size:16px;font-weight:600;line-height:1.25;text-align:center;text-decoration:none;">Open the console</a>
+</td>
+</tr>
+</table>
+<p class="mail-muted" style="margin:0 0 0;color:#525d4a;font-size:14px;line-height:1.6;">You receive this email as the owner of Landgut Weidenhof on Open Farming. Quiet hours and the deputy are set under Alerts &amp; connections.</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td class="mail-muted" style="padding:22px 4px 0;text-align:left;color:#525d4a;font-size:13px;line-height:1.7;">
+&copy; 2026 Open Farming &nbsp;&middot;&nbsp;
+<a href="https://openfarm.ing" style="color:#525d4a;text-decoration:underline;">openfarm.ing</a> &nbsp;&middot;&nbsp;
+<a href="https://openfarm.ing/contact" style="color:#525d4a;text-decoration:underline;">Contact</a> &nbsp;&middot;&nbsp;
+<a href="https://openfarm.ing/privacy" style="color:#525d4a;text-decoration:underline;">Privacy</a>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>
 ```
 :::
 
@@ -99,7 +209,7 @@ You receive this email as the owner of {farmName} on Open Farming.
 
 ### Weekly Holding Digest (`WeeklyHoldingDigest`) <Badge type="info" text="Weekly Summary" />
 
-Dispatched every Monday by `SendWeeklyHoldingDigest` (`app/Mail/WeeklyHoldingDigest.ts`) when the holding has recorded activity, open findings, expiring permits/sensor batteries, or upcoming PHI/REI/veterinary waiting period releases. Suppressed automatically when there is no news (`digestHasNews() === false`).
+Dispatched every Monday by `SendWeeklyHoldingDigest` (`app/Mail/WeeklyHoldingDigest.ts` + `resources/emails/weekly-digest.stx`) when the holding has recorded activity, open findings, expiring permits/sensor batteries, or upcoming PHI/REI/veterinary waiting period releases. Suppressed automatically when there is no news (`digestHasNews() === false`).
 
 ```email
 from: Open Farming <hello@openfarm.ing>
@@ -135,7 +245,122 @@ from: Open Farming <hello@openfarm.ing>
 to: Henrik <owner@landgut-weidenhof.de>
 subject: Landgut Weidenhof: your week up to 15 Jun 2026
 ---
-<div lang="en" style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;"><h1 style="font-size:20px;margin:0 0 8px;">Landgut Weidenhof: your week up to 15 Jun 2026</h1><p style="color:#4c5745;">Hello Henrik, here is what your holding recorded this week.</p><table style="width:100%;border-collapse:collapse;margin:14px 0;"><tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Flights completed this week</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">4</td></tr><tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Findings from these flights still open</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">9</td></tr><tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Open security incidents</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">1</td></tr><tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Security mode</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">Night armed</td></tr></table><h2 style="font-size:15px;">Needs your attention</h2><ul><li>The battery of sensor Gate-North is at 14%.</li></ul><h2 style="font-size:15px;">Waiting periods ending in the next seven days</h2><ul><li>Nordfeld PHI clearance (18 June 2026 at 06:00)</li></ul><p style="font-size:13px;color:#4c5745;">Check the label or the prescription before you harvest or deliver.</p><p style="margin-top:16px;"><a href="https://openfarm.ing/dashboard" style="color:#b34614;font-weight:600;">Open my holding</a></p><p style="margin-top:24px;font-size:12px;color:#525d4a;"><a href="https://openfarm.ing/account" style="color:#525d4a;">Change language or stop this email</a> &middot; <a href="https://openfarm.ing/account" style="color:#525d4a;">Unsubscribe</a></p></div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="stx-build" content="my7umc25dthjhn">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>Your week up to 15 Jun 2026</title>
+<style>
+table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+@media only screen and (max-width: 620px) {
+.mail-outer { padding: 20px 12px 28px !important; }
+.mail-pad { padding: 28px 22px 30px !important; }
+.mail-heading { font-size: 25px !important; }
+.mail-button { width: 100% !important; }
+.mail-button a { display: block !important; }
+}
+@media (prefers-color-scheme: dark) {
+.mail-page { background-color: #0c0f0b !important; }
+.mail-card { background-color: #151a13 !important; border-color: #29321f !important; }
+.mail-panel { background-color: #1a2018 !important; border-color: #29321f !important; }
+.mail-heading, .mail-strong { color: #e9eee4 !important; }
+.mail-text { color: #bcc7b3 !important; }
+.mail-muted, .mail-muted a { color: #a3b09a !important; }
+.mail-link, .mail-muted .mail-link { color: #ff8b48 !important; }
+.mail-rule { border-color: #29321f !important; }
+.mail-button td, .mail-button a { background-color: #f0762f !important; color: #180a03 !important; }
+}
+</style>
+</head>
+<body class="mail-page" style="margin:0;padding:0;background-color:#f3f5ef;font-family:-apple-system,BlinkMacSystemFont,&#39;Segoe UI&#39;,Roboto,&#39;Helvetica Neue&#39;,Arial,sans-serif;line-height:1.6;color:#10160d;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f3f5ef;mso-hide:all;">&#123;&#8288;&#123; farm }}: &#123;&#8288;&#123; intro }}</div>
+<table role="presentation" class="mail-page" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;background-color:#f3f5ef;">
+<tr>
+<td class="mail-outer" align="center" style="padding:36px 20px 44px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:580px;border-collapse:collapse;">
+<tr>
+<td style="padding:0 4px 20px;text-align:left;">
+<a href="https://openfarm.ing" class="mail-strong" style="color:#10160d;text-decoration:none;font-size:18px;font-weight:700;letter-spacing:-0.02em;line-height:34px;"><img src="https://openfarm.ing/images/email/logo.png" width="34" height="34" alt="" style="display:inline-block;width:34px;height:34px;border:0;vertical-align:middle;margin-right:11px;"><span style="vertical-align:middle;">Open Farming</span></a>
+</td>
+</tr>
+<tr>
+<td>
+<table role="presentation" class="mail-card" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:separate;background-color:#ffffff;border:1px solid #d5ddc9;border-radius:16px;overflow:hidden;">
+<tr>
+<td style="font-size:0;line-height:0;background-color:#93a386;border-radius:15px 15px 0 0;"><img src="https://openfarm.ing/images/email/orchard.jpg" width="580" alt="" style="display:block;width:100%;height:auto;border:0;border-radius:15px 15px 0 0;"></td>
+</tr>
+<tr>
+<td class="mail-pad" style="padding:36px 40px 38px;text-align:left;">
+<p class="mail-muted" style="margin:0 0 6px;color:#525d4a;font-size:14px;line-height:1.6;">Landgut Weidenhof</p>
+<h1 class="mail-heading" style="margin:0 0 14px;color:#10160d;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-0.025em;">Your week up to 15 Jun 2026</h1>
+<p class="mail-text" style="margin:0 0 12px;color:#3b4436;font-size:16px;line-height:1.6;">Hello Henrik, here is what your holding recorded this week.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:0 0 24px;border-collapse:collapse;">
+<tr>
+<td class="mail-text mail-rule" style="padding:12px 16px 12px 0;color:#3b4436;font-size:15px;line-height:1.45;border-bottom:1px solid #e4e9db;">Flights completed this week</td>
+<td class="mail-strong mail-rule" align="right" style="padding:12px 0;color:#10160d;font-size:20px;line-height:1.3;font-weight:700;text-align:right;border-bottom:1px solid #e4e9db;">4</td>
+</tr>
+<tr>
+<td class="mail-text mail-rule" style="padding:12px 16px 12px 0;color:#3b4436;font-size:15px;line-height:1.45;border-bottom:1px solid #e4e9db;">Findings from these flights still open</td>
+<td class="mail-strong mail-rule" align="right" style="padding:12px 0;color:#10160d;font-size:20px;line-height:1.3;font-weight:700;text-align:right;border-bottom:1px solid #e4e9db;">9</td>
+</tr>
+<tr>
+<td class="mail-text mail-rule" style="padding:12px 16px 12px 0;color:#3b4436;font-size:15px;line-height:1.45;border-bottom:1px solid #e4e9db;">Open security incidents</td>
+<td class="mail-strong mail-rule" align="right" style="padding:12px 0;color:#10160d;font-size:20px;line-height:1.3;font-weight:700;text-align:right;border-bottom:1px solid #e4e9db;">0</td>
+</tr>
+<tr>
+<td class="mail-text mail-rule" style="padding:12px 16px 12px 0;color:#3b4436;font-size:15px;line-height:1.45;border-bottom:1px solid #e4e9db;">Security mode</td>
+<td class="mail-strong mail-rule" align="right" style="padding:12px 0;color:#10160d;font-size:20px;line-height:1.3;font-weight:700;text-align:right;border-bottom:1px solid #e4e9db;">Night armed</td>
+</tr>
+</table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:0 0 20px;border-collapse:separate;">
+<tr>
+<td class="mail-panel" style="padding:16px 18px;background-color:#f3f5ef;border:1px solid #e4e9db;border-radius:10px;">
+<h2 class="mail-strong" style="margin:0 0 6px;color:#10160d;font-size:16px;line-height:1.4;font-weight:700;">Needs your attention</h2>
+<p class="mail-text" style="margin:6px 0 0;color:#3b4436;font-size:15px;line-height:1.5;overflow-wrap:anywhere;">The battery of sensor Gate-North is at 14%.</p>
+</td>
+</tr>
+</table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:0 0 20px;border-collapse:separate;">
+<tr>
+<td class="mail-panel" style="padding:16px 18px;background-color:#f3f5ef;border:1px solid #e4e9db;border-radius:10px;">
+<h2 class="mail-strong" style="margin:0 0 6px;color:#10160d;font-size:16px;line-height:1.4;font-weight:700;">Waiting periods ending in the next seven days</h2>
+<p class="mail-text" style="margin:6px 0 0;color:#3b4436;font-size:15px;line-height:1.5;overflow-wrap:anywhere;">Nordfeld: harvest allowed again (18 June 2026 at 06:00)</p>
+<p class="mail-muted" style="margin:10px 0 0;color:#525d4a;font-size:13px;line-height:1.5;">Check the label or the prescription before you harvest or deliver.</p>
+</td>
+</tr>
+</table>
+<table role="presentation" class="mail-button" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0;border-collapse:separate;">
+<tr>
+<td align="center" style="background-color:#a84011;border-radius:10px;">
+<a href="https://openfarm.ing/dashboard?farm=1" style="display:inline-block;padding:15px 28px;background-color:#a84011;color:#ffffff;border-radius:10px;font-size:16px;font-weight:600;line-height:1.25;text-align:center;text-decoration:none;">Open my holding</a>
+</td>
+</tr>
+</table>
+<p class="mail-muted" style="margin:0 0 0;color:#525d4a;font-size:14px;line-height:1.6;"><a href="https://openfarm.ing/account#your-details" class="mail-link" style="color:#a84011;">Change language or stop this email</a> &nbsp;&middot;&nbsp; <a href="https://openfarm.ing/unsubscribe" class="mail-link" style="color:#a84011;">Unsubscribe</a></p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td class="mail-muted" style="padding:22px 4px 0;text-align:left;color:#525d4a;font-size:13px;line-height:1.7;">
+&copy; 2026 Open Farming &nbsp;&middot;&nbsp;
+<a href="https://openfarm.ing" style="color:#525d4a;text-decoration:underline;">openfarm.ing</a> &nbsp;&middot;&nbsp;
+<a href="https://openfarm.ing/contact" style="color:#525d4a;text-decoration:underline;">Contact</a> &nbsp;&middot;&nbsp;
+<a href="https://openfarm.ing/privacy" style="color:#525d4a;text-decoration:underline;">Privacy</a>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>
 ```
 :::
 

@@ -5161,6 +5161,7 @@
   },
   "weeklyDigestEmail": {
     "subject": "{farm}: uw week tot {date}",
+    "heading": "Uw week tot {date}",
     "greetingNoName": "Hallo,",
     "intro": "dit heeft uw bedrijf deze week vastgelegd.",
     "flightsCompleted": "Voltooide vluchten deze week",

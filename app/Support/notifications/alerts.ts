@@ -290,7 +290,7 @@ async function sendAlertEmail(delivery: OutboxDelivery, now?: Date): Promise<Att
       return { accepted: false, skipped: true, error: 'Processing is restricted for the recipient.' }
   }
   const locale = await alertLocale(delivery.farmId, to, recipient === 'owner' ? ownerId : 0)
-  const email = composeSecurityAlertEmail({ facts, farmName, recipient, locale, consoleUrl: consoleUrl(delivery.farmId, facts, locale) })
+  const email = await composeSecurityAlertEmail({ facts, farmName, recipient, locale, consoleUrl: consoleUrl(delivery.farmId, facts, locale) })
   // Throws when the provider refuses or cannot be reached, which puts the delivery back.
   await mail.sendOrFail({ tag: 'transactional', to, subject: email.subject, text: email.text, html: email.html })
   return { accepted: true }

@@ -193,7 +193,7 @@ export default new Job({
         }
         const pagesUrl = locale === 'en' ? baseUrl : `${baseUrl}/${locale}`
         const unsubscribe = digestUnsubscribeLinks(recipientEmail, baseUrl, locale)
-        const digest = composeWeeklyHoldingDigest({
+        const digest = await composeWeeklyHoldingDigest({
           ...news,
           locale,
           recipientName,

@@ -5161,6 +5161,7 @@
   },
   "weeklyDigestEmail": {
     "subject": "{farm}: Ihre Woche bis {date}",
+    "heading": "Ihre Woche bis {date}",
     "greetingNoName": "Guten Tag,",
     "intro": "das hat Ihr Betrieb diese Woche aufgezeichnet.",
     "flightsCompleted": "Abgeschlossene Flüge diese Woche",

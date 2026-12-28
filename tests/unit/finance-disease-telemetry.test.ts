@@ -167,8 +167,8 @@ describe('Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Audit Fixe
     expect(queried.advisories.some(a => a.advisoryId === pub.advisoryId)).toBe(true)
   })
 
-  it('composes HTML-escaped, zero-em-dash weekly digests and Tier-3 critical security alerts', () => {
-    const digest = composeWeeklyHoldingDigest({
+  it('composes HTML-escaped, zero-em-dash weekly digests and Tier-3 critical security alerts', async () => {
+    const digest = await composeWeeklyHoldingDigest({
       recipientName: 'Anna <Farmer>',
       farmName: 'Hofgut Lindenbach',
       locale: 'en',
@@ -189,7 +189,7 @@ describe('Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Audit Fixe
     expect(digest.html).not.toContain('\u2014')
     expect(digest.text).not.toContain('\u2014')
 
-    const alert = composeSecurityAlertEmail({
+    const alert = await composeSecurityAlertEmail({
       facts: { kind: 'incident', occurredAt: '2026-06-15T23:14:00Z', incidentId: 91, threatKind: 'fire_hotspot', severity: 'critical', zone: 'North <Yard> Gate' },
       farmName: 'Hofgut\r\nBcc: x@evil.test',
       recipient: 'owner',

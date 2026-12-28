@@ -5161,6 +5161,7 @@
   },
   "weeklyDigestEmail": {
     "subject": "{farm}: your week up to {date}",
+    "heading": "Your week up to {date}",
     "greetingNoName": "Hello,",
     "intro": "here is what your holding recorded this week.",
     "flightsCompleted": "Flights completed this week",

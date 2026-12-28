@@ -2154,7 +2154,7 @@ describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signa
     }
   })
 
-  test('watchdog attaches UpkeepNotice alerts for overdue EASA/GDPR/DSAR deadlines and renders localized emails cleanly', () => {
+  test('watchdog attaches UpkeepNotice alerts for overdue EASA/GDPR/DSAR deadlines and renders localized emails cleanly', async () => {
     const findings = evaluateHoldingComplianceWatchdog(980_021, Date.parse('2026-12-20T12:00:00Z'))
     const notices = findings.flatMap(f => f.notice ? [f.notice] : [])
     expect(notices.some(n => n.item.code === 'easa_occurrence')).toBe(true)
@@ -2162,7 +2162,7 @@ describe('End-to-End Runtime Integration (ECCAIRS 2 Export, Printable BDSG Signa
     expect(notices.some(n => n.item.code === 'gdpr_dsar')).toBe(true)
 
     for (const locale of ['en', 'de', 'nl'] as const) {
-      const mail = composeSecurityAlertEmail({
+      const mail = await composeSecurityAlertEmail({
         facts: {
           kind: 'upkeep',
           occurredAt: '2026-12-20T12:00:00Z',

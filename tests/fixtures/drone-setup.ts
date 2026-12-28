@@ -209,7 +209,7 @@ await planCapabilityFlights(new Date(later.getTime() + HOUR), yard.id)
 assert((await db.selectFrom('missions').select(['id']).where('farm_id', '=', yard.id).where('status', '=', 'scheduled').execute()).length > 0)
 const notice = waitingDeliveries(yard.id)[0]!
 for (const locale of ['en', 'de', 'nl'] as const) {
-  const { text } = composeSecurityAlertEmail({ facts: notice.payload as never, farmName: 'Hof', recipient: 'owner', locale, consoleUrl: 'https://openfarm.ing/dashboard/drone' })
+  const { text } = await composeSecurityAlertEmail({ facts: notice.payload as never, farmName: 'Hof', recipient: 'owner', locale, consoleUrl: 'https://openfarm.ing/dashboard/drone' })
   assert(text.includes('OF-') && !/\{\w+\}/.test(text), text)
 }
 

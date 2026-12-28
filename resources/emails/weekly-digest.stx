@@ -1,0 +1,49 @@
+<script server>
+// The Monday summary of a holding. The sender (app/Mail/WeeklyHoldingDigest.ts)
+// passes every text and number, already in the reader's language.
+const title = props.heading
+const farm = props.farm
+const greeting = props.greeting
+const intro = props.intro
+const rows = props.rows || []
+const attention = props.attention
+const warnings = props.warnings || []
+const waitingTitle = props.waitingTitle
+const waiting = props.waiting || []
+const waitingNote = props.waitingNote
+const button = props.button
+const links = props.links || []
+</script>
+
+<MailLayout title="{{ title }}" preheader="{{ farm }}: {{ intro }}" lang="{{ props.lang }}" photo="orchard">
+  <MailText size="small" space="6px">{{ farm }}</MailText>
+  <MailText size="heading">{{ title }}</MailText>
+  <MailText space="12px">{{ greeting }} {{ intro }}</MailText>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:0 0 24px;border-collapse:collapse;">
+    @foreach (rows as row)
+    <tr>
+      <td class="mail-text mail-rule" style="padding:12px 16px 12px 0;color:#3b4436;font-size:15px;line-height:1.45;border-bottom:1px solid #e4e9db;">{{ row[0] }}</td>
+      <td class="mail-strong mail-rule" align="right" style="padding:12px 0;color:#10160d;font-size:20px;line-height:1.3;font-weight:700;text-align:right;border-bottom:1px solid #e4e9db;">{{ row[1] }}</td>
+    </tr>
+    @endforeach
+  </table>
+  @if (warnings.length > 0)
+  <MailPanel>
+    <h2 class="mail-strong" style="margin:0 0 6px;color:#10160d;font-size:16px;line-height:1.4;font-weight:700;">{{ attention }}</h2>
+    @foreach (warnings as warning)
+    <p class="mail-text" style="margin:6px 0 0;color:#3b4436;font-size:15px;line-height:1.5;overflow-wrap:anywhere;">{{ warning }}</p>
+    @endforeach
+  </MailPanel>
+  @endif
+  @if (waiting.length > 0)
+  <MailPanel>
+    <h2 class="mail-strong" style="margin:0 0 6px;color:#10160d;font-size:16px;line-height:1.4;font-weight:700;">{{ waitingTitle }}</h2>
+    @foreach (waiting as period)
+    <p class="mail-text" style="margin:6px 0 0;color:#3b4436;font-size:15px;line-height:1.5;overflow-wrap:anywhere;">{{ period }}</p>
+    @endforeach
+    <p class="mail-muted" style="margin:10px 0 0;color:#525d4a;font-size:13px;line-height:1.5;">{{ waitingNote }}</p>
+  </MailPanel>
+  @endif
+  <MailButton href="{{ button[1] }}">{{ button[0] }}</MailButton>
+  <MailText size="small" space="0">@foreach (links as entry, index)@if (index > 0) &nbsp;&middot;&nbsp; @endif<a href="{{ entry[1] }}" class="mail-link" style="color:#a84011;">{{ entry[0] }}</a>@endforeach</MailText>
+</MailLayout>

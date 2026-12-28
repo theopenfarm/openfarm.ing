@@ -472,7 +472,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
     expect(tdrShort.probeHealth).toBe('shorted_or_uncalibrated')
   })
 
-  it('hardens SDK generator, iCal 75-octet folding, OpenAPI string-ID paths, KML multi-placemark, and email CRLF/scheme (#120, #137, #138, #140, #141)', () => {
+  it('hardens SDK generator, iCal 75-octet folding, OpenAPI string-ID paths, KML multi-placemark, and email CRLF/scheme (#120, #137, #138, #140, #141)', async () => {
     const sdk = generateTypeScriptSdkSource('https://openfarm.ing')
     expect(sdk).toContain('"https://openfarm.ing"')
     const safeFallback = generateTypeScriptSdkSource("javascript:alert('x')")
@@ -506,7 +506,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
       expect(parsed.parcels[1]!.name).toBe('Schlag Sued')
     }
 
-    const email = composeWeeklyHoldingDigest({
+    const email = await composeWeeklyHoldingDigest({
       recipientName: 'Farmer',
       farmName: 'Hof\r\nBcc:evil@example.com',
       locale: 'en',

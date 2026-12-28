@@ -1,6 +1,6 @@
 import type { ExpiryWarning } from '../Support/security/insurance'
 import type { SiteLocale } from '../Support/translations'
-import { escapeMarkup } from '../Support/markup'
+import { template } from '@stacksjs/email'
 import { countText, fillPlaceholders, formatDateTime, formatDay, formatNumber, translationsFor } from '../Support/translations'
 
 /**
@@ -62,7 +62,7 @@ function warningText(warning: ExpiryWarning, locale: SiteLocale): string {
     : countText(warning.daysLeft!, copy.permitExpiresOne, copy.permitExpiresOther)
 }
 
-export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject: string, text: string, html: string } {
+export async function composeWeeklyHoldingDigest(input: WeeklyDigestInput): Promise<{ subject: string, text: string, html: string }> {
   const { locale } = input
   const strings = translationsFor(locale)
   const copy = strings.weeklyDigestEmail
@@ -98,25 +98,24 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
     ...links.map(([label, url]) => `${label}: ${url}`),
   ].join('\n')
 
-  const cell = 'padding:6px 8px;border-bottom:1px solid #e4e9db;'
-  const link = ([label, url]: [string, string], style: string) => `<a href="${escapeMarkup(url)}" style="${style}">${escapeMarkup(label)}</a>`
-  const html = [
-    `<div lang="${locale}" style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;">`,
-    `<h1 style="font-size:20px;margin:0 0 8px;">${escapeMarkup(subject)}</h1>`,
-    `<p style="color:#4c5745;">${escapeMarkup(greeting)} ${escapeMarkup(copy.intro)}</p>`,
-    '<table style="width:100%;border-collapse:collapse;margin:14px 0;">',
-    ...rows.map(([label, value]) => `<tr><td style="${cell}"><strong>${escapeMarkup(label)}</strong></td><td style="${cell}">${escapeMarkup(value)}</td></tr>`),
-    '</table>',
-    warnings.length > 0
-      ? `<h2 style="font-size:15px;">${escapeMarkup(copy.attention)}</h2><ul>${warnings.map(warning => `<li>${escapeMarkup(warning)}</li>`).join('')}</ul>`
-      : '',
-    waiting.length > 0
-      ? `<h2 style="font-size:15px;">${escapeMarkup(copy.waitingEnds)}</h2><ul>${waiting.map(line => `<li>${escapeMarkup(line)}</li>`).join('')}</ul><p style="font-size:13px;color:#4c5745;">${escapeMarkup(copy.waitingNote)}</p>`
-      : '',
-    `<p style="margin-top:16px;">${link(links[0]!, 'color:#b34614;font-weight:600;')}</p>`,
-    `<p style="margin-top:24px;font-size:12px;color:#525d4a;">${links.slice(1).map(entry => link(entry, 'color:#525d4a;')).join(' &middot; ')}</p>`,
-    '</div>',
-  ].join('')
+  const { html } = await template('weekly-digest', {
+    subject,
+    variables: {
+      lang: locale,
+      farm,
+      heading: fillPlaceholders(copy.heading, { date: formatDay(input.week, locale) }, locale),
+      greeting,
+      intro: copy.intro,
+      rows,
+      attention: copy.attention,
+      warnings,
+      waitingTitle: copy.waitingEnds,
+      waiting,
+      waitingNote: copy.waitingNote,
+      button: links[0],
+      links: links.slice(1),
+    },
+  })
 
   return { subject, text, html }
 }

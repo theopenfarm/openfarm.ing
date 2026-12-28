@@ -9,6 +9,8 @@ interface MailLayoutProps {
   preheader?: string
   lang?: string
   photo?: string
+  /** A colored strip on top of the card: something is wrong, or something is ahead. */
+  tone?: 'alert' | 'notice'
 }
 
 const props = defineProps<MailLayoutProps>()
@@ -22,6 +24,7 @@ const preheader = props.preheader || ''
 const site = 'https://openfarm.ing'
 const pagesUrl = lang === 'en' ? site : `${site}/${lang}`
 const photoUrl = props.photo ? `${site}/images/email/${props.photo}.jpg` : ''
+const stripColor = { alert: '#b3201a', notice: '#b8740f' }[props.tone] || ''
 const year = new Date().getFullYear()
 const font = '-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,\'Helvetica Neue\',Arial,sans-serif'
 const headCss = [
@@ -76,6 +79,11 @@ const headCss = [
           <tr>
             <td>
               <table role="presentation" class="mail-card" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:separate;background-color:#ffffff;border:1px solid #d5ddc9;border-radius:16px;overflow:hidden;">
+                @if (stripColor)
+                <tr>
+                  <td height="8" style="height:8px;font-size:0;line-height:0;background-color:{{ stripColor }};border-radius:15px 15px 0 0;">&nbsp;</td>
+                </tr>
+                @endif
                 @if (photoUrl)
                 <tr>
                   <td style="font-size:0;line-height:0;background-color:#93a386;border-radius:15px 15px 0 0;"><img src="{{ photoUrl }}" width="580" alt="" style="display:block;width:100%;height:auto;border:0;border-radius:15px 15px 0 0;"></td>

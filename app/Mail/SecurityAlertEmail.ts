@@ -1,6 +1,8 @@
+import type { TemplateVariables } from '@stacksjs/email'
 import type { UpkeepItem } from '../Support/notifications/upkeep'
 import type { SiteLocale } from '../Support/translations'
-import { escapeMarkup } from '../Support/markup'
+import { template } from '@stacksjs/email'
+import { log } from '@stacksjs/logging'
 import { countText, fillPlaceholders, formatDateTime, formatDay, formatFixed, formatTime, translationsFor } from '../Support/translations'
 
 /** What an alert email says. Each kind carries only the facts its text prints. */
@@ -155,7 +157,18 @@ function content(facts: AlertFacts, locale: SiteLocale): { title: string, body: 
   }
 }
 
-export function composeSecurityAlertEmail(input: SecurityAlertEmailInput): { subject: string, text: string, html: string } {
+/** The designed version, or nothing: an alert goes out as plain text rather than not at all. */
+async function alertHtml(variables: TemplateVariables, subject: string): Promise<string | undefined> {
+  try {
+    return (await template('security-alert', { subject, variables })).html || undefined
+  }
+  catch (error) {
+    log.error(`[alerts] the alert email could not be laid out and goes out as text: ${error instanceof Error ? error.message : String(error)}`)
+    return undefined
+  }
+}
+
+export async function composeSecurityAlertEmail(input: SecurityAlertEmailInput): Promise<{ subject: string, text: string, html?: string }> {
   const { locale } = input
   const copy = translationsFor(locale).securityAlertEmail
   const farm = plain(input.farmName)
@@ -181,18 +194,22 @@ export function composeSecurityAlertEmail(input: SecurityAlertEmailInput): { sub
     reason,
   ].join('\n')
 
-  const html = [
-    `<div lang="${locale}" style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;">`,
-    `<p style="background:${notice ? '#8a4b10' : '#991b1b'};color:#ffffff;padding:8px 12px;border-radius:6px;font-weight:700;margin:0 0 12px;">${escapeMarkup(subject)}</p>`,
-    ...(lead ? [`<p style="margin:0 0 12px;font-weight:600;">${escapeMarkup(lead)}</p>`] : []),
-    `<p style="margin:0 0 12px;">${escapeMarkup(body)}</p>`,
-    '<table style="border-collapse:collapse;margin:0 0 14px;">',
-    ...table.map(([name, value]) => `<tr><td style="padding:3px 14px 3px 0;color:#4c5745;">${escapeMarkup(name)}</td><td style="padding:3px 0;">${escapeMarkup(value)}</td></tr>`),
-    '</table>',
-    ...(input.consoleUrl ? [`<p><a href="${escapeMarkup(input.consoleUrl)}" style="display:inline-block;padding:10px 14px;background:#b34614;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">${escapeMarkup(copy.openConsole)}</a></p>`] : []),
-    `<p style="margin:14px 0 0;font-size:13px;color:#4c5745;">${escapeMarkup(reason)}</p>`,
-    '</div>',
-  ].join('')
-
-  return { subject, text, html }
+  return {
+    subject,
+    text,
+    html: await alertHtml({
+      lang: locale,
+      tone: notice ? 'notice' : 'alert',
+      farm,
+      heading: title,
+      lead,
+      body,
+      rows: table,
+      // What needs looking after is told in sentences, too long for a second column.
+      stacked: input.facts.kind === 'upkeep',
+      buttonText: copy.openConsole,
+      buttonUrl: input.consoleUrl ?? '',
+      reason,
+    }, subject),
+  }
 }

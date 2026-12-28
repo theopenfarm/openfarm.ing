@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { tmpdir } from 'node:os'
 import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
 import { mail } from '@stacksjs/email'
@@ -89,10 +90,10 @@ assert.deepEqual((facts[0] as { fields: unknown }).fields, [
 
 // 5. The emails read as notices, in the reader's language, and go out.
 const compose = (payload: unknown, locale: 'en' | 'de' | 'nl') => composeSecurityAlertEmail({ facts: payload as never, farmName: 'Orchard', recipient: 'owner', locale, consoleUrl: 'https://openfarm.ing/dashboard/weather' })
-const german = compose(facts[0], 'de')
+const german = await compose(facts[0], 'de')
 assert(german.subject.includes('Frost heute Nacht erwartet'), german.subject)
 assert(german.text.includes('Slope: -2,5 °C gegen 06:00') || german.text.includes('−2,5 °C gegen 06:00'), german.text)
-const upkeep = compose({ kind: 'upkeep', occurredAt: new Date(start).toISOString(), items: [
+const upkeep = await compose({ kind: 'upkeep', occurredAt: new Date(start).toISOString(), items: [
   { code: 'permit', daysLeft: 1 },
   { code: 'battery', sensor: 'Gate <1>', percent: 8 },
   { code: 'water', source: 'Well', year: 2026, percent: 95 },
@@ -102,7 +103,14 @@ const upkeep = compose({ kind: 'upkeep', occurredAt: new Date(start).toISOString
 ] }, 'en')
 for (const line of ['expires in 1 day.', 'Gate <1>: 8% left', 'Well: 95% of the 2026 allowance is used', 'edge-1: the key is 200 days old', 'at entry 7.', '2 treatments have a date'])
   assert(upkeep.text.includes(line), `${line}\n${upkeep.text}`)
-assert(upkeep.html.includes('Gate &lt;1&gt;'))
+assert(upkeep.html!.includes('Gate &lt;1&gt;'))
+assert(german.html!.includes('lang="de"') && german.html!.includes('href="https://openfarm.ing/dashboard/weather"'))
+// An alert that cannot be laid out goes out as text, never not at all.
+const templates = process.cwd()
+process.chdir(tmpdir())
+const bare = await compose(facts[0], 'de').finally(() => process.chdir(templates))
+assert.equal(bare.text, german.text)
+assert.equal(bare.html, undefined)
 assert(!/\{\w+\}/.test(upkeep.text + german.text), 'every placeholder is filled')
 const sent = await deliverDueAlerts({ farmId: 1, now: new Date('2027-04-11T16:00:00Z') })
 assert.equal(sent.failed, 0)
@@ -112,7 +120,7 @@ assert.equal(waitingDeliveries(1).length, 0)
 const key = (id: string, days: number | null, revokedAt: string | null = null) => ({ id, label: `Key ${id}`, expiresAt: days === null ? null : new Date(start + days * 86_400_000).toISOString(), revokedAt })
 const keyDay = (day: number) => tellOwnerOnce(2, 'api-keys', apiKeyNotices([key('a', 30), key('b', null), key('c', 5, new Date(start).toISOString())], new Date(start + day * 86_400_000)), new Date(start + day * 86_400_000))
 assert.deepEqual([0, 22, 23, 25, 29, 30, 31].map(keyDay), [false, false, true, false, true, false, false])
-const stopped = compose({ kind: 'upkeep', occurredAt: new Date(start).toISOString(), items: [
+const stopped = await compose({ kind: 'upkeep', occurredAt: new Date(start).toISOString(), items: [
   { code: 'webhook_paused', webhook: 'Alarm centre', creatorLeft: false },
   { code: 'webhook_paused', webhook: 'Old adviser', creatorLeft: true },
   { code: 'api_key', label: 'FMIS', daysLeft: 1 },
