@@ -229,6 +229,14 @@ const [sample] = await db.selectFrom('farm_profiles').select(['slug']).where('so
 const example = await farmView(sample!.slug, { token: guest.token })
 safe(example, 'example farm')
 assert(example.includes('{t:farms.sampleNote}') && !example.includes('/reviews"') && !example.includes('/report"') && !example.includes('{t:farms.claimCta}') && example.includes('<img src="/api/farm-profiles/') && example.includes('id="product-') && !example.includes('#write'))
+// Photos are shown in a size that fits, wherever they are, and open whole.
+for (const [where, html] of [['farm page', example], ['directory', main(await renderPage('farms'))]] as const) {
+  const shown = [...html.matchAll(/<img[^>]*\bsrc="(\/api\/farm-profiles\/[^"]+\/photos\/[^"]+)"[^>]*>/g)]
+  assert(shown.length > 0, `${where} has photos`)
+  for (const [tag, address] of shown)
+    assert(/\?width=\d+$/.test(address!) && /srcset="[^"]+\?width=320 320w, [^"]+ 1280w"\s+sizes="[^"{]+"/.test(tag), `${where}: ${tag}`)
+}
+assert(/<a href="\/api\/farm-profiles\/[^"?]+\/photos\/\d+"/.test(example), 'a photo opens whole')
 assert(!(await renderPage('farms/[slug]', { path: `farms/${sample!.slug}`, params: { slug: sample!.slug } })).includes('LocalBusiness'), 'search engines are not told it is a business')
 
 console.log(JSON.stringify({ oracle: 'farm-pages-render' }))

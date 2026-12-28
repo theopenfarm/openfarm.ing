@@ -1,10 +1,12 @@
 <script server>
 // One post by a farm. The including page passes `post`, and `named` when the farm is not clear from the page.
 const postPath = require('node:path')
+const postPhotos = await import(postPath.join(process.cwd(), 'app/Support/farms/photo-sizes.ts'))
 const postStrings = await import(postPath.join(process.cwd(), 'app/Support/translations.ts'))
 const postDay = postStrings.formatDay(post.createdAt)
 const postHappens = post.happensOn ? postStrings.fillPlaceholders(postStrings.pageTranslations().farms.happensOn, { day: postStrings.formatDay(post.happensOn) }) : ''
-const postPicture = post.photoId ? `/api/farm-profiles/${post.farmSlug}/photos/${post.photoId}` : ''
+const postPicture = post.photoId ? postPhotos.photoHref(post.farmSlug, post.photoId, 640) : ''
+const postSet = post.photoId ? postPhotos.photoSrcset(post.farmSlug, post.photoId) : ''
 const postNamed = typeof named !== 'undefined' && named === true
 </script>
 
@@ -21,6 +23,6 @@ const postNamed = typeof named !== 'undefined' && named === true
   @endif
   <p class="mt-1.5 max-w-[68ch] leading-relaxed text-[0.94rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ post.body }}</p>
   @if (postPicture)
-    <img src="{{ postPicture }}" alt="{{ post.photoCaption }}" width="960" height="640" loading="lazy" decoding="async" class="block mt-3 w-full max-w-[36rem] h-auto max-h-[26rem] object-cover rounded-[10px]">
+    <img src="{{ postPicture }}" srcset="{{ postSet }}" sizes="(min-width: 640px) 576px, 100vw" alt="{{ post.photoCaption }}" width="960" height="640" loading="lazy" decoding="async" class="block mt-3 w-full max-w-[36rem] h-auto max-h-[26rem] object-cover rounded-[10px]">
   @endif
 </article>

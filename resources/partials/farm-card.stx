@@ -5,10 +5,13 @@ const cardPath = require('node:path')
 const cardPresent = await import(cardPath.join(process.cwd(), 'app/Support/farms/present.ts'))
 const cardFields = await import(cardPath.join(process.cwd(), 'app/Support/farms/fields.ts'))
 const cardProfiles = await import(cardPath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
+const cardPhotos = await import(cardPath.join(process.cwd(), 'app/Support/farms/photo-sizes.ts'))
 const cardStrings = await import(cardPath.join(process.cwd(), 'app/Support/translations.ts'))
 const cardCopy = cardStrings.pageTranslations()
 const cardWide = typeof wide !== 'undefined' && wide === true
-const cardPicture = farm.cover ? `/api/farm-profiles/${farm.slug}/photos/${farm.cover.id}` : `/api/farm-profiles/${farm.slug}/cover.svg`
+const cardPicture = farm.cover ? cardPhotos.photoHref(farm.slug, farm.cover.id, 640) : `/api/farm-profiles/${farm.slug}/cover.svg`
+const cardSet = farm.cover ? cardPhotos.photoSrcset(farm.slug, farm.cover.id) : ''
+const cardSizes = cardWide ? '(min-width: 640px) 400px, 100vw' : '(min-width: 1024px) 390px, (min-width: 640px) 50vw, 100vw'
 const cardAlt = farm.cover ? farm.cover.caption : ''
 const cardPlace = cardPresent.placeText(farm)
 const cardProducts = farm.products.slice(0, 5).join(', ')
@@ -20,7 +23,7 @@ const cardFollowers = farm.followers > 0 ? cardStrings.countText(farm.followers,
 </script>
 
 <article class="relative flex flex-col {{ cardWide ? 'sm:flex-row' : '' }} overflow-hidden bg-[var(--panel)] border border-[var(--line)] hover:border-[var(--line-strong)] rounded-[10px]">
-  <img src="{{ cardPicture }}" alt="{{ cardAlt }}" width="640" height="360" loading="lazy" decoding="async" class="block w-full h-auto object-cover aspect-[16/9] {{ cardWide ? 'sm:w-[15rem] sm:h-auto sm:min-h-[12rem] sm:aspect-auto sm:shrink-0' : '' }}">
+  <img src="{{ cardPicture }}" @if (cardSet) srcset="{{ cardSet }}" sizes="{{ cardSizes }}" @endif alt="{{ cardAlt }}" width="640" height="360" loading="lazy" decoding="async" class="block w-full h-auto object-cover aspect-[16/9] {{ cardWide ? 'sm:w-[15rem] sm:h-auto sm:min-h-[12rem] sm:aspect-auto sm:shrink-0' : '' }}">
   <div class="flex flex-1 flex-col p-5 min-w-0">
     <h3 class="text-[1.15rem] break-words">
       @if (farm.mark)

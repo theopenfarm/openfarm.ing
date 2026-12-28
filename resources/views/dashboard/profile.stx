@@ -7,6 +7,7 @@ const profiles = await import(nodePath.join(process.cwd(), 'app/Support/farms/pr
 const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fields.ts'))
 const present = await import(nodePath.join(process.cwd(), 'app/Support/farms/present.ts'))
 const photos = await import(nodePath.join(process.cwd(), 'app/Support/farms/photos.ts'))
+const photoSizes = await import(nodePath.join(process.cwd(), 'app/Support/farms/photo-sizes.ts'))
 const goods = await import(nodePath.join(process.cwd(), 'app/Support/farms/products.ts'))
 const locations = await import(nodePath.join(process.cwd(), 'app/Support/farms/location.ts'))
 const mapPage = await import(nodePath.join(process.cwd(), 'app/Support/farms/map-page.ts'))
@@ -85,9 +86,9 @@ const progressText = strings.fillPlaceholders(copy.farmEditor.progress, { percen
 const STEP_ANCHORS = { tagline: 'basics', about: 'basics', cover: 'photos', logo: 'photos', place: 'contact', map: 'map', contact: 'contact', products: 'products', offers: 'offer', hours: 'hours', gallery: 'photos', post: 'posts' }
 const steps = progress.open.slice(0, 4).map(id => ({ id, href: `#${STEP_ANCHORS[id]}` }))
 const online = page?.status === 'published'
-const photoUrl = id => `/api/farm-profiles/${page?.slug}/photos/${id}`
+const photoUrl = (id, width) => photoSizes.photoHref(page?.slug ?? '', id, width)
 const pictures = page
-  ? [page.cover, page.logo, ...page.gallery].filter(Boolean).map(photo => ({ ...photo, url: photoUrl(photo.id), name: photo.caption || copy.farmEditor.photoKind[photo.kind] }))
+  ? [page.cover, page.logo, ...page.gallery].filter(Boolean).map(photo => ({ ...photo, url: photoUrl(photo.id, 640), name: photo.caption || copy.farmEditor.photoKind[photo.kind] }))
   : []
 const galleryText = strings.fillPlaceholders(copy.farmEditor.galleryCount, { count: page?.gallery.length ?? 0, max: photos.MAX_GALLERY })
 const days = present.weekdayNames().map((day, index) => ({ day, name: `day_${index}`, value: page?.hours ? fields.dayHoursText(page.hours[index] ?? []) : '' }))
@@ -98,7 +99,7 @@ const monthsShort = present.monthNames(strings.pageLocale(), 'short')
 const seasonOf = season => monthsShort.map((name, index) => ({ name, field: `month_${index + 1}`, on: season.includes(index + 1) }))
 // The last form of the list is empty, for a new product.
 const catalog = page
-  ? [...page.catalog.map(product => ({ ...product, icon: fields.CATEGORY_ICONS[product.category], saveLabel: `${copy.farmEditor.save}: ${product.name}`, rowLabel: [product.name, copy.farms.availability[product.availability], present.priceText(product.priceCents, product.unit)].filter(Boolean).join(', '), price: present.priceField(product.priceCents), months: seasonOf(product.season), photoUrl: product.photo ? photoUrl(product.photo.id) : '', priceLine: present.priceText(product.priceCents, product.unit) })),
+  ? [...page.catalog.map(product => ({ ...product, icon: fields.CATEGORY_ICONS[product.category], saveLabel: `${copy.farmEditor.save}: ${product.name}`, rowLabel: [product.name, copy.farms.availability[product.availability], present.priceText(product.priceCents, product.unit)].filter(Boolean).join(', '), price: present.priceField(product.priceCents), months: seasonOf(product.season), photoUrl: product.photo ? photoUrl(product.photo.id, 320) : '', priceLine: present.priceText(product.priceCents, product.unit) })),
       { id: 0, name: '', category: 'vegetables', icon: '', saveLabel: copy.farmEditor.productAdd, rowLabel: copy.farmEditor.productAdd, description: '', price: '', unit: '', availability: 'available', months: seasonOf([]), photoUrl: '', priceLine: '', hidden: false }]
   : []
 const catalogText = strings.fillPlaceholders(copy.farmEditor.catalogCount, { count: page?.catalog.length ?? 0, max: goods.MAX_PRODUCTS })
@@ -107,7 +108,7 @@ const position = page && farm ? await locations.exactPosition(farm.id) : null
 const precision = page?.location?.precision ?? 'area'
 const assets = mapPage.mapAssets()
 const posts = (page?.posts ?? []).map(post => ({ ...post, day: strings.formatDay(post.createdAt) }))
-const reviews = (page?.reviews.reviews ?? []).map(review => ({ ...review, day: strings.formatDay(review.createdAt), pictures: review.photos.map(photo => ({ url: photoUrl(photo.id), alt: strings.fillPlaceholders(copy.farms.reviewPhotoAlt, { person: review.person || copy.farms.somebody }) })), starsLabel: strings.fillPlaceholders(copy.farms.starsAria, { rating: review.rating }) }))
+const reviews = (page?.reviews.reviews ?? []).map(review => ({ ...review, day: strings.formatDay(review.createdAt), pictures: review.photos.map(photo => ({ url: photoUrl(photo.id, 320), alt: strings.fillPlaceholders(copy.farms.reviewPhotoAlt, { person: review.person || copy.farms.somebody }) })), starsLabel: strings.fillPlaceholders(copy.farms.starsAria, { rating: review.rating }) }))
 const reviewsPage = number => `/dashboard/profile?farm=${farm?.id}${number > 1 ? `&reviews=${number}` : ''}#reviews`
 const reviewPages = strings.fillPlaceholders(copy.farms.pageOf, { page: page?.reviews.page ?? 1, pages: page?.reviews.pages ?? 1 })
 const followersText = page ? strings.countText(page.followers, copy.farms.followersOne, copy.farms.followersOther) : ''

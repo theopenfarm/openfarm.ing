@@ -3,6 +3,7 @@
 const goodsPath = require('node:path')
 const goodsPresent = await import(goodsPath.join(process.cwd(), 'app/Support/farms/present.ts'))
 const goodsFields = await import(goodsPath.join(process.cwd(), 'app/Support/farms/fields.ts'))
+const goodsPhotos = await import(goodsPath.join(process.cwd(), 'app/Support/farms/photo-sizes.ts'))
 const goodsStrings = await import(goodsPath.join(process.cwd(), 'app/Support/translations.ts'))
 const goodsCopy = goodsStrings.pageTranslations()
 const goodsPrice = goodsPresent.priceText(product.priceCents, product.unit)
@@ -15,7 +16,7 @@ const goodsRating = product.rating === null ? '' : goodsStrings.fillPlaceholders
 
 <article id="product-{{ product.id }}" class="flex flex-col h-full overflow-hidden bg-[var(--panel)] border border-[var(--line)] rounded-[10px] scroll-mt-24">
   @if (product.photo)
-    <img src="/api/farm-profiles/{{ farm.slug }}/photos/{{ product.photo.id }}" alt="{{ product.photo.caption }}" width="480" height="320" loading="lazy" decoding="async" class="block w-full h-auto object-cover aspect-[3/2]">
+    <img src="{{ goodsPhotos.photoHref(farm.slug, product.photo.id, 640) }}" srcset="{{ goodsPhotos.photoSrcset(farm.slug, product.photo.id) }}" sizes="(min-width: 1280px) 240px, (min-width: 1024px) 350px, (min-width: 640px) 50vw, 100vw" alt="{{ product.photo.caption }}" width="480" height="320" loading="lazy" decoding="async" class="block w-full h-auto object-cover aspect-[3/2]">
   @endif
   <div class="flex flex-1 flex-col p-4">
     <div class="flex gap-3 items-start">

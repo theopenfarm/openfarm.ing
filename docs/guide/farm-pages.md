@@ -36,7 +36,9 @@ person's email address is confirmed. The address of a page never changes, even
 when the farm is renamed, so printed QR codes keep working.
 
 Photos are made smaller in the browser, and the server removes everything but
-the picture, including where it was taken. A page without a cover photo gets a
+the picture, including where it was taken. Pages show each photo in a size that
+fits its place, so a card on a phone loads a few dozen kilobytes instead of the
+whole picture. Opening a photo shows it whole. A page without a cover photo gets a
 drawn landscape that fits what the farm grows, always the same one.
 
 ## On the map
