@@ -246,6 +246,30 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/dashboard/trees/shipments/bulk': { post: { summary: 'Bulk-advance open harvest boxes on a holding to packed or shipped' } },
       '/api/dashboard/trees/shipments/export': { get: { summary: 'Export holding harvest shipments as a formula-safe CSV shipping manifest' } },
       '/api/dashboard/trees/shipments/{id}': { post: { summary: 'Update harvest, packing, or carrier tracking status of a tree shipment' } },
+      '/api/farm-profiles': { get: { summary: 'Search the public farm directory by name, region, practice or offer', public: true } },
+      '/api/farm-profiles/suggest': { post: { summary: 'Suggest a farm for the directory, to be checked before it is listed' } },
+      '/api/farm-profiles/claims/{id}/verify': { post: { summary: 'Prove an open claim on a farm with the emailed code or the file on its website' } },
+      '/api/farm-profiles/claims/{id}/withdraw': { post: { summary: 'Withdraw your own open claim on a farm' } },
+      '/api/farm-profiles/{slug}': { get: { summary: 'Get one farm\'s public page with its photos, posts and reviews', public: true } },
+      '/api/farm-profiles/{slug}/updates.xml': { get: { summary: 'Atom 1.0 XML feed of what a farm posted', public: true } },
+      '/api/farm-profiles/{slug}/qr.svg': { get: { summary: 'QR code that leads to a farm\'s public page, as SVG', public: true } },
+      '/api/farm-profiles/{slug}/photos/{id}': { get: { summary: 'A picture from a farm\'s public page, as JPEG', public: true } },
+      '/api/farm-profiles/{slug}/claim': { post: { summary: 'Claim a listed farm by email code, website file or a check by our team' } },
+      '/api/farm-profiles/{slug}/follow': { post: { summary: 'Follow a farm, or stop with following=0' } },
+      '/api/farm-profiles/{slug}/reviews': { post: { summary: 'Review a farm, or change your own review' } },
+      '/api/farm-profiles/{slug}/reviews/remove': { post: { summary: 'Remove your own review of a farm' } },
+      '/api/farm-profiles/{slug}/report': { post: { summary: 'Report a farm page, or a photo, post or review on it, with or without an account', public: true } },
+      '/api/dashboard/profile': { post: { summary: 'Save one section of a holding\'s public page' } },
+      '/api/dashboard/profile/start': { post: { summary: 'Start the public page of a holding as a draft' } },
+      '/api/dashboard/profile/publish': { post: { summary: 'Put a holding\'s public page online, or take it offline with published=0' } },
+      '/api/dashboard/profile/photos': { post: { summary: 'Add a cover, logo or gallery photo to a holding\'s public page' } },
+      '/api/dashboard/profile/photos/{id}': { post: { summary: 'Caption or remove a photo on a holding\'s public page' } },
+      '/api/dashboard/profile/posts': { post: { summary: 'Post news, a harvest, an offer or an event and tell the followers' } },
+      '/api/dashboard/profile/posts/{id}/remove': { post: { summary: 'Remove a post from a holding\'s public page' } },
+      '/api/dashboard/profile/reviews/{id}/reply': { post: { summary: 'Answer a review of a holding, or take the answer back' } },
+      '/api/dashboard/community/claims/{id}': { post: { summary: 'Approve or reject a claim on a farm, as an administrator' } },
+      '/api/dashboard/community/listings/{id}': { post: { summary: 'Put a suggested farm online, decline it, or hide or restore a page, as an administrator' } },
+      '/api/dashboard/community/reports/{id}': { post: { summary: 'Settle a report about a farm page, as an administrator' } },
       '/api/payments/webhooks/stripe': { post: { summary: 'Verify and reconcile signed Stripe Checkout and subscription webhooks', public: true } },
       '/api/dashboard/seasons': { post: { summary: 'Add a crop season (yield, price, costs) to a field' } },
       '/api/dashboard/seasons/{id}': { post: { summary: 'Change a crop season' } },
@@ -680,6 +704,24 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
   ])
 
   const sessionOnlyOps = new Set<string>([
+    'POST /api/farm-profiles/suggest',
+    'POST /api/farm-profiles/claims/{id}/verify',
+    'POST /api/farm-profiles/claims/{id}/withdraw',
+    'POST /api/farm-profiles/{slug}/claim',
+    'POST /api/farm-profiles/{slug}/follow',
+    'POST /api/farm-profiles/{slug}/reviews',
+    'POST /api/farm-profiles/{slug}/reviews/remove',
+    'POST /api/dashboard/profile',
+    'POST /api/dashboard/profile/start',
+    'POST /api/dashboard/profile/publish',
+    'POST /api/dashboard/profile/photos',
+    'POST /api/dashboard/profile/photos/{id}',
+    'POST /api/dashboard/profile/posts',
+    'POST /api/dashboard/profile/posts/{id}/remove',
+    'POST /api/dashboard/profile/reviews/{id}/reply',
+    'POST /api/dashboard/community/claims/{id}',
+    'POST /api/dashboard/community/listings/{id}',
+    'POST /api/dashboard/community/reports/{id}',
     'POST /api/auth/verification-notification',
     'GET /api/herding',
     'POST /api/herding/preflight',
@@ -811,6 +853,13 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     '/api/herding/veterinary/{id}/void',
   ])
   const createdPostPaths = new Set([
+    '/api/farm-profiles/suggest',
+    '/api/farm-profiles/{slug}/claim',
+    '/api/farm-profiles/{slug}/reviews',
+    '/api/farm-profiles/{slug}/report',
+    '/api/dashboard/profile/start',
+    '/api/dashboard/profile/photos',
+    '/api/dashboard/profile/posts',
     '/api/demo-requests',
     '/api/dashboard/fields',
     '/api/dashboard/fields/import-geo',
@@ -913,8 +962,10 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
                 ? 'application/xml'
                 : pathKey === '/api/agriculture/survey-evidence/{evidenceId}/files/{fileId}'
                   ? 'application/octet-stream'
-                  : pathKey === '/api/dashboard/detections/{id}/photo'
+                  : pathKey === '/api/dashboard/detections/{id}/photo' || pathKey === '/api/farm-profiles/{slug}/photos/{id}'
                     ? 'image/jpeg'
+                    : pathKey === '/api/farm-profiles/{slug}/qr.svg'
+                      ? 'image/svg+xml'
                   : (pathKey === '/api/herding/export' || pathKey === '/api/dashboard/detections/export' || pathKey === '/api/herding/register-export')
                       ? 'text/csv'
                       : 'application/json'

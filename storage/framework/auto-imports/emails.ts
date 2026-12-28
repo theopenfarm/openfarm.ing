@@ -7,6 +7,7 @@
 export const emails = {
   'account-exists': '../../../resources/emails/account-exists.stx',
   'email-verification': '../../../resources/emails/email-verification.stx',
+  'farm-notice': '../../../resources/emails/farm-notice.stx',
   'password-changed': '../../../resources/emails/password-changed.stx',
   'password-reset': '../../../resources/emails/password-reset.stx',
   'subscription-confirm-request': '../../../resources/emails/subscription-confirm-request.stx',

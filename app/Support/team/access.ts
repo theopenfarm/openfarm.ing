@@ -27,6 +27,9 @@ export interface FarmTeamMemberGrant {
  * `lone_worker:self` is the safety timer for one's own shift. Whoever works on
  * the holding has it, also through a grant for some of its fields only.
  *
+ * `profile:write` is for the farm's public page: what it says to everybody is
+ * for whoever runs the farm, not for a contractor or an adviser.
+ *
  * `fleet:ticket` is for reporting the outcome of a work ticket issued to one's
  * own address. Dispatching tickets and settling a review need `fleet:write`.
  */
@@ -55,6 +58,7 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
     'calendar:read',
     'sustainability:read',
     'webhooks:manage',
+    'profile:write',
     'lone_worker:self',
   ],
   agronomist: [

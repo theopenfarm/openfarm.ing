@@ -1370,7 +1370,7 @@ export async function buildUserHarvestCalendarIcs(userId: number, userName?: str
   return buildHoldingCalendarIcs(calLabel, events)
 }
 
-function escapeXml(value: string): string {
+export function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -1380,7 +1380,7 @@ function escapeXml(value: string): string {
     .replace(/[\u2014\u2013]/g, '-')
 }
 
-function toAtomIso(raw: string | null | undefined, fallback: string): string {
+export function toAtomIso(raw: string | null | undefined, fallback: string): string {
   if (!raw)
     return fallback
   const parsed = new Date(raw.includes('T') ? raw : `${raw}T12:00:00Z`)

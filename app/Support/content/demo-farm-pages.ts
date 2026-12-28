@@ -1,0 +1,105 @@
+import type { FarmOffer, FarmPractice, OpeningHours, PostKind } from '../farms/fields'
+import { DEMO_ARABLE_FARM } from './demo-arable'
+import { DEMO_FARM } from './demo-field'
+import { DEMO_LIVESTOCK_FARM } from './demo-livestock'
+
+/**
+ * The public pages of the three made-up demonstration farms.
+ *
+ * They show what a farm can do with its page and are labelled as examples
+ * wherever they appear. So nothing here looks like a way to reach somebody:
+ * no address, phone number or website, and no reviews.
+ */
+
+export interface DemoFarmPage {
+  farmSlug: string
+  slug: string
+  name: string
+  tagline: string
+  about: string
+  foundedYear: number
+  region: string
+  town: string
+  practices: readonly FarmPractice[]
+  offers: readonly FarmOffer[]
+  products: string
+  hours: OpeningHours | null
+  hoursNote: string
+  /** A photograph in `public/images/photos/`. */
+  cover: { file: string, caption: string }
+  gallery: readonly { file: string, caption: string }[]
+  /** Oldest first. */
+  posts: readonly { kind: PostKind, title: string, body: string, daysAgo: number }[]
+}
+
+export const DEMO_FARM_PAGES: readonly DemoFarmPage[] = [
+  {
+    farmSlug: DEMO_ARABLE_FARM.slug,
+    slug: 'landgut-weidenhof',
+    name: DEMO_ARABLE_FARM.name,
+    tagline: 'Wheat, rape and old apple varieties above the brook meadow',
+    about: 'We grow winter wheat, oilseed rape and winter barley on three fields, and look after a small orchard of standard trees that nobody else wanted to keep.\n\nThe trees are what most visitors come for. Each one can be adopted: you follow it through the year and get two boxes from its harvest.\n\nWe fly over the fields before we spray, and treat only the patches that need it.',
+    foundedYear: 1921,
+    region: DEMO_ARABLE_FARM.region,
+    town: 'Demmin',
+    practices: ['integrated', 'heritage', 'biodiversity'],
+    offers: ['farm_shop', 'box', 'visits'],
+    products: 'Apples, Pears, Apple juice, Rapeseed oil, Wheat flour, Honey',
+    hours: [[], [], [], [['14:00', '18:00']], [['09:00', '12:00'], ['14:00', '18:00']], [['09:00', '13:00']], []],
+    hoursNote: 'During the apple harvest in October also open on Sundays.',
+    cover: { file: 'orchard-frost-dawn.jpg', caption: 'The orchard on a frosty morning' },
+    gallery: [
+      { file: 'drone-over-wheat.jpg', caption: 'Looking for weeds before we spray' },
+      { file: 'farm-patchwork.jpg', caption: 'Our fields from above' },
+      { file: 'dock-field-sunrise.jpg', caption: 'The dock at sunrise' },
+    ],
+    posts: [
+      { kind: 'harvest', title: 'The Boskoop apples are in', body: 'Picked dry after a week of cool nights. They need until December to turn sweet, so the second box is worth the wait.', daysAgo: 58 },
+      { kind: 'news', title: 'Winter pruning has begun', body: 'We start with the oldest trees and leave the cuttings along the hedge for the birds.', daysAgo: 9 },
+    ],
+  },
+  {
+    farmSlug: DEMO_LIVESTOCK_FARM.slug,
+    slug: 'weidehof-sonnenau',
+    name: DEMO_LIVESTOCK_FARM.name,
+    tagline: 'Suckler cows, heifers and sheep on permanent pasture',
+    about: 'Our 28 suckler cows, 46 heifers and 118 ewes live on four paddocks of permanent pasture and are moved on before the grass gets short.\n\nWe search every meadow for fawns before we mow it. Last summer we carried two to safety.',
+    foundedYear: 1954,
+    region: DEMO_LIVESTOCK_FARM.region,
+    town: 'Peiting',
+    practices: ['pasture', 'regenerative', 'biodiversity'],
+    offers: ['box', 'visits', 'school', 'events'],
+    products: 'Beef, Lamb, Sheepskins, Hay',
+    hours: null,
+    hoursNote: 'We sell by the box after each slaughter date. New dates are posted here.',
+    cover: { file: 'herding-pasture-dawn.jpg', caption: 'The heifers on the brook meadow' },
+    gallery: [
+      { file: 'grassland-aerial.jpg', caption: 'The paddocks in June' },
+      { file: 'wildlife-dawn-meadow.jpg', caption: 'Searching for fawns before mowing' },
+    ],
+    posts: [
+      { kind: 'news', title: 'The heifers have moved to the brook meadow', body: 'Twelve minutes and one short pause, then all 46 were through the gate.', daysAgo: 47 },
+      { kind: 'offer', title: 'Lamb boxes before the spring', body: 'We pack boxes of about five kilograms with a bit of everything.', daysAgo: 13 },
+    ],
+  },
+  {
+    farmSlug: DEMO_FARM.slug,
+    slug: 'hofgut-lindenbach',
+    name: DEMO_FARM.name,
+    tagline: 'Winter wheat, treated only where it needs it',
+    about: 'This is the farm behind the example field on this website. On its 24.6 hectares of winter wheat you can see how a flight finds the weeds, and how a treatment map turns that into fewer treated hectares.',
+    foundedYear: 1898,
+    region: DEMO_FARM.region,
+    town: 'Straubing',
+    practices: ['integrated'],
+    offers: ['wholesale'],
+    products: 'Winter wheat',
+    hours: null,
+    hoursNote: '',
+    cover: { file: 'field-aerial.jpg', caption: 'Lindenbach Nord from above' },
+    gallery: [{ file: 'tractor-prescription-cab.jpg', caption: 'The treatment map in the cab' }],
+    posts: [
+      { kind: 'news', title: 'The weed map is ready', body: 'The flight over Lindenbach Nord shows where the sprayer has to go, and where it can stay off.', daysAgo: 25 },
+    ],
+  },
+]

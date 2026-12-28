@@ -63,6 +63,14 @@ declare global {
   const securityModeTone: typeof autoImports.securityModeTone
   const airworthinessTone: typeof autoImports.airworthinessTone
   const formatConfidencePct: typeof autoImports.formatConfidencePct
+  const detectionKindLabel: typeof autoImports.detectionKindLabel
+  const detectionStatusLabel: typeof autoImports.detectionStatusLabel
+  const threatKindLabel: typeof autoImports.threatKindLabel
+  const flightPurposeLabel: typeof autoImports.flightPurposeLabel
+  const currentBrowserPushState: typeof autoImports.currentBrowserPushState
+  const enableBrowserPush: typeof autoImports.enableBrowserPush
+  const disableBrowserPush: typeof autoImports.disableBrowserPush
+  const isBrowserPushSupported: typeof autoImports.isBrowserPushSupported
   const mountSecurityPlayground: typeof autoImports.mountSecurityPlayground
   const requestSurveyReceipts: typeof autoImports.requestSurveyReceipts
   const requestSurveyEvidence: typeof autoImports.requestSurveyEvidence

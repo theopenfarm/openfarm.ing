@@ -132,6 +132,19 @@ async function holdingExport(farmId: number): Promise<Record<string, unknown>> {
     .where('farm_id', '=', farmId).orderBy('id', 'asc').execute())
     .map(photo => ({ ...photo, download: photo.outcome === 'picture' ? `/api/aerials/${photo.id}` : null }))
 
+  // The public page: what the farm wrote, and the reviews everybody can read.
+  // Who follows the farm or reported its page is about those people, and is
+  // left out, as it is on the site.
+  tables.farm_profiles = await db.selectFrom('farm_profiles').selectAll().where('farm_id', '=', farmId).execute()
+  const pageIds = (tables.farm_profiles as Array<{ id: number }>).map(row => Number(row.id))
+  tables.farm_posts = pageIds.length > 0 ? await db.selectFrom('farm_posts').selectAll().where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
+  tables.farm_reviews = pageIds.length > 0 ? await db.selectFrom('farm_reviews').select(['id', 'rating', 'body', 'reply', 'replied_at', 'created_at']).where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
+  const slug = (tables.farm_profiles as Array<{ slug: string }>)[0]?.slug
+  tables.farm_photos = pageIds.length > 0
+    ? (await db.selectFrom('farm_photos').select(['id', 'kind', 'caption', 'sha256', 'byte_length', 'created_at']).where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute())
+        .map(photo => ({ ...photo, download: `/api/farm-profiles/${slug}/photos/${photo.id}` }))
+    : []
+
   // The survey files themselves can run to megabytes each: the export lists
   // them with their digest and where to download each one.
   const evidenceIds = (tables.survey_evidence as Array<{ id: number }>).map(row => Number(row.id))
@@ -183,6 +196,11 @@ export async function collectAccountExport(subject: ExportSubject): Promise<Reco
     mailPreferences: await db.selectFrom('account_preferences').selectAll().where('user_id', '=', subject.id).execute(),
     gdprRequests: await db.selectFrom('gdpr_requests').selectAll().where('subject_id', '=', subject.id).orderBy('id', 'asc').execute(),
     treeAdoptions: await db.selectFrom('tree_adoptions').selectAll().where('user_id', '=', subject.id).orderBy('id', 'asc').execute(),
+    farmsFollowed: await db.unsafe('SELECT p.name, p.slug, f.created_at FROM farm_follows f JOIN farm_profiles p ON p.id = f.farm_profile_id WHERE f.user_id = ? ORDER BY f.id', [subject.id]),
+    farmReviews: await db.unsafe('SELECT p.name AS farm, r.rating, r.body, r.reply, r.replied_at, r.created_at FROM farm_reviews r JOIN farm_profiles p ON p.id = r.farm_profile_id WHERE r.user_id = ? ORDER BY r.id', [subject.id]),
+    farmClaims: await db.unsafe('SELECT p.name AS farm, c.method, c.status, c.role, c.message, c.phone, c.decision_note, c.decided_at, c.created_at FROM farm_claims c JOIN farm_profiles p ON p.id = c.farm_profile_id WHERE c.user_id = ? ORDER BY c.id', [subject.id]),
+    farmReports: await db.unsafe('SELECT p.name AS farm, r.subject, r.reason, r.details, r.status, r.created_at FROM farm_reports r JOIN farm_profiles p ON p.id = r.farm_profile_id WHERE r.reporter_user_id = ? ORDER BY r.id', [subject.id]),
+    farmsSuggested: await db.selectFrom('farm_profiles').select(['name', 'slug', 'status', 'source_url', 'created_at']).where('suggested_by', '=', subject.id).orderBy('id', 'asc').execute(),
     // Access other farmers gave this address to their holdings, once it is proven to be this person's.
     accessGrantedToYou: subject.emailVerified && address ? listDelegatedGrantsForEmail(address) : [],
     holdings,

@@ -5,6 +5,7 @@ import { env } from '@stacksjs/env'
 import { ExitCode } from '@stacksjs/types'
 import { addArableOrchardHolding, addLivestockHolding, addSampleRecordings, enrichDemonstrationOperations, layOutDemonstrationFields, seedLocalAdminAccounts } from '../Support/demo-holdings'
 import { tidyDemonstrationRecords } from '../Support/demo-records'
+import { publishSampleFarmPages } from '../Support/farms/samples'
 import { grantSupportViewToExistingAdmins } from '../Support/impersonation'
 
 export default function (cli: CLI) {
@@ -24,6 +25,7 @@ export default function (cli: CLI) {
         const tidied = await tidyDemonstrationRecords()
         const enriched = await enrichDemonstrationOperations()
         const recordings = await addSampleRecordings()
+        const pages = await publishSampleFarmPages()
 
         let adminSummary = ''
         if (options?.seedAdmins) {
@@ -44,7 +46,7 @@ export default function (cli: CLI) {
           supportViewSummary = `, support-view granted to ${granted.length} admin(s)`
         }
 
-        log.success(`Demonstration holdings: ${livestock ? 'livestock added' : 'livestock ready'}, ${arable ? 'arable/orchard added' : 'arable/orchard ready'}, ${moved} field(s) laid out, ${tidied} record(s) put in order, ${enriched} operational item(s) enriched, ${recordings} sample recording(s) added${adminSummary}${supportViewSummary}`)
+        log.success(`Demonstration holdings: ${livestock ? 'livestock added' : 'livestock ready'}, ${arable ? 'arable/orchard added' : 'arable/orchard ready'}, ${moved} field(s) laid out, ${tidied} record(s) put in order, ${enriched} operational item(s) enriched, ${recordings} sample recording(s) added, ${pages} sample farm page(s) published${adminSummary}${supportViewSummary}`)
         await log.flush()
         process.exit(ExitCode.Success)
       }

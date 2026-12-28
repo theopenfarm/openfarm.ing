@@ -14,6 +14,8 @@ export interface ConsoleSection {
   perField?: true
   /** Shows only what the signed-in person owns, whatever a grant says. */
   ownerOnly?: true
+  /** For Open Farming's own staff. */
+  staffOnly?: true
   /** The address without the holding, for a page about all of them. */
   everyHolding?: true
 }
@@ -54,10 +56,12 @@ export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'ho
   {
     id: 'holding',
     sections: [
+      { id: 'profile', href: '/dashboard/profile', icon: 'i-hugeicons-store-01', needs: 'profile:write' },
       { id: 'team', href: '/dashboard/team', icon: 'i-hugeicons-user-group', needs: 'team:manage' },
       { id: 'integrations', href: '/dashboard/integrations', icon: 'i-hugeicons-webhook', needs: 'webhooks:manage' },
       { id: 'portfolio', href: '/dashboard/portfolio', icon: 'i-hugeicons-building-03', everyHolding: true },
       { id: 'report', href: '/field-report', icon: 'i-hugeicons-document-validation', everyHolding: true },
+      { id: 'community', href: '/dashboard/community', icon: 'i-hugeicons-checkmark-badge-01', staffOnly: true, everyHolding: true },
       { id: 'account', href: '/account', icon: 'i-hugeicons-user' },
     ],
   },
@@ -66,10 +70,13 @@ export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'ho
 /**
  * The menu for one holding: only pages that show this person something. A page
  * they are on stays, so the menu always says where they are. Without a holding
- * every page is listed, because the first one makes them an owner.
+ * every page is listed, because the first one makes them an owner. Staff pages
+ * are listed for `staff` alone.
  */
-export function consoleMenu(holding: Holding | null, current: string) {
+export function consoleMenu(holding: Holding | null, current: string, staff = false) {
   const opens = (section: ConsoleSection): boolean => {
+    if (section.staffOnly)
+      return staff
     if (!holding || section.id === current)
       return true
     if (section.ownerOnly)

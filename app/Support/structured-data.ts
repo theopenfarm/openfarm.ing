@@ -93,3 +93,78 @@ export function treeOfferingStructuredDataNodes(tree: TreeOfferingSchemaInput): 
 export function treeOfferingStructuredData(tree: TreeOfferingSchemaInput): string {
   return scriptSafe(JSON.stringify(treeOfferingStructuredDataNodes(tree)))
 }
+
+export interface FarmSchemaInput {
+  slug: string
+  name: string
+  tagline: string
+  about: string
+  foundedYear: number | null
+  region: string
+  town: string
+  postalCode: string
+  street: string
+  phone: string
+  website: string
+  instagram: string
+  facebook: string
+  youtube: string
+  hours: readonly (readonly (readonly [string, string])[])[] | null
+  cover: { id: number } | null
+  logo: { id: number } | null
+  rating: number | null
+  reviewCount: number
+}
+
+const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
+
+/** Schema.org LocalBusiness and BreadcrumbList nodes for a farm's public page. Only what the page says itself. */
+export function farmStructuredDataNodes(farm: FarmSchemaInput): Record<string, unknown>[] {
+  const pageUrl = `${SITE}/{t:og.localePrefix}farms/${encodeURIComponent(farm.slug)}`
+  const photo = (ref: { id: number }) => `${SITE}/api/farm-profiles/${farm.slug}/photos/${ref.id}`
+  const links = [farm.website, farm.instagram, farm.facebook, farm.youtube].filter(Boolean)
+  const address = Object.fromEntries(Object.entries({
+    streetAddress: farm.street,
+    postalCode: farm.postalCode,
+    addressLocality: farm.town,
+    addressRegion: farm.region,
+  }).filter(([, value]) => value))
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'LocalBusiness',
+      '@id': `${SITE}/farms/${farm.slug}`,
+      'name': farm.name,
+      'url': pageUrl,
+      ...(farm.tagline || farm.about ? { description: farm.tagline || farm.about.slice(0, 300) } : {}),
+      ...(farm.foundedYear ? { foundingDate: String(farm.foundedYear) } : {}),
+      ...(farm.phone ? { telephone: farm.phone } : {}),
+      ...(links.length > 0 ? { sameAs: links } : {}),
+      ...(farm.cover ? { image: photo(farm.cover) } : {}),
+      ...(farm.logo ? { logo: photo(farm.logo) } : {}),
+      ...(Object.keys(address).length > 0 ? { address: { '@type': 'PostalAddress', ...address } } : {}),
+      ...(farm.hours
+        ? {
+            openingHoursSpecification: farm.hours.flatMap((day, index) => day.map(([opens, closes]) => ({
+              '@type': 'OpeningHoursSpecification',
+              'dayOfWeek': `https://schema.org/${WEEK[index]}`,
+              opens,
+              closes,
+            }))),
+          }
+        : {}),
+      ...(farm.rating !== null && farm.reviewCount > 0
+        ? { aggregateRating: { '@type': 'AggregateRating', 'ratingValue': farm.rating, 'reviewCount': farm.reviewCount, 'bestRating': 5, 'worstRating': 1 } }
+        : {}),
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      'itemListElement': [
+        { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': `${SITE}/{t:og.localePrefix}` },
+        { '@type': 'ListItem', 'position': 2, 'name': '{t:nav.farms}', 'item': `${SITE}/{t:og.localePrefix}farms` },
+        { '@type': 'ListItem', 'position': 3, 'name': farm.name, 'item': pageUrl },
+      ],
+    },
+  ]
+}

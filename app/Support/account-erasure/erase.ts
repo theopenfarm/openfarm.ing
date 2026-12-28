@@ -211,6 +211,7 @@ export async function eraseHolding(farmId: number, keptApplications: Set<number>
   }
 
   // Children before parents, so no foreign key is left pointing at a deleted row.
+  await eraseFarmPages(await ids(db.selectFrom('farm_profiles').select(['id']).where('farm_id', '=', farmId)), tally)
   for (const table of ['tree_shipments', 'tree_updates', 'tree_adoptions', 'tree_offerings'])
     await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('farm_id', '=', farmId)), tally)
   for (const table of ['farm_aerials', 'flight_frames', 'flight_tracks'])
@@ -299,6 +300,25 @@ export function mentions(text: string, address: string): boolean {
 }
 
 /** Rows of the account's own sign-in that `disableUser` and `eraseSubject` leave behind. */
+/** The public page of a holding, with everything people put on it. */
+async function eraseFarmPages(profileIds: number[], tally: Tally): Promise<void> {
+  if (profileIds.length === 0)
+    return
+  for (const table of ['farm_reports', 'farm_claims', 'farm_reviews', 'farm_follows', 'farm_posts', 'farm_photos'])
+    await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('farm_profile_id', 'in', profileIds)), tally)
+  await deleteIds('farm_profiles', profileIds, tally)
+}
+
+/** What a person did on other farms' pages: whom they follow, what they wrote, claimed, reported and suggested. */
+async function eraseCommunityRecords(userId: number, tally: Tally): Promise<void> {
+  for (const table of ['farm_follows', 'farm_reviews', 'farm_claims'])
+    await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('user_id', '=', userId)), tally)
+  // A report stands without who made it, and so does a post by somebody who
+  // helps run the farm, a listing somebody suggested and a decision by staff.
+  for (const [table, column] of [['farm_reports', 'reporter_user_id'], ['farm_reports', 'handled_by'], ['farm_posts', 'author_user_id'], ['farm_profiles', 'suggested_by'], ['farm_claims', 'decided_by']] as const)
+    await db.unsafe(`UPDATE ${table} SET ${column} = NULL WHERE ${column} = ?`, [userId])
+}
+
 async function eraseSignInRecords(userId: number, tally: Tally): Promise<void> {
   const tokenIds = [...new Set([
     ...await ids(db.selectFrom('oauth_access_tokens').select(['id']).where('user_id', '=', userId)),
@@ -357,6 +377,7 @@ export async function eraseAccount(subject: ErasureSubject, options: { now?: Dat
       await disableTwoFactor(userId)
       await revokeTwoFactorRecoveryCodes(userId)
       await eraseSignInRecords(userId, erased)
+      await eraseCommunityRecords(userId, erased)
 
       plan = await planAccountErasure(userId, now)
       for (const holding of plan.holdings) {

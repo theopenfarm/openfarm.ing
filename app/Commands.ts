@@ -39,6 +39,8 @@ export default {
   // Adds the livestock demonstration holding and sample recordings to replay.
   // Runs on every deploy after catalog:sync, which clears the demonstration field's.
   'demo:fill': 'DemoFill',
+  // Brings farms into the public directory, for staff to check before they show.
+  'farms:directory': 'FarmsDirectory',
   // Attaches a flight's stitched orthomosaic, which is what lets the field
   // map show the ground rather than a plan of it.
   'imagery:attach': 'FieldImagery',
