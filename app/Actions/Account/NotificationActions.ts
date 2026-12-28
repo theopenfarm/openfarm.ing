@@ -4,12 +4,12 @@ import { config } from '@stacksjs/config'
 import { mail } from '@stacksjs/email'
 import { rateLimit } from '@stacksjs/router'
 import { localizedSiteUrl } from '../../Mail/AccountEmails'
+import { composeTestNotification } from '../../Mail/TestNotification'
 import { accountPreferences, requestLocale } from '../../Support/account-preferences'
 import { accessibleFarmsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { canImpersonateUsers } from '../../Support/impersonation'
-import { escapeMarkup } from '../../Support/markup'
 import { deliverDueAlerts } from '../../Support/notifications/alerts'
 import { waitingDeliveries } from '../../Support/notifications/outbox'
 import {
@@ -363,13 +363,7 @@ export const NotificationTestAction = new Action({
         const configured = String(config.app.url || 'https://openfarm.ing')
         const site = configured.startsWith('http') ? configured : `https://${configured}`
         const url = localizedSiteUrl(new URL('/dashboard/notifications', site).href, locale)
-        await mail.sendOrFail({
-          tag: 'transactional',
-          to: farmer.email,
-          subject: title,
-          text: `${title}\n\n${body}\n\n${url}`,
-          html: `<div lang="${locale}" style="font-family:system-ui,-apple-system,sans-serif;max-width:580px;margin:0 auto;color:#10160d;"><p style="background:#a84011;color:#ffffff;padding:8px 12px;border-radius:6px;font-weight:700;margin:0 0 12px;">${escapeMarkup(title)}</p><p style="margin:0 0 14px;">${escapeMarkup(body)}</p><p><a href="${escapeMarkup(url)}" style="display:inline-block;padding:10px 14px;background:#a84011;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">${escapeMarkup(copy.openInbox)}</a></p></div>`,
-        })
+        await mail.sendOrFail({ tag: 'transactional', to: farmer.email, ...await composeTestNotification(locale, url) })
         emailSent = true
       }
       catch (error) {

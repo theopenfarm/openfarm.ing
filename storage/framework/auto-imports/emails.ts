@@ -6,6 +6,7 @@
 // would make every compilation that touches a name resolve every module.
 export const emails = {
   'account-exists': '../../../resources/emails/account-exists.stx',
+  'details-notice': '../../../resources/emails/details-notice.stx',
   'email-verification': '../../../resources/emails/email-verification.stx',
   'farm-notice': '../../../resources/emails/farm-notice.stx',
   'password-changed': '../../../resources/emails/password-changed.stx',

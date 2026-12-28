@@ -9,7 +9,7 @@ export default new Job({
   tries: 5,
   backoff: [60, 300, 1800, 7200],
 
-  async handle(payload: { to: string, replyTo: string, subject: string, text: string, html: string }) {
+  async handle(payload: { to: string, replyTo: string, subject: string, text: string, html?: string }) {
     await mail.sendOrFail({ ...payload, tag: 'transactional' })
   },
 })

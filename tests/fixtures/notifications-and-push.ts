@@ -32,11 +32,11 @@ const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
 assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
 
-const sentEmails: Array<{ to: unknown, subject: string, text?: string }> = []
+const sentEmails: Array<{ to: unknown, subject: string, text?: string, html: string }> = []
 mail.fake()
 onMailSent((event) => {
-  const m = (event as { message?: { to?: unknown, subject?: unknown, text?: unknown } }).message ?? event as { to?: unknown, subject?: unknown, text?: unknown }
-  sentEmails.push({ to: m.to, subject: String(m.subject ?? ''), text: String(m.text ?? '') })
+  const m = (event as { message?: { to?: unknown, subject?: unknown, text?: unknown, html?: unknown } }).message ?? event as { to?: unknown, subject?: unknown, text?: unknown, html?: unknown }
+  sentEmails.push({ to: m.to, subject: String(m.subject ?? ''), text: String(m.text ?? ''), html: String(m.html ?? '') })
 })
 
 await injectGlobalAutoImports()
@@ -289,6 +289,14 @@ const clearReadJson = await clearReadRes.json() as any
 assert.equal(clearReadJson.ok, true)
 assert(clearReadJson.removed >= 1, 'clear_read removed already-read notifications')
 
+// The test email reaches whoever asks for it, laid out like the others.
+const testRes = await req(new Request(`${origin}/api/notifications/test`, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }) }))
+const testJson = await testRes.json() as any
+assert.equal(testJson.emailSent, true, JSON.stringify(testJson))
+const testMail = sentEmails.at(-1)!
+assert.equal(testMail.subject, 'Test notification from Open Farming')
+assert(testMail.html.includes('class="mail-button"') && testMail.html.includes('/dashboard/notifications"'))
+
 // 9. Outbox queue visibility & super-admin flush guard.
 assert.equal(typeof listJson.pendingOutboxCount, 'number')
 assert.equal(listJson.canFlushOutbox, false, 'regular farmer cannot flush global outbox')
@@ -321,15 +329,20 @@ assert.equal(typeof adminFlushJson.waiting, 'number')
 // 10. Orchard tree adoption, journal update, and harvest shipment write inbox notifications.
 const adopter = await db.selectFrom('users').selectAll().where('email', '=', 'adopter@demo.openfarm.ing').executeTakeFirst() as any
 const adoptionRow = await db.selectFrom('tree_adoptions').selectAll().executeTakeFirst() as any
+assert(adopter?.id && adoptionRow?.id, 'the demonstration has an adopted tree')
 if (adopter?.id && adoptionRow?.id) {
   // Each notice is written in the language its reader chose, not the sender's.
   await saveAccountPreferences(Number(adopter.id), { locale: 'de' })
+  // Emails go out from the queue, or at once when it runs in line.
+  const queued = async () => [...sentEmails.map(m => m.subject), ...(await db.selectFrom('jobs').select(['payload']).execute() as { payload: string }[]).map(row => row.payload)].join('\n')
   const treeName = String((await db.selectFrom('tree_offerings').select(['name']).where('id', '=', Number(adoptionRow.tree_offering_id)).executeTakeFirst() as any).name)
   await queueTreeAdoptionActivatedEmails(Number(adoptionRow.id))
   const adopterInbox = await listUserInbox(Number(adopter.id), { limit: 20 })
   assert(adopterInbox.items.some(i => i.type === 'tree.adopted' && i.title === `Baum übernommen: ${treeName}` && i.body.includes('Ihre Urkunde')), 'adopter received tree adoption inbox notice')
   const ownerInboxAfterTree = await listUserInbox(Number(demoOwner.id), { limit: 30 })
   assert(ownerInboxAfterTree.items.some(i => i.type === 'tree.new_subscriber' && i.title === `Somebody adopted ${treeName}`), 'farm owner received new tree subscriber inbox notice')
+  const activated = await queued()
+  assert(activated.includes(`Ihre Baumpatenschaft ist aktiv: ${treeName}`) && activated.includes(`New tree subscriber: ${treeName}`), 'each email is in the language of its reader too')
 
   const updateRow = await db.selectFrom('tree_updates').selectAll().where('tree_offering_id', '=', Number(adoptionRow.tree_offering_id)).executeTakeFirst() as any
   if (updateRow?.id) {
@@ -342,6 +355,7 @@ if (adopter?.id && adoptionRow?.id) {
     await queueTreeShipmentDispatchedEmail(Number(shipmentRow.id))
     const adopterInboxAfterShip = await listUserInbox(Number(adopter.id), { limit: 20 })
     assert(adopterInboxAfterShip.items.some(i => i.type === 'tree.shipment_dispatched' && i.title === `Ihre Erntekiste ist unterwegs: ${treeName}`), 'adopter received harvest shipment inbox notice')
+    assert((await queued()).includes(`Erntekiste versendet: ${treeName}`))
   }
 }
 

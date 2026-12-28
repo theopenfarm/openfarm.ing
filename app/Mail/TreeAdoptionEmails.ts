@@ -7,13 +7,14 @@
  */
 
 import { normalizedAppUrl } from '../Support/formResponse'
-import { escapeMarkup } from '../Support/markup'
 import type { SiteLocale } from '../Support/translations'
+import { formatNumber } from '../Support/translations'
+import { layOut } from './layout'
 
 export interface TreeAdoptionEmailMessage {
   subject: string
   text: string
-  html: string
+  html?: string
 }
 
 export interface TreeAdoptionConfirmationInput {
@@ -112,7 +113,10 @@ function sitePath(path: string, locale: SiteLocale): string {
   return `${base}/${locale}${cleanPath}`
 }
 
-function renderCard(params: {
+async function renderEmail(params: {
+  locale: SiteLocale
+  subject: string
+  farmName: string
   heading: string
   intro: string
   rows: Array<[string, string]>
@@ -120,36 +124,35 @@ function renderCard(params: {
   ctaLabel: string
   ctaUrl: string
   footer: string
-}): { text: string, html: string } {
-  const textParts = [
-    params.heading,
+  /** The orchard on top, for whoever adopted a tree. */
+  photo?: boolean
+}): Promise<TreeAdoptionEmailMessage> {
+  const { locale, subject, heading, intro, rows, body, ctaLabel, ctaUrl, footer } = params
+  const text = [
+    heading,
     '',
-    params.intro,
+    intro,
     '',
-    ...params.rows.map(([label, value]) => `${label}: ${value}`),
-    ...(params.body ? ['', params.body] : []),
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    ...(body ? ['', body] : []),
     '',
-    `${params.ctaLabel}: ${params.ctaUrl}`,
+    `${ctaLabel}: ${ctaUrl}`,
     '',
-    params.footer,
-  ]
-
-  const htmlRows = params.rows
-    .map(([label, value]) => `<tr><td style="padding:4px 14px 4px 0;color:#4b5543;font-weight:600;vertical-align:top;">${escapeMarkup(label)}</td><td style="padding:4px 0;color:#10160d;">${escapeMarkup(value)}</td></tr>`)
-    .join('')
-
-  const html = [
-    '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;line-height:1.5;">',
-    `<h2 style="margin:0 0 10px;font-size:20px;line-height:1.25;">${escapeMarkup(params.heading)}</h2>`,
-    `<p style="margin:0 0 14px;">${escapeMarkup(params.intro)}</p>`,
-    `<table role="presentation" style="border-collapse:collapse;margin:0 0 16px;">${htmlRows}</table>`,
-    ...(params.body ? [`<p style="margin:0 0 16px;white-space:pre-wrap;background:#f4f7f1;border-left:3px solid #2f6b2e;padding:10px 12px;">${escapeMarkup(params.body)}</p>`] : []),
-    `<p style="margin:0 0 18px;"><a href="${escapeMarkup(params.ctaUrl)}" style="display:inline-block;background:#1f4f24;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:6px;">${escapeMarkup(params.ctaLabel)}</a></p>`,
-    `<p style="margin:0;font-size:13px;color:#4b5543;">${escapeMarkup(params.footer)}</p>`,
-    '</div>',
-  ].join('')
-
-  return { text: textParts.join('\n'), html }
+    footer,
+  ].join('\n')
+  const html = await layOut('details-notice', subject, {
+    lang: locale,
+    above: params.farmName,
+    heading,
+    intro,
+    quote: body ?? '',
+    rows,
+    buttonText: ctaLabel,
+    buttonUrl: ctaUrl,
+    footer,
+    photo: params.photo ? 'orchard' : '',
+  })
+  return { subject, text, html }
 }
 
 const CONFIRM_COPY: Record<SiteLocale, {
@@ -185,9 +188,9 @@ const CONFIRM_COPY: Record<SiteLocale, {
     footer: 'Manage shipping details or subscription renewals anytime in My Trees.',
   },
   de: {
-    subject: tree => `Deine Baumpatenschaft ist aktiv: ${tree}`,
-    heading: 'Deine Baumpatenschaft ist aktiv',
-    intro: (name, tree, farm) => `Hallo ${name}, danke fuer deine Patenschaft fuer ${tree} auf ${farm}. Du kannst saisonale Updates und kommende Erntekisten direkt im Profil verfolgen.`,
+    subject: tree => `Ihre Baumpatenschaft ist aktiv: ${tree}`,
+    heading: 'Ihre Baumpatenschaft ist aktiv',
+    intro: (name, tree, farm) => `Hallo ${name}, danke für Ihre Patenschaft für ${tree} auf ${farm}. Neues aus der Saison und kommende Erntekisten finden Sie im Baumprofil.`,
     tree: 'Baum',
     farm: 'Obstgarten',
     certificate: 'Zertifikatscode',
@@ -197,13 +200,13 @@ const CONFIRM_COPY: Record<SiteLocale, {
     nickname: 'Baumname',
     perYear: 'Jahr',
     perMonth: 'Monat',
-    cta: 'Baumprofil oeffnen',
-    footer: 'Lieferadresse und Abo kannst du jederzeit unter Meine Baeume verwalten.',
+    cta: 'Baumprofil öffnen',
+    footer: 'Lieferadresse und Abo können Sie jederzeit unter Meine Bäume verwalten.',
   },
   nl: {
-    subject: tree => `Je boomadoptie is actief: ${tree}`,
-    heading: 'Je boomadoptie is actief',
-    intro: (name, tree, farm) => `Hallo ${name}, bedankt voor je adoptie van ${tree} bij ${farm}. Volg seizoensupdates en oogstpakketten direct op je boomprofiel.`,
+    subject: tree => `Uw boomadoptie is actief: ${tree}`,
+    heading: 'Uw boomadoptie is actief',
+    intro: (name, tree, farm) => `Hallo ${name}, bedankt voor uw adoptie van ${tree} bij ${farm}. Seizoensupdates en oogstpakketten volgt u op het boomprofiel.`,
     tree: 'Boom',
     farm: 'Boomgaard',
     certificate: 'Certificaatcode',
@@ -214,11 +217,11 @@ const CONFIRM_COPY: Record<SiteLocale, {
     perYear: 'jaar',
     perMonth: 'maand',
     cta: 'Open boomprofiel',
-    footer: 'Beheer je bezorgadres en abonnement op elk moment via Mijn bomen.',
+    footer: 'Uw bezorgadres en abonnement beheert u op elk moment via Mijn bomen.',
   },
 }
 
-export function composeTreeAdoptionConfirmation(input: TreeAdoptionConfirmationInput): TreeAdoptionEmailMessage {
+export async function composeTreeAdoptionConfirmation(input: TreeAdoptionConfirmationInput): Promise<TreeAdoptionEmailMessage> {
   const locale: SiteLocale = input.locale ?? 'en'
   const copy = CONFIRM_COPY[locale]
   const treeName = cleanLine(input.treeName, 120)
@@ -241,7 +244,11 @@ export function composeTreeAdoptionConfirmation(input: TreeAdoptionConfirmationI
   if (nickname)
     rows.push([copy.nickname, nickname])
 
-  const rendered = renderCard({
+  return renderEmail({
+    locale,
+    subject: copy.subject(treeName),
+    farmName,
+    photo: true,
     heading: copy.heading,
     intro: copy.intro(adopterName, treeName, farmName),
     rows,
@@ -249,7 +256,6 @@ export function composeTreeAdoptionConfirmation(input: TreeAdoptionConfirmationI
     ctaUrl: sitePath(`/trees/${encodeURIComponent(input.treeSlug)}`, locale),
     footer: copy.footer,
   })
-  return { subject: copy.subject(treeName), ...rendered }
 }
 
 const FARMER_NOTICE_COPY: Record<SiteLocale, {
@@ -289,7 +295,7 @@ const FARMER_NOTICE_COPY: Record<SiteLocale, {
     perYear: 'Jahr',
     perMonth: 'Monat',
     cta: 'Baumpatenschaften verwalten',
-    footer: 'Open Farming aktualisiert freie Baumplaetze und plant Erntekisten automatisch ein.',
+    footer: 'Open Farming aktualisiert freie Baumplätze und plant Erntekisten automatisch ein.',
   },
   nl: {
     subject: tree => `Nieuwe boomadoptant: ${tree}`,
@@ -306,7 +312,7 @@ const FARMER_NOTICE_COPY: Record<SiteLocale, {
   },
 }
 
-export function composeTreeNewSubscriberNotice(input: TreeNewSubscriberNoticeInput): TreeAdoptionEmailMessage {
+export async function composeTreeNewSubscriberNotice(input: TreeNewSubscriberNoticeInput): Promise<TreeAdoptionEmailMessage> {
   const locale: SiteLocale = input.locale ?? 'en'
   const copy = FARMER_NOTICE_COPY[locale]
   const treeName = cleanLine(input.treeName, 120)
@@ -325,7 +331,10 @@ export function composeTreeNewSubscriberNotice(input: TreeNewSubscriberNoticeInp
   if (shipping)
     rows.push([copy.shipping, shipping])
 
-  const rendered = renderCard({
+  return renderEmail({
+    locale,
+    subject: copy.subject(treeName),
+    farmName,
     heading: copy.heading,
     intro: copy.intro(treeName, farmName),
     rows,
@@ -333,7 +342,6 @@ export function composeTreeNewSubscriberNotice(input: TreeNewSubscriberNoticeInp
     ctaUrl: sitePath(`/dashboard/trees?farm=${input.farmId}`, locale),
     footer: copy.footer,
   })
-  return { subject: copy.subject(treeName), ...rendered }
 }
 
 const SHIPMENT_COPY: Record<SiteLocale, {
@@ -362,31 +370,31 @@ const SHIPMENT_COPY: Record<SiteLocale, {
   },
   de: {
     subject: (tree, season) => `Erntekiste versendet: ${tree} (${season})`,
-    heading: 'Deine Erntekiste ist unterwegs',
-    intro: (name, tree, farm) => `Hallo ${name}, ${farm} hat deine Erntekiste von ${tree} versendet.`,
+    heading: 'Ihre Erntekiste ist unterwegs',
+    intro: (name, tree, farm) => `Hallo ${name}, ${farm} hat Ihre Erntekiste von ${tree} versendet.`,
     season: 'Erntesaison',
     weight: 'Kistengewicht',
     carrier: 'Versanddienst',
     tracking: 'Sendungsnummer',
     ctaTrack: 'Sendung verfolgen',
-    ctaProfile: 'Lieferung in Meine Baeume ansehen',
-    footer: 'Lass dir die Ernte schmecken und danke fuer deine Unterstuetzung.',
+    ctaProfile: 'Lieferung in Meine Bäume ansehen',
+    footer: 'Lassen Sie sich die Ernte schmecken, und danke für Ihre Unterstützung.',
   },
   nl: {
     subject: (tree, season) => `Oogstpakket verzonden: ${tree} (${season})`,
-    heading: 'Je oogstpakket is onderweg',
-    intro: (name, tree, farm) => `Hallo ${name}, ${farm} heeft je oogstpakket van ${tree} verzonden.`,
+    heading: 'Uw oogstpakket is onderweg',
+    intro: (name, tree, farm) => `Hallo ${name}, ${farm} heeft uw oogstpakket van ${tree} verzonden.`,
     season: 'Oogstseizoen',
     weight: 'Gewicht',
     carrier: 'Vervoerder',
     tracking: 'Track-and-trace',
     ctaTrack: 'Volg pakket',
     ctaProfile: 'Bekijk levering in Mijn bomen',
-    footer: 'Geniet van de oogst en bedankt voor je steun aan directe landbouw.',
+    footer: 'Geniet van de oogst en bedankt voor uw steun aan directe landbouw.',
   },
 }
 
-export function composeTreeShipmentDispatchedEmail(input: TreeShipmentDispatchedInput): TreeAdoptionEmailMessage {
+export async function composeTreeShipmentDispatchedEmail(input: TreeShipmentDispatchedInput): Promise<TreeAdoptionEmailMessage> {
   const locale: SiteLocale = input.locale ?? 'en'
   const copy = SHIPMENT_COPY[locale]
   const treeName = cleanLine(input.treeName, 120)
@@ -395,7 +403,7 @@ export function composeTreeShipmentDispatchedEmail(input: TreeShipmentDispatched
   const season = cleanLine(input.seasonLabel, 80)
   const rows: Array<[string, string]> = [[copy.season, season]]
   if (input.boxWeightKg != null && Number.isFinite(input.boxWeightKg) && input.boxWeightKg > 0)
-    rows.push([copy.weight, `${input.boxWeightKg} kg`])
+    rows.push([copy.weight, `${formatNumber(input.boxWeightKg, locale)} kg`])
   const carrier = cleanLine(input.carrier, 80)
   if (carrier)
     rows.push([copy.carrier, carrier])
@@ -404,7 +412,11 @@ export function composeTreeShipmentDispatchedEmail(input: TreeShipmentDispatched
     rows.push([copy.tracking, trackingNumber])
 
   const trackingUrl = safeHref(input.trackingUrl)
-  const rendered = renderCard({
+  return renderEmail({
+    locale,
+    subject: copy.subject(treeName, season),
+    farmName,
+    photo: true,
     heading: copy.heading,
     intro: copy.intro(adopterName, treeName, farmName),
     rows,
@@ -413,7 +425,6 @@ export function composeTreeShipmentDispatchedEmail(input: TreeShipmentDispatched
     ctaUrl: trackingUrl ?? sitePath('/my-trees', locale),
     footer: copy.footer,
   })
-  return { subject: copy.subject(treeName, season), ...rendered }
 }
 
 const UPDATE_COPY: Record<SiteLocale, {
@@ -439,12 +450,12 @@ const UPDATE_COPY: Record<SiteLocale, {
   de: {
     subject: (tree, title) => `Tagebuch von ${tree}: ${title}`,
     heading: title => title,
-    intro: (name, tree, farm) => `Hallo ${name}, ${farm} hat ein neues Update fuer ${tree} veroeffentlicht.`,
+    intro: (name, tree, farm) => `Hallo ${name}, ${farm} hat ein neues Update für ${tree} veröffentlicht.`,
     season: 'Saison',
     health: 'Kronenzustand',
     rainfall: 'Niederschlag',
     cta: 'Zum Baumtagebuch',
-    footer: 'Du erhaeltst diese Nachricht wegen deiner aktiven Patenschaft fuer diesen Baum.',
+    footer: 'Sie erhalten diese Nachricht, weil Sie eine aktive Patenschaft für diesen Baum haben.',
   },
   nl: {
     subject: (tree, title) => `Boomgaardupdate van ${tree}: ${title}`,
@@ -454,11 +465,11 @@ const UPDATE_COPY: Record<SiteLocale, {
     health: 'Bladerdak',
     rainfall: 'Neerslag',
     cta: 'Lees boomdagboek',
-    footer: 'Je ontvangt deze update omdat je een actieve adoptie hebt voor deze boom.',
+    footer: 'U ontvangt deze update omdat u een actieve adoptie voor deze boom hebt.',
   },
 }
 
-export function composeTreeJournalUpdateEmail(input: TreeJournalUpdateInput): TreeAdoptionEmailMessage {
+export async function composeTreeJournalUpdateEmail(input: TreeJournalUpdateInput): Promise<TreeAdoptionEmailMessage> {
   const locale: SiteLocale = input.locale ?? 'en'
   const copy = UPDATE_COPY[locale]
   const treeName = cleanLine(input.treeName, 120)
@@ -474,7 +485,11 @@ export function composeTreeJournalUpdateEmail(input: TreeJournalUpdateInput): Tr
   if (input.rainfallMm != null && Number.isFinite(input.rainfallMm))
     rows.push([copy.rainfall, `${Math.round(input.rainfallMm)} mm`])
 
-  const rendered = renderCard({
+  return renderEmail({
+    locale,
+    subject: copy.subject(treeName, title),
+    farmName,
+    photo: true,
     heading: copy.heading(title),
     intro: copy.intro(adopterName, treeName, farmName),
     rows,
@@ -483,5 +498,4 @@ export function composeTreeJournalUpdateEmail(input: TreeJournalUpdateInput): Tr
     ctaUrl: sitePath(`/trees/${encodeURIComponent(input.treeSlug)}`, locale),
     footer: copy.footer,
   })
-  return { subject: copy.subject(treeName, title), ...rendered }
 }

@@ -1,3 +1,5 @@
+import type { TreeAdoptionEmailMessage } from '../../Mail/TreeAdoptionEmails'
+import type { SiteLocale } from '../translations'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { job } from '@stacksjs/queue'
@@ -20,6 +22,11 @@ function certificateCodeFor(adoptionId: number): string {
   return `OF-TREE-${String(adoptionId).padStart(5, '0')}`
 }
 
+/** The language somebody uses their account in. */
+async function readerLocale(userId: unknown): Promise<SiteLocale> {
+  return await savedAccountLocale(Number(userId)) ?? 'en'
+}
+
 async function deliverTreeInboxAndPush(params: {
   userId: number
   type: string
@@ -34,7 +41,7 @@ async function deliverTreeInboxAndPush(params: {
   if (!Number.isSafeInteger(params.userId) || params.userId <= 0)
     return
   try {
-    const { title, body } = params.text(translationsFor(await savedAccountLocale(params.userId) ?? 'en').treeNotices)
+    const { title, body } = params.text(translationsFor(await readerLocale(params.userId)).treeNotices)
     if (await isChannelEnabledForUser(params.userId, 'in_app', 'operations')) {
       await createInboxNotification(params.userId, {
         type: params.type,
@@ -74,7 +81,7 @@ async function deliverTreeInboxAndPush(params: {
   }
 }
 
-async function enqueueTreeEmail(to: string, message: { subject: string, text: string, html: string }): Promise<boolean> {
+async function enqueueTreeEmail(to: string, message: TreeAdoptionEmailMessage): Promise<boolean> {
   const email = to.trim()
   if (!email)
     return false
@@ -119,11 +126,13 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
     const unitPriceCents = Number(adoption.unit_price_cents ?? offering.price_cents ?? 0)
     const quantity = Math.max(1, Number(adoption.quantity ?? 1))
     const interval = adoption.billing_interval === 'month' || offering.billing_interval === 'month' ? 'month' : 'year'
-    const formattedPrice = formatTreeAmount(unitPriceCents, currency)
+    const [adopterLocale, ownerLocale] = await Promise.all([readerLocale(adopter.id), readerLocale(farm.user_id)])
+    const ownerPrice = formatTreeAmount(unitPriceCents, currency, ownerLocale)
     const certificateCode = certificateCodeFor(adoptionId)
 
     let queued = 0
-    const confirmMsg = composeTreeAdoptionConfirmation({
+    const confirmMsg = await composeTreeAdoptionConfirmation({
+      locale: adopterLocale,
       adopterName: String(adopter.name ?? ''),
       treeName: String(offering.name ?? ''),
       treeSlug: String(offering.slug ?? ''),
@@ -131,7 +140,7 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
       cultivar: offering.cultivar ? String(offering.cultivar) : null,
       certificateCode,
       quantity,
-      formattedPrice,
+      formattedPrice: formatTreeAmount(unitPriceCents, currency, adopterLocale),
       billingInterval: interval,
       shipmentsPerYear: Number(adoption.shipments_per_year ?? offering.shipments_per_year ?? 2),
       harvestMonths: offering.harvest_months ? String(offering.harvest_months) : null,
@@ -161,7 +170,8 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
         .executeTakeFirst()
       const farmerEmail = owner?.email ? String(owner.email).trim() : ''
       if (farmerEmail && farmerEmail.toLowerCase() !== String(adopter.email).trim().toLowerCase()) {
-        const farmerMsg = composeTreeNewSubscriberNotice({
+        const farmerMsg = await composeTreeNewSubscriberNotice({
+          locale: ownerLocale,
           farmId,
           farmName,
           treeName,
@@ -169,7 +179,7 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
           adopterEmail: String(adopter.email ?? ''),
           certificateCode,
           quantity,
-          formattedPrice,
+          formattedPrice: ownerPrice,
           billingInterval: interval,
           shippingAddress: adoption.shipping_address ? String(adoption.shipping_address) : null,
         })
@@ -180,7 +190,7 @@ export async function queueTreeAdoptionActivatedEmails(adoptionId: number): Prom
           type: 'tree.new_subscriber',
           text: copy => ({
             title: fillPlaceholders(copy.subscriber, { tree: treeName }),
-            body: fillPlaceholders(interval === 'month' ? copy.subscriberMonth : copy.subscriberYear, { person: String(adopter.name || adopter.email), count: quantity, price: formattedPrice }),
+            body: fillPlaceholders(interval === 'month' ? copy.subscriberMonth : copy.subscriberYear, { person: String(adopter.name || adopter.email), count: quantity, price: ownerPrice }),
           }),
           farmId,
           farmName,
@@ -226,12 +236,15 @@ export async function queueTreeJournalUpdateEmails(updateId: number): Promise<nu
     for (const user of users) {
       if (!user.email)
         continue
-      const msg = composeTreeJournalUpdateEmail({
+      const locale = await readerLocale(user.id)
+      const stage = String(update.stage ?? '')
+      const msg = await composeTreeJournalUpdateEmail({
+        locale,
         adopterName: String(user.name ?? ''),
         treeName: String(offering.name ?? ''),
         treeSlug: String(offering.slug ?? ''),
         farmName: String(farm.name ?? ''),
-        seasonLabel: update.stage ? String(update.stage).replace(/_/g, ' ') : null,
+        seasonLabel: (translationsFor(locale).trees.stage as Record<string, string>)[stage] ?? stage.replace(/_/g, ' '),
         title: String(update.title ?? ''),
         body: String(update.body ?? ''),
         canopyHealthPct: update.canopy_health_pct != null ? Number(update.canopy_health_pct) : null,
@@ -286,7 +299,8 @@ export async function queueTreeShipmentDispatchedEmail(shipmentId: number): Prom
     if (!offering || !farm || !adopter?.email)
       return false
 
-    const msg = composeTreeShipmentDispatchedEmail({
+    const msg = await composeTreeShipmentDispatchedEmail({
+      locale: await readerLocale(adopter.id),
       adopterName: String(adopter.name ?? ''),
       treeName: String(offering.name ?? ''),
       treeSlug: String(offering.slug ?? ''),

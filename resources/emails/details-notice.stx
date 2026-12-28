@@ -1,0 +1,44 @@
+<script server>
+// News with its facts in a list: tree adoptions, a booked visit, the test
+// email. The senders (app/Mail/TreeAdoptionEmails.ts, VisitBookingNotice.ts
+// and TestNotification.ts) pass every text, already in the reader's language.
+const title = props.heading
+const above = props.above || ''
+const intro = props.intro || ''
+const quote = props.quote || ''
+const rows = props.rows || []
+const buttonText = props.buttonText || ''
+const buttonUrl = props.buttonUrl || ''
+const footer = props.footer || ''
+</script>
+
+<MailLayout title="{{ title }}" preheader="{{ intro || footer }}" lang="{{ props.lang }}" photo="{{ props.photo || '' }}">
+  @if (above)
+  <MailText size="small" space="6px">{{ above }}</MailText>
+  @endif
+  <MailText size="heading">{{ title }}</MailText>
+  @if (intro)
+  <MailText space="20px">{{ intro }}</MailText>
+  @endif
+  @if (quote)
+  <MailPanel>
+    <p class="mail-strong" style="margin:0;color:#10160d;font-size:16px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;">{{ quote }}</p>
+  </MailPanel>
+  @endif
+  @if (rows.length > 0)
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:0 0 24px;border-collapse:collapse;">
+    @foreach (rows as row)
+    <tr>
+      <td class="mail-muted mail-rule" width="36%" valign="top" style="width:36%;padding:11px 14px 11px 0;color:#525d4a;font-size:14px;line-height:1.5;border-bottom:1px solid #e4e9db;">{{ row[0] }}</td>
+      <td class="mail-strong mail-rule" valign="top" style="padding:11px 0;color:#10160d;font-size:15px;line-height:1.5;font-weight:600;overflow-wrap:anywhere;border-bottom:1px solid #e4e9db;">{{ row[1] }}</td>
+    </tr>
+    @endforeach
+  </table>
+  @endif
+  @if (buttonUrl)
+  <MailButton href="{{ buttonUrl }}">{{ buttonText }}</MailButton>
+  @endif
+  @if (footer)
+  <MailText size="small" space="0">{{ footer }}</MailText>
+  @endif
+</MailLayout>

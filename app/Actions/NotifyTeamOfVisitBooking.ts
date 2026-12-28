@@ -38,7 +38,7 @@ export default new Action({
     }
 
     const hectares = payload?.hectares == null || payload.hectares === '' ? null : Number(payload.hectares)
-    const notice = composeVisitBookingNotice({
+    const notice = await composeVisitBookingNotice({
       name,
       email,
       farmName: String(payload?.farm_name ?? ''),

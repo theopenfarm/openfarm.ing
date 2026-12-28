@@ -168,9 +168,9 @@ describe('orchard tree adoption helpers', () => {
     expect(svg).not.toContain('–')
   })
 
-  test('composes EN/DE/NL transactional tree emails with HTML escaping and zero em-dashes', () => {
+  test('composes EN/DE/NL transactional tree emails with HTML escaping and zero em-dashes', async () => {
     for (const locale of ['en', 'de', 'nl'] as const) {
-      const confirm = composeTreeAdoptionConfirmation({
+      const confirm = await composeTreeAdoptionConfirmation({
         locale,
         adopterName: 'Ada <script>alert(1)</script>',
         treeName: 'Valencia — Orange #14',
@@ -192,7 +192,7 @@ describe('orchard tree adoption helpers', () => {
       expect(confirm.html).not.toContain('—')
       expect(confirm.html).toContain('OF-TREE-00014')
 
-      const notice = composeTreeNewSubscriberNotice({
+      const notice = await composeTreeNewSubscriberNotice({
         locale,
         farmId: 4,
         farmName: 'Finca Sol',
@@ -208,7 +208,7 @@ describe('orchard tree adoption helpers', () => {
       expect(notice.html).toContain('/dashboard/trees?farm=4')
       expect(notice.text).not.toContain('—')
 
-      const shipped = composeTreeShipmentDispatchedEmail({
+      const shipped = await composeTreeShipmentDispatchedEmail({
         locale,
         adopterName: 'Ada',
         treeName: 'Valencia Orange #14',
@@ -227,7 +227,7 @@ describe('orchard tree adoption helpers', () => {
       expect(shipped.text).not.toContain('–')
       expect(shipped.html).toContain('JJD00991')
 
-      const journal = composeTreeJournalUpdateEmail({
+      const journal = await composeTreeJournalUpdateEmail({
         locale,
         adopterName: 'Ada',
         treeName: 'Valencia Orange #14',

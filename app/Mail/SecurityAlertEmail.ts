@@ -1,9 +1,7 @@
-import type { TemplateVariables } from '@stacksjs/email'
 import type { UpkeepItem } from '../Support/notifications/upkeep'
 import type { SiteLocale } from '../Support/translations'
-import { template } from '@stacksjs/email'
-import { log } from '@stacksjs/logging'
 import { countText, fillPlaceholders, formatDateTime, formatDay, formatFixed, formatTime, translationsFor } from '../Support/translations'
+import { layOut } from './layout'
 
 /** What an alert email says. Each kind carries only the facts its text prints. */
 export type AlertFacts = { occurredAt: string } & (
@@ -157,17 +155,6 @@ function content(facts: AlertFacts, locale: SiteLocale): { title: string, body: 
   }
 }
 
-/** The designed version, or nothing: an alert goes out as plain text rather than not at all. */
-async function alertHtml(variables: TemplateVariables, subject: string): Promise<string | undefined> {
-  try {
-    return (await template('security-alert', { subject, variables })).html || undefined
-  }
-  catch (error) {
-    log.error(`[alerts] the alert email could not be laid out and goes out as text: ${error instanceof Error ? error.message : String(error)}`)
-    return undefined
-  }
-}
-
 export async function composeSecurityAlertEmail(input: SecurityAlertEmailInput): Promise<{ subject: string, text: string, html?: string }> {
   const { locale } = input
   const copy = translationsFor(locale).securityAlertEmail
@@ -197,7 +184,7 @@ export async function composeSecurityAlertEmail(input: SecurityAlertEmailInput):
   return {
     subject,
     text,
-    html: await alertHtml({
+    html: await layOut('security-alert', subject, {
       lang: locale,
       tone: notice ? 'notice' : 'alert',
       farm,
@@ -210,6 +197,6 @@ export async function composeSecurityAlertEmail(input: SecurityAlertEmailInput):
       buttonText: copy.openConsole,
       buttonUrl: input.consoleUrl ?? '',
       reason,
-    }, subject),
+    }),
   }
 }

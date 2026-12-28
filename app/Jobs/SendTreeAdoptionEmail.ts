@@ -6,7 +6,8 @@ export interface SendTreeAdoptionEmailPayload {
   to: string
   subject: string
   text: string
-  html: string
+  /** Missing when the design could not be rendered: the text goes out alone. */
+  html?: string
 }
 
 async function isSuppressedAddress(email: string): Promise<boolean> {

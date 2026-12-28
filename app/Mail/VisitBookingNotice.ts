@@ -1,11 +1,11 @@
 /**
  * The note the team gets when a farmer books a visit from the site.
  *
- * Every value here was typed by a visitor, so all of it is escaped for the
- * HTML part and kept to one line in the subject.
+ * Every value here was typed by a visitor, so all of it is escaped by the
+ * template and kept to one line in the subject.
  */
 
-import { escapeMarkup } from '../Support/markup'
+import { layOut } from './layout'
 
 export interface VisitBookingNoticeInput {
   name: string
@@ -21,7 +21,9 @@ function oneLine(value: string, max: number): string {
   return value.replace(/[\r\n\t]+/g, ' ').replace(/[\u2014\u2013]/g, '-').trim().slice(0, max)
 }
 
-export function composeVisitBookingNotice(input: VisitBookingNoticeInput): { subject: string, text: string, html: string } {
+const REPLY_NOTE = 'Reply to this email to answer the farmer directly.'
+
+export async function composeVisitBookingNotice(input: VisitBookingNoticeInput): Promise<{ subject: string, text: string, html?: string }> {
   const who = oneLine(input.name, 80)
   const farm = oneLine(input.farmName ?? '', 120)
   const subject = `Visit booked: ${who}${farm ? ` (${farm})` : ''}`
@@ -41,19 +43,9 @@ export function composeVisitBookingNotice(input: VisitBookingNoticeInput): { sub
     ...rows.map(([label, value]) => `${label}: ${value}`),
     ...(message ? ['', message] : []),
     '',
-    'Reply to this email to answer the farmer directly.',
+    REPLY_NOTE,
   ].join('\n')
 
-  const html = [
-    '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;">',
-    `<p style="font-weight:700;margin:0 0 12px;">${escapeMarkup(subject)}</p>`,
-    '<table role="presentation" style="border-collapse:collapse;margin:0 0 14px;">',
-    ...rows.map(([label, value]) => `<tr><td style="padding:2px 12px 2px 0;color:#4b5543;">${escapeMarkup(label)}</td><td style="padding:2px 0;">${escapeMarkup(value)}</td></tr>`),
-    '</table>',
-    ...(message ? [`<p style="margin:0 0 14px;white-space:pre-wrap;">${escapeMarkup(message)}</p>`] : []),
-    '<p style="margin:0;color:#4b5543;">Reply to this email to answer the farmer directly.</p>',
-    '</div>',
-  ].join('')
-
+  const html = await layOut('details-notice', subject, { lang: 'en', heading: subject, quote: message, rows, footer: REPLY_NOTE })
   return { subject, text, html }
 }
