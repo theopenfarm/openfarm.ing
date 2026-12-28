@@ -1,4 +1,4 @@
-import type { FarmOffer, FarmPractice, OpeningHours, PostKind } from '../farms/fields'
+import type { FarmAmenity, FarmOffer, FarmPractice, OpeningHours, PostKind, ProductInput } from '../farms/fields'
 import { DEMO_ARABLE_FARM } from './demo-arable'
 import { DEMO_FARM } from './demo-field'
 import { DEMO_LIVESTOCK_FARM } from './demo-livestock'
@@ -8,7 +8,8 @@ import { DEMO_LIVESTOCK_FARM } from './demo-livestock'
  *
  * They show what a farm can do with its page and are labelled as examples
  * wherever they appear. So nothing here looks like a way to reach somebody:
- * no address, phone number or website, and no reviews.
+ * no address, phone number or website, and no reviews. On the map they are an
+ * area around the town they name.
  */
 
 export interface DemoFarmPage {
@@ -23,6 +24,10 @@ export interface DemoFarmPage {
   practices: readonly FarmPractice[]
   offers: readonly FarmOffer[]
   products: string
+  amenities: readonly FarmAmenity[]
+  /** The middle of the town. */
+  position: { latitude: number, longitude: number }
+  catalog: readonly ProductInput[]
   hours: OpeningHours | null
   hoursNote: string
   /** A photograph in `public/images/photos/`. */
@@ -45,6 +50,16 @@ export const DEMO_FARM_PAGES: readonly DemoFarmPage[] = [
     practices: ['integrated', 'heritage', 'biodiversity'],
     offers: ['farm_shop', 'box', 'visits'],
     products: 'Apples, Pears, Apple juice, Rapeseed oil, Wheat flour, Honey',
+    amenities: ['parking', 'bike', 'dogs', 'self_service', 'cash'],
+    position: { latitude: 53.905, longitude: 13.034 },
+    catalog: [
+      { name: 'Boskoop apples', category: 'fruit', description: 'Tart and firm. They keep until spring in a cool cellar and turn sweeter as they lie.', price_cents: 280, unit: 'kg', season: '10,11,12,1,2,3', availability: 'available' },
+      { name: 'Cloudy apple juice', category: 'drinks', description: 'Pressed from windfalls and the apples that are too small for the crate. Nothing added.', price_cents: 240, unit: '1 litre bottle', season: '', availability: 'available' },
+      { name: 'Rapeseed oil', category: 'other', description: 'Cold pressed from our own rape, with a nutty taste. Best for salads.', price_cents: 690, unit: '0.5 litre bottle', season: '', availability: 'available' },
+      { name: 'Wheat flour, wholemeal', category: 'grain', description: 'Stone-ground every second week from the wheat of our own fields.', price_cents: 390, unit: '2.5 kg bag', season: '', availability: 'available' },
+      { name: 'Orchard honey', category: 'honey', description: 'From the hives between the apple trees.', price_cents: 750, unit: '500 g jar', season: '6,7,8,9,10,11,12', availability: 'soon' },
+      { name: 'Pears for cooking', category: 'fruit', description: 'An old, hard variety that turns red when it simmers.', price_cents: 260, unit: 'kg', season: '9,10,11', availability: 'out' },
+    ],
     hours: [[], [], [], [['14:00', '18:00']], [['09:00', '12:00'], ['14:00', '18:00']], [['09:00', '13:00']], []],
     hoursNote: 'During the apple harvest in October also open on Sundays.',
     cover: { file: 'orchard-frost-dawn.jpg', caption: 'The orchard on a frosty morning' },
@@ -70,6 +85,14 @@ export const DEMO_FARM_PAGES: readonly DemoFarmPage[] = [
     practices: ['pasture', 'regenerative', 'biodiversity'],
     offers: ['box', 'visits', 'school', 'events'],
     products: 'Beef, Lamb, Sheepskins, Hay',
+    amenities: ['parking', 'playground', 'toilets', 'card', 'cash'],
+    position: { latitude: 47.796, longitude: 10.925 },
+    catalog: [
+      { name: 'Mixed beef box', category: 'meat', description: 'A bit of everything from one animal: roast, mince, soup meat and a few steaks.', price_cents: 14900, unit: '10 kg box', season: '3,6,9,12', availability: 'soon' },
+      { name: 'Lamb box', category: 'meat', description: 'About five kilograms, cut and packed, from lambs that grew up on the paddocks.', price_cents: 9500, unit: '5 kg box', season: '2,3,4,10,11', availability: 'soon' },
+      { name: 'Sheepskins', category: 'wool', description: 'Tanned with plant extracts. Each one looks different.', price_cents: 8900, unit: 'piece', season: '', availability: 'available' },
+      { name: 'Meadow hay', category: 'other', description: 'Late cut with plenty of herbs, in small bales for rabbits and horses.', price_cents: 600, unit: 'small bale', season: '', availability: 'available' },
+    ],
     hours: null,
     hoursNote: 'We sell by the box after each slaughter date. New dates are posted here.',
     cover: { file: 'herding-pasture-dawn.jpg', caption: 'The heifers on the brook meadow' },
@@ -94,6 +117,11 @@ export const DEMO_FARM_PAGES: readonly DemoFarmPage[] = [
     practices: ['integrated'],
     offers: ['wholesale'],
     products: 'Winter wheat',
+    amenities: [],
+    position: { latitude: 48.882, longitude: 12.569 },
+    catalog: [
+      { name: 'Winter wheat', category: 'grain', description: 'Sold to a mill after the harvest. Farms nearby can ask for smaller lots.', price_cents: null, unit: '', season: '7,8,9', availability: 'out' },
+    ],
     hours: null,
     hoursNote: '',
     cover: { file: 'field-aerial.jpg', caption: 'Lindenbach Nord from above' },

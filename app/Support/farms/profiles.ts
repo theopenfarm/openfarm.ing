@@ -1,9 +1,16 @@
-import type { FarmOffer, FarmPractice, FarmProfileInput, OpeningHours, PostKind } from './fields'
+import type { FarmAmenity, FarmOffer, FarmPractice, FarmProfileInput, OpeningHours, PostKind, ProductCategory } from './fields'
+import type { PublicLocation } from './location'
+import type { FarmProductRecord } from './products'
+import type { ReviewPage, ReviewQuery } from './reviews'
 import { randomUUID } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { queryFallback } from '../query-fallback'
 import { inTransaction } from '../transaction'
-import { choices, FARM_OFFERS, FARM_PRACTICES, openingHours, products, publicPersonName, slugBase } from './fields'
+import { choices, FARM_AMENITIES, FARM_OFFERS, FARM_PRACTICES, openingHours, products, slugBase } from './fields'
+import { publicLocation } from './location'
+import { isOpenNow } from './present'
+import { catalogOf } from './products'
+import { reviewsOf } from './reviews'
 
 const safely = queryFallback('farms')
 
@@ -11,7 +18,7 @@ export const PROFILE_STATUSES = ['draft', 'pending', 'published', 'hidden', 'dec
 export type ProfileStatus = typeof PROFILE_STATUSES[number]
 export type ProfileSource = 'owner' | 'community' | 'staff' | 'sample'
 
-export interface FarmPhotoRef { id: number, kind: 'cover' | 'logo' | 'gallery' | 'post', caption: string, hidden: boolean }
+export interface FarmPhotoRef { id: number, kind: 'cover' | 'logo' | 'gallery' | 'post' | 'product' | 'review', caption: string, hidden: boolean }
 
 export interface FarmProfileRecord {
   id: number
@@ -36,6 +43,9 @@ export interface FarmProfileRecord {
   practices: FarmPractice[]
   offers: FarmOffer[]
   products: string[]
+  amenities: FarmAmenity[]
+  /** What everybody may know about where it is. The farm's own coordinates are read with `exactPosition`, and nowhere else. */
+  location: PublicLocation | null
   hours: OpeningHours | null
   hoursNote: string
   status: ProfileStatus
@@ -70,24 +80,11 @@ export interface FarmPostRecord {
   createdAt: string
 }
 
-export interface FarmReviewRecord {
-  id: number
-  userId: number
-  /** First name and an initial; empty when the account has no usable name. */
-  person: string
-  rating: number
-  body: string
-  /** Written by somebody who adopted a tree here, which the site knows for a fact. */
-  adopter: boolean
-  reply: string
-  repliedAt: string
-  createdAt: string
-}
-
 export interface FarmPage extends FarmCard {
   gallery: FarmPhotoRef[]
   posts: FarmPostRecord[]
-  reviews: FarmReviewRecord[]
+  catalog: FarmProductRecord[]
+  reviews: ReviewPage
 }
 
 type Row = Record<string, unknown>
@@ -117,6 +114,8 @@ export function profileFromRow(row: Row): FarmProfileRecord {
     practices: choices(row.practices, FARM_PRACTICES),
     offers: choices(row.offers, FARM_OFFERS),
     products: products(row.products),
+    amenities: choices(row.amenities, FARM_AMENITIES),
+    location: publicLocation({ latitude: number(row.latitude), longitude: number(row.longitude), mapPrecision: row.map_precision === 'exact' ? 'exact' : 'area' }),
     hours: openingHours(row.opening_hours),
     hoursNote: text(row.hours_note),
     status: PROFILE_STATUSES.find(status => status === row.status) ?? 'draft',
@@ -152,7 +151,7 @@ async function toCards(profiles: FarmProfileRecord[]): Promise<FarmCard[]> {
   const [photos, follows, ratings] = await Promise.all([
     db.unsafe<Row>(`SELECT id, farm_profile_id, kind, caption FROM farm_photos WHERE farm_profile_id IN (${marks}) AND kind IN ('cover', 'logo') AND hidden_at IS NULL ORDER BY id`, ids),
     db.unsafe<Row>(`SELECT farm_profile_id, COUNT(*) AS total FROM farm_follows WHERE farm_profile_id IN (${marks}) GROUP BY farm_profile_id`, ids),
-    db.unsafe<Row>(`SELECT farm_profile_id, COUNT(*) AS total, AVG(rating) AS mean FROM farm_reviews WHERE farm_profile_id IN (${marks}) AND hidden_at IS NULL GROUP BY farm_profile_id`, ids),
+    db.unsafe<Row>(`SELECT farm_profile_id, COUNT(*) AS total, AVG(rating) AS mean FROM farm_reviews WHERE farm_profile_id IN (${marks}) AND farm_product_id = 0 AND hidden_at IS NULL GROUP BY farm_profile_id`, ids),
   ])
   const picture = (id: number, kind: 'cover' | 'logo'): FarmPhotoRef | null => {
     const row = photos.findLast(photo => Number(photo.farm_profile_id) === id && photo.kind === kind)
@@ -178,19 +177,93 @@ export interface FarmSearch {
   region?: string
   practice?: string
   offer?: string
+  amenity?: string
+  /** Something of this kind is on the farm's list. */
+  category?: string
+  /** At least this many stars on average. */
+  rating?: number
+  /** Open at this moment, by the hours the farm gave. */
+  open?: boolean
   /** Only listings waiting for their farm. */
   unclaimed?: boolean
-  sort?: 'newest' | 'name' | 'followed'
+  sort?: FarmSort
   page?: number
+}
+
+export const FARM_SORTS = ['newest', 'rated', 'followed', 'name'] as const
+export type FarmSort = typeof FARM_SORTS[number]
+
+/** What a search asks for, off the address of a page or of the API. */
+export function readFarmSearch(get: (key: string) => unknown): FarmSearch {
+  const word = (key: string): string => text(get(key)).trim().slice(0, 120)
+  const rating = Number(word('rating'))
+  return {
+    query: word('q'),
+    region: word('region'),
+    practice: word('practice'),
+    offer: word('offer'),
+    amenity: word('amenity'),
+    category: word('category'),
+    ...(rating >= 1 && rating <= 5 ? { rating } : {}),
+    open: word('open') === '1',
+    unclaimed: word('unclaimed') === '1',
+    sort: FARM_SORTS.find(id => id === word('sort')) ?? 'newest',
+    page: Math.trunc(Number(word('page'))) || 1,
+  }
+}
+
+/** A farm on the map of the directory. */
+export interface FarmPlace { slug: string, name: string, place: string, rating: number | null, reviewCount: number, location: PublicLocation }
+
+/** More pins than this hide the map, and the page gets long. */
+const MAX_PLACES = 300
+
+/**
+ * Where a farm stands in the order by rating: its mean, drawn towards the
+ * middle as long as only a few people have rated it. One time five stars does
+ * not beat forty times four and a half.
+ */
+export function ratingScore(mean: number, count: number): number {
+  return (mean * count + 3.5 * 5) / (count + 5)
 }
 
 const plain = (value: string): string => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F]/g, '').replace(/\u00DF/g, 'ss')
 
-/** The directory: published farms that match, one page of them, and the regions there are to pick from. */
-export async function searchFarms(search: FarmSearch = {}): Promise<{ farms: FarmCard[], total: number, pages: number, page: number, regions: string[] }> {
+export interface FoundFarms {
+  farms: FarmCard[]
+  total: number
+  pages: number
+  page: number
+  regions: string[]
+  /** How many farms have something of each kind, for the pictures to pick from. */
+  categories: Partial<Record<ProductCategory, number>>
+  /** Where all that match are, also those on other pages. */
+  places: FarmPlace[]
+}
+
+/** The directory: published farms that match, one page of them, and what there is to pick from. */
+export async function searchFarms(search: FarmSearch = {}, now = new Date()): Promise<FoundFarms> {
   return safely(async () => {
-    const rows = await db.unsafe<Row>(`SELECT * FROM farm_profiles WHERE ${PUBLIC_PROFILES} ORDER BY published_at DESC, id DESC`)
+    const [rows, rated, sold] = await Promise.all([
+      db.unsafe<Row>(`SELECT * FROM farm_profiles WHERE ${PUBLIC_PROFILES} ORDER BY published_at DESC, id DESC`),
+      db.unsafe<Row>('SELECT farm_profile_id, COUNT(*) AS total, AVG(rating) AS mean FROM farm_reviews WHERE farm_product_id = 0 AND hidden_at IS NULL GROUP BY farm_profile_id'),
+      db.unsafe<Row>('SELECT farm_profile_id, name, category FROM farm_products WHERE hidden_at IS NULL AND removed_at IS NULL'),
+    ])
     const all = rows.map(profileFromRow)
+    const ratings = new Map(rated.map(row => [Number(row.farm_profile_id), { mean: Number(row.mean), count: Number(row.total) }]))
+    const goods = new Map<number, { names: string[], categories: Set<string> }>()
+    for (const row of sold) {
+      const id = Number(row.farm_profile_id)
+      const held = goods.get(id) ?? { names: [], categories: new Set<string>() }
+      held.names.push(text(row.name))
+      held.categories.add(text(row.category))
+      goods.set(id, held)
+    }
+    const categories: Partial<Record<ProductCategory, number>> = {}
+    for (const farm of all) {
+      for (const category of goods.get(farm.id)?.categories ?? [])
+        categories[category as ProductCategory] = (categories[category as ProductCategory] ?? 0) + 1
+    }
     const regions = [...new Set(all.map(farm => farm.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'))
     // Every word has to turn up somewhere, so "eggs bavaria" finds what a person means by it.
     const words = plain(search.query ?? '').split(/\s+/).filter(Boolean).slice(0, 8)
@@ -201,22 +274,41 @@ export async function searchFarms(search: FarmSearch = {}): Promise<{ farms: Far
         return false
       if (search.offer && !farm.offers.some(id => id === search.offer))
         return false
+      if (search.amenity && !farm.amenities.some(id => id === search.amenity))
+        return false
+      if (search.category && !goods.get(farm.id)?.categories.has(search.category))
+        return false
+      if (search.rating && (ratings.get(farm.id)?.mean ?? 0) < search.rating)
+        return false
+      if (search.open && !(farm.hours && isOpenNow(farm.hours, now)))
+        return false
       if (search.unclaimed && !canBeClaimed(farm))
         return false
-      const haystack = words.length > 0 ? plain([farm.name, farm.tagline, farm.region, farm.town, farm.postalCode, farm.products.join(' '), farm.about].join(' ')) : ''
+      const haystack = words.length > 0 ? plain([farm.name, farm.tagline, farm.region, farm.town, farm.postalCode, farm.products.join(' '), ...(goods.get(farm.id)?.names ?? []), farm.about].join(' ')) : ''
       return words.every(word => haystack.includes(word))
     })
     if (search.sort === 'name') {
       found.sort((a, b) => a.name.localeCompare(b.name, 'de'))
     }
+    else if (search.sort === 'rated') {
+      const score = (id: number): number => {
+        const given = ratings.get(id)
+        return given ? ratingScore(given.mean, given.count) : 0
+      }
+      found.sort((a, b) => score(b.id) - score(a.id))
+    }
     else if (search.sort === 'followed') {
       const counts = new Map((await db.unsafe<Row>('SELECT farm_profile_id, COUNT(*) AS total FROM farm_follows GROUP BY farm_profile_id')).map(row => [Number(row.farm_profile_id), Number(row.total)]))
       found.sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))
     }
+    const places = found.flatMap((farm): FarmPlace[] => {
+      const given = ratings.get(farm.id)
+      return farm.location ? [{ slug: farm.slug, name: farm.name, place: [...new Set([farm.town, farm.region].filter(Boolean))].join(', '), rating: given ? Math.round(given.mean * 10) / 10 : null, reviewCount: given?.count ?? 0, location: farm.location }] : []
+    }).slice(0, MAX_PLACES)
     const pages = Math.max(1, Math.ceil(found.length / FARMS_PER_PAGE))
     const page = Math.min(pages, Math.max(1, Math.trunc(search.page ?? 1) || 1))
-    return { farms: await toCards(found.slice((page - 1) * FARMS_PER_PAGE, page * FARMS_PER_PAGE)), total: found.length, pages, page, regions }
-  }, { farms: [], total: 0, pages: 1, page: 1, regions: [] })
+    return { farms: await toCards(found.slice((page - 1) * FARMS_PER_PAGE, page * FARMS_PER_PAGE)), total: found.length, pages, page, regions, categories, places }
+  }, { farms: [], total: 0, pages: 1, page: 1, regions: [], categories: {}, places: [] })
 }
 
 export function cleanSlug(raw: unknown): string {
@@ -267,35 +359,15 @@ export async function postsOf(profileIds: readonly number[] | null, limit = 20, 
   return rows.map(postFromRow)
 }
 
-export async function reviewsOf(profileId: number, farmId: number | null, limit = 50): Promise<FarmReviewRecord[]> {
-  const rows = await db.unsafe<Row>(`
-    SELECT r.*, u.name AS person,
-      EXISTS (SELECT 1 FROM tree_adoptions a WHERE a.user_id = r.user_id AND a.farm_id = ? AND a.status IN ('active', 'canceling', 'canceled') AND a.started_at IS NOT NULL) AS adopter
-    FROM farm_reviews r LEFT JOIN users u ON u.id = r.user_id
-    WHERE r.farm_profile_id = ? AND r.hidden_at IS NULL
-    ORDER BY r.created_at DESC, r.id DESC LIMIT ?`, [farmId ?? 0, profileId, limit])
-  return rows.map(row => ({
-    id: Number(row.id),
-    userId: Number(row.user_id),
-    person: publicPersonName(row.person),
-    rating: Number(row.rating),
-    body: text(row.body),
-    adopter: Boolean(Number(row.adopter)),
-    reply: text(row.reply),
-    repliedAt: text(row.replied_at),
-    createdAt: text(row.created_at),
-  }))
-}
-
-async function pageOf(profile: FarmProfileRecord, options: { hidden?: boolean, drafts?: boolean } = {}): Promise<FarmPage> {
-  const [[card], photos, reviews] = await Promise.all([toCards([profile]), photosOf(profile.id, options), reviewsOf(profile.id, profile.farmId)])
-  return { ...card!, gallery: photos.filter(photo => photo.kind === 'gallery'), posts: await postsOf([profile.id], 12, options), reviews }
+async function pageOf(profile: FarmProfileRecord, options: { hidden?: boolean, drafts?: boolean, reviews?: ReviewQuery } = {}): Promise<FarmPage> {
+  const [[card], photos, reviews, catalog] = await Promise.all([toCards([profile]), photosOf(profile.id, options), reviewsOf(profile, options.reviews), catalogOf([profile.id], options)])
+  return { ...card!, gallery: photos.filter(photo => photo.kind === 'gallery'), posts: await postsOf([profile.id], 12, options), catalog, reviews }
 }
 
 /** Everything on a farm's public page, or null when there is none at this address. */
-export async function publicFarmPage(slug: unknown): Promise<FarmPage | null> {
+export async function publicFarmPage(slug: unknown, reviews: ReviewQuery = {}): Promise<FarmPage | null> {
   const profile = await publicProfile(slug)
-  return profile ? pageOf(profile) : null
+  return profile ? pageOf(profile, { reviews }) : null
 }
 
 /**
@@ -314,15 +386,21 @@ export function publicFarmJson(farm: FarmCard): Record<string, unknown> {
 }
 
 /** The page of a holding as its own people see it, published or not. */
-export async function profileOfFarm(farmId: number): Promise<FarmPage | null> {
+export async function profileOfFarm(farmId: number, reviews: ReviewQuery = {}): Promise<FarmPage | null> {
   const row = await db.selectFrom('farm_profiles').selectAll().where('farm_id', '=', farmId).executeTakeFirst() as Row | undefined
-  return row ? pageOf(profileFromRow(row), { hidden: true, drafts: true }) : null
+  return row ? pageOf(profileFromRow(row), { hidden: true, drafts: true, reviews }) : null
 }
 
-/** The page as visitors would see it, for the people who run it and before it is online. */
-export async function farmPagePreview(slug: unknown, farmIds: readonly number[]): Promise<FarmPage | null> {
+/** The page as visitors would see it before it is online, for the people who run it (`farmIds`) or for staff (null). */
+export async function farmPagePreview(slug: unknown, farmIds: readonly number[] | null): Promise<FarmPage | null> {
   const row = await db.selectFrom('farm_profiles').selectAll().where('slug', '=', cleanSlug(slug)).where('status', '!=', 'published').executeTakeFirst() as Row | undefined
-  return row && row.farm_id != null && farmIds.includes(Number(row.farm_id)) ? pageOf(profileFromRow(row), { drafts: true }) : null
+  return row && (farmIds === null || (row.farm_id != null && farmIds.includes(Number(row.farm_id)))) ? pageOf(profileFromRow(row), { drafts: true }) : null
+}
+
+/** A page at any stage, for the people who run it (`farmIds`) or for staff (null). */
+export async function unpublishedProfile(slug: unknown, farmIds: readonly number[] | null): Promise<FarmProfileRecord | null> {
+  const row = await db.selectFrom('farm_profiles').selectAll().where('slug', '=', cleanSlug(slug)).executeTakeFirst() as Row | undefined
+  return row && (farmIds === null || (row.farm_id != null && farmIds.includes(Number(row.farm_id)))) ? profileFromRow(row) : null
 }
 
 /** Those of these holdings that have no public page yet, which a claimed listing can become. */

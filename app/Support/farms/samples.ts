@@ -9,7 +9,7 @@ import { freeSlug } from './profiles'
 
 /**
  * Write the public pages of the demonstration farms that are there. The text
- * is written again on every deploy, so an edit ships with it; pictures and
+ * and the products are written again on every deploy, so an edit ships with it; pictures and
  * posts are added once. Returns how many pages are up.
  */
 export async function publishSampleFarmPages(now = new Date()): Promise<number> {
@@ -39,6 +39,10 @@ async function publishPage(page: DemoFarmPage, photos: { kind: 'cover' | 'galler
     practices: page.practices.join(','),
     offers: page.offers.join(','),
     products: page.products,
+    amenities: page.amenities.join(','),
+    latitude: page.position.latitude,
+    longitude: page.position.longitude,
+    map_precision: 'area' as const,
     opening_hours: page.hours ? JSON.stringify(page.hours) : '',
     hours_note: page.hoursNote,
     status: 'published' as const,
@@ -51,11 +55,13 @@ async function publishPage(page: DemoFarmPage, photos: { kind: 'cover' | 'galler
     if (existing.source !== 'sample')
       return false
     await db.updateTable('farm_profiles').set(values).where('id', '=', Number(existing.id)).execute()
+    await writeCatalog(Number(existing.id), page, at)
     return true
   }
   const taken = await db.selectFrom('farm_profiles').select(['id']).where('slug', '=', page.slug).executeTakeFirst()
   const row = await db.insertInto('farm_profiles').values({ ...values, uuid: randomUUID(), farm_id: Number(farm.id), slug: taken ? await freeSlug(page.name, page.town) : page.slug, published_at: at, created_at: at }).returning(['id']).executeTakeFirstOrThrow()
   const profileId = Number(row.id)
+  await writeCatalog(profileId, page, at)
   for (const photo of photos)
     await insertPhoto(profileId, photo.kind, photo.bytes, photo.caption, at)
   for (const post of page.posts) {
@@ -63,4 +69,19 @@ async function publishPage(page: DemoFarmPage, photos: { kind: 'cover' | 'galler
     await db.insertInto('farm_posts').values({ uuid: randomUUID(), farm_profile_id: profileId, kind: post.kind, title: post.title, body: post.body, created_at: postedAt, updated_at: postedAt }).execute()
   }
   return true
+}
+
+/** Known by their names, so a product keeps its address from one deploy to the next. */
+async function writeCatalog(profileId: number, page: DemoFarmPage, at: string): Promise<void> {
+  const held = await db.selectFrom('farm_products').select(['id', 'name']).where('farm_profile_id', '=', profileId).execute()
+  for (const product of page.catalog) {
+    const known = held.find(row => row.name === product.name)
+    if (known)
+      await db.updateTable('farm_products').set({ ...product, updated_at: at } as never).where('id', '=', Number(known.id)).execute()
+    else
+      await db.insertInto('farm_products').values({ ...product, uuid: randomUUID(), farm_profile_id: profileId, created_at: at, updated_at: at } as never).execute()
+  }
+  const gone = held.filter(row => !page.catalog.some(product => product.name === row.name)).map(row => Number(row.id))
+  if (gone.length > 0)
+    await db.deleteFrom('farm_products').where('id', 'in', gone).execute()
 }

@@ -10,6 +10,16 @@ export type FarmPractice = typeof FARM_PRACTICES[number]
 export const FARM_OFFERS = ['farm_shop', 'vending', 'box', 'delivery', 'pick_your_own', 'visits', 'events', 'stays', 'restaurant', 'school', 'jobs', 'wholesale'] as const
 export type FarmOffer = typeof FARM_OFFERS[number]
 
+/** What it is like to come by. */
+export const FARM_AMENITIES = ['parking', 'bus', 'bike', 'wheelchair', 'toilets', 'playground', 'dogs', 'self_service', 'card', 'cash'] as const
+export type FarmAmenity = typeof FARM_AMENITIES[number]
+
+export const PRODUCT_CATEGORIES = ['vegetables', 'fruit', 'eggs', 'dairy', 'meat', 'grain', 'honey', 'drinks', 'preserves', 'plants', 'wool', 'other'] as const
+export type ProductCategory = typeof PRODUCT_CATEGORIES[number]
+
+export const AVAILABILITIES = ['available', 'soon', 'out'] as const
+export type Availability = typeof AVAILABILITIES[number]
+
 export const POST_KINDS = ['news', 'harvest', 'offer', 'event'] as const
 export type PostKind = typeof POST_KINDS[number]
 
@@ -19,7 +29,7 @@ export type ClaimRole = typeof CLAIM_ROLES[number]
 export const REPORT_REASONS = ['wrong', 'closed', 'impersonation', 'offensive', 'spam', 'privacy', 'removal'] as const
 export type ReportReason = typeof REPORT_REASONS[number]
 
-export const REPORT_SUBJECTS = ['profile', 'photo', 'post', 'review'] as const
+export const REPORT_SUBJECTS = ['profile', 'photo', 'post', 'review', 'product'] as const
 export type ReportSubject = typeof REPORT_SUBJECTS[number]
 
 export const PRACTICE_ICONS: Record<FarmPractice, string> = {
@@ -29,7 +39,7 @@ export const PRACTICE_ICONS: Record<FarmPractice, string> = {
   pasture: 'i-hugeicons-route-01',
   integrated: 'i-hugeicons-chart-line-data-01',
   agroforestry: 'i-hugeicons-tree-01',
-  heritage: 'i-hugeicons-seedling',
+  heritage: 'i-hugeicons-wheat',
   biodiversity: 'i-hugeicons-flower',
   renewable: 'i-hugeicons-sun-03',
 }
@@ -47,6 +57,34 @@ export const OFFER_ICONS: Record<FarmOffer, string> = {
   school: 'i-hugeicons-book-open-01',
   jobs: 'i-hugeicons-briefcase-01',
   wholesale: 'i-hugeicons-building-03',
+}
+
+export const AMENITY_ICONS: Record<FarmAmenity, string> = {
+  parking: 'i-hugeicons-parking-area-circle',
+  bus: 'i-hugeicons-bus-01',
+  bike: 'i-hugeicons-bicycle-01',
+  wheelchair: 'i-hugeicons-wheelchair',
+  toilets: 'i-hugeicons-toilet-01',
+  playground: 'i-hugeicons-baby-01',
+  dogs: 'i-hugeicons-bone-01',
+  self_service: 'i-hugeicons-shopping-basket-01',
+  card: 'i-hugeicons-credit-card',
+  cash: 'i-hugeicons-coins-euro',
+}
+
+export const CATEGORY_ICONS: Record<ProductCategory, string> = {
+  vegetables: 'i-hugeicons-carrot',
+  fruit: 'i-hugeicons-apple',
+  eggs: 'i-hugeicons-egg',
+  dairy: 'i-hugeicons-milk-bottle',
+  meat: 'i-hugeicons-steak',
+  grain: 'i-hugeicons-bread-01',
+  honey: 'i-hugeicons-honey-01',
+  drinks: 'i-hugeicons-soft-drink-01',
+  preserves: 'i-hugeicons-jar',
+  plants: 'i-hugeicons-plant-02',
+  wool: 'i-hugeicons-clothes',
+  other: 'i-hugeicons-shopping-basket-01',
 }
 
 /** Monday to Sunday, each a list of `[from, until]` times. An empty day is closed. */
@@ -71,6 +109,7 @@ export interface FarmProfileInput {
   practices: string
   offers: string
   products: string
+  amenities: string
   opening_hours: string
   hours_note: string
 }
@@ -79,7 +118,7 @@ export interface FarmProfileInput {
 export const PROFILE_SECTIONS = {
   basics: ['name', 'tagline', 'about', 'founded_year', 'hectares'],
   contact: ['region', 'town', 'postal_code', 'street', 'email', 'phone', 'website', 'instagram', 'facebook', 'youtube'],
-  offer: ['practices', 'offers', 'products'],
+  offer: ['practices', 'offers', 'products', 'amenities'],
   hours: ['opening_hours', 'hours_note'],
 } as const satisfies Record<string, readonly (keyof FarmProfileInput)[]>
 export type ProfileSection = keyof typeof PROFILE_SECTIONS
@@ -293,6 +332,7 @@ export function readProfileSection(section: ProfileSection, get: (key: string) =
         practices: ticked('practices', 'practice', FARM_PRACTICES),
         offers: ticked('offers', 'offer', FARM_OFFERS),
         products: readProducts(get('products')),
+        amenities: ticked('amenities', 'amenity', FARM_AMENITIES),
       },
     }
   }
@@ -308,7 +348,7 @@ export function readProfileSection(section: ProfileSection, get: (key: string) =
 }
 
 /** What makes a page worth visiting, in the order worth doing it. */
-export const PROFILE_STEPS = ['tagline', 'about', 'cover', 'logo', 'place', 'contact', 'products', 'offers', 'hours', 'gallery', 'post'] as const
+export const PROFILE_STEPS = ['tagline', 'about', 'cover', 'logo', 'place', 'map', 'contact', 'products', 'offers', 'hours', 'gallery', 'post'] as const
 export type ProfileStep = typeof PROFILE_STEPS[number]
 
 export interface CompletenessFacts {
@@ -324,6 +364,9 @@ export interface CompletenessFacts {
   offers: readonly unknown[]
   hours: OpeningHours | null
   hoursNote: string
+  /** Null while the farm is not on the map. */
+  location: unknown
+  catalog: readonly unknown[]
   cover: unknown
   logo: unknown
   gallery: readonly unknown[]
@@ -339,7 +382,8 @@ export function completeness(facts: CompletenessFacts): { percent: number, open:
     logo: Boolean(facts.logo),
     place: Boolean(facts.town && facts.region),
     contact: Boolean(facts.email || facts.phone || facts.website),
-    products: facts.products.length > 0,
+    map: Boolean(facts.location),
+    products: facts.catalog.length > 0,
     offers: facts.offers.length > 0 || facts.practices.length > 0,
     hours: Boolean(facts.hours || facts.hoursNote),
     gallery: facts.gallery.length >= 3,
@@ -347,6 +391,68 @@ export function completeness(facts: CompletenessFacts): { percent: number, open:
   }
   const open = PROFILE_STEPS.filter(step => !done[step])
   return { percent: Math.round((PROFILE_STEPS.length - open.length) / PROFILE_STEPS.length * 100), open }
+}
+
+/** A price as people type it, `3,50` or `3.50 €`, in cents; null when left empty, undefined when it is none. */
+export function readPrice(raw: unknown): number | null | undefined {
+  const text = cleanLine(raw, 20).replace(/\s|€|eur/gi, '')
+  if (!text)
+    return null
+  const match = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(text)
+  const cents = match ? Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0')) : 0
+  return cents >= 1 && cents <= 10_000_000 ? cents : undefined
+}
+
+/** Months from 1 to 12, each once and in order. Every month is the same as none: all year. */
+export function months(stored: unknown): number[] {
+  const list = [...new Set(String(stored ?? '').split(',').map(Number).filter(month => Number.isInteger(month) && month >= 1 && month <= 12))].sort((a, b) => a - b)
+  return list.length === 12 ? [] : list
+}
+
+export interface ProductInput {
+  name: string
+  category: ProductCategory
+  description: string
+  price_cents: number | null
+  unit: string
+  season: string
+  availability: Availability
+}
+
+/** A product from its form, or what is wrong with it. Months arrive as one box each, `month_4`, or as a list. */
+export function readProduct(get: (key: string) => unknown): { ok: true, values: ProductInput } | { ok: false, reason: 'product_name' | 'price' } {
+  const name = cleanLine(get('name'), 80)
+  if (name.length < 2)
+    return { ok: false, reason: 'product_name' }
+  const price = readPrice(get('price'))
+  if (price === undefined)
+    return { ok: false, reason: 'price' }
+  const listed = get('season')
+  const season = listed === undefined || listed === null
+    ? Array.from({ length: 12 }, (_, i) => i + 1).filter(month => Boolean(get(`month_${month}`)))
+    : listed
+  return {
+    ok: true,
+    values: {
+      name,
+      category: PRODUCT_CATEGORIES.find(id => id === get('category')) ?? 'other',
+      description: cleanText(get('description'), 600),
+      price_cents: price,
+      unit: cleanLine(get('unit'), 40),
+      season: months(season).join(','),
+      availability: AVAILABILITIES.find(id => id === get('availability')) ?? 'available',
+    },
+  }
+}
+
+export interface Position { latitude: number, longitude: number }
+
+/** A place on the map, to about a metre. Null when it is none; the corner where both are 0 is an empty form, not a farm. */
+export function readPosition(latitude: unknown, longitude: unknown): Position | null {
+  const [lat, lng] = [latitude, longitude].map(value => value === '' || value === null || value === undefined ? Number.NaN : Number(String(value).replace(',', '.')))
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat!) > 85 || Math.abs(lng!) > 180 || (lat === 0 && lng === 0))
+    return null
+  return { latitude: Math.round(lat! * 1e5) / 1e5, longitude: Math.round(lng! * 1e5) / 1e5 }
 }
 
 export function slugBase(name: string): string {

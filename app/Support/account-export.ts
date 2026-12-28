@@ -138,7 +138,8 @@ async function holdingExport(farmId: number): Promise<Record<string, unknown>> {
   tables.farm_profiles = await db.selectFrom('farm_profiles').selectAll().where('farm_id', '=', farmId).execute()
   const pageIds = (tables.farm_profiles as Array<{ id: number }>).map(row => Number(row.id))
   tables.farm_posts = pageIds.length > 0 ? await db.selectFrom('farm_posts').selectAll().where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
-  tables.farm_reviews = pageIds.length > 0 ? await db.selectFrom('farm_reviews').select(['id', 'rating', 'body', 'reply', 'replied_at', 'created_at']).where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
+  tables.farm_products = pageIds.length > 0 ? await db.selectFrom('farm_products').selectAll().where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
+  tables.farm_reviews = pageIds.length > 0 ? await db.selectFrom('farm_reviews').select(['id', 'farm_product_id', 'rating', 'body', 'reply', 'replied_at', 'created_at']).where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
   const slug = (tables.farm_profiles as Array<{ slug: string }>)[0]?.slug
   tables.farm_photos = pageIds.length > 0
     ? (await db.selectFrom('farm_photos').select(['id', 'kind', 'caption', 'sha256', 'byte_length', 'created_at']).where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute())

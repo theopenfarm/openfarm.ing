@@ -9,9 +9,9 @@ import { DEMO_LIVESTOCK_FARM } from '../content/demo-livestock'
 import { inTransaction } from '../transaction'
 import { cleanLine, cleanText, POST_KINDS, readEmail, readPhone, readProducts, readWebsite, REPORT_REASONS, REPORT_SUBJECTS } from './fields'
 import { addPostPhoto } from './photos'
-import { editablePageId, freeSlug, isRun, postsOf, publicProfile, searchFarms } from './profiles'
+import { editablePageId, freeSlug, postsOf, publicProfile, searchFarms } from './profiles'
 
-/** Posts, followers, reviews and reports: what people do with a farm's page. */
+/** Posts, followers, reports and listings: what people do with a farm's page. Reviews are in `reviews.ts`. */
 
 type Row = Record<string, unknown>
 
@@ -112,68 +112,11 @@ export async function followingFeed(userId: number, limit = 40): Promise<{ farms
   return { farms, posts: await postsOf(farms.map(farm => farm.id), limit) }
 }
 
-export type ReviewOutcome = { ok: true, id: number, isNew: boolean, slug: string } | { ok: false, reason: 'none' | 'unclaimed' | 'own' | 'invalid' }
-
-/**
- * Write a review, or change one's own. Only for farms somebody runs, who can
- * answer it, and never by the people of the farm.
- */
-export async function saveReview(slug: unknown, userId: number, ownFarmIds: readonly number[], input: { rating: unknown, body: unknown }, now = new Date()): Promise<ReviewOutcome> {
-  const profile = await publicProfile(slug)
-  if (!profile)
-    return { ok: false, reason: 'none' }
-  if (!isRun(profile) || !profile.farmId)
-    return { ok: false, reason: 'unclaimed' }
-  if (ownFarmIds.includes(profile.farmId))
-    return { ok: false, reason: 'own' }
-  const rating = Number(input.rating)
-  const body = cleanText(input.body, 2000)
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5 || body.length < 10)
-    return { ok: false, reason: 'invalid' }
-  const at = now.toISOString()
-  return inTransaction(async () => {
-    const existing = await db.selectFrom('farm_reviews').select(['id', 'rating', 'body']).where('farm_profile_id', '=', profile.id).where('user_id', '=', userId).executeTakeFirst()
-    if (existing) {
-      // The farm answered other words than these, so its answer goes. What staff hid stays hidden.
-      const changed = Number(existing.rating) !== rating || existing.body !== body
-      if (changed)
-        await db.updateTable('farm_reviews').set({ rating, body, reply: null, replied_at: null, updated_at: at } as never).where('id', '=', Number(existing.id)).execute()
-      return { ok: true as const, id: Number(existing.id), isNew: false, slug: profile.slug }
-    }
-    const row = await db.insertInto('farm_reviews').values({ uuid: randomUUID(), farm_profile_id: profile.id, user_id: userId, rating, body, created_at: at, updated_at: at }).returning(['id']).executeTakeFirstOrThrow()
-    return { ok: true as const, id: Number(row.id), isNew: true, slug: profile.slug }
-  }, sqliteWriteOptions())
-}
-
-/** One's own review of a farm, hidden or not. */
-export async function ownReview(profileId: number, userId: number): Promise<{ id: number, rating: number, body: string, hidden: boolean } | null> {
-  const row = await db.selectFrom('farm_reviews').select(['id', 'rating', 'body', 'hidden_at']).where('farm_profile_id', '=', profileId).where('user_id', '=', userId).executeTakeFirst()
-  return row ? { id: Number(row.id), rating: Number(row.rating), body: String(row.body ?? ''), hidden: Boolean(row.hidden_at) } : null
-}
-
-export async function removeReview(slug: unknown, userId: number): Promise<boolean> {
-  const profile = await publicProfile(slug)
-  if (!profile)
-    return false
-  return Boolean(await db.deleteFrom('farm_reviews').where('farm_profile_id', '=', profile.id).where('user_id', '=', userId).returning(['id']).executeTakeFirst())
-}
-
-/** The farm's answer to a review; an empty one takes it back. */
-export async function replyToReview(farmId: number, reviewId: number, reply: unknown, now = new Date()): Promise<{ replied: boolean } | null> {
-  const profileId = await editablePageId(farmId)
-  if (!profileId)
-    return null
-  const words = cleanText(reply, 1500)
-  const at = now.toISOString()
-  const row = await db.updateTable('farm_reviews').set({ reply: words || null, replied_at: words ? at : null } as never).where('id', '=', reviewId).where('farm_profile_id', '=', profileId).where('hidden_at', 'is', null).returning(['id']).executeTakeFirst()
-  return row ? { replied: words !== '' } : null
-}
-
 export type ReportOutcome = { ok: true, id: number } | { ok: false, reason: 'none' | 'invalid' }
 
 /** Whether the thing reported is on this farm's page. */
 async function subjectExists(profileId: number, subject: ReportSubject, subjectId: number): Promise<boolean> {
-  const table = ({ photo: 'farm_photos', post: 'farm_posts', review: 'farm_reviews' } as const)[subject as 'photo' | 'post' | 'review']
+  const table = ({ photo: 'farm_photos', post: 'farm_posts', review: 'farm_reviews', product: 'farm_products' } as const)[subject as Exclude<ReportSubject, 'profile'>]
   return Boolean(await db.selectFrom(table).select(['id']).where('id', '=', subjectId).where('farm_profile_id', '=', profileId).where('hidden_at', 'is', null).executeTakeFirst())
 }
 

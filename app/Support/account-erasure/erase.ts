@@ -304,14 +304,24 @@ export function mentions(text: string, address: string): boolean {
 async function eraseFarmPages(profileIds: number[], tally: Tally): Promise<void> {
   if (profileIds.length === 0)
     return
-  for (const table of ['farm_reports', 'farm_claims', 'farm_reviews', 'farm_follows', 'farm_posts', 'farm_photos'])
+  await deleteVotes(await ids(db.selectFrom('farm_reviews').select(['id']).where('farm_profile_id', 'in', profileIds)), tally)
+  for (const table of ['farm_reports', 'farm_claims', 'farm_reviews', 'farm_follows', 'farm_posts', 'farm_products', 'farm_photos'])
     await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('farm_profile_id', 'in', profileIds)), tally)
   await deleteIds('farm_profiles', profileIds, tally)
 }
 
-/** What a person did on other farms' pages: whom they follow, what they wrote, claimed, reported and suggested. */
+async function deleteVotes(reviewIds: number[], tally: Tally): Promise<void> {
+  if (reviewIds.length > 0)
+    await deleteIds('farm_review_votes', await ids(db.selectFrom('farm_review_votes').select(['id']).where('farm_review_id', 'in', reviewIds)), tally)
+}
+
+/** What a person did on other farms' pages: whom they follow, what they wrote, photographed, found helpful, claimed, reported and suggested. */
 async function eraseCommunityRecords(userId: number, tally: Tally): Promise<void> {
-  for (const table of ['farm_follows', 'farm_reviews', 'farm_claims'])
+  const reviewIds = await ids(db.selectFrom('farm_reviews').select(['id']).where('user_id', '=', userId))
+  await deleteVotes(reviewIds, tally)
+  if (reviewIds.length > 0)
+    await deleteIds('farm_photos', await ids(db.selectFrom('farm_photos').select(['id']).where('farm_review_id', 'in', reviewIds)), tally)
+  for (const table of ['farm_review_votes', 'farm_follows', 'farm_reviews', 'farm_claims'])
     await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('user_id', '=', userId)), tally)
   // A report stands without who made it, and so does a post by somebody who
   // helps run the farm, a listing somebody suggested and a decision by staff.

@@ -46,6 +46,11 @@ declare global {
   const DronePreviewError: typeof autoImports.DronePreviewError
   const watchDroneSetup: typeof autoImports.watchDroneSetup
   const submitEnquiryForm: typeof autoImports.submitEnquiryForm
+  const mountFarmMaps: typeof autoImports.mountFarmMaps
+  const mountFarmMapEditor: typeof autoImports.mountFarmMapEditor
+  const kilometres: typeof autoImports.kilometres
+  const nearestPins: typeof autoImports.nearestPins
+  const mountNearMe: typeof autoImports.mountNearMe
   const indexAt: typeof autoImports.indexAt
   const momentAt: typeof autoImports.momentAt
   const frameAt: typeof autoImports.frameAt

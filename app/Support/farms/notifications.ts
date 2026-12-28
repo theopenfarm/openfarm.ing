@@ -107,14 +107,14 @@ export async function notifyFollowers(postId: number): Promise<number> {
 /** Tell the farm's people about a new review. */
 export async function notifyReview(reviewId: number): Promise<void> {
   await quietly(`review ${reviewId}`, async () => {
-    const [row] = await db.unsafe<Row>('SELECT r.rating, p.farm_id, p.name, u.name AS person FROM farm_reviews r JOIN farm_profiles p ON p.id = r.farm_profile_id LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?', [reviewId])
+    const [row] = await db.unsafe<Row>('SELECT r.rating, p.farm_id, p.name, g.name AS product, u.name AS person FROM farm_reviews r JOIN farm_profiles p ON p.id = r.farm_profile_id LEFT JOIN farm_products g ON g.id = r.farm_product_id LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?', [reviewId])
     if (!row?.farm_id)
       return
     const farmId = Number(row.farm_id)
     for (const { userId } of await holdingNotificationRecipients(farmId, 'profile:write')) {
       await tell(userId, {
         type: 'farm.review',
-        text: copy => ({ title: fillPlaceholders(copy.review, { farm: text(row.name) }), body: fillPlaceholders(copy.reviewBody, { person: publicPersonName(row.person) || copy.somebody, rating: Number(row.rating) }) }),
+        text: copy => ({ title: fillPlaceholders(copy.review, { farm: text(row.name) }), body: fillPlaceholders(row.product ? copy.reviewProductBody : copy.reviewBody, { product: text(row.product), person: publicPersonName(row.person) || copy.somebody, rating: Number(row.rating) }) }),
         href: `/dashboard/profile?farm=${farmId}#reviews`,
         sourceKey: `farm.review:${reviewId}`,
         farmId,

@@ -3,6 +3,7 @@ import type { ReportReason, ReportSubject } from './fields'
 import type { FarmProfileRecord } from './profiles'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { inTransaction } from '../transaction'
+import { deleteReviews } from './products'
 import { profileFromRow } from './profiles'
 
 /** What staff decide about: listings people suggested, claims without proof, and reports. */
@@ -62,7 +63,8 @@ export async function moderationQueue(): Promise<ModerationQueue> {
       SELECT r.*, p.slug, p.name AS farm_name, p.status AS farm_status, p.tagline, p.source, p.claimed_at, u.email AS account,
         (SELECT title || ': ' || body FROM farm_posts WHERE id = r.subject_id AND r.subject = 'post') AS post_text,
         (SELECT rating || '/5: ' || body FROM farm_reviews WHERE id = r.subject_id AND r.subject = 'review') AS review_text,
-        (SELECT caption FROM farm_photos WHERE id = r.subject_id AND r.subject = 'photo') AS photo_text
+        (SELECT caption FROM farm_photos WHERE id = r.subject_id AND r.subject = 'photo') AS photo_text,
+        (SELECT name || CASE WHEN description <> '' THEN ': ' || description ELSE '' END FROM farm_products WHERE id = r.subject_id AND r.subject = 'product') AS product_text
       FROM farm_reports r JOIN farm_profiles p ON p.id = r.farm_profile_id LEFT JOIN users u ON u.id = r.reporter_user_id
       WHERE r.status = 'open' ORDER BY r.id LIMIT 100`),
     db.unsafe<Row>(`SELECT * FROM farm_profiles WHERE status = 'hidden' ORDER BY updated_at DESC LIMIT 50`),
@@ -98,7 +100,7 @@ export async function moderationQueue(): Promise<ModerationQueue> {
       slug: text(row.slug),
       farmName: text(row.farm_name),
       farmStatus: text(row.farm_status),
-      excerpt: text(row.post_text ?? row.review_text ?? row.photo_text ?? row.tagline).slice(0, 400),
+      excerpt: text(row.post_text ?? row.review_text ?? row.photo_text ?? row.product_text ?? row.tagline).slice(0, 400),
       canRelease: row.subject === 'profile' && Boolean(row.claimed_at) && (row.source === 'community' || row.source === 'staff'),
     })),
     hidden: hidden.map(profileFromRow),
@@ -164,7 +166,7 @@ export async function decideReport(reportId: number, staffId: number, decision: 
         await db.updateTable('farm_profiles').set({ status: 'hidden', updated_at: at }).where('id', '=', profileId).where('status', '=', 'published').execute()
       }
       else {
-        const table = ({ photo: 'farm_photos', post: 'farm_posts', review: 'farm_reviews' } as const)[subject]
+        const table = ({ photo: 'farm_photos', post: 'farm_posts', review: 'farm_reviews', product: 'farm_products' } as const)[subject]
         await db.updateTable(table).set({ hidden_at: at } as never).where('id', '=', subjectId ?? 0).where('farm_profile_id', '=', profileId).execute()
       }
     }
@@ -186,6 +188,9 @@ export async function decideReport(reportId: number, staffId: number, decision: 
  */
 async function releaseProfile(profileId: number, at: string): Promise<void> {
   await db.deleteFrom('farm_posts').where('farm_profile_id', '=', profileId).execute()
-  await db.deleteFrom('farm_photos').where('farm_profile_id', '=', profileId).execute()
-  await db.updateTable('farm_profiles').set({ farm_id: null, claimed_at: null, verified_at: null, verified_via: null, email: null, phone: null, website: null, instagram: null, facebook: null, youtube: null, status: 'pending', updated_at: at } as never).where('id', '=', profileId).execute()
+  // What customers wrote about the farm stays, with their pictures. What they wrote about goods nobody is known to sell does not.
+  await deleteReviews((await db.selectFrom('farm_reviews').select(['id']).where('farm_profile_id', '=', profileId).where('farm_product_id', '>', 0).execute()).map(row => Number(row.id)))
+  await db.deleteFrom('farm_products').where('farm_profile_id', '=', profileId).execute()
+  await db.deleteFrom('farm_photos').where('farm_profile_id', '=', profileId).where('kind', '!=', 'review').execute()
+  await db.updateTable('farm_profiles').set({ farm_id: null, claimed_at: null, verified_at: null, verified_via: null, email: null, phone: null, website: null, instagram: null, facebook: null, youtube: null, latitude: null, longitude: null, map_precision: 'area', status: 'pending', updated_at: at } as never).where('id', '=', profileId).execute()
 }

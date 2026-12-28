@@ -72,6 +72,7 @@ export const actions = {
   'Actions/FanOutSecurityIncidentUpdated': '../../../app/Actions/FanOutSecurityIncidentUpdated.ts',
   'Actions/Farms/FarmClaimActions': '../../../app/Actions/Farms/FarmClaimActions.ts',
   'Actions/Farms/FarmCommunityActions': '../../../app/Actions/Farms/FarmCommunityActions.ts',
+  'Actions/Farms/FarmMapActions': '../../../app/Actions/Farms/FarmMapActions.ts',
   'Actions/Farms/FarmModerationActions': '../../../app/Actions/Farms/FarmModerationActions.ts',
   'Actions/Farms/FarmProfileActions': '../../../app/Actions/Farms/FarmProfileActions.ts',
   'Actions/Farms/FarmPublicActions': '../../../app/Actions/Farms/FarmPublicActions.ts',

@@ -1,11 +1,12 @@
 import type { SignedInFarmer } from '../session'
+import type { FarmProfileRecord } from './profiles'
 import { rateLimit } from '@stacksjs/router'
 import { accessibleFarmsFor, hasHoldingScopePermission } from '../dashboard'
 import { seeOther, wantsHtml } from '../formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../sameOrigin'
 import { userFromNativeRequest } from '../session'
 import { isStaff } from '../staff-access'
-import { cleanSlug } from './profiles'
+import { cleanSlug, publicProfile, unpublishedProfile } from './profiles'
 
 /** What the actions around farm pages share: who is asking, and how they are answered. */
 
@@ -70,6 +71,19 @@ export async function holdingsOf(person: Pick<SignedInFarmer, 'id' | 'email' | '
 
 export function slugParam(request: RequestInstance): string {
   return cleanSlug(request.getParam('slug'))
+}
+
+/** The farm a request names, if whoever asks may see its page: everybody a published one, its own people and staff any. */
+export async function visibleFarm(request: RequestInstance): Promise<{ farm: FarmProfileRecord, published: boolean } | null> {
+  const slug = slugParam(request)
+  const farm = await publicProfile(slug)
+  if (farm)
+    return { farm, published: true }
+  const person = await visitorOf(request)
+  if (!person?.id)
+    return null
+  const own = await unpublishedProfile(slug, await isStaff(person.id) ? null : (await holdingsOf(person)).runs)
+  return own ? { farm: own, published: false } : null
 }
 
 /** An administrator posting, or the refusal. Nobody else learns that the page exists. */

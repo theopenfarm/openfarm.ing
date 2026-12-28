@@ -52,14 +52,17 @@ export async function addPostPhoto(profileId: number, photo: Uint8Array, caption
   return held.length >= MAX_POST_PHOTOS ? null : insertPhoto(profileId, 'post', photo, caption, at)
 }
 
+/** Pictures of posts and products go with those, and a customer's picture is not the farm's to change. */
+const OWN_KINDS = ['cover', 'logo', 'gallery']
+
 /** Remove a picture, or give it another caption, on the holding's own page only. */
 export async function changePhoto(farmId: number, photoId: number, change: { remove: true } | { caption: unknown }, now = new Date()): Promise<boolean> {
   const profileId = await editablePageId(farmId)
   if (!profileId)
     return false
   const row = 'remove' in change
-    ? await db.deleteFrom('farm_photos').where('id', '=', photoId).where('farm_profile_id', '=', profileId).where('kind', '!=', 'post').returning(['id']).executeTakeFirst()
-    : await db.updateTable('farm_photos').set({ caption: cleanLine(change.caption, 200), updated_at: now.toISOString() }).where('id', '=', photoId).where('farm_profile_id', '=', profileId).returning(['id']).executeTakeFirst()
+    ? await db.deleteFrom('farm_photos').where('id', '=', photoId).where('farm_profile_id', '=', profileId).where('kind', 'in', OWN_KINDS).returning(['id']).executeTakeFirst()
+    : await db.updateTable('farm_photos').set({ caption: cleanLine(change.caption, 200), updated_at: now.toISOString() }).where('id', '=', photoId).where('farm_profile_id', '=', profileId).where('kind', 'in', OWN_KINDS).returning(['id']).executeTakeFirst()
   return Boolean(row)
 }
 

@@ -954,12 +954,13 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       farm_profile_id: number
-      kind: "cover" | "logo" | "gallery" | "post"
+      kind: "cover" | "logo" | "gallery" | "post" | "product" | "review"
       caption: string
       sha256: string
       byte_length: number
       content: Uint8Array
       hidden_at: string
+      farm_review_id: number
     }
     farm_posts: {
       // columns
@@ -975,6 +976,24 @@ declare module '@stacksjs/database' {
       happens_on: string
       farm_photo_id: number
       hidden_at: string
+    }
+    farm_products: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      name: string
+      category: string
+      description: string
+      price_cents: number
+      unit: string
+      season: string
+      availability: "available" | "soon" | "out"
+      farm_photo_id: number
+      hidden_at: string
+      removed_at: string
     }
     farm_profiles: {
       // columns
@@ -1012,6 +1031,10 @@ declare module '@stacksjs/database' {
       claimed_at: string
       verified_at: string
       verified_via: "email" | "website" | "review"
+      latitude: number
+      longitude: number
+      map_precision: "exact" | "area"
+      amenities: string
     }
     farm_reports: {
       // columns
@@ -1020,7 +1043,7 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       farm_profile_id: number
-      subject: "profile" | "photo" | "post" | "review"
+      subject: "profile" | "photo" | "post" | "review" | "product"
       subject_id: number
       reason: "wrong" | "closed" | "impersonation" | "offensive" | "spam" | "privacy" | "removal"
       details: string
@@ -1030,6 +1053,14 @@ declare module '@stacksjs/database' {
       status: "open" | "upheld" | "dismissed"
       handled_by: number
       handled_at: string
+    }
+    farm_review_votes: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_review_id: number
+      user_id: number
     }
     farm_reviews: {
       // columns
@@ -1044,6 +1075,7 @@ declare module '@stacksjs/database' {
       reply: string
       replied_at: string
       hidden_at: string
+      farm_product_id: number
     }
     farms: {
       // columns

@@ -29,7 +29,7 @@ export default defineModel({
   },
 
   belongsTo: ['Farm'],
-  hasMany: ['FarmPhoto', 'FarmPost', 'FarmFollow', 'FarmReview', 'FarmClaim', 'FarmReport'],
+  hasMany: ['FarmPhoto', 'FarmProduct', 'FarmPost', 'FarmFollow', 'FarmReview', 'FarmClaim', 'FarmReport'],
 
   attributes: {
     /** The holding that runs this page. Empty until the farm claims it. */
@@ -81,5 +81,13 @@ export default defineModel({
     /** Set when a claim proved who runs the page, with how. */
     verified_at: { required: false, order: 28, fillable: true, validation: { rule: schema.string().max(64) } },
     verified_via: { required: false, order: 29, fillable: true, validation: { rule: schema.enum(['email', 'website', 'review']) } },
+
+    /** Where the farm is, as exactly as whoever set it gave it. Read it through `publicLocation`. */
+    latitude: { required: false, order: 30, fillable: true, type: 'float', validation: { rule: schema.number().min(-90).max(90) } },
+    longitude: { required: false, order: 31, fillable: true, type: 'float', validation: { rule: schema.number().min(-180).max(180) } },
+    /** `area` shows everybody a circle of a few kilometres and never the coordinates. */
+    map_precision: { required: false, order: 32, fillable: true, default: 'area', validation: { rule: schema.enum(['exact', 'area']) } },
+    /** Comma-separated ids from `FARM_AMENITIES`. */
+    amenities: { required: false, order: 33, fillable: true, validation: { rule: schema.string().max(400) } },
   },
 })
