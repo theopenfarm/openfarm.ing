@@ -215,6 +215,11 @@ import { EvidenceSanitizeAction } from '../app/Actions/Security/AuditEvidenceAct
 import { BiosecurityEvaluateAction } from '../app/Actions/Security/FarmHazardActions'
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { StripeWebhookAction } from '../app/Actions/Payments/StripeWebhookAction'
+import { FarmClaimAction, FarmClaimVerifyAction, FarmClaimWithdrawAction } from '../app/Actions/Farms/FarmClaimActions'
+import { FarmFollowAction, FarmReportAction, FarmReviewRemoveAction, FarmReviewSaveAction, FarmSuggestAction } from '../app/Actions/Farms/FarmCommunityActions'
+import { FarmClaimDecideAction, FarmListingDecideAction, FarmReportDecideAction } from '../app/Actions/Farms/FarmModerationActions'
+import { FarmPhotoAddAction, FarmPhotoChangeAction, FarmPostAddAction, FarmPostRemoveAction, FarmProfilePublishAction, FarmProfileSaveAction, FarmProfileStartAction, FarmReviewReplyAction } from '../app/Actions/Farms/FarmProfileActions'
+import { FarmDirectoryAction, FarmPhotoShowAction, FarmProfileShowAction, FarmQrCodeAction, FarmUpdatesAtomAction } from '../app/Actions/Farms/FarmPublicActions'
 import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeHarvestCalendarAction, TreeProfileShowAction, TreeShipmentConfirmDeliveryAction, TreeUpdatesAtomAction } from '../app/Actions/Trees/TreeAdoptionActions'
 import { TreeOfferingCreateAction, TreeOfferingStatusAction, TreeOfferingUpdateAction, TreeShipmentBulkDispatchAction, TreeShipmentCreateAction, TreeShipmentExportAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
@@ -436,6 +441,38 @@ route.post('/trees/shipments/{id}/delivered', TreeShipmentConfirmDeliveryAction)
 route.get('/trees/{slug}/updates.xml', TreeUpdatesAtomAction).rateLimit(120, 'minute')
 route.get('/trees/{slug}', TreeProfileShowAction).rateLimit(120, 'minute')
 route.post('/trees/{slug}/adopt', TreeAdoptAction).skipCsrf()
+
+/**
+ * The public pages of farms: a directory everybody can read, follow, review
+ * and report from; listings that whoever runs the farm can claim; the farm's
+ * own editing of its page; and what staff decide. `/farms` is taken by the
+ * private holding records, so these live under `/farm-profiles`.
+ */
+route.get('/farm-profiles', FarmDirectoryAction).rateLimit(120, 'minute')
+route.post('/farm-profiles/suggest', FarmSuggestAction).skipCsrf()
+route.post('/farm-profiles/claims/{id}/verify', FarmClaimVerifyAction).skipCsrf()
+route.post('/farm-profiles/claims/{id}/withdraw', FarmClaimWithdrawAction).skipCsrf()
+route.get('/farm-profiles/{slug}', FarmProfileShowAction).rateLimit(120, 'minute')
+route.get('/farm-profiles/{slug}/updates.xml', FarmUpdatesAtomAction).rateLimit(120, 'minute')
+route.get('/farm-profiles/{slug}/qr.svg', FarmQrCodeAction).rateLimit(120, 'minute')
+route.get('/farm-profiles/{slug}/photos/{id}', FarmPhotoShowAction).rateLimit(1200, 'minute')
+route.post('/farm-profiles/{slug}/claim', FarmClaimAction).skipCsrf()
+route.post('/farm-profiles/{slug}/follow', FarmFollowAction).skipCsrf()
+route.post('/farm-profiles/{slug}/reviews', FarmReviewSaveAction).skipCsrf()
+route.post('/farm-profiles/{slug}/reviews/remove', FarmReviewRemoveAction).skipCsrf()
+route.post('/farm-profiles/{slug}/report', FarmReportAction).skipCsrf()
+route.post('/dashboard/profile', FarmProfileSaveAction).skipCsrf()
+route.post('/dashboard/profile/start', FarmProfileStartAction).skipCsrf()
+route.post('/dashboard/profile/publish', FarmProfilePublishAction).skipCsrf()
+route.post('/dashboard/profile/photos', FarmPhotoAddAction).skipCsrf()
+route.post('/dashboard/profile/photos/{id}', FarmPhotoChangeAction).skipCsrf()
+route.post('/dashboard/profile/posts', FarmPostAddAction).skipCsrf()
+route.post('/dashboard/profile/posts/{id}/remove', FarmPostRemoveAction).skipCsrf()
+route.post('/dashboard/profile/reviews/{id}/reply', FarmReviewReplyAction).skipCsrf()
+route.post('/dashboard/community/claims/{id}', FarmClaimDecideAction).skipCsrf()
+route.post('/dashboard/community/listings/{id}', FarmListingDecideAction).skipCsrf()
+route.post('/dashboard/community/reports/{id}', FarmReportDecideAction).skipCsrf()
+
 route.post('/payments/webhooks/stripe', StripeWebhookAction).parseBody(false).skipCsrf()
 route.post('/dashboard/herds', HerdCreateAction).skipCsrf()
 route.post('/dashboard/herds/{id}', HerdUpdateAction).skipCsrf()

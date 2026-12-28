@@ -6,6 +6,7 @@ import { consoleMenu } from '../../Support/console-sections'
 import { accessibleFarmsFor, scopedFieldIds } from '../../Support/dashboard'
 import { canImpersonateUsers } from '../../Support/impersonation'
 import { userFromNativeRequest } from '../../Support/session'
+import { isStaff } from '../../Support/staff-access'
 import type { SiteLocale } from '../../Support/translations'
 import { formatFigure, translationsFor } from '../../Support/translations'
 
@@ -49,10 +50,12 @@ const PAGE_WORDS: Record<string, string> = {
   drone: 'drone connect setup pair',
   capabilities: 'capabilities features services',
   fleet: 'fleet drone airworthy battery contractor maintenance',
+  profile: 'public farm page profile photos opening hours news posts reviews followers',
   team: 'team access invite role delegation',
   integrations: 'integrations webhooks api keys quiet hours deputy routing',
   portfolio: 'portfolio holdings all farms cooperative',
   report: 'field report',
+  community: 'community claims reports suggested farms moderation',
   account: 'account settings profile password 2fa two factor gdpr digest',
 }
 
@@ -61,7 +64,7 @@ function pageNames(locale: SiteLocale): Record<string, string> {
   const copy = translationsFor(locale)
   const { dashboard } = copy
   return {
-    ...Object.fromEntries(['overview', 'flights', 'weather', 'planning', 'surveys', 'detections', 'herding', 'security', 'sustainability', 'fleet', 'fields', 'seasons', 'trees', 'team', 'integrations', 'portfolio']
+    ...Object.fromEntries(['overview', 'flights', 'weather', 'planning', 'surveys', 'detections', 'herding', 'security', 'sustainability', 'fleet', 'fields', 'seasons', 'trees', 'profile', 'team', 'integrations', 'portfolio', 'community']
       .map(id => [id, (dashboard as unknown as Record<string, string>)[id]!])),
     notifications: copy.notificationsCenter.navLabel,
     drone: copy.droneConsole.heading,
@@ -199,7 +202,7 @@ export const WorkspaceSearchAction = new Action({
       offer({ id: 'page:high-findings', title: copy.commandPalette.highFindings, subtitle: names.detections!, href: `/dashboard/detections?farm=${primary.id}&severity=high`, badge: labels.detectionSeverity!.high, urgent: true }, 'high severity findings urgent')
     if (canSupportView)
       offer({ id: 'page:support-view', title: copy.commandPalette.supportView, subtitle: copy.commandPalette.supportViewNote, href: '/dashboard/portfolio#support-view' }, 'impersonate login as user support view demo account')
-    for (const group of consoleMenu(primary, '')) {
+    for (const group of consoleMenu(primary, '', await isStaff(farmer.id))) {
       for (const section of group.sections)
         offer({ id: `page:${section.id}`, title: names[section.id]!, subtitle: groupNames[group.id]!, href: section.everyHolding ? section.href : `${section.href}${farmSuffix}` }, `${PAGE_WORDS[section.id]} ${pageWords[section.id] ?? ''}`)
     }

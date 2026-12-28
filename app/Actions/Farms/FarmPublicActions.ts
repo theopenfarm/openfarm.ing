@@ -1,0 +1,111 @@
+import type { FarmSearch } from '../../Support/farms/profiles'
+import { Action } from '@stacksjs/actions'
+import { holdingId } from '../../Support/farmer-ownership'
+import { hiddenPhotoBytes, photoBytes } from '../../Support/farms/photos'
+import { publicFarmJson, publicFarmPage, publicProfile, searchFarms } from '../../Support/farms/profiles'
+import { holdingsOf, PRIVATE_JSON, slugParam, visitorOf } from '../../Support/farms/request'
+import { buildFarmPostsAtomXml, farmQrSvg } from '../../Support/farms/sharing'
+import { isStaff } from '../../Support/staff-access'
+
+const PUBLIC = 'public, max-age=60, stale-while-revalidate=300'
+const notFound = () => Response.json({ ok: false, message: 'Farm not found.' }, { status: 404, headers: PRIVATE_JSON })
+
+/** `GET /api/farm-profiles` */
+export const FarmDirectoryAction = new Action({
+  name: 'FarmDirectoryAction',
+  description: 'Search the public farm directory',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const text = (key: string) => String(request.get(key) ?? '').slice(0, 120)
+    const sort = (['newest', 'name', 'followed'] as const).find(value => value === text('sort'))
+    const search: FarmSearch = { query: text('q'), region: text('region'), practice: text('practice'), offer: text('offer'), unclaimed: text('unclaimed') === '1', sort, page: Number(text('page')) || 1 }
+    const { farms, total, page, pages } = await searchFarms(search)
+    return Response.json({ ok: true, total, page, pages, farms: farms.map(publicFarmJson) }, { headers: { 'Cache-Control': PUBLIC } })
+  },
+})
+
+/** `GET /api/farm-profiles/{slug}` */
+export const FarmProfileShowAction = new Action({
+  name: 'FarmProfileShowAction',
+  description: 'Get one farm\'s public page with its photos, posts and reviews',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const farm = await publicFarmPage(slugParam(request))
+    if (!farm)
+      return notFound()
+    const { gallery, posts, reviews, ...card } = farm
+    const photo = (id: number) => `/api/farm-profiles/${farm.slug}/photos/${id}`
+    return Response.json({
+      ok: true,
+      farm: {
+        ...publicFarmJson(card),
+        gallery: gallery.map(ref => ({ url: photo(ref.id), caption: ref.caption })),
+        posts: posts.map(post => ({ id: post.id, kind: post.kind, title: post.title, body: post.body, happensOn: post.happensOn || null, photo: post.photoId ? photo(post.photoId) : null, createdAt: post.createdAt })),
+        reviews: reviews.map(review => ({ id: review.id, person: review.person, rating: review.rating, body: review.body, adopter: review.adopter, reply: review.reply || null, createdAt: review.createdAt })),
+      },
+    }, { headers: { 'Cache-Control': PUBLIC } })
+  },
+})
+
+/** `GET /api/farm-profiles/{slug}/updates.xml` */
+export const FarmUpdatesAtomAction = new Action({
+  name: 'FarmUpdatesAtomAction',
+  description: 'Serve an RFC 4287 Atom 1.0 feed of what a farm posted',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const xml = await buildFarmPostsAtomXml(slugParam(request))
+    return xml
+      ? new Response(xml, { headers: { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=600', 'Content-Type': 'application/atom+xml; charset=utf-8' } })
+      : notFound()
+  },
+})
+
+/** `GET /api/farm-profiles/{slug}/qr.svg` */
+export const FarmQrCodeAction = new Action({
+  name: 'FarmQrCodeAction',
+  description: 'Draw the address of a farm\'s page as a QR code',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const farm = await publicProfile(slugParam(request))
+    return farm
+      ? new Response(farmQrSvg(farm.slug), { headers: { 'Cache-Control': 'public, max-age=86400', 'Content-Type': 'image/svg+xml; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'default-src \'none\'; sandbox' } })
+      : notFound()
+  },
+})
+
+/**
+ * `GET /api/farm-profiles/{slug}/photos/{id}`
+ *
+ * A picture of a published page is everybody's to see. One of a page that is
+ * not online, or that was taken down, only the farm and staff see.
+ */
+export const FarmPhotoShowAction = new Action({
+  name: 'FarmPhotoShowAction',
+  description: 'Serve a picture from a farm\'s page',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const slug = slugParam(request)
+    const photoId = holdingId(request.getParam('id'))
+    if (!photoId)
+      return notFound()
+    const image = (bytes: Uint8Array<ArrayBuffer>, cache: string) => new Response(bytes, {
+      headers: { 'Cache-Control': cache, 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'default-src \'none\'; sandbox' },
+    })
+    const profile = await publicProfile(slug)
+    const shown = profile ? await photoBytes(profile.id, photoId) : null
+    // A new picture gets a new address, so browsers may keep this one. An hour, so one that is taken down goes soon.
+    if (shown)
+      return image(shown, 'public, max-age=3600')
+
+    const person = await visitorOf(request)
+    if (!person?.id)
+      return notFound()
+    const bytes = await hiddenPhotoBytes(slug, photoId, await isStaff(person.id) ? null : (await holdingsOf(person)).runs)
+    return bytes ? image(bytes, 'private, no-store') : notFound()
+  },
+})
