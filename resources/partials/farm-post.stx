@@ -1,0 +1,26 @@
+<script server>
+// One post by a farm. The including page passes `post`, and `named` when the farm is not clear from the page.
+const postPath = require('node:path')
+const postStrings = await import(postPath.join(process.cwd(), 'app/Support/translations.ts'))
+const postDay = postStrings.formatDay(post.createdAt)
+const postHappens = post.happensOn ? postStrings.fillPlaceholders(postStrings.pageTranslations().farms.happensOn, { day: postStrings.formatDay(post.happensOn) }) : ''
+const postPicture = post.photoId ? `/api/farm-profiles/${post.farmSlug}/photos/${post.photoId}` : ''
+const postNamed = typeof named !== 'undefined' && named === true
+</script>
+
+<article id="post-{{ post.id }}" class="scroll-mt-24">
+  <p class="text-[0.8rem] text-[var(--text-3)]">
+    @if (postNamed)
+      <a href="/farms/{{ post.farmSlug }}" class="font-semibold no-underline text-[var(--text)] hover:text-[var(--accent)]">{{ post.farmName }}</a>,
+    @endif
+    {t:enums.farmPostKind.{{ post.kind }}}, <time datetime="{{ post.createdAt }}">{{ postDay }}</time>
+  </p>
+  <h3 class="mt-1 text-[1.1rem]">{{ post.title }}</h3>
+  @if (postHappens)
+    <p class="flex gap-1.5 items-center mt-1.5 font-semibold text-[0.88rem] text-[var(--accent)]"><i class="i-hugeicons-calendar-03" aria-hidden="true"></i>{{ postHappens }}</p>
+  @endif
+  <p class="mt-1.5 max-w-[68ch] leading-relaxed text-[0.94rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ post.body }}</p>
+  @if (postPicture)
+    <img src="{{ postPicture }}" alt="{{ post.photoCaption }}" width="960" height="640" loading="lazy" decoding="async" class="block mt-3 w-full max-w-[36rem] h-auto max-h-[26rem] object-cover rounded-[10px]">
+  @endif
+</article>

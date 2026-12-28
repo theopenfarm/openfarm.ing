@@ -48,10 +48,10 @@ else if (!layoutFarmer && /^\/(?:dashboard|account|two-factor)(?:\/|$)/.test(lay
   setResponseStatus(303)
   setResponseHeader('Location', layoutForms.pageLocation(layoutForms.passwordChangePage(layoutForms.signInTarget(layoutHere.pathname + layoutHere.search))))
 }
-const layoutNeedsConsoleCss = /^\/(?:dashboard|account|two-factor|rescue|emergency|playground|pricing|api-docs|trees|my-trees)(?:\/|$)/.test(layoutPagePath)
+const layoutNeedsConsoleCss = /^\/(?:dashboard|account|two-factor|rescue|emergency|playground|pricing|api-docs|trees|my-trees|farms|following)(?:\/|$)/.test(layoutPagePath)
 const layoutNeedsPlaygroundCss = layoutPagePath === '/' || /^\/(?:playground|features\/automated-herding|dashboard\/herding|dashboard\/security|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
-const layoutIsPrivateOrManaged = /^\/(?:dashboard|account|my-trees|login|register|two-factor|booked|subscribed|rescue|emergency|playground)(?:\/|$)/.test(layoutPagePath)
-const layoutIsSensitivePrivate = /^\/(?:dashboard|account|my-trees|login|register|two-factor|booked|subscribed|rescue|emergency|reset-password)(?:\/|$)/.test(layoutPagePath)
+const layoutIsPrivateOrManaged = /^\/(?:dashboard|account|my-trees|following|farms\/claim|farms\/suggest|login|register|two-factor|booked|subscribed|rescue|emergency|playground)(?:\/|$)/.test(layoutPagePath)
+const layoutIsSensitivePrivate = /^\/(?:dashboard|account|my-trees|following|farms\/claim|farms\/suggest|login|register|two-factor|booked|subscribed|rescue|emergency|reset-password)(?:\/|$)/.test(layoutPagePath)
 if (typeof setResponseHeader === 'function') {
   // Always prevent CDN/SW caching whenever a signed-in session or sensitive/tokenized route is served,
   // and emit Referrer-Policy: same-origin on tokenized/private routes so secrets never leak to another site
@@ -61,7 +61,10 @@ if (typeof setResponseHeader === 'function') {
     setResponseHeader('Referrer-Policy', 'same-origin')
   }
   else if (!layoutIsPrivateOrManaged && !layoutPageNoIndex) {
-    setResponseHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')
+    // Farm pages are edited by their farms, who look at once whether it worked.
+    setResponseHeader('Cache-Control', /^\/farms(?:\/|$)/.test(layoutPagePath)
+      ? 'public, max-age=30, s-maxage=30, stale-while-revalidate=60'
+      : 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')
   }
 }
 const siteUrl = 'https://openfarm.ing'
@@ -146,6 +149,8 @@ const localizedSegmentNames: Record<string, string> = {
   'dashboard': '{t:nav.dashboard}',
   'account': '{t:nav.account}',
   'trees': '{t:nav.trees}',
+  'farms': '{t:nav.farms}',
+  'suggest': '{t:farms.suggestCta}',
   'my-trees': '{t:nav.myTrees}',
   'privacy': '{t:footer.privacy}',
   'impressum': '{t:legal.impressumTitle}',

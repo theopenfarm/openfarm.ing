@@ -80,6 +80,7 @@ const subscribeSource = 'footer'
         <ul class="grid sm:block gap-x-5 grid-cols-2 mt-2 p-0 sm:space-y-1 list-none mobile-touch-list">
           <li><a href="/how-it-works" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.howItWorks}</a></li>
           <li><a href="/field-report" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.fieldReport}</a></li>
+          <li><a href="/farms" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.farms}</a></li>
           <li><a href="/pricing" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.pricing}</a></li>
           <li><a href="/playground/herding" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.playground}</a></li>
           <li><a href="/playground/security" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.securityPlayground}</a></li>

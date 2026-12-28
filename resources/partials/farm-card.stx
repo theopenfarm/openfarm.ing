@@ -1,0 +1,66 @@
+<script server>
+// One farm in a list. The including page passes `farm`, a card from `app/Support/farms/profiles.ts`.
+const cardPath = require('node:path')
+const cardPresent = await import(cardPath.join(process.cwd(), 'app/Support/farms/present.ts'))
+const cardFields = await import(cardPath.join(process.cwd(), 'app/Support/farms/fields.ts'))
+const cardProfiles = await import(cardPath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
+const cardStrings = await import(cardPath.join(process.cwd(), 'app/Support/translations.ts'))
+const cardCopy = cardStrings.pageTranslations()
+const cardPicture = farm.cover ? `/api/farm-profiles/${farm.slug}/photos/${farm.cover.id}` : ''
+const cardPlace = cardPresent.placeText(farm)
+const cardProducts = farm.products.slice(0, 4).join(', ')
+const cardOffers = farm.offers.slice(0, 3).map(id => ({ id, icon: cardFields.OFFER_ICONS[id] }))
+const cardOpen = cardProfiles.canBeClaimed(farm)
+const cardRating = farm.rating === null ? '' : cardStrings.fillPlaceholders(cardCopy.farms.ratingShort, { rating: farm.rating })
+const cardFollowers = farm.followers > 0 ? cardStrings.countText(farm.followers, cardCopy.farms.followersOne, cardCopy.farms.followersOther) : ''
+</script>
+
+<article class="relative flex flex-col overflow-hidden bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+  @if (cardPicture)
+    <img src="{{ cardPicture }}" alt="{{ farm.cover.caption }}" width="640" height="360" loading="lazy" decoding="async" class="block w-full h-auto object-cover aspect-[16/9]">
+  @else
+    <div class="flex items-center justify-center w-full bg-[var(--bg-2)] aspect-[16/9]" aria-hidden="true">
+      <i class="text-[2.2rem] text-[var(--text-3)] i-hugeicons-plant-04"></i>
+    </div>
+  @endif
+  <div class="flex flex-1 flex-col p-5">
+    <h3 class="text-[1.15rem]">
+      <a href="/farms/{{ farm.slug }}" class="no-underline hover:text-[var(--accent)] after:absolute after:inset-0">{{ farm.name }}</a>
+      @if (farm.verifiedAt)
+        <i class="text-[0.95rem] text-[var(--accent)] align-[-0.1em] i-hugeicons-checkmark-badge-01" role="img" aria-label="{t:farms.verified}"></i>
+      @endif
+    </h3>
+    @if (cardPlace)
+      <p class="mt-1 text-[0.84rem] text-[var(--text-3)]">{{ cardPlace }}</p>
+    @endif
+    @if (farm.tagline)
+      <p class="mt-2.5 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{{ farm.tagline }}</p>
+    @endif
+    @if (cardProducts)
+      <p class="mt-2.5 text-[0.86rem]">{{ cardProducts }}</p>
+    @endif
+    @if (cardOffers.length)
+      <ul class="flex flex-wrap gap-x-3.5 gap-y-1 mt-3 p-0 list-none text-[0.8rem] text-[var(--text-2)]">
+        @foreach (cardOffers as offer)
+          <li class="flex gap-1.5 items-center"><i class="text-[0.95rem] {{ offer.icon }}" aria-hidden="true"></i>{t:enums.farmOffer.{{ offer.id }}}</li>
+        @endforeach
+      </ul>
+    @endif
+    @if (cardRating || cardFollowers || cardOpen || farm.source === 'sample')
+      <p class="flex flex-wrap gap-x-3.5 gap-y-1 mt-auto pt-4 text-[0.8rem] text-[var(--text-3)]">
+        @if (farm.source === 'sample')
+          <span>{t:farms.sample}</span>
+        @endif
+        @if (cardOpen)
+          <span>{t:farms.unclaimed}</span>
+        @endif
+        @if (cardRating)
+          <span>{{ cardRating }}</span>
+        @endif
+        @if (cardFollowers)
+          <span>{{ cardFollowers }}</span>
+        @endif
+      </p>
+    @endif
+  </div>
+</article>

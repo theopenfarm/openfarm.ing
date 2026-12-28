@@ -59,6 +59,8 @@ const navSignedInSection = navPathname === '/dashboard'
         ? 'trees-manage'
         : navPathname.startsWith('/my-trees')
           ? 'my-trees'
+          : /^\/(?:farms|following)(?:\/|$)/.test(navPathname)
+            ? 'farms'
           : navPathname.startsWith('/trees')
             ? 'trees'
             : navPathname.startsWith('/field-report')
@@ -102,6 +104,10 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
             <i class="text-[0.95rem] i-hugeicons-tree-01" aria-hidden="true"></i>
             <span>{t:nav.orchardTrees}</span>
           </a>
+          <a href="/farms" class="nav-link" @if (navSignedInSection === 'farms') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-store-01" aria-hidden="true"></i>
+            <span>{t:nav.farms}</span>
+          </a>
           <a href="/trees" class="nav-link" @if (navSignedInSection === 'trees') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-orange" aria-hidden="true"></i>
             <span>{t:nav.trees}</span>
@@ -121,11 +127,15 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
               <span class="nav-badge">{{ navAdoptedCount }}</span>
             @endif
           </a>
+          <a href="/farms" class="nav-link" @if (navSignedInSection === 'farms') aria-current="page" @endif>
+            <i class="text-[0.95rem] i-hugeicons-store-01" aria-hidden="true"></i>
+            <span>{t:nav.farms}</span>
+          </a>
           <a href="/trees" class="nav-link" @if (navSignedInSection === 'trees') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-orange" aria-hidden="true"></i>
             <span>{t:nav.trees}</span>
           </a>
-          <a href="/field-report" class="nav-link" @if (navSignedInSection === 'field-report') aria-current="page" @endif>
+          <a href="/field-report" class="nav-link nav-link-late" @if (navSignedInSection === 'field-report') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-document-validation" aria-hidden="true"></i>
             <span>{t:nav.fieldReport}</span>
           </a>
@@ -136,7 +146,7 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
         @endif
       </nav>
     @else
-      <nav class="flex flex-1 gap-6 items-center min-w-0 nav-scroll" aria-label="{t:nav.main}">
+      <nav class="flex flex-1 gap-[1.1rem] items-center min-w-0 nav-scroll" aria-label="{t:nav.main}">
         <div class="has-mega">
           <a href="/features" class="nav-link" aria-haspopup="true" aria-expanded="false" @if (activeNav === 'features') aria-current="page" @endif>
             {t:nav.capabilities}
@@ -202,8 +212,53 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
           </div>
         </div>
 
-        <a href="/field-report" class="nav-link" @if (activeNav === 'field-report') aria-current="page" @endif>{t:nav.fieldReport}</a>
-        <a href="/trees" class="nav-link" @if (activeNav === 'trees') aria-current="page" @endif>{t:nav.trees}</a>
+        <div class="has-mega">
+          <a href="/farms" class="nav-link" aria-haspopup="true" aria-expanded="false" @if (activeNav === 'farms') aria-current="page" @endif>
+            {t:nav.farms}
+            <i class="text-[0.7rem] i-hugeicons-arrow-down-01" aria-hidden="true"></i>
+          </a>
+
+          <div class="mega mega-labs">
+            <div class="mega-inner">
+              <div class="mega-col">
+                <p class="mega-col-title">{t:megaMenu.farmsFindTitle}</p>
+                <a class="mega-item" href="/farms">
+                  <strong>{t:megaMenu.farmsDirectory}</strong>
+                  <span>{t:megaMenu.farmsDirectoryBody}</span>
+                </a>
+                <a class="mega-item" href="/farms?unclaimed=1">
+                  <strong>{t:megaMenu.farmsUnclaimed}</strong>
+                  <span>{t:megaMenu.farmsUnclaimedBody}</span>
+                </a>
+              </div>
+              <div class="mega-col">
+                <p class="mega-col-title">{t:megaMenu.farmsSupportTitle}</p>
+                <a class="mega-item" href="/trees">
+                  <strong>{t:nav.trees}</strong>
+                  <span>{t:megaMenu.treesBody}</span>
+                </a>
+              </div>
+              <div class="mega-col">
+                <p class="mega-col-title">{t:megaMenu.farmsExampleTitle}</p>
+                <a class="mega-item" href="/field-report">
+                  <strong>{t:nav.fieldReport}</strong>
+                  <span>{t:megaMenu.fieldReportBody}</span>
+                </a>
+              </div>
+              <div class="p-5 bg-[var(--bg-2)] border border-[var(--line)] rounded-[10px] mega-callout">
+                <p class="font-bold text-[0.9rem]">{t:megaMenu.farmsCalloutTitle}</p>
+                <p class="mt-1.5 leading-relaxed text-[0.82rem] text-[var(--text-2)]">
+                  {t:megaMenu.farmsCalloutBody}
+                </p>
+                <a href="/dashboard/profile" class="mt-4 w-full btn btn-primary">{t:farms.addOwnCta}</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {{-- In the dropdown above on a wide screen; phones have no dropdowns. --}}
+        <a href="/trees" class="nav-link nav-link-strip" @if (activeNav === 'trees') aria-current="page" @endif>{t:nav.trees}</a>
+        <a href="/field-report" class="nav-link nav-link-strip" @if (activeNav === 'field-report') aria-current="page" @endif>{t:nav.fieldReport}</a>
 
         <div class="has-mega">
           <a href="/playground/herding" class="nav-link" aria-haspopup="true" aria-expanded="false" @if (activeNav === 'playground') aria-current="page" @endif>
@@ -245,12 +300,12 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
           </div>
         </div>
 
-        <a href="/how-it-works" class="nav-link" @if (activeNav === 'how-it-works') aria-current="page" @endif>{t:nav.howItWorks}</a>
+        <a href="/how-it-works" class="nav-link nav-link-extra" @if (activeNav === 'how-it-works') aria-current="page" @endif>{t:nav.howItWorks}</a>
         <a href="/pricing" class="nav-link" @if (activeNav === 'pricing') aria-current="page" @endif>{t:nav.pricing}</a>
       </nav>
     @endif
 
-    {{-- Desktop inline controls; collapses into the mobile utility sheet below 1120px so Row 1 never wraps. --}}
+    {{-- Desktop inline controls; collapses into the mobile utility sheet below 1200px so Row 1 never wraps. --}}
     <div id="nav-utilities" class="nav-utilities">
       <div class="nav-mobile-labs">
         @if (navFarmer)

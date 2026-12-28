@@ -272,6 +272,18 @@ a, button, summary, label, input, select, textarea {
 .nav-link:hover, .nav-link[aria-current='page'] { color: var(--text); }
 .nav-link[aria-current='page'] { font-weight: 650; }
 
+/* One line in every language. What a wide screen leaves out is in its dropdowns. */
+@media (min-width: 1200px) {
+  .site-nav .nav-link { white-space: nowrap; }
+  .nav-link-strip { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1279px) {
+  .nav-link-extra { display: none; }
+}
+@media (min-width: 1200px) and (max-width: 1439px) {
+  .nav-link-late { display: none; }
+}
+
 .has-mega { position: static; }
 
 .mega {
@@ -412,7 +424,7 @@ a, button, summary, label, input, select, textarea {
   gap: 0.75rem;
 }
 
-@media (min-width: 1120px) {
+@media (min-width: 1200px) {
   .nav-utility-secondary { order: 1; }
   .nav-lang-wrap { order: 2; }
 }
@@ -440,12 +452,13 @@ a, button, summary, label, input, select, textarea {
   display: inline-block;
 }
 
-/* Below 1120px, mega menus cannot fit and the desktop bar crowds at 1024px.
+/* Below 1200px, mega menus cannot fit and the desktop bar crowds: the
+ * German and Dutch links need the room.
  * Row 1 holds only brand + compact CTA + utility menu button so it NEVER wraps
  * onto two lines on a phone. Row 2 carries the 6 core links on a slim hairline
  * horizontal strip. Language (EN/DE/NL), theme toggle, Sign in, and Lab links
  * live cleanly inside the expandable mobile utility sheet. */
-@media (max-width: 1119px) {
+@media (max-width: 1199px) {
   .mega { display: none; }
 
   .nav-inner {
@@ -1555,7 +1568,7 @@ html.dark .tech-diagram .td-label-muted {
   line-height: 1;
 }
 
-@media (min-width: 1120px) {
+@media (min-width: 1200px) {
   .site-nav[data-signed-in='true'] .nav-scroll .nav-link {
     padding: 0.35rem 0.6rem;
     border-radius: var(--r-sm);

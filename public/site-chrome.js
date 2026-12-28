@@ -11,7 +11,7 @@
   let swRegistered = false
   let scrollBound = false
 
-  const desktopMegaQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1120px)') : null
+  const desktopMegaQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1200px)') : null
 
   function isDesktopMegaMode() {
     return !desktopMegaQuery || desktopMegaQuery.matches
@@ -319,7 +319,7 @@
         el.scrollIntoView({ inline: 'center', block: 'nearest' })
       }
     }
-    if (window.matchMedia && window.matchMedia('(max-width: 1119px)').matches) {
+    if (window.matchMedia && window.matchMedia('(max-width: 1199px)').matches) {
       const nav = document.querySelector('.site-nav .nav-scroll')
       scrollCenter(nav ? nav.querySelector('.nav-link[aria-current="page"]') : null)
     }

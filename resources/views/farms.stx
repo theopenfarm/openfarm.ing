@@ -1,0 +1,169 @@
+<script server>
+const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const profiles = await import(nodePath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
+const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fields.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+
+const title = '{t:pageMeta.farmsTitle}'
+const description = '{t:pageMeta.farmsDesc}'
+const activeNav = 'farms'
+const pagePath = '/farms'
+const ogCard = 'home'
+
+const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const error = qs.queryParam(pageUrl, 'e')
+const farmer = await session.currentUser()
+const sorts = ['newest', 'name', 'followed']
+const search = {
+  query: fields.cleanLine(qs.queryParam(pageUrl, 'q'), 80),
+  region: qs.queryParam(pageUrl, 'region'),
+  practice: fields.FARM_PRACTICES.find(id => id === qs.queryParam(pageUrl, 'practice')) ?? '',
+  offer: fields.FARM_OFFERS.find(id => id === qs.queryParam(pageUrl, 'offer')) ?? '',
+  unclaimed: qs.queryParam(pageUrl, 'unclaimed') === '1',
+  sort: sorts.find(id => id === qs.queryParam(pageUrl, 'sort')) ?? 'newest',
+}
+const result = await profiles.searchFarms({ ...search, page: Number(qs.queryParam(pageUrl, 'page')) || 1 })
+const filtered = Boolean(search.query || search.region || search.practice || search.offer || search.unclaimed)
+const pageHref = (page) => {
+  const query = new URLSearchParams()
+  if (search.query) query.set('q', search.query)
+  if (search.region) query.set('region', search.region)
+  if (search.practice) query.set('practice', search.practice)
+  if (search.offer) query.set('offer', search.offer)
+  if (search.unclaimed) query.set('unclaimed', '1')
+  if (search.sort !== 'newest') query.set('sort', search.sort)
+  if (page > 1) query.set('page', String(page))
+  const text = query.toString()
+  return text ? `/farms?${text}` : '/farms'
+}
+const previousHref = result.page > 1 ? pageHref(result.page - 1) : ''
+const nextHref = result.page < result.pages ? pageHref(result.page + 1) : ''
+const countText = strings.countText(result.total, copy.farms.countOne, copy.farms.countOther)
+const pageText = strings.fillPlaceholders(copy.farms.pageOf, { page: result.page, pages: result.pages })
+const latest = !filtered && result.page === 1 ? await profiles.postsOf(null, 3) : []
+// A search or a later page is a view of the directory, not a page of its own.
+const pageNoIndex = filtered || result.page > 1
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+<section class="mx-auto pb-16 pt-8 px-5 sm:pt-12 max-w-[1240px]">
+  @if (error === 'unavailable')
+    <p data-form-notice role="alert" class="mb-5 console-banner console-banner-error">{t:farms.errUnavailable}</p>
+  @endif
+
+  <h1 class="leading-[1.06] text-[2rem] sm:text-[2.6rem]">{t:farms.title}</h1>
+  <p class="mt-3.5 max-w-[58ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">{t:farms.lede}</p>
+  <div class="flex flex-wrap gap-2.5 mt-5">
+    <a href="/dashboard/profile" class="btn btn-primary">{t:farms.addOwnCta}</a>
+    @if (farmer)
+      <a href="/following" class="btn btn-ghost">{t:nav.following}</a>
+    @endif
+  </div>
+
+  <form method="GET" action="/farms" role="search" aria-label="{t:farms.searchLabel}" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto] lg:items-end mt-8">
+    <label class="grid gap-1 sm:col-span-2 lg:col-span-1 text-[0.82rem]">
+      <span>{t:farms.searchLabel}</span>
+      <input type="search" name="q" value="{{ search.query }}" maxlength="80" placeholder="{t:farms.searchPlaceholder}" class="flight-input">
+    </label>
+    <label class="grid gap-1 text-[0.82rem]">
+      <span>{t:farms.region}</span>
+      <select name="region" class="flight-input">
+        <option value="">{t:farms.anyRegion}</option>
+        @foreach (result.regions as region)
+          <option value="{{ region }}" @if (region === search.region) selected @endif>{{ region }}</option>
+        @endforeach
+      </select>
+    </label>
+    <label class="grid gap-1 text-[0.82rem]">
+      <span>{t:farms.offer}</span>
+      <select name="offer" class="flight-input">
+        <option value="">{t:farms.anyOffer}</option>
+        @foreach (fields.FARM_OFFERS as id)
+          <option value="{{ id }}" @if (id === search.offer) selected @endif>{t:enums.farmOffer.{{ id }}}</option>
+        @endforeach
+      </select>
+    </label>
+    <label class="grid gap-1 text-[0.82rem]">
+      <span>{t:farms.practice}</span>
+      <select name="practice" class="flight-input">
+        <option value="">{t:farms.anyPractice}</option>
+        @foreach (fields.FARM_PRACTICES as id)
+          <option value="{{ id }}" @if (id === search.practice) selected @endif>{t:enums.farmPractice.{{ id }}}</option>
+        @endforeach
+      </select>
+    </label>
+    <button type="submit" class="btn btn-primary">{t:farms.searchButton}</button>
+    <div class="flex flex-wrap gap-x-5 gap-y-2 items-center sm:col-span-2 lg:col-span-5 text-[0.84rem]">
+      <label class="flex gap-2 items-center">
+        <span>{t:farms.sortLabel}</span>
+        <select name="sort" class="!w-auto flight-input">
+          @foreach (sorts as id)
+            <option value="{{ id }}" @if (id === search.sort) selected @endif>{t:farms.sort.{{ id }}}</option>
+          @endforeach
+        </select>
+      </label>
+      <label class="flex gap-2 items-center">
+        <input type="checkbox" name="unclaimed" value="1" @if (search.unclaimed) checked @endif>
+        <span>{t:farms.unclaimedOnly}</span>
+      </label>
+      @if (filtered)
+        <a href="/farms" class="text-[var(--accent)]">{t:farms.clear}</a>
+      @endif
+    </div>
+  </form>
+
+  @if (result.farms.length)
+    <h2 class="mt-9 text-[1.1rem]">{{ countText }}</h2>
+    <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 mt-4">
+      @foreach (result.farms as farm)
+        @include('farm-card.stx', { farm })
+      @endforeach
+    </div>
+    @if (result.pages > 1)
+      <nav aria-label="{t:farms.pagesLabel}" class="flex flex-wrap gap-4 items-center mt-8 text-[0.88rem]">
+        @if (previousHref)
+          <a href="{{ previousHref }}" rel="prev" class="btn btn-ghost">{t:farms.previous}</a>
+        @endif
+        <span>{{ pageText }}</span>
+        @if (nextHref)
+          <a href="{{ nextHref }}" rel="next" class="btn btn-ghost">{t:farms.next}</a>
+        @endif
+      </nav>
+    @endif
+  @elseif (filtered)
+    <div class="mt-9">
+      <h2 class="text-[1.25rem]">{t:farms.noMatchTitle}</h2>
+      <p class="mt-2 max-w-[56ch] text-[0.95rem] text-[var(--text-2)]">{t:farms.noMatchBody}</p>
+    </div>
+  @else
+    <div class="mt-9">
+      <h2 class="text-[1.25rem]">{t:farms.emptyTitle}</h2>
+      <p class="mt-2 max-w-[56ch] text-[0.95rem] text-[var(--text-2)]">{t:farms.emptyBody}</p>
+    </div>
+  @endif
+
+  @if (latest.length)
+    <section aria-labelledby="farm-news" class="mt-14">
+      <h2 id="farm-news" class="text-[1.4rem]">{t:farms.latestTitle}</h2>
+      <div class="grid gap-8 md:grid-cols-3 mt-5">
+        @foreach (latest as post)
+          @include('farm-post.stx', { post, named: true })
+        @endforeach
+      </div>
+    </section>
+  @endif
+
+  <section aria-labelledby="farm-missing" class="mt-14 pt-8 border-[var(--line)] border-t">
+    <h2 id="farm-missing" class="text-[1.4rem]">{t:farms.missingTitle}</h2>
+    <p class="mt-2 max-w-[62ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:farms.missingBody}</p>
+    <a href="/farms/suggest" class="mt-4 btn btn-ghost">{t:farms.suggestCta}</a>
+  </section>
+</section>
+
+@endsection

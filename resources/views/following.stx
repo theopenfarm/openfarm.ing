@@ -1,0 +1,81 @@
+<script server>
+const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const community = await import(nodePath.join(process.cwd(), 'app/Support/farms/community.ts'))
+const present = await import(nodePath.join(process.cwd(), 'app/Support/farms/present.ts'))
+
+const title = '{t:pageMeta.followingTitle}'
+const description = '{t:pageMeta.followingDesc}'
+const activeNav = 'farms'
+const pagePath = '/following'
+const ogCard = 'account'
+const pageNoIndex = true
+
+const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const ok = qs.queryParam(pageUrl, 'ok')
+const error = qs.queryParam(pageUrl, 'e')
+const farmer = await session.currentUser()
+const feed = farmer ? await community.followingFeed(Number(farmer.id)) : { farms: [], posts: [] }
+const farms = feed.farms.map(farm => ({ ...farm, place: present.placeText(farm) }))
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer)
+  <section class="mx-auto pb-16 pt-8 px-5 sm:pt-12 max-w-[1240px]">
+    <h1 class="text-[1.9rem] sm:text-[2.4rem]">{t:following.title}</h1>
+    @if (ok === 'followed')
+      <p role="status" class="mt-5 console-banner console-banner-ok">{t:farms.okFollowed}</p>
+    @elseif (ok === 'unfollowed')
+      <p role="status" class="mt-5 console-banner console-banner-ok">{t:farms.okUnfollowed}</p>
+    @elseif (error === 'verify')
+      <p role="alert" class="mt-5 console-banner console-banner-error">{t:farms.errVerify}</p>
+    @endif
+
+    @if (farms.length)
+      <div class="grid gap-10 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start mt-7">
+        <section aria-labelledby="feed-title">
+          <h2 id="feed-title" class="text-[1.3rem]">{t:following.newsTitle}</h2>
+          @if (feed.posts.length)
+            <div class="grid gap-9 mt-5">
+              @foreach (feed.posts as post)
+                @include('farm-post.stx', { post, named: true })
+              @endforeach
+            </div>
+          @else
+            <p class="mt-3 text-[0.95rem] text-[var(--text-2)]">{t:following.newsEmpty}</p>
+          @endif
+        </section>
+        <section aria-labelledby="farms-title" class="console-panel">
+          <h2 id="farms-title" class="text-[1.15rem]">{t:following.farmsTitle}</h2>
+          <ul class="grid gap-3.5 mt-3 p-0 list-none">
+            @foreach (farms as farm)
+              <li class="flex gap-3 items-center justify-between">
+                <span class="min-w-0">
+                  <a id="followed-{{ farm.id }}" href="/farms/{{ farm.slug }}" class="font-semibold no-underline text-[0.95rem] text-[var(--text)] hover:text-[var(--accent)]">{{ farm.name }}</a>
+                  <span class="block text-[0.8rem] text-[var(--text-3)]">{{ farm.place }}</span>
+                </span>
+                <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/follow">
+                  <input type="hidden" name="following" value="0">
+                  <input type="hidden" name="from" value="following">
+                  <button type="submit" aria-describedby="followed-{{ farm.id }}" class="console-chip">{t:farms.unfollow}</button>
+                </form>
+              </li>
+            @endforeach
+          </ul>
+          <a href="/farms" class="mt-5 btn btn-ghost">{t:farms.findMore}</a>
+        </section>
+      </div>
+    @else
+      <p class="mt-5 max-w-[56ch] leading-relaxed text-[1rem] text-[var(--text-2)]">{t:following.empty}</p>
+      <a href="/farms" class="mt-6 btn btn-primary">{t:farms.allFarms}</a>
+    @endif
+  </section>
+@else
+  @include('console-signed-out.stx')
+@endif
+
+@endsection

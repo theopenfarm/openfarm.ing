@@ -1,0 +1,228 @@
+<script server>
+const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const profiles = await import(nodePath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
+const claims = await import(nodePath.join(process.cwd(), 'app/Support/farms/claims.ts'))
+const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fields.ts'))
+const present = await import(nodePath.join(process.cwd(), 'app/Support/farms/present.ts'))
+const farmRequest = await import(nodePath.join(process.cwd(), 'app/Support/farms/request.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+
+const title = '{t:pageMeta.farmClaimTitle}'
+const description = '{t:pageMeta.farmClaimDesc}'
+const activeNav = 'farms'
+const pagePath = '/farms/claim'
+const ogCard = 'home'
+const pageNoIndex = true
+
+const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const slug = profiles.cleanSlug(qs.queryParam(pageUrl, 'farm'))
+const ok = qs.queryParam(pageUrl, 'ok')
+const error = qs.queryParam(pageUrl, 'e')
+const errorText = {
+  verify: '{t:farms.errVerify}',
+  unclaimable: '{t:farmClaim.errUnclaimable}',
+  method: '{t:farmClaim.errMethod}',
+  message: '{t:farmClaim.errMessage}',
+  phone: '{t:farmClaim.errPhone}',
+  holding: '{t:farmClaim.errHolding}',
+  too_many: '{t:farmClaim.errTooMany}',
+  none: '{t:farmClaim.errNone}',
+  code: '{t:farmClaim.errCode}',
+  expired: '{t:farmClaim.errExpired}',
+  attempts: '{t:farmClaim.errAttempts}',
+  website: '{t:farmClaim.errWebsite}',
+  taken: '{t:farmClaim.errTaken}',
+  limit: '{t:farmClaim.errLimit}',
+}[error] ?? ''
+
+const farm = await profiles.publicProfile(slug)
+const farmer = await session.currentUser()
+const holdings = farmer ? await farmRequest.holdingsOf(farmer) : { owned: [], runs: [], team: [] }
+const own = [...new Set([...holdings.owned.map(holding => holding.id), ...holdings.runs])]
+const subject = farm ? await claims.claimSubject(slug, own) : null
+const methods = subject && farmer ? claims.claimMethods(subject, Number(farmer.id)) : []
+const claim = farm && farmer ? await claims.claimOf(farm.id, Number(farmer.id)) : null
+const open = subject && claim?.status === 'pending' ? claim : null
+const refused = !open && claim?.status === 'rejected' ? claim : null
+const targets = subject && !subject.own && !subject.handsOverHolding ? await profiles.holdingsWithoutPage(holdings.owned) : []
+const place = farm ? present.placeText(farm) : ''
+const masked = farm ? claims.maskedEmail(farm.email) : ''
+const site = farm ? present.siteLabel(farm.website) : ''
+const fileUrl = farm && claims.claimHosts(farm.website)[0] ? `https://${claims.claimHosts(farm.website)[0]}${claims.CLAIM_FILE_PATH}` : ''
+const methodNotes = {
+  email: strings.fillPlaceholders(copy.farmClaim.methodEmailNote, { email: masked }),
+  website: strings.fillPlaceholders(copy.farmClaim.methodWebsiteNote, { site }),
+  review: copy.farmClaim.methodReviewNote,
+}
+const methodRows = methods.map((id, index) => ({ id, note: methodNotes[id], first: index === 0 }))
+const codeText = strings.fillPlaceholders(copy.farmClaim.codeSent, { email: masked, minutes: claims.CLAIM_CODE_MINUTES })
+const loginHref = `/login?next=${encodeURIComponent(`/farms/claim?farm=${slug}`)}`
+</script>
+
+<script client>
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  letGo = mountKeptForms()
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+<section class="mx-auto pb-16 pt-8 px-5 sm:pt-12 max-w-[760px]">
+  @if (farm)
+    <p class="text-[0.86rem]"><a href="/farms/{{ farm.slug }}" class="text-[var(--text-2)]">{t:farmClaim.back} {{ farm.name }}</a></p>
+  @endif
+  <h1 class="mt-2 leading-[1.08] text-[1.9rem] sm:text-[2.4rem]">
+    @if (subject && subject.own)
+      {t:farmClaim.verifyTitle}
+    @elseif (farm)
+      {t:farmClaim.title} {{ farm.name }}
+    @else
+      {t:pageMeta.farmClaimTitle}
+    @endif
+  </h1>
+  @if (place)
+    <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{{ place }}</p>
+  @endif
+
+  @if (ok === 'filed')
+    <p role="status" class="mt-6 console-banner console-banner-ok">{t:farmClaim.okFiled}</p>
+  @elseif (ok === 'withdrawn')
+    <p role="status" class="mt-6 console-banner console-banner-ok">{t:farmClaim.okWithdrawn}</p>
+  @elseif (errorText)
+    <p data-form-notice role="alert" class="mt-6 console-banner console-banner-error">{{ errorText }}</p>
+  @endif
+
+  @if (!subject)
+    <p class="mt-6 max-w-[58ch] leading-relaxed text-[1rem] text-[var(--text-2)]">{t:farmClaim.notOpen}</p>
+    <a href="/farms?unclaimed=1" class="mt-5 btn btn-primary">{t:farmClaim.findOther}</a>
+  @elseif (!farmer)
+    <p class="mt-6 max-w-[58ch] leading-relaxed text-[1rem] text-[var(--text-2)]">{t:farmClaim.signedOut}</p>
+    <div class="flex flex-wrap gap-3 mt-5">
+      <a href="{{ loginHref }}" class="btn btn-primary">{t:auth.signIn}</a>
+      <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
+    </div>
+  @elseif (!farmer.emailVerified)
+    <p class="mt-6 text-[0.95rem]">{t:farms.errVerify} <a href="/account">{t:farms.verifyLink}</a></p>
+  @elseif (open)
+    <section aria-labelledby="open-claim" class="mt-7 console-panel">
+      @if (open.method === 'email')
+        <h2 id="open-claim" class="text-[1.2rem]">{t:farmClaim.codeTitle}</h2>
+        <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ codeText }}</p>
+        <form method="POST" action="/api/farm-profiles/claims/{{ open.id }}/verify" class="grid gap-3 mt-4">
+          @include('form-refusal.stx')
+          <input type="hidden" name="farm" value="{{ slug }}">
+          <label class="grid gap-1 text-[0.84rem]">
+            <span>{t:farmClaim.codeLabel}</span>
+            <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required class="!w-[12rem] flight-input telemetry">
+          </label>
+          <div><button type="submit" class="btn btn-primary">{t:farmClaim.codeSubmit}</button></div>
+        </form>
+        <form method="POST" action="/api/farm-profiles/{{ slug }}/claim" class="mt-5">
+          <input type="hidden" name="method" value="email">
+          @if (open.targetFarmId)
+            <input type="hidden" name="target_farm_id" value="{{ open.targetFarmId }}">
+          @endif
+          <button type="submit" class="text-[var(--accent)] text-[0.88rem] bg-transparent border-0 p-0 underline cursor-pointer">{t:farmClaim.codeAgain}</button>
+        </form>
+      @elseif (open.method === 'website')
+        <h2 id="open-claim" class="text-[1.2rem]">{t:farmClaim.fileTitle}</h2>
+        <ol class="grid gap-3 mt-3 pl-5 leading-relaxed text-[0.95rem]">
+          <li>{t:farmClaim.fileStepText}<br><code class="break-all telemetry">{{ open.websiteToken }}</code></li>
+          <li>{t:farmClaim.fileStepUpload}<br><a href="{{ fileUrl }}" target="_blank" rel="noopener nofollow" class="break-all telemetry">{{ fileUrl }}</a></li>
+          <li>{t:farmClaim.fileStepCheck}</li>
+        </ol>
+        <form method="POST" action="/api/farm-profiles/claims/{{ open.id }}/verify" class="grid gap-3 mt-5">
+          @include('form-refusal.stx')
+          <input type="hidden" name="farm" value="{{ slug }}">
+          <div><button type="submit" class="btn btn-primary">{t:farmClaim.fileSubmit}</button></div>
+        </form>
+      @else
+        <h2 id="open-claim" class="text-[1.2rem]">{t:farmClaim.reviewTitle}</h2>
+        <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:farmClaim.reviewBody}</p>
+      @endif
+      <form method="POST" action="/api/farm-profiles/claims/{{ open.id }}/withdraw" class="mt-6 pt-4 border-[var(--line-soft)] border-t">
+        <input type="hidden" name="farm" value="{{ slug }}">
+        <button type="submit" class="btn btn-ghost">{t:farmClaim.withdraw}</button>
+      </form>
+    </section>
+  @else
+    @if (refused)
+      <div role="note" class="mt-6 console-banner">
+        <p class="m-0">{t:farmClaim.wasRefused}</p>
+        @if (refused.decisionNote)
+          <p class="mt-1.5 text-[var(--text-2)]">{{ refused.decisionNote }}</p>
+        @endif
+      </div>
+    @endif
+    <p class="mt-6 max-w-[62ch] leading-relaxed text-[1rem] text-[var(--text-2)]">
+      @if (subject.own)
+        {t:farmClaim.verifyLede}
+      @elseif (subject.handsOverHolding)
+        {t:farmClaim.holdingLede}
+      @else
+        {t:farmClaim.lede}
+      @endif
+    </p>
+    <form method="POST" action="/api/farm-profiles/{{ slug }}/claim" class="grid gap-5 mt-6 console-panel">
+      @include('form-refusal.stx')
+      <fieldset class="grid gap-3 m-0 p-0 border-0">
+        <legend class="mb-2 p-0 font-semibold text-[1rem]">{t:farmClaim.howTitle}</legend>
+        @foreach (methodRows as method)
+          <label class="grid gap-x-3 grid-cols-[auto_1fr] p-3.5 border border-[var(--line)] rounded-[10px] cursor-pointer">
+            <input type="radio" name="method" value="{{ method.id }}" required class="mt-1" @if (method.first) checked @endif>
+            <span class="font-semibold text-[0.95rem]">{t:farmClaim.method.{{ method.id }}}</span>
+            <span class="col-start-2 mt-0.5 leading-relaxed text-[0.86rem] text-[var(--text-2)]">{{ method.note }}</span>
+          </label>
+        @endforeach
+      </fieldset>
+      @if (!subject.own)
+        <label class="grid gap-1 text-[0.84rem]">
+          <span>{t:farmClaim.role}</span>
+          <select name="role" required class="flight-input">
+            @foreach (fields.CLAIM_ROLES as role)
+              <option value="{{ role }}">{t:enums.farmClaimRole.{{ role }}}</option>
+            @endforeach
+          </select>
+        </label>
+      @endif
+      @if (targets.length)
+        <label class="grid gap-1 text-[0.84rem]">
+          <span>{t:farmClaim.target}</span>
+          <select name="target_farm_id" aria-describedby="target-note" class="flight-input">
+            <option value="">{t:farmClaim.targetNew}</option>
+            @foreach (targets as holding)
+              <option value="{{ holding.id }}">{{ holding.name }}</option>
+            @endforeach
+          </select>
+        </label>
+        <p id="target-note" class="m-0 console-note">{t:farmClaim.targetNote}</p>
+      @endif
+      <label class="grid gap-1 text-[0.84rem]">
+        <span>{t:farmClaim.message}</span>
+        <textarea name="message" rows="4" maxlength="1000" aria-describedby="message-note" class="flight-input" @if (methods.length === 1) required minlength="20" @endif></textarea>
+      </label>
+      <p id="message-note" class="m-0 console-note">{t:farmClaim.messageNote}</p>
+      <label class="grid gap-1 text-[0.84rem]">
+        <span>{t:farmClaim.phone}</span>
+        <input type="tel" name="phone" maxlength="40" autocomplete="tel" class="flight-input">
+      </label>
+      <div><button type="submit" class="btn btn-primary">{t:farmClaim.submit}</button></div>
+    </form>
+  @endif
+</section>
+
+@endsection

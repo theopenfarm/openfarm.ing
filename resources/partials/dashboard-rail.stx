@@ -27,6 +27,8 @@ const railBoard = await import(railNode.join(process.cwd(), 'app/Support/dashboa
 const railInbox = await import(railNode.join(process.cwd(), 'app/Support/notifications/inbox.ts'))
 const railUser = await (await import(railNode.join(process.cwd(), 'app/Support/session.ts'))).currentUser()
 const railHolding = railUser ? await railBoard.accessibleFarmFor(Number(railUser.id), railUser.email, railUser.emailVerified, railFarmSuffix ? Number(railFarmParam) : null) : null
+const railStaff = railUser ? await (await import(railNode.join(process.cwd(), 'app/Support/staff-access.ts'))).isStaff(railUser.id) : false
+const railWaiting = railStaff ? await (await import(railNode.join(process.cwd(), 'app/Support/farms/moderation.ts'))).moderationCount() : 0
 const railUnreadCount = railUser ? await railInbox.unreadInboxCount(Number(railUser.id)) : 0
 const railDetectionScope = railHolding ? railBoard.scopedFieldIds(railHolding, 'detections:read') : []
 const railHighFindings = railHolding && railDetectionScope?.length !== 0
@@ -49,10 +51,12 @@ const railNames = {
   fields: '{t:dashboard.fields}',
   seasons: '{t:dashboard.seasons}',
   trees: '{t:dashboard.trees}',
+  profile: '{t:dashboard.profile}',
   team: '{t:dashboard.team}',
   integrations: '{t:dashboard.integrations}',
   portfolio: '{t:dashboard.portfolio}',
   report: '{t:nav.fieldReport}',
+  community: '{t:dashboard.community}',
   account: '{t:dashboard.settings}',
 }
 const railGroupNames = {
@@ -61,7 +65,7 @@ const railGroupNames = {
   equipment: '{t:dashboard.menuEquipment}',
   holding: '{t:dashboard.menuHolding}',
 }
-const railGroups = railSections.consoleMenu(railHolding, railPath).map(group => ({
+const railGroups = railSections.consoleMenu(railHolding, railPath, railStaff).map(group => ({
   id: group.id,
   name: railGroupNames[group.id],
   links: group.sections.map(section => ({
@@ -73,7 +77,9 @@ const railGroups = railSections.consoleMenu(railHolding, railPath).map(group => 
       ? railUnreadCount
       : section.id === 'detections'
         ? railHighFindings
-        : 0,
+        : section.id === 'community'
+          ? railWaiting
+          : 0,
   })),
 }))
 </script>
