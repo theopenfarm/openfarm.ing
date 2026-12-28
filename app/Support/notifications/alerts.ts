@@ -243,7 +243,7 @@ async function alertLocale(farmId: number, email: string, userId = 0): Promise<S
   return siteLocale(consent?.locale)
 }
 
-function consoleUrl(farmId: number, facts: AlertFacts, locale: SiteLocale): string | null {
+export function consoleUrl(farmId: number, facts: AlertFacts, locale: SiteLocale): string | null {
   const { kind } = facts
   // The console does not show a coercion alarm, and opening it there would give it away.
   if (kind === 'duress')

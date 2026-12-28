@@ -39,9 +39,8 @@ async function isSuppressed(email: string): Promise<boolean> {
   return Boolean(await db.selectFrom('email_suppressions').select(['id']).where('email', '=', email.trim().toLowerCase()).executeTakeFirst())
 }
 
-async function send({ to, locale, subject, intro, code, quote, detail, button, footer }: FarmNotice): Promise<void> {
-  if (!to || await isSuppressed(to))
-    return
+/** The finished email. Exported for the guide, which shows every email as it goes out. */
+export async function renderFarmNotice({ locale, subject, intro, code, quote, detail, button, footer }: FarmNotice): Promise<{ subject: string, html: string, text: string }> {
   const { html, text } = await template('farm-notice', {
     subject,
     variables: {
@@ -58,7 +57,88 @@ async function send({ to, locale, subject, intro, code, quote, detail, button, f
       footerUrl: footer ? siteUrl(footer.path, locale) : '',
     },
   })
-  await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
+  return { subject, html, text }
+}
+
+async function send(notice: FarmNotice): Promise<void> {
+  const { to } = notice
+  if (!to || await isSuppressed(to))
+    return
+  await mail.sendOrFail({ tag: 'transactional', to, ...await renderFarmNotice(notice) })
+}
+
+/** The code that proves somebody can read the farm's own mail. */
+export function claimCodeNotice(to: string, locale: SiteLocale, { farm, code }: { farm: string, code: string }): FarmNotice {
+  const copy = translationsFor(locale).farmEmails
+  const values = { appName: appName(), farm, minutes: CLAIM_CODE_MINUTES }
+  return {
+    to,
+    locale,
+    subject: fillPlaceholders(copy.codeSubject, values, locale),
+    intro: fillPlaceholders(copy.codeIntro, values, locale),
+    code,
+    detail: fillPlaceholders(copy.codeDetail, values, locale),
+  }
+}
+
+/** What staff decided about a claim. `note` is what they wrote when they turned it down. */
+export function claimDecisionNotice(to: string, locale: SiteLocale, { farm, slug, farmId, approved, note }: { farm: string, slug: string, farmId: number, approved: boolean, note?: string }): FarmNotice {
+  const copy = translationsFor(locale).farmEmails
+  const values = { appName: appName(), farm }
+  return {
+    to,
+    locale,
+    subject: fillPlaceholders(approved ? copy.approvedSubject : copy.rejectedSubject, values, locale),
+    intro: fillPlaceholders(approved ? copy.approvedIntro : copy.rejectedIntro, values, locale),
+    detail: approved ? copy.approvedDetail : note || copy.rejectedDetail,
+    button: approved
+      ? { text: copy.approvedButton, path: `/dashboard/profile?farm=${farmId}` }
+      : { text: copy.rejectedButton, path: `/farms/claim?farm=${slug}` },
+  }
+}
+
+/** A visitor's question, to somebody who runs the page. `person` is null when the asker has no name to show. */
+export function questionNotice(to: string, locale: SiteLocale, { farm, farmId, person, question }: { farm: string, farmId: number, person: string | null, question: string }): FarmNotice {
+  const { farmEmails: copy, farmNotices, notificationsCenter } = translationsFor(locale)
+  const values = { appName: appName(), farm, person: person || farmNotices.somebody, category: notificationsCenter.cat.operations }
+  return {
+    to,
+    locale,
+    subject: fillPlaceholders(copy.questionSubject, values, locale),
+    intro: fillPlaceholders(copy.questionIntro, values, locale),
+    quote: question,
+    detail: copy.questionDetail,
+    button: { text: copy.questionButton, path: `/dashboard/profile?farm=${farmId}#questions` },
+    footer: { text: fillPlaceholders(copy.questionFooter, values, locale), link: copy.questionSettings, path: '/dashboard/notifications#channels' },
+  }
+}
+
+/** The farm's answer, to whoever asked. */
+export function answerNotice(to: string, locale: SiteLocale, { farm, slug, questionId, question, answer }: { farm: string, slug: string, questionId: number, question: string, answer: string }): FarmNotice {
+  const copy = translationsFor(locale).farmEmails
+  const values = { appName: appName(), farm, question }
+  return {
+    to,
+    locale,
+    subject: fillPlaceholders(copy.answerSubject, values, locale),
+    intro: fillPlaceholders(copy.answerIntro, values, locale),
+    quote: answer,
+    detail: copy.answerDetail,
+    button: { text: copy.answerButton, path: `/farms/${slug}#question-${questionId}` },
+  }
+}
+
+/** What came of a report. */
+export function reportNotice(to: string, locale: SiteLocale, { farm, upheld }: { farm: string, upheld: boolean }): FarmNotice {
+  const copy = translationsFor(locale).farmEmails
+  const values = { appName: appName(), farm }
+  return {
+    to,
+    locale,
+    subject: fillPlaceholders(copy.reportSubject, values, locale),
+    intro: fillPlaceholders(upheld ? copy.reportUpheld : copy.reportDismissed, values, locale),
+    detail: copy.reportDetail,
+  }
 }
 
 /**
@@ -86,18 +166,7 @@ async function sendQuestion(questionId: number, userId: number): Promise<void> {
     return
   }
   const { locale } = await accountPreferences(userId)
-  const { farmEmails: copy, farmNotices, notificationsCenter } = translationsFor(locale)
-  const values = { appName: appName(), farm: String(row.name), person: publicPersonName(row.person) || farmNotices.somebody, category: notificationsCenter.cat.operations }
-  await send({
-    to: recipient.email,
-    locale,
-    subject: fillPlaceholders(copy.questionSubject, values, locale),
-    intro: fillPlaceholders(copy.questionIntro, values, locale),
-    quote: String(row.body),
-    detail: copy.questionDetail,
-    button: { text: copy.questionButton, path: `/dashboard/profile?farm=${farmId}#questions` },
-    footer: { text: fillPlaceholders(copy.questionFooter, values, locale), link: copy.questionSettings, path: '/dashboard/notifications#channels' },
-  })
+  await send(questionNotice(recipient.email, locale, { farm: String(row.name), farmId, person: publicPersonName(row.person), question: String(row.body) }))
 }
 
 /** The farm's answer, to whoever asked. Looked up again when it is sent: the page may be offline or the question taken down by now. */
@@ -113,17 +182,7 @@ async function sendAnswer(questionId: number, userId: number): Promise<void> {
     return
   }
   const { locale } = await accountPreferences(userId)
-  const copy = translationsFor(locale).farmEmails
-  const values = { appName: appName(), farm: String(row.name), question: String(row.body) }
-  await send({
-    to: String(row.email),
-    locale,
-    subject: fillPlaceholders(copy.answerSubject, values, locale),
-    intro: fillPlaceholders(copy.answerIntro, values, locale),
-    quote: String(row.answer),
-    detail: copy.answerDetail,
-    button: { text: copy.answerButton, path: `/farms/${String(row.slug)}#question-${questionId}` },
-  })
+  await send(answerNotice(String(row.email), locale, { farm: String(row.name), slug: String(row.slug), questionId, question: String(row.body), answer: String(row.answer) }))
 }
 
 export async function deliverFarmEmail(email: FarmEmail): Promise<void> {
@@ -131,17 +190,7 @@ export async function deliverFarmEmail(email: FarmEmail): Promise<void> {
     const issued = await issueClaimCode(Number(email.claimId))
     if (!issued)
       return
-    const locale = siteLocale(email.locale)
-    const copy = translationsFor(locale).farmEmails
-    const values = { appName: appName(), farm: issued.farmName, minutes: CLAIM_CODE_MINUTES }
-    await send({
-      to: issued.email,
-      locale,
-      subject: fillPlaceholders(copy.codeSubject, values, locale),
-      intro: fillPlaceholders(copy.codeIntro, values, locale),
-      code: issued.code,
-      detail: fillPlaceholders(copy.codeDetail, values, locale),
-    })
+    await send(claimCodeNotice(issued.email, siteLocale(email.locale), { farm: issued.farmName, code: issued.code }))
     return
   }
 
@@ -149,20 +198,14 @@ export async function deliverFarmEmail(email: FarmEmail): Promise<void> {
     const [row] = await db.unsafe<Record<string, unknown>>('SELECT c.status, c.user_id, c.target_farm_id, c.decision_note, p.name, p.slug, u.email FROM farm_claims c JOIN farm_profiles p ON p.id = c.farm_profile_id JOIN users u ON u.id = c.user_id WHERE c.id = ?', [Number(email.claimId)])
     if (!row || (row.status !== 'approved' && row.status !== 'rejected'))
       return
-    const approved = row.status === 'approved'
     const { locale } = await accountPreferences(Number(row.user_id))
-    const copy = translationsFor(locale).farmEmails
-    const values = { appName: appName(), farm: String(row.name) }
-    await send({
-      to: String(row.email ?? ''),
-      locale,
-      subject: fillPlaceholders(approved ? copy.approvedSubject : copy.rejectedSubject, values, locale),
-      intro: fillPlaceholders(approved ? copy.approvedIntro : copy.rejectedIntro, values, locale),
-      detail: approved ? copy.approvedDetail : String(row.decision_note || copy.rejectedDetail),
-      button: approved
-        ? { text: copy.approvedButton, path: `/dashboard/profile?farm=${Number(row.target_farm_id)}` }
-        : { text: copy.rejectedButton, path: `/farms/claim?farm=${String(row.slug)}` },
-    })
+    await send(claimDecisionNotice(String(row.email ?? ''), locale, {
+      farm: String(row.name),
+      slug: String(row.slug),
+      farmId: Number(row.target_farm_id),
+      approved: row.status === 'approved',
+      note: String(row.decision_note || ''),
+    }))
     return
   }
 
@@ -179,14 +222,5 @@ export async function deliverFarmEmail(email: FarmEmail): Promise<void> {
   const [report] = await db.unsafe<Record<string, unknown>>('SELECT r.status, r.reporter_email, p.name FROM farm_reports r JOIN farm_profiles p ON p.id = r.farm_profile_id WHERE r.id = ?', [Number(email.reportId)])
   if (!report?.reporter_email || report.status === 'open')
     return
-  const locale = siteLocale(email.locale)
-  const copy = translationsFor(locale).farmEmails
-  const values = { appName: appName(), farm: String(report.name) }
-  await send({
-    to: String(report.reporter_email),
-    locale,
-    subject: fillPlaceholders(copy.reportSubject, values, locale),
-    intro: fillPlaceholders(report.status === 'upheld' ? copy.reportUpheld : copy.reportDismissed, values, locale),
-    detail: copy.reportDetail,
-  })
+  await send(reportNotice(String(report.reporter_email), siteLocale(email.locale), { farm: String(report.name), upheld: report.status === 'upheld' }))
 }

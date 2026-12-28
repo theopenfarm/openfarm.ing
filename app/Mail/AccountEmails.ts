@@ -93,29 +93,34 @@ export async function sendStaffInvitationEmail({ to, locale, inviter, expiresAt 
   await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
 }
 
+/** The email with a password link. `setup` is the first password of an account somebody else created. */
+export async function composePasswordEmail({ purpose, url, email, expireMinutes, name, administrator, locale }: { purpose: PasswordResetDelivery['purpose'], url: string, email: string, expireMinutes: number, name: string, administrator: boolean, locale: SiteLocale }): Promise<{ subject: string, html: string, text: string }> {
+  const copy = translationsFor(locale).passwordResetEmail
+  const subject = fillPlaceholders(purpose === 'setup' ? copy.subjectSetup : copy.subject, { appName: appName() }, locale)
+  const { html, text } = await template('password-reset', {
+    subject,
+    variables: { lang: locale, resetUrl: localizedSiteUrl(url, locale), expireMinutes, purpose, email, name, administrator },
+  })
+  return { subject, html, text }
+}
+
 /**
  * The password reset (or first password) link, as the framework's `deliver`
  * hook. The link opens the reset page in the same language.
  */
 export async function sendPasswordResetEmail(delivery: PasswordResetDelivery, locale: SiteLocale): Promise<void> {
-  const copy = translationsFor(locale).passwordResetEmail
   const setup = delivery.purpose === 'setup'
   const person = setup ? await db.selectFrom('users').select(['name']).where('id', '=', delivery.userId).executeTakeFirst() : undefined
-  const subject = fillPlaceholders(setup ? copy.subjectSetup : copy.subject, { appName: appName() }, locale)
-  const expireMinutes = Math.max(1, Math.round((delivery.expiresAt.getTime() - Date.now()) / 60_000))
-  const { html, text } = await template('password-reset', {
-    subject,
-    variables: {
-      lang: locale,
-      resetUrl: localizedSiteUrl(delivery.url, locale),
-      expireMinutes,
-      purpose: delivery.purpose,
-      email: delivery.email,
-      name: person?.name ?? '',
-      administrator: setup && await isAdministratorNow(delivery.userId),
-    },
+  const email = await composePasswordEmail({
+    purpose: delivery.purpose,
+    url: delivery.url,
+    email: delivery.email,
+    expireMinutes: Math.max(1, Math.round((delivery.expiresAt.getTime() - Date.now()) / 60_000)),
+    name: person?.name ?? '',
+    administrator: setup && await isAdministratorNow(delivery.userId),
+    locale,
   })
-  await mail.sendOrFail({ tag: 'transactional', to: delivery.email, subject, html, text })
+  await mail.sendOrFail({ tag: 'transactional', to: delivery.email, ...email })
 }
 
 /** The notice after a password is changed from the account page, in the account's language. */
