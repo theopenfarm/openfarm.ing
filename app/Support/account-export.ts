@@ -140,6 +140,9 @@ async function holdingExport(farmId: number): Promise<Record<string, unknown>> {
   tables.farm_posts = pageIds.length > 0 ? await db.selectFrom('farm_posts').selectAll().where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
   tables.farm_products = pageIds.length > 0 ? await db.selectFrom('farm_products').selectAll().where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
   tables.farm_reviews = pageIds.length > 0 ? await db.selectFrom('farm_reviews').select(['id', 'farm_product_id', 'rating', 'body', 'reply', 'replied_at', 'created_at']).where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
+  // What people asked, without who they are, and how much the page was used.
+  tables.farm_questions = pageIds.length > 0 ? await db.selectFrom('farm_questions').select(['id', 'body', 'answer', 'answered_at', 'created_at']).where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
+  tables.farm_page_days = pageIds.length > 0 ? await db.selectFrom('farm_page_days').selectAll().where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute() : []
   const slug = (tables.farm_profiles as Array<{ slug: string }>)[0]?.slug
   tables.farm_photos = pageIds.length > 0
     ? (await db.selectFrom('farm_photos').select(['id', 'kind', 'caption', 'sha256', 'byte_length', 'created_at']).where('farm_profile_id', 'in', pageIds).orderBy('id', 'asc').execute())
@@ -199,6 +202,7 @@ export async function collectAccountExport(subject: ExportSubject): Promise<Reco
     treeAdoptions: await db.selectFrom('tree_adoptions').selectAll().where('user_id', '=', subject.id).orderBy('id', 'asc').execute(),
     farmsFollowed: await db.unsafe('SELECT p.name, p.slug, f.created_at FROM farm_follows f JOIN farm_profiles p ON p.id = f.farm_profile_id WHERE f.user_id = ? ORDER BY f.id', [subject.id]),
     farmReviews: await db.unsafe('SELECT p.name AS farm, r.rating, r.body, r.reply, r.replied_at, r.created_at FROM farm_reviews r JOIN farm_profiles p ON p.id = r.farm_profile_id WHERE r.user_id = ? ORDER BY r.id', [subject.id]),
+    farmQuestions: await db.unsafe('SELECT p.name AS farm, q.body, q.answer, q.answered_at, q.created_at FROM farm_questions q JOIN farm_profiles p ON p.id = q.farm_profile_id WHERE q.user_id = ? ORDER BY q.id', [subject.id]),
     farmClaims: await db.unsafe('SELECT p.name AS farm, c.method, c.status, c.role, c.message, c.phone, c.decision_note, c.decided_at, c.created_at FROM farm_claims c JOIN farm_profiles p ON p.id = c.farm_profile_id WHERE c.user_id = ? ORDER BY c.id', [subject.id]),
     farmReports: await db.unsafe('SELECT p.name AS farm, r.subject, r.reason, r.details, r.status, r.created_at FROM farm_reports r JOIN farm_profiles p ON p.id = r.farm_profile_id WHERE r.reporter_user_id = ? ORDER BY r.id', [subject.id]),
     farmsSuggested: await db.selectFrom('farm_profiles').select(['name', 'slug', 'status', 'source_url', 'created_at']).where('suggested_by', '=', subject.id).orderBy('id', 'asc').execute(),

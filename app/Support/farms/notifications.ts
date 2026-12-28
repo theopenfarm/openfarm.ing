@@ -139,6 +139,42 @@ export async function notifyReviewReply(reviewId: number): Promise<void> {
   })
 }
 
+/** Tell the farm's people that somebody asked something. */
+export async function notifyQuestion(questionId: number): Promise<void> {
+  await quietly(`question ${questionId}`, async () => {
+    const [row] = await db.unsafe<Row>('SELECT q.body, p.farm_id, p.name FROM farm_questions q JOIN farm_profiles p ON p.id = q.farm_profile_id WHERE q.id = ?', [questionId])
+    if (!row?.farm_id)
+      return
+    const farmId = Number(row.farm_id)
+    for (const { userId } of await holdingNotificationRecipients(farmId, 'profile:write')) {
+      await tell(userId, {
+        type: 'farm.question',
+        text: copy => ({ title: fillPlaceholders(copy.question, { farm: text(row.name) }), body: text(row.body).slice(0, 200) }),
+        href: `/dashboard/profile?farm=${farmId}#questions`,
+        sourceKey: `farm.question:${questionId}`,
+        farmId,
+        farmName: text(row.name),
+      })
+    }
+  })
+}
+
+/** Tell whoever asked that the farm has answered. */
+export async function notifyAnswer(questionId: number): Promise<void> {
+  await quietly(`answer to question ${questionId}`, async () => {
+    const [row] = await db.unsafe<Row>('SELECT q.user_id, q.answer, p.slug, p.name FROM farm_questions q JOIN farm_profiles p ON p.id = q.farm_profile_id WHERE q.id = ?', [questionId])
+    if (row?.answer) {
+      await tell(Number(row.user_id), {
+        type: 'farm.answer',
+        text: copy => ({ title: fillPlaceholders(copy.answer, { farm: text(row.name) }), body: text(row.answer).slice(0, 200) }),
+        href: `/farms/${text(row.slug)}#question-${questionId}`,
+        sourceKey: `farm.answer:${questionId}`,
+        farmName: text(row.name),
+      })
+    }
+  })
+}
+
 /** Tell the claimant how it went, and everybody whose claim fell with it. */
 export async function notifyClaimDecided(claimId: number): Promise<void> {
   await quietly(`decision on claim ${claimId}`, async () => {

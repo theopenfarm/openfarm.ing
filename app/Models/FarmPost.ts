@@ -28,5 +28,8 @@ export default defineModel({
     happens_on: { required: false, order: 5, fillable: true, validation: { rule: schema.string().max(10) } },
     farm_photo_id: { required: false, order: 6, fillable: true, validation: { rule: schema.number().integer().min(1) } },
     hidden_at: { required: false, order: 7, fillable: true, validation: { rule: schema.string().max(64) } },
+    /** When an event begins and ends, `14:00`; empty for the whole day. */
+    starts_at: { required: false, order: 8, fillable: true, validation: { rule: schema.string().max(5) } },
+    ends_at: { required: false, order: 9, fillable: true, validation: { rule: schema.string().max(5) } },
   },
 })

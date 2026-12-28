@@ -35,6 +35,10 @@ export interface DemoFarmPage {
   gallery: readonly { file: string, caption: string }[]
   /** Oldest first. */
   posts: readonly { kind: PostKind, title: string, body: string, daysAgo: number }[]
+  /** Comes back every year on its day, `06-14`. */
+  event?: { title: string, body: string, day: string, startsAt: string, endsAt: string }
+  /** Closed every year from the one day to the other. */
+  yearlyBreak?: { from: string, until: string, note: string }
 }
 
 export const DEMO_FARM_PAGES: readonly DemoFarmPage[] = [
@@ -72,6 +76,8 @@ export const DEMO_FARM_PAGES: readonly DemoFarmPage[] = [
       { kind: 'harvest', title: 'The Boskoop apples are in', body: 'Picked dry after a week of cool nights. They need until December to turn sweet, so the second box is worth the wait.', daysAgo: 58 },
       { kind: 'news', title: 'Winter pruning has begun', body: 'We start with the oldest trees and leave the cuttings along the hedge for the birds.', daysAgo: 9 },
     ],
+    event: { title: 'Pruning day in the orchard', body: 'We show how to prune an old standard tree so that it carries for another thirty years. Bring gloves; we have the saws and warm apple juice.', day: '02-20', startsAt: '10:00', endsAt: '15:00' },
+    yearlyBreak: { from: '12-24', until: '01-06', note: 'Christmas break' },
   },
   {
     farmSlug: DEMO_LIVESTOCK_FARM.slug,

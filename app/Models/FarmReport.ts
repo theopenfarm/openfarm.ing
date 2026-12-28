@@ -25,8 +25,8 @@ export default defineModel({
 
   attributes: {
     farm_profile_id: { required: true, order: 0, fillable: true, validation: { rule: schema.number().integer().min(1) } },
-    subject: { required: true, order: 1, fillable: true, default: 'profile', validation: { rule: schema.enum(['profile', 'photo', 'post', 'review', 'product']) } },
-    /** The photo, post, review or product it is about; empty for the page itself. */
+    subject: { required: true, order: 1, fillable: true, default: 'profile', validation: { rule: schema.enum(['profile', 'photo', 'post', 'review', 'product', 'question']) } },
+    /** The photo, post, review, product or question it is about; empty for the page itself. */
     subject_id: { required: false, order: 2, fillable: true, validation: { rule: schema.number().integer().min(1) } },
     reason: { required: true, order: 3, fillable: true, validation: { rule: schema.enum(['wrong', 'closed', 'impersonation', 'offensive', 'spam', 'privacy', 'removal']) } },
     details: { required: false, order: 4, fillable: true, type: 'text', validation: { rule: schema.string().max(1000) } },

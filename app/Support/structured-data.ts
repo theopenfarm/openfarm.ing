@@ -116,6 +116,7 @@ export interface FarmSchemaInput {
   reviewCount: number
   location?: { latitude: number, longitude: number, precision: string } | null
   catalog?: readonly { name: string, description: string, priceCents: number | null, availability: string, hidden: boolean, photo: { id: number } | null, rating: number | null, reviewCount: number }[]
+  specialDays?: readonly { from: string, until: string, hours: readonly (readonly [string, string])[] }[]
 }
 
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
@@ -168,6 +169,18 @@ export function farmStructuredDataNodes(farm: FarmSchemaInput): Record<string, u
             openingHoursSpecification: farm.hours.flatMap((day, index) => day.map(([opens, closes]) => ({
               '@type': 'OpeningHoursSpecification',
               'dayOfWeek': `https://schema.org/${WEEK[index]}`,
+              opens,
+              closes,
+            }))),
+          }
+        : {}),
+      ...((farm.specialDays ?? []).length > 0
+        ? {
+            // Opening and closing at midnight is how a closed day is written.
+            specialOpeningHoursSpecification: farm.specialDays!.flatMap(day => (day.hours.length > 0 ? day.hours : [['00:00', '00:00'] as const]).map(([opens, closes]) => ({
+              '@type': 'OpeningHoursSpecification',
+              'validFrom': day.from,
+              'validThrough': day.until,
               opens,
               closes,
             }))),

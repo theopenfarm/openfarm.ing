@@ -1,16 +1,18 @@
-import type { FarmAmenity, FarmOffer, FarmPractice, FarmProfileInput, OpeningHours, PostKind, ProductCategory } from './fields'
+import type { FarmAmenity, FarmOffer, FarmPractice, FarmProfileInput, OpeningHours, PostKind, ProductCategory, SpecialDay } from './fields'
 import type { PublicLocation } from './location'
 import type { FarmProductRecord } from './products'
-import type { ReviewPage, ReviewQuery } from './reviews'
+import type { AnsweredQuestion } from './questions'
+import type { ReviewPage, ReviewQuery, VisitorPhoto } from './reviews'
 import { randomUUID } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { queryFallback } from '../query-fallback'
 import { inTransaction } from '../transaction'
-import { choices, FARM_AMENITIES, FARM_OFFERS, FARM_PRACTICES, openingHours, products, slugBase } from './fields'
+import { choices, FARM_AMENITIES, FARM_OFFERS, FARM_PRACTICES, openingHours, products, slugBase, specialDays } from './fields'
 import { publicLocation } from './location'
-import { isOpenNow } from './present'
+import { farmClock, isOpenNow } from './hours'
 import { catalogOf } from './products'
-import { reviewsOf } from './reviews'
+import { answeredQuestions } from './questions'
+import { reviewsOf, visitorPhotosOf } from './reviews'
 
 const safely = queryFallback('farms')
 
@@ -47,6 +49,7 @@ export interface FarmProfileRecord {
   /** What everybody may know about where it is. The farm's own coordinates are read with `exactPosition`, and nowhere else. */
   location: PublicLocation | null
   hours: OpeningHours | null
+  specialDays: SpecialDay[]
   hoursNote: string
   status: ProfileStatus
   source: ProfileSource
@@ -75,6 +78,9 @@ export interface FarmPostRecord {
   title: string
   body: string
   happensOn: string
+  /** An event's times, `14:00`; empty for the whole day. */
+  startsAt: string
+  endsAt: string
   photoId: number | null
   photoCaption: string
   createdAt: string
@@ -83,8 +89,13 @@ export interface FarmPostRecord {
 export interface FarmPage extends FarmCard {
   gallery: FarmPhotoRef[]
   posts: FarmPostRecord[]
+  /** Those of its events that are still to come; they are in `posts` too, if they are recent. */
+  events: FarmPostRecord[]
   catalog: FarmProductRecord[]
   reviews: ReviewPage
+  questions: AnsweredQuestion[]
+  /** The newest pictures from reviews. */
+  visitorPhotos: VisitorPhoto[]
 }
 
 type Row = Record<string, unknown>
@@ -117,6 +128,7 @@ export function profileFromRow(row: Row): FarmProfileRecord {
     amenities: choices(row.amenities, FARM_AMENITIES),
     location: publicLocation({ latitude: number(row.latitude), longitude: number(row.longitude), mapPrecision: row.map_precision === 'exact' ? 'exact' : 'area' }),
     hours: openingHours(row.opening_hours),
+    specialDays: specialDays(row.special_days),
     hoursNote: text(row.hours_note),
     status: PROFILE_STATUSES.find(status => status === row.status) ?? 'draft',
     source: (['owner', 'community', 'staff', 'sample'] as const).find(source => source === row.source) ?? 'owner',
@@ -280,7 +292,7 @@ export async function searchFarms(search: FarmSearch = {}, now = new Date()): Pr
         return false
       if (search.rating && (ratings.get(farm.id)?.mean ?? 0) < search.rating)
         return false
-      if (search.open && !(farm.hours && isOpenNow(farm.hours, now)))
+      if (search.open && !isOpenNow(farm, now))
         return false
       if (search.unclaimed && !canBeClaimed(farm))
         return false
@@ -339,6 +351,8 @@ function postFromRow(row: Row): FarmPostRecord {
     title: text(row.title),
     body: text(row.body),
     happensOn: text(row.happens_on),
+    startsAt: text(row.starts_at),
+    endsAt: text(row.ends_at),
     photoId: number(row.photo_id),
     photoCaption: text(row.photo_caption),
     createdAt: text(row.created_at),
@@ -359,9 +373,23 @@ export async function postsOf(profileIds: readonly number[] | null, limit = 20, 
   return rows.map(postFromRow)
 }
 
+/** Events that are still to come, today's included, the next one first: of these farms, or of every real one when none are named. */
+export async function upcomingEvents(profileIds: readonly number[] | null, limit = 6, options: { drafts?: boolean } = {}, now = new Date()): Promise<FarmPostRecord[]> {
+  if (profileIds?.length === 0)
+    return []
+  const rows = await db.unsafe<Row>(`
+    SELECT p.*, f.slug, f.name, photo.id AS photo_id, photo.caption AS photo_caption
+    FROM farm_posts p
+    JOIN (SELECT id, slug, name, source FROM farm_profiles WHERE ${options.drafts ? '1 = 1' : PUBLIC_PROFILES}) f ON f.id = p.farm_profile_id
+    LEFT JOIN farm_photos photo ON photo.id = p.farm_photo_id AND photo.hidden_at IS NULL
+    WHERE p.kind = 'event' AND p.hidden_at IS NULL AND p.happens_on >= ? AND ${profileIds ? `p.farm_profile_id IN (${profileIds.map(() => '?').join(', ')})` : 'f.source <> \'sample\''}
+    ORDER BY p.happens_on, COALESCE(p.starts_at, ''), p.id LIMIT ?`, [farmClock(now).date, ...(profileIds ?? []), Math.max(1, Math.min(100, limit))])
+  return rows.map(postFromRow)
+}
+
 async function pageOf(profile: FarmProfileRecord, options: { hidden?: boolean, drafts?: boolean, reviews?: ReviewQuery } = {}): Promise<FarmPage> {
-  const [[card], photos, reviews, catalog] = await Promise.all([toCards([profile]), photosOf(profile.id, options), reviewsOf(profile, options.reviews), catalogOf([profile.id], options)])
-  return { ...card!, gallery: photos.filter(photo => photo.kind === 'gallery'), posts: await postsOf([profile.id], 12, options), catalog, reviews }
+  const [[card], photos, reviews, catalog, events, questions, visitorPhotos] = await Promise.all([toCards([profile]), photosOf(profile.id, options), reviewsOf(profile, options.reviews), catalogOf([profile.id], options), upcomingEvents([profile.id], 12, options), answeredQuestions(profile.id), visitorPhotosOf(profile.id)])
+  return { ...card!, gallery: photos.filter(photo => photo.kind === 'gallery'), posts: await postsOf([profile.id], 12, options), events, catalog, reviews, questions, visitorPhotos }
 }
 
 /** Everything on a farm's public page, or null when there is none at this address. */

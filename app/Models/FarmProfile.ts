@@ -29,7 +29,7 @@ export default defineModel({
   },
 
   belongsTo: ['Farm'],
-  hasMany: ['FarmPhoto', 'FarmProduct', 'FarmPost', 'FarmFollow', 'FarmReview', 'FarmClaim', 'FarmReport'],
+  hasMany: ['FarmPhoto', 'FarmProduct', 'FarmPost', 'FarmFollow', 'FarmReview', 'FarmQuestion', 'FarmClaim', 'FarmReport', 'FarmPageDay'],
 
   attributes: {
     /** The holding that runs this page. Empty until the farm claims it. */
@@ -89,5 +89,7 @@ export default defineModel({
     map_precision: { required: false, order: 32, fillable: true, default: 'area', validation: { rule: schema.enum(['exact', 'area']) } },
     /** Comma-separated ids from `FARM_AMENITIES`. */
     amenities: { required: false, order: 33, fillable: true, validation: { rule: schema.string().max(400) } },
+    /** JSON: days with other hours than usual, `[{ from, until, hours, note }]`. No hours: closed. */
+    special_days: { required: false, order: 34, fillable: true, type: 'text', validation: { rule: schema.string().max(4000) } },
   },
 })

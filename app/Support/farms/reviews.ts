@@ -283,3 +283,14 @@ export async function votedFor(userId: number, reviewIds: readonly number[]): Pr
   const rows = await db.selectFrom('farm_review_votes').select(['farm_review_id']).where('user_id', '=', userId).where('farm_review_id', 'in', [...reviewIds]).execute()
   return new Set(rows.map(row => Number(row.farm_review_id)))
 }
+
+export interface VisitorPhoto { id: number, reviewId: number, person: string }
+
+/** The newest pictures visitors put into their reviews of a farm, for its photos. */
+export async function visitorPhotosOf(profileId: number, limit = 12): Promise<VisitorPhoto[]> {
+  const rows = await db.unsafe<Row>(`
+    SELECT photo.id, r.id AS review_id, u.name AS person FROM farm_photos photo
+    JOIN farm_reviews r ON r.id = photo.farm_review_id AND ${VISIBLE} LEFT JOIN users u ON u.id = r.user_id
+    WHERE photo.farm_profile_id = ? AND photo.kind = 'review' AND photo.hidden_at IS NULL ORDER BY photo.id DESC LIMIT ?`, [profileId, limit])
+  return rows.map(row => ({ id: Number(row.id), reviewId: Number(row.review_id), person: publicPersonName(row.person) }))
+}

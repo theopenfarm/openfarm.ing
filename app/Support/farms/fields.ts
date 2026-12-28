@@ -29,7 +29,7 @@ export type ClaimRole = typeof CLAIM_ROLES[number]
 export const REPORT_REASONS = ['wrong', 'closed', 'impersonation', 'offensive', 'spam', 'privacy', 'removal'] as const
 export type ReportReason = typeof REPORT_REASONS[number]
 
-export const REPORT_SUBJECTS = ['profile', 'photo', 'post', 'review', 'product'] as const
+export const REPORT_SUBJECTS = ['profile', 'photo', 'post', 'review', 'product', 'question'] as const
 export type ReportSubject = typeof REPORT_SUBJECTS[number]
 
 export const PRACTICE_ICONS: Record<FarmPractice, string> = {
@@ -90,6 +90,9 @@ export const CATEGORY_ICONS: Record<ProductCategory, string> = {
 /** Monday to Sunday, each a list of `[from, until]` times. An empty day is closed. */
 export type OpeningHours = [string, string][][]
 
+/** Days with other hours than usual, first and last included. Without hours the farm is closed. */
+export interface SpecialDay { from: string, until: string, hours: [string, string][], note: string }
+
 export interface FarmProfileInput {
   name: string
   tagline: string
@@ -111,6 +114,7 @@ export interface FarmProfileInput {
   products: string
   amenities: string
   opening_hours: string
+  special_days: string
   hours_note: string
 }
 
@@ -119,7 +123,7 @@ export const PROFILE_SECTIONS = {
   basics: ['name', 'tagline', 'about', 'founded_year', 'hectares'],
   contact: ['region', 'town', 'postal_code', 'street', 'email', 'phone', 'website', 'instagram', 'facebook', 'youtube'],
   offer: ['practices', 'offers', 'products', 'amenities'],
-  hours: ['opening_hours', 'hours_note'],
+  hours: ['opening_hours', 'special_days', 'hours_note'],
 } as const satisfies Record<string, readonly (keyof FarmProfileInput)[]>
 export type ProfileSection = keyof typeof PROFILE_SECTIONS
 
@@ -271,7 +275,54 @@ export function dayHoursText(day: readonly (readonly [string, string])[]): strin
   return day.map(([from, until]) => `${from}-${until}`).join(', ')
 }
 
-export type ProfileRefusal = 'name' | 'year' | 'hectares' | 'email' | 'phone' | 'website' | 'social' | 'hours'
+export function isCalendarDay(value: string): boolean {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00Z`) : Number.NaN
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value)
+}
+
+/** Holidays, a winter break and a few long Saturdays. */
+export const MAX_SPECIAL_DAYS = 12
+const LONGEST_BREAK = 366
+
+/**
+ * The days that differ, from rows of `special_0_from`, `_until`, `_hours` and
+ * `_note`. A row without a first day is left out, and so is one that is over.
+ * Null when a row makes no sense or two of them share a day.
+ */
+export function readSpecialDays(get: (key: string) => unknown, now = new Date()): SpecialDay[] | null {
+  const days: SpecialDay[] = []
+  // A day may still be going on where the farm is.
+  const over = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
+  for (let row = 0; row < MAX_SPECIAL_DAYS; row++) {
+    const field = (name: string): string => cleanLine(get(`special_${row}_${name}`), 120)
+    const from = field('from')
+    if (!from)
+      continue
+    const until = field('until') || from
+    const hours = readDayHours(field('hours'))
+    if (!isCalendarDay(from) || !isCalendarDay(until) || until < from || Date.parse(until) - Date.parse(from) > LONGEST_BREAK * 86_400_000 || hours === null)
+      return null
+    if (until >= over)
+      days.push({ from, until, hours, note: field('note').slice(0, 80).trim() })
+  }
+  days.sort((a, b) => a.from < b.from ? -1 : 1)
+  return days.some((day, i) => i > 0 && day.from <= days[i - 1]!.until) ? null : days
+}
+
+export function specialDays(stored: unknown): SpecialDay[] {
+  try {
+    const days = JSON.parse(String(stored || '[]')) as unknown
+    return Array.isArray(days)
+      ? days.filter((day): day is SpecialDay => Boolean(day) && isCalendarDay(String(day.from)) && isCalendarDay(String(day.until)) && Array.isArray(day.hours))
+          .map(({ from, until, hours, note }) => ({ from, until, hours, note: String(note ?? '') }))
+      : []
+  }
+  catch {
+    return []
+  }
+}
+
+export type ProfileRefusal = 'name' | 'year' | 'hectares' | 'email' | 'phone' | 'website' | 'social' | 'hours' | 'special'
 
 /** One section of the page from its form. Only that section's columns come back. */
 export function readProfileSection(section: ProfileSection, get: (key: string) => unknown): { ok: true, values: Partial<FarmProfileInput> } | { ok: false, reason: ProfileRefusal } {
@@ -344,7 +395,33 @@ export function readProfileSection(section: ProfileSection, get: (key: string) =
       return refuse('hours')
     days.push(hours)
   }
-  return { ok: true, values: { opening_hours: days.some(day => day.length > 0) ? JSON.stringify(days) : '', hours_note: cleanLine(get('hours_note'), 300) } }
+  // An app that sends only the usual week leaves the special days as they are.
+  const sent = get('special_0_from')
+  const special = sent === undefined || sent === null ? undefined : readSpecialDays(get)
+  if (special === null)
+    return refuse('special')
+  return { ok: true, values: { ...(special ? { special_days: special.length > 0 ? JSON.stringify(special) : '' } : {}), opening_hours: days.some(day => day.length > 0) ? JSON.stringify(days) : '', hours_note: cleanLine(get('hours_note'), 300) } }
+}
+
+const readTime = (raw: unknown): string | null => {
+  const text = cleanLine(raw, 8)
+  return text === '' || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : null
+}
+
+export interface PostInput { kind: PostKind, title: string, body: string, happensOn: string | null, startsAt: string | null, endsAt: string | null }
+
+export function readPost(get: (key: string) => unknown): PostInput | null {
+  const kind = POST_KINDS.find(id => id === get('kind')) ?? 'news'
+  const title = cleanLine(get('title'), 140)
+  const body = cleanText(get('body'), 3000)
+  const day = cleanLine(get('happens_on'), 10)
+  if (title.length < 3 || body.length < 3 || (day !== '' && !isCalendarDay(day)) || (kind === 'event' && !day))
+    return null
+  // Only an event has a time, and an end only after its beginning.
+  const [starts, ends] = kind === 'event' ? [readTime(get('starts_at')), readTime(get('ends_at'))] : ['', '']
+  if (starts === null || ends === null || (ends && (!starts || ends <= starts)))
+    return null
+  return { kind, title, body, happensOn: day || null, startsAt: starts || null, endsAt: ends || null }
 }
 
 /** What makes a page worth visiting, in the order worth doing it. */

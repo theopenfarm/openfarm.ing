@@ -1,36 +1,20 @@
 import type { FarmCard, FarmPostRecord, FarmProfileRecord } from './profiles'
 import type { SiteLocale } from '../translations'
-import type { PostKind, ReportReason, ReportSubject } from './fields'
+import type { PostInput, ReportReason, ReportSubject } from './fields'
 import { randomUUID } from 'node:crypto'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { DEMO_ARABLE_FARM } from '../content/demo-arable'
 import { DEMO_FARM } from '../content/demo-field'
 import { DEMO_LIVESTOCK_FARM } from '../content/demo-livestock'
 import { inTransaction } from '../transaction'
-import { cleanLine, cleanText, POST_KINDS, readEmail, readPhone, readProducts, readWebsite, REPORT_REASONS, REPORT_SUBJECTS } from './fields'
+import { cleanLine, cleanText, readEmail, readPhone, readProducts, readWebsite, REPORT_REASONS, REPORT_SUBJECTS } from './fields'
 import { addPostPhoto } from './photos'
 import { editablePageId, freeSlug, postsOf, publicProfile, searchFarms } from './profiles'
+import { answeredQuestions } from './questions'
 
 /** Posts, followers, reports and listings: what people do with a farm's page. Reviews are in `reviews.ts`. */
 
 type Row = Record<string, unknown>
-
-export interface PostInput { kind: PostKind, title: string, body: string, happensOn: string | null }
-
-export function isCalendarDay(value: string): boolean {
-  const time = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00Z`) : Number.NaN
-  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value)
-}
-
-export function readPost(get: (key: string) => unknown): PostInput | null {
-  const kind = POST_KINDS.find(id => id === get('kind')) ?? 'news'
-  const title = cleanLine(get('title'), 140)
-  const body = cleanText(get('body'), 3000)
-  const day = cleanLine(get('happens_on'), 10)
-  if (title.length < 3 || body.length < 3 || (day !== '' && !isCalendarDay(day)) || (kind === 'event' && !day))
-    return null
-  return { kind, title, body, happensOn: day || null }
-}
 
 /** Posts a farm can put up in a day: followers are told about each. */
 export const MAX_POSTS_PER_DAY = 6
@@ -58,6 +42,8 @@ export async function addPost(farmId: number, userId: number, post: PostInput, p
       title: post.title,
       body: post.body,
       happens_on: post.happensOn,
+      starts_at: post.startsAt,
+      ends_at: post.endsAt,
       farm_photo_id: photoId,
       created_at: at,
       updated_at: at,
@@ -116,7 +102,10 @@ export type ReportOutcome = { ok: true, id: number } | { ok: false, reason: 'non
 
 /** Whether the thing reported is on this farm's page. */
 async function subjectExists(profileId: number, subject: ReportSubject, subjectId: number): Promise<boolean> {
-  const table = ({ photo: 'farm_photos', post: 'farm_posts', review: 'farm_reviews', product: 'farm_products' } as const)[subject as Exclude<ReportSubject, 'profile'>]
+  const table = ({ photo: 'farm_photos', post: 'farm_posts', review: 'farm_reviews', product: 'farm_products' } as const)[subject as Exclude<ReportSubject, 'profile' | 'question'>]
+  // Until it is answered, a question is between the farm and who asked.
+  if (subject === 'question')
+    return (await answeredQuestions(profileId)).some(question => question.id === subjectId)
   return Boolean(await db.selectFrom(table).select(['id']).where('id', '=', subjectId).where('farm_profile_id', '=', profileId).where('hidden_at', 'is', null).executeTakeFirst())
 }
 

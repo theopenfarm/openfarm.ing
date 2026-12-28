@@ -948,6 +948,18 @@ declare module '@stacksjs/database' {
       farm_profile_id: number
       user_id: number
     }
+    farm_page_days: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      day: string
+      views: number
+      directions: number
+      contacts: number
+      links: number
+    }
     farm_photos: {
       // columns
       id: number
@@ -976,6 +988,8 @@ declare module '@stacksjs/database' {
       happens_on: string
       farm_photo_id: number
       hidden_at: string
+      starts_at: string
+      ends_at: string
     }
     farm_products: {
       // columns
@@ -1035,6 +1049,21 @@ declare module '@stacksjs/database' {
       longitude: number
       map_precision: "exact" | "area"
       amenities: string
+      special_days: string
+    }
+    farm_questions: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      user_id: number
+      body: string
+      answer: string
+      answered_at: string
+      dismissed_at: string
+      hidden_at: string
     }
     farm_reports: {
       // columns
@@ -1043,7 +1072,7 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       farm_profile_id: number
-      subject: "profile" | "photo" | "post" | "review" | "product"
+      subject: "profile" | "photo" | "post" | "review" | "product" | "question"
       subject_id: number
       reason: "wrong" | "closed" | "impersonation" | "offensive" | "spam" | "privacy" | "removal"
       details: string
