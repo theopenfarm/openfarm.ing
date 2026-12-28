@@ -1,0 +1,25 @@
+<script server>
+// A drawn map with links as pins, which becomes a map that moves when somebody asks for it.
+// The including page passes `mapView` ({ frame, src, spots, circle, pins, radius }) from `app/Support/farms/map-page.ts` and `mapLabel`.
+const mapSpots = mapView?.spots ?? []
+</script>
+
+<div data-farm-map data-pins="{{ JSON.stringify(mapView.pins) }}" data-radius="{{ mapView.radius }}" data-script="{{ mapView.script }}" data-styles="{{ mapView.styles }}" data-wheel="{t:farms.mapWheel}" data-touch="{t:farms.mapTouch}">
+  <div class="farm-map">
+    <div class="farm-map-still" role="group" aria-label="{{ mapLabel }}" style="aspect-ratio: {{ mapView.frame.width }} / {{ mapView.frame.height }}; --farm-map-light: url('{{ mapView.light }}'); --farm-map-dark: url('{{ mapView.dark }}')">
+      @if (mapView.circle)
+        <span class="farm-map-circle" style="left: {{ mapView.circle.left }}%; top: {{ mapView.circle.top }}%; width: {{ mapView.circle.width }}%" aria-hidden="true"></span>
+      @endif
+      @foreach (mapSpots as spot)
+        @if (spot.href)
+          <a href="{{ spot.href }}" class="farm-map-spot" style="left: {{ spot.left }}%; top: {{ spot.top }}%" title="{{ spot.name }}" aria-label="{{ spot.name }}"><span class="map-pin" aria-hidden="true">{{ spot.mark }}</span></a>
+        @else
+          <span class="farm-map-spot" style="left: {{ spot.left }}%; top: {{ spot.top }}%" aria-hidden="true"><span class="map-pin"></span></span>
+        @endif
+      @endforeach
+    </div>
+    <p class="farm-map-credit">{t:farms.mapData}: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></p>
+  </div>
+  <button type="button" data-farm-map-open hidden class="mt-2.5 btn btn-ghost">{t:farms.mapOpen}</button>
+  <p data-farm-map-status role="status" data-failed="{t:farms.mapFailed}" class="m-0 mt-1 text-[0.82rem] empty:hidden"></p>
+</div>

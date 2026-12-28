@@ -1,0 +1,1 @@
+<span class="stars" style="--score: {{ Math.round(Number(score) * 20) }}%" aria-hidden="true">★★★★★</span>

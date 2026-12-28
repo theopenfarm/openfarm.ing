@@ -7,16 +7,20 @@ const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fiel
 const present = await import(nodePath.join(process.cwd(), 'app/Support/farms/present.ts'))
 const community = await import(nodePath.join(process.cwd(), 'app/Support/farms/community.ts'))
 const farmRequest = await import(nodePath.join(process.cwd(), 'app/Support/farms/request.ts'))
+const reviewStore = await import(nodePath.join(process.cwd(), 'app/Support/farms/reviews.ts'))
+const mapPage = await import(nodePath.join(process.cwd(), 'app/Support/farms/map-page.ts'))
 const sharing = await import(nodePath.join(process.cwd(), 'app/Support/farms/sharing.ts'))
 const treeCatalog = await import(nodePath.join(process.cwd(), 'app/Support/trees/catalog.ts'))
 const structuredData = await import(nodePath.join(process.cwd(), 'app/Support/structured-data.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 
+const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const slug = profiles.cleanSlug(typeof params === 'object' && params ? params.slug : '')
 const farmer = await session.currentUser()
+const reviewQuery = reviewStore.readReviewQuery(key => qs.queryParam(pageUrl, key))
+const published = await profiles.publicFarmPage(slug, reviewQuery)
 const holdings = farmer ? await farmRequest.holdingsOf(farmer) : { owned: [], runs: [], team: [] }
-const published = await profiles.publicFarmPage(slug)
 // Before a page is online, the people who run it see it as visitors will.
 const farm = published ?? (farmer ? await profiles.farmPagePreview(slug, holdings.runs) : null)
 const preview = Boolean(farm) && !published
@@ -28,7 +32,6 @@ if (!farm) {
     setResponseHeader('Cache-Control', 'no-store')
 }
 
-const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const ok = qs.queryParam(pageUrl, 'ok')
 const error = qs.queryParam(pageUrl, 'e')
 const okText = {
@@ -37,6 +40,8 @@ const okText = {
   reviewed: '{t:farms.okReviewed}',
   review_removed: '{t:farms.okReviewRemoved}',
   reported: '{t:farms.okReported}',
+  helpful: '{t:farms.okHelpful}',
+  unhelpful: '{t:farms.okUnhelpful}',
 }[ok] ?? ''
 const errorText = {
   verify: '{t:farms.errVerify}',
@@ -44,6 +49,9 @@ const errorText = {
   review_unclaimed: '{t:farms.errReviewUnclaimed}',
   review_own: '{t:farms.errReviewOwn}',
   review_invalid: '{t:farms.errReviewInvalid}',
+  review_photo: '{t:farms.errReviewPhoto}',
+  review_photo_full: '{t:farms.errReviewPhotoFull}',
+  helpful_own: '{t:farms.errHelpfulOwn}',
   report_invalid: '{t:farms.errReportInvalid}',
 }[error] ?? ''
 
@@ -53,7 +61,9 @@ const description = farm ? (farm.tagline || farm.about.slice(0, 160) || strings.
 const activeNav = 'farms'
 const pagePath = `/farms/${slug}`
 const ogCard = 'home'
-const pageNoIndex = !published
+const reviewsNarrowed = Boolean(reviewQuery.stars || reviewQuery.words || reviewQuery.product !== undefined)
+// One selection of the reviews is a view of this page, not a page of its own.
+const pageNoIndex = !published || reviewsNarrowed || reviewQuery.sort !== 'newest' || reviewQuery.page > 1
 const hasCustomBreadcrumb = Boolean(farm)
 const extraStructuredData = published && published.source !== 'sample' ? structuredData.farmStructuredDataNodes(published) : []
 
@@ -61,14 +71,25 @@ const runsIt = Boolean(farm?.farmId) && holdings.runs.includes(farm.farmId)
 const worksHere = Boolean(farm?.farmId) && holdings.team.includes(farm.farmId)
 const following = farm && farmer ? await community.isFollowing(farm.id, Number(farmer.id)) : false
 const canReview = Boolean(published) && profiles.isRun(farm) && !worksHere
-const mine = canReview && farmer ? await community.ownReview(farm.id, Number(farmer.id)) : null
+const written = canReview && farmer ? await reviewStore.ownReviews(farm.id, Number(farmer.id)) : []
+const catalog = farm?.catalog ?? []
+// What the form is about: `?about=12` for a product, and otherwise the farm.
+const aboutSent = Number(qs.queryParam(pageUrl, 'about')) || 0
+const nameOf = id => id === 0 ? farm?.name ?? '' : catalog.find(product => product.id === id)?.name ?? ''
+const mine = written.find(review => review.productId === aboutSent) ?? null
+const about = nameOf(aboutSent) || mine ? aboutSent : 0
+const aboutOptions = [{ id: 0, name: '{t:farms.aboutFarm}' }, ...catalog.filter(product => !product.hidden).map(({ id, name }) => ({ id, name }))].filter(option => !written.some(review => review.productId === option.id))
+const otherReviews = written.filter(review => review.productId !== about).map(review => ({ ...review, name: nameOf(review.productId), href: `/farms/${slug}?about=${review.productId}#write` })).filter(review => review.name)
+const minePhotos = (mine?.photos ?? []).map((id, index) => ({ id, label: strings.fillPlaceholders(copy.farms.reviewPhotoRemove, { number: index + 1 }) }))
+const writeOpen = Boolean(qs.queryParam(pageUrl, 'about')) || error.startsWith('review_')
 const claimable = Boolean(published) && profiles.canBeClaimed(farm)
 const isSample = farm?.source === 'sample'
 
 const photoUrl = id => `/api/farm-profiles/${slug}/photos/${id}`
 const email = farm ? profiles.publicEmail(farm) : ''
 const lines = farm ? present.addressLines(farm) : []
-const mapLink = farm && !isSample ? present.mapHref(farm) : ''
+const wayThere = farm && !isSample ? present.directionsHref(farm) : ''
+const mapView = farm ? mapPage.farmMap(farm) : null
 const phoneHref = farm?.phone ? `tel:${farm.phone.replace(/[^+\d]/g, '')}` : ''
 const links = farm
   ? [
@@ -80,6 +101,7 @@ const links = farm
   : []
 const week = farm?.hours ? present.hoursRows(farm.hours) : []
 const openNow = farm?.hours ? present.isOpenNow(farm.hours) : false
+const amenities = (farm?.amenities ?? []).map(id => ({ id, icon: fields.AMENITY_ICONS[id] }))
 const practices = (farm?.practices ?? []).map(id => ({ id, icon: fields.PRACTICE_ICONS[id] }))
 const offers = (farm?.offers ?? []).map(id => ({ id, icon: fields.OFFER_ICONS[id] }))
 const facts = farm
@@ -89,17 +111,41 @@ const facts = farm
       farm.followers > 0 ? { name: '{t:farms.followersLabel}', value: String(farm.followers) } : null,
     ].filter(Boolean)
   : []
-const reviews = (farm?.reviews ?? []).map(review => ({
-  ...review,
-  stars: present.starsText(review.rating),
-  starsLabel: strings.fillPlaceholders(copy.farms.starsAria, { rating: review.rating }),
-  day: strings.formatDay(review.createdAt),
-  own: farmer ? review.userId === Number(farmer.id) : false,
-}))
+const found = farm?.reviews ?? { reviews: [], total: 0, page: 1, pages: 1, all: 0, breakdown: [0, 0, 0, 0, 0] }
+const voted = farmer ? await reviewStore.votedFor(Number(farmer.id), found.reviews.map(review => review.id)) : new Set()
+const reviews = found.reviews.map((review) => {
+  const person = review.person || copy.farms.somebody
+  return {
+    ...review,
+    starsLabel: strings.fillPlaceholders(copy.farms.starsAria, { rating: review.rating }),
+    day: strings.formatDay(review.createdAt),
+    own: farmer ? review.userId === Number(farmer.id) : false,
+    voted: voted.has(review.id),
+    helpfulText: review.helpful > 0 ? strings.fillPlaceholders(copy.farms.helpfulCount, { count: review.helpful }) : '{t:farms.helpful}',
+    helpfulLabel: strings.fillPlaceholders(copy.farms.helpfulLabel, { person }),
+    pictures: review.photos.map(photo => ({ url: `/api/farm-profiles/${slug}/photos/${photo.id}`, alt: strings.fillPlaceholders(copy.farms.reviewPhotoAlt, { person }) })),
+  }
+})
+const reviewHref = (change) => {
+  const now = { stars: reviewQuery.stars ? String(reviewQuery.stars) : '', product: reviewQuery.product === undefined ? '' : String(reviewQuery.product), words: reviewQuery.words, sort: reviewQuery.sort === 'newest' ? '' : reviewQuery.sort, ...change }
+  const text = new URLSearchParams(Object.entries(now).filter(([, value]) => value)).toString()
+  return `/farms/${slug}${text ? `?${text}` : ''}#reviews`
+}
+const rated = found.breakdown.reduce((sum, count) => sum + count, 0)
+const ratedText = strings.countText(rated, copy.farms.productReviewsOne, copy.farms.productReviewsOther)
+const bars = [5, 4, 3, 2, 1].map((stars, index) => ({ stars, count: found.breakdown[index], share: rated ? Math.round(found.breakdown[index] / rated * 100) : 0, href: reviewHref({ stars: String(stars), product: '0' }), label: strings.fillPlaceholders(copy.farms.breakdownRow, { stars, count: found.breakdown[index] }) }))
+const reviewTopics = [{ id: '0', name: '{t:farms.aboutFarm}' }, ...catalog.filter(product => product.reviewCount > 0).map(product => ({ id: String(product.id), name: product.name }))]
+const reviewTopic = reviewQuery.product === undefined ? '' : String(reviewQuery.product)
+const olderReviews = found.page < found.pages ? reviewHref({ page: String(found.page + 1) }) : ''
+const newerReviews = found.page > 1 ? reviewHref({ page: found.page > 2 ? String(found.page - 1) : '' }) : ''
+const reviewPages = strings.fillPlaceholders(copy.farms.pageOf, { page: found.page, pages: found.pages })
 const ratingText = farm && farm.rating !== null
   ? strings.countText(farm.reviewCount, copy.farms.ratingOne, copy.farms.ratingOther, { rating: farm.rating })
   : ''
-const trees = published?.farmId ? (await treeCatalog.listPublicTreeOfferings({})).filter(tree => tree.farmId === published.farmId).slice(0, 6) : []
+// The head of the page: the cover, or a drawing in its place, and up to four more pictures beside it.
+const coverUrl = farm ? farm.cover ? photoUrl(farm.cover.id) : `/api/farm-profiles/${slug}/cover.svg` : ''
+const beside = farm ? farm.gallery.slice(0, 4).map(photo => ({ url: photoUrl(photo.id), alt: photo.caption || copy.farms.photoAlt })) : []
+const trees = published?.farmId ? (await treeCatalog.listPublicTreeOfferings({})).filter(tree => tree.farmId === published.farmId).slice(0, 6).map(tree => ({ ...tree, icon: treeCatalog.SPECIES_ICONS[tree.species] })) : []
 const similar = published ? await community.similarFarms(published) : []
 const shareUrl = farm ? sharing.farmUrl(farm.slug) : ''
 const mailShare = farm ? `mailto:?subject=${encodeURIComponent(farm.name)}&body=${encodeURIComponent(shareUrl)}` : ''
@@ -112,13 +158,15 @@ const reportOpen = Boolean(reportKind) || error === 'report_invalid'
 </script>
 
 <script client>
+import { mountPhotoPickers } from '../../functions/console-helpers'
+import { mountFarmMaps } from '../../functions/farm-map'
 import { mountKeptForms } from '../../functions/keep-form'
 import { mountTreeProfileActions } from '../../functions/tree-profile'
 
 let releases: (() => void)[] = []
 
 onMount(() => {
-  releases = [mountKeptForms(), mountTreeProfileActions()]
+  releases = [mountKeptForms(), mountTreeProfileActions(), mountPhotoPickers(), mountFarmMaps()]
 })
 
 onDestroy(() => {
@@ -156,9 +204,16 @@ onDestroy(() => {
       <p role="note" class="mt-4 console-banner">{t:farms.sampleNote}</p>
     @endif
 
-    @if (farm.cover)
-      <img src="{{ photoUrl(farm.cover.id) }}" alt="{{ farm.cover.caption }}" width="1240" height="465" fetchpriority="high" decoding="async" class="block mt-5 w-full h-auto object-cover rounded-[10px] aspect-[16/9] sm:aspect-[8/3]">
-    @endif
+    <div class="mt-5 photo-mosaic" data-count="{{ beside.length + 1 }}">
+      @if (farm.cover)
+        <a href="{{ coverUrl }}" target="_blank" rel="noopener" data-stx-no-router><img src="{{ coverUrl }}" alt="{{ farm.cover.caption || copy.farms.photoAlt }}" width="1240" height="698" fetchpriority="high" decoding="async"></a>
+      @else
+        <img src="{{ coverUrl }}" alt="" width="960" height="540" fetchpriority="high" decoding="async">
+      @endif
+      @foreach (beside as photo)
+        <a href="{{ photo.url }}" target="_blank" rel="noopener" data-stx-no-router><img src="{{ photo.url }}" alt="{{ photo.alt }}" width="480" height="360" decoding="async"></a>
+      @endforeach
+    </div>
 
     <header class="flex flex-wrap gap-x-8 gap-y-5 items-start justify-between mt-6">
       <div class="flex gap-4 items-start min-w-0">
@@ -174,23 +229,46 @@ onDestroy(() => {
             @if (farm.verifiedAt)
               <span class="inline-flex gap-1 items-center text-[var(--accent)]"><i class="i-hugeicons-checkmark-badge-01" aria-hidden="true"></i>{t:farms.verified}</span>
             @endif
-            @if (ratingText)
-              <a href="#reviews" class="text-[var(--text-2)]">{{ ratingText }}</a>
+            @if (week.length)
+              <strong class="{{ openNow ? 'text-[var(--crop)]' : 'text-[var(--text-3)]' }}">
+                @if (openNow)
+                  {t:farms.openNow}
+                @else
+                  {t:farms.closedNow}
+                @endif
+              </strong>
             @endif
           </p>
+          @if (ratingText)
+            <p class="flex flex-wrap gap-x-3 gap-y-1 items-center mt-2 text-[0.95rem]">@include('stars.stx', { score: farm.rating })<a href="#reviews" class="text-[var(--text)]">{{ ratingText }}</a></p>
+          @endif
           @if (farm.tagline)
             <p class="mt-3 max-w-[56ch] leading-relaxed text-[1.05rem]">{{ farm.tagline }}</p>
           @endif
         </div>
       </div>
 
+      @if (phoneHref || wayThere)
+        <p class="flex flex-wrap gap-x-5 gap-y-1 w-full m-0 lg:hidden text-[0.95rem]">
+          @if (wayThere)
+            <a href="{{ wayThere }}" target="_blank" rel="noopener" class="inline-flex gap-2 items-center py-1.5 font-semibold"><i class="text-[1.1rem] text-[var(--accent)] i-hugeicons-directions-01" aria-hidden="true"></i>{t:farms.directions}</a>
+          @endif
+          @if (phoneHref)
+            <a href="{{ phoneHref }}" class="inline-flex gap-2 items-center py-1.5 font-semibold"><i class="text-[1.1rem] text-[var(--accent)] i-hugeicons-call" aria-hidden="true"></i>{t:farms.call}</a>
+          @endif
+        </p>
+      @endif
+
       <div class="flex flex-wrap gap-2 items-center">
         @if (runsIt && !isSample)
           <a href="/dashboard/profile?farm={{ farm.farmId }}" class="btn btn-primary">{t:farms.editPage}</a>
         @elseif (published)
+          @if (canReview)
+            <a href="/farms/{{ farm.slug }}?about=0#write" rel="nofollow" class="btn btn-primary">{t:farms.reviewWrite}</a>
+          @endif
           <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/follow">
             <input type="hidden" name="following" value="{{ following ? '0' : '1' }}">
-            <button type="submit" class="btn {{ following ? 'btn-ghost' : 'btn-primary' }}">
+            <button type="submit" class="btn {{ following || canReview ? 'btn-ghost' : 'btn-primary' }}">
               @if (following)
                 {t:farms.unfollow}
               @else
@@ -215,16 +293,35 @@ onDestroy(() => {
           </section>
         @endif
 
-        @if (offers.length || farm.products.length || practices.length)
+        @if (catalog.length)
+          <section aria-labelledby="catalog-title">
+            <h2 id="catalog-title" class="text-[1.4rem]">{t:farms.catalogTitle}</h2>
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 mt-4">
+              @foreach (catalog as product)
+                @include('farm-product.stx', { product, farm, canReview })
+              @endforeach
+            </div>
+          </section>
+        @endif
+
+        @if (offers.length || (farm.products.length && !catalog.length) || practices.length || amenities.length)
           <section aria-labelledby="offers-title">
             <h2 id="offers-title" class="text-[1.4rem]">{t:farms.offersTitle}</h2>
-            @if (farm.products.length)
+            @if (farm.products.length && !catalog.length)
               <p class="mt-3 max-w-[68ch] leading-relaxed text-[1rem]">{{ farm.products.join(', ') }}</p>
             @endif
             @if (offers.length)
               <ul class="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 mt-4 p-0 list-none text-[0.95rem]">
                 @foreach (offers as item)
                   <li class="flex gap-2.5 items-center"><i class="text-[1.15rem] text-[var(--accent)] {{ item.icon }}" aria-hidden="true"></i>{t:enums.farmOffer.{{ item.id }}}</li>
+                @endforeach
+              </ul>
+            @endif
+            @if (amenities.length)
+              <h3 class="mt-6 text-[1.05rem]">{t:farms.amenitiesTitle}</h3>
+              <ul class="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 mt-3 p-0 list-none text-[0.95rem]">
+                @foreach (amenities as item)
+                  <li class="flex gap-2.5 items-center"><i class="text-[1.15rem] text-[var(--accent)] {{ item.icon }}" aria-hidden="true"></i>{t:enums.farmAmenity.{{ item.id }}}</li>
                 @endforeach
               </ul>
             @endif
@@ -240,7 +337,7 @@ onDestroy(() => {
           </section>
         @endif
 
-        @if (farm.gallery.length)
+        @if (farm.gallery.some(photo => photo.caption) || farm.gallery.length > 4)
           <section aria-labelledby="gallery-title">
             <h2 id="gallery-title" class="text-[1.4rem]">{t:farms.galleryTitle}</h2>
             <ul class="grid gap-3 grid-cols-2 sm:grid-cols-3 mt-4 p-0 list-none">
@@ -283,7 +380,7 @@ onDestroy(() => {
             <p class="mt-2 max-w-[62ch] text-[0.94rem] text-[var(--text-2)]">{t:farms.treesBody}</p>
             <ul class="grid gap-2.5 sm:grid-cols-2 mt-4 p-0 list-none">
               @foreach (trees as tree)
-                <li><a href="/trees/{{ tree.slug }}" class="flex gap-3 items-center p-3.5 no-underline text-[0.94rem] text-[var(--text)] border border-[var(--line)] hover:border-[var(--accent)] rounded-[10px]"><i class="text-[1.2rem] text-[var(--accent)] {{ treeCatalog.SPECIES_ICONS[tree.species] }}" aria-hidden="true"></i>{{ tree.name }}</a></li>
+                <li><a href="/trees/{{ tree.slug }}" class="flex gap-3 items-center p-3.5 no-underline text-[0.94rem] text-[var(--text)] border border-[var(--line)] hover:border-[var(--accent)] rounded-[10px]"><i class="text-[1.2rem] text-[var(--accent)] {{ tree.icon }}" aria-hidden="true"></i>{{ tree.name }}</a></li>
               @endforeach
             </ul>
           </section>
@@ -292,41 +389,121 @@ onDestroy(() => {
         @if (!isSample)
           <section id="reviews" aria-labelledby="reviews-title" class="scroll-mt-24">
             <h2 id="reviews-title" class="text-[1.4rem]">{t:farms.reviewsTitle}</h2>
-            @if (ratingText)
-              <p class="mt-1.5 text-[0.95rem] text-[var(--text-2)]">{{ ratingText }}</p>
+            @if (rated)
+              <div class="grid gap-x-10 gap-y-4 sm:grid-cols-[auto_1fr] items-center mt-4 max-w-[42rem]">
+                <div>
+                  <p class="m-0 leading-none font-bold text-[2.6rem]">{{ strings.formatFigure(farm.rating) }}</p>
+                  <p class="m-0 mt-2">@include('stars.stx', { score: farm.rating })</p>
+                  <p class="m-0 mt-1.5 text-[0.84rem] text-[var(--text-2)]">{{ ratedText }}</p>
+                </div>
+                <ul aria-label="{t:farms.breakdownTitle}" class="grid gap-1 m-0 p-0 list-none">
+                  @foreach (bars as bar)
+                    <li><a href="{{ bar.href }}" rel="nofollow" aria-label="{{ bar.label }}" class="grid gap-3 grid-cols-[1.1rem_1fr_2rem] items-center py-1 no-underline text-[0.84rem] text-[var(--text-2)] hover:text-[var(--accent)]"><span>{{ bar.stars }}</span><span class="rating-bar"><span style="width: {{ bar.share }}%"></span></span><span class="text-right">{{ bar.count }}</span></a></li>
+                  @endforeach
+                </ul>
+              </div>
+            @endif
+
+            @if (found.all > 1 || reviewsNarrowed)
+              <form method="GET" action="/farms/{{ farm.slug }}#reviews" aria-label="{t:farms.reviewWords}" class="grid gap-3 sm:grid-cols-[1.4fr_1fr_1fr_auto] sm:items-end mt-6">
+                @if (reviewQuery.stars)
+                  <input type="hidden" name="stars" value="{{ reviewQuery.stars }}">
+                @endif
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:farms.reviewWords}</span>
+                  <input type="search" name="words" value="{{ reviewQuery.words }}" maxlength="80" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:farms.reviewAbout}</span>
+                  <select name="product" class="flight-input">
+                    <option value="">{t:farms.aboutAll}</option>
+                    @foreach (reviewTopics as topic)
+                      <option value="{{ topic.id }}" @if (topic.id === reviewTopic) selected @endif>{{ topic.name }}</option>
+                    @endforeach
+                  </select>
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:farms.sortLabel}</span>
+                  <select name="sort" class="flight-input">
+                    @foreach (reviewStore.REVIEW_SORTS as id)
+                      <option value="{{ id }}" @if (id === reviewQuery.sort) selected @endif>{t:farms.reviewSort.{{ id }}}</option>
+                    @endforeach
+                  </select>
+                </label>
+                <button type="submit" class="btn btn-ghost">{t:farms.reviewFilter}</button>
+              </form>
+              @if (reviewsNarrowed)
+                <p class="m-0 mt-3 text-[0.88rem]"><a href="/farms/{{ farm.slug }}#reviews" class="text-[var(--accent)]">{t:farms.reviewsAll}</a></p>
+              @endif
             @endif
 
             @if (reviews.length)
-              <ol class="grid gap-7 mt-5 p-0 list-none">
+              <ol class="grid mt-5 p-0 list-none">
                 @foreach (reviews as review)
-                  <li id="review-{{ review.id }}" class="scroll-mt-24">
-                    <p class="flex flex-wrap gap-x-3 gap-y-0.5 items-baseline text-[0.86rem] text-[var(--text-3)]">
-                      <span role="img" aria-label="{{ review.starsLabel }}" class="text-[1rem] text-[var(--accent)]">{{ review.stars }}</span>
-                      <strong class="text-[var(--text)]">
+                  <li id="review-{{ review.id }}" class="py-6 border-[var(--line-soft)] border-t scroll-mt-24">
+                    <p class="flex flex-wrap gap-x-3 gap-y-1 items-center m-0 text-[0.86rem] text-[var(--text-3)]">
+                      <strong class="text-[0.98rem] text-[var(--text)]">
                         @if (review.person)
                           {{ review.person }}
                         @else
                           {t:farms.somebody}
                         @endif
                       </strong>
-                      <time datetime="{{ review.createdAt }}">{{ review.day }}</time>
                       @if (review.adopter)
-                        <span>{t:farms.adopter}</span>
+                        <span class="chip"><i class="text-[var(--accent)] i-hugeicons-tree-06" aria-hidden="true"></i>{t:farms.adopter}</span>
+                      @endif
+                      <time datetime="{{ review.createdAt }}">{{ review.day }}</time>
+                    </p>
+                    <p class="flex flex-wrap gap-x-3 gap-y-1 items-center m-0 mt-1.5 text-[0.9rem]">
+                      @include('stars.stx', { score: review.rating })
+                      <span class="sr-only">{{ review.starsLabel }}</span>
+                      @if (review.product)
+                        <span class="font-semibold">{{ review.product.name }}@if (!review.product.listed)<span class="font-normal text-[var(--text-3)]"> ({t:farms.productGone})</span>@endif</span>
                       @endif
                     </p>
-                    <p class="mt-1.5 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ review.body }}</p>
+                    <p class="m-0 mt-2 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ review.body }}</p>
+                    @if (review.pictures.length)
+                      <ul class="flex flex-wrap gap-2 mt-3 p-0 list-none">
+                        @foreach (review.pictures as picture)
+                          <li><a href="{{ picture.url }}" target="_blank" rel="noopener" data-stx-no-router class="block"><img src="{{ picture.url }}" alt="{{ picture.alt }}" width="132" height="132" loading="lazy" decoding="async" class="block w-[8.25rem] h-[8.25rem] object-cover rounded-[10px]"></a></li>
+                        @endforeach
+                      </ul>
+                    @endif
                     @if (review.reply)
-                      <div class="mt-3 p-4 max-w-[68ch] bg-[var(--bg-2)] rounded-[10px]">
-                        <p class="font-semibold text-[0.84rem]">{t:farms.replyFrom} {{ farm.name }}</p>
-                        <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ review.reply }}</p>
+                      <div class="mt-3.5 p-4 max-w-[68ch] bg-[var(--bg-2)] rounded-[10px]">
+                        <p class="m-0 font-semibold text-[0.84rem]">{t:farms.replyFrom} {{ farm.name }}</p>
+                        <p class="m-0 mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ review.reply }}</p>
                       </div>
                     @endif
-                    @if (!review.own)
-                      <a href="/farms/{{ farm.slug }}?report=review-{{ review.id }}#report" rel="nofollow" class="inline-block mt-2 text-[0.78rem] text-[var(--text-3)]" aria-label="{t:farms.reportThis}: {{ review.person }}, {{ review.day }}">{t:farms.reportThis}</a>
-                    @endif
+                    <div class="flex flex-wrap gap-x-4 gap-y-2 items-center mt-3">
+                      @if (canReview && !review.own)
+                        <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews/{{ review.id }}/helpful">
+                          <input type="hidden" name="helpful" value="{{ review.voted ? '0' : '1' }}">
+                          <button type="submit" aria-pressed="{{ review.voted ? 'true' : 'false' }}" aria-label="{{ review.helpfulLabel }}" class="cursor-pointer chip {{ review.voted ? '!border-[var(--accent)] !text-[var(--accent)]' : '' }}"><i class="i-hugeicons-thumbs-up" aria-hidden="true"></i>{{ review.helpfulText }}</button>
+                        </form>
+                      @elseif (review.helpful)
+                        <span class="chip"><i class="i-hugeicons-thumbs-up" aria-hidden="true"></i>{{ review.helpfulText }}</span>
+                      @endif
+                      @if (!review.own)
+                        <a href="/farms/{{ farm.slug }}?report=review-{{ review.id }}#report" rel="nofollow" class="text-[0.78rem] text-[var(--text-3)]" aria-label="{t:farms.reportThis}: {{ review.person }}, {{ review.day }}">{t:farms.reportThis}</a>
+                      @endif
+                    </div>
                   </li>
                 @endforeach
               </ol>
+              @if (found.pages > 1)
+                <nav aria-label="{t:farms.pagesLabel}" class="flex flex-wrap gap-4 items-center mt-4 text-[0.88rem]">
+                  @if (newerReviews)
+                    <a href="{{ newerReviews }}" rel="prev nofollow" class="btn btn-ghost">{t:farms.previous}</a>
+                  @endif
+                  <span>{{ reviewPages }}</span>
+                  @if (olderReviews)
+                    <a href="{{ olderReviews }}" rel="next nofollow" class="btn btn-ghost">{t:farms.next}</a>
+                  @endif
+                </nav>
+              @endif
+            @elseif (reviewsNarrowed)
+              <p class="mt-4 text-[0.95rem] text-[var(--text-2)]">{t:farms.reviewsNoMatch}</p>
             @elseif (canReview)
               <p class="mt-3 text-[0.95rem] text-[var(--text-2)]">{t:farms.reviewsEmpty}</p>
             @elseif (claimable)
@@ -336,11 +513,11 @@ onDestroy(() => {
             @endif
 
             @if (canReview && !farmer)
-              <a href="/login?next=/farms/{{ farm.slug }}" class="mt-5 btn btn-ghost">{t:farms.reviewSignIn}</a>
+              <a id="write" href="/login?next=/farms/{{ farm.slug }}" class="mt-5 btn btn-ghost">{t:farms.reviewSignIn}</a>
             @elseif (canReview && !farmer.emailVerified)
               <p class="mt-5 text-[0.92rem] text-[var(--text-2)]">{t:farms.errVerify}</p>
             @elseif (canReview)
-              <details class="mt-6 console-panel" @if (error === 'review_invalid') open @endif>
+              <details id="write" class="mt-6 console-panel scroll-mt-24" @if (writeOpen) open @endif>
                 <summary class="font-semibold cursor-pointer">
                   @if (mine)
                     {t:farms.reviewChange}
@@ -351,28 +528,77 @@ onDestroy(() => {
                 @if (mine && mine.hidden)
                   <p class="mt-3 console-note">{t:farms.reviewHidden}</p>
                 @endif
-                <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews" class="grid gap-3.5 mt-4">
+                <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews" class="grid gap-4 mt-4">
                   @include('form-refusal.stx')
-                  <label class="grid gap-1 text-[0.84rem]">
-                    <span>{t:farms.reviewRating}</span>
-                    <select name="rating" required class="flight-input">
-                      <option value="">{t:farms.reviewChoose}</option>
-                      @foreach ([5, 4, 3, 2, 1] as stars)
-                        <option value="{{ stars }}" @if (mine && mine.rating === stars) selected @endif>{t:farms.rating.r{{ stars }}}</option>
+                  @if (mine)
+                    <input type="hidden" name="product_id" value="{{ about }}">
+                    <p class="m-0 text-[0.95rem]">{t:farms.reviewAbout}: <strong>{{ nameOf(about) || farm.name }}</strong></p>
+                  @else
+                    <label class="grid gap-1 text-[0.84rem]">
+                      <span>{t:farms.reviewAbout}</span>
+                      <select name="product_id" class="flight-input">
+                        @foreach (aboutOptions as option)
+                          <option value="{{ option.id }}" @if (option.id === about) selected @endif>{{ option.name }}</option>
+                        @endforeach
+                      </select>
+                    </label>
+                  @endif
+                  <fieldset class="m-0 p-0 border-0">
+                    <legend class="p-0 text-[0.84rem]">{t:farms.reviewRating}</legend>
+                    <div class="mt-1 star-pick">
+                      @foreach ([1, 2, 3, 4, 5] as stars)
+                        <label title="{t:farms.rating.r{{ stars }}}"><input type="radio" name="rating" value="{{ stars }}" required aria-label="{t:farms.rating.r{{ stars }}}" @if (mine && mine.rating === stars) checked @endif><span aria-hidden="true">★</span></label>
                       @endforeach
-                    </select>
-                  </label>
+                    </div>
+                  </fieldset>
                   <label class="grid gap-1 text-[0.84rem]">
                     <span>{t:farms.reviewBody}</span>
                     <textarea name="body" rows="5" minlength="10" maxlength="2000" required aria-describedby="review-note" class="flight-input">{{ mine ? mine.body : '' }}</textarea>
                   </label>
+                  @if (minePhotos.length)
+                    <ul class="flex flex-wrap gap-4 m-0 p-0 list-none">
+                      @foreach (minePhotos as photo)
+                        <li class="grid gap-1.5 text-[0.82rem]">
+                          <img src="{{ photoUrl(photo.id) }}" alt="" width="96" height="96" loading="lazy" decoding="async" class="block w-24 h-24 object-cover rounded-[10px]">
+                          <label class="flex gap-2 items-center"><input type="checkbox" name="remove_photo_{{ photo.id }}" value="1"><span>{{ photo.label }}</span></label>
+                        </li>
+                      @endforeach
+                    </ul>
+                  @endif
+                  @if (minePhotos.length < reviewStore.MAX_REVIEW_PHOTOS)
+                    <div data-photo-picker hidden class="grid gap-1">
+                      <label class="grid gap-1 text-[0.84rem]">
+                        <span>{t:farms.reviewPhoto}</span>
+                        <input type="file" accept="image/*" aria-describedby="review-photo-note" class="max-w-full min-w-0 w-full flight-input">
+                      </label>
+                      <input type="hidden" name="photo" value="">
+                      <p data-photo-status role="status" class="m-0 text-[0.78rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
+                      <p id="review-photo-note" class="m-0 console-note">{t:farms.reviewPhotoNote}</p>
+                    </div>
+                  @endif
                   <p id="review-note" class="m-0 console-note">{t:farms.reviewNote}</p>
                   <div><button type="submit" class="btn btn-primary">{t:farms.reviewSubmit}</button></div>
                 </form>
                 @if (mine)
                   <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews/remove" class="mt-3">
+                    <input type="hidden" name="product_id" value="{{ about }}">
                     <button type="submit" class="btn btn-ghost">{t:farms.reviewRemove}</button>
                   </form>
+                @endif
+                @if (otherReviews.length || (mine && aboutOptions.length))
+                  <div class="mt-5 pt-4 border-[var(--line-soft)] border-t text-[0.9rem]">
+                    @if (otherReviews.length)
+                      <h3 class="text-[0.98rem]">{t:farms.yourReviews}</h3>
+                      <ul class="grid gap-1.5 mt-2 p-0 list-none">
+                        @foreach (otherReviews as other)
+                          <li><a href="{{ other.href }}" rel="nofollow">{{ other.name }}</a></li>
+                        @endforeach
+                      </ul>
+                    @endif
+                    @if (mine && aboutOptions.length)
+                      <p class="m-0 mt-3"><a href="/farms/{{ farm.slug }}?about={{ aboutOptions[0].id }}#write" rel="nofollow">{t:farms.reviewAnother}</a></p>
+                    @endif
+                  </div>
                 @endif
               </details>
             @endif
@@ -389,7 +615,17 @@ onDestroy(() => {
           </section>
         @endif
 
-        @if (lines.length || phoneHref || email || links.length)
+        @if (mapView)
+          <section aria-labelledby="map-title">
+            <h2 id="map-title" class="mb-3 text-[1.15rem]">{t:farms.mapTitle}</h2>
+            @include('farm-map.stx', { mapView, mapLabel: farm.name })
+            @if (mapView.radius)
+              <p class="m-0 mt-2 text-[0.84rem] text-[var(--text-3)]">{t:farms.mapArea}</p>
+            @endif
+          </section>
+        @endif
+
+        @if (lines.length || phoneHref || email || links.length || wayThere)
           <section aria-labelledby="contact-title" class="console-panel">
             <h2 id="contact-title" class="text-[1.15rem]">{t:farms.contactTitle}</h2>
             @if (lines.length)
@@ -400,8 +636,8 @@ onDestroy(() => {
               </address>
             @endif
             <ul class="grid gap-2 mt-3 p-0 list-none text-[0.94rem]">
-              @if (mapLink)
-                <li><a href="{{ mapLink }}" target="_blank" rel="noopener" class="inline-flex gap-2 items-center"><i class="i-hugeicons-location-01" aria-hidden="true"></i>{t:farms.showMap}</a></li>
+              @if (wayThere)
+                <li><a href="{{ wayThere }}" target="_blank" rel="noopener" class="inline-flex gap-2 items-center"><i class="i-hugeicons-directions-01" aria-hidden="true"></i>{t:farms.directions}</a></li>
               @endif
               @if (phoneHref)
                 <li><a href="{{ phoneHref }}" class="inline-flex gap-2 items-center"><i class="i-hugeicons-call" aria-hidden="true"></i>{{ farm.phone }}</a></li>

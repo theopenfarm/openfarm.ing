@@ -5,6 +5,8 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const profiles = await import(nodePath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
 const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fields.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const reviewStore = await import(nodePath.join(process.cwd(), 'app/Support/farms/reviews.ts'))
+const mapPage = await import(nodePath.join(process.cwd(), 'app/Support/farms/map-page.ts'))
 const copy = strings.pageTranslations()
 
 const title = '{t:pageMeta.farmsTitle}'
@@ -16,36 +18,63 @@ const ogCard = 'home'
 const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const error = qs.queryParam(pageUrl, 'e')
 const farmer = await session.currentUser()
-const sorts = ['newest', 'name', 'followed']
+const read = profiles.readFarmSearch(key => qs.queryParam(pageUrl, key))
+const known = (list, value) => list.find(id => id === value) ?? ''
 const search = {
-  query: fields.cleanLine(qs.queryParam(pageUrl, 'q'), 80),
-  region: qs.queryParam(pageUrl, 'region'),
-  practice: fields.FARM_PRACTICES.find(id => id === qs.queryParam(pageUrl, 'practice')) ?? '',
-  offer: fields.FARM_OFFERS.find(id => id === qs.queryParam(pageUrl, 'offer')) ?? '',
-  unclaimed: qs.queryParam(pageUrl, 'unclaimed') === '1',
-  sort: sorts.find(id => id === qs.queryParam(pageUrl, 'sort')) ?? 'newest',
+  ...read,
+  query: fields.cleanLine(read.query, 80),
+  practice: known(fields.FARM_PRACTICES, read.practice),
+  offer: known(fields.FARM_OFFERS, read.offer),
+  amenity: known(fields.FARM_AMENITIES, read.amenity),
+  category: known(fields.PRODUCT_CATEGORIES, read.category),
 }
-const result = await profiles.searchFarms({ ...search, page: Number(qs.queryParam(pageUrl, 'page')) || 1 })
-const filtered = Boolean(search.query || search.region || search.practice || search.offer || search.unclaimed)
-const pageHref = (page) => {
-  const query = new URLSearchParams()
-  if (search.query) query.set('q', search.query)
-  if (search.region) query.set('region', search.region)
-  if (search.practice) query.set('practice', search.practice)
-  if (search.offer) query.set('offer', search.offer)
-  if (search.unclaimed) query.set('unclaimed', '1')
-  if (search.sort !== 'newest') query.set('sort', search.sort)
-  if (page > 1) query.set('page', String(page))
-  const text = query.toString()
+const result = await profiles.searchFarms(search)
+// What the address of this search holds, with some of it changed.
+const address = (change = {}) => {
+  const now = { q: search.query, category: search.category, region: search.region, offer: search.offer, practice: search.practice, amenity: search.amenity, rating: search.rating ? String(search.rating) : '', open: search.open ? '1' : '', unclaimed: search.unclaimed ? '1' : '', sort: search.sort === 'newest' ? '' : search.sort, ...change }
+  return new URLSearchParams(Object.entries(now).filter(([, value]) => value)).toString()
+}
+const hrefFor = (change) => {
+  const text = address(change)
   return text ? `/farms?${text}` : '/farms'
 }
+const pageHref = page => hrefFor(page > 1 ? { page: String(page) } : {})
+const filtered = address({ sort: '' }) !== ''
+const refined = Boolean(search.offer || search.practice || search.amenity || search.rating || search.unclaimed)
+const categories = fields.PRODUCT_CATEGORIES
+  .filter(id => result.categories[id] || id === search.category)
+  .map(id => ({ id, icon: fields.CATEGORY_ICONS[id], on: id === search.category, href: hrefFor({ category: id === search.category ? '' : id }), count: strings.countText(result.categories[id] ?? 0, copy.farms.categoryCountOne, copy.farms.categoryCountOther) }))
+const openHref = hrefFor({ open: search.open ? '' : '1' })
+const ratings = [4, 3, 2].map(count => ({ count, text: strings.fillPlaceholders(copy.farms.ratingFrom, { count }) }))
+const first = (result.page - 1) * profiles.FARMS_PER_PAGE
+const farms = result.farms.map((farm, index) => ({ ...farm, mark: farm.location ? first + index + 1 : 0 }))
+const mapView = mapPage.directoryMap(result.places, new Map(farms.filter(farm => farm.mark).map(farm => [farm.slug, farm.mark])), address(), (place) => {
+  const rated = place.rating === null ? '' : strings.countText(place.reviewCount, copy.farms.ratingOne, copy.farms.ratingOther, { rating: place.rating })
+  return [place.place, rated].filter(Boolean).join(', ')
+})
 const previousHref = result.page > 1 ? pageHref(result.page - 1) : ''
 const nextHref = result.page < result.pages ? pageHref(result.page + 1) : ''
 const countText = strings.countText(result.total, copy.farms.countOne, copy.farms.countOther)
 const pageText = strings.fillPlaceholders(copy.farms.pageOf, { page: result.page, pages: result.pages })
 const latest = !filtered && result.page === 1 ? await profiles.postsOf(null, 3) : []
+const recent = !filtered && result.page === 1 ? (await reviewStore.recentReviews(6)).map(review => ({ ...review, day: strings.formatDay(review.createdAt), starsLabel: strings.fillPlaceholders(copy.farms.starsAria, { rating: review.rating }) })) : []
 // A search or a later page is a view of the directory, not a page of its own.
 const pageNoIndex = filtered || result.page > 1
+</script>
+
+<script client>
+import { mountFarmMaps, mountNearMe } from '../functions/farm-map'
+
+let releases: (() => void)[] = []
+
+onMount(() => {
+  releases = [mountFarmMaps(), mountNearMe()]
+})
+
+onDestroy(() => {
+  releases.forEach(release => release())
+  releases = []
+})
 </script>
 
 @layout('layouts/site')
@@ -57,95 +86,197 @@ const pageNoIndex = filtered || result.page > 1
     <p data-form-notice role="alert" class="mb-5 console-banner console-banner-error">{t:farms.errUnavailable}</p>
   @endif
 
-  <h1 class="leading-[1.06] text-[2rem] sm:text-[2.6rem]">{t:farms.title}</h1>
-  <p class="mt-3.5 max-w-[58ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">{t:farms.lede}</p>
-  <div class="flex flex-wrap gap-2.5 mt-5">
-    <a href="/dashboard/profile" class="btn btn-primary">{t:farms.addOwnCta}</a>
-    @if (farmer)
-      <a href="/following" class="btn btn-ghost">{t:nav.following}</a>
-    @endif
+  <div class="flex flex-wrap gap-x-8 gap-y-5 items-end justify-between">
+    <div>
+      <h1 class="leading-[1.06] text-[2rem] sm:text-[2.6rem]">{t:farms.title}</h1>
+      <p class="mt-3.5 max-w-[58ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">{t:farms.lede}</p>
+    </div>
+    <div class="flex flex-wrap gap-2.5">
+      <a href="/dashboard/profile" class="btn btn-ghost">{t:farms.addOwnCta}</a>
+      @if (farmer)
+        <a href="/following" class="btn btn-ghost">{t:nav.following}</a>
+      @endif
+    </div>
   </div>
 
-  <form method="GET" action="/farms" role="search" aria-label="{t:farms.searchLabel}" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto] lg:items-end mt-8">
-    <label class="grid gap-1 sm:col-span-2 lg:col-span-1 text-[0.82rem]">
-      <span>{t:farms.searchLabel}</span>
-      <input type="search" name="q" value="{{ search.query }}" maxlength="80" placeholder="{t:farms.searchPlaceholder}" class="flight-input">
-    </label>
-    <label class="grid gap-1 text-[0.82rem]">
-      <span>{t:farms.region}</span>
-      <select name="region" class="flight-input">
-        <option value="">{t:farms.anyRegion}</option>
-        @foreach (result.regions as region)
-          <option value="{{ region }}" @if (region === search.region) selected @endif>{{ region }}</option>
-        @endforeach
-      </select>
-    </label>
-    <label class="grid gap-1 text-[0.82rem]">
-      <span>{t:farms.offer}</span>
-      <select name="offer" class="flight-input">
-        <option value="">{t:farms.anyOffer}</option>
-        @foreach (fields.FARM_OFFERS as id)
-          <option value="{{ id }}" @if (id === search.offer) selected @endif>{t:enums.farmOffer.{{ id }}}</option>
-        @endforeach
-      </select>
-    </label>
-    <label class="grid gap-1 text-[0.82rem]">
-      <span>{t:farms.practice}</span>
-      <select name="practice" class="flight-input">
-        <option value="">{t:farms.anyPractice}</option>
-        @foreach (fields.FARM_PRACTICES as id)
-          <option value="{{ id }}" @if (id === search.practice) selected @endif>{t:enums.farmPractice.{{ id }}}</option>
-        @endforeach
-      </select>
-    </label>
-    <button type="submit" class="btn btn-primary">{t:farms.searchButton}</button>
-    <div class="flex flex-wrap gap-x-5 gap-y-2 items-center sm:col-span-2 lg:col-span-5 text-[0.84rem]">
-      <label class="flex gap-2 items-center">
+  <form method="GET" action="/farms" role="search" aria-label="{t:farms.searchLabel}" class="mt-7 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    @if (search.category)
+      <input type="hidden" name="category" value="{{ search.category }}">
+    @endif
+    @if (search.open)
+      <input type="hidden" name="open" value="1">
+    @endif
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] lg:items-end">
+      <label class="grid gap-1 sm:col-span-2 lg:col-span-1 text-[0.82rem]">
+        <span>{t:farms.searchLabel}</span>
+        <input type="search" name="q" value="{{ search.query }}" maxlength="80" placeholder="{t:farms.searchPlaceholder}" class="flight-input">
+      </label>
+      <label class="grid gap-1 text-[0.82rem]">
+        <span>{t:farms.region}</span>
+        <select name="region" class="flight-input">
+          <option value="">{t:farms.anyRegion}</option>
+          @foreach (result.regions as region)
+            <option value="{{ region }}" @if (region === search.region) selected @endif>{{ region }}</option>
+          @endforeach
+        </select>
+      </label>
+      <label class="grid gap-1 text-[0.82rem]">
         <span>{t:farms.sortLabel}</span>
-        <select name="sort" class="!w-auto flight-input">
-          @foreach (sorts as id)
+        <select name="sort" class="flight-input">
+          @foreach (profiles.FARM_SORTS as id)
             <option value="{{ id }}" @if (id === search.sort) selected @endif>{t:farms.sort.{{ id }}}</option>
           @endforeach
         </select>
       </label>
-      <label class="flex gap-2 items-center">
-        <input type="checkbox" name="unclaimed" value="1" @if (search.unclaimed) checked @endif>
-        <span>{t:farms.unclaimedOnly}</span>
-      </label>
-      @if (filtered)
-        <a href="/farms" class="text-[var(--accent)]">{t:farms.clear}</a>
-      @endif
+      <button type="submit" class="btn btn-primary">{t:farms.searchButton}</button>
     </div>
+    <details class="mt-3.5" @if (refined) open @endif>
+      <summary class="inline-block py-1 text-[0.86rem] text-[var(--text-2)] cursor-pointer">{t:farms.moreFilters}</summary>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-2">
+        <label class="grid gap-1 text-[0.82rem]">
+          <span>{t:farms.offer}</span>
+          <select name="offer" class="flight-input">
+            <option value="">{t:farms.anyOffer}</option>
+            @foreach (fields.FARM_OFFERS as id)
+              <option value="{{ id }}" @if (id === search.offer) selected @endif>{t:enums.farmOffer.{{ id }}}</option>
+            @endforeach
+          </select>
+        </label>
+        <label class="grid gap-1 text-[0.82rem]">
+          <span>{t:farms.practice}</span>
+          <select name="practice" class="flight-input">
+            <option value="">{t:farms.anyPractice}</option>
+            @foreach (fields.FARM_PRACTICES as id)
+              <option value="{{ id }}" @if (id === search.practice) selected @endif>{t:enums.farmPractice.{{ id }}}</option>
+            @endforeach
+          </select>
+        </label>
+        <label class="grid gap-1 text-[0.82rem]">
+          <span>{t:farms.amenity}</span>
+          <select name="amenity" class="flight-input">
+            <option value="">{t:farms.anyAmenity}</option>
+            @foreach (fields.FARM_AMENITIES as id)
+              <option value="{{ id }}" @if (id === search.amenity) selected @endif>{t:enums.farmAmenity.{{ id }}}</option>
+            @endforeach
+          </select>
+        </label>
+        <label class="grid gap-1 text-[0.82rem]">
+          <span>{t:farms.minRating}</span>
+          <select name="rating" class="flight-input">
+            <option value="">{t:farms.anyRating}</option>
+            @foreach (ratings as item)
+              <option value="{{ item.count }}" @if (item.count === search.rating) selected @endif>{{ item.text }}</option>
+            @endforeach
+          </select>
+        </label>
+        <label class="flex gap-2 items-center sm:col-span-2 text-[0.86rem]">
+          <input type="checkbox" name="unclaimed" value="1" @if (search.unclaimed) checked @endif>
+          <span>{t:farms.unclaimedOnly}</span>
+        </label>
+      </div>
+    </details>
   </form>
 
-  @if (result.farms.length)
-    <h2 class="mt-9 text-[1.1rem]">{{ countText }}</h2>
-    <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 mt-4">
-      @foreach (result.farms as farm)
-        @include('farm-card.stx', { farm })
-      @endforeach
-    </div>
-    @if (result.pages > 1)
-      <nav aria-label="{t:farms.pagesLabel}" class="flex flex-wrap gap-4 items-center mt-8 text-[0.88rem]">
-        @if (previousHref)
-          <a href="{{ previousHref }}" rel="prev" class="btn btn-ghost">{t:farms.previous}</a>
-        @endif
-        <span>{{ pageText }}</span>
-        @if (nextHref)
-          <a href="{{ nextHref }}" rel="next" class="btn btn-ghost">{t:farms.next}</a>
-        @endif
-      </nav>
+  @if (categories.length)
+    <nav aria-label="{t:farms.browseTitle}" class="mt-7">
+      <h2 class="text-[1.1rem]">{t:farms.browseTitle}</h2>
+      <ul class="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 mt-3 p-0 list-none">
+        @foreach (categories as item)
+          <li>
+            <a href="{{ item.href }}" rel="nofollow" @if (item.on) aria-current="true" @endif class="flex flex-col gap-1.5 p-3.5 h-full no-underline text-[var(--text)] border {{ item.on ? 'border-[var(--accent)] bg-[var(--accent-wash)]' : 'border-[var(--line)] bg-[var(--panel)] hover:border-[var(--accent)]' }} rounded-[10px]">
+              <i class="text-[1.6rem] text-[var(--accent)] {{ item.icon }}" aria-hidden="true"></i>
+              <span class="font-semibold leading-snug text-[0.92rem]">{t:enums.farmProductCategory.{{ item.id }}}</span>
+              <span class="text-[0.78rem] text-[var(--text-3)]">{{ item.count }}</span>
+            </a>
+          </li>
+        @endforeach
+      </ul>
+    </nav>
+  @endif
+
+  <div class="flex flex-wrap gap-x-5 gap-y-3 items-center mt-9">
+    @if (farms.length)
+      <h2 class="mr-auto text-[1.25rem]">{{ countText }}</h2>
     @endif
+    @if (mapView)
+      <a href="#map" class="lg:hidden btn btn-ghost"><i class="i-hugeicons-maps" aria-hidden="true"></i>{t:farms.mapTitle}</a>
+    @endif
+    <a href="{{ openHref }}" rel="nofollow" @if (search.open) aria-current="true" @endif class="btn {{ search.open ? 'btn-primary' : 'btn-ghost' }}"><i class="i-hugeicons-clock-01" aria-hidden="true"></i>{t:farms.openOnly}</a>
+    @if (filtered)
+      <a href="/farms" class="text-[0.88rem] text-[var(--accent)]">{t:farms.clear}</a>
+    @endif
+  </div>
+
+  @if (farms.length)
+    <div class="grid gap-6 {{ mapView ? 'lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]' : '' }} lg:items-start mt-4">
+      <div class="min-w-0">
+        <div class="grid gap-4 {{ mapView ? '' : 'sm:grid-cols-2 lg:grid-cols-3' }}">
+          @foreach (farms as farm)
+            @include('farm-card.stx', { farm, wide: Boolean(mapView) })
+          @endforeach
+        </div>
+        @if (result.pages > 1)
+          <nav aria-label="{t:farms.pagesLabel}" class="flex flex-wrap gap-4 items-center mt-8 text-[0.88rem]">
+            @if (previousHref)
+              <a href="{{ previousHref }}" rel="prev" class="btn btn-ghost">{t:farms.previous}</a>
+            @endif
+            <span>{{ pageText }}</span>
+            @if (nextHref)
+              <a href="{{ nextHref }}" rel="next" class="btn btn-ghost">{t:farms.next}</a>
+            @endif
+          </nav>
+        @endif
+      </div>
+      @if (mapView)
+        <aside id="map" aria-labelledby="farms-map" class="min-w-0 scroll-mt-28 lg:sticky lg:top-24">
+          <h2 id="farms-map" class="sr-only">{t:farms.mapTitle}</h2>
+          @include('farm-map.stx', { mapView, mapLabel: copy.farms.mapTitle })
+          <div data-near data-pins="{{ JSON.stringify(mapView.pins) }}" data-distance="{t:farms.kmAway}" hidden class="mt-4">
+            <button type="button" data-near-open class="btn btn-ghost"><i class="i-hugeicons-gps-01" aria-hidden="true"></i>{t:farms.nearMe}</button>
+            <p class="m-0 mt-1.5 text-[0.8rem] text-[var(--text-3)]">{t:farms.nearNote}</p>
+            <p data-near-status role="status" data-denied="{t:farms.nearDenied}" class="m-0 mt-1 text-[0.84rem] empty:hidden"></p>
+            <div data-near-panel aria-live="polite" hidden class="mt-3">
+              <h3 class="text-[1rem]">{t:farms.nearTitle}</h3>
+              <ol data-near-list class="grid gap-1.5 mt-2 pl-5 text-[0.92rem]"></ol>
+            </div>
+          </div>
+        </aside>
+      @endif
+    </div>
   @elseif (filtered)
-    <div class="mt-9">
+    <div class="mt-6">
       <h2 class="text-[1.25rem]">{t:farms.noMatchTitle}</h2>
       <p class="mt-2 max-w-[56ch] text-[0.95rem] text-[var(--text-2)]">{t:farms.noMatchBody}</p>
     </div>
   @else
-    <div class="mt-9">
+    <div class="mt-6">
       <h2 class="text-[1.25rem]">{t:farms.emptyTitle}</h2>
       <p class="mt-2 max-w-[56ch] text-[0.95rem] text-[var(--text-2)]">{t:farms.emptyBody}</p>
     </div>
+  @endif
+
+  @if (recent.length)
+    <section aria-labelledby="recent-reviews" class="mt-14">
+      <h2 id="recent-reviews" class="text-[1.4rem]">{t:farms.recentReviews}</h2>
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-5 p-0 list-none">
+        @foreach (recent as review)
+          <li class="flex flex-col p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <p class="m-0 text-[0.86rem] text-[var(--text-2)]">
+              <strong class="text-[var(--text)]">
+                @if (review.person)
+                  {{ review.person }}
+                @else
+                  {t:farms.somebody}
+                @endif
+              </strong>
+              {t:farms.reviewed} <a href="/farms/{{ review.farmSlug }}#review-{{ review.id }}" class="font-semibold text-[var(--text)]">{{ review.product ? `${review.product.name}, ${review.farmName}` : review.farmName }}</a>
+            </p>
+            <p class="flex flex-wrap gap-2.5 items-center m-0 mt-2 text-[0.8rem] text-[var(--text-3)]">@include('stars.stx', { score: review.rating })<span class="sr-only">{{ review.starsLabel }}</span><time datetime="{{ review.createdAt }}">{{ review.day }}</time></p>
+            <p class="line-clamp-4 m-0 mt-2.5 leading-relaxed text-[0.92rem] text-[var(--text-2)] break-words">{{ review.body }}</p>
+          </li>
+        @endforeach
+      </ul>
+    </section>
   @endif
 
   @if (latest.length)

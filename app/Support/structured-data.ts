@@ -114,6 +114,8 @@ export interface FarmSchemaInput {
   logo: { id: number } | null
   rating: number | null
   reviewCount: number
+  location?: { latitude: number, longitude: number, precision: string } | null
+  catalog?: readonly { name: string, description: string, priceCents: number | null, availability: string, hidden: boolean, photo: { id: number } | null, rating: number | null, reviewCount: number }[]
 }
 
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
@@ -143,6 +145,24 @@ export function farmStructuredDataNodes(farm: FarmSchemaInput): Record<string, u
       ...(farm.cover ? { image: photo(farm.cover) } : {}),
       ...(farm.logo ? { logo: photo(farm.logo) } : {}),
       ...(Object.keys(address).length > 0 ? { address: { '@type': 'PostalAddress', ...address } } : {}),
+      // Only when the farm shows everybody the spot: the middle of an area is not where it is.
+      ...(farm.location?.precision === 'exact' ? { geo: { '@type': 'GeoCoordinates', 'latitude': farm.location.latitude, 'longitude': farm.location.longitude } } : {}),
+      ...((farm.catalog ?? []).length > 0
+        ? {
+            makesOffer: farm.catalog!.filter(product => !product.hidden).map(product => ({
+              '@type': 'Offer',
+              ...(product.priceCents === null ? {} : { price: (product.priceCents / 100).toFixed(2), priceCurrency: 'EUR' }),
+              'availability': `https://schema.org/${product.availability === 'available' ? 'InStock' : product.availability === 'soon' ? 'PreOrder' : 'OutOfStock'}`,
+              'itemOffered': {
+                '@type': 'Product',
+                'name': product.name,
+                ...(product.description ? { description: product.description } : {}),
+                ...(product.photo ? { image: photo(product.photo) } : {}),
+                ...(product.rating !== null ? { aggregateRating: { '@type': 'AggregateRating', 'ratingValue': product.rating, 'reviewCount': product.reviewCount, 'bestRating': 5, 'worstRating': 1 } } : {}),
+              },
+            })),
+          }
+        : {}),
       ...(farm.hours
         ? {
             openingHoursSpecification: farm.hours.flatMap((day, index) => day.map(([opens, closes]) => ({

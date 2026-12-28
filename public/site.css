@@ -2187,6 +2187,92 @@ html.dark .tech-diagram .td-label-muted {
   display: none;
 }
 
+/* -------------------------------------------------------------------------
+ * Farm pages: stars, maps, photos
+ * ---------------------------------------------------------------------- */
+
+/* Five stars, filled as far as --score says. The number is in the text next to it. */
+.stars {
+  display: inline-block;
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(90deg, var(--accent) var(--score, 0%), var(--line-strong) var(--score, 0%));
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+.star-pick { display: inline-flex; gap: 0.15rem; }
+.star-pick label { position: relative; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; font-size: 1.9rem; line-height: 1; color: var(--line-strong); cursor: pointer; border-radius: var(--r-sm); }
+.star-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+/* The chosen star and every one before it. */
+.star-pick label:has(input:checked),
+.star-pick label:has(~ label input:checked) { color: var(--accent); }
+.star-pick label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) {
+  .star-pick:hover label:hover,
+  .star-pick:hover label:has(~ label:hover) { color: var(--accent-2); }
+}
+
+.map-pin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--accent-ink);
+  font: 700 0.8rem/1 var(--mono);
+  isolation: isolate;
+}
+.map-pin::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--accent);
+  border: 2px solid var(--panel);
+  border-radius: 50% 50% 4px 50%;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  transform: rotate(45deg);
+}
+.map-pin:empty::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--panel); }
+
+/* `.btn` sets its own display, which would show what `hidden` hides. */
+[data-farm-map-open][hidden] { display: none; }
+.farm-map { position: relative; overflow: hidden; background: var(--map-bg); border: 1px solid var(--line); border-radius: var(--r); }
+.farm-map-still { position: relative; background: center / 100% 100% no-repeat var(--farm-map-light); }
+.dark .farm-map-still { background-image: var(--farm-map-dark); }
+.farm-map-live { position: relative; width: 100%; }
+.farm-map-spot { position: absolute; width: 34px; height: 34px; margin: -41px 0 0 -17px; text-decoration: none; }
+.farm-map-spot:hover, .farm-map-spot:focus-visible { z-index: 2; }
+.farm-map-spot:hover .map-pin::before, .farm-map-spot:focus-visible .map-pin::before { background: var(--text); }
+.farm-map-circle { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); background: color-mix(in srgb, var(--accent) 18%, transparent); border: 2px solid var(--accent); border-radius: 50%; }
+.farm-map-credit { margin: 0; padding: 0.35rem 0.6rem; font-size: 0.7rem; color: var(--text-3); background: var(--panel); border-top: 1px solid var(--line-soft); }
+.farm-map-credit a { color: inherit; }
+
+/* One large picture and up to four small ones beside it. */
+.photo-mosaic { display: grid; gap: 0.4rem; overflow: hidden; border-radius: var(--r); }
+.photo-mosaic a, .photo-mosaic img { display: block; width: 100%; height: 100%; }
+.photo-mosaic img { object-fit: cover; }
+/* The drawn landscape has its sun near the top. */
+.photo-mosaic > img { object-position: 50% 22%; }
+.photo-mosaic > :first-child { aspect-ratio: 16 / 9; }
+.photo-mosaic > :not(:first-child) { display: none; }
+@media (min-width: 768px) {
+  .photo-mosaic { height: 25rem; grid-auto-flow: column; }
+  .photo-mosaic > :first-child { aspect-ratio: auto; grid-row: 1 / -1; min-height: 0; }
+  .photo-mosaic > :not(:first-child) { display: block; min-height: 0; }
+  .photo-mosaic[data-count='2'] { grid-template: 1fr / 2fr 1fr; }
+  .photo-mosaic[data-count='3'], .photo-mosaic[data-count='4'] { grid-template: 1fr 1fr / 2fr 1fr; }
+  .photo-mosaic[data-count='4'] > :nth-child(4) { display: none; }
+  .photo-mosaic[data-count='5'] { grid-template: 1fr 1fr / 2fr 1fr 1fr; }
+}
+
+.rating-bar { display: block; height: 0.6rem; overflow: hidden; background: var(--bg-2); border-radius: 999px; }
+.rating-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+
 @media (prefers-reduced-motion: reduce) {
   .live-activity-dot {
     animation: none !important;

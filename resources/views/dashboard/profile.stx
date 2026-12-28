@@ -7,6 +7,9 @@ const profiles = await import(nodePath.join(process.cwd(), 'app/Support/farms/pr
 const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fields.ts'))
 const present = await import(nodePath.join(process.cwd(), 'app/Support/farms/present.ts'))
 const photos = await import(nodePath.join(process.cwd(), 'app/Support/farms/photos.ts'))
+const goods = await import(nodePath.join(process.cwd(), 'app/Support/farms/products.ts'))
+const locations = await import(nodePath.join(process.cwd(), 'app/Support/farms/location.ts'))
+const mapPage = await import(nodePath.join(process.cwd(), 'app/Support/farms/map-page.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 
@@ -23,7 +26,7 @@ const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThi
 const holding = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, board.requestedFarmIdFromUrl(pageUrl)) : null
 const roleBlocked = Boolean(holding) && !board.hasHoldingScopePermission(holding, 'profile:write')
 const farm = roleBlocked ? null : holding
-const page = farm ? await profiles.profileOfFarm(farm.id) : null
+const page = farm ? await profiles.profileOfFarm(farm.id, { page: Number(qs.queryParam(pageUrl, 'reviews')) || 1 }) : null
 const isSample = page?.source === 'sample'
 
 const ok = qs.queryParam(pageUrl, 'ok')
@@ -41,6 +44,13 @@ const okText = {
   post_removed: '{t:farmEditor.okPostRemoved}',
   replied: '{t:farmEditor.okReplied}',
   claimed: '{t:farmEditor.okClaimed}',
+  product_added: '{t:farmEditor.okProductAdded}',
+  product_saved: '{t:farmEditor.okSaved}',
+  product_removed: '{t:farmEditor.okProductRemoved}',
+  located: '{t:farmEditor.okLocated}',
+  located_town: '{t:farmEditor.okLocatedTown}',
+  location_saved: '{t:farmEditor.okLocationSaved}',
+  location_removed: '{t:farmEditor.okLocationRemoved}',
 }[ok] ?? ''
 const errorText = {
   none: '{t:farmEditor.errNone}',
@@ -61,12 +71,18 @@ const errorText = {
   post: '{t:farmEditor.errPost}',
   too_many: '{t:farmEditor.errTooMany}',
   gone: '{t:farmEditor.errGone}',
+  product_name: '{t:farmEditor.errProductName}',
+  price: '{t:farmEditor.errPrice}',
+  products_full: '{t:farmEditor.errProductsFull}',
+  position: '{t:farmEditor.errPosition}',
+  address_missing: '{t:farmEditor.errAddressMissing}',
+  address_unknown: '{t:farmEditor.errAddressUnknown}',
   verify: '{t:farms.errVerify}',
 }[error] ?? ''
 
 const progress = page ? fields.completeness({ ...page, posts: page.posts.length }) : { percent: 0, open: [] }
 const progressText = strings.fillPlaceholders(copy.farmEditor.progress, { percent: progress.percent })
-const STEP_ANCHORS = { tagline: 'basics', about: 'basics', cover: 'photos', logo: 'photos', place: 'contact', contact: 'contact', products: 'offer', offers: 'offer', hours: 'hours', gallery: 'photos', post: 'posts' }
+const STEP_ANCHORS = { tagline: 'basics', about: 'basics', cover: 'photos', logo: 'photos', place: 'contact', map: 'map', contact: 'contact', products: 'products', offers: 'offer', hours: 'hours', gallery: 'photos', post: 'posts' }
 const steps = progress.open.slice(0, 4).map(id => ({ id, href: `#${STEP_ANCHORS[id]}` }))
 const online = page?.status === 'published'
 const photoUrl = id => `/api/farm-profiles/${page?.slug}/photos/${id}`
@@ -77,21 +93,37 @@ const galleryText = strings.fillPlaceholders(copy.farmEditor.galleryCount, { cou
 const days = present.weekdayNames().map((day, index) => ({ day, name: `day_${index}`, value: page?.hours ? fields.dayHoursText(page.hours[index] ?? []) : '' }))
 const practices = fields.FARM_PRACTICES.map(id => ({ id, on: page?.practices.includes(id) ?? false }))
 const offers = fields.FARM_OFFERS.map(id => ({ id, on: page?.offers.includes(id) ?? false }))
+const amenities = fields.FARM_AMENITIES.map(id => ({ id, on: page?.amenities.includes(id) ?? false }))
+const monthsShort = present.monthNames(strings.pageLocale(), 'short')
+const seasonOf = season => monthsShort.map((name, index) => ({ name, field: `month_${index + 1}`, on: season.includes(index + 1) }))
+// The last form of the list is empty, for a new product.
+const catalog = page
+  ? [...page.catalog.map(product => ({ ...product, icon: fields.CATEGORY_ICONS[product.category], saveLabel: `${copy.farmEditor.save}: ${product.name}`, rowLabel: [product.name, copy.farms.availability[product.availability], present.priceText(product.priceCents, product.unit)].filter(Boolean).join(', '), price: present.priceField(product.priceCents), months: seasonOf(product.season), photoUrl: product.photo ? photoUrl(product.photo.id) : '', priceLine: present.priceText(product.priceCents, product.unit) })),
+      { id: 0, name: '', category: 'vegetables', icon: '', saveLabel: copy.farmEditor.productAdd, rowLabel: copy.farmEditor.productAdd, description: '', price: '', unit: '', availability: 'available', months: seasonOf([]), photoUrl: '', priceLine: '', hidden: false }]
+  : []
+const catalogText = strings.fillPlaceholders(copy.farmEditor.catalogCount, { count: page?.catalog.length ?? 0, max: goods.MAX_PRODUCTS })
+// Exactly where the farm is, for the people who run it only. The public page never holds this when it shows an area.
+const position = page && farm ? await locations.exactPosition(farm.id) : null
+const precision = page?.location?.precision ?? 'area'
+const assets = mapPage.mapAssets()
 const posts = (page?.posts ?? []).map(post => ({ ...post, day: strings.formatDay(post.createdAt) }))
-const reviews = (page?.reviews ?? []).map(review => ({ ...review, day: strings.formatDay(review.createdAt), stars: present.starsText(review.rating), starsLabel: strings.fillPlaceholders(copy.farms.starsAria, { rating: review.rating }) }))
+const reviews = (page?.reviews.reviews ?? []).map(review => ({ ...review, day: strings.formatDay(review.createdAt), pictures: review.photos.map(photo => ({ url: photoUrl(photo.id), alt: strings.fillPlaceholders(copy.farms.reviewPhotoAlt, { person: review.person || copy.farms.somebody }) })), starsLabel: strings.fillPlaceholders(copy.farms.starsAria, { rating: review.rating }) }))
+const reviewsPage = number => `/dashboard/profile?farm=${farm?.id}${number > 1 ? `&reviews=${number}` : ''}#reviews`
+const reviewPages = strings.fillPlaceholders(copy.farms.pageOf, { page: page?.reviews.page ?? 1, pages: page?.reviews.pages ?? 1 })
 const followersText = page ? strings.countText(page.followers, copy.farms.followersOne, copy.farms.followersOther) : ''
 const thisYear = new Date().getFullYear()
 </script>
 
 <script client>
 import { mountPhotoPickers } from '../../functions/console-helpers'
+import { mountFarmMapEditor } from '../../functions/farm-map'
 import { mountKeptForms } from '../../functions/keep-form'
 import { mountTreeProfileActions } from '../../functions/tree-profile'
 
 let releases: (() => void)[] = []
 
 onMount(() => {
-  releases = [mountKeptForms(), mountPhotoPickers(), mountTreeProfileActions()]
+  releases = [mountKeptForms(), mountPhotoPickers(), mountTreeProfileActions(), mountFarmMapEditor()]
 })
 
 onDestroy(() => {
@@ -273,6 +305,110 @@ onDestroy(() => {
             </form>
           </section>
 
+          <section id="products" aria-labelledby="products-title" class="mt-4 console-panel scroll-mt-24">
+            <h2 id="products-title" class="console-panel-title">{t:farmEditor.catalogTitle}</h2>
+            <p class="mt-1 console-note">{t:farmEditor.catalogNote} {{ catalogText }}</p>
+            <div class="grid mt-4">
+              @foreach (catalog as product)
+                <details class="py-3 border-[var(--line-soft)] border-t">
+                  <summary aria-label="{{ product.rowLabel }}" class="flex gap-3 items-center cursor-pointer">
+                    @if (product.id)
+                      @if (product.photoUrl)
+                        <img src="{{ product.photoUrl }}" alt="" width="48" height="48" loading="lazy" decoding="async" class="block shrink-0 w-12 h-12 object-cover rounded-[6px]">
+                      @else
+                        <i class="shrink-0 text-[1.3rem] text-[var(--accent)] {{ product.icon }}" aria-hidden="true"></i>
+                      @endif
+                      <span class="min-w-0">
+                        <strong class="break-words">{{ product.name }}</strong>
+                        <span class="block text-[0.82rem] text-[var(--text-2)]">{t:farms.availability.{{ product.availability }}}@if (product.priceLine), {{ product.priceLine }}@endif</span>
+                        @if (product.hidden)
+                          <span class="block text-[0.82rem] text-[var(--danger)]">{t:farmEditor.productHidden}</span>
+                        @endif
+                      </span>
+                    @else
+                      <i class="shrink-0 text-[1.3rem] text-[var(--accent)] i-hugeicons-add-01" aria-hidden="true"></i>
+                      <strong>{t:farmEditor.productAdd}</strong>
+                    @endif
+                  </summary>
+                  <form method="POST" action="/api/dashboard/profile/products" class="grid gap-3.5 sm:grid-cols-2 mt-4">
+                    @include('form-refusal.stx')
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    @if (product.id)
+                      <input type="hidden" name="product_id" value="{{ product.id }}">
+                    @endif
+                    <label class="grid gap-1 text-[0.82rem]">
+                      <span>{t:farmEditor.productName}</span>
+                      <input type="text" name="name" value="{{ product.name }}" minlength="2" maxlength="80" required placeholder="{t:farmEditor.productNamePlaceholder}" class="flight-input">
+                    </label>
+                    <label class="grid gap-1 text-[0.82rem]">
+                      <span>{t:farmEditor.productCategory}</span>
+                      <select name="category" class="flight-input">
+                        @foreach (fields.PRODUCT_CATEGORIES as id)
+                          <option value="{{ id }}" @if (id === product.category) selected @endif>{t:enums.farmProductCategory.{{ id }}}</option>
+                        @endforeach
+                      </select>
+                    </label>
+                    <label class="grid gap-1 sm:col-span-2 text-[0.82rem]">
+                      <span>{t:farmEditor.productDescription}</span>
+                      <textarea name="description" rows="3" maxlength="600" class="flight-input">{{ product.description }}</textarea>
+                    </label>
+                    <label class="grid gap-1 text-[0.82rem]">
+                      <span>{t:farmEditor.productPrice}</span>
+                      <input type="text" inputmode="decimal" name="price" value="{{ product.price }}" maxlength="12" class="flight-input">
+                    </label>
+                    <label class="grid gap-1 text-[0.82rem]">
+                      <span>{t:farmEditor.productUnit}</span>
+                      <input type="text" name="unit" value="{{ product.unit }}" maxlength="40" placeholder="{t:farmEditor.productUnitPlaceholder}" class="flight-input">
+                    </label>
+                    <label class="grid gap-1 text-[0.82rem]">
+                      <span>{t:farmEditor.productAvailability}</span>
+                      <select name="availability" class="flight-input">
+                        @foreach (fields.AVAILABILITIES as id)
+                          <option value="{{ id }}" @if (id === product.availability) selected @endif>{t:farms.availability.{{ id }}}</option>
+                        @endforeach
+                      </select>
+                    </label>
+                    <fieldset class="m-0 p-0 border-0 sm:col-span-2">
+                      <legend class="p-0 text-[0.82rem]">{t:farmEditor.productSeason}</legend>
+                      <div class="grid gap-x-4 gap-y-2 grid-cols-3 sm:grid-cols-6 mt-2 text-[0.9rem]">
+                        @foreach (product.months as month)
+                          <label class="flex gap-2 items-center"><input type="checkbox" name="{{ month.field }}" value="1" @if (month.on) checked @endif><span>{{ month.name }}</span></label>
+                        @endforeach
+                      </div>
+                    </fieldset>
+                    <div data-photo-picker hidden class="grid gap-1 sm:col-span-2">
+                      <label class="grid gap-1 text-[0.82rem]">
+                        <span>{t:farmEditor.postPhoto}</span>
+                        <input type="file" accept="image/*" class="max-w-full min-w-0 w-full flight-input">
+                      </label>
+                      <input type="hidden" name="photo" value="">
+                      <p data-photo-status role="status" class="m-0 text-[0.78rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
+                    </div>
+                    @if (product.photoUrl)
+                      <label class="flex gap-2 items-center sm:col-span-2 text-[0.88rem]"><input type="checkbox" name="remove_photo" value="1"><span>{t:farmEditor.productPhotoRemove}</span></label>
+                    @endif
+                    <div class="sm:col-span-2">
+                      <button type="submit" aria-label="{{ product.saveLabel }}" class="btn btn-primary">
+                        @if (product.id)
+                          {t:farmEditor.save}
+                        @else
+                          {t:farmEditor.productAdd}
+                        @endif
+                      </button>
+                    </div>
+                  </form>
+                  @if (product.id)
+                    <form method="POST" action="/api/dashboard/profile/products/{{ product.id }}/remove" class="flex flex-wrap gap-3 items-center mt-3">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <button type="submit" aria-label="{t:farmEditor.remove}: {{ product.name }}" class="console-chip">{t:farmEditor.remove}</button>
+                      <span class="console-note">{t:farmEditor.productRemoveNote}</span>
+                    </form>
+                  @endif
+                </details>
+              @endforeach
+            </div>
+          </section>
+
           <section id="offer" aria-labelledby="offer-title" class="mt-4 console-panel scroll-mt-24">
             <h2 id="offer-title" class="console-panel-title">{t:farmEditor.offerTitle}</h2>
             <form method="POST" action="/api/dashboard/profile" class="grid gap-5 mt-4">
@@ -288,6 +424,14 @@ onDestroy(() => {
                 <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 mt-2 text-[0.92rem]">
                   @foreach (offers as item)
                     <label class="flex gap-2 items-center"><input type="checkbox" name="offer_{{ item.id }}" value="1" @if (item.on) checked @endif><span>{t:enums.farmOffer.{{ item.id }}}</span></label>
+                  @endforeach
+                </div>
+              </fieldset>
+              <fieldset class="m-0 p-0 border-0">
+                <legend class="p-0 text-[0.82rem]">{t:farmEditor.amenities}</legend>
+                <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 mt-2 text-[0.92rem]">
+                  @foreach (amenities as item)
+                    <label class="flex gap-2 items-center"><input type="checkbox" name="amenity_{{ item.id }}" value="1" @if (item.on) checked @endif><span>{t:enums.farmAmenity.{{ item.id }}}</span></label>
                   @endforeach
                 </div>
               </fieldset>
@@ -323,6 +467,45 @@ onDestroy(() => {
               <label class="grid gap-1 text-[0.82rem]"><span>YouTube</span><input type="text" name="youtube" value="{{ page.youtube }}" maxlength="300" placeholder="@name" class="flight-input"></label>
               <div class="sm:col-span-2"><button type="submit" aria-describedby="contact-title" class="btn btn-primary">{t:farmEditor.save}</button></div>
             </form>
+          </section>
+
+          <section id="map" aria-labelledby="map-title" class="mt-4 console-panel scroll-mt-24">
+            <h2 id="map-title" class="console-panel-title">{t:farmEditor.mapTitle}</h2>
+            <p class="mt-1 max-w-[72ch] console-note">{t:farmEditor.mapNote}</p>
+            <form method="POST" action="/api/dashboard/profile/location" class="grid gap-1.5 mt-4">
+              @include('form-refusal.stx')
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <input type="hidden" name="action" value="find">
+              <input type="hidden" name="precision" value="{{ precision }}">
+              <div><button type="submit" aria-describedby="map-find-note" class="btn btn-ghost">{t:farmEditor.mapFind}</button></div>
+              <p id="map-find-note" class="m-0 console-note">{t:farmEditor.mapFindNote}</p>
+            </form>
+            <form method="POST" action="/api/dashboard/profile/location" data-farm-map-editor data-name="{{ page.name }}" data-script="{{ assets.script }}" data-styles="{{ assets.styles }}" data-wheel="{t:farms.mapWheel}" data-touch="{t:farms.mapTouch}" class="grid gap-3.5 mt-5 pt-5 border-[var(--line-soft)] border-t">
+              @include('form-refusal.stx')
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <input type="hidden" name="action" value="save">
+              <div>
+                <button type="button" data-farm-map-open hidden aria-describedby="map-set-note" class="btn btn-ghost">{t:farmEditor.mapSet}</button>
+                <p id="map-set-note" class="m-0 mt-1.5 console-note">{t:farmEditor.mapSetNote}</p>
+                <p data-farm-map-status role="status" data-failed="{t:farms.mapFailed}" class="m-0 mt-1 text-[0.82rem] empty:hidden"></p>
+              </div>
+              <div class="grid gap-3.5 grid-cols-2 max-w-[28rem]">
+                <label class="grid gap-1 text-[0.82rem]"><span>{t:farmEditor.latitude}</span><input type="text" inputmode="decimal" name="latitude" value="{{ position ? position.latitude : '' }}" maxlength="12" class="flight-input"></label>
+                <label class="grid gap-1 text-[0.82rem]"><span>{t:farmEditor.longitude}</span><input type="text" inputmode="decimal" name="longitude" value="{{ position ? position.longitude : '' }}" maxlength="12" class="flight-input"></label>
+              </div>
+              <div class="grid gap-2 text-[0.92rem]">
+                <label class="flex gap-2 items-center"><input type="radio" name="precision" value="area" @if (precision === 'area') checked @endif><span>{t:farmEditor.mapArea}</span></label>
+                <label class="flex gap-2 items-center"><input type="radio" name="precision" value="exact" @if (precision === 'exact') checked @endif><span>{t:farmEditor.mapExact}</span></label>
+              </div>
+              <div><button type="submit" class="btn btn-primary">{t:farmEditor.mapSave}</button></div>
+            </form>
+            @if (position)
+              <form method="POST" action="/api/dashboard/profile/location" class="mt-3">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <input type="hidden" name="action" value="remove">
+                <button type="submit" class="btn btn-ghost">{t:farmEditor.mapRemove}</button>
+              </form>
+            @endif
           </section>
 
           <section id="hours" aria-labelledby="hours-title" class="mt-4 console-panel scroll-mt-24">
@@ -402,11 +585,22 @@ onDestroy(() => {
                 @foreach (reviews as review)
                   <li>
                     <p id="review-{{ review.id }}" class="flex flex-wrap gap-x-3 items-baseline text-[0.84rem] text-[var(--text-3)]">
-                      <span role="img" aria-label="{{ review.starsLabel }}" class="text-[0.95rem] text-[var(--accent)]">{{ review.stars }}</span>
+                      @include('stars.stx', { score: review.rating })
+                      <span class="sr-only">{{ review.starsLabel }}</span>
                       <strong class="text-[var(--text)]">{{ review.person || copy.farms.somebody }}</strong>
+                      @if (review.product)
+                        <span>{{ review.product.name }}</span>
+                      @endif
                       <span>{{ review.day }}</span>
                     </p>
                     <p class="mt-1 max-w-[68ch] text-[0.92rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ review.body }}</p>
+                    @if (review.pictures.length)
+                      <ul class="flex flex-wrap gap-2 mt-2 p-0 list-none">
+                        @foreach (review.pictures as picture)
+                          <li><img src="{{ picture.url }}" alt="{{ picture.alt }}" width="96" height="96" loading="lazy" decoding="async" class="block w-24 h-24 object-cover rounded-[10px]"></li>
+                        @endforeach
+                      </ul>
+                    @endif
                     <form method="POST" action="/api/dashboard/profile/reviews/{{ review.id }}/reply" class="grid gap-2 mt-2.5 max-w-[68ch]">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <textarea name="reply" rows="2" maxlength="1500" aria-label="{t:farmEditor.reply}: {{ review.person }}, {{ review.day }}" placeholder="{t:farmEditor.reply}" class="flight-input">{{ review.reply }}</textarea>
@@ -416,6 +610,17 @@ onDestroy(() => {
                   </li>
                 @endforeach
               </ul>
+              @if (page.reviews.pages > 1)
+                <nav aria-label="{t:farms.pagesLabel}" class="flex flex-wrap gap-4 items-center mt-5 text-[0.88rem]">
+                  @if (page.reviews.page > 1)
+                    <a href="{{ reviewsPage(page.reviews.page - 1) }}" rel="prev" class="btn btn-ghost">{t:farms.previous}</a>
+                  @endif
+                  <span>{{ reviewPages }}</span>
+                  @if (page.reviews.page < page.reviews.pages)
+                    <a href="{{ reviewsPage(page.reviews.page + 1) }}" rel="next" class="btn btn-ghost">{t:farms.next}</a>
+                  @endif
+                </nav>
+              @endif
             @else
               <p class="mt-3 console-empty">{t:farmEditor.reviewsEmpty}</p>
             @endif

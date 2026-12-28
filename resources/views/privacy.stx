@@ -114,6 +114,11 @@ const cookies = [
     <p class="mt-3 leading-relaxed">{t:legal.holdingsPictures}</p>
     <p class="mt-3 leading-relaxed">{t:legal.holdingsStaff}</p>
 
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.farmPagesHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.farmPagesBody}</p>
+    <p class="mt-3 leading-relaxed">{t:legal.farmPagesReviews}</p>
+    <p class="mt-3 leading-relaxed">{t:legal.farmPagesMap}</p>
+
     @if (anyProvider)
       <h2 class="mt-10 text-[1.25rem]">{t:legal.providersHeading}</h2>
       <p class="mt-3 leading-relaxed">{t:legal.providersBody}</p>

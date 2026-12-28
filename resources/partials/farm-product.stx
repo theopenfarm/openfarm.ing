@@ -1,0 +1,54 @@
+<script server>
+// One product on a farm's page. The including page passes `product`, `farm`, and `canReview`.
+const goodsPath = require('node:path')
+const goodsPresent = await import(goodsPath.join(process.cwd(), 'app/Support/farms/present.ts'))
+const goodsFields = await import(goodsPath.join(process.cwd(), 'app/Support/farms/fields.ts'))
+const goodsStrings = await import(goodsPath.join(process.cwd(), 'app/Support/translations.ts'))
+const goodsCopy = goodsStrings.pageTranslations()
+const goodsPrice = goodsPresent.priceText(product.priceCents, product.unit)
+const goodsIcon = goodsFields.CATEGORY_ICONS[product.category]
+const goodsMonths = goodsPresent.seasonText(product.season)
+const goodsSeason = goodsMonths ? goodsStrings.fillPlaceholders(goodsCopy.farms.season, { months: goodsMonths }) : ''
+const goodsCount = product.reviewCount > 0 ? goodsStrings.countText(product.reviewCount, goodsCopy.farms.productReviewsOne, goodsCopy.farms.productReviewsOther) : ''
+const goodsRating = product.rating === null ? '' : goodsStrings.fillPlaceholders(goodsCopy.farms.starsAria, { rating: product.rating })
+</script>
+
+<article id="product-{{ product.id }}" class="flex flex-col h-full overflow-hidden bg-[var(--panel)] border border-[var(--line)] rounded-[10px] scroll-mt-24">
+  @if (product.photo)
+    <img src="/api/farm-profiles/{{ farm.slug }}/photos/{{ product.photo.id }}" alt="{{ product.photo.caption }}" width="480" height="320" loading="lazy" decoding="async" class="block w-full h-auto object-cover aspect-[3/2]">
+  @endif
+  <div class="flex flex-1 flex-col p-4">
+    <div class="flex gap-3 items-start">
+      @if (!product.photo)
+        <span class="flex items-center justify-center shrink-0 w-11 h-11 bg-[var(--accent-wash)] rounded-[10px]" aria-hidden="true"><i class="text-[1.4rem] text-[var(--accent)] {{ goodsIcon }}"></i></span>
+      @endif
+      <div class="min-w-0">
+        <h3 class="text-[1.05rem] break-words">{{ product.name }}</h3>
+        @if (goodsPrice)
+          <p class="m-0 mt-1 font-semibold text-[0.95rem] break-words">{{ goodsPrice }}</p>
+        @endif
+      </div>
+    </div>
+    @if (product.description)
+      <p class="m-0 mt-2.5 leading-relaxed text-[0.9rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ product.description }}</p>
+    @endif
+    <p class="flex flex-wrap gap-x-3 gap-y-1 m-0 mt-2.5 text-[0.82rem] text-[var(--text-3)]">
+      <strong class="{{ product.availability === 'available' ? 'text-[var(--crop)]' : 'text-[var(--text-2)]' }}">{t:farms.availability.{{ product.availability }}}</strong>
+      @if (goodsSeason)
+        <span>{{ goodsSeason }}</span>
+      @endif
+    </p>
+    @if (goodsCount || canReview)
+      <p class="flex flex-wrap gap-x-3 gap-y-1 items-center m-0 mt-auto pt-3.5 text-[0.86rem]">
+        @if (goodsCount)
+          @include('stars.stx', { score: product.rating })
+          <span class="sr-only">{{ goodsRating }}</span>
+          <a href="/farms/{{ farm.slug }}?product={{ product.id }}#reviews" rel="nofollow" aria-label="{{ product.name }}: {{ goodsCount }}">{{ goodsCount }}</a>
+        @endif
+        @if (canReview)
+          <a href="/farms/{{ farm.slug }}?about={{ product.id }}#write" rel="nofollow" aria-label="{t:farms.productReview}: {{ product.name }}">{t:farms.productReview}</a>
+        @endif
+      </p>
+    @endif
+  </div>
+</article>
