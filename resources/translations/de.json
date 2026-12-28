@@ -4136,7 +4136,10 @@
       "farm_page_post_removed": "Neuigkeit entfernt",
       "farm_page_released": "Öffentliche Seite von unserem Team zurückgenommen",
       "farm_page_hidden": "Öffentliche Seite oder Teil davon von unserem Team ausgeblendet",
-      "other": "Sonstige Aktivität"
+      "other": "Sonstige Aktivität",
+      "farm_page_question_answered": "Frage auf der Hofseite beantwortet",
+      "farm_page_question_changed": "Antwort auf der Hofseite geändert",
+      "farm_page_question_dismissed": "Frage beiseitegelegt"
     },
     "advisoryCategory": {
       "predator_sighting": "Raubtiersichtung",
@@ -4442,7 +4445,8 @@
       "photo": "Ein Foto",
       "post": "Ein Beitrag",
       "review": "Eine Bewertung",
-      "product": "Ein Produkt"
+      "product": "Ein Produkt",
+      "question": "Eine Frage"
     },
     "farmAmenity": {
       "parking": "Parkplatz",
@@ -4621,7 +4625,9 @@
     "farmPagesHeading": "Öffentliche Hofseiten",
     "farmPagesBody": "Ein Hof bestimmt selbst, was auf seiner öffentlichen Seite steht, und jeder kann sie lesen. Wenn Sie einem Hof folgen, sieht er, wie viele ihm folgen, aber nicht, dass Sie es tun. Wenn Sie einen Hof beanspruchen oder melden, sieht nur unser Team, was Sie geschrieben haben.",
     "farmPagesReviews": "Wenn Sie einen Hof oder ein Produkt bewerten, sehen alle Ihren Vornamen, den ersten Buchstaben Ihres Nachnamens, Ihren Text, Ihre Fotos und das Datum. Den Aufnahmeort entfernen wir aus der Fotodatei. Sie können eine Bewertung jederzeit ändern oder entfernen.",
-    "farmPagesMap": "Karten kommen von unserem eigenen Server, daher erfährt kein Kartendienst, welchen Hof Sie ansehen. Wenn ein Hof seine Adresse für die Karte suchen lässt, fragen wir OpenStreetMap nach dieser Adresse. Den Namen des Hofes und das Konto erfährt der Dienst nicht."
+    "farmPagesMap": "Karten kommen von unserem eigenen Server, daher erfährt kein Kartendienst, welchen Hof Sie ansehen. Wenn ein Hof seine Adresse für die Karte suchen lässt, fragen wir OpenStreetMap nach dieser Adresse. Den Namen des Hofes und das Konto erfährt der Dienst nicht.",
+    "farmPagesQuestions": "Wenn Sie einem Hof eine Frage stellen, sieht der Hof Ihren Vornamen und den ersten Buchstaben Ihres Nachnamens. Sobald er antwortet, können alle Frage und Antwort lesen, ohne Ihren Namen. Sie können eine Frage jederzeit zurückziehen, die Antwort verschwindet dann mit.",
+    "farmPagesCounts": "Wir zählen pro Tag, wie oft die Seite eines Hofes geöffnet wird und wie oft Wegbeschreibung, Kontaktdaten und Links genutzt werden, und zeigen dem Hof diese Summen. Wir speichern nicht, wer es war, und legen dafür nichts auf Ihrem Gerät ab."
   },
   "emergencyPage": {
     "title": "Pass für Einsatzkräfte",
@@ -7049,7 +7055,8 @@
       "photo": "Ein Foto",
       "post": "Ein Beitrag",
       "review": "Eine Bewertung",
-      "product": "Ein Produkt"
+      "product": "Ein Produkt",
+      "question": "Eine Frage"
     },
     "reasons": {
       "wrong": "die Angaben stimmen nicht",
@@ -7063,7 +7070,9 @@
     "staffClaim": "Ein Antrag auf einen Hof wartet",
     "staffListing": "Ein vorgeschlagener Hof wartet",
     "staffReport": "Eine Meldung wartet",
-    "reviewProductBody": "{person} hat {product} {rating} von 5 Sternen gegeben."
+    "reviewProductBody": "{person} hat {product} {rating} von 5 Sternen gegeben.",
+    "question": "Jemand hat eine Frage an {farm}",
+    "answer": "{farm} hat Ihre Frage beantwortet"
   },
   "farmEmails": {
     "codeSubject": "Ihr Code für {farm} auf {appName}",
@@ -7179,7 +7188,6 @@
     "claimCta": "Diesen Hof übernehmen",
     "contactTitle": "Kontakt",
     "hoursTitle": "Öffnungszeiten",
-    "openNow": "Jetzt geöffnet",
     "closedNow": "Jetzt geschlossen",
     "closed": "Geschlossen",
     "founded": "Gegründet",
@@ -7273,7 +7281,42 @@
     "errReviewPhoto": "Wir können das Foto nicht lesen. Wählen Sie ein anderes.",
     "errReviewPhotoFull": "Eine Bewertung hat Platz für vier Fotos. Entfernen Sie zuerst eines.",
     "errHelpfulOwn": "Über eigene Bewertungen oder Bewertungen des eigenen Hofes können Sie nicht abstimmen.",
-    "call": "Anrufen"
+    "call": "Anrufen",
+    "openUntil": "Geöffnet bis {time} Uhr",
+    "opensToday": "Geschlossen, öffnet um {time} Uhr",
+    "opensTomorrow": "Geschlossen, öffnet morgen um {time} Uhr",
+    "opensOn": "Geschlossen, öffnet wieder: {day}, {time} Uhr",
+    "specialDay": "Diese Woche anders",
+    "specialTitle": "Feiertage und Pausen",
+    "eventsTitle": "Termine",
+    "eventsAll": "Termine auf den Höfen",
+    "eventFrom": "ab {from} Uhr",
+    "eventFromTo": "{from} bis {until} Uhr",
+    "addToCalendar": "In den Kalender",
+    "allToCalendar": "Alle in den Kalender",
+    "jumpLabel": "Auf dieser Seite",
+    "jumpAbout": "Über den Hof",
+    "jumpVisit": "Zeiten und Kontakt",
+    "visitorPhotos": "Von Besuchern",
+    "photoOriginal": "Original öffnen",
+    "photoClose": "Schließen",
+    "photoPrevious": "Vorheriges Foto",
+    "photoNext": "Nächstes Foto",
+    "questionsTitle": "Fragen",
+    "questionsEmpty": "Noch keine Frage beantwortet. Stellen Sie die erste.",
+    "questionsWaiting": "Warten auf die Antwort des Hofes",
+    "questionRemove": "Frage zurückziehen",
+    "ask": "Den Hof etwas fragen",
+    "askSignIn": "Zum Fragen anmelden",
+    "askBody": "Ihre Frage",
+    "askNote": "Sobald der Hof antwortet, steht beides hier für alle, ohne Ihren Namen. Bis dahin sieht nur der Hof die Frage, mit Ihrem Vornamen und dem ersten Buchstaben Ihres Nachnamens.",
+    "askSubmit": "Frage senden",
+    "okAsked": "Ihre Frage ist unterwegs. Wir sagen Ihnen Bescheid, wenn der Hof antwortet.",
+    "okQuestionRemoved": "Ihre Frage ist zurückgezogen.",
+    "errQuestionUnclaimed": "Noch führt niemand diese Seite, es könnte also niemand antworten.",
+    "errQuestionOwn": "Sie arbeiten auf diesem Hof und können ihn deshalb hier nichts fragen.",
+    "errQuestionInvalid": "Schreiben Sie Ihre Frage in 8 bis 500 Zeichen.",
+    "errQuestionWaiting": "Drei Ihrer Fragen warten schon bei diesem Hof."
   },
   "farmSuggest": {
     "title": "Einen Hof vorschlagen",
@@ -7473,7 +7516,7 @@
     "errPhoto": "Dieses Foto ist nicht lesbar. Wählen Sie ein anderes.",
     "errGalleryFull": "Die Galerie ist voll. Entfernen Sie zuerst ein Foto.",
     "errPhotoFull": "Für weitere Fotos in Beiträgen ist kein Platz. Entfernen Sie zuerst einen älteren Beitrag.",
-    "errPost": "Geben Sie Titel und Text an, bei einer Veranstaltung auch den Tag.",
+    "errPost": "Geben Sie Titel und Text an, bei einer Veranstaltung auch den Tag. Ein Ende braucht einen früheren Beginn.",
     "errTooMany": "Das sind genug Neuigkeiten für heute. Ihre Follower hören von jeder.",
     "errGone": "Das steht nicht mehr auf Ihrer Seite.",
     "catalogTitle": "Produkte",
@@ -7516,7 +7559,42 @@
     "errProductsFull": "Es ist Platz für 40 Produkte. Entfernen Sie zuerst eines.",
     "errPosition": "Setzen Sie zuerst die Nadel oder geben Sie Breiten- und Längengrad an.",
     "errAddressMissing": "Speichern Sie zuerst Ihren Ort, am besten auch die Straße.",
-    "errAddressUnknown": "Wir haben die Adresse nicht gefunden. Setzen Sie die Nadel selbst."
+    "errAddressUnknown": "Wir haben die Adresse nicht gefunden. Setzen Sie die Nadel selbst.",
+    "okAnswered": "Ihre Antwort ist gespeichert und steht auf Ihrer Seite.",
+    "okQuestionDismissed": "Die Frage ist beiseitegelegt.",
+    "errSpecial": "Geben Sie jeder Pause einen ersten Tag, einen letzten Tag, der nicht davor liegt, und Zeiten wie 9:00-12:00 oder keine. Kein Tag darf doppelt vorkommen.",
+    "errAnswer": "Schreiben Sie zuerst eine Antwort.",
+    "specialTitle": "Feiertage und Pausen",
+    "specialNote": "Tage, die von Ihrer üblichen Woche abweichen. Ohne Zeiten ist geschlossen. Nach dem Speichern gibt es weitere Zeilen; leeren Sie den ersten Tag, um eine zu entfernen.",
+    "specialRow": "Besondere Tage {number}",
+    "specialFrom": "Erster Tag",
+    "specialUntil": "Letzter Tag, falls später",
+    "specialHours": "Zeiten",
+    "specialClosed": "Geschlossen",
+    "specialReason": "Grund, wenn Sie möchten",
+    "specialReasonPlaceholder": "Weihnachten",
+    "postStarts": "Beginn",
+    "postEnds": "Ende",
+    "postTimesNote": "Nur für Veranstaltungen. Lassen Sie beides leer, wenn sie den ganzen Tag dauert.",
+    "questionsTitle": "Fragen",
+    "questionsNote": "Mit Ihrer Antwort steht die Frage für alle auf Ihrer Seite, ohne den Namen der Person.",
+    "questionsEmpty": "Noch hat Sie niemand etwas gefragt.",
+    "questionsOpenOne": "{count} Frage wartet auf Ihre Antwort",
+    "questionsOpenOther": "{count} Fragen warten auf Ihre Antwort",
+    "questionWaits": "Wartet",
+    "answer": "Ihre Antwort",
+    "answerSubmit": "Antwort veröffentlichen",
+    "questionDismiss": "Beiseitelegen",
+    "questionDismissConfirm": "Diese Frage beiseitelegen? Sie verschwindet mit Ihrer Antwort von Ihrer Seite und aus dieser Liste.",
+    "visitsTitle": "Die letzten 30 Tage",
+    "visitsBefore": "{count} in den 30 Tagen davor",
+    "visitsNote": "Wir zählen ohne Cookies und speichern nichts über Ihre Besucher. Wer zweimal kommt, zählt zweimal. Besuche Ihres eigenen Teams zählen nicht.",
+    "visits": {
+      "views": "Seitenaufrufe",
+      "directions": "Route aufgerufen",
+      "contacts": "Telefon oder E-Mail gewählt",
+      "links": "Ihre Links geöffnet"
+    }
   },
   "farmCommunity": {
     "title": "Anträge und Meldungen",

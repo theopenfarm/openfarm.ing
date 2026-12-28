@@ -99,11 +99,13 @@ const ogTopFallback = ogSlug.startsWith('features/')
   : ogSlug.startsWith('use-cases/')
     ? 'use-cases'
     : 'home'
-const ogImage = hasLocalizedOg
+// A page about somebody's own thing, a farm's say, names its own picture, in whatever shape it has.
+const ogOwn = typeof ogPicture === 'string' ? ogPicture : ''
+const ogImage = ogOwn || (hasLocalizedOg
   ? `${siteUrl}/images/og/{t:og.localePrefix}${ogSlug}.jpg`
   : hasEnglishOg
     ? `${siteUrl}/images/og/${ogSlug}.jpg`
-    : `${siteUrl}/images/og/{t:og.localePrefix}${ogTopFallback}.jpg`
+    : `${siteUrl}/images/og/{t:og.localePrefix}${ogTopFallback}.jpg`)
 
 // Locale alternates. stx serves the same page under /de and /nl, and without
 // these a crawler treats the three as unrelated near-duplicates.
@@ -211,8 +213,10 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   <meta property="og:title" content="{{ layoutTitle }}">
   <meta property="og:description" content="{{ layoutDescription }}">
   <meta property="og:image" content="{{ ogImage }}">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
+  @if (!ogOwn)
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+  @endif
   <meta property="og:image:alt" content="{{ layoutTitle }}">
   <meta property="og:locale" content="{t:og.locale}">
   <meta property="og:locale:alternate" content="{t:og.alt1}">

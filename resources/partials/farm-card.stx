@@ -2,6 +2,7 @@
 // One farm in a list. The including page passes `farm`, a card from `app/Support/farms/profiles.ts`
 // (with `mark`, its number on the map beside the list, if there is one), and `wide` for a row instead of a tile.
 const cardPath = require('node:path')
+const cardHours = await import(cardPath.join(process.cwd(), 'app/Support/farms/hours.ts'))
 const cardPresent = await import(cardPath.join(process.cwd(), 'app/Support/farms/present.ts'))
 const cardFields = await import(cardPath.join(process.cwd(), 'app/Support/farms/fields.ts'))
 const cardProfiles = await import(cardPath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
@@ -17,7 +18,8 @@ const cardPlace = cardPresent.placeText(farm)
 const cardProducts = farm.products.slice(0, 5).join(', ')
 const cardOffers = farm.offers.slice(0, 3).map(id => ({ id, icon: cardFields.OFFER_ICONS[id] }))
 const cardClaim = cardProfiles.canBeClaimed(farm)
-const cardIsOpen = Boolean(farm.hours) && cardPresent.isOpenNow(farm.hours)
+const cardState = cardHours.openingState(farm)
+const cardOpening = cardState && (cardState.open || cardState.next) ? cardHours.openingText(cardState) : ''
 const cardRating = farm.rating === null ? '' : cardStrings.countText(farm.reviewCount, cardCopy.farms.ratingOne, cardCopy.farms.ratingOther, { rating: farm.rating })
 const cardFollowers = farm.followers > 0 ? cardStrings.countText(farm.followers, cardCopy.farms.followersOne, cardCopy.farms.followersOther) : ''
 </script>
@@ -53,10 +55,10 @@ const cardFollowers = farm.followers > 0 ? cardStrings.countText(farm.followers,
         @endforeach
       </ul>
     @endif
-    @if (cardIsOpen || cardFollowers || cardClaim || farm.source === 'sample')
+    @if (cardOpening || cardFollowers || cardClaim || farm.source === 'sample')
       <p class="flex flex-wrap gap-x-3.5 gap-y-1 mt-auto pt-3.5 text-[0.8rem] text-[var(--text-3)]">
-        @if (cardIsOpen)
-          <strong class="text-[var(--crop)]">{t:farms.openNow}</strong>
+        @if (cardOpening)
+          <strong class="{{ cardState.open ? 'text-[var(--crop)]' : 'text-[var(--text-2)]' }}">{{ cardOpening }}</strong>
         @endif
         @if (farm.source === 'sample')
           <span>{t:farms.sample}</span>

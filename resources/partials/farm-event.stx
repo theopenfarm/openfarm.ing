@@ -1,0 +1,33 @@
+<script server>
+// One coming event. The including page passes `event`, a post by a farm, and `named` when the farm is not clear from the page.
+const eventPath = require('node:path')
+const eventStrings = await import(eventPath.join(process.cwd(), 'app/Support/translations.ts'))
+const eventPresent = await import(eventPath.join(process.cwd(), 'app/Support/farms/present.ts'))
+const eventPhotos = await import(eventPath.join(process.cwd(), 'app/Support/farms/photo-sizes.ts'))
+const eventCopy = eventStrings.pageTranslations()
+const eventMonth = eventPresent.monthNames(eventStrings.pageLocale(), 'short')[Number(event.happensOn.slice(5, 7)) - 1]
+const eventTime = event.startsAt ? eventStrings.fillPlaceholders(event.endsAt ? eventCopy.farms.eventFromTo : eventCopy.farms.eventFrom, { from: event.startsAt, until: event.endsAt }) : ''
+const eventWhen = [eventStrings.formatDay(event.happensOn), eventTime].filter(Boolean).join(', ')
+const eventNamed = typeof named !== 'undefined' && named === true
+</script>
+
+<article id="post-{{ event.id }}" class="flex gap-4 scroll-mt-28">
+  <p class="flex flex-col items-center justify-center shrink-0 w-[3.75rem] h-[3.75rem] m-0 leading-none bg-[var(--accent-wash)] rounded-[10px]" aria-hidden="true">
+    <span class="font-semibold text-[0.72rem] text-[var(--accent)]">{{ eventMonth }}</span>
+    <span class="mt-1 font-bold text-[1.45rem]">{{ Number(event.happensOn.slice(8)) }}</span>
+  </p>
+  <div class="min-w-0">
+    <h3 class="text-[1.1rem] break-words">{{ event.title }}</h3>
+    <p class="m-0 mt-1 text-[0.88rem] text-[var(--text-3)]">
+      <time datetime="{{ event.happensOn }}{{ event.startsAt ? `T${event.startsAt}` : '' }}">{{ eventWhen }}</time>
+      @if (eventNamed)
+        <span class="block"><a href="/farms/{{ event.farmSlug }}" class="font-semibold text-[var(--text)]">{{ event.farmName }}</a></span>
+      @endif
+    </p>
+    <p class="m-0 mt-2 max-w-[62ch] leading-relaxed text-[0.94rem] text-[var(--text-2)] break-words whitespace-pre-line {{ eventNamed ? 'line-clamp-4' : '' }}">{{ event.body }}</p>
+    @if (event.photoId && !eventNamed)
+      <img src="{{ eventPhotos.photoHref(event.farmSlug, event.photoId, 640) }}" srcset="{{ eventPhotos.photoSrcset(event.farmSlug, event.photoId) }}" sizes="(min-width: 640px) 480px, 80vw" alt="{{ event.photoCaption }}" width="960" height="640" loading="lazy" decoding="async" class="block mt-3 w-full max-w-[30rem] h-auto max-h-[22rem] object-cover rounded-[10px]">
+    @endif
+    <p class="m-0 mt-2.5 text-[0.88rem]"><a href="/api/farm-profiles/{{ event.farmSlug }}/events.ics?post={{ event.id }}" data-stx-no-router class="inline-flex gap-1.5 items-center py-1" aria-label="{t:farms.addToCalendar}: {{ event.title }}"><i class="i-hugeicons-calendar-add-01" aria-hidden="true"></i>{t:farms.addToCalendar}</a></p>
+  </div>
+</article>

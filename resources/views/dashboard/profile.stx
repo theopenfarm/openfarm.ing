@@ -8,6 +8,9 @@ const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fiel
 const present = await import(nodePath.join(process.cwd(), 'app/Support/farms/present.ts'))
 const photos = await import(nodePath.join(process.cwd(), 'app/Support/farms/photos.ts'))
 const photoSizes = await import(nodePath.join(process.cwd(), 'app/Support/farms/photo-sizes.ts'))
+const opening = await import(nodePath.join(process.cwd(), 'app/Support/farms/hours.ts'))
+const questionStore = await import(nodePath.join(process.cwd(), 'app/Support/farms/questions.ts'))
+const visits = await import(nodePath.join(process.cwd(), 'app/Support/farms/visits.ts'))
 const goods = await import(nodePath.join(process.cwd(), 'app/Support/farms/products.ts'))
 const locations = await import(nodePath.join(process.cwd(), 'app/Support/farms/location.ts'))
 const mapPage = await import(nodePath.join(process.cwd(), 'app/Support/farms/map-page.ts'))
@@ -52,6 +55,8 @@ const okText = {
   located_town: '{t:farmEditor.okLocatedTown}',
   location_saved: '{t:farmEditor.okLocationSaved}',
   location_removed: '{t:farmEditor.okLocationRemoved}',
+  answered: '{t:farmEditor.okAnswered}',
+  question_dismissed: '{t:farmEditor.okQuestionDismissed}',
 }[ok] ?? ''
 const errorText = {
   none: '{t:farmEditor.errNone}',
@@ -64,6 +69,8 @@ const errorText = {
   website: '{t:farmEditor.errWebsite}',
   social: '{t:farmEditor.errSocial}',
   hours: '{t:farmEditor.errHours}',
+  special: '{t:farmEditor.errSpecial}',
+  answer: '{t:farmEditor.errAnswer}',
   incomplete: '{t:farmEditor.errIncomplete}',
   hidden: '{t:farmEditor.errHidden}',
   photo: '{t:farmEditor.errPhoto}',
@@ -92,6 +99,17 @@ const pictures = page
   : []
 const galleryText = strings.fillPlaceholders(copy.farmEditor.galleryCount, { count: page?.gallery.length ?? 0, max: photos.MAX_GALLERY })
 const days = present.weekdayNames().map((day, index) => ({ day, name: `day_${index}`, value: page?.hours ? fields.dayHoursText(page.hours[index] ?? []) : '' }))
+// Those that are saved and not over, and two empty rows for more.
+const ahead = (page?.specialDays ?? []).filter(day => day.until >= opening.farmClock(new Date()).date)
+const specials = [...ahead, ...Array.from({ length: Math.min(2, fields.MAX_SPECIAL_DAYS - ahead.length) }, () => ({ from: '', until: '', hours: [], note: '' }))]
+  .map((day, index) => ({ from: day.from, until: day.until === day.from ? '' : day.until, hours: fields.dayHoursText(day.hours), note: day.note, name: `special_${index}`, label: strings.fillPlaceholders(copy.farmEditor.specialRow, { number: index + 1 }) }))
+const asked = page && !isSample ? await questionStore.questionsForFarm(page.id) : { open: [], answered: [] }
+const questions = [...asked.open, ...asked.answered].map(question => ({ ...question, day: strings.formatDay(question.createdAt) }))
+const waitingText = strings.countText(asked.open.length, copy.farmEditor.questionsOpenOne, copy.farmEditor.questionsOpenOther)
+const sums = page && !isSample ? await visits.visitSums(page.id) : null
+const figures = sums
+  ? ['views', 'directions', 'contacts', 'links'].map(id => ({ id, value: strings.formatFigure(sums.now[id]), before: strings.fillPlaceholders(copy.farmEditor.visitsBefore, { count: sums.before[id] }) }))
+  : []
 const practices = fields.FARM_PRACTICES.map(id => ({ id, on: page?.practices.includes(id) ?? false }))
 const offers = fields.FARM_OFFERS.map(id => ({ id, on: page?.offers.includes(id) ?? false }))
 const amenities = fields.FARM_AMENITIES.map(id => ({ id, on: page?.amenities.includes(id) ?? false }))
@@ -212,6 +230,9 @@ onDestroy(() => {
                 @endforeach
               </ul>
             @endif
+            @if (asked.open.length)
+              <p class="mt-3 text-[0.95rem]"><a href="#questions" class="font-semibold">{{ waitingText }}</a></p>
+            @endif
             @if (online)
               <p class="mt-3 text-[0.92rem] text-[var(--text-2)]">{{ followersText }}</p>
               <div class="flex flex-wrap gap-2 mt-3">
@@ -223,6 +244,22 @@ onDestroy(() => {
               </div>
             @endif
           </section>
+
+          @if (online)
+            <section aria-labelledby="visits-title" class="mt-4 console-panel">
+              <h2 id="visits-title" class="console-panel-title">{t:farmEditor.visitsTitle}</h2>
+              <dl class="grid gap-x-6 gap-y-4 grid-cols-2 lg:grid-cols-4 m-0 mt-3.5">
+                @foreach (figures as figure)
+                  <div>
+                    <dt class="text-[0.84rem] text-[var(--text-2)]">{t:farmEditor.visits.{{ figure.id }}}</dt>
+                    <dd class="m-0 mt-1 leading-none font-bold text-[1.6rem]">{{ figure.value }}</dd>
+                    <dd class="m-0 mt-1.5 text-[0.78rem] text-[var(--text-3)]">{{ figure.before }}</dd>
+                  </div>
+                @endforeach
+              </dl>
+              <p class="mt-3.5 console-note">{t:farmEditor.visitsNote}</p>
+            </section>
+          @endif
 
           <section id="basics" aria-labelledby="basics-title" class="mt-4 console-panel scroll-mt-24">
             <h2 id="basics-title" class="console-panel-title">{t:farmEditor.basicsTitle}</h2>
@@ -520,6 +557,18 @@ onDestroy(() => {
                 <label class="grid gap-1 text-[0.82rem]"><span>{{ day.day }}</span><input type="text" name="{{ day.name }}" value="{{ day.value }}" maxlength="80" placeholder="9:00-12:00, 14:00-18:00" aria-describedby="hours-help" class="flight-input"></label>
               @endforeach
               <label class="grid gap-1 sm:col-span-2 text-[0.82rem]"><span>{t:farmEditor.hoursExtra}</span><input type="text" name="hours_note" value="{{ page.hoursNote }}" maxlength="300" placeholder="{t:farmEditor.hoursExtraPlaceholder}" class="flight-input"></label>
+              <fieldset class="sm:col-span-2 grid gap-3 m-0 mt-2 p-0 border-0 min-w-0">
+                <legend class="p-0 font-semibold text-[0.95rem]">{t:farmEditor.specialTitle}</legend>
+                <p id="special-help" class="m-0 console-note">{t:farmEditor.specialNote}</p>
+                @foreach (specials as row)
+                  <div role="group" aria-label="{{ row.label }}" aria-describedby="special-help" class="grid gap-x-3 gap-y-2 grid-cols-2 lg:grid-cols-[1fr_1fr_1.3fr_1.3fr] pt-3 border-[var(--line-soft)] border-t">
+                    <label class="grid gap-1 min-w-0 text-[0.82rem]"><span>{t:farmEditor.specialFrom}</span><input type="date" name="{{ row.name }}_from" value="{{ row.from }}" class="min-w-0 w-full flight-input"></label>
+                    <label class="grid gap-1 min-w-0 text-[0.82rem]"><span>{t:farmEditor.specialUntil}</span><input type="date" name="{{ row.name }}_until" value="{{ row.until }}" class="min-w-0 w-full flight-input"></label>
+                    <label class="grid gap-1 min-w-0 col-span-2 lg:col-span-1 text-[0.82rem]"><span>{t:farmEditor.specialHours}</span><input type="text" name="{{ row.name }}_hours" value="{{ row.hours }}" maxlength="80" placeholder="{t:farmEditor.specialClosed}" class="flight-input"></label>
+                    <label class="grid gap-1 min-w-0 col-span-2 lg:col-span-1 text-[0.82rem]"><span>{t:farmEditor.specialReason}</span><input type="text" name="{{ row.name }}_note" value="{{ row.note }}" maxlength="80" placeholder="{t:farmEditor.specialReasonPlaceholder}" class="flight-input"></label>
+                  </div>
+                @endforeach
+              </fieldset>
               <div class="sm:col-span-2"><button type="submit" aria-describedby="hours-title" class="btn btn-primary">{t:farmEditor.save}</button></div>
             </form>
           </section>
@@ -542,6 +591,11 @@ onDestroy(() => {
                 <span>{t:farmEditor.postDay}</span>
                 <input type="date" name="happens_on" class="flight-input">
               </label>
+              <div role="group" aria-describedby="post-times-note" class="grid gap-x-3.5 gap-y-1 grid-cols-2 sm:col-span-2">
+                <label class="grid gap-1 min-w-0 text-[0.82rem]"><span>{t:farmEditor.postStarts}</span><input type="time" name="starts_at" class="min-w-0 w-full flight-input"></label>
+                <label class="grid gap-1 min-w-0 text-[0.82rem]"><span>{t:farmEditor.postEnds}</span><input type="time" name="ends_at" class="min-w-0 w-full flight-input"></label>
+                <p id="post-times-note" class="col-span-2 m-0 console-note">{t:farmEditor.postTimesNote}</p>
+              </div>
               <label class="grid gap-1 sm:col-span-2 text-[0.82rem]">
                 <span>{t:farmEditor.postTitle}</span>
                 <input type="text" name="title" minlength="3" maxlength="140" required class="flight-input">
@@ -576,6 +630,40 @@ onDestroy(() => {
                   </li>
                 @endforeach
               </ul>
+            @endif
+          </section>
+
+          <section id="questions" aria-labelledby="questions-title" class="mt-4 console-panel scroll-mt-24">
+            <h2 id="questions-title" class="console-panel-title">{t:farmEditor.questionsTitle}</h2>
+            <p class="mt-1 console-note">{t:farmEditor.questionsNote}</p>
+            @if (questions.length)
+              <ul class="grid gap-6 mt-4 p-0 list-none">
+                @foreach (questions as question)
+                  <li>
+                    <p class="flex flex-wrap gap-x-3 items-baseline text-[0.84rem] text-[var(--text-3)]">
+                      <strong class="text-[var(--text)]">{{ question.person || copy.farms.somebody }}</strong>
+                      <span>{{ question.day }}</span>
+                      @if (!question.answeredAt)
+                        <span class="font-semibold text-[var(--accent)]">{t:farmEditor.questionWaits}</span>
+                      @endif
+                    </p>
+                    <p id="question-{{ question.id }}" class="mt-1 max-w-[68ch] text-[0.95rem] break-words whitespace-pre-line">{{ question.body }}</p>
+                    <form method="POST" action="/api/dashboard/profile/questions/{{ question.id }}/answer" class="grid gap-2 mt-2.5 max-w-[68ch]">
+                      @include('form-refusal.stx')
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <textarea name="answer" rows="3" maxlength="2000" required aria-label="{t:farmEditor.answer}: {{ question.person }}, {{ question.day }}" placeholder="{t:farmEditor.answer}" class="flight-input">{{ question.answer }}</textarea>
+                      <div><button type="submit" aria-describedby="question-{{ question.id }}" class="console-chip console-chip-link">{t:farmEditor.answerSubmit}</button></div>
+                    </form>
+                    <form method="POST" action="/api/dashboard/profile/questions/{{ question.id }}/answer" data-confirm="{t:farmEditor.questionDismissConfirm}" class="mt-2">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <input type="hidden" name="dismiss" value="1">
+                      <button type="submit" aria-describedby="question-{{ question.id }}" class="console-chip">{t:farmEditor.questionDismiss}</button>
+                    </form>
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-3 console-empty">{t:farmEditor.questionsEmpty}</p>
             @endif
           </section>
 

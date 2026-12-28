@@ -2270,6 +2270,25 @@ html.dark .tech-diagram .td-label-muted {
   .photo-mosaic[data-count='5'] { grid-template: 1fr 1fr / 2fr 1fr 1fr; }
 }
 
+/* More links than fit are reached by swiping; the last one is cut off, which says so. */
+.section-links { scrollbar-width: none; }
+.section-links::-webkit-scrollbar { display: none; }
+
+/* The page's photos in a dialog: the picture as large as the window lets it be. */
+.photo-viewer { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; color: #f4f2ec; background: #0c0e0c; border: 0; }
+.photo-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.photo-viewer::backdrop { background: rgb(12 14 12 / 0.7); }
+.photo-viewer-bar, .photo-viewer-foot { display: flex; gap: 1rem; align-items: center; padding: max(0.6rem, env(safe-area-inset-top)) 1rem 0.6rem; font-size: 0.88rem; }
+.photo-viewer-foot { justify-content: space-between; padding: 0.6rem 1rem max(0.8rem, env(safe-area-inset-bottom)); }
+.photo-viewer-bar a { margin-left: auto; color: inherit; }
+.photo-viewer-foot p { flex: 1; margin: 0; text-align: center; overflow-wrap: anywhere; }
+.photo-viewer button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; font-size: 1.35rem; color: inherit; cursor: pointer; background: rgb(255 255 255 / 0.12); border: 0; border-radius: var(--r); }
+.photo-viewer button[hidden] { display: none; }
+.photo-viewer button:hover { background: rgb(255 255 255 / 0.24); }
+.photo-viewer :is(button, a):focus-visible { outline: 2px solid #f4f2ec; outline-offset: 2px; }
+.photo-viewer-stage { display: grid; place-items: center; min-height: 0; padding: 0 1rem; touch-action: pan-y pinch-zoom; }
+.photo-viewer-stage img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: var(--r-sm); }
+
 .rating-bar { display: block; height: 0.6rem; overflow: hidden; background: var(--bg-2); border-radius: 999px; }
 .rating-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
 

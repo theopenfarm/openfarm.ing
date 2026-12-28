@@ -3,6 +3,7 @@ const nodePath = require('node:path')
 const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const profiles = await import(nodePath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
+const opening = await import(nodePath.join(process.cwd(), 'app/Support/farms/hours.ts'))
 const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fields.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const reviewStore = await import(nodePath.join(process.cwd(), 'app/Support/farms/reviews.ts'))
@@ -56,7 +57,8 @@ const previousHref = result.page > 1 ? pageHref(result.page - 1) : ''
 const nextHref = result.page < result.pages ? pageHref(result.page + 1) : ''
 const countText = strings.countText(result.total, copy.farms.countOne, copy.farms.countOther)
 const pageText = strings.fillPlaceholders(copy.farms.pageOf, { page: result.page, pages: result.pages })
-const latest = !filtered && result.page === 1 ? await profiles.postsOf(null, 3) : []
+const latest = !filtered && result.page === 1 ? (await profiles.postsOf(null, 12)).filter(post => !(post.kind === 'event' && post.happensOn >= opening.farmClock(new Date()).date)).slice(0, 3) : []
+const coming = !filtered && result.page === 1 ? await profiles.upcomingEvents(null, 6) : []
 const recent = !filtered && result.page === 1 ? (await reviewStore.recentReviews(6)).map(review => ({ ...review, day: strings.formatDay(review.createdAt), starsLabel: strings.fillPlaceholders(copy.farms.starsAria, { rating: review.rating }) })) : []
 // A search or a later page is a view of the directory, not a page of its own.
 const pageNoIndex = filtered || result.page > 1
@@ -253,6 +255,17 @@ onDestroy(() => {
       <h2 class="text-[1.25rem]">{t:farms.emptyTitle}</h2>
       <p class="mt-2 max-w-[56ch] text-[0.95rem] text-[var(--text-2)]">{t:farms.emptyBody}</p>
     </div>
+  @endif
+
+  @if (coming.length)
+    <section aria-labelledby="farm-events" class="mt-14">
+      <h2 id="farm-events" class="text-[1.4rem]">{t:farms.eventsAll}</h2>
+      <div class="grid gap-7 md:grid-cols-2 lg:grid-cols-3 mt-5">
+        @foreach (coming as event)
+          @include('farm-event.stx', { event, named: true })
+        @endforeach
+      </div>
+    </section>
   @endif
 
   @if (recent.length)

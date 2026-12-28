@@ -1,0 +1,16 @@
+{{-- The page's photos, one at a time and large. `mountPhotoViewer` opens it from every `a[data-photo]`. --}}
+<dialog data-photo-viewer aria-label="{t:farms.galleryTitle}" class="photo-viewer">
+  <div class="photo-viewer-bar">
+    <span data-viewer-count aria-live="polite"></span>
+    <a data-viewer-original href="#" target="_blank" rel="noopener" data-stx-no-router>{t:farms.photoOriginal}</a>
+    <button type="button" autofocus data-viewer-close aria-label="{t:farms.photoClose}"><i class="i-hugeicons-cancel-01" aria-hidden="true"></i></button>
+  </div>
+  <div data-viewer-stage class="photo-viewer-stage">
+    <img data-viewer-image alt="" sizes="100vw">
+  </div>
+  <div class="photo-viewer-foot">
+    <button type="button" data-viewer-previous aria-label="{t:farms.photoPrevious}"><i class="i-hugeicons-arrow-left-01" aria-hidden="true"></i></button>
+    <p data-viewer-caption></p>
+    <button type="button" data-viewer-next aria-label="{t:farms.photoNext}"><i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></button>
+  </div>
+</dialog>

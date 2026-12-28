@@ -51,6 +51,8 @@ declare global {
   const kilometres: typeof autoImports.kilometres
   const nearestPins: typeof autoImports.nearestPins
   const mountNearMe: typeof autoImports.mountNearMe
+  const mountPhotoViewer: typeof autoImports.mountPhotoViewer
+  const mountVisitCounts: typeof autoImports.mountVisitCounts
   const indexAt: typeof autoImports.indexAt
   const momentAt: typeof autoImports.momentAt
   const frameAt: typeof autoImports.frameAt

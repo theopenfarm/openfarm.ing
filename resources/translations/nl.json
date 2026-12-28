@@ -4136,7 +4136,10 @@
       "farm_page_post_removed": "Nieuws verwijderd",
       "farm_page_released": "Openbare pagina door ons team teruggenomen",
       "farm_page_hidden": "Openbare pagina of deel ervan door ons team verborgen",
-      "other": "Andere activiteit"
+      "other": "Andere activiteit",
+      "farm_page_question_answered": "Vraag op de boerderijpagina beantwoord",
+      "farm_page_question_changed": "Antwoord op de boerderijpagina gewijzigd",
+      "farm_page_question_dismissed": "Vraag opzijgelegd"
     },
     "advisoryCategory": {
       "predator_sighting": "Roofdierwaarneming",
@@ -4442,7 +4445,8 @@
       "photo": "Een foto",
       "post": "Een bericht",
       "review": "Een beoordeling",
-      "product": "Een product"
+      "product": "Een product",
+      "question": "Een vraag"
     },
     "farmAmenity": {
       "parking": "Parkeerplaats",
@@ -4621,7 +4625,9 @@
     "farmPagesHeading": "Openbare boerderijpagina's",
     "farmPagesBody": "Een boerderij bepaalt zelf wat er op haar openbare pagina staat, en iedereen kan die lezen. Als u een boerderij volgt, ziet zij hoeveel mensen haar volgen, maar niet dat u dat doet. Als u een boerderij claimt of meldt, ziet alleen ons team wat u hebt geschreven.",
     "farmPagesReviews": "Als u een boerderij of een product beoordeelt, ziet iedereen uw voornaam, de eerste letter van uw achternaam, uw tekst, uw foto's en de datum. De plaats waar een foto is genomen, halen wij uit het bestand. U kunt een beoordeling altijd wijzigen of verwijderen.",
-    "farmPagesMap": "Kaarten komen van onze eigen server, dus geen kaartdienst krijgt te weten welke boerderij u bekijkt. Als een boerderij haar adres voor de kaart laat opzoeken, vragen wij OpenStreetMap naar dat adres. De naam van de boerderij en het account krijgt die dienst niet."
+    "farmPagesMap": "Kaarten komen van onze eigen server, dus geen kaartdienst krijgt te weten welke boerderij u bekijkt. Als een boerderij haar adres voor de kaart laat opzoeken, vragen wij OpenStreetMap naar dat adres. De naam van de boerderij en het account krijgt die dienst niet.",
+    "farmPagesQuestions": "Als u een boerderij een vraag stelt, ziet de boerderij uw voornaam en de eerste letter van uw achternaam. Zodra zij antwoordt, kan iedereen vraag en antwoord lezen, zonder uw naam. U kunt een vraag altijd intrekken; het antwoord verdwijnt dan mee.",
+    "farmPagesCounts": "We tellen per dag hoe vaak de pagina van een boerderij wordt geopend en hoe vaak route, contactgegevens en links worden gebruikt, en tonen de boerderij deze aantallen. We bewaren niet wie het was en zetten daarvoor niets op uw apparaat."
   },
   "emergencyPage": {
     "title": "Pas voor hulpdiensten",
@@ -7049,7 +7055,8 @@
       "photo": "Een foto",
       "post": "Een bericht",
       "review": "Een beoordeling",
-      "product": "Een product"
+      "product": "Een product",
+      "question": "Een vraag"
     },
     "reasons": {
       "wrong": "de gegevens kloppen niet",
@@ -7063,7 +7070,9 @@
     "staffClaim": "Er wacht een aanvraag voor een boerderij",
     "staffListing": "Er wacht een voorgestelde boerderij",
     "staffReport": "Er wacht een melding",
-    "reviewProductBody": "{person} gaf {product} {rating} van de 5 sterren."
+    "reviewProductBody": "{person} gaf {product} {rating} van de 5 sterren.",
+    "question": "Iemand heeft een vraag aan {farm}",
+    "answer": "{farm} heeft uw vraag beantwoord"
   },
   "farmEmails": {
     "codeSubject": "Uw code voor {farm} op {appName}",
@@ -7179,7 +7188,6 @@
     "claimCta": "Deze boerderij claimen",
     "contactTitle": "Contact",
     "hoursTitle": "Openingstijden",
-    "openNow": "Nu open",
     "closedNow": "Nu gesloten",
     "closed": "Gesloten",
     "founded": "Opgericht",
@@ -7273,7 +7281,42 @@
     "errReviewPhoto": "We kunnen die foto niet lezen. Kies een andere.",
     "errReviewPhotoFull": "Een beoordeling heeft plaats voor vier foto's. Verwijder er eerst een.",
     "errHelpfulOwn": "U kunt niet stemmen op uw eigen beoordeling of op die van uw eigen boerderij.",
-    "call": "Bellen"
+    "call": "Bellen",
+    "openUntil": "Open tot {time} uur",
+    "opensToday": "Gesloten, opent om {time} uur",
+    "opensTomorrow": "Gesloten, opent morgen om {time} uur",
+    "opensOn": "Gesloten, opent weer: {day}, {time} uur",
+    "specialDay": "Deze week anders",
+    "specialTitle": "Feestdagen en pauzes",
+    "eventsTitle": "Agenda",
+    "eventsAll": "Agenda van de boerderijen",
+    "eventFrom": "vanaf {from} uur",
+    "eventFromTo": "{from} tot {until} uur",
+    "addToCalendar": "Zet in agenda",
+    "allToCalendar": "Zet alles in agenda",
+    "jumpLabel": "Op deze pagina",
+    "jumpAbout": "Over de boerderij",
+    "jumpVisit": "Tijden en contact",
+    "visitorPhotos": "Van bezoekers",
+    "photoOriginal": "Origineel openen",
+    "photoClose": "Sluiten",
+    "photoPrevious": "Vorige foto",
+    "photoNext": "Volgende foto",
+    "questionsTitle": "Vragen",
+    "questionsEmpty": "Nog geen vraag beantwoord. Stel de eerste.",
+    "questionsWaiting": "Wachten op antwoord van de boerderij",
+    "questionRemove": "Vraag intrekken",
+    "ask": "Vraag de boerderij iets",
+    "askSignIn": "Log in om een vraag te stellen",
+    "askBody": "Uw vraag",
+    "askNote": "Zodra de boerderij antwoordt, staat allebei hier voor iedereen, zonder uw naam. Tot die tijd ziet alleen de boerderij de vraag, met uw voornaam en de eerste letter van uw achternaam.",
+    "askSubmit": "Vraag versturen",
+    "okAsked": "Uw vraag is onderweg. We laten het u weten als de boerderij antwoordt.",
+    "okQuestionRemoved": "Uw vraag is ingetrokken.",
+    "errQuestionUnclaimed": "Nog niemand beheert deze pagina, dus niemand kan antwoorden.",
+    "errQuestionOwn": "U werkt op deze boerderij en kunt haar hier daarom niets vragen.",
+    "errQuestionInvalid": "Schrijf uw vraag in 8 tot 500 tekens.",
+    "errQuestionWaiting": "Er wachten al drie vragen van u bij deze boerderij."
   },
   "farmSuggest": {
     "title": "Een boerderij voorstellen",
@@ -7473,7 +7516,7 @@
     "errPhoto": "We kunnen die foto niet lezen. Kies een andere.",
     "errGalleryFull": "De galerij is vol. Verwijder eerst een foto.",
     "errPhotoFull": "Er is geen ruimte voor meer foto's in berichten. Verwijder eerst een ouder bericht.",
-    "errPost": "Geef een titel en een tekst, en een dag bij een evenement.",
+    "errPost": "Geef een titel en een tekst, en een dag bij een evenement. Een eindtijd heeft een eerder begin nodig.",
     "errTooMany": "Dat is genoeg nieuws voor vandaag. Uw volgers krijgen van elk bericht een melding.",
     "errGone": "Dat staat niet meer op uw pagina.",
     "catalogTitle": "Producten",
@@ -7516,7 +7559,42 @@
     "errProductsFull": "Er is plaats voor 40 producten. Verwijder er eerst een.",
     "errPosition": "Zet eerst de speld, of geef een breedte- en lengtegraad op.",
     "errAddressMissing": "Sla eerst uw plaats op, en liefst ook uw straat.",
-    "errAddressUnknown": "We hebben dat adres niet gevonden. Zet de speld zelf."
+    "errAddressUnknown": "We hebben dat adres niet gevonden. Zet de speld zelf.",
+    "okAnswered": "Uw antwoord is opgeslagen en staat op uw pagina.",
+    "okQuestionDismissed": "De vraag is opzijgelegd.",
+    "errSpecial": "Geef elke pauze een eerste dag, een laatste dag die niet eerder valt, en tijden als 9:00-12:00 of geen. Geen dag mag dubbel voorkomen.",
+    "errAnswer": "Schrijf eerst een antwoord.",
+    "specialTitle": "Feestdagen en pauzes",
+    "specialNote": "Dagen die afwijken van uw gewone week. Zonder tijden bent u gesloten. Na het opslaan komen er rijen bij; maak de eerste dag leeg om er een te verwijderen.",
+    "specialRow": "Bijzondere dagen {number}",
+    "specialFrom": "Eerste dag",
+    "specialUntil": "Laatste dag, als die later is",
+    "specialHours": "Tijden",
+    "specialClosed": "Gesloten",
+    "specialReason": "Reden, als u wilt",
+    "specialReasonPlaceholder": "Kerstmis",
+    "postStarts": "Begint om",
+    "postEnds": "Eindigt om",
+    "postTimesNote": "Alleen voor evenementen. Laat beide leeg voor de hele dag.",
+    "questionsTitle": "Vragen",
+    "questionsNote": "Met uw antwoord staat de vraag voor iedereen op uw pagina, zonder de naam van de persoon.",
+    "questionsEmpty": "Nog niemand heeft u iets gevraagd.",
+    "questionsOpenOne": "{count} vraag wacht op uw antwoord",
+    "questionsOpenOther": "{count} vragen wachten op uw antwoord",
+    "questionWaits": "Wacht",
+    "answer": "Uw antwoord",
+    "answerSubmit": "Antwoord plaatsen",
+    "questionDismiss": "Opzijleggen",
+    "questionDismissConfirm": "Deze vraag opzijleggen? Zij verdwijnt met uw antwoord van uw pagina en uit deze lijst.",
+    "visitsTitle": "De afgelopen 30 dagen",
+    "visitsBefore": "{count} in de 30 dagen ervoor",
+    "visitsNote": "We tellen zonder cookies en bewaren niets over uw bezoekers. Wie twee keer komt, telt twee keer. Bezoeken van uw eigen team tellen niet mee.",
+    "visits": {
+      "views": "Paginaweergaven",
+      "directions": "Route opgevraagd",
+      "contacts": "Telefoon of e-mail gekozen",
+      "links": "Uw links geopend"
+    }
   },
   "farmCommunity": {
     "title": "Aanvragen en meldingen",

@@ -5,6 +5,9 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const profiles = await import(nodePath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
 const fields = await import(nodePath.join(process.cwd(), 'app/Support/farms/fields.ts'))
 const present = await import(nodePath.join(process.cwd(), 'app/Support/farms/present.ts'))
+const opening = await import(nodePath.join(process.cwd(), 'app/Support/farms/hours.ts'))
+const questionStore = await import(nodePath.join(process.cwd(), 'app/Support/farms/questions.ts'))
+const sharePictures = await import(nodePath.join(process.cwd(), 'app/Support/farms/share-picture.ts'))
 const community = await import(nodePath.join(process.cwd(), 'app/Support/farms/community.ts'))
 const farmRequest = await import(nodePath.join(process.cwd(), 'app/Support/farms/request.ts'))
 const photoSizes = await import(nodePath.join(process.cwd(), 'app/Support/farms/photo-sizes.ts'))
@@ -43,6 +46,8 @@ const okText = {
   reported: '{t:farms.okReported}',
   helpful: '{t:farms.okHelpful}',
   unhelpful: '{t:farms.okUnhelpful}',
+  asked: '{t:farms.okAsked}',
+  question_removed: '{t:farms.okQuestionRemoved}',
 }[ok] ?? ''
 const errorText = {
   verify: '{t:farms.errVerify}',
@@ -54,6 +59,10 @@ const errorText = {
   review_photo_full: '{t:farms.errReviewPhotoFull}',
   helpful_own: '{t:farms.errHelpfulOwn}',
   report_invalid: '{t:farms.errReportInvalid}',
+  question_unclaimed: '{t:farms.errQuestionUnclaimed}',
+  question_own: '{t:farms.errQuestionOwn}',
+  question_invalid: '{t:farms.errQuestionInvalid}',
+  question_waiting: '{t:farms.errQuestionWaiting}',
 }[error] ?? ''
 
 const place = farm ? present.placeText(farm) : ''
@@ -62,6 +71,8 @@ const description = farm ? (farm.tagline || farm.about.slice(0, 160) || strings.
 const activeNav = 'farms'
 const pagePath = `/farms/${slug}`
 const ogCard = 'home'
+// A link to the farm is shared with the farm's own picture. A draft is not shared.
+const ogPicture = published ? sharePictures.sharePictureUrl(published) : ''
 const reviewsNarrowed = Boolean(reviewQuery.stars || reviewQuery.words || reviewQuery.product !== undefined)
 // One selection of the reviews is a view of this page, not a page of its own.
 const pageNoIndex = !published || reviewsNarrowed || reviewQuery.sort !== 'newest' || reviewQuery.page > 1
@@ -101,8 +112,11 @@ const links = farm
       { href: farm.youtube, icon: 'i-hugeicons-youtube', label: 'YouTube' },
     ].filter(link => link.href)
   : []
-const week = farm?.hours ? present.hoursRows(farm.hours) : []
-const openNow = farm?.hours ? present.isOpenNow(farm.hours) : false
+const week = farm ? opening.hoursRows(farm) : []
+const specials = farm ? opening.specialRows(farm) : []
+const state = farm ? opening.openingState(farm) : null
+const openNow = state?.open ?? false
+const stateText = state ? opening.openingText(state) : ''
 const amenities = (farm?.amenities ?? []).map(id => ({ id, icon: fields.AMENITY_ICONS[id] }))
 const practices = (farm?.practices ?? []).map(id => ({ id, icon: fields.PRACTICE_ICONS[id] }))
 const offers = (farm?.offers ?? []).map(id => ({ id, icon: fields.OFFER_ICONS[id] }))
@@ -146,11 +160,33 @@ const ratingText = farm && farm.rating !== null
   : ''
 // The head of the page: the cover, or a drawing in its place, and up to four more pictures beside it.
 const coverUrl = farm ? farm.cover ? photoUrl(farm.cover.id) : `/api/farm-profiles/${slug}/cover.svg` : ''
-const beside = farm ? farm.gallery.slice(0, 4).map(photo => ({ url: photoUrl(photo.id), small: photoUrl(photo.id, 640), set: photoSet(photo.id), alt: photo.caption || copy.farms.photoAlt })) : []
+const beside = farm ? farm.gallery.slice(0, 4).map(photo => ({ caption: photo.caption, url: photoUrl(photo.id), small: photoUrl(photo.id, 640), set: photoSet(photo.id), alt: photo.caption || copy.farms.photoAlt })) : []
 // Between 768 and 1280 pixels the picture is as high as on a wide screen, and so needs as many pixels.
 const coverSizes = beside.length === 0 ? '(min-width: 1280px) 1240px, 100vw' : `(min-width: 768px) ${beside.length === 4 ? 720 : 830}px, 100vw`
 const trees = published?.farmId ? (await treeCatalog.listPublicTreeOfferings({})).filter(tree => tree.farmId === published.farmId).slice(0, 6).map(tree => ({ ...tree, icon: treeCatalog.SPECIES_ICONS[tree.species] })) : []
 const similar = published ? await community.similarFarms(published) : []
+const visitorPictures = (farm?.visitorPhotos ?? []).map(photo => ({ url: photoUrl(photo.id), small: photoUrl(photo.id, 320), set: photoSet(photo.id), alt: strings.fillPlaceholders(copy.farms.reviewPhotoAlt, { person: photo.person || copy.farms.somebody }) }))
+const showGallery = Boolean(farm) && (farm.gallery.some(photo => photo.caption) || farm.gallery.length > 4)
+const events = farm?.events ?? []
+// An event that is still to come has its own place above the news.
+const news = (farm?.posts ?? []).filter(post => !events.some(event => event.id === post.id))
+const ownAnswered = canReview && farmer ? await questionStore.answeredFor(farm.id, Number(farmer.id)) : new Set()
+const questions = (farm?.questions ?? []).map(question => ({ ...question, own: ownAnswered.has(question.id), day: strings.formatDay(question.answeredAt) }))
+const waiting = canReview && farmer ? await questionStore.openQuestionsOf(farm.id, Number(farmer.id)) : []
+const askOpen = error.startsWith('question_')
+const showOffers = offers.length > 0 || (Boolean(farm?.products.length) && !catalog.length) || practices.length > 0 || amenities.length > 0
+const showQuestions = questions.length > 0 || canReview
+const sections = farm
+  ? [
+      farm.about ? { href: '#about-title', name: '{t:farms.jumpAbout}' } : null,
+      events.length ? { href: '#events-title', name: '{t:farms.eventsTitle}' } : null,
+      catalog.length ? { href: '#catalog-title', name: '{t:farms.catalogTitle}' } : null,
+      showGallery || visitorPictures.length ? { href: '#gallery-title', name: '{t:farms.galleryTitle}' } : null,
+      news.length ? { href: '#posts-title', name: '{t:farms.postsTitle}' } : null,
+      showQuestions && !isSample ? { href: '#questions', name: '{t:farms.questionsTitle}' } : null,
+      isSample ? null : { href: '#reviews', name: '{t:farms.reviewsTitle}' },
+    ].filter(Boolean)
+  : []
 const shareUrl = farm ? sharing.farmUrl(farm.slug) : ''
 const mailShare = farm ? `mailto:?subject=${encodeURIComponent(farm.name)}&body=${encodeURIComponent(shareUrl)}` : ''
 
@@ -164,13 +200,14 @@ const reportOpen = Boolean(reportKind) || error === 'report_invalid'
 <script client>
 import { mountPhotoPickers } from '../../functions/console-helpers'
 import { mountFarmMaps } from '../../functions/farm-map'
+import { mountPhotoViewer, mountVisitCounts } from '../../functions/farm-page'
 import { mountKeptForms } from '../../functions/keep-form'
 import { mountTreeProfileActions } from '../../functions/tree-profile'
 
 let releases: (() => void)[] = []
 
 onMount(() => {
-  releases = [mountKeptForms(), mountTreeProfileActions(), mountPhotoPickers(), mountFarmMaps()]
+  releases = [mountKeptForms(), mountTreeProfileActions(), mountPhotoPickers(), mountFarmMaps(), mountPhotoViewer(), mountVisitCounts()]
 })
 
 onDestroy(() => {
@@ -190,7 +227,7 @@ onDestroy(() => {
 @section('content')
 
 @if (farm)
-  <article class="mx-auto pb-16 pt-6 px-5 sm:pt-8 max-w-[1240px]">
+  <article @if (published && !isSample) data-visits="/api/farm-profiles/{{ farm.slug }}/visits" @endif class="mx-auto pb-16 pt-6 px-5 sm:pt-8 max-w-[1240px]">
     <nav aria-label="{t:nav.breadcrumb}" class="flex flex-wrap gap-x-2 gap-y-1 items-center text-[0.84rem] text-[var(--text-2)]">
       <a href="/farms" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.farms}</a>
       <span aria-hidden="true">/</span>
@@ -210,12 +247,12 @@ onDestroy(() => {
 
     <div class="mt-5 photo-mosaic" data-count="{{ beside.length + 1 }}">
       @if (farm.cover)
-        <a href="{{ coverUrl }}" target="_blank" rel="noopener" data-stx-no-router><img src="{{ photoUrl(farm.cover.id, 1280) }}" srcset="{{ photoSet(farm.cover.id) }}" sizes="{{ coverSizes }}" alt="{{ farm.cover.caption || copy.farms.photoAlt }}" width="1240" height="698" fetchpriority="high" decoding="async"></a>
+        <a href="{{ coverUrl }}" target="_blank" rel="noopener" data-photo data-caption="{{ farm.cover.caption }}" data-stx-no-router><img src="{{ photoUrl(farm.cover.id, 1280) }}" srcset="{{ photoSet(farm.cover.id) }}" sizes="{{ coverSizes }}" alt="{{ farm.cover.caption || copy.farms.photoAlt }}" width="1240" height="698" fetchpriority="high" decoding="async"></a>
       @else
         <img src="{{ coverUrl }}" alt="" width="960" height="540" fetchpriority="high" decoding="async">
       @endif
       @foreach (beside as photo)
-        <a href="{{ photo.url }}" target="_blank" rel="noopener" data-stx-no-router><img src="{{ photo.small }}" srcset="{{ photo.set }}" sizes="{{ beside.length === 4 ? 310 : 410 }}px" alt="{{ photo.alt }}" width="480" height="360" loading="lazy" decoding="async"></a>
+        <a href="{{ photo.url }}" target="_blank" rel="noopener" data-photo data-caption="{{ photo.caption }}" data-stx-no-router><img src="{{ photo.small }}" srcset="{{ photo.set }}" sizes="{{ beside.length === 4 ? 310 : 410 }}px" alt="{{ photo.alt }}" width="480" height="360" loading="lazy" decoding="async"></a>
       @endforeach
     </div>
 
@@ -233,14 +270,8 @@ onDestroy(() => {
             @if (farm.verifiedAt)
               <span class="inline-flex gap-1 items-center text-[var(--accent)]"><i class="i-hugeicons-checkmark-badge-01" aria-hidden="true"></i>{t:farms.verified}</span>
             @endif
-            @if (week.length)
-              <strong class="{{ openNow ? 'text-[var(--crop)]' : 'text-[var(--text-3)]' }}">
-                @if (openNow)
-                  {t:farms.openNow}
-                @else
-                  {t:farms.closedNow}
-                @endif
-              </strong>
+            @if (stateText)
+              <a href="#hours-title" class="font-bold no-underline hover:underline {{ openNow ? 'text-[var(--crop)]' : 'text-[var(--text-2)]' }}">{{ stateText }}</a>
             @endif
           </p>
           @if (ratingText)
@@ -255,10 +286,10 @@ onDestroy(() => {
       @if (phoneHref || wayThere)
         <p class="flex flex-wrap gap-x-5 gap-y-1 w-full m-0 lg:hidden text-[0.95rem]">
           @if (wayThere)
-            <a href="{{ wayThere }}" target="_blank" rel="noopener" class="inline-flex gap-2 items-center py-1.5 font-semibold"><i class="text-[1.1rem] text-[var(--accent)] i-hugeicons-directions-01" aria-hidden="true"></i>{t:farms.directions}</a>
+            <a href="{{ wayThere }}" target="_blank" rel="noopener" data-visit="directions" class="inline-flex gap-2 items-center py-1.5 font-semibold"><i class="text-[1.1rem] text-[var(--accent)] i-hugeicons-directions-01" aria-hidden="true"></i>{t:farms.directions}</a>
           @endif
           @if (phoneHref)
-            <a href="{{ phoneHref }}" class="inline-flex gap-2 items-center py-1.5 font-semibold"><i class="text-[1.1rem] text-[var(--accent)] i-hugeicons-call" aria-hidden="true"></i>{t:farms.call}</a>
+            <a href="{{ phoneHref }}" data-visit="contact" class="inline-flex gap-2 items-center py-1.5 font-semibold"><i class="text-[1.1rem] text-[var(--accent)] i-hugeicons-call" aria-hidden="true"></i>{t:farms.call}</a>
           @endif
         </p>
       @endif
@@ -288,18 +319,50 @@ onDestroy(() => {
       </div>
     </header>
 
+    @if (sections.length > 2)
+      <nav aria-label="{t:farms.jumpLabel}" class="mt-7 border-[var(--line)] border-b">
+        <ul class="section-links flex gap-x-6 m-0 p-0 list-none overflow-x-auto text-[0.92rem] whitespace-nowrap">
+          @foreach (sections as section)
+            <li><a href="{{ section.href }}" class="block py-3 no-underline text-[var(--text-2)] hover:text-[var(--accent)]">{{ section.name }}</a></li>
+          @endforeach
+          <li class="lg:hidden"><a href="#visit" class="block py-3 no-underline text-[var(--text-2)] hover:text-[var(--accent)]">{t:farms.jumpVisit}</a></li>
+        </ul>
+      </nav>
+    @endif
+
     <div class="grid gap-10 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start mt-9">
       <div class="grid gap-11 min-w-0">
         @if (farm.about)
           <section aria-labelledby="about-title">
-            <h2 id="about-title" class="text-[1.4rem]">{t:farms.aboutTitle}</h2>
+            <h2 id="about-title" class="scroll-mt-28 text-[1.4rem]">{t:farms.aboutTitle}</h2>
             <p class="mt-3 max-w-[68ch] leading-relaxed text-[1rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ farm.about }}</p>
+          </section>
+        @endif
+
+        @if (events.length)
+          <section aria-labelledby="events-title">
+            <div class="flex flex-wrap gap-3 items-baseline justify-between">
+              <h2 id="events-title" class="scroll-mt-28 text-[1.4rem]">{t:farms.eventsTitle}</h2>
+              @if (events.length > 1)
+                <a href="/api/farm-profiles/{{ farm.slug }}/events.ics" data-stx-no-router class="text-[0.84rem] text-[var(--text-2)]">{t:farms.allToCalendar}</a>
+              @endif
+            </div>
+            <div class="grid gap-7 mt-5">
+              @foreach (events as event)
+                <div>
+                  @include('farm-event.stx', { event })
+                  @if (published && !isSample && !runsIt)
+                    <a href="/farms/{{ farm.slug }}?report=post-{{ event.id }}#report" rel="nofollow" class="inline-block mt-1 ml-[4.75rem] text-[0.78rem] text-[var(--text-3)]" aria-label="{t:farms.reportThis}: {{ event.title }}">{t:farms.reportThis}</a>
+                  @endif
+                </div>
+              @endforeach
+            </div>
           </section>
         @endif
 
         @if (catalog.length)
           <section aria-labelledby="catalog-title">
-            <h2 id="catalog-title" class="text-[1.4rem]">{t:farms.catalogTitle}</h2>
+            <h2 id="catalog-title" class="scroll-mt-28 text-[1.4rem]">{t:farms.catalogTitle}</h2>
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 mt-4">
               @foreach (catalog as product)
                 @include('farm-product.stx', { product, farm, canReview })
@@ -308,9 +371,9 @@ onDestroy(() => {
           </section>
         @endif
 
-        @if (offers.length || (farm.products.length && !catalog.length) || practices.length || amenities.length)
+        @if (showOffers)
           <section aria-labelledby="offers-title">
-            <h2 id="offers-title" class="text-[1.4rem]">{t:farms.offersTitle}</h2>
+            <h2 id="offers-title" class="scroll-mt-28 text-[1.4rem]">{t:farms.offersTitle}</h2>
             @if (farm.products.length && !catalog.length)
               <p class="mt-3 max-w-[68ch] leading-relaxed text-[1rem]">{{ farm.products.join(', ') }}</p>
             @endif
@@ -341,32 +404,42 @@ onDestroy(() => {
           </section>
         @endif
 
-        @if (farm.gallery.some(photo => photo.caption) || farm.gallery.length > 4)
+        @if (showGallery || visitorPictures.length)
           <section aria-labelledby="gallery-title">
-            <h2 id="gallery-title" class="text-[1.4rem]">{t:farms.galleryTitle}</h2>
-            <ul class="grid gap-3 grid-cols-2 sm:grid-cols-3 mt-4 p-0 list-none">
-              @foreach (farm.gallery as photo)
-                <li>
-                  <a href="{{ photoUrl(photo.id) }}" target="_blank" rel="noopener" data-stx-no-router class="block">
-                    <img src="{{ photoUrl(photo.id, 640) }}" srcset="{{ photoSet(photo.id) }}" sizes="(min-width: 1024px) 240px, (min-width: 640px) 33vw, 50vw" alt="{{ photo.caption || copy.farms.photoAlt }}" width="480" height="360" loading="lazy" decoding="async" class="block w-full h-auto object-cover rounded-[10px] aspect-[4/3]">
-                  </a>
-                  @if (photo.caption)
-                    <p class="mt-1.5 text-[0.82rem] text-[var(--text-2)]">{{ photo.caption }}</p>
-                  @endif
-                </li>
-              @endforeach
-            </ul>
+            <h2 id="gallery-title" class="scroll-mt-28 text-[1.4rem]">{t:farms.galleryTitle}</h2>
+            @if (showGallery)
+              <ul class="grid gap-3 grid-cols-2 sm:grid-cols-3 mt-4 p-0 list-none">
+                @foreach (farm.gallery as photo)
+                  <li>
+                    <a href="{{ photoUrl(photo.id) }}" target="_blank" rel="noopener" data-photo data-caption="{{ photo.caption }}" data-stx-no-router class="block">
+                      <img src="{{ photoUrl(photo.id, 640) }}" srcset="{{ photoSet(photo.id) }}" sizes="(min-width: 1024px) 240px, (min-width: 640px) 33vw, 50vw" alt="{{ photo.caption || copy.farms.photoAlt }}" width="480" height="360" loading="lazy" decoding="async" class="block w-full h-auto object-cover rounded-[10px] aspect-[4/3]">
+                    </a>
+                    @if (photo.caption)
+                      <p class="mt-1.5 text-[0.82rem] text-[var(--text-2)]">{{ photo.caption }}</p>
+                    @endif
+                  </li>
+                @endforeach
+              </ul>
+            @endif
+            @if (visitorPictures.length)
+              <h3 class="mt-6 text-[1.05rem]">{t:farms.visitorPhotos}</h3>
+              <ul class="flex flex-wrap gap-2 mt-3 p-0 list-none">
+                @foreach (visitorPictures as picture)
+                  <li><a href="{{ picture.url }}" target="_blank" rel="noopener" data-photo data-caption="{{ picture.alt }}" data-stx-no-router class="block"><img src="{{ picture.small }}" srcset="{{ picture.set }}" sizes="150px" alt="{{ picture.alt }}" width="112" height="112" loading="lazy" decoding="async" class="block w-28 h-28 object-cover rounded-[10px]"></a></li>
+                @endforeach
+              </ul>
+            @endif
           </section>
         @endif
 
-        @if (farm.posts.length)
+        @if (news.length)
           <section aria-labelledby="posts-title">
             <div class="flex flex-wrap gap-3 items-baseline justify-between">
-              <h2 id="posts-title" class="text-[1.4rem]">{t:farms.postsTitle}</h2>
+              <h2 id="posts-title" class="scroll-mt-28 text-[1.4rem]">{t:farms.postsTitle}</h2>
               <a href="/api/farm-profiles/{{ farm.slug }}/updates.xml" data-stx-no-router class="text-[0.84rem] text-[var(--text-2)]">{t:farms.atomFeed}</a>
             </div>
             <div class="grid gap-8 mt-5">
-              @foreach (farm.posts as post)
+              @foreach (news as post)
                 <div>
                   @include('farm-post.stx', { post })
                   @if (published && !isSample && !runsIt)
@@ -390,8 +463,70 @@ onDestroy(() => {
           </section>
         @endif
 
+        @if (showQuestions && !isSample)
+          <section id="questions" aria-labelledby="questions-title" class="scroll-mt-28">
+            <h2 id="questions-title" class="text-[1.4rem]">{t:farms.questionsTitle}</h2>
+            @if (questions.length)
+              <ul class="grid gap-7 mt-5 p-0 list-none">
+                @foreach (questions as question)
+                  <li id="question-{{ question.id }}" class="scroll-mt-28">
+                    <h3 class="max-w-[62ch] leading-snug text-[1.02rem] break-words whitespace-pre-line">{{ question.body }}</h3>
+                    <p class="m-0 mt-2 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ question.answer }}</p>
+                    <p class="flex flex-wrap gap-x-4 gap-y-1 m-0 mt-2 text-[0.8rem] text-[var(--text-3)]">
+                      <span>{t:farms.replyFrom} {{ farm.name }}, <time datetime="{{ question.answeredAt }}">{{ question.day }}</time></span>
+                      @if (published && !runsIt && !question.own)
+                        <a href="/farms/{{ farm.slug }}?report=question-{{ question.id }}#report" rel="nofollow" class="text-[var(--text-3)]" aria-label="{t:farms.reportThis}: {{ question.body.slice(0, 60) }}">{t:farms.reportThis}</a>
+                      @endif
+                    </p>
+                    @if (question.own)
+                      <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/questions/{{ question.id }}/remove" class="mt-2">
+                        <button type="submit" aria-describedby="question-{{ question.id }}" class="cursor-pointer chip">{t:farms.questionRemove}</button>
+                      </form>
+                    @endif
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-3 text-[0.95rem] text-[var(--text-2)]">{t:farms.questionsEmpty}</p>
+            @endif
+
+            @if (waiting.length)
+              <h3 class="mt-7 text-[1.05rem]">{t:farms.questionsWaiting}</h3>
+              <ul class="grid gap-3 mt-3 p-0 list-none">
+                @foreach (waiting as question)
+                  <li class="flex flex-wrap gap-3 items-start justify-between p-4 bg-[var(--bg-2)] rounded-[10px]">
+                    <span id="waiting-{{ question.id }}" class="flex-1 min-w-[14rem] text-[0.92rem] break-words whitespace-pre-line">{{ question.body }}</span>
+                    <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/questions/{{ question.id }}/remove">
+                      <button type="submit" aria-describedby="waiting-{{ question.id }}" class="cursor-pointer chip">{t:farms.questionRemove}</button>
+                    </form>
+                  </li>
+                @endforeach
+              </ul>
+            @endif
+
+            @if (canReview && !farmer)
+              <a id="ask" href="/login?next=/farms/{{ farm.slug }}" class="mt-5 btn btn-ghost">{t:farms.askSignIn}</a>
+            @elseif (canReview && !farmer.emailVerified)
+              <p class="mt-5 text-[0.92rem] text-[var(--text-2)]">{t:farms.errVerify}</p>
+            @elseif (canReview && waiting.length < questionStore.MAX_OPEN_QUESTIONS)
+              <details id="ask" class="mt-6 console-panel scroll-mt-28" @if (askOpen) open @endif>
+                <summary class="font-semibold cursor-pointer">{t:farms.ask}</summary>
+                <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/questions" class="grid gap-3.5 mt-4">
+                  @include('form-refusal.stx')
+                  <label class="grid gap-1 text-[0.84rem]">
+                    <span>{t:farms.askBody}</span>
+                    <textarea name="body" rows="3" minlength="8" maxlength="500" required aria-describedby="ask-note" class="flight-input"></textarea>
+                  </label>
+                  <p id="ask-note" class="m-0 console-note">{t:farms.askNote}</p>
+                  <div><button type="submit" class="btn btn-primary">{t:farms.askSubmit}</button></div>
+                </form>
+              </details>
+            @endif
+          </section>
+        @endif
+
         @if (!isSample)
-          <section id="reviews" aria-labelledby="reviews-title" class="scroll-mt-24">
+          <section id="reviews" aria-labelledby="reviews-title" class="scroll-mt-28">
             <h2 id="reviews-title" class="text-[1.4rem]">{t:farms.reviewsTitle}</h2>
             @if (rated)
               <div class="grid gap-x-10 gap-y-4 sm:grid-cols-[auto_1fr] items-center mt-4 max-w-[42rem]">
@@ -444,7 +579,7 @@ onDestroy(() => {
             @if (reviews.length)
               <ol class="grid mt-5 p-0 list-none">
                 @foreach (reviews as review)
-                  <li id="review-{{ review.id }}" class="py-6 border-[var(--line-soft)] border-t scroll-mt-24">
+                  <li id="review-{{ review.id }}" class="py-6 border-[var(--line-soft)] border-t scroll-mt-28">
                     <p class="flex flex-wrap gap-x-3 gap-y-1 items-center m-0 text-[0.86rem] text-[var(--text-3)]">
                       <strong class="text-[0.98rem] text-[var(--text)]">
                         @if (review.person)
@@ -469,7 +604,7 @@ onDestroy(() => {
                     @if (review.pictures.length)
                       <ul class="flex flex-wrap gap-2 mt-3 p-0 list-none">
                         @foreach (review.pictures as picture)
-                          <li><a href="{{ picture.url }}" target="_blank" rel="noopener" data-stx-no-router class="block"><img src="{{ picture.small }}" srcset="{{ picture.set }}" sizes="176px" alt="{{ picture.alt }}" width="132" height="132" loading="lazy" decoding="async" class="block w-[8.25rem] h-[8.25rem] object-cover rounded-[10px]"></a></li>
+                          <li><a href="{{ picture.url }}" target="_blank" rel="noopener" data-photo data-caption="{{ picture.alt }}" data-stx-no-router class="block"><img src="{{ picture.small }}" srcset="{{ picture.set }}" sizes="176px" alt="{{ picture.alt }}" width="132" height="132" loading="lazy" decoding="async" class="block w-[8.25rem] h-[8.25rem] object-cover rounded-[10px]"></a></li>
                         @endforeach
                       </ul>
                     @endif
@@ -521,7 +656,7 @@ onDestroy(() => {
             @elseif (canReview && !farmer.emailVerified)
               <p class="mt-5 text-[0.92rem] text-[var(--text-2)]">{t:farms.errVerify}</p>
             @elseif (canReview)
-              <details id="write" class="mt-6 console-panel scroll-mt-24" @if (writeOpen) open @endif>
+              <details id="write" class="mt-6 console-panel scroll-mt-28" @if (writeOpen) open @endif>
                 <summary class="font-semibold cursor-pointer">
                   @if (mine)
                     {t:farms.reviewChange}
@@ -610,7 +745,7 @@ onDestroy(() => {
         @endif
       </div>
 
-      <aside class="grid gap-5 min-w-0">
+      <aside id="visit" class="grid gap-5 min-w-0 scroll-mt-28">
         @if (claimable)
           <section aria-labelledby="claim-title" class="console-panel">
             <h2 id="claim-title" class="text-[1.15rem]">{t:farms.claimTitle}</h2>
@@ -641,35 +776,27 @@ onDestroy(() => {
             @endif
             <ul class="grid gap-2 mt-3 p-0 list-none text-[0.94rem]">
               @if (wayThere)
-                <li><a href="{{ wayThere }}" target="_blank" rel="noopener" class="inline-flex gap-2 items-center"><i class="i-hugeicons-directions-01" aria-hidden="true"></i>{t:farms.directions}</a></li>
+                <li><a href="{{ wayThere }}" target="_blank" rel="noopener" data-visit="directions" class="inline-flex gap-2 items-center"><i class="i-hugeicons-directions-01" aria-hidden="true"></i>{t:farms.directions}</a></li>
               @endif
               @if (phoneHref)
-                <li><a href="{{ phoneHref }}" class="inline-flex gap-2 items-center"><i class="i-hugeicons-call" aria-hidden="true"></i>{{ farm.phone }}</a></li>
+                <li><a href="{{ phoneHref }}" data-visit="contact" class="inline-flex gap-2 items-center"><i class="i-hugeicons-call" aria-hidden="true"></i>{{ farm.phone }}</a></li>
               @endif
               @if (email)
-                <li><a href="mailto:{{ email }}" class="inline-flex gap-2 items-center break-all"><i class="shrink-0 i-hugeicons-mail-01" aria-hidden="true"></i>{{ email }}</a></li>
+                <li><a href="mailto:{{ email }}" data-visit="contact" class="inline-flex gap-2 items-center break-all"><i class="shrink-0 i-hugeicons-mail-01" aria-hidden="true"></i>{{ email }}</a></li>
               @endif
               @foreach (links as link)
-                <li><a href="{{ link.href }}" target="_blank" rel="noopener nofollow ugc" class="inline-flex gap-2 items-center break-all"><i class="shrink-0 {{ link.icon }}" aria-hidden="true"></i>{{ link.label }}</a></li>
+                <li><a href="{{ link.href }}" target="_blank" rel="noopener nofollow ugc" data-visit="link" class="inline-flex gap-2 items-center break-all"><i class="shrink-0 {{ link.icon }}" aria-hidden="true"></i>{{ link.label }}</a></li>
               @endforeach
             </ul>
           </section>
         @endif
 
-        @if (week.length || farm.hoursNote)
+        @if (week.length || specials.length || farm.hoursNote)
           <section aria-labelledby="hours-title" class="console-panel">
-            <div class="flex flex-wrap gap-2 items-baseline justify-between">
-              <h2 id="hours-title" class="text-[1.15rem]">{t:farms.hoursTitle}</h2>
-              @if (week.length)
-                <span class="text-[0.86rem] {{ openNow ? 'text-[var(--accent)]' : 'text-[var(--text-3)]' }}">
-                  @if (openNow)
-                    {t:farms.openNow}
-                  @else
-                    {t:farms.closedNow}
-                  @endif
-                </span>
-              @endif
-            </div>
+            <h2 id="hours-title" class="scroll-mt-28 text-[1.15rem]">{t:farms.hoursTitle}</h2>
+            @if (stateText)
+              <p class="m-0 mt-1.5 font-semibold text-[0.92rem] {{ openNow ? 'text-[var(--crop)]' : 'text-[var(--text-2)]' }}">{{ stateText }}</p>
+            @endif
             @if (week.length)
               <dl class="grid gap-x-4 gap-y-1.5 grid-cols-[auto_1fr] m-0 mt-3 text-[0.92rem]">
                 @foreach (week as row)
@@ -680,9 +807,32 @@ onDestroy(() => {
                     @else
                       {t:farms.closed}
                     @endif
+                    @if (row.special)
+                      <span class="block font-normal text-[0.78rem] text-[var(--text-3)]">{t:farms.specialDay}</span>
+                    @endif
                   </dd>
                 @endforeach
               </dl>
+            @endif
+            @if (specials.length)
+              <h3 class="mt-5 text-[0.98rem]">{t:farms.specialTitle}</h3>
+              <ul class="grid gap-2 mt-2 p-0 list-none text-[0.9rem]">
+                @foreach (specials as row)
+                  <li>
+                    <strong class="block">{{ row.days }}</strong>
+                    <span class="text-[var(--text-2)]">
+                      @if (row.times)
+                        {{ row.times }}
+                      @else
+                        {t:farms.closed}
+                      @endif
+                      @if (row.note)
+                        ({{ row.note }})
+                      @endif
+                    </span>
+                  </li>
+                @endforeach
+              </ul>
             @endif
             @if (farm.hoursNote)
               <p class="mt-3 text-[0.88rem] text-[var(--text-2)]">{{ farm.hoursNote }}</p>
@@ -700,7 +850,7 @@ onDestroy(() => {
         @endif
 
         @if (published && !isSample)
-          <details id="report" class="px-1 text-[0.88rem] scroll-mt-24" @if (reportOpen) open @endif>
+          <details id="report" class="px-1 text-[0.88rem] scroll-mt-28" @if (reportOpen) open @endif>
             <summary class="text-[var(--text-3)] cursor-pointer">{t:farms.reportTitle}</summary>
             <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/report" class="grid gap-3 mt-3">
               @include('form-refusal.stx')
@@ -732,6 +882,8 @@ onDestroy(() => {
         @endif
       </aside>
     </div>
+
+    @include('photo-viewer.stx')
 
     @if (similar.length)
       <section aria-labelledby="similar-title" class="mt-14">

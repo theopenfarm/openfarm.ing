@@ -4136,7 +4136,10 @@
       "farm_page_post_removed": "News removed",
       "farm_page_released": "Public page taken back by our team",
       "farm_page_hidden": "Public page or part of it hidden by our team",
-      "other": "Other activity"
+      "other": "Other activity",
+      "farm_page_question_answered": "Question answered on the farm page",
+      "farm_page_question_changed": "Answer changed on the farm page",
+      "farm_page_question_dismissed": "Question put aside"
     },
     "advisoryCategory": {
       "predator_sighting": "Predator sighting",
@@ -4442,7 +4445,8 @@
       "photo": "A photo",
       "post": "A post",
       "review": "A review",
-      "product": "A product"
+      "product": "A product",
+      "question": "A question"
     },
     "farmAmenity": {
       "parking": "Parking",
@@ -4621,7 +4625,9 @@
     "farmPagesHeading": "Public farm pages",
     "farmPagesBody": "A farm decides what its public page says, and everybody can read it. If you follow a farm, it sees how many people follow it and not that you do. If you claim or report a farm, only our team sees what you wrote.",
     "farmPagesReviews": "If you review a farm or a product, everybody sees your first name, the first letter of your last name, your text, your photos and the date. We remove the place a photo was taken from its file. You can change or remove a review at any time.",
-    "farmPagesMap": "Maps come from our own server, so no map service learns which farm you look at. If a farm has its address looked up for the map, we ask OpenStreetMap for that address. It learns neither the farm's name nor the account."
+    "farmPagesMap": "Maps come from our own server, so no map service learns which farm you look at. If a farm has its address looked up for the map, we ask OpenStreetMap for that address. It learns neither the farm's name nor the account.",
+    "farmPagesQuestions": "If you ask a farm a question, the farm sees your first name and the first letter of your last name. Once it answers, everybody can read the question and the answer, without your name. You can take a question back at any time, the answer with it.",
+    "farmPagesCounts": "We count per day how often a farm's page is opened and how often its directions, contact details and links are used, and show the farm these sums. We do not store who it was, and we put nothing on your device for it."
   },
   "emergencyPage": {
     "title": "First-responder pass",
@@ -7049,7 +7055,8 @@
       "photo": "A photo",
       "post": "A post",
       "review": "A review",
-      "product": "A product"
+      "product": "A product",
+      "question": "A question"
     },
     "reasons": {
       "wrong": "the details are wrong",
@@ -7063,7 +7070,9 @@
     "staffClaim": "A farm claim is waiting",
     "staffListing": "A suggested farm is waiting",
     "staffReport": "A report is waiting",
-    "reviewProductBody": "{person} gave {product} {rating} of 5 stars."
+    "reviewProductBody": "{person} gave {product} {rating} of 5 stars.",
+    "question": "Somebody asked {farm} something",
+    "answer": "{farm} answered your question"
   },
   "farmEmails": {
     "codeSubject": "Your code for {farm} on {appName}",
@@ -7179,7 +7188,6 @@
     "claimCta": "Claim this farm",
     "contactTitle": "Contact",
     "hoursTitle": "Opening hours",
-    "openNow": "Open now",
     "closedNow": "Closed now",
     "closed": "Closed",
     "founded": "Founded",
@@ -7273,7 +7281,42 @@
     "errReviewPhoto": "We cannot read that photo. Choose another.",
     "errReviewPhotoFull": "A review has room for four photos. Remove one first.",
     "errHelpfulOwn": "You cannot vote for your own review, or for reviews of your own farm.",
-    "call": "Call"
+    "call": "Call",
+    "openUntil": "Open until {time}",
+    "opensToday": "Closed, opens at {time}",
+    "opensTomorrow": "Closed, opens tomorrow at {time}",
+    "opensOn": "Closed, opens {day} at {time}",
+    "specialDay": "Differs this week",
+    "specialTitle": "Holidays and breaks",
+    "eventsTitle": "Coming up",
+    "eventsAll": "Coming up on the farms",
+    "eventFrom": "from {from}",
+    "eventFromTo": "{from} to {until}",
+    "addToCalendar": "Add to calendar",
+    "allToCalendar": "Add all to calendar",
+    "jumpLabel": "On this page",
+    "jumpAbout": "About",
+    "jumpVisit": "Hours and contact",
+    "visitorPhotos": "From visitors",
+    "photoOriginal": "Open the original",
+    "photoClose": "Close",
+    "photoPrevious": "Previous photo",
+    "photoNext": "Next photo",
+    "questionsTitle": "Questions",
+    "questionsEmpty": "No questions answered yet. Ask the first one.",
+    "questionsWaiting": "Waiting for the farm's answer",
+    "questionRemove": "Take the question back",
+    "ask": "Ask the farm something",
+    "askSignIn": "Sign in to ask a question",
+    "askBody": "Your question",
+    "askNote": "Once the farm answers, everybody can read both here, without your name. Until then only the farm sees it, with your first name and the first letter of your last name.",
+    "askSubmit": "Send the question",
+    "okAsked": "Your question is on its way. We tell you when the farm answers.",
+    "okQuestionRemoved": "Your question is taken back.",
+    "errQuestionUnclaimed": "Nobody runs this page yet, so nobody could answer.",
+    "errQuestionOwn": "You work on this farm, so you cannot ask it here.",
+    "errQuestionInvalid": "Write your question in 8 to 500 characters.",
+    "errQuestionWaiting": "Three of your questions wait for this farm already."
   },
   "farmSuggest": {
     "title": "Suggest a farm",
@@ -7473,7 +7516,7 @@
     "errPhoto": "We cannot read that photo. Choose another.",
     "errGalleryFull": "The gallery is full. Remove a photo first.",
     "errPhotoFull": "There is no room for more photos in posts. Remove an older post first.",
-    "errPost": "Give a title and a text, and a day for an event.",
+    "errPost": "Give the post a title and a text, and an event its day. An end time needs an earlier start.",
     "errTooMany": "That is enough news for today. Your followers hear about each post.",
     "errGone": "That is no longer on your page.",
     "catalogTitle": "Products",
@@ -7516,7 +7559,42 @@
     "errProductsFull": "There is room for 40 products. Remove one first.",
     "errPosition": "Set the pin first, or give a latitude and a longitude.",
     "errAddressMissing": "Save your town first, and best your street too.",
-    "errAddressUnknown": "We did not find that address. Set the pin yourself."
+    "errAddressUnknown": "We did not find that address. Set the pin yourself.",
+    "okAnswered": "Your answer is saved and on your page.",
+    "okQuestionDismissed": "The question is put aside.",
+    "errSpecial": "Give each break a first day, a last day that is not before it, and hours like 9:00-12:00 or none. No two may share a day.",
+    "errAnswer": "Write an answer first.",
+    "specialTitle": "Holidays and breaks",
+    "specialNote": "Days that differ from your usual week. Without hours, you are closed. Save to get more rows; clear the first day to remove one.",
+    "specialRow": "Special days {number}",
+    "specialFrom": "First day",
+    "specialUntil": "Last day, if later",
+    "specialHours": "Hours",
+    "specialClosed": "Closed",
+    "specialReason": "Reason, if you like",
+    "specialReasonPlaceholder": "Christmas",
+    "postStarts": "Begins at",
+    "postEnds": "Ends at",
+    "postTimesNote": "For events only. Leave both empty for the whole day.",
+    "questionsTitle": "Questions",
+    "questionsNote": "Your answer puts the question on your page for everybody, without the person's name.",
+    "questionsEmpty": "Nobody has asked you anything yet.",
+    "questionsOpenOne": "{count} question waits for your answer",
+    "questionsOpenOther": "{count} questions wait for your answer",
+    "questionWaits": "Waiting",
+    "answer": "Your answer",
+    "answerSubmit": "Publish the answer",
+    "questionDismiss": "Put aside",
+    "questionDismissConfirm": "Put this question aside? It leaves your page and this list, with your answer.",
+    "visitsTitle": "The last 30 days",
+    "visitsBefore": "{count} in the 30 days before",
+    "visitsNote": "We count without cookies and store nothing about your visitors. Somebody who comes twice counts twice. Visits by your own team do not count.",
+    "visits": {
+      "views": "Page views",
+      "directions": "Asked for directions",
+      "contacts": "Tapped phone or email",
+      "links": "Opened your links"
+    }
   },
   "farmCommunity": {
     "title": "Claims and reports",
