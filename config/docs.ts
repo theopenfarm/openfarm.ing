@@ -143,11 +143,26 @@ body,
   font-size: 0.85em;
 }
 
+/* The page color of the emails themselves (resources/components/Email/MailLayout.stx). */
 .bp-doc .bp-email-rendered {
   width: 100%;
-  min-height: 290px;
+  height: 860px;
   border: 0;
-  background: #ffffff;
+  background: #f3f5ef;
+}
+
+.dark .bp-doc .bp-email-rendered {
+  background: #0c0f0b;
+}
+
+.bp-doc .bp-email-dots i {
+  background: var(--bp-c-text-3);
+  opacity: 0.35;
+}
+
+/* The email is the picture; its words stay one click away. */
+.bp-doc .bp-email-copy > summary {
+  color: var(--bp-c-text-2);
 }
 
 .bp-doc .badge {
@@ -232,7 +247,8 @@ const config: BunPressOptions = {
       mega: true,
       columns: 2,
       items: [
-        { text: 'Notifications & alerts', link: '/guide/notifications', description: 'Every email, Web Push, Live Activity, SSE, and webhook preview' },
+        { text: 'Notifications & alerts', link: '/guide/notifications', description: 'Push, Live Activities, SSE, quiet hours, and webhooks' },
+        { text: 'Every email', link: '/guide/emails', description: 'Each email as it arrives, light and dark' },
         { text: 'Farm security', link: '/guide/farm-security', description: 'Modes, lone-worker timers, and deputy escalation' },
         { text: 'Cyber-physical security', link: '/guide/cyber-physical-security', description: 'Zero-trust edge hardware, SIEM, and GDPR governance' },
         { text: 'Compliance matrix', link: '/guide/regulatory-compliance', description: 'EU aviation, agronomy, and livestock rules mapped to code' },
@@ -331,6 +347,7 @@ const config: BunPressOptions = {
             { text: 'The farmer console', link: '/guide/dashboard' },
             { text: 'Farm pages', link: '/guide/farm-pages' },
             { text: 'Notifications & alerts', link: '/guide/notifications' },
+            { text: 'Every email', link: '/guide/emails' },
             { text: 'The field map', link: '/guide/field-map' },
             { text: 'Agronomy & EU compliance', link: '/guide/agronomy-compliance' },
             { text: 'Regulatory compliance matrix', link: '/guide/regulatory-compliance' },

@@ -62,7 +62,8 @@ workflow as a field-proven aerial operation.
 | Run this repository locally | [Quickstart](/guide/quickstart) |
 | Use the farmer console | [The farmer console](/guide/dashboard) and [The field map](/guide/field-map) |
 | Give a farm a public page or claim one | [Farm pages](/guide/farm-pages) |
-| Preview every email, push & Live Activity | [Notifications, alerts & Live Activities](/guide/notifications) |
+| See every email as it arrives | [Every email](/guide/emails) |
+| Understand alerts, push & Live Activities | [Notifications, alerts & Live Activities](/guide/notifications) |
 | Understand the codebase & models | [Architecture](/guide/architecture) and [Commands](/guide/commands) |
 | Know how a capability works | [Capabilities](/features/) |
 | Know what it costs to build | [Build guide](/build/) and [Costs](/build/costs) |

@@ -36,6 +36,7 @@ export const CONTRACT_TESTS = [
   'docs-figures',
   'docs-hygiene',
   'docs-notifications-showcase',
+  'email-previews',
   'enum-labels',
   'fleet-agronomy-fmis',
   'missed-jobs',

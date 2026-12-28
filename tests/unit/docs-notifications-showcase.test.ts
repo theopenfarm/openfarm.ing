@@ -49,6 +49,8 @@ describe('BunPress notifications documentation showcase', () => {
       'easa_occurrence',
       'gdpr_breach',
       'gdpr_dsar',
+      'webhook_paused',
+      'api_key',
     ]
     for (const code of upkeepCodes)
       expect(md).toContain(`\`${code}\``)
@@ -83,27 +85,27 @@ describe('BunPress notifications documentation showcase', () => {
     expect(md).not.toMatch(/\u2014| \u2013 /)
   })
 
-  it('renders every email, email-html, sms, badge, alert, container, and code-group through BunPress markdownToHtml', async () => {
+  it('links every email to where the guide shows it', () => {
+    const shown = readFileSync(resolve(ROOT, 'docs/guide/emails.md'), 'utf8')
+    const sections = new Set([...shown.matchAll(/^#{2,3} (.+)$/gm)].map(([, title]) => title!.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-')))
+    const links = [...md.matchAll(/\/guide\/emails#([a-z-]+)/g)].map(([, section]) => section!)
+    expect(links.length).toBeGreaterThanOrEqual(25)
+    expect(links.filter(section => !sections.has(section))).toEqual([])
+    // Typed copies of the emails drifted from what was sent. The real ones have their own page.
+    expect(md).not.toContain('```email')
+  })
+
+  it('renders sms, badge, alert, container, and code-group through BunPress markdownToHtml', async () => {
     const { html, frontmatter } = await markdownToHtml(md, resolve(ROOT, 'docs'))
     expect(frontmatter.title).toContain('Notifications')
 
-    const emailCards = html.match(/class="bp-email bp-message"/g) ?? []
-    const renderedIframes = html.match(/class="bp-email-rendered"/g) ?? []
     const smsCards = html.match(/class="bp-message bp-sms"/g) ?? []
-    const varChips = html.match(/class="bp-message-var"/g) ?? []
-    const emailButtons = html.match(/class="bp-email-button"/g) ?? []
-
-    expect(emailCards.length).toBeGreaterThanOrEqual(25)
-    expect(renderedIframes.length).toBeGreaterThanOrEqual(3)
     expect(smsCards.length).toBeGreaterThanOrEqual(1)
-    expect(varChips.length).toBeGreaterThanOrEqual(20)
-    expect(emailButtons.length).toBeGreaterThanOrEqual(10)
 
     expect(html).toContain('class="badge badge-danger"')
     expect(html).toContain('class="badge badge-warning"')
     expect(html).toContain('class="badge badge-tip"')
     expect(html).toContain('class="bp-sms-meta"')
     expect(html).toContain('code-group-tab')
-    expect(html).toContain('sandbox=""')
   })
 })

@@ -33,6 +33,7 @@
     "desktop:publish": "bun scripts/publish-desktop-pantry.ts",
     "build": "./buddy build",
     "build:farm-map": "bun scripts/build-farm-map.ts",
+    "build:email-previews": "bun scripts/build-email-previews.ts",
     "prod": "./buddy build",
     "deploy": "./buddy deploy",
     "lint": "./buddy lint",
