@@ -53,7 +53,7 @@ adopters, developers, volunteers, or emergency responders directly:
 | `/playground/agronomy` | Public agronomy lab: set weather, date, crop state, axle load, and dock charge and run 18 calculators on an example farm |
 | `/trees`, `/trees/{slug}`, `/my-trees` | Public orchard tree adoption catalog, individual tree journal profiles, recurring Stripe-backed tree adoption checkout, and the adopter's subscription & harvest-box portal |
 | `/farms`, `/farms/{slug}`, `/farms/suggest`, `/farms/claim`, `/following` | The [farm directory](/guide/farm-pages): search, a farm's page with news and reviews, suggesting and claiming a farm, and news from the farms somebody follows |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 458 documented operations across 438 paths |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 467 documented operations across 447 paths |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads, 1-tap Mark Rescued controls, and post-mowing fawn release confirmation |
 | `/emergency/{token}` | Expiring zero-login first-responder (`Feuerwehr`, vet, police) pass showing gate coordinates, contact details, water access, chemical store, and battery isolation notes |
 

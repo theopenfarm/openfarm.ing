@@ -19,7 +19,7 @@
 - [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (94 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 458 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 467 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -67,7 +67,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (458)
+## HTTP API Operations (467)
 - `GET /api/csrf`: Set the CSRF cookie before an unsafe request (204, no body)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
@@ -141,22 +141,31 @@
 - `POST /api/dashboard/trees/shipments/bulk`: Bulk-advance open harvest boxes on a holding to packed or shipped
 - `GET /api/dashboard/trees/shipments/export`: Export holding harvest shipments as a formula-safe CSV shipping manifest
 - `POST /api/dashboard/trees/shipments/{id}`: Update harvest, packing, or carrier tracking status of a tree shipment
-- `GET /api/farm-profiles`: Search the public farm directory by name, region, practice or offer
+- `GET /api/farm-profiles`: Search the public farm directory by name, product, region, practice, offer, rating or opening hours
+- `GET /api/farm-map/overview.svg`: Drawn map around the farms a directory search finds, as SVG
+- `GET /api/farm-map/tiles.json`: TileJSON of the farm map
+- `GET /api/farm-map/tiles/{z}/{x}/{y}`: One vector tile of the farm map
 - `POST /api/farm-profiles/suggest`: Suggest a farm for the directory, to be checked before it is listed
 - `POST /api/farm-profiles/claims/{id}/verify`: Prove an open claim on a farm with the emailed code or the file on its website
 - `POST /api/farm-profiles/claims/{id}/withdraw`: Withdraw your own open claim on a farm
-- `GET /api/farm-profiles/{slug}`: Get one farm's public page with its photos, posts and reviews
+- `GET /api/farm-profiles/{slug}`: Get one farm's public page with its products, photos, posts and reviews
 - `GET /api/farm-profiles/{slug}/updates.xml`: Atom 1.0 XML feed of what a farm posted
 - `GET /api/farm-profiles/{slug}/qr.svg`: QR code that leads to a farm's public page, as SVG
 - `GET /api/farm-profiles/{slug}/photos/{id}`: A picture from a farm's public page, as JPEG
+- `GET /api/farm-profiles/{slug}/cover.svg`: Drawn landscape for a farm without a cover photo, as SVG
+- `GET /api/farm-profiles/{slug}/map.svg`: Drawn map around a farm, or around the area it is in, as SVG
 - `POST /api/farm-profiles/{slug}/claim`: Claim a listed farm by email code, website file or a check by our team
 - `POST /api/farm-profiles/{slug}/follow`: Follow a farm, or stop with following=0
-- `POST /api/farm-profiles/{slug}/reviews`: Review a farm, or change your own review
-- `POST /api/farm-profiles/{slug}/reviews/remove`: Remove your own review of a farm
-- `POST /api/farm-profiles/{slug}/report`: Report a farm page, or a photo, post or review on it, with or without an account
+- `POST /api/farm-profiles/{slug}/reviews`: Review a farm or one of its products, or change your own review
+- `POST /api/farm-profiles/{slug}/reviews/{id}/helpful`: Say that a review was helpful, or take that back with helpful=0
+- `POST /api/farm-profiles/{slug}/reviews/remove`: Remove your own review of a farm or one of its products
+- `POST /api/farm-profiles/{slug}/report`: Report a farm page, or a photo, post, product or review on it, with or without an account
 - `POST /api/dashboard/profile`: Save one section of a holding's public page
 - `POST /api/dashboard/profile/start`: Start the public page of a holding as a draft
 - `POST /api/dashboard/profile/publish`: Put a holding's public page online, or take it offline with published=0
+- `POST /api/dashboard/profile/location`: Put a holding on the map exactly or as an area, look up its address, or take it off
+- `POST /api/dashboard/profile/products`: Add a product to a holding's public page, or change one
+- `POST /api/dashboard/profile/products/{id}/remove`: Take a product off a holding's public page
 - `POST /api/dashboard/profile/photos`: Add a cover, logo or gallery photo to a holding's public page
 - `POST /api/dashboard/profile/photos/{id}`: Caption or remove a photo on a holding's public page
 - `POST /api/dashboard/profile/posts`: Post news, a harvest, an offer or an event and tell the followers

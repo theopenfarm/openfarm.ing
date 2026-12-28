@@ -176,7 +176,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/sensor-heartbeats.test.ts` | Starter sensors wait for their first heartbeat, and the watchdog flags only sensors that went quiet |
 | `tests/unit/security-ops.test.ts` | `security:ops` never seeds a production holding |
 | `tests/unit/farm-profile-fields.test.ts` | How each part of a farm page is read from a form: hours, links, phone numbers, products and names |
-| `tests/unit/farm-pages.test.ts` | Farm pages end to end: drafts, photos, posts, follows, reviews, reports, all three ways to claim, staff decisions, export and erasure |
+| `tests/unit/farm-catalog.test.ts` | Prices, seasons, map positions and areas, pins, drawn covers and search data of farm pages, and that the built map is current |
+| `tests/unit/farm-pages.test.ts` | Farm pages end to end: drafts, photos, posts, follows, products, reviews and votes, the map, reports, all three ways to claim, staff decisions, export and erasure |
 | `tests/unit/farm-pages-render.test.ts` | Every farm page as each kind of visitor sees it, with typed text printed as text and every form outcome in words |
 | `tests/unit/team-roles.test.ts` | Each team role reaches what it was granted and nothing else, field grants stay on their fields, and a badly named holding is refused |
 | `tests/unit/security-audit-trail.test.ts` | Mode, permit, pass, incident, evidence, halt, team and API key changes each leave one audit entry with who did it and their masked address |
