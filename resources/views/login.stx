@@ -155,7 +155,7 @@ onDestroy(() => {
           <p class="mt-3 text-[0.78rem] text-[var(--text-3)]">{t:auth.socialNote}</p>
 
         <p class="mt-6 text-[0.88rem] text-[var(--text-2)]">
-          {t:auth.noAccount} <a href="/register" class="font-semibold text-[var(--accent)]">{t:auth.signUp}</a>
+          {t:auth.noAccount} <a href="/register{{ nextQuery }}" class="font-semibold text-[var(--accent)]">{t:auth.signUp}</a>
         </p>
       @endif
     </div>

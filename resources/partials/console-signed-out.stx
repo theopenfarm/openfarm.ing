@@ -9,7 +9,7 @@ const signedOutHref = (await import(require('node:path').join(process.cwd(), 'ap
     <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
     <div class="flex flex-wrap gap-3 mt-8">
       <a href="{{ signedOutHref }}" class="btn btn-primary">{t:auth.signIn}</a>
-      <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
+      <a href="{{ signedOutHref.replace('/login', '/register') }}" class="btn btn-ghost">{t:auth.signUp}</a>
     </div>
   </div>
 </section>

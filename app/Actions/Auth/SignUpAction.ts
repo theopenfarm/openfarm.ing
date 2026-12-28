@@ -5,8 +5,9 @@ import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import SendSignUpEmailJob from '../../Jobs/SendSignUpEmail'
 import { rememberAccountLocale, requestLocale } from '../../Support/account-preferences'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { seeOther, signInTarget, signUpPage, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { rememberSignUpTarget } from '../../Support/sign-up-target'
 
 const MAX_PASSWORD_LENGTH = 128
 
@@ -32,10 +33,11 @@ export default new Action({
     const email = String(request.get('email') ?? '').trim().toLowerCase()
     const password = String(request.get('password') ?? '')
     const name = String(request.get('name') ?? '').trim()
+    const next = signInTarget(request.get('next'))
 
     if (!name || name.length < 2 || name.length > 160 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       if (wantsHtml(request))
-        return seeOther('/register?e=invalid', request)
+        return seeOther(signUpPage(next, 'invalid'), request)
 
       return Response.json(
         { success: false, message: 'A valid name and email are required' },
@@ -45,7 +47,7 @@ export default new Action({
 
     if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) {
       if (wantsHtml(request))
-        return seeOther('/register?e=weak', request)
+        return seeOther(signUpPage(next, 'weak'), request)
 
       return Response.json(
         { success: false, message: 'Passwords must be between 8 and 128 characters' },
@@ -57,7 +59,7 @@ export default new Action({
     const created = await createAccount({ email, password, name })
     if (created === 'weak' || created === 'invalid') {
       if (wantsHtml(request))
-        return seeOther(`/register?e=${created}`, request)
+        return seeOther(signUpPage(next, created), request)
 
       return Response.json(
         { success: false, message: created === 'weak' ? 'That password is too easy to guess. Choose another.' : 'A valid name and email are required' },
@@ -68,13 +70,14 @@ export default new Action({
     await SendSignUpEmailJob.dispatch({ email, created: created !== 'exists', locale })
     if (created !== 'exists') {
       await rememberAccountLocale(created.id, locale)
+      rememberSignUpTarget(created.id, next)
       void Promise.resolve(dispatch('user:registered', { id: created.id, email, to: email, name, locale })).catch((err) => {
         log.warn(`[SignUpAction] welcome event dispatch failed: ${err instanceof Error ? err.message : String(err)}`)
       })
     }
 
     if (wantsHtml(request))
-      return seeOther('/login?ok=check_email', request)
+      return seeOther(`/login?ok=check_email${next ? `&next=${encodeURIComponent(next)}` : ''}`, request)
 
     return Response.json({ success: true, message: NEUTRAL_MESSAGE }, { status: 202, headers: { 'Cache-Control': 'private, no-store' } })
   },

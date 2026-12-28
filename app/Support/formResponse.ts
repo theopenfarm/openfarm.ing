@@ -167,6 +167,11 @@ export function signInPage(next: string, reason = ''): string {
   return query ? `/login?${query}` : '/login'
 }
 
+/** The page to create an account on, keeping where the visitor was headed. */
+export function signUpPage(next: string, reason = ''): string {
+  return signInPage(next, reason).replace('/login', '/register')
+}
+
 /** The sign-in page for a visitor on `url` who has to sign in to see it, leaving off one-time notices. */
 export function signInPageFor(url: string): string {
   let here: URL

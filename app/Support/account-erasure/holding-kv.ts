@@ -116,6 +116,7 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'two_factor_recovery_reveal': { kind: 'user' },
   'auth:2fa_attempts': { kind: 'transient', reason: 'keyed by a hashed sign-in challenge, gone after 10 minutes' },
   'auth:account_exists_notice': { kind: 'user' },
+  'auth:sign_up_target': { kind: 'user' },
   'auth:step_up': { kind: 'transient', reason: 'keyed by a hash of the session token or sign-in challenge, gone after 5 minutes' },
   'auth:throttle': { kind: 'transient', reason: 'keyed by a hash of the address or account tried, gone after 15 minutes' },
   'auth:known_network': { kind: 'transient', reason: 'keyed by a hash of an address and a network together, gone 30 days after the last sign-in there' },

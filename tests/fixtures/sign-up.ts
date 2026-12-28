@@ -115,4 +115,24 @@ for (const payload of resets)
 assert.deepEqual(sent.map(message => message.to), [owner])
 assert.match(sent[0]!.body, /\/nl\/reset-password\?token=/)
 
+// 6. Somebody who had to create an account on the way to a page gets there after confirming the address.
+const claimPage = '/farms/claim?farm=hof-example'
+const headed = await visible(await post('/api/auth/sign-up', { name: 'Somebody', email: 'headed@example.test', password: 'a-guessers-password-9876', next: claimPage }, 'form')) as { headers: Record<string, string> }
+const headedKnown = await visible(await post('/api/auth/sign-up', { name: 'Somebody', email: owner, password: 'a-guessers-password-9876', next: claimPage }, 'form'))
+assert.deepEqual(headedKnown, headed, 'the same for an address that has an account')
+assert.equal(headed.headers.location, `/login?ok=check_email&next=${encodeURIComponent(claimPage)}`)
+assert.equal((await post('/api/auth/sign-up', { name: 'Somebody', email: 'headed@example.test', password: 'short', next: claimPage }, 'form')).headers.get('location'), `/register?e=weak&next=${encodeURIComponent(claimPage)}`)
+const confirmBy = async (email: string) => {
+  sent.length = 0
+  await run(SendSignUpEmail, { email, created: true })
+  const path = sent[0]!.body.match(/\/api\/auth\/verify-email\/\d+\/[a-f0-9]{64}/)![0]
+  const response = await serverResponse(new Request(`${origin}${path}`, { headers: { Accept: 'text/html' } }))
+  assert(response instanceof Response)
+  return response.headers.get('location')
+}
+assert.equal(await confirmBy('headed@example.test'), `/login?ok=email_verified&next=${encodeURIComponent(claimPage)}`)
+assert.equal(await confirmBy(newcomer), '/login?ok=email_verified', 'nobody else is sent anywhere')
+await post('/api/auth/sign-up', { name: 'Somebody', email: 'lured@example.test', password: 'a-guessers-password-9876', next: 'https://elsewhere.example/' }, 'form')
+assert.equal(await confirmBy('lured@example.test'), '/login?ok=email_verified', 'never to another site')
+
 console.log(JSON.stringify({ oracle: 'sign-up' }))

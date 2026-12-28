@@ -4,6 +4,7 @@ import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { userFromNativeRequest } from '../../Support/session'
+import { takeSignUpTarget } from '../../Support/sign-up-target'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
 
@@ -15,7 +16,8 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
  * the HMAC stored for that user, consumes it once and refuses it after it
  * expires. A link is opened in a browser, so the outcome lands on the account
  * page, or on the sign-in page when nobody is signed in, as `?ok=email_verified` or `?e=verify_link`; a JSON client gets the
- * same outcome as a status code.
+ * same outcome as a status code. Somebody who was on their way to a page when
+ * they signed up goes on to it.
  */
 export default new Action({
   name: 'VerifyEmailAction',
@@ -45,6 +47,10 @@ export default new Action({
         ? seeOther(`${landing}?e=verify_link`, request)
         : Response.json({ success: false, message: result.message ?? 'Invalid verification link.' }, { status: 422, headers: PRIVATE_JSON })
     }
+
+    const next = takeSignUpTarget(userId)
+    if (html && next)
+      return seeOther(landing === '/login' ? `/login?ok=email_verified&next=${encodeURIComponent(next)}` : next, request)
 
     return html
       ? seeOther(`${landing}?ok=email_verified`, request)
