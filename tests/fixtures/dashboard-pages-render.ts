@@ -68,6 +68,7 @@ const PAGES = [
   'dashboard/notifications',
   'dashboard/planning',
   'dashboard/portfolio',
+  'dashboard/profile',
   'dashboard/seasons',
   'dashboard/security',
   'dashboard/surveys',

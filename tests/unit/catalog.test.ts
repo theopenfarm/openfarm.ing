@@ -356,6 +356,17 @@ describe('translations', () => {
         'native.mobile.security.sync',
         'native.desktop.statusWords.open',
         'native.desktop.detections.filterOpen',
+        // Farm pages: "Region", "Name", "Logo", "Website", "Text" and "Spam", and Demeter is a label's name.
+        'enums.farmPractice.demeter',
+        'enums.farmPractice.agroforestry',
+        'enums.farmReportReason.spam',
+        'farms.region',
+        'farms.sort.name',
+        'farms.contactTitle',
+        'farmEditor.photoKind.logo',
+        'farmEditor.region',
+        'farmEditor.website',
+        'farmEditor.postBody',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root

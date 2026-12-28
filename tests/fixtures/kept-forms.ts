@@ -22,7 +22,7 @@ mail.fake()
 await injectGlobalAutoImports()
 
 const ORIGIN = 'http://localhost'
-const PAGES = new Set(['login', 'register', 'dashboard', 'dashboard/fields', 'dashboard/sustainability', 'dashboard/fleet', 'dashboard/seasons', 'dashboard/security', 'dashboard/trees', 'account'])
+const PAGES = new Set(['login', 'register', 'dashboard', 'dashboard/fields', 'dashboard/sustainability', 'dashboard/fleet', 'dashboard/seasons', 'dashboard/security', 'dashboard/trees', 'dashboard/profile', 'farms/suggest', 'account'])
 
 /** The site's own page for an address, in its language. */
 async function pageAt(address: string, token: string | null): Promise<string> {
@@ -103,6 +103,12 @@ await refused('/de/dashboard/security', owner.token, '/api/security/lone-worker'
 
 const tree = { name: 'Old pear by the gate', variety: 'Conference', annual_price_eur: '2', harvest_months: 'Sep, Oct' }
 await refused('/dashboard/trees', owner.token, '/api/dashboard/trees', tree, copy('treesConsole.errInvalid'))
+
+// A farm's page and a suggested farm are long to fill in: one wrong line loses none of it.
+await submit('/api/dashboard/profile/start', { farm_id: farm.id }, { token: owner.token })
+await refused('/dashboard/profile', owner.token, '/api/dashboard/profile', { name: 'Hillside', tagline: 'Rye and hens', about: 'We grow rye.', founded_year: '3000' }, copy('farmEditor.errYear'))
+await refused('/de/dashboard/profile', owner.token, '/api/dashboard/profile/posts', { kind: 'event', title: 'Open day', body: 'Come and see the hens.' }, copy('farmEditor.errPost', 'de'))
+await refused('/farms/suggest', owner.token, '/api/farm-profiles/suggest', { name: 'Hof Nord', region: 'Bayern', town: 'Aying', source_url: 'https://list.example/nord', email: 'not an address', about: 'Sells eggs.' }, copy('farmSuggest.errContact'))
 
 // A lot is refused for its own reason, not for "a valid lot code" whatever went wrong.
 const lots = '/api/agronomy/lots'

@@ -8,6 +8,7 @@ const member = (role: string, fieldIds: number[] | null = null) => ({ id: 1, nam
 const owner = { ...member('owner'), accessVia: 'owner' } as Holding
 const ids = (holding: Holding | null, current = 'overview') => consoleMenu(holding, current).flatMap(group => group.sections.map(section => section.id))
 const every = CONSOLE_GROUPS.flatMap(group => group.sections)
+const farmers = every.filter(section => !section.staffOnly)
 
 describe('the console menu', () => {
   it('lists every console page once, each with a page behind it and a name in the menu', () => {
@@ -21,15 +22,25 @@ describe('the console menu', () => {
   })
 
   it('shows an owner, and somebody without a holding yet, everything', () => {
-    expect(ids(owner)).toEqual(every.map(section => section.id))
-    expect(ids(null)).toEqual(every.map(section => section.id))
+    expect(ids(owner)).toEqual(farmers.map(section => section.id))
+    expect(ids(null)).toEqual(farmers.map(section => section.id))
   })
 
   it('leaves out pages a role cannot open', () => {
     expect(ids(member('night_watch'))).toEqual(['overview', 'notifications', 'security', 'portfolio', 'report', 'account'])
     expect(ids(member('contractor', [3]))).toEqual(['overview', 'notifications', 'flights', 'detections', 'weather', 'fields', 'seasons', 'capabilities', 'portfolio', 'report', 'account'])
-    expect(ids(member('co_manager'))).toEqual(every.map(section => section.id).filter(id => !['planning', 'surveys', 'team'].includes(id)))
+    expect(ids(member('co_manager'))).toEqual(farmers.map(section => section.id).filter(id => !['planning', 'surveys', 'team'].includes(id)))
     expect(ids(member('nobody'))).toEqual(['overview', 'notifications', 'portfolio', 'report', 'account'])
+  })
+
+  it('lists the staff pages for staff alone, whatever the role on the holding', () => {
+    const staffPages = every.filter(section => section.staffOnly).map(section => section.id)
+    expect(staffPages).toEqual(['community'])
+    for (const holding of [owner, member('co_manager'), null]) {
+      expect(ids(holding)).not.toContain('community')
+      expect(ids(holding, 'community')).not.toContain('community')
+      expect(consoleMenu(holding, 'overview', true).flatMap(group => group.sections.map(section => section.id))).toContain('community')
+    }
   })
 
   it('keeps the page somebody is on, so the menu always says where they are', () => {

@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict'
+import process from 'node:process'
+import { assignRole, createRole } from '@stacksjs/auth/rbac'
+import { database, email as emailConfig } from '@stacksjs/config'
+import { db } from '@stacksjs/database'
+import { injectGlobalAutoImports } from '@stacksjs/server'
+import { DEMO_FARM_PAGES } from '../../app/Support/content/demo-farm-pages'
+import { moderationQueue } from '../../app/Support/farms/moderation'
+import { publishSampleFarmPages } from '../../app/Support/farms/samples'
+import { holding, read, submit, visitor } from '../support/console-visitor'
+import { renderPage, visibleText } from '../support/render-page'
+
+/**
+ * The farm pages as each kind of visitor gets them: the directory, a farm's
+ * page, claiming, following, the farm's own editor and the staff queue. What
+ * people typed is shown as text and never as markup, and every outcome a form
+ * can have is said in words on the page it leads back to.
+ */
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase, 'Private database path is required')
+assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
+assert.equal(emailConfig.default, 'capture', 'mail is captured, not sent')
+await injectGlobalAutoImports()
+
+const HOSTILE = '<img src=x onerror=alert(1)> & {{ 7 * 191 }} {t:nav.trees}'
+const markup = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, '')
+const main = (html: string) => markup(html).split('<main')[1]!.split('</main>')[0]!
+const farmView = async (slug: string, options: Parameters<typeof renderPage>[1] = {}) => main(await renderPage('farms/[slug]', { path: `farms/${slug}`, params: { slug }, ...options }))
+const safe = (html: string, where: string) => {
+  assert(!/<img src=x/i.test(html), `${where}: typed markup is not markup`)
+  assert(!html.includes('1337'), `${where}: a typed expression is not evaluated`)
+  assert(!/\{t:nav\.trees\}/.test(html), `${where}: a typed translation key is not one`)
+  assert(!/undefined|\[object Object\]|\bNaN\b|@(?:if|else|endif|foreach|include)\b|\{\{/.test(visibleText(html)), `${where}: prints no leftovers: ${/.{40}(?:undefined|\[object Object\]|\bNaN\b|@(?:if|else|endif|foreach|include)\b|\{\{).{40}/s.exec(visibleText(html))?.[0]}`)
+}
+
+const owner = await visitor('owner@example.test', { name: 'Olga Owner' })
+const guest = await visitor('guest@example.test', { name: `Greta ${HOSTILE}` })
+const agronomist = await visitor('agronomist@example.test')
+const unverified = await visitor('unverified@example.test', { verified: false })
+const staff = await visitor('staff@example.test')
+await createRole('admin')
+await assignRole({ id: staff.id }, 'admin')
+const farm = await holding(owner, 'Hof Eins', [{ name: 'Acker', hectares: 12 }])
+const FARM = `farm=${farm.id}`
+
+// Nothing there yet.
+const empty = main(await renderPage('farms'))
+assert(empty.includes('{t:farms.emptyTitle}'))
+safe(empty, 'empty directory')
+const start = main(await renderPage('dashboard/profile', { token: owner.token, query: FARM }))
+assert(start.includes('action="/api/dashboard/profile/start"') && !start.includes('name="section"'))
+
+// A page filled with the worst anybody can type.
+const edit = async (path: string, values: Record<string, string | number>) => {
+  const response = await submit(`/api/dashboard/profile${path}`, { farm_id: farm.id, ...values }, { token: owner.token })
+  assert(/[?&]ok=/.test(response.headers.get('location') ?? ''), `${path}: ${response.headers.get('location')}`)
+}
+await edit('/start', {})
+await edit('', { section: 'basics', name: `Hof Eins ${HOSTILE}`, tagline: HOSTILE, about: `${HOSTILE}\n\nSecond paragraph`, founded_year: 1893, hectares: '12,5' })
+await edit('', { section: 'contact', region: 'Bayern', town: 'Aying', street: `Weg 1 ${HOSTILE}`, postal_code: '85653', phone: '+49 8095 123', email: 'info@hof-eins.example', website: 'https://hof-eins.example/?a="b"' })
+await edit('', { section: 'offer', products: `Eggs, ${HOSTILE}`, offer_farm_shop: 1, practice_organic: 1 })
+await edit('', { section: 'hours', day_0: '0:00-23:59', hours_note: HOSTILE })
+await edit('/posts', { kind: 'event', title: HOSTILE, body: HOSTILE, happens_on: '2027-05-01' })
+
+// A draft: the farm sees it as visitors will, nobody else does.
+const slug = String((await db.selectFrom('farm_profiles').select(['slug']).where('farm_id', '=', farm.id).executeTakeFirstOrThrow()).slug)
+const draft = await farmView(slug, { token: owner.token })
+assert(draft.includes('{t:farms.previewNote}') && draft.includes('id="post-'), 'the preview has its posts too')
+for (const token of [null, guest.token, agronomist.token])
+  assert((await farmView(slug, { token })).includes('{t:farms.notFoundTitle}'))
+const editor = main(await renderPage('dashboard/profile', { token: owner.token, query: FARM }))
+safe(editor, 'editor')
+assert(editor.includes('{t:farmEditor.stateDraft}') && editor.includes('value="12.5"') && editor.includes('name="published" value="1"') && /name="offer_farm_shop" value="1"\s+checked/.test(editor) && editor.includes('/remove"'), 'the form shows what is saved')
+await edit('/publish', { published: 1 })
+
+const page = await farmView(slug)
+safe(page, 'farm page')
+for (const part of ['Second paragraph', '85653 Aying', 'href="tel:+498095123"', 'href="mailto:info@hof-eins.example"', '{t:enums.farmOffer.farm_shop}', '{t:enums.farmPractice.organic}', 'openstreetmap.org/search', '1893', '12.5 ha', '{t:farms.reviewSignIn}', 'name="reason"', 'name="email"'])
+  assert(page.includes(part), `the farm page has ${part}`)
+assert(!page.includes('{t:farms.claimCta}') && !page.includes('{t:farms.editPage}'))
+assert(!/href="javascript:/i.test(page))
+const headers: Record<string, string> = {}
+const whole = await renderPage('farms/[slug]', { path: `farms/${slug}`, params: { slug }, onHeader: (name, value) => { headers[name] = value } })
+assert.equal(headers['Cache-Control'], 'public, max-age=30, s-maxage=30, stale-while-revalidate=60', 'an edit is seen soon')
+const schemas = [...whole.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(match => JSON.parse(match[1]!) as { '@type': string, name?: string }[])
+assert(schemas.some(node => node['@type'] === 'LocalBusiness' && node.name?.startsWith('Hof Eins')), 'search engines are told about the farm')
+assert(whole.includes('type="application/atom+xml"'))
+assert((await farmView(slug, { locale: 'de' })).includes('Montag') && (await farmView(slug, { locale: 'nl' })).includes('maandag'), 'days in the page\'s language')
+
+// Who sees which buttons.
+const asOwner = await farmView(slug, { token: owner.token })
+assert(asOwner.includes('{t:farms.editPage}') && !asOwner.includes('/follow"') && !asOwner.includes('/reviews"'))
+const asGuest = await farmView(slug, { token: guest.token })
+assert(asGuest.includes('/follow"') && asGuest.includes('/reviews"') && !asGuest.includes('name="email"') && !asGuest.includes('{t:farms.editPage}'))
+assert(!(await farmView(slug, { token: unverified.token })).includes('/reviews"'))
+
+// Followed and reviewed.
+await submit(`/api/farm-profiles/${slug}/follow`, {}, { token: guest.token })
+await submit(`/api/farm-profiles/${slug}/reviews`, { rating: 4, body: `Great place. ${HOSTILE}` }, { token: guest.token })
+const reviewed = await farmView(slug, { token: guest.token })
+safe(reviewed, 'reviewed page')
+assert(reviewed.includes('name="following" value="0"') && reviewed.includes('/reviews/remove"') && reviewed.includes('\u2605\u2605\u2605\u2605\u2606') && reviewed.includes('Greta'))
+const reviewId = Number((await db.selectFrom('farm_reviews').select(['id']).executeTakeFirstOrThrow()).id)
+const reporting = await farmView(slug, { query: `report=review-${reviewId}` })
+assert(/<details id="report"[^>]*\sopen/.test(reporting) && reporting.includes(`name="subject_id" value="${reviewId}"`) && reporting.includes('{t:enums.farmReportSubject.review}'))
+const following = main(await renderPage('following', { token: guest.token }))
+safe(following, 'following')
+assert(following.includes(`/farms/${slug}`) && following.includes('id="post-'))
+assert(main(await renderPage('following', { token: owner.token })).includes('{t:following.empty}'))
+assert(!main(await renderPage('following')).includes(slug))
+const answering = main(await renderPage('dashboard/profile', { token: owner.token, query: FARM }))
+assert(answering.includes(`/reviews/${reviewId}/reply"`))
+safe(answering, 'editor with a review')
+
+// The directory and what it can be narrowed to.
+const directory = main(await renderPage('farms'))
+safe(directory, 'directory')
+assert(directory.includes(`href="/farms/${slug}"`) && directory.includes('{t:farms.latestTitle}'))
+assert(!main(await renderPage('farms', { query: 'offer=stays' })).includes(`href="/farms/${slug}"`))
+assert(main(await renderPage('farms', { query: 'q=eggs+aying&offer=farm_shop&practice=organic&region=Bayern&sort=name' })).includes(`href="/farms/${slug}"`))
+safe(main(await renderPage('farms', { query: `q=${encodeURIComponent(HOSTILE)}&region=${encodeURIComponent(HOSTILE)}` })), 'a hostile search')
+assert((await renderPage('farms', { query: 'q=eggs' })).includes('noindex'), 'a search is not a page to index')
+
+// Suggested, listed, and claimed by somebody: each step of the claim page.
+for (const token of [null, unverified.token])
+  assert(!main(await renderPage('farms/suggest', { token })).includes('name="source_url"'))
+assert(main(await renderPage('farms/suggest', { token: guest.token })).includes('name="source_url"'))
+await submit('/api/farm-profiles/suggest', { name: `Hof Zwei ${HOSTILE}`, region: 'Bayern', town: 'Erding', source_url: 'https://list.example/zwei', website: 'https://hof-zwei.example', email: 'post@hof-zwei.example', about: HOSTILE }, { token: guest.token })
+const queue = main(await renderPage('dashboard/community', { token: staff.token }))
+safe(queue, 'staff queue with a suggestion')
+const [suggested] = (await moderationQueue()).listings
+assert(queue.includes(`/api/dashboard/community/listings/${suggested!.id}"`))
+await submit(`/api/dashboard/community/listings/${suggested!.id}`, { decision: 'approve' }, { token: staff.token })
+const two = suggested!.slug
+const listed = await farmView(two)
+assert(listed.includes(`/farms/claim?farm=${two}`) && listed.includes('{t:farms.reviewsUnclaimed}'))
+assert(!listed.includes('post@hof-zwei.example'), 'the address a claim code goes to is not shown')
+assert(!JSON.stringify(await (await read(`/api/farm-profiles/${two}`)).json()).includes('post@hof-zwei.example'), 'nor in the API')
+
+const claimView = async (query: string, token: string | null) => main(await renderPage('farms/claim', { token, query }))
+assert((await claimView('', owner.token)).includes('{t:farmClaim.notOpen}'))
+assert((await claimView('farm=nowhere', null)).includes('{t:farmClaim.notOpen}'))
+assert((await claimView(`farm=${two}`, null)).includes(`/login?next=${encodeURIComponent(`/farms/claim?farm=${two}`)}`))
+const ways = await claimView(`farm=${two}`, owner.token)
+safe(ways, 'claim page')
+assert(['email', 'website', 'review'].every(method => ways.includes(`name="method" value="${method}"`)) && ways.includes('p***@hof-zwei.example') && !ways.includes('post@hof-zwei.example'))
+assert(!(await claimView(`farm=${two}`, guest.token)).includes('value="email"'), 'who suggested it is checked by staff')
+await submit(`/api/farm-profiles/${two}/claim`, { method: 'website' }, { token: owner.token })
+const file = await claimView(`farm=${two}`, owner.token)
+assert(file.includes('openfarm-claim-') && file.includes('https://hof-zwei.example/.well-known/openfarm-claim.txt') && file.includes('/withdraw"'))
+await submit(`/api/farm-profiles/${two}/claim`, { method: 'email' }, { token: owner.token })
+assert((await claimView(`farm=${two}`, owner.token)).includes('name="code"'))
+await submit(`/api/farm-profiles/${two}/claim`, { method: 'review', role: 'manager', message: `I run this farm. ${HOSTILE}` }, { token: owner.token })
+assert((await claimView(`farm=${two}`, owner.token)).includes('{t:farmClaim.reviewBody}'))
+await submit(`/api/farm-profiles/${slug}/report`, { subject: 'review', subject_id: reviewId, reason: 'offensive', details: `Not nice. ${HOSTILE}` })
+const busy = main(await renderPage('dashboard/community', { token: staff.token }))
+safe(busy, 'staff queue')
+assert(busy.includes('{t:enums.farmClaimRole.manager}') && busy.includes('{t:enums.farmReportReason.offensive}') && busy.includes('value="reject"'))
+const [claim] = (await moderationQueue()).claims
+await submit(`/api/dashboard/community/claims/${claim!.id}`, { decision: 'reject', note: 'Please send a photo of the farm sign.' }, { token: staff.token })
+assert((await claimView(`farm=${two}`, owner.token)).includes('Please send a photo of the farm sign.'), 'a refusal gives its reason')
+assert((await claimView(`farm=${slug}`, owner.token)).includes('{t:farmClaim.verifyTitle}'), 'one\'s own page can be verified')
+
+// The console: only who may.
+for (const token of [owner.token, guest.token, null]) {
+  const page = await renderPage('dashboard/community', { token })
+  assert(!main(page).includes('/api/dashboard/community/') && !page.includes('href="/dashboard/community"'), 'staff only, and nobody else is told of it')
+}
+assert(markup(await renderPage('dashboard/community', { token: staff.token })).includes('href="/dashboard/community"'))
+assert(!main(await renderPage('dashboard/profile', { token: staff.token, query: FARM })).includes('name="section"'), 'staff read a holding and change nothing on it')
+assert(!main(await renderPage('dashboard/profile')).includes('name="section"'))
+
+// Every outcome of a form is said on the page it leads back to.
+const codes: [page: string, token: string, query: string, ok: string[], e: string[]][] = [
+  ['farms/[slug]', guest.token, '', ['followed', 'unfollowed', 'reviewed', 'review_removed', 'reported'], ['verify', 'unavailable', 'review_unclaimed', 'review_own', 'review_invalid', 'report_invalid']],
+  ['farms', guest.token, '', [], ['unavailable']],
+  ['following', guest.token, '', ['followed', 'unfollowed'], ['verify']],
+  ['farms/suggest', guest.token, '', ['suggested'], ['verify', 'name', 'place', 'source', 'contact', 'known']],
+  ['farms/claim', owner.token, `farm=${two}&`, ['filed', 'withdrawn'], ['verify', 'unclaimable', 'method', 'message', 'phone', 'holding', 'too_many', 'none', 'code', 'expired', 'attempts', 'website', 'taken', 'limit']],
+  ['dashboard/profile', owner.token, `${FARM}&`, ['started', 'saved', 'saved_unverified', 'published', 'unpublished', 'photo_added', 'photo_saved', 'photo_removed', 'posted', 'post_removed', 'replied', 'claimed'], ['none', 'section', 'name', 'year', 'hectares', 'email', 'phone', 'website', 'social', 'hours', 'incomplete', 'hidden', 'photo', 'gallery_full', 'photo_full', 'post', 'too_many', 'gone', 'verify']],
+  ['dashboard/community', staff.token, '', ['approved', 'rejected', 'listed', 'declined', 'hidden', 'restored', 'dismissed', 'released'], ['gone', 'taken', 'limit', 'holding']],
+]
+// The table above is every code the actions can answer with.
+const said = new Set(codes.flatMap(([, , , ok, e]) => [...ok, ...e]))
+for (const file of new Bun.Glob('app/Actions/Farms/*.ts').scanSync()) {
+  const source = await Bun.file(file).text()
+  const answered = [
+    ...source.matchAll(/\b(?:ok|e): (?:\w+ \? )?'(\w+)'(?: : '(\w+)')?/g),
+    ...source.matchAll(/^ {2}(\w+): \{ status:/gm),
+    ...[...source.matchAll(/_ANSWERS = \{([^}]+)\}/g)].flatMap(match => [...match[1]!.matchAll(/'(\w+)'/g)]),
+  ].flatMap(match => [match[1], match[2]]).filter(code => code !== undefined)
+  assert(answered.length > 0 || file.endsWith('FarmPublicActions.ts'), `${file}: its codes are found`)
+  assert.deepEqual(answered.filter(code => !said.has(code)), [], `${file}: every code is said on a page`)
+}
+for (const [name, token, query, ok, e] of codes) {
+  const options = name === 'farms/[slug]' ? { path: `farms/${slug}`, params: { slug } } : {}
+  for (const code of ok)
+    assert(/<p role="status" class="[^"]*console-banner-ok">\s*\S/.test(main(await renderPage(name, { ...options, token, query: `${query}ok=${code}` }))), `${name}: ok=${code}`)
+  for (const code of e)
+    assert(/role="alert" class="[^"]*console-banner-error">\s*\S/.test(main(await renderPage(name, { ...options, token, query: `${query}e=${code}` }))), `${name}: e=${code}`)
+}
+
+// The made-up farms say that they are, and offer nothing that needs a real one.
+assert.equal(await publishSampleFarmPages(), 0, 'no page without its holding')
+for (const { farmSlug } of DEMO_FARM_PAGES)
+  await db.insertInto('farms').values({ user_id: staff.id, name: farmSlug, slug: farmSlug, region: 'Bayern', segment: 'arable', hectares: 40 } as never).execute()
+assert.equal(await publishSampleFarmPages(), 3)
+assert.equal(await publishSampleFarmPages(), 3, 'every deploy writes them again')
+assert.equal((await db.selectFrom('farm_profiles').select(['id']).where('source', '=', 'sample').execute()).length, 3)
+const [sample] = await db.selectFrom('farm_profiles').select(['slug']).where('source', '=', 'sample').execute() as { slug: string }[]
+const example = await farmView(sample!.slug, { token: guest.token })
+safe(example, 'example farm')
+assert(example.includes('{t:farms.sampleNote}') && !example.includes('/reviews"') && !example.includes('/report"') && !example.includes('{t:farms.claimCta}') && example.includes('<img src="/api/farm-profiles/'))
+assert(!(await renderPage('farms/[slug]', { path: `farms/${sample!.slug}`, params: { slug: sample!.slug } })).includes('LocalBusiness'), 'search engines are not told it is a business')
+
+console.log(JSON.stringify({ oracle: 'farm-pages-render' }))

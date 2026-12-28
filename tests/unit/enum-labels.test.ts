@@ -11,6 +11,7 @@ import Mission from '../../app/Models/Mission'
 import SecurityIncident from '../../app/Models/SecurityIncident'
 import SecuritySensor from '../../app/Models/SecuritySensor'
 import SurveyEvidence from '../../app/Models/SurveyEvidence'
+import { CLAIM_ROLES, FARM_OFFERS, FARM_PRACTICES, POST_KINDS, REPORT_REASONS, REPORT_SUBJECTS } from '../../app/Support/farms/fields'
 import { LOT_STAGES } from '../../app/Support/agronomy/lot-traceability'
 import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
 import { WEBHOOK_EVENT_TYPES } from '../../app/Support/integrations/webhooks'
@@ -101,6 +102,12 @@ const DOMAINS: Record<string, () => string[]> = {
   responderKind: () => [...EMERGENCY_RESPONDER_KINDS],
   // A label's key cannot hold the dot an event name has.
   webhookEvent: () => WEBHOOK_EVENT_TYPES.map(event => event.replace('.', '_')),
+  farmPractice: () => [...FARM_PRACTICES],
+  farmOffer: () => [...FARM_OFFERS],
+  farmPostKind: () => [...POST_KINDS],
+  farmClaimRole: () => [...CLAIM_ROLES],
+  farmReportReason: () => [...REPORT_REASONS],
+  farmReportSubject: () => [...REPORT_SUBJECTS],
   soloTask: () => [...SOLO_TASK_TYPES],
   killSwitchReason: () => sourceUnion('app/Support/security/feature-killswitch.ts', 'type HoldingFeatureStateReason = '),
   complianceStatus: () => sourceUnion('app/Support/security/compliance-scorecard.ts', 'type PillarStatus = '),
