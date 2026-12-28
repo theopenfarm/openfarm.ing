@@ -834,7 +834,7 @@ Your password was changed
 
 The password for your Open Farming account was changed on 15 June 2026 at 07:40. Every other device was signed out.
 
-If this was not you, reset your password now and write to no-reply@stacksjs.com.
+If this was not you, reset your password now and write to hello@openfarm.ing.
 
 Reset my password (https://openfarm.ing/forgot-password)
 ```

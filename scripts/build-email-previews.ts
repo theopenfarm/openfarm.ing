@@ -265,6 +265,8 @@ export async function buildEmailPreviews(): Promise<Map<string, EmailPreview>> {
   // The samples show the live site, whatever this machine is set up as.
   const app = config.app as { name?: string, url?: string, timezone?: string }
   const own = { name: app.name, url: app.url, timezone: app.timezone }
+  const sender = config.email.from
+  config.email.from = { name: 'Open Farming', address: 'hello@openfarm.ing' }
   Object.assign(app, { name: 'Open Farming', url: SITE, timezone: 'Europe/Berlin' })
   // Some emails print the current time, and all of them the year.
   const RealDate = Date
@@ -285,6 +287,7 @@ export async function buildEmailPreviews(): Promise<Map<string, EmailPreview>> {
   finally {
     globalThis.Date = RealDate
     Object.assign(app, own)
+    config.email.from = sender
   }
   return previews
 }
