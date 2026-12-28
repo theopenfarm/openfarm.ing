@@ -35,7 +35,7 @@ describe('the console menu', () => {
 
   it('lists the staff pages for staff alone, whatever the role on the holding', () => {
     const staffPages = every.filter(section => section.staffOnly).map(section => section.id)
-    expect(staffPages).toEqual(['community'])
+    expect(staffPages).toEqual(['community', 'staff'])
     for (const holding of [owner, member('co_manager'), null]) {
       expect(ids(holding)).not.toContain('community')
       expect(ids(holding, 'community')).not.toContain('community')

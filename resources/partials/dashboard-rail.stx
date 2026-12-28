@@ -57,6 +57,7 @@ const railNames = {
   portfolio: '{t:dashboard.portfolio}',
   report: '{t:nav.fieldReport}',
   community: '{t:dashboard.community}',
+  staff: '{t:dashboard.staff}',
   account: '{t:dashboard.settings}',
 }
 const railGroupNames = {

@@ -84,6 +84,11 @@ if (farmer?.id && !farmer.impersonation) {
   }
 }
 
+// Administrators need two factors, so an invitation may have led here.
+const invitedAsAdmin = tfaEnabled && farmer?.emailVerified
+  ? await (await import(nodePath.join(process.cwd(), 'app/Support/staff-invitations.ts'))).invitationFor(farmer.email)
+  : null
+
 const title = '{t:pageMeta.twoFactorTitle}'
 const description = '{t:pageMeta.twoFactorDesc}'
 const activeNav = 'account'
@@ -181,6 +186,9 @@ async function copyCodes(codes: string) {
           </span>
         </div>
       </section>
+    @endif
+    @if (invitedAsAdmin)
+      <p class="mt-8"><a href="/account/admin-invitation" class="btn btn-primary">{t:staffAccess.continue}</a></p>
     @endif
     <div class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <span class="chip">{t:twoFactorSetup.activeChip}</span>

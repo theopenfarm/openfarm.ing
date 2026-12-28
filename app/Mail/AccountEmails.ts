@@ -70,6 +70,27 @@ export async function sendTeamInvitationEmail({ to, locale, holding, inviter, ro
   await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
 }
 
+/** Asks somebody to become an administrator. The page behind the button tells them what is still missing. */
+export async function sendStaffInvitationEmail({ to, locale, inviter, expiresAt }: { to: string, locale: SiteLocale, inviter: string, expiresAt: string }): Promise<void> {
+  const copy = translationsFor(locale).staffInvitationEmail
+  const values = { appName: appName(), inviter: inviter || appName(), email: to, date: formatDay(expiresAt, locale) }
+  const subject = fillPlaceholders(copy.subject, values, locale)
+  const base = String(config.app.url || 'https://openfarm.ing').replace(/\/$/, '')
+  const { html, text } = await template('farm-notice', {
+    subject,
+    variables: {
+      lang: locale,
+      heading: subject,
+      intro: fillPlaceholders(copy.intro, values, locale),
+      detail: fillPlaceholders(copy.detail, values, locale),
+      buttonText: copy.button,
+      buttonUrl: localizedSiteUrl(`${/^https?:\/\//.test(base) ? base : `https://${base}`}/account/admin-invitation`, locale),
+      footer: copy.ignore,
+    },
+  })
+  await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
+}
+
 /**
  * The password reset (or first password) link, as the framework's `deliver`
  * hook. The link opens the reset page in the same language.

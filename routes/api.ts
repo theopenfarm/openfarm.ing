@@ -213,6 +213,7 @@ import { StorageHazardEvaluateAction } from '../app/Actions/Security/FarmHazardA
 import { EnergyOptimizeAction } from '../app/Actions/Fleet/FarmEnergyActions'
 import { EvidenceSanitizeAction } from '../app/Actions/Security/AuditEvidenceActions'
 import { BiosecurityEvaluateAction } from '../app/Actions/Security/FarmHazardActions'
+import { StaffInvitationAcceptAction, StaffInvitationWithdrawAction, StaffInviteAction, StaffRemoveAction } from '../app/Actions/Staff/StaffAccessActions'
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { StripeWebhookAction } from '../app/Actions/Payments/StripeWebhookAction'
 import { FarmClaimAction, FarmClaimVerifyAction, FarmClaimWithdrawAction } from '../app/Actions/Farms/FarmClaimActions'
@@ -488,6 +489,10 @@ route.post('/dashboard/profile/questions/{id}/answer', FarmQuestionAnswerAction)
 route.post('/dashboard/community/claims/{id}', FarmClaimDecideAction).skipCsrf()
 route.post('/dashboard/community/listings/{id}', FarmListingDecideAction).skipCsrf()
 route.post('/dashboard/community/reports/{id}', FarmReportDecideAction).skipCsrf()
+route.post('/dashboard/staff/invitations', StaffInviteAction).skipCsrf()
+route.post('/dashboard/staff/invitations/{id}/withdraw', StaffInvitationWithdrawAction).skipCsrf()
+route.post('/dashboard/staff/{id}/remove', StaffRemoveAction).skipCsrf()
+route.post('/account/admin-invitation/accept', StaffInvitationAcceptAction).skipCsrf()
 
 route.post('/payments/webhooks/stripe', StripeWebhookAction).parseBody(false).skipCsrf()
 route.post('/dashboard/herds', HerdCreateAction).skipCsrf()

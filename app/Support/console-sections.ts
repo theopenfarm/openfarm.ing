@@ -62,6 +62,7 @@ export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'ho
       { id: 'portfolio', href: '/dashboard/portfolio', icon: 'i-hugeicons-building-03', everyHolding: true },
       { id: 'report', href: '/field-report', icon: 'i-hugeicons-document-validation', everyHolding: true },
       { id: 'community', href: '/dashboard/community', icon: 'i-hugeicons-checkmark-badge-01', staffOnly: true, everyHolding: true },
+      { id: 'staff', href: '/dashboard/staff', icon: 'i-hugeicons-user-shield-01', staffOnly: true, everyHolding: true },
       { id: 'account', href: '/account', icon: 'i-hugeicons-user' },
     ],
   },

@@ -149,6 +149,7 @@ export const actions = {
   'Actions/Security/SustainabilityOverviewAction': '../../../app/Actions/Security/SustainabilityOverviewAction.ts',
   'Actions/Security/UspaceCheckAction': '../../../app/Actions/Security/UspaceCheckAction.ts',
   'Actions/SendWelcomeEmail': '../../../app/Actions/SendWelcomeEmail.ts',
+  'Actions/Staff/StaffAccessActions': '../../../app/Actions/Staff/StaffAccessActions.ts',
   'Actions/SubscriberEmailAction': '../../../app/Actions/SubscriberEmailAction.ts',
   'Actions/Team/TeamAccessAction': '../../../app/Actions/Team/TeamAccessAction.ts',
   'Actions/Trees/TreeAdoptionActions': '../../../app/Actions/Trees/TreeAdoptionActions.ts',

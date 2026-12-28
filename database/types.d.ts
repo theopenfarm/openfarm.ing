@@ -2392,6 +2392,19 @@ declare module '@stacksjs/database' {
       external_id: string
       user_id: number
     }
+    staff_invitations: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      email: string
+      invited_by: number
+      expires_at: string
+      accepted_at: string
+      accepted_by: number
+      withdrawn_at: string
+    }
     storage_item_tasks: {
       // columns
       id: number

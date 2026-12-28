@@ -1,0 +1,82 @@
+<script server>
+const nodePath = require('node:path')
+const authPkg = await import('@stacksjs/auth')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const invitations = await import(nodePath.join(process.cwd(), 'app/Support/staff-invitations.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+
+const title = '{t:pageMeta.adminInvitationTitle}'
+const description = '{t:pageMeta.adminInvitationDesc}'
+const activeNav = 'account'
+const pagePath = '/account/admin-invitation'
+const ogCard = 'account'
+const pageNoIndex = true
+
+const copy = strings.pageTranslations().staffAccess
+const farmer = await session.currentUser()
+// Whether an address was invited is told to its confirmed holder alone.
+const proven = Boolean(farmer?.emailVerified && !farmer.impersonation)
+const invitation = proven ? await invitations.invitationFor(farmer.email) : null
+const already = proven && !invitation ? await invitations.isAdministratorNow(Number(farmer.id)) : false
+const twoFactor = invitation ? (await authPkg.getTwoFactorState(Number(farmer.id))).enabled : false
+const introText = invitation
+  ? strings.fillPlaceholders(invitation.invitedBy ? copy.pageIntro : copy.pageIntroNobody, { inviter: invitation.invitedBy, date: strings.formatDay(invitation.expiresAt) })
+  : ''
+const noneText = farmer ? strings.fillPlaceholders(copy.pageNone, { email: farmer.email }) : ''
+
+const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const errorText = {
+  verify: '{t:farms.errVerify}',
+  two_factor: '{t:staffAccess.errTwoFactor}',
+  gone: '{t:staffAccess.errGone}',
+}[qs.queryParam(pageUrl, 'e')] ?? ''
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+<section class="mx-auto pb-20 pt-8 px-5 sm:pt-14 max-w-[720px]">
+  <h1 class="leading-[1.08] text-[1.9rem] sm:text-[2.4rem]">{t:staffAccess.pageTitle}</h1>
+
+  @if (errorText)
+    <p role="alert" class="mt-6 console-banner console-banner-error">{{ errorText }}</p>
+  @endif
+
+  @if (!farmer)
+    <p class="mt-5 leading-relaxed text-[1rem] text-[var(--text-2)]">{t:staffAccess.pageSignedOut}</p>
+    <div class="flex flex-wrap gap-3 mt-6">
+      <a href="/register?next=/account/admin-invitation" class="btn btn-primary">{t:auth.signUp}</a>
+      <a href="/login?next=/account/admin-invitation" class="btn btn-ghost">{t:auth.signIn}</a>
+    </div>
+  @elseif (!farmer.emailVerified)
+    <p class="mt-5 leading-relaxed text-[1rem] text-[var(--text-2)]">{t:farms.errVerify} <a href="/account">{t:farms.verifyLink}</a></p>
+  @elseif (invitation)
+    <p class="mt-5 leading-relaxed text-[1rem] text-[var(--text-2)] break-words">{{ introText }}</p>
+    <h2 class="mt-7 text-[1.15rem]">{t:staffAccess.pageMayTitle}</h2>
+    <ul class="mt-3 pl-5 list-disc leading-relaxed text-[0.97rem] text-[var(--text-2)]">
+      <li>{t:staffAccess.pageMayFarms}</li>
+      <li>{t:staffAccess.pageMaySee}</li>
+      <li>{t:staffAccess.pageMayAdmins}</li>
+    </ul>
+    @if (twoFactor)
+      <form method="POST" action="/api/account/admin-invitation/accept" class="mt-7">
+        <button type="submit" class="btn btn-primary">{t:staffAccess.accept}</button>
+      </form>
+    @else
+      <div class="mt-7 console-panel">
+        <h2 class="text-[1.1rem]">{t:staffAccess.twoFactorTitle}</h2>
+        <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:staffAccess.twoFactorBody}</p>
+        <a href="/two-factor/setup" class="mt-4 btn btn-primary">{t:staffAccess.turnOn}</a>
+      </div>
+    @endif
+  @elseif (already)
+    <p class="mt-5 leading-relaxed text-[1rem] text-[var(--text-2)]">{t:staffAccess.pageAlready}</p>
+    <a href="/dashboard/community" class="mt-6 btn btn-primary">{t:dashboard.community}</a>
+  @else
+    <p class="mt-5 leading-relaxed text-[1rem] text-[var(--text-2)] break-words">{{ noneText }}</p>
+  @endif
+</section>
+
+@endsection
