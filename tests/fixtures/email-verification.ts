@@ -13,12 +13,13 @@ assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private da
 mail.fake()
 await injectGlobalAutoImports()
 
-const sent: { to: string, text: string, html: string }[] = []
+const sent: { to: string, subject: string, text: string, html: string }[] = []
 onMailSent(({ message }) => {
   const to = Array.isArray(message.to) ? message.to : [message.to]
   for (const recipient of to) {
     sent.push({
       to: typeof recipient === 'string' ? recipient : String(recipient?.address ?? ''),
+      subject: String(message.subject ?? ''),
       text: String(message.text ?? ''),
       html: String(message.html ?? ''),
     })
@@ -28,10 +29,12 @@ onMailSent(({ message }) => {
 const origin = 'http://localhost'
 const email = 'verify-farmer@example.test'
 
-async function call(path: string, init: { method?: string, body?: Record<string, string>, cookie?: string, accept?: string } = {}): Promise<Response> {
+async function call(path: string, init: { method?: string, body?: Record<string, string>, cookie?: string, accept?: string, page?: string } = {}): Promise<Response> {
   const headers = new Headers({ Accept: init.accept ?? 'application/json', Origin: origin, 'Sec-Fetch-Site': 'same-origin' })
   if (init.cookie)
     headers.set('Cookie', `${authCookieName()}=${init.cookie}`)
+  if (init.page)
+    headers.set('Referer', `${origin}${init.page}`)
   if (init.body)
     headers.set('Content-Type', 'application/json')
   const response = await serverResponse(new Request(`${origin}${path}`, {
@@ -69,6 +72,7 @@ const user = await db.selectFrom('users').where('email', '=', email).select(['id
 assert(user)
 const userId = Number(user.id)
 assert.equal(await verifiedAt(userId), null, 'a password sign-up starts unverified')
+assert(sent.some(message => message.to === email && /^Confirm your .+ email address$/.test(message.subject)), 'the subject asks for what the email is about')
 const first = linkFor(userId)
 
 // 2. A forged token is refused and changes nothing.
@@ -110,5 +114,36 @@ const afterVerify = await call('/api/auth/verification-notification', { method: 
 assert.equal(afterVerify.status, 200)
 assert.equal(sent.length, mailsBefore, 'no mail for a verified account')
 
-console.log(JSON.stringify({ oracle: 'email-verification', mailedOnSignUp: true, forgedRefused: true, resendSpaced: true, resendReplacesToken: true, resendNeedsSession: true, crossSiteRefused: true, singleUse: true, verified: true }))
+// 7. The mail and the page its link opens are in the language of the sign-up,
+// also in a browser that has not used the site, and so is a link asked for later.
+for (const { locale, subject, button } of [
+  { locale: 'de', subject: /^Bestätigen Sie Ihre E-Mail-Adresse für /, button: 'E-Mail-Adresse bestätigen' },
+  { locale: 'nl', subject: /^Bevestig uw e-mailadres voor /, button: 'Mijn e-mailadres bevestigen' },
+]) {
+  const to = `${locale}-farmer@example.test`
+  const password = 'a-long-enough-password-1234'
+  const confirmation = () => {
+    const mailed = sent.filter(message => message.to === to && message.text.includes('/api/auth/verify-email/')).at(-1)
+    assert(mailed, `${locale}: a confirmation was mailed`)
+    assert.match(mailed.subject, subject)
+    assert(mailed.html.includes(button) && mailed.html.includes(`lang="${locale}"`), `${locale}: the design is in the language too`)
+    const link = mailed.text.match(/https?:\/\/[^\s"'<>)]+(\/api\/auth\/verify-email\/[^\s"'<>)]+)/)?.[1]
+    assert(link && link.endsWith(`?lang=${locale}`), `${locale}: the link carries the language`)
+    return link
+  }
+  assert.equal((await call('/api/auth/sign-up', { method: 'POST', body: { name: 'Eva Klein', email: to, password }, page: `/${locale}/register` })).status, 202)
+  const old = confirmation()
+  const account = await db.selectFrom('users').where('email', '=', to).select(['id']).executeTakeFirst()
+  assert(account)
+  await db.updateTable('email_verifications').set({ created_at: '2000-01-01 00:00:00' }).where('user_id', '=', Number(account.id)).execute()
+  const { token } = await (await call('/api/auth/sign-in', { method: 'POST', body: { email: to, password } })).json() as { token: string }
+  assert.equal((await call('/api/auth/verification-notification', { method: 'POST', cookie: token })).status, 200)
+  const current = confirmation()
+  assert.notEqual(current, old)
+  assert.equal((await call(old, { accept: 'text/html' })).headers.get('location'), `/${locale}/login?e=verify_link`)
+  assert.equal((await call(current, { accept: 'text/html' })).headers.get('location'), `/${locale}/login?ok=email_verified`)
+  assert.notEqual(await verifiedAt(Number(account.id)), null)
+}
+
+console.log(JSON.stringify({ oracle: 'email-verification', languages: true, mailedOnSignUp: true, forgedRefused: true, resendSpaced: true, resendReplacesToken: true, resendNeedsSession: true, crossSiteRefused: true, singleUse: true, verified: true }))
 await log.flush()

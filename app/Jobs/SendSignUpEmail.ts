@@ -1,6 +1,7 @@
-import { findAuthUserRowByEmail, sendVerificationEmail } from '@stacksjs/auth'
+import { findAuthUserRowByEmail } from '@stacksjs/auth'
 import { Job } from '@stacksjs/queue'
 import { sendAccountExistsEmail } from '../Mail/AccountEmails'
+import { sendAddressConfirmation } from '../Support/address-confirmation'
 import { opsKvGet, opsKvSet } from '../Support/sqlite-kv'
 import { siteLocale } from '../Support/translations'
 
@@ -27,7 +28,7 @@ export default new Job({
       return
 
     if (payload.created) {
-      await sendVerificationEmail({ id: Number(account.id), email: String(account.email), name: String(account.name ?? '') })
+      await sendAddressConfirmation(Number(account.id), siteLocale(payload.locale))
       return
     }
 

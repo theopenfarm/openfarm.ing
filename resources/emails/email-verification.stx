@@ -1,8 +1,8 @@
 <script server>
-// Sent by `@stacksjs/auth` on sign-up and on every resend from the account
-// page. The framework passes `verificationUrl`, `expiryMinutes` and `userName`.
+// Sent by `sendAddressConfirmationEmail` on sign-up and on every resend from
+// the account page, with `verificationUrl`, `expiryMinutes` and `userName`.
 // The text comes from the translations, in the language the sender passes as
-// `lang` (English when it passes none, as the framework's own sends do).
+// `lang` (English when it passes none).
 const mailPath = require('node:path')
 const mailStrings = await import(mailPath.join(process.cwd(), 'app/Support/translations.ts'))
 const lang = mailStrings.siteLocale(props.lang)

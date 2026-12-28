@@ -36,8 +36,9 @@ emergency stop, a running or overdue herd move or missing animals always go out.
 hours hold them back. The others can be turned off in the notification settings.
 
 People get their emails in the language they use on the site: English, German or
-Dutch. The [frost warning](#three-languages) shows all three. The address
-confirmation is the exception, it arrives in English for now.
+Dutch. The [frost warning](#three-languages) shows all three. Three short notices
+are the exception and arrive in English for now: the two about a changed address,
+and the one after a password reset.
 
 ## Security and safety
 
@@ -696,7 +697,7 @@ If you did not create an Open Farming account, reply to this email and we will r
 ```email
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
-subject: Verify Your Open Farming Email Address
+subject: Confirm your Open Farming email address
 preview: /emails/verify-address.html
 ---
 Confirm your email address

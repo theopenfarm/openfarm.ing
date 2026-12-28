@@ -1,8 +1,9 @@
 import { Action } from '@stacksjs/actions'
-import { resendVerificationEmail } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
+import { requestLocale, savedAccountLocale } from '../../Support/account-preferences'
+import { sendAddressConfirmation } from '../../Support/address-confirmation'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -14,7 +15,7 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Au
  * fresh verification link.
  *
  * Every call sends a mail, so it is same-origin only, limited per caller, and
- * `resendVerificationEmail()` itself refuses a second link within a minute.
+ * `sendAddressConfirmation()` itself refuses a second link within a minute.
  * The address is the account's own row; nothing in the request can redirect
  * the mail elsewhere.
  */
@@ -31,7 +32,7 @@ export default new Action({
     const html = wantsHtml(request)
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     const account = farmer?.id
-      ? await db.selectFrom('users').where('id', '=', farmer.id).select(['id', 'email', 'name', 'email_verified_at']).executeTakeFirst()
+      ? await db.selectFrom('users').where('id', '=', farmer.id).select(['id', 'email', 'email_verified_at']).executeTakeFirst()
       : undefined
 
     if (!account || typeof account.email !== 'string' || !account.email) {
@@ -46,14 +47,10 @@ export default new Action({
         : Response.json({ success: true, message: 'Email is already verified.' }, { headers: PRIVATE_JSON })
     }
 
-    let result: { success: boolean, message?: string }
+    let result: Awaited<ReturnType<typeof sendAddressConfirmation>>
     try {
-      result = await resendVerificationEmail({
-        id: Number(account.id),
-        email: account.email,
-        name: typeof account.name === 'string' ? account.name : undefined,
-        email_verified_at: null,
-      })
+      const userId = Number(account.id)
+      result = await sendAddressConfirmation(userId, await savedAccountLocale(userId) ?? requestLocale(request), { spaced: true })
     }
     catch (error) {
       log.error(`[ResendVerificationAction] verification mail for user ${account.id} failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -63,11 +60,11 @@ export default new Action({
     }
 
     // The account exists and is unverified, so the one refusal left is the
-    // framework's one-minute spacing between links.
-    if (!result.success) {
+    // one-minute spacing between links.
+    if (result !== 'sent') {
       return html
         ? seeOther('/account?e=verify_wait', request)
-        : Response.json({ success: false, message: result.message ?? 'Please wait a minute before requesting another link.' }, { status: 429, headers: PRIVATE_JSON })
+        : Response.json({ success: false, message: 'Please wait a minute before requesting another link.' }, { status: 429, headers: PRIVATE_JSON })
     }
 
     return html

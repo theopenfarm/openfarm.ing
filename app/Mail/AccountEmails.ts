@@ -12,8 +12,8 @@ import { fillPlaceholders, formatDateTime, formatDay, translationsFor } from '..
  * person used. The templates (`resources/emails/*.stx`) read their own text
  * from the translations; these senders pass the language and the links.
  *
- * The framework still sends the address confirmations and the notice after a
- * password reset. It passes no language, so those arrive in English.
+ * The framework still sends the two emails about a changed address and the
+ * notice after a password reset. It passes no language, so those arrive in English.
  */
 
 function appName(): string {
@@ -41,6 +41,16 @@ export async function sendWelcomeEmail({ to, name, locale }: WelcomeEmailOptions
   const subject = fillPlaceholders(translationsFor(locale).welcomeEmail.subject, { appName: appName() }, locale)
   const { html, text } = await template('welcome', { subject, variables: { name, lang: locale } })
   await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
+}
+
+/** Asks a new account to confirm its address (`sendAddressConfirmation` issues the link). */
+export async function sendAddressConfirmationEmail({ to, name, url, expireMinutes, locale }: { to: string, name: string, url: string, expireMinutes: number, locale: SiteLocale }): Promise<void> {
+  const copy = translationsFor(locale).verificationEmail
+  const subject = fillPlaceholders(copy.subject, { appName: appName() }, locale)
+  const { html, text } = await template('email-verification', { subject, variables: { lang: locale, userName: name, verificationUrl: url, expiryMinutes: expireMinutes } })
+  // Nobody gets into a new account's data without this link, so it goes out even when the design fails.
+  const plain = `${name ? fillPlaceholders(copy.greeting, { name }, locale) : copy.greetingNoName}\n\n${copy.button}: ${url}\n\n${copy.notYou}`
+  await mail.sendOrFail({ tag: 'transactional', to, subject, ...html ? { html } : {}, text: text || plain })
 }
 
 /** Tells the holder of an account that somebody signed up with its address. */

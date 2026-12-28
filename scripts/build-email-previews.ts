@@ -2,10 +2,10 @@ import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { config, overridesReady } from '@stacksjs/config'
-import { mail, template } from '@stacksjs/email'
+import { mail } from '@stacksjs/email'
 import type { AlertFacts, AlertRecipient } from '../app/Mail/SecurityAlertEmail'
 import type { SiteLocale } from '../app/Support/translations'
-import { composePasswordEmail, sendAccountExistsEmail, sendPasswordChangedEmail, sendStaffInvitationEmail, sendTeamInvitationEmail, sendWelcomeEmail } from '../app/Mail/AccountEmails'
+import { composePasswordEmail, sendAccountExistsEmail, sendAddressConfirmationEmail, sendPasswordChangedEmail, sendStaffInvitationEmail, sendTeamInvitationEmail, sendWelcomeEmail } from '../app/Mail/AccountEmails'
 import { answerNotice, claimCodeNotice, claimDecisionNotice, questionNotice, renderFarmNotice, reportNotice } from '../app/Mail/FarmEmails'
 import { composeSecurityAlertEmail } from '../app/Mail/SecurityAlertEmail'
 import { sendSubscriptionConfirmation } from '../app/Mail/SubscriptionConfirmation'
@@ -201,13 +201,9 @@ const SAMPLES: Record<string, Sample> = {
     to: 'anna@mail.example',
     compose: () => caught(() => sendWelcomeEmail({ to: 'anna@mail.example', name: 'Anna', locale: 'en' })),
   },
-  // The framework sends this one, with its own subject and always in English.
   'verify-address': {
     to: 'anna@mail.example',
-    compose: async () => {
-      const subject = 'Verify Your Open Farming Email Address'
-      return { subject, ...await template('email-verification', { subject, variables: { userName: 'Anna', expiryMinutes: 1440, verificationUrl: `${SITE}/api/auth/verify-email/1/example` } }) }
-    },
+    compose: () => caught(() => sendAddressConfirmationEmail({ to: 'anna@mail.example', name: 'Anna', url: `${SITE}/api/auth/verify-email/1/example`, expireMinutes: 1440, locale: 'en' })),
   },
   'account-exists': {
     to: 'anna@mail.example',
