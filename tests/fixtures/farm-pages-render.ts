@@ -8,6 +8,7 @@ import { DEMO_FARM_PAGES } from '../../app/Support/content/demo-farm-pages'
 import { moderationQueue } from '../../app/Support/farms/moderation'
 import { publishSampleFarmPages } from '../../app/Support/farms/samples'
 import { holding, read, submit, visitor } from '../support/console-visitor'
+import { fakePlaces, fakeTiles } from '../support/farm-maps'
 import { renderPage, visibleText } from '../support/render-page'
 
 /**
@@ -22,6 +23,8 @@ assert(privateDatabase, 'Private database path is required')
 assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
 assert.equal(emailConfig.default, 'capture', 'mail is captured, not sent')
 await injectGlobalAutoImports()
+fakePlaces()
+fakeTiles()
 
 const HOSTILE = '<img src=x onerror=alert(1)> & {{ 7 * 191 }} {t:nav.trees}'
 const markup = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, '')
@@ -62,6 +65,8 @@ await edit('', { section: 'contact', region: 'Bayern', town: 'Aying', street: `W
 await edit('', { section: 'offer', products: `Eggs, ${HOSTILE}`, offer_farm_shop: 1, practice_organic: 1 })
 await edit('', { section: 'hours', day_0: '0:00-23:59', hours_note: HOSTILE })
 await edit('/posts', { kind: 'event', title: HOSTILE, body: HOSTILE, happens_on: '2027-05-01' })
+await edit('/products', { name: `Eggs ${HOSTILE}`, category: 'eggs', price: '2.80', unit: HOSTILE, description: HOSTILE, month_4: 1, month_5: 1 })
+await edit('/location', { action: 'save', latitude: '47.97123', longitude: '11.78456', precision: 'area' })
 
 // A draft: the farm sees it as visitors will, nobody else does.
 const slug = String((await db.selectFrom('farm_profiles').select(['slug']).where('farm_id', '=', farm.id).executeTakeFirstOrThrow()).slug)
@@ -76,10 +81,11 @@ await edit('/publish', { published: 1 })
 
 const page = await farmView(slug)
 safe(page, 'farm page')
-for (const part of ['Second paragraph', '85653 Aying', 'href="tel:+498095123"', 'href="mailto:info@hof-eins.example"', '{t:enums.farmOffer.farm_shop}', '{t:enums.farmPractice.organic}', 'openstreetmap.org/search', '1893', '12.5 ha', '{t:farms.reviewSignIn}', 'name="reason"', 'name="email"'])
+for (const part of ['Second paragraph', '85653 Aying', 'href="tel:+498095123"', 'href="mailto:info@hof-eins.example"', '{t:enums.farmOffer.farm_shop}', '{t:enums.farmPractice.organic}', 'openstreetmap.org/search', '1893', '12.5 ha', '{t:farms.catalogTitle}', '€2.80 / ', 'April to May', '{t:farms.availability.available}', '/map.svg?at=', 'farm-map-circle', '{t:farms.mapArea}', '/cover.svg', '{t:farms.reviewSignIn}', 'name="reason"', 'name="email"'])
   assert(page.includes(part), `the farm page has ${part}`)
 assert(!page.includes('{t:farms.claimCta}') && !page.includes('{t:farms.editPage}'))
 assert(!/href="javascript:/i.test(page))
+assert(!/47\.971|11\.784/.test(await renderPage('farms/[slug]', { path: `farms/${slug}`, params: { slug } })) && editor.includes('value="47.97123"'), 'the spot is in the farm\'s editor and nowhere else')
 const headers: Record<string, string> = {}
 const whole = await renderPage('farms/[slug]', { path: `farms/${slug}`, params: { slug }, onHeader: (name, value) => { headers[name] = value } })
 assert.equal(headers['Cache-Control'], 'public, max-age=30, s-maxage=30, stale-while-revalidate=60', 'an edit is seen soon')
@@ -100,8 +106,19 @@ await submit(`/api/farm-profiles/${slug}/follow`, {}, { token: guest.token })
 await submit(`/api/farm-profiles/${slug}/reviews`, { rating: 4, body: `Great place. ${HOSTILE}` }, { token: guest.token })
 const reviewed = await farmView(slug, { token: guest.token })
 safe(reviewed, 'reviewed page')
-assert(reviewed.includes('name="following" value="0"') && reviewed.includes('/reviews/remove"') && reviewed.includes('\u2605\u2605\u2605\u2605\u2606') && reviewed.includes('Greta'))
+assert(reviewed.includes('name="following" value="0"') && reviewed.includes('/reviews/remove"') && reviewed.includes('--score: 80%') && reviewed.includes('Greta'))
 const reviewId = Number((await db.selectFrom('farm_reviews').select(['id']).executeTakeFirstOrThrow()).id)
+// A review of a product: chosen by the address, changed later, voted for by somebody else.
+const eggs = Number((await db.selectFrom('farm_products').select(['id']).executeTakeFirstOrThrow()).id)
+assert(new RegExp(`<option value="${eggs}"\\s+selected`).test(await farmView(slug, { token: guest.token, query: `about=${eggs}` })), 'the product from the address is chosen')
+await submit(`/api/farm-profiles/${slug}/reviews`, { product_id: eggs, rating: 5, body: `Best eggs. ${HOSTILE}` }, { token: guest.token })
+const changing = await farmView(slug, { token: guest.token, query: `about=${eggs}` })
+safe(changing, 'changing a product review')
+assert(/<details id="write"[^>]*\sopen/.test(changing) && changing.includes(`name="product_id" value="${eggs}"`) && changing.includes('{t:farms.yourReviews}') && !changing.includes('/helpful"'))
+const reader = await farmView(slug, { token: agronomist.token, query: `product=${eggs}&sort=helpful` })
+assert(reader.includes('/helpful"') && reader.includes('Best eggs') && !reader.includes('Great place') && reader.includes('{t:farms.reviewsAll}'))
+assert((await farmView(slug, { query: 'words=nothinglikeit' })).includes('{t:farms.reviewsNoMatch}'))
+assert((await renderPage('farms/[slug]', { path: `farms/${slug}`, params: { slug }, query: 'stars=5' })).includes('noindex'), 'a selection of reviews is not a page of its own')
 const reporting = await farmView(slug, { query: `report=review-${reviewId}` })
 assert(/<details id="report"[^>]*\sopen/.test(reporting) && reporting.includes(`name="subject_id" value="${reviewId}"`) && reporting.includes('{t:enums.farmReportSubject.review}'))
 const following = main(await renderPage('following', { token: guest.token }))
@@ -116,7 +133,7 @@ safe(answering, 'editor with a review')
 // The directory and what it can be narrowed to.
 const directory = main(await renderPage('farms'))
 safe(directory, 'directory')
-assert(directory.includes(`href="/farms/${slug}"`) && directory.includes('{t:farms.latestTitle}'))
+assert(directory.includes(`href="/farms/${slug}"`) && directory.includes('{t:farms.latestTitle}') && directory.includes('{t:farms.recentReviews}') && directory.includes('/api/farm-map/overview.svg?at=') && directory.includes('category=eggs') && !/47\.971|11\.784/.test(directory))
 assert(!main(await renderPage('farms', { query: 'offer=stays' })).includes(`href="/farms/${slug}"`))
 assert(main(await renderPage('farms', { query: 'q=eggs+aying&offer=farm_shop&practice=organic&region=Bayern&sort=name' })).includes(`href="/farms/${slug}"`))
 safe(main(await renderPage('farms', { query: `q=${encodeURIComponent(HOSTILE)}&region=${encodeURIComponent(HOSTILE)}` })), 'a hostile search')
@@ -173,12 +190,12 @@ assert(!main(await renderPage('dashboard/profile')).includes('name="section"'))
 
 // Every outcome of a form is said on the page it leads back to.
 const codes: [page: string, token: string, query: string, ok: string[], e: string[]][] = [
-  ['farms/[slug]', guest.token, '', ['followed', 'unfollowed', 'reviewed', 'review_removed', 'reported'], ['verify', 'unavailable', 'review_unclaimed', 'review_own', 'review_invalid', 'report_invalid']],
+  ['farms/[slug]', guest.token, '', ['followed', 'unfollowed', 'reviewed', 'review_removed', 'reported', 'helpful', 'unhelpful'], ['verify', 'unavailable', 'review_unclaimed', 'review_own', 'review_invalid', 'review_photo', 'review_photo_full', 'helpful_own', 'report_invalid']],
   ['farms', guest.token, '', [], ['unavailable']],
   ['following', guest.token, '', ['followed', 'unfollowed'], ['verify']],
   ['farms/suggest', guest.token, '', ['suggested'], ['verify', 'name', 'place', 'source', 'contact', 'known']],
   ['farms/claim', owner.token, `farm=${two}&`, ['filed', 'withdrawn'], ['verify', 'unclaimable', 'method', 'message', 'phone', 'holding', 'too_many', 'none', 'code', 'expired', 'attempts', 'website', 'taken', 'limit']],
-  ['dashboard/profile', owner.token, `${FARM}&`, ['started', 'saved', 'saved_unverified', 'published', 'unpublished', 'photo_added', 'photo_saved', 'photo_removed', 'posted', 'post_removed', 'replied', 'claimed'], ['none', 'section', 'name', 'year', 'hectares', 'email', 'phone', 'website', 'social', 'hours', 'incomplete', 'hidden', 'photo', 'gallery_full', 'photo_full', 'post', 'too_many', 'gone', 'verify']],
+  ['dashboard/profile', owner.token, `${FARM}&`, ['started', 'saved', 'saved_unverified', 'published', 'unpublished', 'photo_added', 'photo_saved', 'photo_removed', 'posted', 'post_removed', 'replied', 'claimed', 'product_added', 'product_saved', 'product_removed', 'located', 'located_town', 'location_saved', 'location_removed'], ['product_name', 'price', 'products_full', 'position', 'address_missing', 'address_unknown', 'none', 'section', 'name', 'year', 'hectares', 'email', 'phone', 'website', 'social', 'hours', 'incomplete', 'hidden', 'photo', 'gallery_full', 'photo_full', 'post', 'too_many', 'gone', 'verify']],
   ['dashboard/community', staff.token, '', ['approved', 'rejected', 'listed', 'declined', 'hidden', 'restored', 'dismissed', 'released'], ['gone', 'taken', 'limit', 'holding']],
 ]
 // The table above is every code the actions can answer with.
@@ -190,7 +207,7 @@ for (const file of new Bun.Glob('app/Actions/Farms/*.ts').scanSync()) {
     ...source.matchAll(/^ {2}(\w+): \{ status:/gm),
     ...[...source.matchAll(/_ANSWERS = \{([^}]+)\}/g)].flatMap(match => [...match[1]!.matchAll(/'(\w+)'/g)]),
   ].flatMap(match => [match[1], match[2]]).filter(code => code !== undefined)
-  assert(answered.length > 0 || file.endsWith('FarmPublicActions.ts'), `${file}: its codes are found`)
+  assert(answered.length > 0 || /Farm(?:Public|Map)Actions\.ts$/.test(file), `${file}: its codes are found`)
   assert.deepEqual(answered.filter(code => !said.has(code)), [], `${file}: every code is said on a page`)
 }
 for (const [name, token, query, ok, e] of codes) {
@@ -211,7 +228,7 @@ assert.equal((await db.selectFrom('farm_profiles').select(['id']).where('source'
 const [sample] = await db.selectFrom('farm_profiles').select(['slug']).where('source', '=', 'sample').execute() as { slug: string }[]
 const example = await farmView(sample!.slug, { token: guest.token })
 safe(example, 'example farm')
-assert(example.includes('{t:farms.sampleNote}') && !example.includes('/reviews"') && !example.includes('/report"') && !example.includes('{t:farms.claimCta}') && example.includes('<img src="/api/farm-profiles/'))
+assert(example.includes('{t:farms.sampleNote}') && !example.includes('/reviews"') && !example.includes('/report"') && !example.includes('{t:farms.claimCta}') && example.includes('<img src="/api/farm-profiles/') && example.includes('id="product-') && !example.includes('#write'))
 assert(!(await renderPage('farms/[slug]', { path: `farms/${sample!.slug}`, params: { slug: sample!.slug } })).includes('LocalBusiness'), 'search engines are not told it is a business')
 
 console.log(JSON.stringify({ oracle: 'farm-pages-render' }))

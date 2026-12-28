@@ -50,6 +50,8 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
       for (const file of new Bun.Glob(pattern).scanSync(ROOT))
         files.add(file)
     }
+    // Built from ts-maps, whose own strings are not ours to edit; our words for it come from the page.
+    files.delete('public/farm-map.js')
     expect(files.size).toBeGreaterThan(200)
     for (const rel of files) {
       const source = readFileSync(join(ROOT, rel), 'utf8')

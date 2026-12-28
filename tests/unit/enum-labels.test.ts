@@ -11,7 +11,7 @@ import Mission from '../../app/Models/Mission'
 import SecurityIncident from '../../app/Models/SecurityIncident'
 import SecuritySensor from '../../app/Models/SecuritySensor'
 import SurveyEvidence from '../../app/Models/SurveyEvidence'
-import { CLAIM_ROLES, FARM_OFFERS, FARM_PRACTICES, POST_KINDS, REPORT_REASONS, REPORT_SUBJECTS } from '../../app/Support/farms/fields'
+import { CLAIM_ROLES, FARM_AMENITIES, FARM_OFFERS, FARM_PRACTICES, POST_KINDS, PRODUCT_CATEGORIES, REPORT_REASONS, REPORT_SUBJECTS } from '../../app/Support/farms/fields'
 import { LOT_STAGES } from '../../app/Support/agronomy/lot-traceability'
 import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
 import { WEBHOOK_EVENT_TYPES } from '../../app/Support/integrations/webhooks'
@@ -104,6 +104,8 @@ const DOMAINS: Record<string, () => string[]> = {
   webhookEvent: () => WEBHOOK_EVENT_TYPES.map(event => event.replace('.', '_')),
   farmPractice: () => [...FARM_PRACTICES],
   farmOffer: () => [...FARM_OFFERS],
+  farmAmenity: () => [...FARM_AMENITIES],
+  farmProductCategory: () => [...PRODUCT_CATEGORIES],
   farmPostKind: () => [...POST_KINDS],
   farmClaimRole: () => [...CLAIM_ROLES],
   farmReportReason: () => [...REPORT_REASONS],

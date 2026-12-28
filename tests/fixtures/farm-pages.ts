@@ -6,6 +6,7 @@ import { assignRole, createRole } from '@stacksjs/auth/rbac'
 import { database, email as emailConfig } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { CaptureEmailDriver } from '@stacksjs/email'
+import { resetRateLimiters } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { deliverFarmEmail } from '../../app/Mail/FarmEmails'
 import { eraseAccount } from '../../app/Support/account-erasure/erase'
@@ -14,8 +15,10 @@ import { saveAccountPreferences } from '../../app/Support/account-preferences'
 import { fileClaim, issueClaimCode, verifyClaim } from '../../app/Support/farms/claims'
 import { listOwnerlessHoldings } from '../../app/Support/farms/community'
 import { moderationCount, moderationQueue } from '../../app/Support/farms/moderation'
-import { publicFarmPage, searchFarms } from '../../app/Support/farms/profiles'
+import { publicFarmPage, readFarmSearch, searchFarms } from '../../app/Support/farms/profiles'
+import { reviewsOf } from '../../app/Support/farms/reviews'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
+import { fakePlaces, fakeTiles } from '../support/farm-maps'
 import { holding, read, submit, visitor } from '../support/console-visitor'
 
 /**
@@ -30,6 +33,9 @@ assert(privateDatabase, 'Private database path is required')
 assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
 assert.equal(emailConfig.default, 'capture', 'mail is captured, not sent')
 await injectGlobalAutoImports()
+// Neither addresses nor map tiles are asked for anywhere but here.
+const geocoder = fakePlaces()
+fakeTiles()
 
 const jpeg = (padding = 32): string => {
   const notes = Buffer.from('Exif\0\0GPS 52.61 10.07')
@@ -132,9 +138,9 @@ assert(qr.headers.get('content-type')?.startsWith('image/svg+xml') && qrText.inc
 // --- Reviews. ---
 assert.equal(where(await act('/reviews', { rating: 5, body: 'Lovely farm shop and friendly people.' }, unverified)), `${FARM}?e=verify`)
 for (const insider of [owner, manager, agronomist])
-  assert.equal(where(await act('/reviews', { rating: 5, body: 'The best farm in the world.' }, insider)), `${FARM}?e=review_own#reviews`)
+  assert.equal(where(await act('/reviews', { rating: 5, body: 'The best farm in the world.' }, insider)), `${FARM}?e=review_own#write`)
 for (const bad of [{ rating: 6, body: 'More than five stars.' }, { rating: 0, body: 'Less than one star.' }, { rating: 4, body: 'Short' }])
-  assert.equal(where(await act('/reviews', bad)), `${FARM}?e=review_invalid#reviews`)
+  assert.equal(where(await act('/reviews', bad)), `${FARM}?e=review_invalid#write`)
 assert.equal(where(await act('/reviews', { rating: 4, body: 'Lovely farm shop and friendly people.' })), `${FARM}?ok=reviewed#reviews`)
 assert.deepEqual((await inbox(owner.id, 'farm.review')).map(item => item.body), ['Greta G. gave 4 of 5 stars.'])
 assert.equal((await inbox(manager.id, 'farm.review')).length, 1)
@@ -143,12 +149,132 @@ const [review] = await rows('farm_reviews')
 assert.equal(where(await edit(`/reviews/${Number(review!.id)}/reply`, { reply: 'Thank you, Greta!' })), `${PAGE}&ok=replied#reviews`)
 assert.equal((await inbox(guest.id, 'farm.review_reply')).length, 1)
 let page = await publicFarmPage('hof-gruenwald')
-assert.deepEqual([page!.rating, page!.reviewCount, page!.reviews[0]!.person, page!.reviews[0]!.reply, page!.reviews[0]!.adopter], [4, 1, 'Greta G.', 'Thank you, Greta!', false])
+assert.deepEqual([page!.rating, page!.reviewCount, page!.reviews.reviews[0]!.person, page!.reviews.reviews[0]!.reply, page!.reviews.reviews[0]!.adopter], [4, 1, 'Greta G.', 'Thank you, Greta!', false])
 await act('/reviews', { rating: 2, body: 'The second visit was a disappointment.' })
 page = await publicFarmPage('hof-gruenwald')
-assert.deepEqual([page!.reviewCount, page!.rating, page!.reviews[0]!.reply], [1, 2, ''], 'one review per person, and no answer to words that are gone')
+assert.deepEqual([page!.reviewCount, page!.rating, page!.reviews.reviews[0]!.reply], [1, 2, ''], 'one review per person, and no answer to words that are gone')
+
+// --- Products, each with its own reviews. ---
+resetRateLimiters()
+const goods = (values: Record<string, string | number>, person = owner) => edit('/products', values, person.token)
+assert.equal(where(await goods({ name: 'Eggs' }, guest)), '/dashboard?e=noholding')
+assert.equal(where(await goods({ name: 'E' })), `${PAGE}&e=product_name#products`)
+assert.equal(where(await goods({ name: 'Eggs', price: 'cheap' })), `${PAGE}&e=price#products`)
+assert.equal(where(await goods({ name: 'Eggs', photo: 'bm90LWEtcGhvdG8' })), `${PAGE}&e=photo#products`)
+assert.equal(where(await goods({ name: 'Eggs <b>', category: 'eggs', price: '3,50', unit: '10 eggs', description: 'From mobile coops.', photo: jpeg(7) }, manager)), `${PAGE}&ok=product_added#products`)
+assert.equal(where(await goods({ name: 'Apple juice', category: 'drinks', month_9: 1, month_10: 1, availability: 'soon' })), `${PAGE}&ok=product_added#products`)
+const [eggs, juice] = await rows('farm_products')
+const EGGS = Number(eggs!.id)
+assert.equal(where(await goods({ product_id: 9999, name: 'Nothing' })), `${PAGE}&e=gone#products`)
+let sold = (await json(await read('/api/farm-profiles/hof-gruenwald'))).farm.catalog as Record<string, any>[]
+assert.deepEqual(sold.map(item => [item.name, item.category, item.priceCents ?? null, item.availability]), [['Eggs <b>', 'eggs', 350, 'available'], ['Apple juice', 'drinks', null, 'soon']])
+assert.deepEqual(sold[1]!.season, [9, 10])
+const [eggPhoto] = await rows('farm_photos', 'kind = \'product\'')
+assert.equal((await read(`/api/farm-profiles/hof-gruenwald/photos/${Number(eggPhoto!.id)}`)).status, 200)
+assert.equal(where(await edit(`/photos/${Number(eggPhoto!.id)}`, { remove: 1 })), `${PAGE}&e=gone#photos`, 'a product\'s picture is changed with the product')
+
+const aboutEggs = `${FARM}?about=${EGGS}`
+assert.equal(where(await act('/reviews', { product_id: 'abc', rating: 5, body: 'Which product is this about?' })), `${FARM}?e=review_invalid#write`)
+assert.equal(where(await act('/reviews', { product_id: 9999, rating: 5, body: 'A product that is not there.' })), `${FARM}?about=9999&e=review_invalid#write`)
+assert.equal(where(await act('/reviews', { product_id: EGGS, rating: 5, body: 'The yolks are properly orange.', photo: jpeg(20) })), `${aboutEggs}&ok=reviewed#reviews`)
+assert.equal(where(await act('/reviews', { product_id: EGGS, rating: 3, body: 'Good, but often sold out by noon.' }, stranger)), `${aboutEggs}&ok=reviewed#reviews`)
+assert.deepEqual((await inbox(owner.id, 'farm.review')).map(item => item.body).slice(-2), ['Greta G. gave Eggs <b> 5 of 5 stars.', 'Stefan S. gave Eggs <b> 3 of 5 stars.'])
+page = await publicFarmPage('hof-gruenwald')
+assert.deepEqual([page!.rating, page!.reviewCount, page!.reviews.all, page!.reviews.breakdown], [2, 1, 3, [0, 0, 0, 1, 0]], 'stars for the eggs are not stars for the farm')
+assert.deepEqual([page!.catalog[0]!.rating, page!.catalog[0]!.reviewCount], [4, 2])
+
+// Sorting, narrowing and voting.
+const found = async (query: Parameters<typeof reviewsOf>[1]) => (await publicFarmPage('hof-gruenwald', query))!.reviews.reviews.map(item => item.rating)
+assert.deepEqual(await found({ sort: 'highest' }), [5, 3, 2])
+assert.deepEqual(await found({ sort: 'lowest' }), [2, 3, 5])
+assert.deepEqual(await found({ product: 0 }), [2])
+assert.deepEqual(await found({ stars: 3 }), [3])
+assert.deepEqual(await found({ words: 'sold out' }), [3])
+assert.deepEqual(await found({ words: '%' }), [], 'a percent sign is a percent sign')
+const eggReviews = await rows('farm_reviews', `farm_product_id = ${EGGS}`)
+const [gretas, stefans] = eggReviews.map(row => Number(row.id))
+assert.equal(where(await act(`/reviews/${gretas}/helpful`, {})), `${FARM}?e=helpful_own#review-${gretas}`)
+assert.equal(where(await submit(`/api/farm-profiles/hof-gruenwald/reviews/${gretas}/helpful`, {}, { token: owner.token })), `${FARM}?e=helpful_own#review-${gretas}`)
+for (let i = 0; i < 2; i++)
+  assert.equal(where(await act(`/reviews/${stefans}/helpful`, {})), `${FARM}?ok=helpful#review-${stefans}`)
+assert.equal((await rows('farm_review_votes')).length, 1, 'one vote per person')
+assert.deepEqual(await found({ sort: 'helpful', product: EGGS }), [3, 5])
+assert.equal(where(await act(`/reviews/${stefans}/helpful`, { helpful: 0 })), `${FARM}?ok=unhelpful#review-${stefans}`)
+assert.equal((await rows('farm_review_votes')).length, 0)
+await act(`/reviews/${stefans}/helpful`, {})
+await act('/reviews', { product_id: EGGS, rating: 4, body: 'They now bring more eggs at noon.' }, stranger)
+assert.equal((await rows('farm_review_votes')).length, 0, 'a vote was for other words')
+
+// Four pictures in a review and no more; each can go again.
+resetRateLimiters()
+for (let i = 0; i < 3; i++)
+  assert.equal(where(await act('/reviews', { product_id: EGGS, rating: 5, body: 'The yolks are properly orange.', photo: jpeg(30 + i) })), `${aboutEggs}&ok=reviewed#reviews`)
+assert.equal(where(await act('/reviews', { product_id: EGGS, rating: 5, body: 'The yolks are properly orange.', photo: jpeg(40) })), `${aboutEggs}&e=review_photo_full#write`)
+assert.equal(where(await act('/reviews', { product_id: EGGS, rating: 5, body: 'The yolks are properly orange.', photo: 'bm90LWEtcGhvdG8' })), `${aboutEggs}&e=review_photo#write`)
+const pictures = await rows('farm_photos', 'kind = \'review\'')
+assert.equal(pictures.length, 4)
+assert.equal(where(await act('/reviews', { product_id: EGGS, rating: 5, body: 'The yolks are properly orange.', [`remove_photo_${Number(pictures[0]!.id)}`]: 1 })), `${aboutEggs}&ok=reviewed#reviews`)
+await act('/reviews', { product_id: EGGS, rating: 4, body: 'They now bring more eggs at noon.', [`remove_photo_${Number(pictures[1]!.id)}`]: 1 }, stranger)
+assert.equal((await rows('farm_photos', 'kind = \'review\'')).length, 3, 'nobody removes somebody else\'s picture')
+assert.equal(where(await edit(`/photos/${Number(pictures[1]!.id)}`, { remove: 1 })), `${PAGE}&e=gone#photos`, 'nor does the farm')
+
+// A product that goes keeps its reviews; one nobody reviewed is gone.
+assert.equal(where(await edit(`/products/${Number(juice!.id)}/remove`, {})), `${PAGE}&ok=product_removed#products`)
+assert.equal(where(await edit(`/products/${EGGS}/remove`, {})), `${PAGE}&ok=product_removed#products`)
+assert.equal(where(await edit(`/products/${EGGS}/remove`, {})), `${PAGE}&e=gone#products`)
+assert.deepEqual((await rows('farm_products')).map(row => Number(row.id)), [EGGS])
+assert.equal((await rows('farm_photos', 'kind = \'product\'')).length, 0)
+page = await publicFarmPage('hof-gruenwald')
+assert.deepEqual([page!.catalog.length, page!.reviews.all, page!.reviews.reviews.find(item => item.id === gretas)?.product], [0, 3, { id: EGGS, name: 'Eggs <b>', listed: false }], 'a bad review cannot be removed with its product')
+assert.equal(where(await act('/reviews', { product_id: EGGS, rating: 1, body: 'I never reviewed it before.' }, staff)), `${aboutEggs}&e=review_invalid#write`)
+await goods({ name: 'Honey', category: 'honey', price: '6.80', unit: '500 g' })
+const HONEY = Number((await rows('farm_products', 'name = \'Honey\''))[0]!.id)
+await act('/reviews', { product_id: HONEY, rating: 5, body: 'Tastes of lime trees and summer.' })
+assert.equal(where(await act('/reviews/remove', { product_id: HONEY })), `${FARM}?ok=review_removed#reviews`)
+assert.equal((await rows('farm_reviews', `farm_product_id = ${HONEY}`)).length, 0)
+
+// --- On the map: as exactly as the farm wants, and no more than that anywhere. ---
+resetRateLimiters()
+const locate = (values: Record<string, string | number>) => edit('/location', values)
+assert.equal(where(await submit('/api/dashboard/profile/location', { farm_id: farm.id, action: 'save', latitude: 1, longitude: 1 }, { token: guest.token })), '/dashboard?e=noholding')
+assert.equal(where(await locate({ action: 'save' })), `${PAGE}&e=position#map`)
+assert.equal(where(await locate({ action: 'save', latitude: '95', longitude: '11' })), `${PAGE}&e=position#map`)
+assert.equal(where(await locate({ action: 'find' })), `${PAGE}&ok=located_town#map`, 'only the town is known')
+await edit('', { section: 'contact', region: 'Bayern', town: 'Nirgends', email: 'info@gruenwald.example', website: 'gruenwald.example' })
+assert.equal(where(await locate({ action: 'find' })), `${PAGE}&e=address_unknown#map`)
+await edit('', { section: 'contact', region: 'Bayern', town: 'Aying', street: 'Am Anger 4', postal_code: '85653', email: 'info@gruenwald.example', website: 'gruenwald.example', instagram: '@gruenwald' })
+assert.equal(where(await locate({ action: 'find' })), `${PAGE}&ok=located#map`)
+assert(geocoder.calls.every(call => !JSON.stringify(call.input).includes('Hof Grünwald')), 'the search is told the address and not whose it is')
+assert.equal(where(await locate({ action: 'save', latitude: '47,97123', longitude: '11.78456', precision: 'area' })), `${PAGE}&ok=location_saved#map`)
+const everywhere = async () => {
+  const answers = await Promise.all(['/api/farm-profiles', '/api/farm-profiles/hof-gruenwald', '/api/farm-profiles/hof-gruenwald/map.svg', '/api/farm-map/overview.svg', '/api/farm-profiles/hof-gruenwald/cover.svg', '/api/farm-profiles/hof-gruenwald/updates.xml'].map(path => read(path)))
+  assert(answers.every(answer => answer.status === 200), answers.map(answer => answer.status).join())
+  return (await Promise.all(answers.map(answer => answer.text()))).join('\n') + JSON.stringify([await publicFarmPage('hof-gruenwald'), (await searchFarms()).places])
+}
+assert(!/47\.971|11\.784/.test(await everywhere()), 'an area gives nobody the spot')
+page = await publicFarmPage('hof-gruenwald')
+assert.deepEqual([page!.location!.precision, page!.location!.radius > 1000], ['area', true])
+assert.equal(where(await locate({ action: 'save', precision: 'exact' })), `${PAGE}&ok=location_saved#map`, 'the spot stays and is shown now')
+assert(/47\.97123/.test(await everywhere()))
+assert.equal((await read('/api/farm-map/tiles.json')).status, 200)
+const tile = await read('/api/farm-map/tiles/10/545/355')
+assert.deepEqual([tile.status, tile.headers.get('content-encoding')], [200, 'gzip'])
+for (const missing of ['/api/farm-map/tiles/10/1/1', '/api/farm-map/tiles/99/1/1', '/api/farm-map/tiles/a/b/c', '/api/farm-map/overview.svg?q=nothinglikeit'])
+  assert.equal((await read(missing)).status, 404, missing)
+assert.equal(where(await locate({ action: 'remove' })), `${PAGE}&ok=location_removed#map`)
+assert.equal((await publicFarmPage('hof-gruenwald'))!.location, null)
+await locate({ action: 'save', latitude: '47.97123', longitude: '11.78456', precision: 'area' })
+
+// The directory narrows by all of this.
+const searched = async (query: string) => (await searchFarms(readFarmSearch(key => new URLSearchParams(query).get(key)))).farms.map(item => item.slug)
+await edit('', { section: 'offer', practice_organic: 1, offer_farm_shop: 1, offer_box: 1, amenity_parking: 1, products: 'Eggs, Apples' })
+for (const query of ['category=honey', 'amenity=parking', 'q=honey', 'rating=2', 'sort=rated'])
+  assert.deepEqual(await searched(query), ['hof-gruenwald'], query)
+for (const query of ['category=wool', 'amenity=dogs', 'rating=3'])
+  assert.deepEqual(await searched(query), [], query)
 
 // --- Reports, also without an account. ---
+resetRateLimiters()
 assert.equal(where(await submit('/api/farm-profiles/hof-gruenwald/report', { subject: 'review', subject_id: Number(review!.id), reason: 'offensive', details: 'too short' })), `${FARM}?e=report_invalid#report`)
 assert.equal(where(await submit('/api/farm-profiles/hof-gruenwald/report', { subject: 'review', subject_id: 9999, reason: 'offensive', details: 'This one does not exist.' })), `${FARM}?e=report_invalid#report`)
 assert.equal(where(await submit('/api/farm-profiles/hof-gruenwald/report', { subject: 'review', subject_id: Number(review!.id), reason: 'offensive', details: 'This is not fair to them.', email: 'reader@example.test' })), `${FARM}?ok=reported#report`)
@@ -158,6 +284,16 @@ assert.equal((await rows('farm_reports')).length, 2, 'the same report by the sam
 assert.equal((await inbox(staff.id, 'farm.staff')).length, 2)
 assert.equal(await moderationCount(), 2)
 
+// A reported product goes from the page with its reviews, and comes back with them.
+await act('/report', { subject: 'product', subject_id: HONEY, reason: 'wrong', details: 'This is not honey at all.' }, stranger)
+const aboutHoney = (await rows('farm_reports', 'subject = \'product\''))[0]!
+assert((await moderationQueue()).reports.some(item => item.excerpt.startsWith('Honey')))
+await submit(`/api/dashboard/community/reports/${Number(aboutHoney.id)}`, { decision: 'hide' }, { token: staff.token })
+assert.deepEqual((await publicFarmPage('hof-gruenwald'))!.catalog, [])
+sold = (await rows('farm_products', `id = ${HONEY}`)) as typeof sold
+assert(sold[0]!.hidden_at)
+await db.deleteFrom('farm_reports').where('id', '=', Number(aboutHoney.id)).execute()
+
 const [report] = await rows('farm_reports')
 assert.equal(where(await submit(`/api/dashboard/community/reports/${Number(report!.id)}`, { decision: 'hide' }, { token: owner.token })), '/dashboard', 'only staff decide')
 assert.equal((await submit(`/api/dashboard/community/reports/${Number(report!.id)}`, { decision: 'hide' }, { token: owner.token, json: true })).status, 404)
@@ -165,8 +301,8 @@ CaptureEmailDriver.clear()
 assert.equal(where(await submit(`/api/dashboard/community/reports/${Number(report!.id)}`, { decision: 'hide' }, { token: staff.token })), '/dashboard/community?ok=hidden')
 assert.equal(await moderationCount(), 0, 'both reports about the review are settled')
 page = await publicFarmPage('hof-gruenwald')
-assert.deepEqual([page!.reviewCount, page!.rating], [0, null], 'a hidden review counts for nothing')
-assert.equal((await inbox(stranger.id, 'farm.report')).length, 1)
+assert.deepEqual([page!.reviewCount, page!.rating, page!.reviews.all], [0, null, 2], 'a hidden review counts for nothing')
+assert.equal((await inbox(stranger.id, 'farm.report')).length, 2, 'told about the honey and about the review')
 assert(CaptureEmailDriver.all().some((mail: any) => JSON.stringify(mail.to ?? mail.message?.to).includes('reader@example.test')), 'who left an address is answered by email')
 assert.equal(where(await submit(`/api/dashboard/community/reports/${Number(report!.id)}`, { decision: 'hide' }, { token: staff.token })), '/dashboard/community?e=gone')
 
@@ -190,10 +326,11 @@ const [waiting] = (await moderationQueue()).listings
 assert.equal(waiting!.suggestedByEmail, 'guest@example.test')
 assert.equal(where(await submit(`/api/dashboard/community/listings/${waiting!.id}`, { decision: 'approve' }, { token: staff.token })), '/dashboard/community?ok=listed')
 assert.equal((await inbox(guest.id, 'farm.listing')).length, 1)
+assert.equal((await publicFarmPage('biohof-sommer'))!.location?.precision, 'area', 'a listing is put on the map by its town, and never more exactly')
 assert.deepEqual((await searchFarms({ query: 'cheese bayern', unclaimed: true })).farms.map(found => found.slug), ['biohof-sommer'])
 assert.equal(where(await submit('/api/farm-profiles/suggest', suggestion, { token: stranger.token })), '/farms/suggest?farm=biohof-sommer&e=known')
 const listed = (path: string, values: Record<string, string | number>, person = stranger) => submit(`/api/farm-profiles/biohof-sommer${path}`, values, { token: person.token })
-assert.equal(where(await listed('/reviews', { rating: 1, body: 'Nobody could answer this one.' })), '/farms/biohof-sommer?e=review_unclaimed#reviews')
+assert.equal(where(await listed('/reviews', { rating: 1, body: 'Nobody could answer this one.' })), '/farms/biohof-sommer?e=review_unclaimed#write')
 
 // --- It is claimed with a code. ---
 const CLAIM = '/farms/claim?farm=biohof-sommer'
@@ -294,17 +431,18 @@ assert.equal((await inbox(guest.id, 'farm.removed')).length, 1)
 const copy = JSON.stringify(await collectAccountExport({ id: owner.id, name: 'Olga Owner', email: owner.email, emailVerified: true }))
 assert(copy.includes('Eggs & apples') && copy.includes('/api/farm-profiles/hof-gruenwald/photos/') && !copy.includes('guest@example.test'), 'the farm\'s page is in its owner\'s copy, its followers are not')
 const guestCopy = await collectAccountExport({ id: guest.id, name: 'Greta Guest', email: guest.email, emailVerified: true }) as Record<string, any[]>
-assert.deepEqual([guestCopy.farmsFollowed!.length, guestCopy.farmReviews!.length, guestCopy.farmsSuggested!.length], [1, 1, 1])
+assert.deepEqual([guestCopy.farmsFollowed!.length, guestCopy.farmReviews!.length, guestCopy.farmsSuggested!.length], [1, 2, 1])
 assert(!JSON.stringify(guestCopy.farmClaims).includes('openfarm-claim-'))
 
 await eraseAccount({ id: guest.id, email: guest.email, emailVerified: true } as Parameters<typeof eraseAccount>[0])
-for (const table of ['farm_follows', 'farm_reviews', 'farm_claims'])
+for (const table of ['farm_follows', 'farm_reviews', 'farm_review_votes', 'farm_claims'])
   assert.equal((await rows(table, `user_id = ${guest.id}`)).length, 0, `${table}: nothing of the guest is left`)
+assert.equal((await rows('farm_photos', 'kind = \'review\'')).length, 0, 'nor their pictures')
 assert.equal((await rows('farm_profiles', `suggested_by = ${guest.id}`)).length, 0)
 assert((await publicFarmPage('biohof-sommer')) !== null, 'the farm they suggested stays')
 await eraseAccount({ id: owner.id, email: owner.email, emailVerified: true } as Parameters<typeof eraseAccount>[0])
 assert.equal(await publicFarmPage('hof-gruenwald'), null)
-for (const table of ['farm_photos', 'farm_posts', 'farm_reports'])
+for (const table of ['farm_photos', 'farm_posts', 'farm_products', 'farm_reviews', 'farm_reports'])
   assert.equal((await rows(table, `farm_profile_id = ${profileId}`)).length, 0, `${table}: the page is gone with its farm`)
 assert.equal((await db.unsafe('PRAGMA foreign_key_check')).length, 0)
 

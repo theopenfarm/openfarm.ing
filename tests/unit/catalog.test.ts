@@ -215,6 +215,10 @@ describe('translations', () => {
         // spells hectares exactly as English does.
         'dashboard.ha',
         'dashboard.hectares',
+        // "Name" is the German word as well.
+        'farmEditor.productName',
+        // Dutch sells "fruit" too.
+        'enums.farmProductCategory.fruit',
         // "Endpoints" is the word Dutch uses for these too.
         'fieldReport.endpoints',
         // Dutch spells "open" and "sensor" exactly as English does; German

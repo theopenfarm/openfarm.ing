@@ -66,8 +66,8 @@ describe('what a farm types into its page', () => {
     expect(readProfileSection('contact', form({ website: 'javascript:x' }))).toEqual({ ok: false, reason: 'website' })
     expect(readProfileSection('hours', form({ day_0: 'whenever' }))).toEqual({ ok: false, reason: 'hours' })
     const ticked = readProfileSection('offer', form({ practice_organic: '1', offer_box: '1', offer_nonsense: '1' }))
-    expect(ticked).toEqual({ ok: true, values: { practices: 'organic', offers: 'box', products: '' } })
-    expect(readProfileSection('offer', form({ practices: ['pasture', 'organic', 'made-up'], offers: [] }))).toEqual({ ok: true, values: { practices: 'organic,pasture', offers: '', products: '' } })
+    expect(ticked).toEqual({ ok: true, values: { practices: 'organic', offers: 'box', amenities: '', products: '' } })
+    expect(readProfileSection('offer', form({ practices: ['pasture', 'organic', 'made-up'], offers: [] }))).toEqual({ ok: true, values: { practices: 'organic,pasture', offers: '', amenities: '', products: '' } })
   })
 
   test('a post needs a title and a text, and an event its day', () => {
@@ -91,9 +91,9 @@ describe('what a farm types into its page', () => {
   })
 
   test('completeness counts what is there', () => {
-    const empty = { tagline: '', about: '', town: '', region: '', email: '', phone: '', website: '', products: [], practices: [], offers: [], hours: null, hoursNote: '', cover: null, logo: null, gallery: [], posts: 0 }
+    const empty = { tagline: '', about: '', town: '', region: '', email: '', phone: '', website: '', products: [], practices: [], offers: [], hours: null, hoursNote: '', cover: null, logo: null, gallery: [], posts: 0, location: null, catalog: [] }
     expect(completeness(empty).percent).toBe(0)
-    const full = { ...empty, tagline: 'x', about: 'x'.repeat(80), town: 'A', region: 'B', phone: '1', products: ['x'], offers: ['x'], hoursNote: 'x', cover: {}, logo: {}, gallery: [1, 2, 3], posts: 1 }
+    const full = { ...empty, tagline: 'x', about: 'x'.repeat(80), town: 'A', region: 'B', phone: '1', products: ['x'], offers: ['x'], hoursNote: 'x', cover: {}, logo: {}, gallery: [1, 2, 3], posts: 1, location: {}, catalog: [{}] }
     expect(completeness(full)).toEqual({ percent: 100, open: [] })
     expect(completeness({ ...full, logo: null }).open).toEqual(['logo'])
   })
