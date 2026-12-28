@@ -94,7 +94,7 @@ Grant explicit, optional field-scoped and time-bounded roles to collaborators:
 | Role | Permitted operations |
 |---|---|
 | `owner` | Full holding administration |
-| `co_manager` | Fields, flights, detections, herding authorisation, security (including Fleet Emergency Halt; releasing a legal hold needs the owner's break-glass approval), sustainability, fleet & contractor tickets (`fleet:ticket`), and webhook management (`webhooks:manage`) |
+| `co_manager` | Fields, flights, detections, herding authorisation, security (including Fleet Emergency Halt; releasing a legal hold needs the owner's break-glass approval), sustainability, fleet & contractor tickets (`fleet:ticket`), webhook management (`webhooks:manage`), and the holding's [public page](/guide/farm-pages) (`profile:write`) |
 | `agronomist` | Read fields & sustainability, triage detections, download signed prescriptions |
 | `contractor` | Field-scoped read access to fields, detections, flights, signed ISOXML prescriptions, fleet summary, and reporting outcomes on assigned contractor tickets (`fleet:ticket`) |
 | `night_watch` | Security console read/respond and Fleet Emergency Halt |

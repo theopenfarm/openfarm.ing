@@ -28,10 +28,10 @@ locally with `./buddy build:docs`.
 | `app/Support/content/` | Source of truth for site content: 21 capabilities, 16 use cases, the deterministic demo field, demo livestock/records, legal notice, and native privacy manifest |
 | `app/Support/catalog.ts` | The shared read layer. Every page and every endpoint goes through it |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Thirty-five models: the public catalog (`Feature`, `UseCase`), lead intake and mail (`DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`), the GDPR request ledger (`GdprRequest`), farm operations, orchard tree adoption, and farm security. [Architecture](docs/guide/architecture.md) explains each one |
-| `app/Actions/` | Domain HTTP actions across 17 namespaces (catalog, dashboard, agronomy, herding, drone, fleet, security, integrations, team, account, auth, native, trees, payments, health, leads, newsletter) |
-| `app/Commands/` | 26 registered Buddy CLI commands (`catalog:sync`, `demo:fill`, `compliance:audit`, `docs:audit`, and more) |
-| `app/Jobs/` & `app/Scheduler.ts` | 25 background jobs and 17 scheduled tasks covering flight scheduling, herding, security watchdogs, retention sweeps, and alerts |
+| `app/Models/` | Forty-two models: the public catalog (`Feature`, `UseCase`), lead intake and mail (`DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`), the GDPR request ledger (`GdprRequest`), farm operations, orchard tree adoption, public farm pages, and farm security. [Architecture](docs/guide/architecture.md) explains each one |
+| `app/Actions/` | Domain HTTP actions across 18 namespaces (catalog, dashboard, agronomy, herding, drone, fleet, security, integrations, team, account, auth, native, trees, farms, payments, health, leads, newsletter) |
+| `app/Commands/` | 27 registered Buddy CLI commands (`catalog:sync`, `demo:fill`, `compliance:audit`, `docs:audit`, and more) |
+| `app/Jobs/` & `app/Scheduler.ts` | 27 background jobs and 17 scheduled tasks covering flight scheduling, herding, security watchdogs, retention sweeps, and alerts |
 | `app/Desktop/` & `resources/native/` | Native macOS Craft AppKit desktop app and iOS/Android mobile apps |
 | `resources/views/` | Server-rendered stx views for the marketing site, farmer console, playgrounds, and orchard tree adoption |
 | `public/site.css` | The design tokens, and the CSS that utilities cannot express |

@@ -29,7 +29,7 @@ features:
     details: "Every build page gives an open-source-first parts list with EU and US suppliers, and the in-house software that replaces the per-hectare licence."
   - title: OpenAPI 3.1 API & SDK
     icon: 📡
-    details: "434 documented operations across 414 paths, plus an auto-generated TypeScript SDK. Public catalog and demo endpoints are unauthenticated and marked as sample data."
+    details: "458 documented operations across 438 paths, plus an auto-generated TypeScript SDK. Public catalog and demo endpoints are unauthenticated and marked as sample data."
   - title: Honest about the law
     icon: ⚖️
     details: "Aerial application of plant protection products is prohibited by default in the EU. The product shape follows the rules rather than the pitch."
@@ -44,7 +44,7 @@ The platform already ships the marketing site, a deterministic demonstration
 field, a multi-holding farmer console (capabilities, flights, detections,
 fields, seasons, herding, security, agronomy, fleet, orchard tree adoption,
 surveys, replay, team RBAC, and integrations), three interactive playgrounds,
-native desktop and mobile apps, and 434 OpenAPI 3.1 endpoints including signed
+native desktop and mobile apps, and 458 OpenAPI 3.1 endpoints including signed
 ISOXML and Shapefile prescription exports. Live drone dispatch in real fields
 and field-validated perception models remain on the hardware and operations
 roadmap.
@@ -61,6 +61,7 @@ workflow as a field-proven aerial operation.
 | See what it looks like | [The interface](/guide/interface) |
 | Run this repository locally | [Quickstart](/guide/quickstart) |
 | Use the farmer console | [The farmer console](/guide/dashboard) and [The field map](/guide/field-map) |
+| Give a farm a public page or claim one | [Farm pages](/guide/farm-pages) |
 | Preview every email, push & Live Activity | [Notifications, alerts & Live Activities](/guide/notifications) |
 | Understand the codebase & models | [Architecture](/guide/architecture) and [Commands](/guide/commands) |
 | Know how a capability works | [Capabilities](/features/) |

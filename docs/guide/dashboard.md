@@ -35,6 +35,8 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/trees` | Orchard tree adoption management: create and publish adoptable tree offerings (orange, olive, lemon, almond, apple, and more), post seasonal orchard journal updates, manage adopter subscriptions, and dispatch or export annual harvest-box shipments |
 | `/dashboard/fields` | Self-service parcel & herd management, IACS/InVeKoS GeoJSON/KML importer, `HI-Tier`/`VVVO` pasture export, and whether hedges may be cut back now (`BNatSchG §39`) |
 | `/dashboard/team` | Who can see and do what: people with access first, a form to give someone a role (`co_manager`, `agronomist`, `contractor`, `night_watch`), a table of what each role may do, taken from the same rules the server enforces, and access that has ended |
+| `/dashboard/profile` | The holding's [public page](/guide/farm-pages): story, photos, products, contact, opening hours, news and answers to reviews, with what is still missing |
+| `/dashboard/community` | For staff only: claims on farms, suggested farms and reports waiting for a decision |
 | `/dashboard/integrations` | Named "Alerts & connections". Who is told about an alert and when (quiet hours, deputy, control room), signed outbound webhooks with their delivery ledger, scoped `of_live_...` API keys and, folded away for developers, the live SSE stream, the OpenAPI file and the list of software parts (SBOM) |
 | `/dashboard/portfolio` | All farms side by side, cross-holding urgent findings & security attention panel, each holding from above with open findings by severity, `Hofübergabe` succession DSCR stress-test posture, Ed25519 signed audit bundle export, and (for platform super-admins) searchable `#support-view` audited impersonation with live hash-chained `#audit-trail` preview |
 | `/account` | Email confirmation status and resend, change of name, email address (confirmed at the new one, the old one told) and password, the language of account mail and the weekly digest, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
@@ -50,7 +52,8 @@ adopters, developers, volunteers, or emergency responders directly:
 | `/playground/security` & `/playground/security/{scenario}` | 12 deterministic farm-security scenarios running the live fusion, standoff, and compliance engines |
 | `/playground/agronomy` | Public agronomy lab: set weather, date, crop state, axle load, and dock charge and run 18 calculators on an example farm |
 | `/trees`, `/trees/{slug}`, `/my-trees` | Public orchard tree adoption catalog, individual tree journal profiles, recurring Stripe-backed tree adoption checkout, and the adopter's subscription & harvest-box portal |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 434 documented operations across 414 paths |
+| `/farms`, `/farms/{slug}`, `/farms/suggest`, `/farms/claim`, `/following` | The [farm directory](/guide/farm-pages): search, a farm's page with news and reviews, suggesting and claiming a farm, and news from the farms somebody follows |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 458 documented operations across 438 paths |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads, 1-tap Mark Rescued controls, and post-mowing fawn release confirmation |
 | `/emergency/{token}` | Expiring zero-login first-responder (`Feuerwehr`, vet, police) pass showing gate coordinates, contact details, water access, chemical store, and battery isolation notes |
 

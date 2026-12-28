@@ -23,7 +23,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **434 documented HTTP operations across 414 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **458 documented HTTP operations across 438 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -33,6 +33,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | **Notifications, Live Activities, Search & Support** | `/api/notifications/*`, `/api/live-activities/*`, `/api/workspace/search`, `/api/admin/impersonation/*` | Cookie / Bearer (Super-Admin for impersonation) |
 | **Dashboard & planning** | `/api/dashboard/*`, `/api/agriculture/*`, `/api/native/*`, `/api/portfolio/summary` | Cookie / Bearer |
 | **Orchard tree adoption & payments** | `/api/trees/*`, `/api/dashboard/trees/*`, `/api/payments/webhooks/stripe` | Public / Cookie / Stripe Sig |
+| **Public farm pages** | `/api/farm-profiles/*`, `/api/dashboard/profile/*`, `/api/dashboard/community/*` | Public / Cookie / Staff |
 | **Drone & operator telemetry** | `/api/drones/*`, `/api/operator/*`, `/api/flights/*`, `/api/aerials/*` | Drone Key / API Key / Cookie |
 | **Integrations & calendar** | `/api/integrations/*`, `/api/calendar/*` | Cookie / Bearer / API Key |
 | **Herding & livestock** | `/api/herding/*` (moves, welfare, TAMG vet, dairy, DCAD, colostrum, swine, poultry, equine, silage, liver fluke) | Cookie / Bearer / API Key |
@@ -687,6 +688,16 @@ See [Regulatory compliance matrix](/guide/regulatory-compliance#4-strict-gdpr-am
 - `GET /api/trees`, `GET /api/trees/{slug}`, `GET /api/trees/{slug}/updates.xml`, `GET /api/trees/calendar.ics`, `POST /api/trees/{slug}/adopt`, `POST /api/trees/adoptions/{id}/cancel`, `POST /api/trees/adoptions/{id}/resume`, `POST /api/trees/adoptions/{id}/profile`, `POST /api/trees/shipments/{id}/delivered`, `POST /api/trees/billing-portal` (public orchard offerings, Atom update feed, adoption calendar feed, subscription checkout, sponsor profile, delivery confirmation, and billing portal).
 - `POST /api/dashboard/trees`, `POST /api/dashboard/trees/{id}`, `POST /api/dashboard/trees/{id}/status`, `POST /api/dashboard/trees/{id}/updates`, `POST /api/dashboard/trees/shipments`, `POST /api/dashboard/trees/shipments/bulk`, `GET /api/dashboard/trees/shipments/export`, `POST /api/dashboard/trees/shipments/{id}` (grower tree management, seasonal orchard updates, and harvest box shipment fulfilment).
 - `POST /api/payments/webhooks/stripe` (signed Stripe billing webhook listener).
+
+## Farm Page Endpoints
+
+How they work together is on [Farm pages](/guide/farm-pages).
+
+- `GET /api/farm-profiles` (search with `q`, `region`, `practice`, `offer`, `unclaimed=1`, `sort`, `page`), `GET /api/farm-profiles/{slug}`, `GET /api/farm-profiles/{slug}/updates.xml`, `GET /api/farm-profiles/{slug}/qr.svg`, `GET /api/farm-profiles/{slug}/photos/{id}` (public).
+- `POST /api/farm-profiles/{slug}/follow` (`following=0` stops), `POST /api/farm-profiles/{slug}/reviews`, `POST /api/farm-profiles/{slug}/reviews/remove`, `POST /api/farm-profiles/suggest` (signed in), and `POST /api/farm-profiles/{slug}/report` (open to everybody).
+- `POST /api/farm-profiles/{slug}/claim` (`method` is `email`, `website` or `review`), `POST /api/farm-profiles/claims/{id}/verify`, `POST /api/farm-profiles/claims/{id}/withdraw` (signed in, with a confirmed email address).
+- `POST /api/dashboard/profile/start`, `POST /api/dashboard/profile` (`section` is `basics`, `contact`, `offer` or `hours`), `POST /api/dashboard/profile/publish`, `POST /api/dashboard/profile/photos`, `POST /api/dashboard/profile/photos/{id}`, `POST /api/dashboard/profile/posts`, `POST /api/dashboard/profile/posts/{id}/remove`, `POST /api/dashboard/profile/reviews/{id}/reply` (the owner or a co-manager).
+- `POST /api/dashboard/community/claims/{id}`, `POST /api/dashboard/community/listings/{id}`, `POST /api/dashboard/community/reports/{id}` (staff, with a `decision`).
 
 
 ## Application evidence and reporting

@@ -5,14 +5,14 @@ description: "The buddy commands this application adds, and the framework comman
 # Commands
 
 Buddy is the CLI (`./buddy <command>`). Framework commands are documented by
-Stacks; this page covers all 26 application commands registered in
+Stacks; this page covers all 27 application commands registered in
 `app/Commands.ts`, plus the framework commands you will use day to day.
 
 ## Quick reference
 
 | Group | Commands |
 |---|---|
-| **Catalog, imagery & demo** | [`catalog:sync`](#catalogsync), [`imagery:attach`](#imageryattach), [`demo:account`](#demoaccount), [`demo:fill`](#demofill), [`surveys:import`](#surveysimport) |
+| **Catalog, imagery & demo** | [`catalog:sync`](#catalogsync), [`imagery:attach`](#imageryattach), [`demo:account`](#demoaccount), [`demo:fill`](#demofill), [`surveys:import`](#surveysimport), [`farms:directory`](#farmsdirectory) |
 | **Herding simulation** | [`herding:sim`](#herdingsim), [`herding:precompute`](#herdingprecompute) |
 | **Security & compliance** | [`security:ops`](#securityops), [`security:verify-chain`](#securityverify-chain), [`security:fim-audit`](#securityfim-audit), [`security:deps-audit`](#securitydeps-audit), [`security:sunset-audit`](#securitysunset-audit), [`compliance:audit`](#complianceaudit) |
 | **Database & production ops** | [`db:backup` & `db:restore-test`](#dbbackup-and-dbrestore-test), [`db:verify-snapshot`](#dbverify-snapshot), [`db:checkpoint`](#dbcheckpoint), [`db:stats`](#dbstats), [`ops:audit`](#opsaudit), [`ops:slo-siem`](#opsslo-siem), [`ops:resilience`](#opsresilience), [`ops:readiness`](#opsreadiness), [`ops:sbom`](#opssbom) |
@@ -97,6 +97,22 @@ owner so that it shows up on no dashboard.
 `--dry-run` names the holdings that would be attached (or, with `--detach`,
 released) and changes nothing. `--force` is required to run in production (or
 to re-attach when the account already owns holdings).
+
+## farms:directory
+
+Brings farms into the public directory. Each one waits on `/dashboard/community`
+until staff put it online.
+
+```bash
+./buddy farms:directory --import farms.json --dry-run  # say what would be listed
+./buddy farms:directory --import farms.json            # list them for a check
+./buddy farms:directory --holdings                     # list the holdings nobody owns
+```
+
+The file is a JSON list. Each farm needs `name`, `region`, `town` and
+`source_url` (a public page about it), and may have `website`, `email`, `phone`,
+`street`, `postal_code`, `products` and `about`. A farm that is listed already is
+left out, and the command says why. See [Farm pages](/guide/farm-pages).
 
 ## demo:fill
 

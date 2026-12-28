@@ -15,6 +15,7 @@ directly by legal views and native app configs.
 | `use-cases.ts` | `buddy catalog:sync` | 16 operational use cases across 5 segments |
 | `demo-field.ts` | `buddy catalog:sync` | Deterministic PRNG generator for Hofgut Lindenbach (24.6 ha) |
 | `demo-livestock.ts` | `buddy demo:fill` | Weidehof Sonnenau livestock holding, paddocks, mobs, and drives |
+| `demo-farm-pages.ts` | `buddy demo:fill` | Public pages of the three made-up farms |
 | `demo-ground.ts` | `buddy demo:fill` | Arable parcel polygons and ground geometry for demo holdings |
 | `demo-records.ts` | `buddy demo:fill` | Sample flight tracks, frames, and replay records |
 | `operator.ts` | `/impressum`, `/privacy` | Operator legal identity and `PRIVACY_NOTICE_DATE` |

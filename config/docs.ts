@@ -329,6 +329,7 @@ const config: BunPressOptions = {
             { text: 'The interface', link: '/guide/interface' },
             { text: 'Quickstart', link: '/guide/quickstart' },
             { text: 'The farmer console', link: '/guide/dashboard' },
+            { text: 'Farm pages', link: '/guide/farm-pages' },
             { text: 'Notifications & alerts', link: '/guide/notifications' },
             { text: 'The field map', link: '/guide/field-map' },
             { text: 'Agronomy & EU compliance', link: '/guide/agronomy-compliance' },

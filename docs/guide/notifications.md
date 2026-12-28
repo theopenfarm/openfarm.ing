@@ -469,6 +469,37 @@ preheader: {inviter} granted you the {role} role on {holding}.
 - **On dispatch (`ContractorTicketCreateAction`):** Verified contractors receive an in-app + push alert (`New work ticket: {fieldName}`, `{plannedHectares} ha`, in the language they chose) linking directly to their `/dashboard?farm={farmId}` ticket form.
 - **On completion (`ContractorTicketCompleteAction`):** The holding owner receives an in-app + push + live SSE toast (`Work ticket finished` at `info` severity, or `Please check this work ticket` at `high` severity when reported hectares, geofence, or wind compliance fall outside ticket terms).
 
+### Public farm pages (`farm.*`) <Badge type="info" text="Email + In-App" />
+
+What happens on a [farm page](/guide/farm-pages) reaches the people it concerns:
+
+| Event | Who is told |
+|---|---|
+| `farm.post` | Everybody who follows the farm, through `NotifyFarmFollowers` |
+| `farm.review` | The farm, about a new or changed review |
+| `farm.review_reply` | Whoever wrote the review, when the farm answers |
+| `farm.claim` | The claimant, when staff decide |
+| `farm.listing` | Whoever suggested a farm, when staff decide |
+| `farm.report` | Whoever reported something, when staff decide: in the app when signed in, by email when they left an address |
+| `farm.removed` | The farm, when staff take down its page or something on it |
+| `farm.staff` | Staff, when a claim, a suggestion or a report waits for them |
+
+Emails go out through `SendFarmEmail` (`app/Mail/FarmEmails.ts` + `resources/emails/farm-notice.stx`),
+in the language the person uses: the 6-digit claim code, the decision on a
+claim, and the outcome of a report.
+
+```email
+from: Open Farming <hello@openfarm.ing>
+to: {listing email}
+subject: Your code for {farm} on Open Farming
+---
+Somebody says that **{farm}** is theirs and wants to run its page on Open Farming. If that is you, enter this code on the page where you started:
+
+**{code}**
+
+The code is valid for 30 minutes. If nobody at your farm asked for it, do not pass it on, and nothing will change.
+```
+
 ---
 
 ## 7. Account, Authentication, Newsletter & Visit Booking Emails
