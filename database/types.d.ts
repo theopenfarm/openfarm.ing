@@ -918,6 +918,133 @@ declare module '@stacksjs/database' {
       last_scheduled_at: string
       approved_at: string
     }
+    farm_claims: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      user_id: number
+      target_farm_id: number
+      method: "email" | "website" | "review"
+      status: "pending" | "approved" | "rejected" | "withdrawn"
+      role: "owner" | "family" | "manager"
+      message: string
+      phone: string
+      code_hash: string
+      code_expires_at: string
+      code_attempts: number
+      website_token: string
+      decided_by: number
+      decided_at: string
+      decision_note: string
+    }
+    farm_follows: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      user_id: number
+    }
+    farm_photos: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      kind: "cover" | "logo" | "gallery" | "post"
+      caption: string
+      sha256: string
+      byte_length: number
+      content: Uint8Array
+      hidden_at: string
+    }
+    farm_posts: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      author_user_id: number
+      kind: "news" | "harvest" | "offer" | "event"
+      title: string
+      body: string
+      happens_on: string
+      farm_photo_id: number
+      hidden_at: string
+    }
+    farm_profiles: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      slug: string
+      name: string
+      tagline: string
+      about: string
+      founded_year: number
+      hectares: number
+      region: string
+      town: string
+      postal_code: string
+      street: string
+      email: string
+      phone: string
+      website: string
+      instagram: string
+      facebook: string
+      youtube: string
+      practices: string
+      offers: string
+      products: string
+      opening_hours: string
+      hours_note: string
+      status: "draft" | "pending" | "published" | "hidden" | "declined"
+      source: "owner" | "community" | "staff" | "sample"
+      source_url: string
+      suggested_by: number
+      published_at: string
+      claimed_at: string
+      verified_at: string
+      verified_via: "email" | "website" | "review"
+    }
+    farm_reports: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      subject: "profile" | "photo" | "post" | "review"
+      subject_id: number
+      reason: "wrong" | "closed" | "impersonation" | "offensive" | "spam" | "privacy" | "removal"
+      details: string
+      reporter_user_id: number
+      reporter_email: string
+      reporter_locale: "en" | "de" | "nl"
+      status: "open" | "upheld" | "dismissed"
+      handled_by: number
+      handled_at: string
+    }
+    farm_reviews: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_profile_id: number
+      user_id: number
+      rating: number
+      body: string
+      reply: string
+      replied_at: string
+      hidden_at: string
+    }
     farms: {
       // columns
       id: number
