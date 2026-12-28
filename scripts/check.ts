@@ -112,13 +112,14 @@ if (import.meta.main) {
     const message = `${check.name} failed.${check.hint ? ` ${check.hint}` : ''}`
     console.log(process.env.GITHUB_ACTIONS ? `::error title=${check.name}::${message}` : message)
   }
-  // Two at a time, which a laptop bears; those that write files come after, alone.
+  // Two at a time, which a laptop bears, or as many as CHECK_JOBS says: 1 when
+  // memory is short. Those that write files come after, alone.
   const reading = chosen.filter(check => !check.generates)
   const worker = async (): Promise<void> => {
     for (let next = reading.shift(); next; next = reading.shift())
       await perform(next)
   }
-  await Promise.all([worker(), worker()])
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, Number(process.env.CHECK_JOBS) || 2)) }, worker))
   for (const check of chosen.filter(check => check.generates))
     await perform(check)
   if (failed.length > 0) {

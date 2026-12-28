@@ -117,6 +117,9 @@ Name specific checks to run a faster subset while iterating:
 bun run check types lint docs
 ```
 
+It runs two checks at a time. When memory is short, `CHECK_JOBS=1 bun run check`
+runs them one after the other.
+
 `bun install` sets up git hooks that lint what you commit, check the commit
 message and run `check` before a push; `SKIP_BUN_GIT_HOOKS=1` skips them once.
 Lint alone is `./buddy lint`, never eslint; `--fix` handles class ordering. The
