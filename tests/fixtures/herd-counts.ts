@@ -5,6 +5,7 @@ import { db } from '@stacksjs/database'
 import { CaptureEmailDriver, mail } from '@stacksjs/email'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { herdCountHistory } from '../../app/Support/herding/herd-counts'
+import { waitingDeliveries } from '../../app/Support/notifications/outbox'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
 import { holding, submit, visitor } from '../support/console-visitor'
 import { renderPage } from '../support/render-page'
@@ -27,8 +28,12 @@ const herdOf = async (id: number) => {
 const missingMails = () => CaptureEmailDriver.all().filter(message => String(message.subject).startsWith('Animals missing'))
 const countAs = async (token: string, id: number, values: Record<string, string | number>) => {
   const answer = await submit(`/api/dashboard/herds/${id}/count`, { farm_id: farm.id, ...values }, { token, json: true })
-  // The answer does not wait for the mail; it leaves right after.
-  await Bun.sleep(150)
+  // The route queues the alert before returning. Cold template rendering can
+  // take longer than a fixed delay. Wait for delivery, including any duplicate.
+  const pending = () => waitingDeliveries(farm.id).some(item => item.event === 'herd.animals_missing' && item.channel === 'email')
+  for (let i = 0; i < 200 && pending(); i++)
+    await Bun.sleep(25)
+  assert(!pending(), 'timed out waiting for herd alert email delivery')
   return answer
 }
 
