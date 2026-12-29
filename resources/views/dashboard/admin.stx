@@ -89,14 +89,29 @@ const tasks = [
               <h2 id="latest-title" class="console-panel-title">{t:adminDesk.latestTitle}</h2>
               <a href="/dashboard/requests" class="console-chip console-chip-link">{t:adminDesk.latestAll}</a>
             </div>
-            <ul class="m-0 mt-2 p-0 list-none divide-[var(--line-soft)] divide-y">
-              @foreach (latest as visit)
-                <li class="py-3">
-                  <a href="/dashboard/requests#request-{{ visit.id }}" class="font-semibold text-[0.92rem] break-words">{{ visit.farmName || visit.name }}</a>
-                  <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-3)] break-words">{{ visit.name }}, {{ visit.day }}</p>
-                </li>
-              @endforeach
-            </ul>
+            <div class="console-table-wrap">
+              <table class="console-table admin-table" aria-labelledby="latest-title">
+                <thead>
+                  <tr>
+                    <th scope="col">{t:adminDesk.contact}</th>
+                    <th scope="col">{t:adminDesk.received}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (latest as visit)
+                    <tr>
+                      <td>
+                        <a href="/dashboard/requests#request-{{ visit.id }}" class="font-semibold break-words">{{ visit.farmName || visit.name }}</a>
+                        @if (visit.farmName && visit.farmName !== visit.name)
+                          <span class="block text-[0.84rem] text-[var(--text-3)] break-words">{{ visit.name }}</span>
+                        @endif
+                      </td>
+                      <td class="telemetry">{{ visit.day }}</td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
           </section>
         @endif
 

@@ -11,7 +11,7 @@ import AuthPrune from '../../app/Jobs/AuthPrune'
 import { eraseAccount } from '../../app/Support/account-erasure/erase'
 import { collectAccountExport } from '../../app/Support/account-export'
 import { listFarmPages } from '../../app/Support/admin/farm-list'
-import { adminOverview } from '../../app/Support/admin/overview'
+import { adminOverview, newVisitRequests } from '../../app/Support/admin/overview'
 import { listPeople } from '../../app/Support/admin/people'
 import { listVisitRequests, visitCounts } from '../../app/Support/admin/visit-requests'
 import { listUserInbox } from '../../app/Support/notifications/inbox'
@@ -103,7 +103,7 @@ assert.equal((await submit(request, { status: 'closed' }, { token: farmer.token,
 assert.equal(where(await submit(request, { status: 'nonsense', shown: 'new' }, { token: admin.token })), '/dashboard/requests?status=new&e=gone')
 assert.equal(where(await submit('/api/dashboard/requests/999999', { status: 'closed' }, { token: admin.token })), '/dashboard/requests?status=all&e=gone')
 assert.equal(where(await submit(request, { status: 'contacted', note: ' Called on Monday ', shown: 'new' }, { token: admin.token })), '/dashboard/requests?status=new&ok=saved')
-assert.deepEqual(await visitCounts(), { new: 0, contacted: 1, scheduled: 0, closed: 0 })
+assert.deepEqual(await visitCounts(), { new: 0, contacted: 1, scheduled: 0, closed: 0, all: 1 })
 const [kept] = (await listVisitRequests({ status: 'contacted' })).rows
 assert.equal(kept?.note, 'Called on Monday')
 assert.equal(kept.handledBy, 'Ada Admin')
@@ -160,6 +160,17 @@ await age('farmer@example.test', 49)
 await (AuthPrune.handle as (payload: unknown) => Promise<void>).call(AuthPrune, {})
 assert.equal(await links('other@example.test'), 1, 'the link sent yesterday still works today')
 assert.equal(await links('farmer@example.test'), 0)
+
+// Old automated requests stay available in All without displacing real enquiries.
+const before = await visitCounts()
+for (const [name, farm] of [['Bot123', 'SCAM SERVICE https://example.test'], ['JamesUndop', 'JamesUndop'], ['Anna Meyer', 'Anna Meyer']]) {
+  await db.insertInto('demo_requests').values({ name, farm_name: farm, email: 'legacy@example.test', source: 'home', status: 'new' } as never).execute()
+}
+assert.deepEqual(await visitCounts(), { ...before, new: before.new + 1, all: before.all + 3 })
+assert.equal(await newVisitRequests(), before.new + 1)
+assert.equal((await adminOverview(admin.id)).waiting.visits, before.new + 1)
+assert.equal((await listVisitRequests({ search: 'legacy' })).total, 3)
+assert.deepEqual((await listVisitRequests({ status: 'new', search: 'legacy' })).rows.map(row => row.name), ['Anna Meyer'])
 
 // 8. The farmer's copy has the team's note without who wrote it, and a request stands when the administrator leaves.
 const vera = await visitor('vera@example.test', { name: 'Vera Visit' })

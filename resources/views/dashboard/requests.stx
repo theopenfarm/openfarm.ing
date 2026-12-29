@@ -27,7 +27,7 @@ const search = qs.queryParam(pageUrl, 'q')
 const list = allowed
   ? await desk.listVisitRequests({ status, search, page: Number(qs.queryParam(pageUrl, 'page')) || 1 })
   : { rows: [], total: 0, page: 1, pages: 1 }
-const counts = allowed ? await desk.visitCounts() : { new: 0, contacted: 0, scheduled: 0, closed: 0 }
+const counts = allowed ? await desk.visitCounts() : { new: 0, contacted: 0, scheduled: 0, closed: 0, all: 0 }
 const choices = { status: status ?? 'all', q: search }
 const previousHref = list.page > 1 ? lists.listHref(pagePath, { ...choices, page: list.page - 1 }) : ''
 const nextHref = list.page < list.pages ? lists.listHref(pagePath, { ...choices, page: list.page + 1 }) : ''
@@ -42,7 +42,7 @@ const visits = list.rows.map(visit => ({
 }))
 const filters = [
   ...desk.VISIT_STATUSES.map(value => ({ value, name: copy.enums.visitStatus[value], count: counts[value] })),
-  { value: 'all', name: '{t:detections.filterAll}', count: counts.new + counts.contacted + counts.scheduled + counts.closed },
+  { value: 'all', name: '{t:detections.filterAll}', count: counts.all },
 ].map(filter => ({ ...filter, active: filter.value === choices.status, href: lists.listHref(pagePath, { status: filter.value, q: search }) }))
 const okText = qs.queryParam(pageUrl, 'ok') === 'saved' ? '{t:adminDesk.okSaved}' : ''
 const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:adminDesk.errRequestGone}' : ''

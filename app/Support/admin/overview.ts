@@ -1,5 +1,6 @@
 import { getTwoFactorState } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
+import { WAITING_VISIT } from './visit-requests'
 import { listAdministrators } from '../staff-invitations'
 
 /** What an administrator sees first: what waits for an answer, and how the site is doing. */
@@ -24,7 +25,7 @@ export async function adminOverview(userId: number, now = new Date()): Promise<A
   const since = new Date(now.getTime() - RECENT_DAYS * 86_400_000).toISOString()
   const [[row], administrators, own] = await Promise.all([
     db.unsafe<Row>(`SELECT
-      (SELECT COUNT(*) FROM demo_requests WHERE COALESCE(status, 'new') = 'new') AS visits,
+      (SELECT COUNT(*) FROM demo_requests r WHERE ${WAITING_VISIT}) AS visits,
       (SELECT COUNT(*) FROM farm_claims WHERE status = 'pending' AND method = 'review') AS claims,
       (SELECT COUNT(*) FROM farm_profiles WHERE status = 'pending') AS listings,
       (SELECT COUNT(*) FROM farm_reports WHERE status = 'open') AS reports,
@@ -49,6 +50,6 @@ export async function adminOverview(userId: number, now = new Date()): Promise<A
 
 /** Visit requests nobody has looked at, for the badge in the menu. */
 export async function newVisitRequests(): Promise<number> {
-  const [row] = await db.unsafe<Row>('SELECT COUNT(*) AS total FROM demo_requests WHERE COALESCE(status, \'new\') = \'new\'')
+  const [row] = await db.unsafe<Row>(`SELECT COUNT(*) AS total FROM demo_requests r WHERE ${WAITING_VISIT}`)
   return Number(row?.total ?? 0)
 }

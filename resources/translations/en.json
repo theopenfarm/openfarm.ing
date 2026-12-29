@@ -7761,6 +7761,7 @@
     "noticeBody": "If you did not expect this, check who has access."
   },
   "adminDesk": {
+    "received": "Received",
     "actions": "Actions",
     "activity": "Activity",
     "contact": "Contact",

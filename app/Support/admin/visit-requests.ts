@@ -32,13 +32,30 @@ export interface VisitRequest {
   others: number
 }
 
-export async function visitCounts(): Promise<Record<VisitStatus, number>> {
-  const rows = await db.unsafe<Row>('SELECT COALESCE(status, \'new\') AS status, COUNT(*) AS total FROM demo_requests GROUP BY 1')
-  const counts = { new: 0, contacted: 0, scheduled: 0, closed: 0 }
+// Older automated submissions predate the public form checks. Keep them
+// reviewable in All. An explicit staff decision always takes precedence.
+export const WAITING_VISIT = `COALESCE(r.status, 'new') = 'new' AND (
+  r.handled_at IS NOT NULL OR NOT (
+    (r.name || ' ' || COALESCE(r.farm_name, '')) LIKE '%http://%'
+    OR (r.name || ' ' || COALESCE(r.farm_name, '')) LIKE '%https://%'
+    OR COALESCE(r.message, '') LIKE '%<a href=%'
+    OR (r.name = COALESCE(r.farm_name, '') AND length(r.name) >= 6 AND (
+      r.name = COALESCE(r.message, '')
+      OR (r.name GLOB '[A-Z][a-z]*[A-Z][a-z][a-z][a-z]*' AND r.name NOT GLOB '*[^A-Za-z]*'
+        AND COALESCE(r.message, '') = '' AND COALESCE(r.segment, '') = '' AND r.hectares IS NULL)
+    ))
+  )
+)`
+
+export async function visitCounts(): Promise<Record<VisitStatus | 'all', number>> {
+  const rows = await db.unsafe<Row>(`SELECT COALESCE(r.status, 'new') AS status, COUNT(*) AS total,
+    COUNT(*) FILTER (WHERE ${WAITING_VISIT}) AS waiting FROM demo_requests r GROUP BY 1`)
+  const counts = { new: 0, contacted: 0, scheduled: 0, closed: 0, all: 0 }
   for (const row of rows) {
     const status = visitStatus(row.status)
+    counts.all += Number(row.total)
     if (status)
-      counts[status] = Number(row.total)
+      counts[status] = Number(status === 'new' ? row.waiting : row.total)
   }
   return counts
 }
@@ -46,8 +63,9 @@ export async function visitCounts(): Promise<Record<VisitStatus, number>> {
 /** The requests with one status, or all of them, newest first. */
 export async function listVisitRequests({ status = null, search = '', page = 1 }: { status?: VisitStatus | null, search?: string, page?: number } = {}): Promise<{ rows: VisitRequest[], total: number, page: number, pages: number }> {
   const like = likePattern(search)
-  const where = `(? IS NULL OR COALESCE(r.status, 'new') = ?) AND (r.name || ' ' || r.email || ' ' || COALESCE(r.farm_name, '')) LIKE ? ESCAPE '\\'`
-  const values = [status, status, like]
+  const filter = status === 'new' ? WAITING_VISIT : status ? 'r.status = ?' : '1 = 1'
+  const where = `${filter} AND (r.name || ' ' || r.email || ' ' || COALESCE(r.farm_name, '')) LIKE ? ESCAPE '\\'`
+  const values = status && status !== 'new' ? [status, like] : [like]
   const [count] = await db.unsafe<Row>(`SELECT COUNT(*) AS total FROM demo_requests r WHERE ${where}`, values)
   const { total, current, pages, offset } = pageOf(Number(count?.total ?? 0), page, PER_PAGE)
   const rows = await db.unsafe<Row>(`

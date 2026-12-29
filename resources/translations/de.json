@@ -7761,6 +7761,7 @@
     "noticeBody": "Wenn Sie das nicht erwartet haben, prüfen Sie, wer Zugriff hat."
   },
   "adminDesk": {
+    "received": "Eingegangen",
     "actions": "Aktionen",
     "activity": "Aktivität",
     "contact": "Kontakt",
