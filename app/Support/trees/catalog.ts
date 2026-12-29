@@ -9,6 +9,7 @@ import { buildHoldingCalendarIcs, toSafeCsv } from '../interoperability'
 import type { CalendarEventItem } from '../interoperability'
 import { queryFallback } from '../query-fallback'
 import { fillPlaceholders, pageLocale, translationsFor } from '../translations'
+import { orchardCopy } from './orchard-copy'
 
 const safely = queryFallback('trees')
 
@@ -669,6 +670,7 @@ async function hydrateOfferings(rawOfferings: Record<string, unknown>[]): Promis
 }
 
 export async function listPublicTreeOfferings(filter: {
+  locale?: SiteLocale
   species?: string
   availableOnly?: boolean
   sort?: 'newest' | 'price_asc' | 'shipments_desc'
@@ -686,6 +688,10 @@ export async function listPublicTreeOfferings(filter: {
     let items = await hydrateOfferings(rows)
     if (filter.availableOnly)
       items = items.filter(item => item.remainingSpots > 0)
+    const locale = filter.locale ?? 'en'
+    const names = translationsFor(locale).trees.species
+    if (locale !== 'en')
+      items = items.map(item => orchardCopy(item, locale)?.offering(item) ?? item)
     const needle = String(filter.query ?? '').trim().toLowerCase()
     if (needle) {
       items = items.filter(item => [
@@ -694,6 +700,7 @@ export async function listPublicTreeOfferings(filter: {
         item.farmName,
         item.region,
         item.species,
+        names[item.species],
         item.boxContents,
       ].some(part => String(part ?? '').toLowerCase().includes(needle)))
     }
@@ -719,7 +726,7 @@ export async function countActiveAdoptionsForUser(userId: number): Promise<numbe
   }, 0)
 }
 
-export async function getPublicTreeProfile(slug: string): Promise<{ offering: TreeOfferingRecord, updates: TreeUpdateRecord[] } | null> {
+export async function getPublicTreeProfile(slug: string, locale: SiteLocale = 'en'): Promise<{ offering: TreeOfferingRecord, updates: TreeUpdateRecord[] } | null> {
   const cleanSlug = String(slug ?? '').trim().toLowerCase()
   if (!cleanSlug)
     return null
@@ -743,9 +750,11 @@ export async function getPublicTreeProfile(slug: string): Promise<{ offering: Tr
       .orderBy('recorded_at', 'desc')
       .orderBy('id', 'desc')
       .execute() as Record<string, unknown>[]
+    const copy = orchardCopy(offering, locale)
+    const updates = updateRows.map(mapUpdate)
     return {
-      offering,
-      updates: updateRows.map(mapUpdate),
+      offering: copy?.offering(offering) ?? offering,
+      updates: copy ? updates.map(copy.update) : updates,
     }
   }, null)
 }
@@ -823,7 +832,7 @@ export interface UserAdoptionView extends TreeAdoptionRecord {
   updates: TreeUpdateRecord[]
 }
 
-export async function listUserAdoptions(userId: number): Promise<UserAdoptionView[]> {
+export async function listUserAdoptions(userId: number, locale: SiteLocale = 'en'): Promise<UserAdoptionView[]> {
   return safely(async () => {
     const rows = await db
       .selectFrom('tree_adoptions')
@@ -868,10 +877,12 @@ export async function listUserAdoptions(userId: number): Promise<UserAdoptionVie
       const offering = offeringMap.get(adoption.treeOfferingId)
       if (!offering)
         continue
+      const copy = orchardCopy(offering, locale)
+      const updates = updatesByOffering.get(offering.id) ?? []
       result.push({
         ...adoption,
-        offering,
-        updates: updatesByOffering.get(offering.id) ?? [],
+        offering: copy?.offering(offering) ?? offering,
+        updates: copy ? updates.map(copy.update) : updates,
       })
     }
     return result

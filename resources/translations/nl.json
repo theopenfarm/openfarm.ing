@@ -7847,5 +7847,41 @@
     "detail": "Open de pagina en log in met {email}, of maak er een account mee en kies uw eigen wachtwoord. Daarna zet u inloggen in twee stappen aan en neemt u de uitnodiging aan. De uitnodiging staat open tot {date}.",
     "button": "Uitnodiging openen",
     "ignore": "Kent u de afzender niet, dan kunt u deze e-mail negeren. Er gebeurt niets zolang u de uitnodiging niet aanneemt."
+  },
+  "orchardExamples": {
+    "apple": {
+      "name": "Boskoop aan de beek nr. 04",
+      "story": "Deze oude hoogstam staat boven de beekweide. Bijen van de boerderij bestuiven de bloesem. Met multispectrale dronebeelden zien we waar de boom verzorging nodig heeft.",
+      "boxContents": "6 kg met de hand geplukte Boskoop-bewaarappels en 1 liter ongefilterd appelsap",
+      "harvestMonths": "oktober en december",
+      "title": "De kroon heeft een vitaliteit van 95%",
+      "body": "Bij de laatste dronevlucht was het bladgroen gelijkmatig verdeeld. Op de zonnige buitenste takken zagen we geen appelschurft.",
+      "harvestTitle": "De eerste kist van de herfstoogst is ingepakt",
+      "harvestBody": "Bij droog weer plukten we de appels met een suikergehalte van 13,8 graden Brix. Koele nachten zorgden voor een friszuur aroma en een diepe roodbruine kleur."
+    },
+    "cherry": {
+      "name": "Zoete kers uit Mecklenburg nr. 07",
+      "story": "Deze diepgewortelde Kordia staat beschut bij de zuidelijke haag. Tijdens de bloei in april waarschuwen sensoren ons voor vorst.",
+      "boxContents": "3,5 kg donkere Kordia-kersen, vroeg in de ochtend geplukt, en twee potten kersenjam",
+      "harvestMonths": "juni en juli",
+      "title": "Wintersnoei voor een luchtige kroon",
+      "body": "We hebben de kroon van binnen uitgedund zodat de ochtenddauw in de zomer sneller opdroogt en de kersen gelijkmatiger groeien."
+    },
+    "walnut": {
+      "name": "Walnotenboom van Weidenhof nr. 11",
+      "story": "Deze walnotenboom van het ras Mars groeit op diepe leemgrond aan de Kirchweg. We oogsten de noten met de hand, wassen ze en laten ze langzaam drogen in de warme schuur om hun milde smaak te behouden.",
+      "boxContents": "4,5 kg luchtgedroogde walnoten en 250 ml koudgeperste walnotenolie",
+      "harvestMonths": "november",
+      "title": "De walnoten zijn droog",
+      "body": "De goudgele kernen bevatten nog 8% vocht en komen makkelijk uit de dop. Volgende week persen we de olie."
+    },
+    "peach": {
+      "name": "Wijngaardperzik op de zonnige helling nr. 02",
+      "story": "Op de warme zuidhelling groeit een sterk oud perzikras met rood vruchtvlees en een rijk aroma. De boom vraagt weinig verzorging. We spuiten niet voor het uiterlijk van het fruit.",
+      "boxContents": "4 kg geurige roodvlezige wijngaardperziken in beschermende fruitschalen",
+      "harvestMonths": "augustus en september",
+      "title": "Winterrust onder een deken van klaver",
+      "body": "Na de eerste vorst zijn de knoppen stevig gesloten. Klaver onder de boom houdt vocht vast en biedt nuttige insecten een plek om te overwinteren."
+    }
   }
 }

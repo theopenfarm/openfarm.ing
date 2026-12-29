@@ -7847,5 +7847,41 @@
     "detail": "Open the page and sign in with {email}, or create an account with it and choose your own password. You then turn on two-factor sign-in and accept. The invitation is open until {date}.",
     "button": "Open the invitation",
     "ignore": "If you do not know the sender, you can ignore this email. Nothing happens unless you accept."
+  },
+  "orchardExamples": {
+    "apple": {
+      "name": "Boskoop Heritage Apple #04",
+      "story": "Standard-trunk heritage Boskoop standing above the brook meadow. Pollinated by farm bees and monitored with multispectral drone flights so treatments stay strictly targeted.",
+      "boxContents": "6 kg hand-picked Boskoop storage apples and 1 L unfiltered orchard juice",
+      "harvestMonths": "Oct, Dec",
+      "title": "Multispectral canopy check: 95% vigor",
+      "body": "Late-season aerial pass showed even chlorophyll across the crown and zero scab pressure on the sunlit outer branches.",
+      "harvestTitle": "First autumn picking crate packed",
+      "harvestBody": "Picked dry at 13.8 Brix after cool nights brought crisp acidity and deep russet colour."
+    },
+    "cherry": {
+      "name": "Mecklenburg Sweet Cherry #07",
+      "story": "Deep-rooted Kordia cherry along the sheltered south hedgerow. Frost-watched through April blossom using automated temperature alerts.",
+      "boxContents": "3.5 kg dark Kordia sweet cherries picked at dawn plus 2 jars cherry preserve",
+      "harvestMonths": "Jun, Jul",
+      "title": "Winter air-flow crown pruning complete",
+      "body": "Opened the inner scaffold branches to speed morning dew drying next summer and keep fruit size uniform."
+    },
+    "walnut": {
+      "name": "Weidenhof Walnut Grove #11",
+      "story": "Wide-canopy Mars walnut tree on deep loamy soil by Kirchweg. Harvested by hand, washed and slow-dried in warm barn air to preserve sweet nut oils.",
+      "boxContents": "4.5 kg air-dried whole walnuts and 250 ml cold-pressed walnut oil",
+      "harvestMonths": "Nov",
+      "title": "Air-drying complete at 8% kernel moisture",
+      "body": "Nuts cracked cleanly with bright golden kernels; cold-pressing scheduled next week."
+    },
+    "peach": {
+      "name": "Sonnenhang Vineyard Peach #02",
+      "story": "Hardy heirloom red-fleshed vineyard peach thriving on the warm south bank. Rich aroma, low input, zero cosmetic spraying.",
+      "boxContents": "4 kg aromatic red-fleshed vineyard peaches in cushioned orchard trays",
+      "harvestMonths": "Aug, Sep",
+      "title": "Resting cleanly under winter cover crop",
+      "body": "Buds tightly sealed after first frosts; clover understorey protects soil moisture and overwintering beneficials."
+    }
   }
 }

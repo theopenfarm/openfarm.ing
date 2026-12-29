@@ -163,7 +163,7 @@ const coverUrl = farm ? farm.cover ? photoUrl(farm.cover.id) : `/api/farm-profil
 const beside = farm ? farm.gallery.slice(0, 4).map(photo => ({ caption: photo.caption, url: photoUrl(photo.id), small: photoUrl(photo.id, 640), set: photoSet(photo.id), alt: photo.caption || copy.farms.photoAlt })) : []
 // Between 768 and 1280 pixels the picture is as high as on a wide screen, and so needs as many pixels.
 const coverSizes = beside.length === 0 ? '(min-width: 1280px) 1240px, 100vw' : `(min-width: 768px) ${beside.length === 4 ? 720 : 830}px, 100vw`
-const trees = published?.farmId ? (await treeCatalog.listPublicTreeOfferings({})).filter(tree => tree.farmId === published.farmId).slice(0, 6) : []
+const trees = published?.farmId ? (await treeCatalog.listPublicTreeOfferings({ locale: strings.pageLocale() })).filter(tree => tree.farmId === published.farmId).slice(0, 6) : []
 const nearby = published ? await profiles.nearbyFarms(published) : []
 const similar = published && !nearby.length ? await community.similarFarms(published) : []
 const visitorPictures = (farm?.visitorPhotos ?? []).map(photo => ({ url: photoUrl(photo.id), small: photoUrl(photo.id, 320), set: photoSet(photo.id), alt: strings.fillPlaceholders(copy.farms.reviewPhotoAlt, { person: photo.person || copy.farms.somebody }) }))

@@ -20,7 +20,7 @@ const ok = qs.queryParam(pageUrl, 'ok')
 const err = qs.queryParam(pageUrl, 'e')
 const billingStatus = treeBilling.treeBillingStatus()
 
-const rawAdoptions = farmer ? await treeCatalog.listUserAdoptions(Number(farmer.id)) : []
+const rawAdoptions = farmer ? await treeCatalog.listUserAdoptions(Number(farmer.id), strings.pageLocale()) : []
 const rawTransactions = farmer ? await treeCatalog.listUserTreeTransactions(Number(farmer.id)) : []
 
 const adoptions = rawAdoptions.map(item => ({

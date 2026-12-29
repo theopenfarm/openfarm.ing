@@ -82,6 +82,12 @@ assert(defaultHolding && defaultHolding.name !== DEMO_FARM.name, 'staff default 
 // 5. Key admin console pages render cleanly with populated dummy data.
 const session = await Auth.loginUsingId(Number(firstAdmin.id))
 assert(session?.token)
+const germanTrees = await renderPage('trees', { locale: 'de', query: 'q=Kirschbaum' })
+assert(germanTrees.includes('Mecklenburger Süßkirsche Nr. 07') && germanTrees.includes('Juni und Juli'))
+assert(!germanTrees.includes('Walnussbaum Nr. 11') && !germanTrees.includes('Deep-rooted'))
+const germanCherry = await renderPage('trees/[slug]', { locale: 'de', path: 'trees/weidenhof-sweet-cherry-07', params: { slug: 'weidenhof-sweet-cherry-07' } })
+assert(germanCherry.includes('Winterschnitt für eine luftigere Krone') && germanCherry.includes('zwei Gläser Kirschkonfitüre'))
+
 const arable = allHoldings.find(h => h.name === DEMO_ARABLE_FARM.name)!
 const livestock = allHoldings.find(h => h.name === DEMO_LIVESTOCK_FARM.name)!
 

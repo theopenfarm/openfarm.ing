@@ -24,6 +24,7 @@ const sortRaw = qs.queryParam(pageUrl, 'sort')
 const selectedSort = (sortRaw === 'price_asc' || sortRaw === 'shipments_desc') ? sortRaw : 'newest'
 const farmer = await session.currentUser()
 const rawTrees = await treeCatalog.listPublicTreeOfferings({
+  locale: strings.pageLocale(),
   ...(selectedSpecies ? { species: selectedSpecies } : {}),
   ...(searchQuery ? { query: searchQuery } : {}),
   availableOnly,

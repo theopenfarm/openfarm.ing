@@ -5,6 +5,7 @@ import {
   composeTreeNewSubscriberNotice,
   composeTreeShipmentDispatchedEmail,
 } from '../../app/Mail/TreeAdoptionEmails'
+import { DEMO_ARABLE_TREES } from '../../app/Support/content/demo-arable'
 import { treeOfferingStructuredData } from '../../app/Support/structured-data'
 import { formatRevenueByCurrency, formatTreeAmount } from '../../app/Support/trees/billing'
 import {
@@ -16,8 +17,30 @@ import {
   readTreeUpdateInput,
   slugifyTreeBase,
 } from '../../app/Support/trees/catalog'
+import { orchardCopy } from '../../app/Support/trees/orchard-copy'
 import { renderTreeTelemetrySvg } from '../../app/Support/trees/visuals'
 import { runPrivateDatabaseFixture } from '../support/private-database'
+
+test('the four example trees and their journals follow the language without replacing farm edits', () => {
+  for (const tree of DEMO_ARABLE_TREES) {
+    const row = { ...tree, latestUpdate: null }
+    for (const locale of ['de', 'nl'] as const) {
+      const copy = orchardCopy(tree, locale)!
+      const localized = copy.offering(row)
+      expect(localized.name).not.toBe(tree.name)
+      expect(localized.story).not.toBe(tree.story)
+      expect(localized.boxContents).not.toBe(tree.boxContents)
+      expect(localized.harvestMonths).not.toBe(tree.harvestMonths)
+      expect(copy.offering({ ...row, name: 'Custom' }).name).toBe('Custom')
+      for (const entry of tree.updates) {
+        expect(copy.update(entry).title).not.toBe(entry.title)
+        expect(copy.update(entry).body).not.toBe(entry.body)
+        expect(copy.update({ ...entry, body: 'Custom' }).body).toBe('Custom')
+      }
+    }
+    expect(orchardCopy({ ...tree, slug: 'another-farm' }, 'de')).toBeNull()
+  }
+})
 
 describe('orchard tree adoption helpers', () => {
   test('validates tree offering inputs and converts EUR prices into integer minor units', () => {
