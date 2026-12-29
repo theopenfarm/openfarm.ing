@@ -676,21 +676,36 @@ a, button, summary, label, input, select, textarea {
 /* Responsive email capture form: side-by-side on wide screens, clean stack on narrow phones
  * so longer German/Dutch button labels never wrap unevenly. */
 .subscribe-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.625rem;
   margin-top: 1rem;
 }
+.subscribe-form input[type='email'] { flex: 1 1 15rem; }
+.subscribe-form .btn { flex: 1 0 auto; }
 
-@media (max-width: 459px) {
-  .subscribe-form {
-    grid-template-columns: 1fr;
-  }
-
-  .subscribe-form .btn {
-    width: 100%;
-  }
+.submit-pending, form[aria-busy='true'] .submit-idle { display: none; }
+form[aria-busy='true'] .submit-pending { display: inline; }
+form[aria-busy='true'] button[type='submit'] {
+  cursor: progress;
+  pointer-events: none;
+  opacity: 0.8;
 }
+form[aria-busy='true'] button[type='submit']:not([data-inactive-submit])::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 0.92em;
+  height: 0.92em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  form[aria-busy='true'] button[type='submit']::before { animation: form-turn 0.8s linear infinite; }
+}
+@keyframes form-turn { to { transform: rotate(1turn); } }
 
 @media (max-width: 639px) {
   .btn {

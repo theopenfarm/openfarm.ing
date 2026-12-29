@@ -133,7 +133,7 @@ onDestroy(() => {
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
             </div>
 
-            <button type="submit" class="w-full btn btn-primary">{t:auth.signIn}</button>
+            <button type="submit" class="w-full btn btn-primary"><span class="submit-idle">{t:auth.signIn}</span><span class="submit-pending">{t:auth.signingIn}</span></button>
             <p class="m-0 text-[0.8rem] text-[var(--text-3)] text-right">
               <a href="/forgot-password" class="text-[var(--text-2)] underline hover:text-[var(--text)]">{t:auth.passwordRecovery}</a>
             </p>

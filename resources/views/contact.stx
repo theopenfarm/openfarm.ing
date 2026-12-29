@@ -97,7 +97,7 @@ async function sendEnquiry(event: Event) {
       @if (enquiryRefusal() === 'error')
         <p class="{{ banner }}" role="alert">{t:contact.errorGeneral}</p>
       @endif
-      <form id="book" method="post" action="/api/demo-requests" @submit="sendEnquiry($event)">
+      <form id="book" :aria-busy="enquiryBusy()" method="post" action="/api/demo-requests" @submit="sendEnquiry($event)">
         <div class="sr-only" aria-hidden="true">
           <label for="contact-website">Website</label>
           <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off">

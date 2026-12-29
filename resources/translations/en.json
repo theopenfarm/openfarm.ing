@@ -1280,6 +1280,8 @@
     "alt2": "nl_NL"
   },
   "auth": {
+    "signingIn": "Signing in…",
+    "working": "Working…",
     "eyebrow": "Your account",
     "signInTitle": "Sign in to your farm",
     "signInLede": "Your fields, your flights and the treatment maps that came out of them, in one place.",

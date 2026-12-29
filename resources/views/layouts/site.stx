@@ -265,6 +265,7 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   @include('impersonation-banner.stx')
   @include('live-activity-dock.stx')
 
+  <div id="form-progress" role="status" class="sr-only" data-working="{t:auth.working}"></div>
   <main id="main" tabindex="-1">
     @yield('content')
   </main>

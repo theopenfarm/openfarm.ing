@@ -178,6 +178,45 @@
     }
   })
 
+  // Native submissions and the forms that keep values share the same busy
+  // state. Keep named submitters enabled so their values reach the server.
+  function clearProgress(form) {
+    form.removeAttribute('aria-busy')
+    form.querySelectorAll('[data-inactive-submit]').forEach(button => button.removeAttribute('data-inactive-submit'))
+    const status = document.getElementById('form-progress')
+    if (status) status.textContent = ''
+  }
+
+  document.addEventListener('submit', (event) => {
+    const form = event.target
+    if (!(form instanceof HTMLFormElement) || form.target || form.method === 'dialog') return
+    if (!event.defaultPrevented) {
+      if (form.getAttribute('aria-busy') === 'true') {
+        event.preventDefault()
+        return
+      }
+      form.setAttribute('aria-busy', 'true')
+      // A cancelled navigation or a download may leave this document visible.
+      setTimeout(() => clearProgress(form), 30000)
+    }
+    if (form.getAttribute('aria-busy') !== 'true') return
+    form.querySelectorAll('button[type="submit"]').forEach(button => {
+      button.toggleAttribute('data-inactive-submit', !!event.submitter && button !== event.submitter)
+    })
+    const status = document.getElementById('form-progress')
+    if (status) status.textContent = form.querySelector('.submit-pending')?.textContent || status.dataset.working
+    const observer = new MutationObserver(() => {
+      if (form.getAttribute('aria-busy') === 'true') return
+      observer.disconnect()
+      clearProgress(form)
+    })
+    observer.observe(form, { attributes: true, attributeFilter: ['aria-busy'] })
+  })
+
+  window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form[aria-busy="true"]').forEach(clearProgress)
+  })
+
   function labelThemeToggle() {
     const button = document.getElementById('theme-toggle')
     if (!button) return

@@ -1280,6 +1280,8 @@
     "alt2": "de_DE"
   },
   "auth": {
+    "signingIn": "Bezig met inloggen…",
+    "working": "Bezig…",
     "eyebrow": "Uw account",
     "signInTitle": "Aanmelden bij uw bedrijf",
     "signInLede": "Uw percelen, uw vluchten en de behandelkaarten die eruit kwamen, op een plek.",

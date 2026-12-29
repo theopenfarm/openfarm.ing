@@ -1280,6 +1280,8 @@
     "alt2": "nl_NL"
   },
   "auth": {
+    "signingIn": "Anmeldung läuft…",
+    "working": "Wird verarbeitet…",
     "eyebrow": "Ihr Konto",
     "signInTitle": "Anmelden zu Ihrem Betrieb",
     "signInLede": "Ihre Schläge, Ihre Flüge und die Behandlungskarten daraus, an einem Ort.",
