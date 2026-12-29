@@ -117,6 +117,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/mail-jobs.test.ts` | The welcome and weekly digest jobs send real emails, once, to the right people, and a digest whose worker died is sent after its claim lapses |
 | `tests/unit/hq-and-marketing.test.ts` | HQ services configuration |
 | `tests/unit/tree-adoption.test.ts` | Orchard tree adoption subscriptions, harvest shipments, and Stripe webhook verification |
+| `tests/unit/tree-stripe.test.ts` | Stripe Checkout redirects, customer creation, pricing failures and duplicate reservations |
 
 ### Holdings, the console and tenancy
 

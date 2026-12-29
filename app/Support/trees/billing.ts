@@ -13,6 +13,7 @@ import {
   Payment,
   reconcileStripeSubscriptions,
   stacksIdempotencyKey,
+  stripe,
   stripeAvailability,
   subscriptionGrantsAccess,
   subscriptionPeriod,
@@ -326,12 +327,13 @@ export async function startTreeAdoptionSubscription(params: {
     const capacity = Math.max(1, Number(offering.capacity ?? 1))
     const quantity = Math.max(1, Math.min(capacity, Math.trunc(params.quantity ?? 1)))
 
-    // Expire abandoned pending checkouts older than 30 minutes so they never permanently hold a spot.
+    // Only abandon attempts with no Stripe session. Stripe releases hosted sessions via webhook.
     await trx
       .updateTable('tree_adoptions')
       .set({ status: 'canceled', canceled_at: nowIso, updated_at: nowIso })
       .where('tree_offering_id', '=', offeringId)
       .where('status', '=', 'pending')
+      .where('provider_checkout_session_id', 'is', null)
       .where('created_at', '<', staleCutoffIso)
       .execute()
 
@@ -342,7 +344,7 @@ export async function startTreeAdoptionSubscription(params: {
       .where('status', 'in', ['active', 'canceling', 'past_due', 'pending'])
       .execute()
 
-    if (existingAdoptions.some(row => Number(row.user_id) === params.user.id && row.status !== 'pending'))
+    if (existingAdoptions.some(row => Number(row.user_id) === params.user.id))
       return { ok: false as const, code: 'already_adopted' as const, message: 'You already have an active adoption for this tree.' }
 
     const reserved = existingAdoptions.reduce((sum, row) => sum + Number(row.quantity ?? 1), 0)
@@ -354,10 +356,11 @@ export async function startTreeAdoptionSubscription(params: {
     const unitPriceCents = Number(offering.annual_price_cents)
     const shipmentsPerYear = Number(offering.shipments_per_year ?? 2)
 
+    const uuid = randomUUID()
     const inserted = await trx
       .insertInto('tree_adoptions')
       .values({
-        uuid: randomUUID(),
+        uuid,
         tree_offering_id: offeringId,
         farm_id: farmId,
         user_id: params.user.id,
@@ -382,6 +385,7 @@ export async function startTreeAdoptionSubscription(params: {
     return {
       ok: true as const,
       adoptionId: Number(inserted.id),
+      uuid,
       offering,
       offeringId,
       farmId,
@@ -398,12 +402,21 @@ export async function startTreeAdoptionSubscription(params: {
 
   const { adoptionId, offering, offeringId, farmId, quantity, interval, unitPriceCents, shipmentsPerYear } = reservation
 
-  if (billing.stripeConfigured) {
-    const productInfo = await syncOfferingPaymentProduct(offeringId)
-    if (productInfo.providerPriceId) {
-      const origin = normalizedAppUrl(params.origin || process.env.APP_URL)
+  if (mode === 'stripe') {
+    try {
+      const productInfo = await syncOfferingPaymentProduct(offeringId)
+      if (!productInfo.providerPriceId)
+        throw new Error('No recurring Stripe price available.')
+
+      // A failed price rotation must never charge an old price.
+      const price = await stripe.prices.retrieve(productInfo.providerPriceId)
+      if (!price.active || price.unit_amount !== unitPriceCents || price.currency !== reservation.currency
+        || price.recurring?.interval !== interval || price.recurring.interval_count !== 1)
+        throw new Error('Stripe price does not match the reserved offer.')
+
+      const origin = normalizedAppUrl(isProductionEnv() ? process.env.APP_URL : params.origin || process.env.APP_URL)
       const prefix = params.localePrefix || ''
-      const successUrl = `${origin}${prefix}/trees/${cleanSlug}?ok=adopted&session_id={CHECKOUT_SESSION_ID}`
+      const successUrl = `${origin}${prefix}/trees/${cleanSlug}?ok=adopted`
       const cancelUrl = `${origin}${prefix}/trees/${cleanSlug}?e=checkout_canceled`
 
       const userRow = await db.selectFrom('users').selectAll().where('id', '=', params.user.id).executeTakeFirst() as Record<string, unknown> | undefined
@@ -419,57 +432,60 @@ export async function startTreeAdoptionSubscription(params: {
         },
       }
 
-      try {
-        const metadata = {
-          tree_adoption_id: String(adoptionId),
-          tree_offering_id: String(offeringId),
-          farm_id: String(farmId),
-          user_id: String(params.user.id),
-          owner_type: 'tree_adoption',
-          owner_id: String(adoptionId),
-        }
-        const session = await manageCheckout.create(
-          userPayer as any,
-          {
-            mode: 'subscription',
-            line_items: [{ price: productInfo.providerPriceId, quantity }],
-            shipping_address_collection: {
-              allowed_countries: ['DE', 'NL', 'AT', 'BE', 'FR', 'ES', 'IT', 'PT', 'CH', 'GB', 'US'],
-            },
-            client_reference_id: `tree_adoption:${adoptionId}`,
-            metadata,
-            subscription_data: { metadata },
-            success_url: successUrl,
-            cancel_url: cancelUrl,
+      const customer = await Payment.getOrCreateCustomer(userPayer)
+      const metadata = {
+        tree_adoption_id: String(adoptionId),
+        tree_offering_id: String(offeringId),
+        farm_id: String(farmId),
+        user_id: String(params.user.id),
+        owner_type: 'tree_adoption',
+        owner_id: String(adoptionId),
+      }
+      const session = await manageCheckout.create(
+        { id: params.user.id, stripe_id: customer.id },
+        {
+          mode: 'subscription',
+          locale: prefix === '/de' ? 'de' : prefix === '/nl' ? 'nl' : 'en',
+          allowed_payment_method_types: ['card'],
+          expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+          line_items: [{ price: productInfo.providerPriceId, quantity }],
+          shipping_address_collection: {
+            allowed_countries: ['DE', 'NL', 'AT', 'BE', 'FR', 'ES', 'IT', 'PT', 'CH', 'GB', 'US'],
           },
-          { idempotencyKey: stacksIdempotencyKey('tree-adoption.checkout', adoptionId) },
-        )
+          client_reference_id: `tree_adoption:${adoptionId}`,
+          metadata,
+          subscription_data: { metadata },
+          success_url: successUrl,
+          cancel_url: cancelUrl,
+        },
+        { idempotencyKey: stacksIdempotencyKey('tree-adoption.checkout', reservation.uuid) },
+      )
 
-        if (!session.url)
-          throw new Error('Stripe returned a checkout session without a redirect URL.')
+      if (!session.url)
+        throw new Error('Stripe returned a checkout session without a redirect URL.')
 
-        await db
-          .updateTable('tree_adoptions')
-          .set({
-            provider_checkout_session_id: session.id,
-            updated_at: new Date().toISOString(),
-          })
-          .where('id', '=', adoptionId)
-          .execute()
+      await db
+        .updateTable('tree_adoptions')
+        .set({
+          provider_checkout_session_id: session.id,
+          updated_at: new Date().toISOString(),
+        })
+        .where('id', '=', adoptionId)
+        .execute()
 
-        return {
-          ok: true,
-          mode: 'stripe',
-          adoptionId,
-          checkoutUrl: session.url,
-          sessionId: session.id,
-        }
+      return {
+        ok: true,
+        mode: 'stripe',
+        adoptionId,
+        checkoutUrl: session.url,
+        sessionId: session.id,
       }
-      catch (err) {
-        log.error(`[trees/billing] Stripe Checkout failed for adoption ${adoptionId}: ${err instanceof Error ? err.message : String(err)}`)
-        await db.updateTable('tree_adoptions').set({ status: 'canceled', canceled_at: new Date().toISOString() }).where('id', '=', adoptionId).execute()
-        return { ok: false, code: 'checkout_failed', message: 'Could not start Stripe checkout session.' }
-      }
+    }
+    catch (err) {
+      log.error(`[trees/billing] Stripe Checkout failed for adoption ${adoptionId}: ${err instanceof Error ? err.name : 'provider error'}`)
+      await db.updateTable('tree_adoptions').set({ status: 'canceled', canceled_at: new Date().toISOString() })
+        .where('id', '=', adoptionId).where('status', '=', 'pending').execute()
+      return { ok: false, code: 'checkout_failed', message: 'Could not start Stripe checkout session.' }
     }
   }
 
@@ -982,6 +998,7 @@ export async function reconcileTreeSubscriptions(now = new Date()): Promise<Tree
     .selectFrom('tree_adoptions')
     .select(['id'])
     .where('status', '=', 'pending')
+    .where('provider_checkout_session_id', 'is', null)
     .where('created_at', '<', staleBeforeIso)
     .execute()
 
