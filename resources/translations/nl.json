@@ -7746,6 +7746,12 @@
     "noticeBody": "Had u dit niet verwacht, controleer dan wie toegang heeft."
   },
   "adminDesk": {
+    "actions": "Acties",
+    "activity": "Activiteit",
+    "contact": "Contactgegevens",
+    "details": "Aanvraag",
+    "access": "Accounttoegang",
+    "searchError": "Zoeken mislukt. Verstuur het formulier opnieuw.",
     "hello": "Dag {name}",
     "subtitle": "Wat op het team wacht en hoe het met de site gaat.",
     "protectTitle": "Beveilig eerst uw account",

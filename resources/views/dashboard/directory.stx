@@ -47,6 +47,17 @@ const okText = {
 const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:farmCommunity.errGone}' : ''
 </script>
 
+
+<script client>
+import { mountLiveSearch } from '../../functions/live-search'
+
+let releaseSearch: (() => void) | undefined
+onMount(() => {
+  releaseSearch = mountLiveSearch()
+})
+onDestroy(() => releaseSearch?.())
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -72,24 +83,36 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:farmCommunity.err
         @endif
 
         <section aria-label="{t:adminDesk.farmsTitle}" class="mt-4 console-panel">
-          <nav class="flex flex-wrap gap-2 mb-3" aria-label="{t:adminDesk.filter}">
+          <nav data-search-filters="status" class="flex flex-wrap gap-2 mb-3" aria-label="{t:adminDesk.filter}">
             @foreach (filters as filter)
               <a href="{{ filter.href }}" class="console-chip @if (!filter.active) console-chip-link @endif" @if (filter.active) aria-current="page" @endif>{{ filter.name }} ({{ filter.count }})</a>
             @endforeach
           </nav>
-          <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" class="flex flex-wrap gap-2 items-center">
+          <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" data-live-search class="flex flex-wrap gap-2 items-center">
             @if (status)
               <input type="hidden" name="status" value="{{ status }}">
             @endif
             <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.farmsSearch}" placeholder="{t:adminDesk.farmsSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
             <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
+            <span role="alert" hidden data-search-error class="text-[0.84rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
           </form>
 
+          <div data-search-results aria-live="polite">
           @if (farms.length)
-            <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:adminDesk.farmsTitle}">
+            <table class="console-table admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t:contact.holding}</th>
+                  <th scope="col">{t:adminDesk.activity}</th>
+                  <th scope="col">{t:adminDesk.actions}</th>
+                </tr>
+              </thead>
+              <tbody>
               @foreach (farms as farm)
-                <li class="flex flex-wrap gap-3 items-center justify-between py-3">
-                  <div class="min-w-0">
+                <tr>
+                  <td>
+
                     <p id="farm-{{ farm.id }}" class="m-0 font-semibold text-[0.94rem] break-words">
                       @if (farm.status === 'published')
                         <a href="/farms/{{ farm.slug }}">{{ farm.name }}</a>
@@ -102,8 +125,11 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:farmCommunity.err
                       @endif
                     </p>
                     <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{{ farm.place }}</p>
-                    <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)] break-words">@if (farm.runBy){t:adminDesk.runBy} {{ farm.runBy }}@else{t:adminDesk.runByNobody}@endif · {{ farm.activity }}</p>
-                  </div>
+                  </td>
+                  <td>
+                    <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)] break-words">@if (farm.runBy){t:adminDesk.runBy} {{ farm.runBy }}@else{t:adminDesk.runByNobody}@endif<br>{{ farm.activity }}</p>
+                  </td>
+                  <td>
                   <div class="flex flex-wrap gap-2 items-center">
                     @if (farm.holdingId)
                       <a href="/dashboard?farm={{ farm.holdingId }}" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:adminDesk.taskLook}</a>
@@ -124,9 +150,12 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:farmCommunity.err
                       </form>
                     @endif
                   </div>
-                </li>
+                  </td>
+                </tr>
               @endforeach
-            </ul>
+              </tbody>
+            </table>
+            </div>
           @if (list.pages > 1)
             <nav class="flex flex-wrap gap-3 items-center mt-4" aria-label="{t:adminDesk.pages}">
               @if (previousHref)
@@ -141,6 +170,7 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:farmCommunity.err
           @else
             <p class="mt-4 console-empty">{t:adminDesk.noMatch}</p>
           @endif
+          </div>
         </section>
       </div>
     </div>

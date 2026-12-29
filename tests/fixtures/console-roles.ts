@@ -92,6 +92,13 @@ assert(closeLoneWorkerSession(farm.id, solo.session.id, contractor.email).ok)
 await db.unsafe('INSERT OR IGNORE INTO roles(name, guard_name) VALUES (\'admin\', \'web\')')
 const staff = await visitor('staff@example.test')
 await assignRole({ id: staff.id }, 'admin')
+for (const page of ['dashboard/people', 'dashboard/requests', 'dashboard/directory']) {
+  const html = await renderPage(page, { token: staff.token, locale: 'de' })
+  assert.deepEqual(unbalancedTags(html), [], page)
+  assert(html.includes('data-live-search') && html.includes('data-search-results'), page)
+  if (page === 'dashboard/people')
+    assert(html.includes('<table class="console-table admin-table">') && html.includes('owner@example.test'))
+}
 await holding(await visitor('second-owner@example.test'), 'Valley Farm', [{ name: 'Long Acre', hectares: 4 }])
 for (const page of ['dashboard', 'dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard/herding', 'dashboard/fleet', 'dashboard/drone', 'dashboard/capabilities', 'dashboard/security', 'dashboard/sustainability', 'dashboard/seasons', 'dashboard/trees', 'dashboard/weather', 'dashboard/portfolio', 'dashboard/replay']) {
   const html = await renderPage(page, { token: staff.token, query: `farm=${farm.id}` })

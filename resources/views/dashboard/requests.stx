@@ -48,6 +48,17 @@ const okText = qs.queryParam(pageUrl, 'ok') === 'saved' ? '{t:adminDesk.okSaved}
 const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:adminDesk.errRequestGone}' : ''
 </script>
 
+
+<script client>
+import { mountLiveSearch } from '../../functions/live-search'
+
+let releaseSearch: (() => void) | undefined
+onMount(() => {
+  releaseSearch = mountLiveSearch()
+})
+onDestroy(() => releaseSearch?.())
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -72,23 +83,37 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:adminDesk.errRequ
         @endif
 
         <section aria-label="{t:adminDesk.requestsTitle}" class="mt-4 console-panel">
-          <nav class="flex flex-wrap gap-2 mb-3" aria-label="{t:adminDesk.filter}">
+          <nav data-search-filters="status" class="flex flex-wrap gap-2 mb-3" aria-label="{t:adminDesk.filter}">
             @foreach (filters as filter)
               <a href="{{ filter.href }}" class="console-chip @if (!filter.active) console-chip-link @endif" @if (filter.active) aria-current="page" @endif>{{ filter.name }} ({{ filter.count }})</a>
             @endforeach
           </nav>
-          <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" class="flex flex-wrap gap-2 items-center">
+          <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" data-live-search class="flex flex-wrap gap-2 items-center">
             <input type="hidden" name="status" value="{{ choices.status }}">
             <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.requestsSearch}" placeholder="{t:adminDesk.requestsSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
             <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
+            <span role="alert" hidden data-search-error class="text-[0.84rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
           </form>
 
+          <div data-search-results aria-live="polite">
           @if (visits.length)
-            <ul class="grid gap-7 mt-5 p-0 list-none">
+            <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:adminDesk.requestsTitle}">
+            <table class="console-table admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t:adminDesk.contact}</th>
+                  <th scope="col">{t:adminDesk.details}</th>
+                  <th scope="col">{t:adminDesk.actions}</th>
+                </tr>
+              </thead>
+              <tbody>
               @foreach (visits as visit)
-                <li id="request-{{ visit.id }}" class="pt-5 border-[var(--line-soft)] border-t">
+                <tr id="request-{{ visit.id }}">
+                  <td>
                   <h2 id="request-{{ visit.id }}-name" class="text-[1.05rem] break-words">{{ visit.name }}@if (status === null) <span class="state-tag">{t:enums.visitStatus.{{ visit.status }}}</span>@endif</h2>
                   <p class="m-0 mt-1 text-[0.88rem] text-[var(--text-2)] break-words"><a href="mailto:{{ visit.email }}">{{ visit.email }}</a>, {{ visit.day }}</p>
+                  </td>
+                  <td>
                   @if (visit.facts)
                     <p class="m-0 mt-1 text-[0.88rem] text-[var(--text-2)] break-words">{{ visit.facts }}</p>
                   @endif
@@ -98,7 +123,9 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:adminDesk.errRequ
                   @if (visit.othersText)
                     <p class="m-0 mt-2 text-[0.84rem] text-[var(--text-2)]">{{ visit.othersText }}</p>
                   @endif
-                  <form method="POST" action="/api/dashboard/requests/{{ visit.id }}" aria-labelledby="request-{{ visit.id }}-name" class="flex flex-wrap gap-3 items-end mt-3">
+                  </td>
+                  <td>
+                  <form method="POST" action="/api/dashboard/requests/{{ visit.id }}" aria-labelledby="request-{{ visit.id }}-name" class="grid gap-2 justify-items-start">
                     <input type="hidden" name="shown" value="{{ choices.status }}">
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>{t:adminDesk.status}</span>
@@ -108,7 +135,7 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:adminDesk.errRequ
                         @endforeach
                       </select>
                     </label>
-                    <label class="grid flex-1 gap-1 basis-full sm:basis-auto text-[0.8rem]">
+                    <label class="grid w-full gap-1 text-[0.8rem]">
                       <span>{t:adminDesk.note}</span>
                       <input type="text" name="note" value="{{ visit.note }}" maxlength="1000" class="min-w-0 w-full flight-input">
                     </label>
@@ -117,9 +144,12 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:adminDesk.errRequ
                   @if (visit.handledBy)
                     <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-3)] break-words">{t:adminDesk.handledBy} {{ visit.handledBy }}, {{ visit.handledDay }}</p>
                   @endif
-                </li>
+                  </td>
+                </tr>
               @endforeach
-            </ul>
+              </tbody>
+            </table>
+            </div>
           @if (list.pages > 1)
             <nav class="flex flex-wrap gap-3 items-center mt-4" aria-label="{t:adminDesk.pages}">
               @if (previousHref)
@@ -136,6 +166,7 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:adminDesk.errRequ
           @else
             <p class="mt-4 console-empty">{t:adminDesk.requestsEmpty}</p>
           @endif
+          </div>
         </section>
       </div>
     </div>

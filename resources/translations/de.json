@@ -7746,6 +7746,12 @@
     "noticeBody": "Wenn Sie das nicht erwartet haben, prüfen Sie, wer Zugriff hat."
   },
   "adminDesk": {
+    "actions": "Aktionen",
+    "activity": "Aktivität",
+    "contact": "Kontakt",
+    "details": "Anfrage",
+    "access": "Kontozugriff",
+    "searchError": "Suche fehlgeschlagen. Starten Sie die Suche erneut.",
     "hello": "Guten Tag, {name}",
     "subtitle": "Was auf das Team wartet und wie es auf der Website steht.",
     "protectTitle": "Schützen Sie zuerst Ihr Konto",

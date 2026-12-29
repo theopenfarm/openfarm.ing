@@ -7746,6 +7746,12 @@
     "noticeBody": "If you did not expect this, check who has access."
   },
   "adminDesk": {
+    "actions": "Actions",
+    "activity": "Activity",
+    "contact": "Contact",
+    "details": "Details",
+    "access": "Account access",
+    "searchError": "Search failed. Submit the form to retry.",
     "hello": "Hello {name}",
     "subtitle": "What is waiting for the team, and how the site is doing.",
     "protectTitle": "Protect your account first",

@@ -1150,3 +1150,20 @@ button.console-chip {
 .account-settings form { min-width: 0; }
 .account-settings .console-fold summary { padding-block: 0.4rem; }
 .account-settings input[type='checkbox'] { accent-color: var(--accent); }
+
+.admin-table { table-layout: fixed; }
+.admin-table td { overflow-wrap: anywhere; }
+.admin-table thead { background: var(--bg-2); }
+.admin-table th { white-space: normal; }
+.admin-table td:first-child { width: 28%; }
+.admin-table .flight-input { max-width: 100%; }
+.admin-table .console-chip { white-space: normal; text-align: start; }
+.admin-table .console-fold { max-width: 100%; }
+.admin-table form { min-width: 0; }
+@media (max-width: 840px) {
+  .admin-table :is(tbody, tr, td) { display: block; }
+  .admin-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .admin-table tr { padding-block: 0.75rem; border-top: 1px solid var(--line); }
+  .admin-table td, .admin-table td:first-child { width: auto; padding: 0.25rem; border: 0; }
+  .admin-table td:empty { display: none; }
+}

@@ -2383,3 +2383,6 @@ html.dark .tech-diagram .td-label-muted {
   .site-nav[data-signed-in] .nav-inner { gap: 0.35rem; }
   .nav-profile-panel { right: -2.8rem; }
 }
+
+[data-search-results][aria-busy='true'] { opacity: 0.65; cursor: progress; }
+form[data-live-search] input[type='search'] { min-width: min(100%, 14rem); max-width: 100%; }

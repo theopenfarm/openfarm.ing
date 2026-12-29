@@ -66,12 +66,18 @@ const pageNoIndex = filtered || result.page > 1
 </script>
 
 <script client>
+import { mountLiveSearch } from '../functions/live-search'
 import { mountFarmMaps, mountNearMe } from '../functions/farm-map'
 
 let releases: (() => void)[] = []
 
 onMount(() => {
-  releases = [mountFarmMaps(), mountNearMe()]
+  let releaseMaps = [mountFarmMaps(), mountNearMe()]
+  const releaseSearch = mountLiveSearch(() => {
+    releaseMaps.forEach(release => release())
+    releaseMaps = [mountFarmMaps(), mountNearMe()]
+  })
+  releases = [releaseSearch, () => releaseMaps.forEach(release => release())]
 })
 
 onDestroy(() => {
@@ -102,7 +108,7 @@ onDestroy(() => {
     </div>
   </div>
 
-  <form method="GET" action="/farms" role="search" aria-label="{t:farms.searchLabel}" class="mt-7 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+  <form method="GET" action="/farms" role="search" data-live-search aria-label="{t:farms.searchLabel}" class="mt-7 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
     @if (search.category)
       <input type="hidden" name="category" value="{{ search.category }}">
     @endif
@@ -181,8 +187,10 @@ onDestroy(() => {
         </label>
       </div>
     </details>
-  </form>
+    <span role="alert" hidden data-search-error class="text-[0.84rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
+          </form>
 
+  <div data-search-results aria-live="polite">
   @if (categories.length)
     <nav aria-label="{t:farms.browseTitle}" class="mt-7">
       <h2 class="text-[1.1rem]">{t:farms.browseTitle}</h2>
@@ -262,6 +270,7 @@ onDestroy(() => {
     </div>
   @endif
 
+  </div>
   @if (coming.length)
     <section aria-labelledby="farm-events" class="mt-14">
       <h2 id="farm-events" class="text-[1.4rem]">{t:farms.eventsAll}</h2>
