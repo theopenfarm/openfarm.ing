@@ -8,9 +8,36 @@ function normalized(value: unknown): string {
 const link = /https?:\/\/|www\.|<\s*(?:a\b|script\b|img\b)|\[url[=\]]/i
 const promotion = /\b(?:scam service|buy followers|backlinks?|casino bonus|crypto recovery|guest posts?)\b|\bhs=[a-f\d]{16,}/i
 
+// Match combinations from unsolicited pitches, including ones without a URL.
+// Use the same signatures for incoming forms and pre-existing inbox rows.
+export const campaignPhrases = [
+  ['sellaccs', 'marketing'],
+  ['search index', 'google', 'openfarm.ing'],
+  ['contact forms', 'messages', 'our service'],
+  ['contact forms', 'website outreach'],
+  ['forex', 'guaranteed profits'],
+  ['private investment company', 'manama'],
+  ['read the news', '$', 'per month'],
+  ['http', 'rolls-royce phantom'],
+  ['http', 'lamborghini aventador'],
+  ['http', 'playstation 5 pro'],
+  ['http', 'promo code', '$'],
+  ['http', 'backlinks'],
+  ['seo', 'organic traffic', 'your website'],
+  ['boost your website', 'visibility'],
+  ['we can help you develop', 'custom app'],
+] as const
+
+function campaign(body: string): boolean {
+  const text = body.toLowerCase().replace(/\s+/g, ' ')
+  return campaignPhrases.some(terms => terms.every(term => text.includes(term)))
+    || /^ME[A-Z]{4,}[0-9]{4,}MA[A-Z]{4,}$/.test(body)
+}
+
 export function spamMessage(message: string): boolean {
   const body = normalized(message)
-  return /<\s*(?:a\b|script\b|img\b)|\[url[=\]]/i.test(body)
+  return campaign(body)
+    || /<\s*(?:a\b|script\b|img\b)|\[url[=\]]/i.test(body)
     || (link.test(body) && promotion.test(body))
     || (body.match(/https?:\/\//gi)?.length ?? 0) >= 3
 }
@@ -26,6 +53,9 @@ export function enquirySpam(get: (key: string) => unknown): boolean {
   const farm = normalized(get('farm_name'))
   const message = normalized(get('message'))
   if (publicFormSpam(get) || link.test(name) || link.test(farm) || spamMessage(message))
+    return true
+
+  if (!message && name.toLowerCase() === 'test user' && farm.toLowerCase() === 'test company')
     return true
 
   // Autocomplete bots copy a generated handle into every free-text field.

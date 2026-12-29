@@ -1,4 +1,5 @@
 import { db } from '@stacksjs/database'
+import { campaignPhrases } from '../form-spam'
 import { likePattern, pageOf } from './lists'
 
 /** The visits farmers ask for on the contact page, and what the team did about them. */
@@ -32,6 +33,10 @@ export interface VisitRequest {
   others: number
 }
 
+// Only static application phrases enter this SQL. No request data is interpolated.
+const campaignSql = campaignPhrases.map(terms => `(${terms.map(term =>
+  `instr(lower(COALESCE(r.message, '')), '${term.replaceAll("'", "''")}') > 0`).join(' AND ')})`).join(' OR ')
+
 // Older automated submissions predate the public form checks. Keep them
 // reviewable in All. An explicit staff decision always takes precedence.
 export const WAITING_VISIT = `COALESCE(r.status, 'new') = 'new' AND (
@@ -39,6 +44,10 @@ export const WAITING_VISIT = `COALESCE(r.status, 'new') = 'new' AND (
     (r.name || ' ' || COALESCE(r.farm_name, '')) LIKE '%http://%'
     OR (r.name || ' ' || COALESCE(r.farm_name, '')) LIKE '%https://%'
     OR COALESCE(r.message, '') LIKE '%<a href=%'
+    OR ${campaignSql}
+    OR (COALESCE(r.message, '') GLOB 'ME[A-Z][A-Z][A-Z][A-Z]*[0-9][0-9][0-9][0-9]*MA[A-Z][A-Z][A-Z][A-Z]*'
+      AND r.message NOT GLOB '*[^A-Z0-9]*')
+    OR (lower(r.name) = 'test user' AND lower(COALESCE(r.farm_name, '')) = 'test company' AND COALESCE(r.message, '') = '')
     OR (r.name = COALESCE(r.farm_name, '') AND length(r.name) >= 6 AND (
       r.name = COALESCE(r.message, '')
       OR (r.name GLOB '[A-Z][a-z]*[A-Z][a-z][a-z][a-z]*' AND r.name NOT GLOB '*[^A-Za-z]*'

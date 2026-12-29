@@ -56,11 +56,12 @@ assert.doesNotMatch(notice.html, /<Bauer>/)
 // notice will ever follow, without guessing how long to wait for one.
 const bot = await book({ name: 'Bot', email: 'bot@example.test', website: 'http://spam.example' })
 assert.equal(bot.status, 201)
-for (const fields of [
-  { name: 'JamesUndop', farm_name: 'JamesUndop' },
+const spam: Record<string, string>[] = [
+  { name: 'JamesUndop', farm_name: 'JamesUndop', hectares: '177', segment: 'winter-wheat', message: 'Browse SellAccs for marketing kits https://ads.example' },
   { name: '<a href="https://spam.example">SCAM SERVICE</a>', farm_name: '8qhmjf' },
   { name: 'SCAM SERVICE 24/7: https://spam.example/', farm_name: '8qhmjf' },
-])
+]
+for (const fields of spam)
   assert.equal((await book({ ...fields, email: 'bot@example.test' })).status, 201)
 assert.deepEqual((await db.selectFrom('demo_requests').select(['email']).execute()).map(r => String(r.email).toLowerCase()), ['anna.bauer@example.de'], 'a honeypot hit stores nothing')
 assert.equal(sent.length, 1, 'and so sends no notice')

@@ -166,10 +166,13 @@ const before = await visitCounts()
 for (const [name, farm] of [['Bot123', 'SCAM SERVICE https://example.test'], ['JamesUndop', 'JamesUndop'], ['Anna Meyer', 'Anna Meyer']]) {
   await db.insertInto('demo_requests').values({ name, farm_name: farm, email: 'legacy@example.test', source: 'home', status: 'new' } as never).execute()
 }
-assert.deepEqual(await visitCounts(), { ...before, new: before.new + 1, all: before.all + 3 })
+const campaigns = ['Browse SellAccs for marketing kits', 'READ THE NEWS AND EARN $500 PER MONTH', 'Submit openfarm.ing to the Google Search Index', 'MEABCD123456MAQRST']
+for (const message of campaigns)
+  await db.insertInto('demo_requests').values({ name: 'Visitor', farm_name: 'Example', message, email: 'legacy@example.test', source: 'home', status: 'new' } as never).execute()
+assert.deepEqual(await visitCounts(), { ...before, new: before.new + 1, all: before.all + 3 + campaigns.length })
 assert.equal(await newVisitRequests(), before.new + 1)
 assert.equal((await adminOverview(admin.id)).waiting.visits, before.new + 1)
-assert.equal((await listVisitRequests({ search: 'legacy' })).total, 3)
+assert.equal((await listVisitRequests({ search: 'legacy' })).total, 3 + campaigns.length)
 assert.deepEqual((await listVisitRequests({ status: 'new', search: 'legacy' })).rows.map(row => row.name), ['Anna Meyer'])
 
 // 8. The farmer's copy has the team's note without who wrote it, and a request stands when the administrator leaves.
