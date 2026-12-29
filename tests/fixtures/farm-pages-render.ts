@@ -163,6 +163,7 @@ const changing = await farmView(slug, { token: guest.token, query: `about=${eggs
 safe(changing, 'changing a product review')
 assert(/<details id="write"[^>]*\sopen/.test(changing) && changing.includes(`name="product_id" value="${eggs}"`) && changing.includes('{t:farms.yourReviews}') && !changing.includes('/helpful"'))
 const reader = await farmView(slug, { token: agronomist.token, query: `product=${eggs}&sort=helpful` })
+assert(reader.includes('data-live-search') && reader.includes('data-search-results') && reader.includes('data-search-filters="ratings"'))
 assert(reader.includes('/helpful"') && reader.includes('Best eggs') && !reader.includes('Great place') && reader.includes('{t:farms.reviewsAll}'))
 assert((await farmView(slug, { query: 'words=nothinglikeit' })).includes('{t:farms.reviewsNoMatch}'))
 assert((await renderPage('farms/[slug]', { path: `farms/${slug}`, params: { slug }, query: 'stars=5' })).includes('noindex'), 'a selection of reviews is not a page of its own')

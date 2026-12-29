@@ -1,5 +1,6 @@
 import { db } from '@stacksjs/database'
 import { initials } from '../avatar'
+import { cleanText } from '../farms/fields'
 import { spamMessage } from '../form-spam'
 
 /** Only the public thread and this visitor's own notes. Never send other notes to the view. */
@@ -20,8 +21,9 @@ export async function treeNotes(offeringId: number, viewerId: number | null) {
 }
 
 export async function addTreeNote(offeringId: number, userId: number, visibility: unknown, raw: unknown): Promise<boolean> {
-  const body = typeof raw === 'string' ? raw.trim() : ''
-  if (!body || body.length > 1000 || (visibility !== 'public' && visibility !== 'private') || spamMessage(body))
+  const body = typeof raw === 'string' ? cleanText(raw, 1001) : ''
+  if (!body || body.length > 1000 || (visibility !== 'public' && visibility !== 'private')
+    || /<\/?[a-z][^>]*>/i.test(body) || spamMessage(body))
     return false
   await db.insertInto('tree_notes').values({ tree_offering_id: offeringId, user_id: userId, visibility, body }).execute()
   return true

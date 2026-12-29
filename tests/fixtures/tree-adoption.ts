@@ -663,12 +663,14 @@ try {
   assert.equal((await submit(thread, note, { json: true })).status, 401)
   assert.equal((await submit(thread, { ...comment, body: '<a href="https://spam.example">spam</a>' }, member)).status, 422)
   assert.equal((await submit(thread, { ...note, visibility: 'everyone' }, member)).status, 422)
-  assert.equal((await submit(thread, note, member)).status, 201)
+  assert.equal((await submit(thread, { ...comment, body: '<b>buy</b>' }, member)).status, 422)
+  assert.equal((await submit(thread, { ...note, body: note.body + ' {t:nav.trees}' }, member)).status, 201)
   assert.equal((await submit(thread, comment, member)).status, 201)
   const mine = await treeNotes(orange.id, adopterId)
   assert.equal(mine.length, 2)
   const privateEntry = mine.find(row => row.personal)!
   assert(privateEntry.own)
+  assert.equal(privateEntry.body, 'Pick up after Friday { t:nav.trees}')
   for (const viewer of [null, farmerAId, secondAdopterId])
     assert.deepEqual((await treeNotes(orange.id, viewer)).map(row => row.body), [comment.body])
   const remove = { operation: 'delete', entry_id: privateEntry.id }

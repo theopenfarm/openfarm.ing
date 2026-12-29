@@ -41,6 +41,7 @@ export function mountLiveSearch(afterUpdate?: () => void): () => void {
         if (replacement)
           filter.replaceChildren(...Array.from(replacement.childNodes))
       }
+      url.hash = new URL(form.action).hash
       history.replaceState(history.state, '', url)
       afterUpdate?.()
     }
