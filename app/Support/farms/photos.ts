@@ -55,7 +55,7 @@ export async function addPostPhoto(profileId: number, photo: Uint8Array, caption
 }
 
 /** Pictures of posts and products go with those, and a customer's picture is not the farm's to change. */
-const OWN_KINDS = ['cover', 'logo', 'gallery']
+const OWN_KINDS = ['cover', 'logo', 'gallery'] as const
 
 /** Remove a picture, or give it another caption, on the holding's own page only. */
 export async function changePhoto(farmId: number, photoId: number, change: { remove: true } | { caption: unknown }, now = new Date()): Promise<boolean> {

@@ -130,7 +130,7 @@ export async function decideListing(profileId: number, decision: ListingDecision
   const row = await db.updateTable('farm_profiles')
     .set({ status: move.to, updated_at: at } as never)
     .where('id', '=', profileId)
-    .where('status', 'in', [...move.from])
+    .where('status', 'in', [...move.from] as any)
     .returning(['id', 'published_at'])
     .executeTakeFirst()
   if (row && move.to === 'published' && !row.published_at)

@@ -87,7 +87,7 @@ export async function treatmentEffects(farmId: number, fieldIds: number[] | null
 
 async function findings(missionId: number, kinds: string[]): Promise<{ kind: string, areaM2: number }[]> {
   const rows = await db.selectFrom('detections').select(['kind', 'area_m2']).where('mission_id', '=', missionId)
-    .where('kind', 'in', kinds).where('status', '!=', 'dismissed').execute() as Record<string, unknown>[]
+    .where('kind', 'in', kinds as any).where('status', '!=', 'dismissed').execute() as Record<string, unknown>[]
   return rows.map(row => ({ kind: String(row.kind), areaM2: Number(row.area_m2 ?? 0) }))
 }
 

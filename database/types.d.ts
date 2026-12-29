@@ -384,6 +384,7 @@ declare module '@stacksjs/database' {
       shipping_state: string
       shipping_zip: string
       discount_code: string | null
+      recovery_announced_for: string | null
       customer_id: number
       coupon_id: number
     }
@@ -667,6 +668,9 @@ declare module '@stacksjs/database' {
       message: string
       status: "new" | "contacted" | "scheduled" | "closed"
       source: string
+      note: string
+      handled_by: number
+      handled_at: string
     }
     deployments: {
       // columns
@@ -1229,7 +1233,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       name: string
       label: string
-      type: "text" | "textarea" | "email" | "phone" | "select" | "checkbox" | "radio" | "date" | "file" | "currency" | "section_break"
+      type: "text" | "textarea" | "email" | "phone" | "select" | "checkbox" | "radio" | "date" | "file" | "currency" | "section_break" | "number" | "url" | "time" | "multiselect" | "rating" | "hidden" | "signature"
       required: number
       position: number
       width: "full" | "half"

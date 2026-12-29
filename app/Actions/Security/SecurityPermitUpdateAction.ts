@@ -32,7 +32,7 @@ export default new Action({
     // A field the request leaves out keeps its saved value; one sent as "no" is a no.
     const flag = (key: string) => {
       const value = request.get(key)
-      return value === undefined || value === null ? undefined : [true, 'true', '1', 'on'].includes(value)
+      return value === undefined || value === null ? undefined : [true, 'true', '1', 'on'].includes(value as string | boolean)
     }
     const text = (key: string) => {
       const value = request.get(key)

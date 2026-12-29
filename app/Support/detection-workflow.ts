@@ -85,9 +85,9 @@ export async function closeOpenDetections(holding: HoldingReach, throughId: numb
     if (filter.fieldId)
       query = query.where('field_id', '=', filter.fieldId)
     if (filter.kind)
-      query = query.where('kind', '=', filter.kind)
+      query = query.where('kind', '=', filter.kind as any)
     if (filter.severity)
-      query = query.where('severity', '=', filter.severity)
+      query = query.where('severity', '=', filter.severity as any)
     const rows = await query.execute()
     const ids = rows
       .filter(row => reachCovers([holding], holding.id, row.field_id === null ? null : Number(row.field_id)))

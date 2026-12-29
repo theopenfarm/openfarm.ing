@@ -531,7 +531,7 @@ export type ScopedHolding =
  * Preserves HTTP 429 quota headers and 403 scope/no-holding errors.
  */
 export async function requireScopedHolding(
-  request: { headers?: Headers | null, method?: string, get?: (key: string) => unknown, url?: string, jsonBody?: Record<string, unknown> } | null | undefined,
+  request: { headers?: Headers | null, method?: string, get?: (key: string) => unknown, url?: string, jsonBody?: unknown } | null | undefined,
   requiredScope: ApiKeyScope,
   /** `memberScope`: what a signed-in person needs instead, on any field of the holding. API keys still need `requiredScope`. */
   options?: { problemJson?: boolean, memberScope?: string },

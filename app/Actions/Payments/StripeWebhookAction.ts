@@ -28,7 +28,7 @@ export const StripeWebhookAction = new Action({
 
     const result = await processTreeStripeWebhook(rawBody, signature, secret)
     if (!result.success) {
-      const status = result.statusCode ?? (result.stage === 'signature' ? 400 : 500)
+      const status = result.statusCode
       return Response.json({ ok: false, error: result.error ?? 'Webhook processing failed.' }, { status, headers: PRIVATE_JSON })
     }
 

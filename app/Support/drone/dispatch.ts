@@ -268,7 +268,7 @@ export async function nextOrder(drone: DroneRow, options: { now?: Date, fetchImp
         return 'unlinked'
       return await trx.updateTable('missions')
         .set({ status: 'flying', drone_id: drone.id, route_progress: JSON.stringify(progress), updated_at: now.toISOString() })
-        .where('id', '=', Number(row.id)).where('farm_id', '=', drone.farm_id).where('status', '=', String(row.status))
+        .where('id', '=', Number(row.id)).where('farm_id', '=', drone.farm_id).where('status', '=', String(row.status) as any)
         .where(row.status === 'flying' ? 'drone_id' : 'farm_id', '=', row.status === 'flying' ? drone.id : drone.farm_id)
         .returning(['id']).executeTakeFirst()
     }, sqliteWriteOptions())

@@ -34,7 +34,7 @@ export default new Action({
     const token = String(request.get('token') ?? '').trim()
 
     if (FRAMEWORK_TOKEN.test(token))
-      return await FrameworkUnsubscribeAction.handle(request)
+      return await FrameworkUnsubscribeAction.handle(request as Parameters<typeof FrameworkUnsubscribeAction.handle>[0])
 
     const method = String((request as { method?: string }).method ?? 'GET').toUpperCase()
     if (method !== 'POST')

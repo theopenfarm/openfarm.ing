@@ -26,7 +26,7 @@ export async function rejectMove(farmScope: FarmScope, moveId: number, reason: s
     } as any)
     .where('id', '=', Number(move.id))
     .where('farm_id', '=', Number(move.farm_id))
-    .where('status', '=', String(move.status))
+    .where('status', '=', String(move.status) as any)
     .returning(['id'])
     .executeTakeFirst()
 
@@ -43,7 +43,7 @@ export async function lapseMove(move: { id?: unknown, status?: unknown }, now: D
   return db.updateTable('herd_moves')
     .set({ status: transition(String(move.status ?? ''), 'expire').status, updated_at: now.toISOString() })
     .where('id', '=', Number(move.id))
-    .where('status', '=', String(move.status))
+    .where('status', '=', String(move.status) as any)
     .returning(['id', 'farm_id', 'herd_id', 'status'])
     .executeTakeFirst()
 }

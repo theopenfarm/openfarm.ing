@@ -22,7 +22,7 @@ export interface HoldingReach { id: number, name: string, fieldIds: number[] | n
 
 export interface HoldingRefusal { ok: false, status: 403 | 422, message: string }
 
-interface HoldingRequest { method?: string, url?: string, get?: (key: string) => unknown, jsonBody?: Record<string, unknown> }
+interface HoldingRequest { method?: string, url?: string, get?: (key: string) => unknown, jsonBody?: unknown }
 
 const SELECTORS = ['farm_id', 'farm', 'farmId'] as const
 
@@ -31,7 +31,8 @@ const SELECTORS = ['farm_id', 'farm', 'farmId'] as const
  * none. A name that is not a holding id, or two that disagree, is refused.
  */
 export function requestedHolding(request: HoldingRequest): { ok: true, id: number | null } | HoldingRefusal {
-  const named: unknown[] = SELECTORS.map(key => request.get?.(key) ?? request.jsonBody?.[key])
+  const body = request.jsonBody && typeof request.jsonBody === 'object' ? request.jsonBody as Record<string, unknown> : undefined
+  const named: unknown[] = SELECTORS.map(key => request.get?.(key) ?? body?.[key])
   try {
     const query = new URL(request.url ?? '', 'https://openfarm.ing').searchParams
     for (const key of SELECTORS)

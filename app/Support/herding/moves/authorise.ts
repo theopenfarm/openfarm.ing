@@ -122,7 +122,7 @@ async function grantAuthorisation(farmId: number, moveId: number, userId: number
     })
     .where('id', '=', Number(move.id))
     .where('farm_id', '=', Number(move.farm_id))
-    .where('status', '=', String(move.status))
+    .where('status', '=', String(move.status) as any)
     .returning(['id'])
     .executeTakeFirst()
 
