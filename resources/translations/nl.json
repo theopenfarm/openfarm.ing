@@ -5463,8 +5463,9 @@
     "neverSeen": "Nog niet"
   },
   "staffView": {
-    "title": "Teamweergave.",
-    "readOnly": "U kunt op dit bedrijf alles lezen en niets wijzigen. De boer ziet in het activiteitenlogboek dat het team heeft gekeken.",
+    "mode": "Alleen lezen",
+    "title": "Teamweergave",
+    "readOnly": "U kunt dit bedrijf bekijken. De boer ziet uw bezoek in het activiteitenlogboek.",
     "own": "Dit bedrijf is van u of u werkt er, dus u kunt hier wijzigingen maken.",
     "choose": "Bedrijf om te bekijken",
     "show": "Tonen",

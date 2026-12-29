@@ -180,6 +180,7 @@ const benchmarkTitleText = strings.fillPlaceholders(copy.portfolioConsole.benchm
 const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkBody, { minK: benchmarkPolicy.minK, epsilon: benchmarkPolicy.epsilon })
 const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkNone, { minK: benchmarkPolicy.minK })
 const kpiCount = 2 + (canSeeAnyDetections ? 1 : 0) + (canSeeAnySecurity ? 1 : 0)
+const staffPortfolio = portfolioRows.some(row => row.accessVia === 'staff')
 </script>
 
 <script client>
@@ -203,7 +204,6 @@ onDestroy(() => {
 
 @if (farmer)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
-    @include('staff-view.stx')
     @if (reads.failed)
       @include('read-failed.stx')
     @endif
@@ -306,6 +306,11 @@ onDestroy(() => {
             <h2 class="console-panel-title">{t:portfolioConsole.holdingsTitle}</h2>
             <span class="console-panel-meta">{{ portfolioRows.length }}</span>
           </div>
+          @if (staffPortfolio)
+            <p class="m-0 mt-2 text-[0.83rem] text-[var(--text-2)]">
+              <strong>{t:staffView.title}</strong> · {t:staffView.readOnly}
+            </p>
+          @endif
           @if (portfolioRows.length > 0)
             <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:portfolioConsole.holdingsTitle}">
               <table class="console-table">

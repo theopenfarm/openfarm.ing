@@ -553,63 +553,33 @@ button.console-chip {
 }
 
 .console-staff {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.95rem;
-  padding: 0.7rem 1rem;
+  padding: 0.55rem 0.85rem;
   color: var(--text-2);
-  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
-  border-left: 3px solid var(--accent);
-  border-radius: 14px;
-}
-
-.console-staff-info {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.65rem;
-  align-items: center;
-  min-width: 0;
-}
-
-.console-staff-badge {
-  display: inline-flex;
-  gap: 0.35rem;
-  align-items: center;
-  padding: 0.2rem 0.6rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  color: var(--accent);
-  background: var(--accent-wash);
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.console-staff-count {
-  padding: 0.18rem 0.55rem;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--text-2);
-  background: var(--bg-2);
+  font-size: 0.83rem;
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 999px;
-  white-space: nowrap;
+  border-radius: var(--r);
 }
-
-.console-staff-controls {
+.console-staff summary {
+  cursor: pointer;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
   align-items: center;
+  gap: 0.45rem 0.75rem;
+  overflow-wrap: anywhere;
 }
-
-.console-staff-select {
-  max-width: min(22rem, 72vw);
+.console-staff summary::-webkit-details-marker { display: none; }
+.console-staff summary::after {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
+.console-staff[open] summary::after { transform: rotate(225deg); }
+.console-staff form { min-width: 0; }
+.console-staff-select { max-width: min(100%, 22rem); }
 
 .console-staff strong { color: var(--text); }
 
@@ -1166,4 +1136,8 @@ button.console-chip {
   .admin-table tr { padding-block: 0.75rem; border-top: 1px solid var(--line); }
   .admin-table td, .admin-table td:first-child { width: auto; padding: 0.25rem; border: 0; }
   .admin-table td:empty { display: none; }
+}
+@media (max-width: 480px) {
+  .console form[data-live-search] input[type='search'] { flex-basis: 100%; }
+  .console form[data-live-search] button { width: 100%; justify-content: center; }
 }

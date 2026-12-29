@@ -5463,8 +5463,9 @@
     "neverSeen": "Noch nicht"
   },
   "staffView": {
-    "title": "Team-Ansicht.",
-    "readOnly": "Sie können auf diesem Betrieb alles lesen und nichts ändern. Der Betrieb sieht im Aktivitätsprotokoll, dass das Team hineingeschaut hat.",
+    "mode": "Nur lesen",
+    "title": "Team-Ansicht",
+    "readOnly": "Sie haben Lesezugriff. Der Betrieb sieht Ihren Besuch im Aktivitätsprotokoll.",
     "own": "Dieser Betrieb gehört Ihnen oder Sie arbeiten dort, deshalb können Sie hier Änderungen vornehmen.",
     "choose": "Betrieb zum Ansehen",
     "show": "Anzeigen",

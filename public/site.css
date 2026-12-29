@@ -2374,7 +2374,9 @@ html.dark .tech-diagram .td-label-muted {
 }
 .nav-profile-panel form { border-top: 1px solid var(--line-soft); }
 .nav-profile-panel :is(a, button):hover { background: var(--bg-2); }
-.site-nav[data-signed-in] .nav-scroll { gap: 0.25rem; }
+@media (min-width: 1200px) {
+  .site-nav[data-signed-in] .nav-scroll { gap: 0.25rem; }
+}
 .site-nav[data-signed-in] .nav-scroll .nav-link[aria-current] {
   color: var(--accent);
   box-shadow: inset 0 -2px var(--accent);

@@ -93,7 +93,6 @@ onDestroy(() => {
 
 @if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
-    @include('staff-view.stx')
     @if (reads.failed)
       @include('read-failed.stx')
     @endif
@@ -101,6 +100,7 @@ onDestroy(() => {
       @include('dashboard-rail.stx')
 
       <div class="console-body" data-drone-setup data-farm="{{ farm.id }}" data-signature="{{ overview.signature }}" data-waiting="{{ overview.waiting ? '1' : '' }}">
+        @include('staff-view.stx')
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:droneConsole.heading}</h1>

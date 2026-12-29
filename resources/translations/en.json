@@ -5463,8 +5463,9 @@
     "neverSeen": "Not yet"
   },
   "staffView": {
-    "title": "Staff view.",
-    "readOnly": "You can read everything on this holding and change nothing. The farmer sees in the activity log that staff looked.",
+    "mode": "Read only",
+    "title": "Staff view",
+    "readOnly": "You can read this holding. The farmer can see your visit in the activity log.",
     "own": "This holding is yours or you work on it, so you can make changes here.",
     "choose": "Holding to look at",
     "show": "Show",
