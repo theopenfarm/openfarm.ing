@@ -35,10 +35,25 @@ const main = (page: string) => page.slice(page.indexOf('<main'), page.indexOf('<
 
 const admin = await visitor('admin@example.test', { name: 'Ada Admin' })
 const other = await visitor('other@example.test', { name: 'Otto Other' })
+const unverifiedAdmin = await visitor('unverified-admin@example.test', { name: 'Una Unverified', verified: false })
 const farmer = await visitor('farmer@example.test', { name: 'Fritz 100% Farmer' })
 await createRole('admin', 'web')
 await assignRole({ id: admin.id }, 'admin')
 await assignRole({ id: other.id }, 'admin')
+await assignRole({ id: unverifiedAdmin.id }, 'admin')
+
+// An administrator without any farm on the site still gets the admin workspace nav directly to /dashboard/admin.
+const emptySiteAdminPage = await renderPage('dashboard/admin', { token: admin.token })
+assert(emptySiteAdminPage.includes('href="/dashboard/admin"'), 'verified admin top nav points directly to /dashboard/admin even on an empty site')
+assert(!emptySiteAdminPage.includes('data-workspace-role="adopter"'), 'verified admin is not shown adopter workspace role')
+
+// An unverified administrator gets none of the staff desk pages or sidebar links.
+for (const page of ['admin', 'requests', 'directory', 'people', 'community'] as const) {
+  const blocked = await renderPage(`dashboard/${page}`, { token: unverifiedAdmin.token })
+  assert(!main(blocked).includes('/api/dashboard/'), `unverified admin blocked on ${page}`)
+  assert(!blocked.includes('href="/dashboard/staff"'), `unverified admin has no staff rail link on ${page}`)
+}
+
 const farm = await holding(farmer, 'Hof Eins', [{ name: 'North', hectares: 4 }])
 
 // 0. The dashboard leads an administrator without a farm to their own page, in their language, and leaves everybody else where they are.

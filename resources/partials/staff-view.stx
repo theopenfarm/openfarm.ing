@@ -15,8 +15,8 @@ const staffStrings = await import(staffPath.join(process.cwd(), 'app/Support/tra
 const staffCopy = staffStrings.pageTranslations()
 const staffUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const staffUser = await staffSession.currentUser()
-const staffHoldings = staffUser && await staffMod.isStaff(staffUser.id)
-  ? await staffBoard.accessibleFarmsFor(Number(staffUser.id), staffUser.email, staffUser.emailVerified)
+const staffHoldings = await staffMod.isVerifiedStaff(staffUser)
+  ? await staffBoard.accessibleFarmsFor(Number(staffUser!.id), staffUser!.email, staffUser!.emailVerified)
   : []
 const staffCanImpersonate = Boolean(staffUser?.emailVerified)
   && !staffUser?.impersonation

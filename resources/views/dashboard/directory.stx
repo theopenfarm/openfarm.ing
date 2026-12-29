@@ -17,7 +17,7 @@ const pageNoIndex = true
 const railActive = 'directory'
 
 const farmer = await session.currentUser()
-const allowed = farmer ? await staffAccess.isStaff(farmer.id) : false
+const allowed = await staffAccess.isVerifiedStaff(farmer)
 const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const copy = strings.pageTranslations()
 const status = desk.listedStatus(qs.queryParam(pageUrl, 'status'))

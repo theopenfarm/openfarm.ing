@@ -14,9 +14,17 @@ const navUseCases = navCatalog ? await navCatalog.displayUseCaseGroups() : []
 let navHasHolding = false
 // Staff can read every farm. Links into one are for people who have or work on one.
 let navOwnHolding = false
+let navIsStaff = false
 let navAdoptedCount = 0
 let navUnreadNotifications = 0
 if (navFarmer) {
+  try {
+    const navStaffMod = await import(navPath.join(process.cwd(), 'app/Support/staff-access.ts'))
+    navIsStaff = await navStaffMod.isVerifiedStaff(navFarmer)
+  }
+  catch {
+    navIsStaff = false
+  }
   try {
     const navBoard = await import(navPath.join(process.cwd(), 'app/Support/dashboard.ts'))
     const navHoldings = await navBoard.accessibleFarmsFor(Number(navFarmer.id), navFarmer.email, navFarmer.emailVerified)
@@ -52,7 +60,7 @@ const navPathname = (() => {
   }
 })()
 
-const navSignedInSection = navPathname === '/dashboard'
+const navSignedInSection = navPathname === '/dashboard' || /^\/dashboard\/(?:admin|requests|community|directory|people|staff)(?:\/|$)/.test(navPathname)
   ? 'dashboard'
   : navPathname.startsWith('/dashboard/fields')
     ? 'fields'
@@ -72,8 +80,10 @@ const navSignedInSection = navPathname === '/dashboard'
                 ? 'account'
                 : (typeof activeNav === 'string' ? activeNav : '')
 
-const navBrandHref = navFarmer ? (navHasHolding ? '/dashboard' : '/my-trees') : '/'
-const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
+const navHasWorkspace = navHasHolding || navIsStaff
+const navDashboardHref = navIsStaff && !navOwnHolding ? '/dashboard/admin' : '/dashboard'
+const navBrandHref = navFarmer ? (navHasWorkspace ? navDashboardHref : '/my-trees') : '/'
+const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding ? 'farmer' : 'adopter')
 </script>
 
 <header class="site-nav" data-mobile-nav-open="false" @if (navFarmer) data-signed-in="true" data-workspace-role="{{ navWorkspaceRole }}" @endif>
@@ -90,8 +100,8 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
 
     @if (navFarmer)
       <nav class="flex flex-1 gap-4 items-center min-w-0 nav-scroll" aria-label="{t:nav.workspace}">
-        @if (navHasHolding)
-          <a href="/dashboard" class="nav-link" @if (navSignedInSection === 'dashboard') aria-current="page" @endif>
+        @if (navHasWorkspace)
+          <a href="{{ navDashboardHref }}" class="nav-link" @if (navSignedInSection === 'dashboard') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
             <span>{t:nav.dashboard}</span>
           </a>

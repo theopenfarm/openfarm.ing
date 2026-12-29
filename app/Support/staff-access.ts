@@ -46,6 +46,11 @@ export async function isStaff(userId: unknown): Promise<boolean> {
   }
 }
 
+/** Whether a signed-in account holds an administrator role AND has confirmed its email address. */
+export async function isVerifiedStaff(person: { id?: unknown, emailVerified?: boolean } | null | undefined): Promise<boolean> {
+  return Boolean(person?.emailVerified) && await isStaff(person?.id)
+}
+
 /** Whether a request only reads. One that does not say how it was sent counts as a change. */
 export function onlyReads(request: { method?: string } | null | undefined): boolean {
   return request?.method === 'GET' || request?.method === 'HEAD'

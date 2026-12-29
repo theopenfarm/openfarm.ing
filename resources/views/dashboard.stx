@@ -38,7 +38,7 @@ const requestedFarmId = board.requestedFarmIdFromUrl(dashUrl)
 const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified) : []
 // Administrators without a farm of their own start on their own page, not in somebody's farm. A holding they chose, or an answer to a form, stays here.
 if (!requestedFarmId && holdings.every(holding => holding.accessVia === 'staff') && farmer && !qs.queryParam(dashUrl, 'e') && !qs.queryParam(dashUrl, 'ok')
-  && typeof setResponseStatus === 'function' && await (await import(nodePath.join(process.cwd(), 'app/Support/staff-access.ts'))).isStaff(farmer.id)) {
+  && typeof setResponseStatus === 'function' && await (await import(nodePath.join(process.cwd(), 'app/Support/staff-access.ts'))).isVerifiedStaff(farmer)) {
   const { pageLocation } = await import(nodePath.join(process.cwd(), 'app/Support/formResponse.ts'))
   setResponseStatus(303)
   setResponseHeader('Location', pageLocation('/dashboard/admin'))

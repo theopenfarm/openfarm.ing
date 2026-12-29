@@ -5,7 +5,7 @@ import { accessibleFarmsFor, hasHoldingScopePermission } from '../dashboard'
 import { seeOther, wantsHtml } from '../formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../sameOrigin'
 import { userFromNativeRequest } from '../session'
-import { isStaff } from '../staff-access'
+import { isStaff, isVerifiedStaff } from '../staff-access'
 import { cleanSlug, publicProfile, unpublishedProfile } from './profiles'
 
 /** What the actions around farm pages share: who is asking, and how they are answered. */
@@ -91,7 +91,7 @@ export async function staffPosting(request: RequestInstance): Promise<SignedInFa
   const person = await personPosting(request, ['farm-moderation', 120, 'minute'], '/dashboard/community')
   if (person instanceof Response)
     return person
-  if (!await isStaff(person.id))
+  if (!await isVerifiedStaff(person))
     return wantsHtml(request) ? seeOther('/dashboard', request) : Response.json({ ok: false, message: 'Not found.' }, { status: 404, headers: PRIVATE_JSON })
   return person
 }

@@ -113,7 +113,7 @@ assert.equal(await invitationFor('robert@example.test'), null, 'used up')
 assert.equal(where(await submit(ACCEPT, {}, { token: robert.token })), '/account/admin-invitation?e=gone')
 assert.equal(await notices(second.id, 'staff.joined'), 1, 'the others are told')
 assert.equal(await notices(robert.id, 'staff.joined'), 0)
-assert((await invited(robert.token)).includes('/dashboard/community'))
+assert((await invited(robert.token)).includes('/dashboard/admin'))
 
 // 5. The page lists who has access; the new administrator sees it too.
 const page = main(await renderPage('dashboard/staff', { token: robert.token }))

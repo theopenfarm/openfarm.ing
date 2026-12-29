@@ -73,7 +73,7 @@ const errorText = {
     @endif
   @elseif (already)
     <p class="mt-5 leading-relaxed text-[1rem] text-[var(--text-2)]">{t:staffAccess.pageAlready}</p>
-    <a href="/dashboard/community" class="mt-6 btn btn-primary">{t:dashboard.community}</a>
+    <a href="/dashboard/admin" class="mt-6 btn btn-primary">{t:adminDesk.toStart}</a>
   @else
     <p class="mt-5 leading-relaxed text-[1rem] text-[var(--text-2)] break-words">{{ noneText }}</p>
   @endif

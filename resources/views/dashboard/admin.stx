@@ -15,7 +15,7 @@ const pageNoIndex = true
 const railActive = 'admin'
 
 const farmer = await session.currentUser()
-const allowed = farmer ? await staffAccess.isStaff(farmer.id) : false
+const allowed = await staffAccess.isVerifiedStaff(farmer)
 const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const copy = strings.pageTranslations()
 const overview = allowed ? await desk.adminOverview(Number(farmer.id)) : null

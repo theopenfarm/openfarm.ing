@@ -17,7 +17,7 @@ const pageNoIndex = true
 const railActive = 'community'
 
 const farmer = await session.currentUser()
-const allowed = farmer ? await staffAccess.isStaff(farmer.id) : false
+const allowed = await staffAccess.isVerifiedStaff(farmer)
 const queue = allowed ? await moderation.moderationQueue() : { claims: [], listings: [], reports: [], hidden: [] }
 const claims = queue.claims.map(claim => ({ ...claim, day: strings.formatDay(claim.createdAt) }))
 const listings = queue.listings.map(listing => ({ ...listing, place: present.placeText(listing) }))
