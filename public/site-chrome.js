@@ -1129,7 +1129,49 @@
     })
   }
 
+  // STX can keep the header mounted while replacing the page below it.
+  // Resolve the most specific visible workspace destination on each visit.
+  function syncWorkspace() {
+    const nav = document.querySelector('.site-nav[data-signed-in]')
+    if (!nav) return
+    const pathOf = url => new URL(url, location.href).pathname.replace(/^\/(de|nl)(?=\/|$)/, '').replace(/\/$/, '')
+    const path = pathOf(location.href)
+    const section = path === '/following' ? '/farms' : path
+    const links = Array.from(nav.querySelectorAll('.nav-scroll a.nav-link'))
+    let active = null
+    for (const link of links) {
+      link.removeAttribute('aria-current')
+      const target = pathOf(link.href)
+      if (section === target || section.startsWith(target + '/')) {
+        if (!active || target.length > pathOf(active.href).length) active = link
+      }
+    }
+    if (!active && /^\/dashboard(?:\/|$)/.test(section)) active = links.find(link => pathOf(link.href) === '/dashboard/admin')
+    if (active) active.setAttribute('aria-current', 'page')
+    const profile = nav.querySelector('.nav-profile')
+    if (profile) {
+      profile.open = false
+      const summary = profile.querySelector('summary')
+      if (section === '/account') summary.setAttribute('aria-current', 'page')
+      else summary.removeAttribute('aria-current')
+    }
+  }
+
+  document.addEventListener('click', (event) => {
+    const profile = document.querySelector('.nav-profile[open]')
+    if (profile && !profile.contains(event.target)) profile.open = false
+  })
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    const profile = document.querySelector('.nav-profile[open]')
+    if (!profile) return
+    profile.open = false
+    profile.querySelector('summary').focus()
+  })
+  window.addEventListener('popstate', syncWorkspace)
+
   function initChrome() {
+    syncWorkspace()
     setMobileNavOpen(false)
     bindMobileMenu()
     bindMegaMenus()

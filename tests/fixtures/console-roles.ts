@@ -227,6 +227,11 @@ assert.match(visibleText(team).replace(/\s+/g, ' '), /grantsTitle\} \(5\)/, 'and
 // The account page: the owner's activity log and holding profile are the owner's alone.
 recordHoldingAudit(farm.id, { actor: owner.email, action: 'team.access_granted', target: 'secret-target' })
 const ownAccount = await renderPage('account', { token: owner.token })
+assert.deepEqual(unbalancedTags(ownAccount), [])
+assert.match(ownAccount, /class="of-avatar"[^>]*>O<\/span>/)
+const germanTrees = await renderPage('trees', { token: owner.token, locale: 'de' })
+assert.match(germanTrees, /href="\/trees" class="nav-link"[^>]*aria-current="page"/)
+assert.doesNotMatch(germanTrees, /href="\/farms" class="nav-link"[^>]*aria-current="page"/)
 assert(ownAccount.includes('secret-target') && posts(ownAccount).includes('/api/account/farm'))
 assert(ownAccount.includes(translationsFor('en').enums.auditAction.team_access_granted) && !ownAccount.includes('team.access_granted'), 'in words, not as a code')
 for (const person of [manager, agronomist, watch]) {

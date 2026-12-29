@@ -24,6 +24,8 @@ const pageNoIndex = true
 const railActive = 'account'
 
 const farmer = await session.currentUser()
+const avatar = await import(nodePath.join(process.cwd(), 'app/Support/avatar.ts'))
+const accountInitials = farmer ? avatar.initials(farmer.name, farmer.email) : ''
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
@@ -193,10 +195,13 @@ onDestroy(() => {
     <div class="console-shell">
       @include('dashboard-rail.stx')
       <div class="console-body">
-        <header class="console-head">
-          <div>
+        <header class="console-head account-head">
+          <div class="flex gap-4 items-center min-w-0">
+            <span class="of-avatar" aria-hidden="true">{{ accountInitials }}</span>
+            <div class="min-w-0">
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{{ farmer.name }}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farmer.email }}</p>
+            </div>
           </div>
 
           <div class="flex flex-wrap gap-2 items-center">
@@ -206,12 +211,6 @@ onDestroy(() => {
             <a id="privacy" href="/api/account/gdpr-export" data-stx-no-router class="capability-button">
               {t:account.gdprExportBtn}
             </a>
-            <a href="#delete-account" class="capability-button">
-              {t:account.deleteNavBtn}
-            </a>
-            <form method="post" action="/api/auth/sign-out">
-              <button type="submit" class="capability-button">{t:auth.signOut}</button>
-            </form>
           </div>
         </header>
 
@@ -232,11 +231,10 @@ onDestroy(() => {
           </section>
         @endif
 
-        <section id="your-details" class="mt-4 console-panel" aria-labelledby="your-details-title">
-          <h2 id="your-details-title" class="console-panel-title">{t:account.detailsTitle}</h2>
-          <div class="grid gap-x-10 gap-y-8 lg:grid-cols-2 mt-5">
+        <section id="your-details" class="mt-4 console-panel account-settings" aria-labelledby="your-details-title">
+          <div class="grid gap-5 content-start min-w-0">
+            <h2 id="your-details-title" class="console-panel-title">{t:account.detailsTitle}</h2>
             <form method="POST" action="/api/account/name" class="grid content-start gap-3">
-              <h3 class="m-0 text-[0.95rem]">{t:auth.name}</h3>
               @include('form-refusal.stx')
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:auth.name}</span>
@@ -247,37 +245,7 @@ onDestroy(() => {
               <button type="submit" class="w-fit btn btn-primary">{t:account.saveName}</button>
             </form>
 
-            <form method="POST" action="/api/account/preferences" class="grid content-start gap-3">
-              <h3 class="m-0 text-[0.95rem]">{t:account.mailTitle}</h3>
-              @include('form-refusal.stx')
-              @if (preferences)
-                <label class="grid gap-1 text-[0.82rem]">
-                  <span>{t:account.mailLanguage}</span>
-                  <select name="locale" class="w-full flight-input">
-                    @foreach (mailLanguages as language)
-                      <option value="{{ language.value }}" @if (language.value === preferences.locale) selected @endif>{{ language.name }}</option>
-                    @endforeach
-                  </select>
-                </label>
-                <label class="flex gap-2.5 items-start text-[0.88rem]">
-                  <input type="checkbox" name="weekly_digest" value="1" class="mt-1" @if (preferences.weeklyDigest) checked @endif>
-                  <span>{t:account.weeklyDigest}</span>
-                </label>
-                <button type="submit" class="w-fit btn btn-primary">{t:account.savePreferences}</button>
-              @else
-                <p role="alert" class="m-0 text-[0.88rem] text-[var(--text-2)]">{t:account.preferencesUnavailable}</p>
-              @endif
-              <div class="mt-2 pt-3 border-t border-[var(--line-soft)]">
-                <p class="m-0 text-[0.82rem] font-semibold">{t:notificationsCenter.navLabel}</p>
-                <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{{ accountNotifSummary }}</p>
-                <a href="/dashboard/notifications#channels" class="inline-flex mt-2 console-chip console-chip-link">
-                  <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
-                  <span>{t:notificationsCenter.channelSettings}</span>
-                </a>
-              </div>
-            </form>
-
-            <details class="console-fold" @if (errKey.startsWith('email')) open @endif>
+            <details class="console-fold pt-3 border-t border-[var(--line)]" @if (errKey.startsWith('email')) open @endif>
               <summary><h3 class="m-0 text-[0.95rem]">{t:account.changeEmail}</h3></summary>
             <form method="POST" action="/api/account/email" class="grid content-start gap-3 mt-3">
               <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
@@ -301,7 +269,7 @@ onDestroy(() => {
             </form>
             </details>
 
-            <details class="console-fold" @if (errKey.startsWith('password')) open @endif>
+            <details class="console-fold pt-3 border-t border-[var(--line)]" @if (errKey.startsWith('password')) open @endif>
               <summary><h3 class="m-0 text-[0.95rem]">{t:account.changePassword}</h3></summary>
             <form method="POST" action="/api/account/password" class="grid content-start gap-3 mt-3">
               <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
@@ -331,6 +299,36 @@ onDestroy(() => {
             </form>
             </details>
           </div>
+            <form method="POST" action="/api/account/preferences" class="grid content-start gap-3">
+              <h2 class="console-panel-title">{t:account.mailTitle}</h2>
+              @include('form-refusal.stx')
+              @if (preferences)
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:account.mailLanguage}</span>
+                  <select name="locale" class="w-full flight-input">
+                    @foreach (mailLanguages as language)
+                      <option value="{{ language.value }}" @if (language.value === preferences.locale) selected @endif>{{ language.name }}</option>
+                    @endforeach
+                  </select>
+                </label>
+                <label class="flex gap-2.5 items-start text-[0.88rem]">
+                  <input type="checkbox" name="weekly_digest" value="1" class="mt-1" @if (preferences.weeklyDigest) checked @endif>
+                  <span>{t:account.weeklyDigest}</span>
+                </label>
+                <button type="submit" class="w-fit btn btn-primary">{t:account.savePreferences}</button>
+              @else
+                <p role="alert" class="m-0 text-[0.88rem] text-[var(--text-2)]">{t:account.preferencesUnavailable}</p>
+              @endif
+              <div class="mt-2 pt-3 border-t border-[var(--line-soft)]">
+                <p class="m-0 text-[0.82rem] font-semibold">{t:notificationsCenter.navLabel}</p>
+                <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{{ accountNotifSummary }}</p>
+                <a href="/dashboard/notifications#channels" class="inline-flex mt-2 console-chip console-chip-link">
+                  <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+                  <span>{t:notificationsCenter.channelSettings}</span>
+                </a>
+              </div>
+            </form>
+
         </section>
 
         @if (ownFarm)
@@ -485,7 +483,7 @@ onDestroy(() => {
           @endif
         </section>
 
-        <details class="mt-4 console-panel console-fold" @if (deleteErr) open @endif>
+        <details class="mt-4 console-panel console-fold" aria-label="{t:account.deleteNavBtn}" @if (deleteErr) open @endif>
           <summary><h2 id="delete-account-title" class="console-panel-title">{t:account.deleteTitle}</h2></summary>
           <div id="delete-account">
           <p class="mt-2 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:account.deleteLede}</p>

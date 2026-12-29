@@ -1139,3 +1139,14 @@ button.console-chip {
 /* Announced as it fills; while it is empty it takes no room. */
 .live-alerts:not(:has(> li)) { position: absolute; }
 .console-panel-head + :is(.aerial, .aerial-photo, figure) { margin-top: 0.75rem; }
+
+.account-head { overflow-wrap: anywhere; }
+.account-head .of-avatar { width: 4rem; font-size: 1.35rem; }
+.account-settings.console-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 2rem;
+}
+.account-settings form { min-width: 0; }
+.account-settings .console-fold summary { padding-block: 0.4rem; }
+.account-settings input[type='checkbox'] { accent-color: var(--accent); }

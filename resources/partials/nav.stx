@@ -5,6 +5,8 @@ const navPath = require('node:path')
 // a signed-in user gets a focused workspace top bar without pricing or sales links.
 const navSession = await import(navPath.join(process.cwd(), 'app/Support/session.ts'))
 const navFarmer = await navSession.currentUser()
+const navAvatar = await import(navPath.join(process.cwd(), 'app/Support/avatar.ts'))
+const navInitials = navFarmer ? navAvatar.initials(navFarmer.name, navFarmer.email) : ''
 
 // Skip marketing catalog queries when signed in so authenticated pages render faster.
 const navCatalog = navFarmer ? null : await import(navPath.join(process.cwd(), 'app/Support/catalog.ts'))
@@ -60,25 +62,17 @@ const navPathname = (() => {
   }
 })()
 
-const navSignedInSection = navPathname === '/dashboard' || /^\/dashboard\/(?:admin|requests|community|directory|people|staff)(?:\/|$)/.test(navPathname)
-  ? 'dashboard'
-  : navPathname.startsWith('/dashboard/fields')
-    ? 'fields'
-    : navPathname.startsWith('/dashboard/flights')
-      ? 'flights'
-      : navPathname.startsWith('/dashboard/trees')
-        ? 'trees-manage'
-        : navPathname.startsWith('/my-trees')
-          ? 'my-trees'
-          : /^\/(?:farms|following)(?:\/|$)/.test(navPathname)
-            ? 'farms'
-          : navPathname.startsWith('/trees')
-            ? 'trees'
-            : navPathname.startsWith('/field-report')
-              ? 'field-report'
-              : navPathname.startsWith('/account')
-                ? 'account'
-                : (typeof activeNav === 'string' ? activeNav : '')
+const navSignedInSection = (() => {
+  const [, area, child] = navPathname.split('/')
+  if (area === 'dashboard') {
+    if (navOwnHolding && ['fields', 'flights', 'trees'].includes(child))
+      return child === 'trees' ? 'trees-manage' : child
+    return 'dashboard'
+  }
+  if (area === 'following')
+    return 'farms'
+  return area || (typeof activeNav === 'string' ? activeNav : '')
+})()
 
 const navHasWorkspace = navHasHolding || navIsStaff
 const navDashboardHref = navIsStaff && !navOwnHolding ? '/dashboard/admin' : '/dashboard'
@@ -383,12 +377,7 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
             <span class="nav-theme-text">{t:nav.switchTheme}</span>
           </button>
 
-          @if (navFarmer)
-            <a href="/account" class="inline-flex shrink-0 nav-account-link nav-link" @if (navSignedInSection === 'account') aria-current="page" @endif>
-              <i class="text-[0.95rem] i-hugeicons-user" aria-hidden="true"></i>
-              <span>{t:nav.account}</span>
-            </a>
-          @else
+          @if (!navFarmer)
             <a href="/login" class="inline-flex shrink-0 nav-account-link nav-link" @if (activeNav === 'account') aria-current="page" @endif>{t:auth.signIn}</a>
           @endif
         </div>
@@ -451,12 +440,22 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
             </div>
           </div>
         </div>
-        <form method="POST" action="/api/auth/sign-out">
-          <button type="submit" aria-label="{t:auth.signOut}" class="btn btn-ghost nav-cta nav-signout-btn">
-            <i class="text-[0.95rem] i-hugeicons-logout-01" aria-hidden="true"></i>
-            <span class="nav-signout-label">{t:auth.signOut}</span>
-          </button>
-        </form>
+        <details class="nav-profile">
+          <summary aria-label="{t:nav.account}" title="{{ navFarmer.name || navFarmer.email }}" @if (navSignedInSection === 'account') aria-current="page" @endif>
+            <span class="of-avatar" aria-hidden="true">{{ navInitials }}</span>
+          </summary>
+          <div class="nav-profile-panel">
+            <div class="grid gap-1 p-3">
+              <strong>{{ navFarmer.name }}</strong>
+              <span class="text-[0.82rem] text-[var(--text-2)]">{{ navFarmer.email }}</span>
+            </div>
+            <a href="/account"><i class="i-hugeicons-user" aria-hidden="true"></i>{t:nav.account}</a>
+            <a href="/dashboard/notifications#channels"><i class="i-hugeicons-notification-03" aria-hidden="true"></i>{t:notificationsCenter.channelSettings}</a>
+            <form method="POST" action="/api/auth/sign-out">
+              <button type="submit"><i class="i-hugeicons-logout-01" aria-hidden="true"></i>{t:auth.signOut}</button>
+            </form>
+          </div>
+        </details>
       @else
         <a href="/contact" class="btn btn-primary nav-cta" aria-label="{t:cta.book}">
           <span class="sm:hidden">{t:cta.bookShort}</span>
