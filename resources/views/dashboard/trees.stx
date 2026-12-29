@@ -127,7 +127,9 @@ onDestroy(() => {
           </div>
           <div class="flex flex-wrap gap-2 items-center">
             <span class="console-chip telemetry">
-              @if (billingStatus.stripeConfigured)
+              @if (billingStatus.mode === 'unavailable')
+                {t:treesConsole.billingUnavailable}
+              @elseif (billingStatus.stripeConfigured)
                 {t:treesConsole.billingStripe}
               @else
                 {t:treesConsole.billingLocal}

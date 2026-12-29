@@ -118,7 +118,7 @@ export const TreeAdoptAction = new Action({
     })
 
     if (!outcome.ok) {
-      const status = outcome.code === 'not_found' ? 404 : outcome.code === 'checkout_failed' ? 502 : 409
+      const status = { not_found: 404, checkout_failed: 502, billing_unavailable: 503, sold_out: 409, already_adopted: 409 }[outcome.code]
       return wantsHtml(request)
         ? seeOther(`/trees/${slug}?e=${outcome.code}`, request)
         : Response.json({ ok: false, code: outcome.code, message: outcome.message }, { status, headers: PRIVATE_JSON })

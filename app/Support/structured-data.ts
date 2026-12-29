@@ -54,6 +54,7 @@ export interface TreeOfferingSchemaInput {
   annualPriceCents: number
   currency: string
   remainingSpots: number
+  checkoutPaused?: boolean
 }
 
 /** Schema.org Product + Offer and BreadcrumbList nodes for an adoptable tree profile. */
@@ -73,7 +74,7 @@ export function treeOfferingStructuredDataNodes(tree: TreeOfferingSchemaInput): 
         '@type': 'Offer',
         'price': (Math.max(0, tree.annualPriceCents) / 100).toFixed(2),
         'priceCurrency': tree.currency.toUpperCase(),
-        'availability': tree.remainingSpots > 0 ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
+        'availability': tree.checkoutPaused ? 'https://schema.org/OutOfStock' : tree.remainingSpots > 0 ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
         'url': pageUrl,
       },
     },

@@ -5687,7 +5687,8 @@
       "delivered": "Bezorgd"
     },
     "errNotFound": "Deze adopteerbare boom kon niet worden gevonden.",
-    "boxLabel": "Pakket {number} van {total} ({when})"
+    "boxLabel": "Pakket {number} van {total} ({when})",
+    "billingUnavailable": "Nieuwe boomsponsoring is tijdelijk niet beschikbaar. U kunt de bomen en hun dagboeken wel bekijken."
   },
   "myTrees": {
     "title": "Mijn geadopteerde bomen",
@@ -5802,7 +5803,8 @@
     "adoptersHidden": "Namen, adressen en pakketten van abonnees zijn alleen zichtbaar voor wie de bomen van dit bedrijf mag beheren.",
     "errNotFound": "Deze boom, abonnee of dit pakket hoort niet meer bij dit bedrijf, of uw rol mag het niet wijzigen.",
     "errField": "Het gekozen boomgaardblok hoort niet bij dit bedrijf.",
-    "scheduledForText": "gepland voor {when}"
+    "scheduledForText": "gepland voor {when}",
+    "billingUnavailable": "Betalen tijdelijk niet mogelijk"
   },
   "impersonation": {
     "bannerAria": "Supportweergave actief",

@@ -5687,7 +5687,8 @@
       "delivered": "Zugestellt"
     },
     "errNotFound": "Dieser Patenbaum wurde nicht gefunden.",
-    "boxLabel": "Kiste {number} von {total} ({when})"
+    "boxLabel": "Kiste {number} von {total} ({when})",
+    "billingUnavailable": "Derzeit können Sie keine neue Baumpatenschaft abschließen. Die Baumprofile und Tagebücher bleiben verfügbar."
   },
   "myTrees": {
     "title": "Meine Patenbäume",
@@ -5802,7 +5803,8 @@
     "adoptersHidden": "Namen, Adressen und Kisten der Abonnenten sehen nur Personen, die die Bäume dieses Betriebs verwalten dürfen.",
     "errNotFound": "Dieser Baum, dieses Abo oder diese Kiste gehört nicht mehr zu diesem Betrieb, oder Ihre Rolle darf sie nicht ändern.",
     "errField": "Der gewählte Obstblock gehört nicht zu diesem Betrieb.",
-    "scheduledForText": "geplant für {when}"
+    "scheduledForText": "geplant für {when}",
+    "billingUnavailable": "Zahlung derzeit nicht möglich"
   },
   "impersonation": {
     "bannerAria": "Support-Ansicht aktiv",

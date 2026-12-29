@@ -98,6 +98,9 @@ onDestroy(() => releaseSearch?.())
   @if (errNotice)
     <p role="alert" class="mb-5 console-banner console-banner-error">{{ errNotice }}</p>
   @endif
+  @if (billingStatus.mode === 'unavailable')
+    <p class="mb-5 console-banner" role="status">{t:trees.billingUnavailable}</p>
+  @endif
   <div class="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
     <div>
       <span class="chip">
@@ -253,7 +256,7 @@ onDestroy(() => releaseSearch?.())
 
           <div class="flex gap-2.5 items-center mt-5 pt-4 border-[var(--line-soft)] border-t">
             <a href="/trees/{{ tree.slug }}" class="flex-1 btn btn-primary">
-              @if (tree.remainingSpots > 0)
+              @if (tree.remainingSpots > 0 && billingStatus.mode !== 'unavailable')
                 {t:trees.viewAndAdopt}
               @else
                 {t:trees.followProfile}
@@ -276,7 +279,7 @@ onDestroy(() => releaseSearch?.())
     </div>
   @endif
 
-  @if (!billingStatus.stripeConfigured)
+  @if (billingStatus.mode === 'local')
     <p class="mt-8 text-[0.82rem] text-[var(--text-3)]">{t:trees.localBillingNotice}</p>
   @endif
 </section>

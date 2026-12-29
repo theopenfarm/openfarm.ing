@@ -20,6 +20,7 @@ import {
 } from '@stacksjs/payments'
 import { normalizedAppUrl } from '../formResponse'
 import { publishHoldingEvent } from '../realtime/stream-hub'
+import { isProductionEnv } from '../security/key-material'
 import { inTransaction } from '../transaction'
 import { numberLocale, pageLocale } from '../translations'
 import { ensureInitialShipmentsForAdoption, scheduleRenewalShipmentsForAdoption } from './catalog'
@@ -30,7 +31,7 @@ import { queueTreeAdoptionActivatedEmails } from './notifications'
 export const STALE_PENDING_CHECKOUT_MS = 30 * 60_000
 
 export interface TreeBillingStatus {
-  mode: 'stripe' | 'local'
+  mode: 'stripe' | 'local' | 'unavailable'
   stripeConfigured: boolean
   issue: string | null
 }
@@ -43,10 +44,12 @@ export interface TreeBillingStatus {
 export function treeBillingStatus(): TreeBillingStatus {
   const availability = stripeAvailability()
   const configured = isStripeConfigured() && availability.key && availability.sdk
+  // Checkout must be able to receive payment confirmation before reserving a tree.
+  const unavailable = isProductionEnv() && (!configured || !process.env.STRIPE_WEBHOOK_SECRET?.trim())
   return {
-    mode: configured ? 'stripe' : 'local',
+    mode: unavailable ? 'unavailable' : configured ? 'stripe' : 'local',
     stripeConfigured: configured,
-    issue: configured ? null : describeStripeAvailability(availability),
+    issue: !configured ? describeStripeAvailability(availability) : unavailable ? 'Stripe webhook is not configured.' : null,
   }
 }
 
@@ -277,7 +280,7 @@ export async function syncOfferingPaymentProduct(
 export type StartAdoptionOutcome =
   | { ok: true, mode: 'stripe', adoptionId: number, checkoutUrl: string, sessionId: string }
   | { ok: true, mode: 'local', adoptionId: number, subscriptionId: number, shipmentsScheduled: number }
-  | { ok: false, code: 'not_found' | 'sold_out' | 'already_adopted' | 'checkout_failed', message: string }
+  | { ok: false, code: 'not_found' | 'sold_out' | 'already_adopted' | 'checkout_failed' | 'billing_unavailable', message: string }
 
 /**
  * Starts a recurring tree-adoption subscription for `user`.
@@ -296,6 +299,10 @@ export async function startTreeAdoptionSubscription(params: {
 }): Promise<StartAdoptionOutcome> {
   const cleanSlug = params.slug.trim().toLowerCase()
   const billing = treeBillingStatus()
+  const mode = billing.mode
+  if (mode === 'unavailable')
+    return { ok: false, code: 'billing_unavailable', message: 'New tree subscriptions are temporarily unavailable.' }
+
   const nowDate = new Date()
   const nowIso = nowDate.toISOString()
   const staleCutoffIso = new Date(nowDate.getTime() - STALE_PENDING_CHECKOUT_MS).toISOString()
@@ -354,7 +361,7 @@ export async function startTreeAdoptionSubscription(params: {
         tree_offering_id: offeringId,
         farm_id: farmId,
         user_id: params.user.id,
-        billing_mode: billing.mode,
+        billing_mode: mode,
         status: 'pending',
         tree_nickname: params.profile.tree_nickname || null,
         dedication: params.profile.dedication || null,

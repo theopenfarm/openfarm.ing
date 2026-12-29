@@ -18,6 +18,7 @@ import {
   reconcileTreeSubscriptions,
   resumeTreeAdoptionForUser,
   startTreeAdoptionSubscription,
+  treeBillingStatus,
   syncOfferingPaymentProduct,
 } from '../../app/Support/trees/billing'
 import {
@@ -189,7 +190,7 @@ assert.equal(profile.updates.length, 1)
 assert.equal(profile.offering.remainingSpots, 1)
 
 // 4. Adopter subscribes to rent the Valencia Orange Tree (local Stacks ledger billing).
-const adopted = await startTreeAdoptionSubscription({
+const order = {
   slug: orange.slug,
   user: { id: adopterId, name: 'Mina Lind', email: 'mina@adopter.test' },
   profile: {
@@ -198,7 +199,24 @@ const adopted = await startTreeAdoptionSubscription({
     shipping_name: 'Mina Lind',
     shipping_address: 'Gartenweg 12, 20095 Hamburg, Germany',
   },
-})
+}
+const priorEnvironment = process.env.APP_ENV
+try {
+  process.env.APP_ENV = 'production'
+  assert.equal(treeBillingStatus().mode, 'unavailable')
+  const blocked = await startTreeAdoptionSubscription(order)
+  assert(!blocked.ok && blocked.code === 'billing_unavailable')
+  assert.equal((await listUserAdoptions(adopterId)).length, 0)
+  assert.equal((await listUserTreeTransactions(adopterId)).length, 0)
+  assert.equal((await getPublicTreeProfile(orange.slug))?.offering.remainingSpots, 1)
+}
+finally {
+  if (priorEnvironment === undefined)
+    delete process.env.APP_ENV
+  else
+    process.env.APP_ENV = priorEnvironment
+}
+const adopted = await startTreeAdoptionSubscription(order)
 assert.equal(adopted.ok, true, 'adoption succeeded')
 assert.equal(adopted.mode, 'local')
 assert.equal(adopted.shipmentsScheduled, 2, '2 annual harvest shipments auto-scheduled')

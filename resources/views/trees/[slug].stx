@@ -81,7 +81,7 @@ const quantityOptions = tree && tree.remainingSpots > 1
   : []
 const shareUrl = tree ? `https://openfarm.ing/trees/${tree.slug}` : ''
 const hasCustomBreadcrumb = Boolean(tree)
-const extraStructuredData = tree ? structuredData.treeOfferingStructuredDataNodes(tree) : []
+const extraStructuredData = tree ? structuredData.treeOfferingStructuredDataNodes({ ...tree, checkoutPaused: billingStatus.mode === 'unavailable' }) : []
 
 const adopterView = adoption
   ? {
@@ -147,7 +147,7 @@ onDestroy(() => {
       <p role="alert" class="mt-4 console-banner console-banner-error">{t:trees.errAlreadyAdopted}</p>
     @elseif (err === 'checkout_canceled')
       <p role="alert" class="mt-4 console-banner console-banner-error">{t:trees.errCheckoutCanceled}</p>
-    @elseif (err)
+    @elseif (err && err !== 'billing_unavailable')
       <p role="alert" class="mt-4 console-banner console-banner-error">{t:trees.errGeneric}</p>
     @endif
 
@@ -499,7 +499,10 @@ onDestroy(() => {
             </p>
             <p class="mt-1 text-[0.86rem] text-[var(--text-2)]">{{ tree.shipmentsText }}</p>
 
-            @if (tree.remainingSpots > 0 && tree.status === 'active')
+            @if (billingStatus.mode === 'unavailable')
+              <p class="mt-4 text-[0.9rem] text-[var(--text-2)]" role="status">{t:trees.billingUnavailable}</p>
+              <a href="#tree-notes" class="mt-4 btn btn-ghost">{t:trees.thread}</a>
+            @elseif (tree.remainingSpots > 0 && tree.status === 'active')
               @if (farmer)
                 <form method="POST" action="/api/trees/{{ tree.slug }}/adopt" class="grid gap-3 mt-5">
                   @if (quantityOptions.length)
@@ -545,7 +548,7 @@ onDestroy(() => {
               <a href="/trees" class="mt-4 w-full btn btn-ghost">{t:trees.browseOtherTrees}</a>
             @endif
 
-            @if (!billingStatus.stripeConfigured)
+            @if (billingStatus.mode === 'local')
               <p class="mt-4 text-[0.78rem] text-[var(--text-3)]">{t:trees.localBillingNotice}</p>
             @endif
           </section>
