@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { db } from '@stacksjs/database'
 import { stripe } from '@stacksjs/payments'
+import { serverResponse } from '@stacksjs/router'
 import { treeBillingStatus } from '../../app/Support/trees/billing'
 import { createTreeOfferingForHolding, readTreeOfferingInput } from '../../app/Support/trees/catalog'
 import { holding, submit, visitor } from '../support/console-visitor'
@@ -65,4 +66,50 @@ assert.equal(checkout.cancel_url, `http://localhost/de/trees/${tree.slug}?e=chec
 assert.equal((await db.selectFrom('users').select(['stripe_id']).where('id', '=', buyer.id).executeTakeFirst())?.stripe_id, checkout.customer)
 assert.equal((await buy(true)).status, 409)
 assert.equal((await db.selectFrom('tree_shipments').selectAll().execute()).length, 0)
+
+const subscription = {
+  id: 'sub_orchard', customer: checkout.customer, status: 'active', metadata: checkout.metadata,
+  items: { data: [{ price: { id: 'price_orchard', unit_amount: price }, quantity: 2, current_period_end: Math.trunc(Date.now() / 1000) + 31536000 }] },
+}
+Object.assign(stripe.subscriptions, { retrieve: async () => subscription })
+const session = {
+  id: 'cs_test_orchard', object: 'checkout.session', mode: 'subscription', payment_status: 'paid',
+  metadata: checkout.metadata, client_reference_id: checkout.client_reference_id, customer: checkout.customer,
+  subscription: subscription.id, currency: 'eur', amount_total: 9980,
+  collected_information: { shipping_details: { name: 'Pia Apfel', address: { line1: 'Garten 2', city: 'Kiel', country: 'DE' } } },
+}
+async function deliver(id: string, object: object, type = 'checkout.session.completed', valid = true, expected = 200) {
+  const payload = JSON.stringify({ object: 'event', id, type, livemode: false, data: { object } }, null, 2)
+  const signature = await stripe.webhooks.generateTestHeaderStringAsync({ payload, secret: 'whsec_tree_fixture' })
+  const response = await serverResponse(new Request('http://localhost/api/payments/webhooks/stripe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Stripe-Signature': signature },
+    body: valid ? payload : payload + ' ',
+  }))
+  assert(response instanceof Response)
+  assert.equal(response.status, valid ? expected : 400, await response.clone().text())
+  return await response.json() as { duplicate?: boolean }
+}
+const boxes = () => db.selectFrom('tree_shipments').selectAll().execute()
+await deliver('evt_tampered', session, 'checkout.session.completed', false)
+await deliver('evt_before_payment', subscription, 'customer.subscription.updated')
+await deliver('evt_unpaid', { ...session, payment_status: 'unpaid' })
+await deliver('evt_wrong', { ...session, id: 'cs_test_wrong' })
+await deliver('evt_wrong_amount', { ...session, amount_total: 1 })
+assert.equal((await boxes()).length, 0)
+assert.equal((await db.selectFrom('tree_adoptions').selectAll().where('id', '=', Number(checkout.metadata.tree_adoption_id)).executeTakeFirst())?.status, 'pending')
+// A failed second box must roll back the first one and leave the event retryable.
+await db.unsafe(`CREATE TRIGGER block_second BEFORE INSERT ON tree_shipments
+  WHEN (SELECT count(*) FROM tree_shipments) = 1 BEGIN SELECT RAISE(ABORT, 'test failure'); END`)
+await deliver('evt_completed', session, 'checkout.session.completed', true, 500)
+assert.equal((await boxes()).length, 0)
+await db.unsafe('DROP TRIGGER block_second')
+await deliver('evt_completed', session)
+assert.equal((await deliver('evt_completed', session)).duplicate, true)
+assert.equal((await boxes()).length, 2)
+const purchase = await db.selectFrom('tree_adoptions').selectAll().where('status', '=', 'active').executeTakeFirstOrThrow()
+assert.equal(purchase.shipping_name, 'Pia Apfel')
+assert.equal(purchase.provider_subscription_id, subscription.id)
+assert.equal((await db.selectFrom('subscriptions').selectAll().where('user_id', '=', buyer.id).executeTakeFirstOrThrow()).type, 'tree_adoption')
+assert(await db.selectFrom('payment_webhook_events').select(['id']).where('event_id', '=', 'evt_completed').executeTakeFirst())
 console.log(JSON.stringify({ oracle: 'tree-stripe' }))

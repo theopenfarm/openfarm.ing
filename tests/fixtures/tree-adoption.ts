@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { Auth, authCookieName } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
+import { syncStripeSubscription } from '@stacksjs/payments'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { StripeWebhookAction } from '../../app/Actions/Payments/StripeWebhookAction'
 import { TreeShipmentExportAction } from '../../app/Actions/Trees/TreeManageActions'
@@ -352,6 +353,12 @@ const pendingStripeAdoption = await TreeAdoption.create({
 })
 const stripeAdoptionId = Number(pendingStripeAdoption.id)
 
+await db.updateTable('users').set({ stripe_id: 'cus_test_jonas_1' }).where('id', '=', secondAdopterId).execute()
+await db.updateTable('tree_adoptions').set({ provider_checkout_session_id: 'cs_test_tree_1' }).where('id', '=', stripeAdoptionId).execute()
+await syncStripeSubscription({
+  id: 'sub_test_olive_1', customer: 'cus_test_jonas_1', status: 'active', metadata: { type: 'tree_adoption' },
+  items: { data: [{ quantity: 1, price: { id: 'price_olive_1', unit_amount: 12900 } }] },
+} as unknown as Stripe.Subscription, { refetch: false })
 const checkoutEvent = {
   id: 'evt_test_tree_checkout_1',
   type: 'checkout.session.completed',

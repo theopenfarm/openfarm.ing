@@ -17,7 +17,6 @@ import {
   stripeAvailability,
   subscriptionGrantsAccess,
   subscriptionPeriod,
-  syncStripeSubscription,
 } from '@stacksjs/payments'
 import { normalizedAppUrl } from '../formResponse'
 import { publishHoldingEvent } from '../realtime/stream-hub'
@@ -438,6 +437,7 @@ export async function startTreeAdoptionSubscription(params: {
         tree_offering_id: String(offeringId),
         farm_id: String(farmId),
         user_id: String(params.user.id),
+        type: 'tree_adoption',
         owner_type: 'tree_adoption',
         owner_id: String(adoptionId),
       }
@@ -707,48 +707,23 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
       .selectAll()
       .where('id', '=', adoptionId)
       .executeTakeFirst() as Record<string, unknown> | undefined
-    if (!adoption)
+    if (!adoption || adoption.billing_mode !== 'stripe' || adoption.provider_checkout_session_id !== outcome.sessionId
+      || adoption.status !== 'pending' || outcome.mode !== 'subscription')
       return { handled: false }
 
     const now = new Date().toISOString()
     if (outcome.status === 'paid') {
-      let localSubId = adoption.subscription_id ? Number(adoption.subscription_id) : null
-      if (outcome.subscriptionId) {
-        try {
-          const synced = await syncStripeSubscription(outcome.subscriptionId)
-          if (synced?.id)
-            localSubId = synced.id
-        }
-        catch {
-          // When Stripe refetch is unavailable (e.g. unit tests with synthetic events),
-          // upsert the local `subscriptions` row directly so entitlement stays accurate.
-          const existingSub = await db
-            .selectFrom('subscriptions')
-            .select(['id'])
-            .where('provider_id', '=', outcome.subscriptionId)
-            .executeTakeFirst()
-          if (existingSub) {
-            localSubId = Number(existingSub.id)
-          }
-          else {
-            const ins = await db
-              .insertInto('subscriptions')
-              .values({
-                type: 'tree_adoption',
-                plan: `tree_offering:${String(adoption.tree_offering_id)}`,
-                provider_id: outcome.subscriptionId,
-                provider_status: 'active',
-                unit_price: Number(adoption.unit_price_cents ?? 0),
-                provider_type: 'stripe',
-                quantity: Number(adoption.quantity ?? 1),
-                user_id: Number(adoption.user_id),
-              })
-              .returning('id')
-              .executeTakeFirst()
-            localSubId = ins ? Number(ins.id) : null
-          }
-        }
-      }
+      if (!outcome.subscriptionId || outcome.session.payment_status !== 'paid'
+        || outcome.amountTotal !== Number(adoption.unit_price_cents) * Number(adoption.quantity) || outcome.currency !== adoption.currency)
+        return { handled: false }
+
+      // Never turn a transient provider outage into a synthetic paid subscription.
+      // The webhook dispatcher has already fetched and synced this subscription.
+      const synced = await db.selectFrom('subscriptions').select(['id', 'user_id', 'provider_status'])
+        .where('provider_id', '=', outcome.subscriptionId).executeTakeFirst()
+      if (!synced || Number(synced.user_id) !== Number(adoption.user_id) || !subscriptionGrantsAccess(String(synced.provider_status)))
+        throw new Error('Stripe subscription is not active for this buyer.')
+      const localSubId = Number(synced.id)
 
       const offering = await db
         .selectFrom('tree_offerings')
@@ -759,24 +734,43 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
       const interval = offering?.billing_interval === 'month' ? 'month' : 'year'
       const periodEndIso = addBillingPeriod(new Date(), interval).toISOString()
       const collectedShipping = outcome.shipping
-      const shippingName = String(adoption.shipping_name ?? '').trim() || collectedShipping?.name?.slice(0, 120) || null
-      const shippingAddress = String(adoption.shipping_address ?? '').trim() || collectedShipping?.formatted.slice(0, 500) || null
+      const shippingName = collectedShipping?.name?.slice(0, 120) || String(adoption.shipping_name ?? '').trim() || null
+      const shippingAddress = collectedShipping?.formatted.slice(0, 500) || String(adoption.shipping_address ?? '').trim() || null
 
-      await db
-        .updateTable('tree_adoptions')
-        .set({
-          status: 'active',
-          billing_mode: 'stripe',
-          subscription_id: localSubId,
-          provider_subscription_id: outcome.subscriptionId ?? (adoption.provider_subscription_id ? String(adoption.provider_subscription_id) : null),
-          shipping_name: shippingName,
-          shipping_address: shippingAddress,
-          started_at: String(adoption.started_at || now),
-          current_period_end: String(adoption.current_period_end || periodEndIso),
-          updated_at: now,
-        })
-        .where('id', '=', adoptionId)
-        .execute()
+      if (!offering)
+        throw new Error('Cannot schedule a shipment for a missing tree.')
+      const activated = await inTransaction(async (trx) => {
+        const updated = await trx
+          .updateTable('tree_adoptions')
+          .set({
+            status: 'active',
+            billing_mode: 'stripe',
+            subscription_id: localSubId,
+            provider_subscription_id: outcome.subscriptionId,
+            shipping_name: shippingName,
+            shipping_address: shippingAddress,
+            started_at: String(adoption.started_at || now),
+            current_period_end: String(adoption.current_period_end || periodEndIso),
+            updated_at: now,
+          })
+          .where('id', '=', adoptionId)
+          .where('status', '=', 'pending')
+          .returning('id')
+          .executeTakeFirst()
+
+        if (!updated)
+          return false
+        await ensureInitialShipmentsForAdoption(adoptionId, {
+          id: Number(offering.id),
+          farm_id: Number(offering.farm_id),
+          shipments_per_year: Number(offering.shipments_per_year ?? 2),
+          harvest_months: String(offering.harvest_months ?? ''),
+          box_weight_kg: offering.box_weight_kg != null ? Number(offering.box_weight_kg) : null,
+        }, trx)
+        return true
+      }, sqliteWriteOptions())
+      if (!activated)
+        return { handled: false }
 
       const txProviderId = outcome.paymentIntentId || outcome.sessionId
       await tryRecordPaymentTransaction({
@@ -788,23 +782,13 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
         user_id: Number(adoption.user_id),
       })
 
-      if (offering) {
-        await ensureInitialShipmentsForAdoption(adoptionId, {
-          id: Number(offering.id),
-          farm_id: Number(offering.farm_id),
-          shipments_per_year: Number(offering.shipments_per_year ?? 2),
-          harvest_months: String(offering.harvest_months ?? ''),
-          box_weight_kg: offering.box_weight_kg != null ? Number(offering.box_weight_kg) : null,
-        })
-        safePublishHoldingEvent(Number(offering.farm_id), 'tree.adopted', {
-          adoptionId,
-          offeringId: Number(offering.id),
-          offeringName: String(offering.name ?? ''),
-          billingMode: 'stripe',
-        })
-      }
-      if (adoption.status === 'pending')
-        await queueTreeAdoptionActivatedEmails(adoptionId)
+      safePublishHoldingEvent(Number(offering.farm_id), 'tree.adopted', {
+        adoptionId,
+        offeringId: Number(offering.id),
+        offeringName: String(offering.name ?? ''),
+        billingMode: 'stripe',
+      })
+      await queueTreeAdoptionActivatedEmails(adoptionId)
       return { handled: true, adoptionId }
     }
 
@@ -831,7 +815,7 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
       .selectAll()
       .where('provider_subscription_id', '=', invOutcome.subscriptionId)
       .executeTakeFirst() as Record<string, unknown> | undefined
-    if (!adoption)
+    if (!adoption || adoption.billing_mode !== 'stripe' || adoption.status === 'canceled' || invOutcome.billingReason === 'subscription_create')
       return { handled: false }
 
     const adoptionId = Number(adoption.id)
@@ -898,7 +882,7 @@ export async function applyTreeStripeEvent(event: Stripe.Event): Promise<{ handl
     const adoption = adoptionId
       ? await db.selectFrom('tree_adoptions').selectAll().where('id', '=', adoptionId).executeTakeFirst() as Record<string, unknown> | undefined
       : await db.selectFrom('tree_adoptions').selectAll().where('provider_subscription_id', '=', sub.id).executeTakeFirst() as Record<string, unknown> | undefined
-    if (!adoption)
+    if (!adoption || adoption.provider_subscription_id !== sub.id || adoption.billing_mode !== 'stripe' || adoption.status === 'canceled')
       return { handled: false }
 
     const period = subscriptionPeriod(sub)
@@ -964,9 +948,55 @@ export function registerTreeStripeWebhookHandlers(): void {
   })
 }
 
+// Stacks automatically syncs subscriptions before calling handlers. Scope events
+// first so an unrelated Stripe product cannot create a local subscription.
+async function belongsToTreeCheckout(event: Stripe.Event): Promise<boolean> {
+  if (isProductionEnv() && !event.livemode)
+    return false
+  const outcome = checkoutOutcome(event)
+  if (outcome) {
+    const id = adoptionIdFromMetadata(outcome.metadata, outcome.reference)
+    if (!id || outcome.mode !== 'subscription' || outcome.status === 'processing')
+      return false
+    const row = await db.selectFrom('tree_adoptions').selectAll()
+      .where('id', '=', id).where('billing_mode', '=', 'stripe')
+      .where('provider_checkout_session_id', '=', outcome.sessionId).executeTakeFirst()
+    if (!row)
+      return false
+    const buyer = await db.selectFrom('users').select(['stripe_id']).where('id', '=', Number(row.user_id)).executeTakeFirst()
+    if (!buyer?.stripe_id || buyer.stripe_id !== outcome.customerId)
+      return false
+    return outcome.status !== 'paid' || Boolean(outcome.subscriptionId && outcome.session.payment_status === 'paid'
+      && outcome.amountTotal === Number(row.unit_price_cents) * Number(row.quantity) && outcome.currency === row.currency)
+  }
+  const subscriptionId = event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted'
+    ? event.data.object.id
+    : invoiceOutcome(event)?.subscriptionId
+  return Boolean(subscriptionId && await db.selectFrom('tree_adoptions').select(['id'])
+    .where('billing_mode', '=', 'stripe').where('provider_subscription_id', '=', subscriptionId).executeTakeFirst())
+}
+
 export async function processTreeStripeWebhook(rawPayload: string, signature: string, secret: string) {
-  registerTreeStripeWebhookHandlers()
-  return Payment.processWebhook(rawPayload, signature, { secret })
+  let event: Stripe.Event
+  try {
+    event = await Payment.webhook.constructEvent(rawPayload, signature, secret)
+  }
+  catch {
+    return { success: false as const, statusCode: 400, error: 'Invalid Stripe signature.' }
+  }
+  try {
+    if (!await belongsToTreeCheckout(event))
+      return { success: true as const, eventType: event.type, duplicate: false }
+    registerTreeStripeWebhookHandlers()
+    const result = await Payment.webhook.handleWebhookEvent(event)
+    if (result.errors?.length)
+      throw new Error('Stripe event could not be applied.')
+    return { success: true as const, eventType: event.type, duplicate: Boolean(result.duplicate) }
+  }
+  catch {
+    log.error(`[trees/billing] Retry required for Stripe event ${event.id}`)
+    return { success: false as const, statusCode: 500, error: 'Could not apply Stripe event.' }
+  }
 }
 
 export interface TreeReconciliationSummary {

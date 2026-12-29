@@ -1224,8 +1224,9 @@ export async function updateAdoptionProfileForUser(userId: number, adoptionId: n
 export async function ensureInitialShipmentsForAdoption(
   adoptionId: number,
   offering: { id: number, farm_id: number, shipments_per_year: number, harvest_months: string, box_weight_kg?: number | null },
+  connection: typeof db = db,
 ): Promise<number> {
-  const existing = await db
+  const existing = await connection
     .selectFrom('tree_shipments')
     .select(['id'])
     .where('tree_adoption_id', '=', adoptionId)
@@ -1235,7 +1236,8 @@ export async function ensureInitialShipmentsForAdoption(
 
   const schedule = buildInitialShipmentSchedule(offering)
   for (const box of schedule) {
-    await TreeShipment.create({
+    await connection.insertInto('tree_shipments').values({
+      uuid: crypto.randomUUID(),
       tree_adoption_id: adoptionId,
       tree_offering_id: offering.id,
       farm_id: offering.farm_id,
@@ -1244,7 +1246,7 @@ export async function ensureInitialShipmentsForAdoption(
       scheduled_for: box.scheduled_for,
       weight_kg: box.weight_kg,
       notes: null,
-    })
+    }).execute()
   }
   return schedule.length
 }
