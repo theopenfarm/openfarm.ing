@@ -115,7 +115,7 @@ assert.equal((await sensorsOf(a))[0]!.status, 'online', 'a heartbeat brings an o
 
 // Sensors that fall silent one after the other within half an hour are one
 // loss: the second run raises the alarm the first had no reason to.
-const threats = async (farmId: number, kind: string) => await db.selectFrom('security_incidents').select(['id', 'severity', 'fused_triggers']).where('farm_id', '=', farmId).where('threat_kind', '=', kind).execute() as Array<{ id: number, severity: string, fused_triggers: string }>
+const threats = async (farmId: number, kind: string) => await db.selectFrom('security_incidents').select(['id', 'severity', 'fused_triggers']).where('farm_id', '=', farmId).where('threat_kind', '=', kind as any).execute() as Array<{ id: number, severity: string, fused_triggers: string }>
 const silentAt = async (id: number, at: Date) => await db.updateTable('security_sensors').set({ status: 'online', last_heartbeat_at: at.toISOString() }).where('id', '=', id).execute()
 const minutes = (count: number, from = new Date('2030-07-01T22:00:00Z')) => new Date(from.getTime() + count * 60_000)
 await checkSensorHeartbeats(minutes(0))

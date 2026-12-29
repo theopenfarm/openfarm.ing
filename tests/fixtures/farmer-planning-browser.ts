@@ -49,8 +49,8 @@ async function verifySurveyReview(cdp: Cdp, base: URL, first: BrowserTenant, sec
   const selector = 'select[name="survey_field"]'
   const text = (selector: string) => cdp.evaluate<string>(`document.querySelector(${JSON.stringify(selector)})?.textContent?.trim() ?? ''`)
   const open = async () => {
-    const navigation = await cdp.send('Page.navigate', { url: page })
-    assert(!navigation.errorText, navigation.errorText)
+    const navigation = await cdp.send('Page.navigate', { url: page }) as { errorText?: string }
+    assert(!navigation.errorText, navigation.errorText ?? 'Navigation failed')
     await waitFor(async () => (await text('h1')) === surveysCopy.title, 10000, { label: 'saved surveys heading' })
   }
   const signIn = async (tenant: BrowserTenant) => {
@@ -155,8 +155,8 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       const selector = 'select[name="field_scope"]'
       const text = (selector: string) => cdp.evaluate<string>(`document.querySelector(${JSON.stringify(selector)})?.textContent?.trim() ?? ''`)
       const openPlanner = async () => {
-        const result = await cdp.send('Page.navigate', { url: page })
-        assert(!result.errorText, result.errorText)
+        const result = await cdp.send('Page.navigate', { url: page }) as { errorText?: string }
+        assert(!result.errorText, result.errorText ?? 'Navigation failed')
         await waitFor(async () => (await text('h1')) === planningCopy.title, 10000, { label: 'planning page heading' })
       }
       const signIn = async (tenant: BrowserTenant) => {
@@ -170,8 +170,8 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
         await cdp.evaluate(`(() => { const select = document.querySelector(${JSON.stringify(selector)}); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', { bubbles: true })); if (select.value !== ${JSON.stringify(value)}) throw new Error('Field unavailable') })()`)
       }
       const attach = async (path: string) => {
-        const { root } = await cdp.send('DOM.getDocument')
-        const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[name="declaration"]' })
+        const { root } = await cdp.send('DOM.getDocument') as { root: { nodeId: number } }
+        const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[name="declaration"]' }) as { nodeId: number }
         assert(nodeId)
         await cdp.send('DOM.setFileInputFiles', { nodeId, files: [path] })
       }

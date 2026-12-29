@@ -42,7 +42,7 @@ assert.equal(statusOf(), 'revoked')
 assert(!(await show('security')).includes('name="deviceId"'), 'a revoked device has no button left')
 
 // The number of fields waiting for a flight is the number a flight can be booked for.
-await db.updateTable('fields').set({ status: 'fallow' } as any).where('id', '=', farm.fields[1]).execute()
+await db.updateTable('fields').set({ status: 'fallow' } as any).where('id', '=', farm.fields[1]!).execute()
 const flights = await show('flights')
 assert(flights.includes('On 1 field') && !flights.includes('On 2 fields'))
 

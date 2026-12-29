@@ -145,9 +145,9 @@ describe('native token storage', () => {
     }))
     try {
       writeFileSync(file, JSON.stringify({ activeId: 'b', profiles: [{ id: 'b', name: 'B', url: 'https://openfarm.ing', token: 'old-secret' }] }))
-      expect((await post('/__desktop/local-projects/save', { url: 'https://openfarm.ing', name: 'C', token: 'new-secret' })).status).toBe(200)
+      expect((await post('/__desktop/local-projects/save', { url: 'https://openfarm.ing', name: 'C', token: 'new-secret' }))?.status).toBe(200)
       expect(readFileSync(file, 'utf8')).not.toContain('new-secret')
-      expect((await post('/__desktop/local-projects/forget-tokens', {})).status).toBe(200)
+      expect((await post('/__desktop/local-projects/forget-tokens', {}))?.status).toBe(200)
       const kept = JSON.parse(readFileSync(file, 'utf8'))
       expect(JSON.stringify(kept)).not.toContain('secret')
       expect(kept.profiles.map((p: { name: string }) => p.name)).toEqual(['B', 'C'])
