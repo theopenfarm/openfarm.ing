@@ -22,6 +22,8 @@ import {
   updateAdoptionProfileForUser,
 } from '../../Support/trees/catalog'
 
+import { addTreeNote, removeTreeNote } from '../../Support/trees/notes'
+
 const PUBLIC_JSON = { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -363,5 +365,43 @@ export const TreeShipmentConfirmDeliveryAction = new Action({
     return wantsHtml(request)
       ? seeOther(`${back}?ok=delivered`, request)
       : Response.json({ ok: true, id: shipmentId, status: 'delivered' }, { headers: PRIVATE_JSON })
+  },
+})
+
+/** Account-owned contributions on a public listing. No holding or author ID is accepted from the form. */
+export const TreeNoteAction = new Action({
+  name: 'TreeNoteAction',
+  description: 'Save a private tree note, post a public comment or remove your own entry',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('tree-note', 12).per('minute')
+    const slug = safeSlug(request.getParam('slug'))
+    const user = await userFromNativeRequest(request as unknown as { headers: Headers })
+    const html = wantsHtml(request)
+    const back = (code: string) => seeOther(`/trees/${slug}?entry=${code}#tree-notes`, request)
+    const json = (status: number) => Response.json({ ok: status < 400 }, { status, headers: PRIVATE_JSON })
+
+    if (!user)
+      return html ? seeOther(`/login?next=/trees/${slug}`, request) : json(401)
+    if (user.impersonation || !user.emailVerified)
+      return html ? back('denied') : json(403)
+    const profile = await getPublicTreeProfile(slug)
+    if (!profile)
+      return html ? seeOther('/trees?e=not_found', request) : json(404)
+
+    const offeringId = profile.offering.id
+    if (request.get('operation') === 'delete') {
+      const id = holdingId(request.get('entry_id'))
+      if (!id || !await removeTreeNote(offeringId, user.id, id))
+        return html ? back('missing') : json(404)
+      return html ? back('removed') : json(200)
+    }
+    const saved = await addTreeNote(offeringId, user.id, request.get('visibility'), request.get('body'))
+    if (!saved)
+      return html ? back('invalid') : json(422)
+    return html ? back('saved') : json(201)
   },
 })

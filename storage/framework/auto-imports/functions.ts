@@ -17,6 +17,7 @@ export { indexAt, momentAt, frameAt, lastReached, stepFrom, clockText, samplePos
 export type { ReplayBasis, ReplayPoint, ReplayFrame, ReplayFinding, ReplayData, ReplayMoment } from '../../../resources/functions/flight-replay'
 export { mountHerdingPlayground, mountHerdingCompare } from '../../../resources/functions/herding-playground'
 export { mountKeptForms } from '../../../resources/functions/keep-form'
+export { mountLiveSearch } from '../../../resources/functions/live-search'
 export { detectionSeverityTone, farmStatusTone, securityModeLabel, securityModeTone, airworthinessTone, formatConfidencePct, detectionKindLabel, detectionStatusLabel, threatKindLabel, flightPurposeLabel } from '../../../resources/functions/openfarm-tones'
 export type { OpenFarmTone } from '../../../resources/functions/openfarm-tones'
 export { currentBrowserPushState, enableBrowserPush, disableBrowserPush, isBrowserPushSupported } from '../../../resources/functions/push-client'

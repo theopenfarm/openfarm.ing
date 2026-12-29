@@ -100,11 +100,11 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `modelRecordHref`, `modelRecordListLabel`, `modelRecordSections`, `modelRecordTitle`, `modelRelatedAddsHere` |
 | `auto-imports/functions.ts` | `modelRelatedCreateHref`, `modelRelatedListHref`, `modelRelatedRowActions`, `modelRelatedSaveChanges`, `modelRelationCell` |
 | `auto-imports/functions.ts` | `modelWriteFailure`, `momentAt`, `mountApiExplorer`, `mountFarmMapEditor`, `mountFarmMaps`, `mountFilePickers` |
-| `auto-imports/functions.ts` | `mountFlightReplay`, `mountHerdingCompare`, `mountHerdingPlayground`, `mountKeptForms`, `mountNearMe`, `mountPhotoPickers` |
-| `auto-imports/functions.ts` | `mountPhotoViewer`, `mountPositionButtons`, `mountSecurityPlayground`, `mountTreeProfileActions`, `mountVisitCounts` |
-| `auto-imports/functions.ts` | `nearestPins`, `normalizeAgronomyLocale`, `normalizeDeployment`, `normalizeDeploymentDetail`, `normalizeDeploymentList` |
-| `auto-imports/functions.ts` | `normalizeInboxPreview`, `openGlobalSearch`, `openPageAt`, `openProject`, `openTerminalSession`, `pageControls` |
-| `auto-imports/functions.ts` | `palettePresetFor`, `parseAgronomyShareQuery`, `parseDashboardDate`, `parseInboxSender`, `patch`, `pauseToast` |
+| `auto-imports/functions.ts` | `mountFlightReplay`, `mountHerdingCompare`, `mountHerdingPlayground`, `mountKeptForms`, `mountLiveSearch`, `mountNearMe` |
+| `auto-imports/functions.ts` | `mountPhotoPickers`, `mountPhotoViewer`, `mountPositionButtons`, `mountSecurityPlayground`, `mountTreeProfileActions` |
+| `auto-imports/functions.ts` | `mountVisitCounts`, `nearestPins`, `normalizeAgronomyLocale`, `normalizeDeployment`, `normalizeDeploymentDetail` |
+| `auto-imports/functions.ts` | `normalizeDeploymentList`, `normalizeInboxPreview`, `openGlobalSearch`, `openPageAt`, `openProject`, `openTerminalSession` |
+| `auto-imports/functions.ts` | `pageControls`, `palettePresetFor`, `parseAgronomyShareQuery`, `parseDashboardDate`, `parseInboxSender`, `patch`, `pauseToast` |
 | `auto-imports/functions.ts` | `planRecoveryRestore`, `planningFormData`, `post`, `previewDeploymentRollback`, `projectLocation`, `protectRecoveryPoint` |
 | `auto-imports/functions.ts` | `publicApplicationUrl`, `pushBuilderHistory`, `pushToast`, `put`, `railEdges`, `railFor`, `readAgronomyClientContext` |
 | `auto-imports/functions.ts` | `readEveryPage`, `readPageFarmId`, `readSecurityStreamFarmId`, `reconcileMigrationLedger`, `recordAnalyticsEvent` |
@@ -147,8 +147,8 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site`, `SiteDomain`, `SmsOptOut`, `SocialAccount`, `SocialPost` |
 | `auto-imports/models.ts` + ORM proxies | `StaffInvitation`, `StorageItem`, `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription` |
 | `auto-imports/models.ts` + ORM proxies | `SurveyEvidence`, `SurveyEvidenceFile`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction` |
-| `auto-imports/models.ts` + ORM proxies | `TreatmentMap`, `TreeAdoption`, `TreeOffering`, `TreeShipment`, `TreeUpdate`, `UsageEvent`, `UseCase`, `User` |
-| `auto-imports/models.ts` + ORM proxies | `WaitlistProduct`, `WaitlistRestaurant`, `Websocket` |
+| `auto-imports/models.ts` + ORM proxies | `TreatmentMap`, `TreeAdoption`, `TreeNote`, `TreeOffering`, `TreeShipment`, `TreeUpdate`, `UsageEvent`, `UseCase` |
+| `auto-imports/models.ts` + ORM proxies | `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket` |
 | `auto-imports/jobs.ts` | `AuditIntegrityAndEnergy`, `AuthPrune`, `CheckSecurityExpiries`, `CleanupAbandonedCartsJob`, `DeliverAlerts`, `DeliverWebhookJob` |
 | `auto-imports/jobs.ts` | `DispatchAbandonedCartRecoveryJob`, `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `MonitorHerdDrives` |
 | `auto-imports/jobs.ts` | `MonitorLoneWorkerCheckIns`, `MonitorSecurityHeartbeats`, `NotifyFarmFollowers`, `OptimizeStorageImageJob`, `PlanHerdMoves` |

@@ -2662,6 +2662,16 @@ declare module '@stacksjs/database' {
       started_at: string
       canceled_at: string
     }
+    tree_notes: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      tree_offering_id: number
+      user_id: number
+      visibility: "private" | "public"
+      body: string
+    }
     tree_offerings: {
       // columns
       id: number

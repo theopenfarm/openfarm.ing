@@ -212,6 +212,9 @@ export async function eraseHolding(farmId: number, keptApplications: Set<number>
 
   // Children before parents, so no foreign key is left pointing at a deleted row.
   await eraseFarmPages(await ids(db.selectFrom('farm_profiles').select(['id']).where('farm_id', '=', farmId)), tally)
+  const offerings = await ids(db.selectFrom('tree_offerings').select(['id']).where('farm_id', '=', farmId))
+  for (let i = 0; i < offerings.length; i += 500)
+    await deleteIds('tree_notes', await ids(db.selectFrom('tree_notes').select(['id']).where('tree_offering_id', 'in', offerings.slice(i, i + 500))), tally)
   for (const table of ['tree_shipments', 'tree_updates', 'tree_adoptions', 'tree_offerings'])
     await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('farm_id', '=', farmId)), tally)
   for (const table of ['farm_aerials', 'flight_frames', 'flight_tracks'])
@@ -337,6 +340,7 @@ async function eraseSignInRecords(userId: number, tally: Tally): Promise<void> {
   for (let i = 0; i < tokenIds.length; i += 500)
     await db.deleteFrom('oauth_refresh_tokens').where('access_token_id', 'in', tokenIds.slice(i, i + 500)).execute()
   await deleteIds('oauth_access_tokens', tokenIds, tally)
+  await deleteIds('tree_notes', await ids(db.selectFrom('tree_notes').select(['id']).where('user_id', '=', userId)), tally)
   const ownAdoptionIds = await ids(db.selectFrom('tree_adoptions').select(['id']).where('user_id', '=', userId))
   if (ownAdoptionIds.length > 0) {
     await deleteIds('tree_shipments', await ids(db.selectFrom('tree_shipments').select(['id']).where('tree_adoption_id', 'in', ownAdoptionIds)), tally)

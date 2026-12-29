@@ -232,6 +232,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/trees/calendar.ics': { get: { summary: 'Export upcoming harvest boxes for the signed-in adopter as an iCalendar (.ics) feed' } },
       '/api/trees/{slug}': { get: { summary: 'Get one adoptable orchard tree profile and its seasonal updates', public: true } },
       '/api/trees/{slug}/updates.xml': { get: { summary: 'Atom 1.0 XML feed of seasonal orchard journal updates for an adoptable tree', public: true } },
+      '/api/trees/{slug}/notes': { post: { summary: 'Save a private note or public comment on a listed tree, or remove your own entry' } },
       '/api/trees/{slug}/adopt': { post: { summary: 'Subscribe to rent an orchard tree through Stacks payments billing' } },
       '/api/trees/adoptions/{id}/cancel': { post: { summary: 'Cancel an adopted tree subscription at period end' } },
       '/api/trees/adoptions/{id}/resume': { post: { summary: 'Resume a canceling tree adoption subscription' } },

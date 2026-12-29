@@ -223,7 +223,7 @@ import { FarmCoverArtAction, FarmMapPictureAction, FarmMapTileAction, FarmMapTil
 import { FarmClaimDecideAction, FarmListingDecideAction, FarmReportDecideAction } from '../app/Actions/Farms/FarmModerationActions'
 import { FarmLocationAction, FarmPhotoAddAction, FarmPhotoChangeAction, FarmPostAddAction, FarmPostRemoveAction, FarmProductRemoveAction, FarmProductSaveAction, FarmProfilePublishAction, FarmProfileSaveAction, FarmProfileStartAction, FarmQuestionAnswerAction, FarmReviewReplyAction } from '../app/Actions/Farms/FarmProfileActions'
 import { FarmCalendarAction, FarmDirectoryAction, FarmPhotoShowAction, FarmProfileShowAction, FarmQrCodeAction, FarmSharePictureAction, FarmUpdatesAtomAction } from '../app/Actions/Farms/FarmPublicActions'
-import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeHarvestCalendarAction, TreeProfileShowAction, TreeShipmentConfirmDeliveryAction, TreeUpdatesAtomAction } from '../app/Actions/Trees/TreeAdoptionActions'
+import { TreeAdoptAction, TreeAdoptionCancelAction, TreeAdoptionProfileAction, TreeAdoptionResumeAction, TreeBillingPortalAction, TreeCatalogIndexAction, TreeHarvestCalendarAction, TreeNoteAction, TreeProfileShowAction, TreeShipmentConfirmDeliveryAction, TreeUpdatesAtomAction } from '../app/Actions/Trees/TreeAdoptionActions'
 import { TreeOfferingCreateAction, TreeOfferingStatusAction, TreeOfferingUpdateAction, TreeShipmentBulkDispatchAction, TreeShipmentCreateAction, TreeShipmentExportAction, TreeShipmentUpdateAction, TreeUpdateCreateAction } from '../app/Actions/Trees/TreeManageActions'
 import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
 import { localizedLocation, wantsHtml } from '../app/Support/formResponse'
@@ -443,6 +443,7 @@ route.post('/trees/adoptions/{id}/profile', TreeAdoptionProfileAction).skipCsrf(
 route.post('/trees/shipments/{id}/delivered', TreeShipmentConfirmDeliveryAction).skipCsrf()
 route.get('/trees/{slug}/updates.xml', TreeUpdatesAtomAction).rateLimit(120, 'minute')
 route.get('/trees/{slug}', TreeProfileShowAction).rateLimit(120, 'minute')
+route.post('/trees/{slug}/notes', TreeNoteAction).skipCsrf()
 route.post('/trees/{slug}/adopt', TreeAdoptAction).skipCsrf()
 
 /**

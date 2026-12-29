@@ -134,6 +134,7 @@ declare global {
   const SurveyEvidenceFile: typeof import('../../../app/Models/SurveyEvidenceFile')['default']
   const TreatmentMap: typeof import('../../../app/Models/TreatmentMap')['default']
   const TreeAdoption: typeof import('../../../app/Models/TreeAdoption')['default']
+  const TreeNote: typeof import('../../../app/Models/TreeNote')['default']
   const TreeOffering: typeof import('../../../app/Models/TreeOffering')['default']
   const TreeShipment: typeof import('../../../app/Models/TreeShipment')['default']
   const TreeUpdate: typeof import('../../../app/Models/TreeUpdate')['default']

@@ -7,6 +7,8 @@ import { renderTemplate } from '@stacksjs/stx/render'
 import { StripeWebhookAction } from '../../app/Actions/Payments/StripeWebhookAction'
 import { TreeShipmentExportAction } from '../../app/Actions/Trees/TreeManageActions'
 import { TreeHarvestCalendarAction, TreeUpdatesAtomAction } from '../../app/Actions/Trees/TreeAdoptionActions'
+import { submit } from '../support/console-visitor'
+import { treeNotes } from '../../app/Support/trees/notes'
 import Farm from '../../app/Models/Farm'
 import TreeAdoption from '../../app/Models/TreeAdoption'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
@@ -654,6 +656,23 @@ try {
   // Adopter (no holding) tree profile render
   const adopterIssued = await Auth.createToken({ id: adopterId, name: 'Mina Lind', email: 'mina@adopter.test' } as any, 'adopter-view-test')
   const adopterToken = typeof adopterIssued === 'string' ? adopterIssued : String((adopterIssued as { plainTextToken?: string, token?: string }).plainTextToken ?? (adopterIssued as { token?: string }).token ?? '')
+  const thread = `/api/trees/${orange.slug}/notes`
+  const note = { body: 'Pick up after Friday', visibility: 'private', user_id: farmerAId }
+  const comment = { body: 'Beautiful blossom this spring!', visibility: 'public' }
+  const member = { token: adopterToken, json: true }
+  assert.equal((await submit(thread, note, { json: true })).status, 401)
+  assert.equal((await submit(thread, { ...comment, body: '<a href="https://spam.example">spam</a>' }, member)).status, 422)
+  assert.equal((await submit(thread, { ...note, visibility: 'everyone' }, member)).status, 422)
+  assert.equal((await submit(thread, note, member)).status, 201)
+  assert.equal((await submit(thread, comment, member)).status, 201)
+  const mine = await treeNotes(orange.id, adopterId)
+  assert.equal(mine.length, 2)
+  const privateEntry = mine.find(row => row.personal)!
+  assert(privateEntry.own)
+  for (const viewer of [null, farmerAId, secondAdopterId])
+    assert.deepEqual((await treeNotes(orange.id, viewer)).map(row => row.body), [comment.body])
+  const remove = { operation: 'delete', entry_id: privateEntry.id }
+  assert.equal((await submit(thread, remove, { token, json: true })).status, 404)
   ctx.requestContext = {
     url: () => `https://openfarm.ing/trees/${orange.slug}`,
     cookie: (name: string) => name === authCookieName() ? adopterToken : null,
@@ -664,6 +683,11 @@ try {
     processClientScripts: false,
     templateOnly: true,
   })
+  assert(directoryHtml.includes('/images/trees/orange.webp'))
+  assert(profileHtml.includes('/images/trees/orange.webp'))
+  assert(profileHtml.includes(comment.body) && profileHtml.includes(note.body))
+  assert.equal((await submit(thread, remove, member)).status, 200)
+  assert.equal((await treeNotes(orange.id, adopterId)).length, 1)
   assert(profileHtml.includes('Golden Valencia'), 'tree profile shows adopter custom nickname')
   assert(profileHtml.includes('DHL GoGreen'), 'tree profile shows shipment carrier')
   assert(profileHtml.includes('Spring orange blossom in full scent'), 'tree profile shows orchard journal entry')

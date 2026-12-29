@@ -8127,10 +8127,100 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "tree_notes",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "tree_offering_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "tree_offerings",
+              "column": "id"
+            }
+          },
+          {
+            "name": "user_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "visibility",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "private",
+            "enumValues": [
+              "private",
+              "public"
+            ]
+          },
+          {
+            "name": "body",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "offering_visibility_index",
+            "columns": [
+              "tree_offering_id",
+              "visibility",
+              "id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "user_index",
+            "columns": [
+              "user_id",
+              "tree_offering_id"
+            ],
+            "type": "index"
+          }
+        ]
       }
     ]
   },
-  "hash": "9a643014453fbe3f5500f6d4d5bcdfe6439741b235a760441ee4ab1b35659164",
+  "hash": "eddb06281c5af85fd87bdb0c3b4c5b9511c5da2d50fbf3e292007614554636d5",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-29T16:38:07.326Z"
+  "updatedAt": "2026-12-29T19:44:33.264Z"
 }

@@ -64,6 +64,7 @@ declare global {
   const mountHerdingPlayground: typeof autoImports.mountHerdingPlayground
   const mountHerdingCompare: typeof autoImports.mountHerdingCompare
   const mountKeptForms: typeof autoImports.mountKeptForms
+  const mountLiveSearch: typeof autoImports.mountLiveSearch
   const detectionSeverityTone: typeof autoImports.detectionSeverityTone
   const farmStatusTone: typeof autoImports.farmStatusTone
   const securityModeLabel: typeof autoImports.securityModeLabel

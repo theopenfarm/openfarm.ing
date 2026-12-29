@@ -39,9 +39,9 @@ ever disagree, that is a bug rather than a stale copy.
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | Holding loader (`accessibleFarmFor`, `accessibleFarmsFor`, `farmFor`) and `?farm=` selector parsing |
 | `app/Support/holding-request.ts` | Authorizes write requests (`holdingsForAction`, `ownedHoldingForAction`) against holding ownership, RBAC roles, and field-level scope |
-| `app/Support/interoperability.ts` | Generates the OpenAPI 3.1 specification (479 operations across 459 paths) and the typed TypeScript SDK |
+| `app/Support/interoperability.ts` | Generates the OpenAPI 3.1 specification (480 operations across 460 paths) and the typed TypeScript SDK |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Forty-seven models: `Feature`, `UseCase`, `DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `DetectionPhoto`, `FlightTrack`, `FlightFrame`, `FarmAerial`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdCount`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), the orchard tree adoption domain (`TreeOffering`, `TreeAdoption`, `TreeUpdate`, `TreeShipment`), the public farm pages (`FarmProfile`, `FarmPhoto`, `FarmPost`, `FarmProduct`, `FarmFollow`, `FarmReview`, `FarmReviewVote`, `FarmClaim`, `FarmReport`, `FarmQuestion`, `FarmPageDay`), administrators (`StaffInvitation`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
+| `app/Models/` | Forty-eight models: `Feature`, `UseCase`, `DemoRequest`, `AccountPreference`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `DetectionPhoto`, `FlightTrack`, `FlightFrame`, `FarmAerial`, `TreatmentMap`, `FieldSeason`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdCount`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), the orchard tree adoption domain (`TreeOffering`, `TreeAdoption`, `TreeUpdate`, `TreeShipment`, `TreeNote`), the public farm pages (`FarmProfile`, `FarmPhoto`, `FarmPost`, `FarmProduct`, `FarmFollow`, `FarmReview`, `FarmReviewVote`, `FarmClaim`, `FarmReport`, `FarmQuestion`, `FarmPageDay`), administrators (`StaffInvitation`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
 | `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, `Newsletter/`, `Payments/`, `Trees/`, `Farms/`, `Staff/`, and `Leads/` |
 | `app/Events.ts` | Domain event map wiring herd moves, security incidents, perimeter updates, visit bookings, and sign-ups to listener actions |
 | `app/Commands/` | 28 registered CLI commands: `site:discovery`, `catalog:sync`, `og:generate`, `demo:account`, `demo:fill`, `imagery:attach`, `docs:shots`, `herding:sim`, `herding:precompute`, `surveys:import`, `farms:directory`, `staff:password-link`, `security:ops`, `db:verify-snapshot`, `db:checkpoint`, `security:verify-chain`, `ops:audit`, `db:stats`, `i18n:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `security:fim-audit`, `ops:sbom`, `security:deps-audit`, `security:sunset-audit`, `compliance:audit`, and `docs:audit`. The framework's own commands, such as `db:backup`, come on top |
@@ -55,7 +55,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Forty-seven models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; nineteen describe farm operations and survey evidence; four describe orchard tree adoption subscriptions and harvest shipments; eleven describe [public farm pages](/guide/farm-pages) and what people do there; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
+Forty-eight models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; nineteen describe farm operations and survey evidence; five describe tree adoptions, harvest shipments and notes; eleven describe [public farm pages](/guide/farm-pages) and what people do there; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection ── DetectionPhoto
@@ -68,6 +68,7 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection ─
        ├── Drone ──┘
        ├── FarmCapability
        ├── TreeOffering ──┬── TreeAdoption ── TreeShipment
+       │                  ├── TreeNote
        │                  └── TreeUpdate
        └── Security (SecuritySensor, SecurityIncident, SecurityPermit,
                      PerimeterZone, AuthorizedPresence)
@@ -108,6 +109,7 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection ─
 | `AuthorizedPresence` | Allowlisted delivery passes, staff beacons, farm vehicles, and Livestock Guardian Dog collars | Suppresses false alarms cleanly |
 | `TreeOffering` | An adoptable orchard tree (orange, olive, lemon, almond, apple, etc.) listed by a holding with annual/monthly pricing and shipments per year | Backed by native `payment_products` and Stripe Product/Price when configured |
 | `TreeAdoption` | A subscriber's recurring tree rental linked to Stacks `subscriptions`, tree nickname, dedication and shipping details | Enforces tree capacity and supports cancel-at-period-end and resume |
+| `TreeNote` | A private tree note or a public comment | Only the author can read a private note or delete their entry |
 | `TreeUpdate` | Seasonal orchard journal entry posted by the farmer (blossom, fruit set, drone scan, ripening, harvest) | Displayed on the tree profile so adopters follow their tree year-round |
 | `TreeShipment` | Physical harvest box scheduled, packed and dispatched under a `TreeAdoption` | Tracks carrier, tracking code, box weight and harvest tasting notes |
 

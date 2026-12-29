@@ -201,6 +201,7 @@ export async function collectAccountExport(subject: ExportSubject): Promise<Reco
     notificationPreferences: await db.selectFrom('notification_preferences').selectAll().where('user_id', '=', subject.id).execute(),
     mailPreferences: await db.selectFrom('account_preferences').selectAll().where('user_id', '=', subject.id).execute(),
     gdprRequests: await db.selectFrom('gdpr_requests').selectAll().where('subject_id', '=', subject.id).orderBy('id', 'asc').execute(),
+    treeNotes: await db.selectFrom('tree_notes').selectAll().where('user_id', '=', subject.id).orderBy('id', 'asc').execute(),
     treeAdoptions: await db.selectFrom('tree_adoptions').selectAll().where('user_id', '=', subject.id).orderBy('id', 'asc').execute(),
     farmsFollowed: await db.unsafe('SELECT p.name, p.slug, f.created_at FROM farm_follows f JOIN farm_profiles p ON p.id = f.farm_profile_id WHERE f.user_id = ? ORDER BY f.id', [subject.id]),
     farmReviews: await db.unsafe('SELECT p.name AS farm, r.rating, r.body, r.reply, r.replied_at, r.created_at FROM farm_reviews r JOIN farm_profiles p ON p.id = r.farm_profile_id WHERE r.user_id = ? ORDER BY r.id', [subject.id]),

@@ -243,6 +243,7 @@
     "TranscodeStorageVideoJob": true,
     "TreatmentMap": true,
     "TreeAdoption": true,
+    "TreeNote": true,
     "TreeOffering": true,
     "TreeShipment": true,
     "TreeUpdate": true,
