@@ -4958,6 +4958,23 @@
     "signInButton": "Inloggen",
     "ignore": "Kent u de afzender niet, dan kunt u deze e-mail negeren."
   },
+  "emailChangeEmail": {
+    "subject": "Bevestig uw nieuwe e-mailadres voor {appName}",
+    "heading": "Bevestig uw nieuwe e-mailadres",
+    "greeting": "Hallo {name}, bevestig alstublieft dat uw Open Farming account voortaan dit adres moet gebruiken. Tot die tijd blijft het oude adres gelden.",
+    "greetingNoName": "Bevestig alstublieft dat uw Open Farming account voortaan dit adres moet gebruiken. Tot die tijd blijft het oude adres gelden.",
+    "button": "Dit adres gebruiken",
+    "expiry": "De link werkt één keer en verloopt over {expiry}. Een nieuwe kunt u aanvragen op uw accountpagina.",
+    "notYou": "Heeft u dit niet aangevraagd? Negeer deze e-mail; er verandert dan niets."
+  },
+  "emailChangedEmail": {
+    "subject": "Uw e-mailadres voor {appName} is gewijzigd",
+    "heading": "Uw e-mailadres is gewijzigd",
+    "body": "Uw {appName} account gebruikt nu {email}. Log voortaan in met dat adres.",
+    "notYou": "Was u dit niet? Schrijf dan meteen naar {supportEmail}. Mogelijk heeft iemand anders toegang tot uw account.",
+    "button": "Contact opnemen",
+    "wasYou": "Heeft u het adres zelf gewijzigd, dan hoeft u niets te doen."
+  },
   "passwordChangedEmail": {
     "subject": "Uw wachtwoord voor {appName} is gewijzigd",
     "heading": "Uw wachtwoord is gewijzigd",

@@ -331,8 +331,6 @@ Confirmed. Update the shift on /dashboard/security once Hanna is safe.
 Alerts, emails and pushes use the language the person chose on the site: English,
 German or Dutch, with matching dates, decimal commas and links (`/de/...`,
 `/nl/...`). The [frost warning in all three](/guide/emails#three-languages) shows it.
-The two emails about a changed address and the notice after a password reset are
-the exception, they arrive in English for now.
 
 ---
 

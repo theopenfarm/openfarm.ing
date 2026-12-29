@@ -5,7 +5,7 @@ import { config, overridesReady } from '@stacksjs/config'
 import { mail } from '@stacksjs/email'
 import type { AlertFacts, AlertRecipient } from '../app/Mail/SecurityAlertEmail'
 import type { SiteLocale } from '../app/Support/translations'
-import { composePasswordEmail, sendAccountExistsEmail, sendAddressConfirmationEmail, sendPasswordChangedEmail, sendStaffInvitationEmail, sendTeamInvitationEmail, sendWelcomeEmail } from '../app/Mail/AccountEmails'
+import { composeAddressChangedEmail, composeAddressChangeEmail, composePasswordChangedEmail, composePasswordEmail, sendAccountExistsEmail, sendAddressConfirmationEmail, sendStaffInvitationEmail, sendTeamInvitationEmail, sendWelcomeEmail } from '../app/Mail/AccountEmails'
 import { answerNotice, claimCodeNotice, claimDecisionNotice, questionNotice, renderFarmNotice, reportNotice } from '../app/Mail/FarmEmails'
 import { composeSecurityAlertEmail } from '../app/Mail/SecurityAlertEmail'
 import { sendSubscriptionConfirmation } from '../app/Mail/SubscriptionConfirmation'
@@ -223,7 +223,15 @@ const SAMPLES: Record<string, Sample> = {
   },
   'password-changed': {
     to: 'anna@mail.example',
-    compose: () => caught(() => sendPasswordChangedEmail('anna@mail.example', 'en')),
+    compose: () => composePasswordChangedEmail('en'),
+  },
+  'address-change': {
+    to: 'anna@new.example',
+    compose: () => composeAddressChangeEmail({ name: 'Anna', url: `${SITE}/api/account/email/confirm/example`, expireMinutes: 1440, locale: 'en' }),
+  },
+  'address-changed': {
+    to: 'anna@mail.example',
+    compose: () => composeAddressChangedEmail('anna@new.example', 'en'),
   },
   'waitlist-confirm': {
     to: VISITOR,

@@ -4,6 +4,7 @@ import { Auth } from '@stacksjs/auth'
 import { database, email } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { CaptureEmailDriver } from '@stacksjs/email'
+import { serverResponse } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { accountPreferences, digestUnsubscribeLinks } from '../../app/Support/account-preferences'
@@ -57,14 +58,19 @@ assert.equal(CaptureEmailDriver.count(), 0)
 
 assert.equal(await post('email', { email: 'new@example.test', password: PASSWORD }), '/account?ok=email_sent#your-details')
 const [request] = await mailTo('new@example.test')
-const link = String(request!.text).match(/https?:\/\/\S+(\/api\/account\/email\/confirm\/\S+)/)?.[1]
+const link = String(request!.text).match(/https?:\/\/\S+(\/api\/account\/email\/confirm\/[^\s)]+)/)?.[1]
 assert(link, 'the new address got the link')
+assert.match(String(request!.subject), /^Confirm your new .+ email address$/)
+assert(String(request!.html).includes('Hi Ana, please confirm') && String(request!.html).includes(link), 'in the site\'s design')
 assert.equal((await row()).email, 'old@example.test', 'asking changes nothing')
 assert.equal((await read(`${link}x`)).status, 422)
 assert.equal((await row()).email, 'old@example.test', 'nor does a link that was tampered with')
 assert.equal((await read(link)).status, 200)
 assert.equal((await row()).email, 'new@example.test')
-assert.equal((await mailTo('old@example.test')).length, 1, 'the old address is told')
+const told = await mailTo('old@example.test')
+assert.equal(told.length, 1, 'the old address is told')
+assert.match(String(told[0]!.subject), /^Your .+ email address was changed$/)
+assert(String(told[0]!.html).includes('now uses new@example.test'), 'where the account went, in the site\'s design')
 assert.equal((await read(link)).status, 422, 'the link works once')
 
 // The password: the current one is needed, and every other session ends.
@@ -85,6 +91,20 @@ assert.equal((await submit('/api/auth/sign-in', { email: 'new@example.test', pas
 const [notice] = await mailTo('new@example.test')
 assert(String(notice!.subject).startsWith('Ihr Passwort'), 'the notice comes in the language the account chose')
 assert.deepEqual(listHoldingAudit(farm.id, 10).map(entry => entry.action).filter(action => action.startsWith('account.')).sort(), ['account.email_changed', 'account.password_changed'])
+
+// Both emails about a change of address come in the account's language, and so does the page the link opens.
+CaptureEmailDriver.clear()
+assert.equal(await post('email', { email: 'neu@example.test', password: NEXT }), '/account?ok=email_sent#your-details')
+const [asked] = await mailTo('neu@example.test')
+assert(String(asked!.subject).startsWith('Bestätigen Sie Ihre neue E-Mail-Adresse'))
+const germanLink = String(asked!.text).match(/https?:\/\/\S+?(\/api\/account\/email\/confirm\/[^\s)]+)/)?.[1]
+assert(germanLink?.endsWith('?lang=de'))
+const opened = await serverResponse(new Request(`http://localhost${germanLink}`, { headers: { Accept: 'text/html' } })) as Response
+assert.equal(opened.headers.get('Location'), '/de/account?ok=email_changed')
+const [toldInGerman] = await mailTo('new@example.test')
+assert(String(toldInGerman!.subject).startsWith('Ihre E-Mail-Adresse für'))
+assert(String(toldInGerman!.html).includes('verwendet jetzt neu@example.test'))
+await db.updateTable('users').set({ email: 'new@example.test' } as any).where('id', '=', owner.id).execute()
 
 // The language and the digest. An unticked box is a choice, and neither page nor link undoes the other.
 assert.equal(await post('preferences', { locale: 'fr', weekly_digest: '1' }), '/account?e=language#your-details')

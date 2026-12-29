@@ -2,10 +2,9 @@ import { Action } from '@stacksjs/actions'
 import { verifyEmail } from '@stacksjs/auth'
 import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
-import { localePrefixFromRequest, seeOther, wantsHtml, withLocalePrefix } from '../../Support/formResponse'
+import { mailLinkRedirect, wantsHtml } from '../../Support/formResponse'
 import { userFromNativeRequest } from '../../Support/session'
 import { takeSignUpTarget } from '../../Support/sign-up-target'
-import { siteLocale } from '../../Support/translations'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
 
@@ -18,8 +17,7 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
  * expires. A link is opened in a browser, so the outcome lands on the account
  * page, or on the sign-in page when nobody is signed in, as `?ok=email_verified` or `?e=verify_link`; a JSON client gets the
  * same outcome as a status code. Somebody who was on their way to a page when
- * they signed up goes on to it. `?lang=` is the language of the mail, for a
- * browser that has not used the site yet.
+ * they signed up goes on to it.
  */
 export default new Action({
   name: 'VerifyEmailAction',
@@ -31,9 +29,7 @@ export default new Action({
 
     const html = wantsHtml(request)
     const landing = html && await userFromNativeRequest(request as unknown as { headers: Headers }) ? '/account' : '/login'
-    const mailed = siteLocale(request.get('lang'))
-    const prefix = mailed === 'en' ? localePrefixFromRequest(request) : `/${mailed}`
-    const go = (page: string) => seeOther(withLocalePrefix(page, prefix))
+    const go = mailLinkRedirect(request)
     const userId = holdingId(request.getParam('id'))
     const token = String(request.getParam('token') ?? '')
 

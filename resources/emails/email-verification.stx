@@ -1,6 +1,7 @@
 <script server>
 // Sent by `sendAddressConfirmationEmail` on sign-up and on every resend from
 // the account page, with `verificationUrl`, `expiryMinutes` and `userName`.
+// With `change`, it goes to the address an existing account wants to move to.
 // The text comes from the translations, in the language the sender passes as
 // `lang` (English when it passes none).
 const mailPath = require('node:path')
@@ -15,7 +16,7 @@ const pagesUrl = lang === 'en' ? appUrl : `${appUrl}/${lang}`
 const lifetime = (minutes: number) => minutes >= 120 && minutes % 60 === 0
   ? mailStrings.countText(minutes / 60, common.hoursOne, common.hoursOther)
   : mailStrings.countText(minutes, common.minutesOne, common.minutesOther)
-const copy = mailStrings.translationsFor(lang).verificationEmail
+const copy = props.change ? mailStrings.translationsFor(lang).emailChangeEmail : mailStrings.translationsFor(lang).verificationEmail
 const verificationUrl = props.verificationUrl || `${pagesUrl}/account`
 const expiry = lifetime(Number(props.expiryMinutes) || 1440)
 const name = String(props.userName || '').trim()

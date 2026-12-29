@@ -1,5 +1,5 @@
 import site from '../../site.config'
-import { pageLocale } from './translations'
+import { pageLocale, siteLocale } from './translations'
 
 const NON_DEFAULT_LOCALES = (site.i18n?.locales ?? ['en']).filter(
   locale => locale !== (site.i18n?.defaultLocale ?? 'en'),
@@ -262,6 +262,16 @@ export function seeOther(location: string, request?: unknown): Response {
       'Cache-Control': 'private, no-store',
     },
   })
+}
+
+/**
+ * `seeOther` for a link opened from an email: `?lang=` on the link is the
+ * language of the email, for a browser that has not used the site yet.
+ */
+export function mailLinkRedirect(request: RequestInstance): (location: string) => Response {
+  const mailed = siteLocale(request.get('lang'))
+  const prefix = mailed === 'en' ? localePrefixFromRequest(request) : `/${mailed}`
+  return location => seeOther(withLocalePrefix(location, prefix))
 }
 
 /** The records of the sustainability page could not be read or written: a form goes back to that page, which says so. */

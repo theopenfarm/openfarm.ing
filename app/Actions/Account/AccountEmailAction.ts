@@ -1,7 +1,10 @@
 import { Action } from '@stacksjs/actions'
-import { confirmUserPassword, EmailChangeError, requestEmailChange } from '@stacksjs/auth'
+import { confirmUserPassword, emailChangeExpiryMinutes, EmailChangeError, greetingName, requestEmailChange } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
+import { composeAddressChangeEmail } from '../../Mail/AccountEmails'
 import { acceptAccountForm, accountHolder, refuseAccountForm } from '../../Support/account-form'
+import { requestLocale, savedAccountLocale } from '../../Support/account-preferences'
+import { withOwnWording } from '../../Support/framework-mail'
 
 /**
  * `POST /api/account/email`: ask to move the account to another address.
@@ -22,7 +25,13 @@ export default new Action({
     if (!await confirmUserPassword(farmer.id, String(request.get('password') ?? '')))
       return refuseAccountForm(request, 'email_password', 401, 'The current password is not right.')
     try {
-      await requestEmailChange(farmer.id, request.get('email'))
+      const locale = await savedAccountLocale(farmer.id) ?? requestLocale(request)
+      await withOwnWording(async (message) => {
+        const link = String(message.text ?? '').match(/https?:\/\/\S+/)?.[0]
+        return link
+          ? await composeAddressChangeEmail({ name: greetingName(farmer.name) ?? '', url: locale === 'en' ? link : `${link}?lang=${locale}`, expireMinutes: emailChangeExpiryMinutes(), locale })
+          : null
+      }, () => requestEmailChange(farmer.id, request.get('email')))
     }
     catch (error) {
       if (!(error instanceof EmailChangeError)) {

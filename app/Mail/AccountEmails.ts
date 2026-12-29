@@ -4,6 +4,7 @@ import { db } from '@stacksjs/database'
 import { mail, template } from '@stacksjs/email'
 import type { FarmTeamRole } from '../Support/team/access'
 import type { SiteLocale } from '../Support/translations'
+import { normalizedAppUrl } from '../Support/formResponse'
 import { isAdministratorNow } from '../Support/staff-invitations'
 import { fillPlaceholders, formatDateTime, formatDay, translationsFor } from '../Support/translations'
 
@@ -12,9 +13,12 @@ import { fillPlaceholders, formatDateTime, formatDay, translationsFor } from '..
  * person used. The templates (`resources/emails/*.stx`) read their own text
  * from the translations; these senders pass the language and the links.
  *
- * The framework still sends the two emails about a changed address and the
- * notice after a password reset. It passes no language, so those arrive in English.
+ * The framework sends three of them itself: the two about a changed address
+ * and the notice after a password reset. `withOwnWording()` puts the emails
+ * composed here in their place.
  */
+
+interface ComposedEmail { subject: string, html?: string, text: string }
 
 function appName(): string {
   return config.app.name || 'Open Farming'
@@ -43,14 +47,44 @@ export async function sendWelcomeEmail({ to, name, locale }: WelcomeEmailOptions
   await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
 }
 
-/** Asks a new account to confirm its address (`sendAddressConfirmation` issues the link). */
-export async function sendAddressConfirmationEmail({ to, name, url, expireMinutes, locale }: { to: string, name: string, url: string, expireMinutes: number, locale: SiteLocale }): Promise<void> {
-  const copy = translationsFor(locale).verificationEmail
+/** The address a reader writes to when something is wrong with their account. */
+function supportEmail(): string {
+  return config.app.supportEmail || config.email.from?.address || ''
+}
+
+interface AddressLink { name: string, url: string, expireMinutes: number, locale: SiteLocale }
+
+/** The link that confirms an address: a new account's own, or with `change` the one an account wants to move to. */
+async function composeAddressLink({ name, url, expireMinutes, locale }: AddressLink, change: boolean): Promise<ComposedEmail> {
+  const copy = change ? translationsFor(locale).emailChangeEmail : translationsFor(locale).verificationEmail
   const subject = fillPlaceholders(copy.subject, { appName: appName() }, locale)
-  const { html, text } = await template('email-verification', { subject, variables: { lang: locale, userName: name, verificationUrl: url, expiryMinutes: expireMinutes } })
-  // Nobody gets into a new account's data without this link, so it goes out even when the design fails.
+  const { html, text } = await template('email-verification', { subject, variables: { lang: locale, change, userName: name, verificationUrl: url, expiryMinutes: expireMinutes } })
+  // Nothing else gets the reader to this link, so it goes out even when the design fails.
   const plain = `${name ? fillPlaceholders(copy.greeting, { name }, locale) : copy.greetingNoName}\n\n${copy.button}: ${url}\n\n${copy.notYou}`
-  await mail.sendOrFail({ tag: 'transactional', to, subject, ...html ? { html } : {}, text: text || plain })
+  return { subject, ...html ? { html } : {}, text: text || plain }
+}
+
+/** Asks a new account to confirm its address (`sendAddressConfirmation` issues the link). */
+export async function sendAddressConfirmationEmail({ to, ...link }: AddressLink & { to: string }): Promise<void> {
+  await mail.sendOrFail({ tag: 'transactional', to, ...await composeAddressLink(link, false) })
+}
+
+/** Asks whoever reads the address an account wants to move to whether that is right. */
+export async function composeAddressChangeEmail(link: AddressLink): Promise<ComposedEmail> {
+  return await composeAddressLink(link, true)
+}
+
+/** Tells the old address that the account has moved to `email`. */
+export async function composeAddressChangedEmail(email: string, locale: SiteLocale): Promise<ComposedEmail> {
+  const copy = translationsFor(locale).emailChangedEmail
+  const values = { appName: appName(), email, supportEmail: supportEmail() }
+  const subject = fillPlaceholders(copy.subject, values, locale)
+  const [intro, detail] = [fillPlaceholders(copy.body, values, locale), fillPlaceholders(copy.notYou, values, locale)]
+  const { html, text } = await template('farm-notice', {
+    subject,
+    variables: { lang: locale, heading: copy.heading, intro, detail, buttonText: copy.button, buttonUrl: localizedSiteUrl(`${normalizedAppUrl(config.app.url)}/contact`, locale), footer: copy.wasYou },
+  })
+  return { subject, ...html ? { html } : {}, text: text || `${intro}\n\n${detail}` }
 }
 
 /** Tells the holder of an account that somebody signed up with its address. */
@@ -133,12 +167,16 @@ export async function sendPasswordResetEmail(delivery: PasswordResetDelivery, lo
   await mail.sendOrFail({ tag: 'transactional', to: delivery.email, ...email })
 }
 
+/** The notice after a password was changed or reset. */
+export async function composePasswordChangedEmail(locale: SiteLocale): Promise<ComposedEmail> {
+  const copy = translationsFor(locale).passwordChangedEmail
+  const values = { appName: appName(), changedAt: formatDateTime(new Date().toISOString(), locale), supportEmail: supportEmail() }
+  const subject = fillPlaceholders(copy.subject, values, locale)
+  const { html, text } = await template('password-changed', { subject, variables: { lang: locale, changedAt: values.changedAt, supportEmail: values.supportEmail } })
+  return { subject, ...html ? { html } : {}, text: text || `${fillPlaceholders(copy.body, values, locale)}\n\n${fillPlaceholders(copy.notYou, values, locale)}` }
+}
+
 /** The notice after a password is changed from the account page, in the account's language. */
 export async function sendPasswordChangedEmail(to: string, locale: SiteLocale): Promise<void> {
-  const subject = fillPlaceholders(translationsFor(locale).passwordChangedEmail.subject, { appName: appName() }, locale)
-  const { html, text } = await template('password-changed', {
-    subject,
-    variables: { lang: locale, changedAt: formatDateTime(new Date().toISOString(), locale), supportEmail: config.app.supportEmail || config.email.from?.address || '' },
-  })
-  await mail.sendOrFail({ tag: 'transactional', to, subject, html, text })
+  await mail.sendOrFail({ tag: 'transactional', to, ...await composePasswordChangedEmail(locale) })
 }

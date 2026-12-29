@@ -2,8 +2,11 @@ import { Action } from '@stacksjs/actions'
 import { normalizeAuthEmail, passwordResets, RateLimiter } from '@stacksjs/auth'
 import { db } from '@stacksjs/database/runtime'
 import { rateLimit } from '@stacksjs/router'
+import { composePasswordChangedEmail } from '../../Mail/AccountEmails'
+import { requestLocale } from '../../Support/account-preferences'
 import { lockedForSeconds } from '../../Support/auth-throttle'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { withOwnWording } from '../../Support/framework-mail'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
@@ -55,7 +58,8 @@ export default new Action({
       return refusal
     }
 
-    const result = await passwordResets(email).resetPassword(token, password)
+    // In the language of the page, like the email with the link.
+    const result = await withOwnWording(() => composePasswordChangedEmail(requestLocale(request)), () => passwordResets(email).resetPassword(token, password))
     if (!result.success) {
       // A password the policy refused is not a bad link: the link still
       // works, so it does not count toward the limit.

@@ -36,9 +36,7 @@ emergency stop, a running or overdue herd move or missing animals always go out.
 hours hold them back. The others can be turned off in the notification settings.
 
 People get their emails in the language they use on the site: English, German or
-Dutch. The [frost warning](#three-languages) shows all three. Three short notices
-are the exception and arrive in English for now: the two about a changed address,
-and the one after a password reset.
+Dutch. The [frost warning](#three-languages) shows all three.
 
 ## Security and safety
 
@@ -824,6 +822,8 @@ https://openfarm.ing/reset-password?token=example
 
 ### Your password was changed
 
+Sent after a change on the account page and after a reset.
+
 ```email
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
@@ -837,6 +837,53 @@ The password for your Open Farming account was changed on 15 June 2026 at 07:40.
 If this was not you, reset your password now and write to hello@openfarm.ing.
 
 Reset my password (https://openfarm.ing/forgot-password)
+```
+
+### Confirm your new address
+
+Goes to the address an account wants to move to. Nothing changes until its link
+is used.
+
+```email
+from: Open Farming <hello@openfarm.ing>
+to: anna@new.example
+subject: Confirm your new Open Farming email address
+preview: /emails/address-change.html
+---
+Confirm your new email address
+
+Hi Anna, please confirm that your Open Farming account should use this address from now on. Until you do, it keeps the old one.
+
+Use this address (https://openfarm.ing/api/account/email/confirm/example)
+
+The link works once and expires in 24 hours. You can ask for a new one on your account page.
+
+If you did not ask for this, ignore this email and nothing will change.
+
+If the button does not work, paste this address into your browser:
+
+https://openfarm.ing/api/account/email/confirm/example
+```
+
+### Your address was changed
+
+Goes to the old address, so nobody can move an account away unnoticed.
+
+```email
+from: Open Farming <hello@openfarm.ing>
+to: anna@mail.example
+subject: Your Open Farming email address was changed
+preview: /emails/address-changed.html
+---
+Your email address was changed
+
+Your Open Farming account now uses anna@new.example. Sign in with that address from now on.
+
+If this was not you, write to hello@openfarm.ing straight away. Somebody else may have access to your account.
+
+Contact us (https://openfarm.ing/contact)
+
+If you made this change, there is nothing left to do.
 ```
 
 ### Test email

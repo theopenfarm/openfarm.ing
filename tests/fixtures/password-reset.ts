@@ -4,6 +4,7 @@ import { db } from '@stacksjs/database'
 import { mail, onMailSent } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { withOwnWording } from '../../app/Support/framework-mail'
 import { createHoldingSseResponse, holdingSseSubscriberCount } from '../../app/Support/realtime/stream-hub'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -101,4 +102,32 @@ assert.match(germanMails[0]!.subject, /^Passwort für .+ zurücksetzen$/)
 assert.match(germanMails[0]!.html, /<html lang="de">/)
 assert.match(`${germanMails[0]!.text}\n${germanMails[0]!.html}`, /https?:\/\/[^\s"'<>]+\/de\/reset-password\?token=/)
 
-console.log(JSON.stringify({ oracle: 'password-reset', neutralAnswer: true, linkToOwnPage: true, tokenSingleUse: true, formRedirects: true, germanEmail: true }))
+// 6. After the reset, the account is told, in the language of the page and the site's design.
+const germanToken = `${germanMails[0]!.text}\n${germanMails[0]!.html}`.match(/\/de\/reset-password\?token=([^&\s"'<>]+)/)![1]!
+const germanReset = await serverResponse(new Request(`${origin}/api/auth/password/reset`, {
+  method: 'POST',
+  headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Origin': origin, 'Sec-Fetch-Site': 'same-origin', 'Referer': `${origin}/de/reset-password` },
+  body: JSON.stringify({ email: germanEmail, token: decodeURIComponent(germanToken), password: newPassword, password_confirmation: newPassword }),
+}))
+assert(germanReset instanceof Response)
+assert.equal(germanReset.status, 200)
+for (const [address, subject] of [[email, /^Your .+ password was changed$/], [germanEmail, /^Ihr Passwort für .+ wurde geändert$/]] as const) {
+  let notice: typeof sent[number] | undefined
+  for (let i = 0; i < 100 && !notice; i++) {
+    notice = sent.find(message => message.to === address && subject.test(message.subject))
+    if (!notice)
+      await Bun.sleep(20)
+  }
+  assert(notice, `${address} hears that the password changed`)
+  assert(notice.html.includes('mail-card'), 'in the design')
+}
+assert(!sent.some(message => message.subject.includes('has been changed')), 'and not a second time from the framework')
+
+// 7. A notice that cannot be composed here goes out in the framework's words, and other mail is left alone.
+const plain = { to: 'plain@example.test', subject: 'The framework\'s', text: 'Plain English' }
+await withOwnWording(async () => { throw new Error('the design failed') }, () => mail.sendOrFail(plain))
+await withOwnWording(async () => null, () => mail.sendOrFail(plain))
+await mail.sendOrFail(plain)
+assert.deepEqual(sent.filter(message => message.to === plain.to).map(message => message.subject), [plain.subject, plain.subject, plain.subject])
+
+console.log(JSON.stringify({ oracle: 'password-reset', changeTold: true, neutralAnswer: true, linkToOwnPage: true, tokenSingleUse: true, formRedirects: true, germanEmail: true }))

@@ -4958,6 +4958,23 @@
     "signInButton": "Anmelden",
     "ignore": "Wenn Sie den Absender nicht kennen, können Sie diese E-Mail ignorieren."
   },
+  "emailChangeEmail": {
+    "subject": "Bestätigen Sie Ihre neue E-Mail-Adresse für {appName}",
+    "heading": "Bestätigen Sie Ihre neue E-Mail-Adresse",
+    "greeting": "Hallo {name}, bitte bestätigen Sie, dass Ihr Open Farming Konto künftig diese Adresse verwenden soll. Bis dahin bleibt es bei der alten.",
+    "greetingNoName": "Bitte bestätigen Sie, dass Ihr Open Farming Konto künftig diese Adresse verwenden soll. Bis dahin bleibt es bei der alten.",
+    "button": "Diese Adresse verwenden",
+    "expiry": "Der Link funktioniert einmal und läuft in {expiry} ab. Einen neuen können Sie auf Ihrer Kontoseite anfordern.",
+    "notYou": "Falls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail; es ändert sich nichts."
+  },
+  "emailChangedEmail": {
+    "subject": "Ihre E-Mail-Adresse für {appName} wurde geändert",
+    "heading": "Ihre E-Mail-Adresse wurde geändert",
+    "body": "Ihr {appName} Konto verwendet jetzt {email}. Melden Sie sich ab sofort mit dieser Adresse an.",
+    "notYou": "Falls Sie das nicht waren, schreiben Sie sofort an {supportEmail}. Möglicherweise hat jemand anderes Zugriff auf Ihr Konto.",
+    "button": "Kontakt aufnehmen",
+    "wasYou": "Falls Sie die Adresse selbst geändert haben, müssen Sie nichts weiter tun."
+  },
   "passwordChangedEmail": {
     "subject": "Ihr Passwort für {appName} wurde geändert",
     "heading": "Ihr Passwort wurde geändert",
