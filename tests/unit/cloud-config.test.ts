@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { deployOnlyEnvOptions, partitionDeployOnlyEnv } from '@stacksjs/buddy/deploy-only-env'
 import { purgeCloudflareDnsCache, resolveCloudflareDnsPurgeTarget } from '@stacksjs/cloud'
 import { alertDestinations } from '@stacksjs/notifications'
+import { acceptsTreeEvents, hasTreeCredentials, stripeReceiver } from '../../.github/scripts/deploy/stripe'
 import { evaluateOpenFarmProdPosture } from '../../app/Support/security/feature-killswitch'
 import cloudConfig, { tsCloud } from '../../config/cloud'
 import notificationConfig from '../../config/notification'
@@ -18,6 +19,19 @@ function publicPem(): string {
 }
 
 describe('native Stacks Cloudflare deploy & cache purge config', () => {
+  it('keeps checkout paused without secrets and rejects sandbox, partial or misdirected setups', () => {
+    expect(hasTreeCredentials('', '')).toBe(false)
+    expect(() => hasTreeCredentials('sk_test_fixture', 'whsec_fixture')).toThrow()
+    expect(() => hasTreeCredentials('sk_live_fixture', '')).toThrow()
+    expect(hasTreeCredentials('rk_live_fixture', 'whsec_fixture')).toBe(true)
+    const endpoint = { url: stripeReceiver, livemode: true, status: 'enabled', enabled_events: ['*'] }
+    expect(acceptsTreeEvents(endpoint)).toBe(true)
+    expect(acceptsTreeEvents({ ...endpoint, enabled_events: ['checkout.session.completed'] })).toBe(false)
+    expect(acceptsTreeEvents({ ...endpoint, status: 'disabled' })).toBe(false)
+    expect(acceptsTreeEvents({ ...endpoint, livemode: false })).toBe(false)
+    expect(acceptsTreeEvents({ ...endpoint, url: 'https://example.test' })).toBe(false)
+  })
+
   it('deploys one environment, production, from main', () => {
     expect(Object.keys(tsCloud.environments ?? {})).toEqual(['production'])
     expect(tsCloud.environments?.production?.deployBranch).toBe('main')

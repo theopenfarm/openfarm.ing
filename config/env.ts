@@ -325,6 +325,11 @@ export default {
     default: '',
   },
 
+  STRIPE_WEBHOOK_SECRET: {
+    validation: schema.string(),
+    default: '',
+  },
+
   STRIPE_PUBLISHABLE_KEY: {
     validation: schema.string(),
     default: '',

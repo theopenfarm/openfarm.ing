@@ -366,6 +366,12 @@ jobs:
       - name: Warn about missing production settings
         run: bun .github/scripts/posture-warnings.ts
 
+      - name: Check Stripe account and tree webhook
+        run: bun .github/scripts/deploy/stripe.ts before
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+
       - name: Deploy ${{ env.DEPLOY_ENVIRONMENT }}
         id: deploy
         run: ./buddy deploy "$DEPLOY_FLAG" --yes
@@ -382,6 +388,8 @@ jobs:
           PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
           PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
           APP_KEY: ${{ secrets.APP_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           # .env.production is committed encrypted; this is what decrypts it.
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -409,6 +417,12 @@ jobs:
       - name: Smoke-test production
         if: env.DEPLOY_ENVIRONMENT == 'production'
         run: bun .github/scripts/smoke.ts https://openfarm.ing --docs
+
+      - name: Probe tree billing and the public Stripe receiver
+        run: bun .github/scripts/deploy/stripe.ts after
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
 
       - name: Warm production edge and render caches
         if: env.DEPLOY_ENVIRONMENT == 'production'

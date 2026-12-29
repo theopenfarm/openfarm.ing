@@ -291,5 +291,5 @@ describe('orchard tree adoption helpers', () => {
 })
 
 test('end-to-end tree adoption models, migrations, billing, Stripe webhooks, tenancy and signed-in top nav', async () => {
-  await runPrivateDatabaseFixture('Tree adoption', 'tests/fixtures/tree-adoption.ts', 'tree-adoption')
+  await runPrivateDatabaseFixture('Tree adoption', 'tests/fixtures/tree-adoption.ts', 'tree-adoption', { STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' })
 }, 180_000)

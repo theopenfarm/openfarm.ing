@@ -120,6 +120,20 @@ damaged data:
 Check `/api/health/ready`, and keep the damaged file until the cause is
 understood.
 
+## Tree checkout on production
+
+Use the Stripe account that fulfills the orchard subscriptions. Enable recurring card payments and the Stripe customer portal. Register a live snapshot webhook destination at `https://openfarm.ing/api/payments/webhooks/stripe` for these events.
+
+- `checkout.session.completed` and `checkout.session.expired`
+- `customer.subscription.updated` and `customer.subscription.deleted`
+- `invoice.paid` and `invoice.payment_failed`
+
+In the GitHub **production** environment, set `STRIPE_SECRET_KEY` to the live server key and `STRIPE_WEBHOOK_SECRET` to that destination's signing secret. Keep both out of source control. The deploy needs read access to the account and webhook destinations. The app uses customers, products, prices, Checkout Sessions, subscriptions and billing portal sessions. Hosted checkout needs no browser key.
+
+Run the CI workflow on `main`. Both values absent keeps new purchases paused. A partial pair, sandbox key, inactive card capability or missing event destination fails the deploy before release. The post-deploy probe checks the catalog and sends a signed ping without creating an order. This checks the secret installed on the server against the one in GitHub. To verify Stripe has the same secret, check delivery of a real Stripe event in Workbench.
+
+The four example trees stay visible for browsing. Publish a real offering with a price, capacity, shipping terms and harvest schedule before taking payments. A successful redirect alone never activates a subscription. If confirmation is delayed, check the event delivery before retrying checkout. Redeliver failed events from Stripe after correcting the cause. Activation and the initial shipment schedule commit together.
+
 ## Offsite backups
 
 The newest 14 pre-deploy snapshots stay on the server, none for longer than 30
