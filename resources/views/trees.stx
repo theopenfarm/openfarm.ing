@@ -75,7 +75,7 @@ const trees = rawTrees.map(tree => ({
   priceText: treeBilling.formatTreeAmount(tree.annualPriceCents, tree.currency),
   intervalLabel: tree.billingInterval === 'month' ? copy.trees.perMonth : copy.trees.perYear,
   spotsText: strings.fillPlaceholders(copy.trees.spotsLeft, { remaining: tree.remainingSpots, capacity: tree.capacity }),
-  shipmentsText: strings.fillPlaceholders(copy.trees.shipmentsSummary, { count: tree.shipmentsPerYear, months: tree.harvestMonths }),
+  shipmentsText: strings.fillPlaceholders(copy.trees.shipmentsSummary, { count: tree.shipmentsPerYear, months: treeCatalog.harvestMonthsText(tree.harvestMonths) }),
   latestDate: tree.latestUpdate ? strings.formatDay(tree.latestUpdate.recordedAt) : '',
 }))
 </script>

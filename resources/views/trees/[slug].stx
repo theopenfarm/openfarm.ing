@@ -48,7 +48,7 @@ const tree = profile
       priceText: treeBilling.formatTreeAmount(profile.offering.annualPriceCents, profile.offering.currency),
       intervalLabel: profile.offering.billingInterval === 'month' ? copy.trees.perMonth : copy.trees.perYear,
       spotsText: strings.fillPlaceholders(copy.trees.spotsLeft, { remaining: profile.offering.remainingSpots, capacity: profile.offering.capacity }),
-      shipmentsText: strings.fillPlaceholders(copy.trees.shipmentsSummary, { count: profile.offering.shipmentsPerYear, months: profile.offering.harvestMonths }),
+      shipmentsText: strings.fillPlaceholders(copy.trees.shipmentsSummary, { count: profile.offering.shipmentsPerYear, months: treeCatalog.harvestMonthsText(profile.offering.harvestMonths) }),
       coordsText: profile.offering.latitude != null && profile.offering.longitude != null
         ? `${strings.formatFixed(profile.offering.latitude, 4)}, ${strings.formatFixed(profile.offering.longitude, 4)}`
         : '',

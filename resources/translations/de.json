@@ -5618,7 +5618,7 @@
     "released": "Die Reservierung wurde aufgehoben.",
     "shippingAtCheckout": "Die Lieferadresse geben Sie im nächsten Schritt bei Stripe an.",
     "okAdopted": "Ihre Baumpatenschaft ist aktiv. Die Lieferungen sind eingeplant.",
-    "okCanceled": "Ihr Abo endet zum Ende der laufenden Vertragszeit. Bereits geplante Lieferungen erhalten Sie wie vereinbart.",
+    "okCanceled": "Ihre Baumpatenschaft verlängert sich nicht mehr automatisch. Bereits geplante Lieferungen erhalten Sie wie vereinbart.",
     "okResumed": "Ihre Baumpatenschaft wird fortgesetzt.",
     "okProfileSaved": "Baumname und Lieferadresse wurden gespeichert.",
     "errSoldOut": "Alle Plätze für diesen Baum sind derzeit vergeben.",

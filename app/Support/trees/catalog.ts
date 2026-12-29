@@ -8,7 +8,7 @@ import { holdingId } from '../farmer-ownership'
 import { buildHoldingCalendarIcs, toSafeCsv } from '../interoperability'
 import type { CalendarEventItem } from '../interoperability'
 import { queryFallback } from '../query-fallback'
-import { fillPlaceholders, pageLocale, translationsFor } from '../translations'
+import { fillPlaceholders, numberLocale, pageLocale, translationsFor } from '../translations'
 import { orchardCopy } from './orchard-copy'
 
 const safely = queryFallback('trees')
@@ -461,6 +461,32 @@ const MONTH_PREFIXES: ReadonlyArray<readonly string[]> = [
   ['dec', 'dez'],
 ]
 
+// Translate only whole calendar names. A farmer's own harvest windows stay intact.
+const monthNames = new Map<string, number>()
+const calendarMonths = new Map<SiteLocale, string[]>()
+for (const locale of ['en', 'de', 'nl'] as const) {
+  const formatter = new Intl.DateTimeFormat(numberLocale(locale), { month: 'long', timeZone: 'UTC' })
+  const names = MONTH_PREFIXES.map((prefixes, month) => {
+    const name = formatter.format(Date.UTC(2000, month, 1))
+    for (const variant of [...prefixes, name.toLowerCase()])
+      monthNames.set(variant, month)
+    return name
+  })
+  calendarMonths.set(locale, names)
+}
+
+export function harvestMonthsText(text: string, locale: SiteLocale = pageLocale()): string {
+  return text.split(/([,;/])/).map((part) => {
+    const match = /^(\s*)(\p{L}+)\.?(\s+\d{4})?(\s*)$/u.exec(part)
+    if (!match)
+      return part
+    const month = monthNames.get(match[2]!.toLowerCase())
+    if (month === undefined)
+      return part
+    return match[1] + calendarMonths.get(locale)![month]! + (match[3] ?? '') + match[4]
+  }).join('')
+}
+
 /** The month a harvest window opens in, 0 to 11, or null when the text names none. */
 function harvestMonthIndex(window: string): number | null {
   const text = window.toLowerCase()
@@ -510,7 +536,7 @@ export function boxLabelText(seasonLabel: string, locale: SiteLocale = pageLocal
   if (!scheduled)
     return seasonLabel
   const [, number, total, when] = scheduled
-  return fillPlaceholders(translationsFor(locale).trees.boxLabel, { number: number!, total: total!, when: when! }, locale)
+  return fillPlaceholders(translationsFor(locale).trees.boxLabel, { number: number!, total: total!, when: harvestMonthsText(when!, locale) }, locale)
 }
 
 /** Boxes still to be delivered to people whose adoption is running. */

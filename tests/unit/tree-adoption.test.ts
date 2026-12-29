@@ -12,6 +12,7 @@ import {
   boxLabelText,
   buildInitialShipmentSchedule,
   countOpenBoxes,
+  harvestMonthsText,
   readTreeOfferingInput,
   readTreeShipmentInput,
   readTreeUpdateInput,
@@ -147,8 +148,12 @@ describe('orchard tree adoption helpers', () => {
   })
 
   test('shows a scheduled box in the reader\'s language and leaves a farmer\'s own label alone', () => {
-    expect(boxLabelText('Box 1 of 2 (Nov 2026)', 'de')).toBe('Kiste 1 von 2 (Nov 2026)')
-    expect(boxLabelText('Box 1 of 2 (Nov 2026)', 'nl')).toBe('Pakket 1 van 2 (Nov 2026)')
+    expect(boxLabelText('Box 1 of 2 (Nov 2026)', 'de')).toBe('Kiste 1 von 2 (November 2026)')
+    expect(boxLabelText('Box 1 of 2 (Nov 2026)', 'nl')).toBe('Pakket 1 van 2 (november 2026)')
+    expect(boxLabelText('Box 2 of 2 (Oct 2027)', 'de')).toBe('Kiste 2 von 2 (Oktober 2027)')
+    expect(harvestMonthsText('Oct, Nov', 'de')).toBe('Oktober, November')
+    expect(harvestMonthsText('März / december', 'en')).toBe('March / December')
+    expect(harvestMonthsText('Mitte Oktober, nach dem ersten Frost', 'de')).toBe('Mitte Oktober, nach dem ersten Frost')
     expect(boxLabelText('Winterernte, zweite Kiste', 'nl')).toBe('Winterernte, zweite Kiste')
     expect(formatTreeAmount(8950, 'eur', 'de').replace(/\s/g, ' ')).toBe('89,50 €')
   })
