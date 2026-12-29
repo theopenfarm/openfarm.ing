@@ -295,6 +295,7 @@ export async function startTreeAdoptionSubscription(params: {
   profile: TreeAdoptionProfileInput
   quantity?: number
   origin?: string
+  continueId?: number
   localePrefix?: string
 }): Promise<StartAdoptionOutcome> {
   const cleanSlug = params.slug.trim().toLowerCase()
@@ -302,6 +303,27 @@ export async function startTreeAdoptionSubscription(params: {
   const mode = billing.mode
   if (mode === 'unavailable')
     return { ok: false, code: 'billing_unavailable', message: 'New tree subscriptions are temporarily unavailable.' }
+
+  if (params.continueId) {
+    const [pending] = await db.unsafe<{ id: number, provider_checkout_session_id: string }>(`
+      SELECT a.id, a.provider_checkout_session_id FROM tree_adoptions a
+      JOIN tree_offerings t ON t.id = a.tree_offering_id
+      WHERE a.id = ? AND a.user_id = ? AND a.status = 'pending' AND a.billing_mode = 'stripe'
+        AND t.slug = ? AND t.deleted_at IS NULL AND t.status = 'active'`, [params.continueId, params.user.id, cleanSlug])
+    if (!pending)
+      return { ok: false, code: 'not_found', message: 'Checkout not found.' }
+    if (pending.provider_checkout_session_id && mode === 'stripe') {
+      try {
+        const session = await stripe.checkout.sessions.retrieve(String(pending.provider_checkout_session_id))
+        if (session.status === 'open' && session.url)
+          return { ok: true, mode, adoptionId: Number(pending.id), sessionId: session.id, checkoutUrl: session.url }
+      }
+      catch {
+        log.warn(`[trees/billing] Could not retrieve checkout for adoption ${pending.id}`)
+      }
+    }
+    return { ok: false, code: 'checkout_failed', message: 'This checkout is no longer open.' }
+  }
 
   const nowDate = new Date()
   const nowIso = nowDate.toISOString()
@@ -566,7 +588,7 @@ export async function startTreeAdoptionSubscription(params: {
   }
 }
 
-export async function cancelTreeAdoptionForUser(userId: number, adoptionId: number): Promise<'canceled' | 'canceling' | 'not_found'> {
+export async function cancelTreeAdoptionForUser(userId: number, adoptionId: number): Promise<'canceled' | 'canceling' | 'not_found' | 'unavailable'> {
   const adoption = await db
     .selectFrom('tree_adoptions')
     .selectAll()
@@ -580,8 +602,27 @@ export async function cancelTreeAdoptionForUser(userId: number, adoptionId: numb
   const providerSubId = adoption.provider_subscription_id ? String(adoption.provider_subscription_id) : null
   const isPending = adoption.status === 'pending'
 
-  if (!isPending && adoption.billing_mode === 'stripe' && providerSubId && treeBillingStatus().stripeConfigured) {
-    await Payment.cancelSubscription(providerSubId, { atPeriodEnd: true })
+  if (adoption.billing_mode === 'stripe') {
+    if (!treeBillingStatus().stripeConfigured)
+      return 'unavailable'
+    try {
+      if (isPending && adoption.provider_checkout_session_id) {
+        const expired = await stripe.checkout.sessions.expire(String(adoption.provider_checkout_session_id), {}, {
+          idempotencyKey: stacksIdempotencyKey('tree-adoption.expire', String(adoption.provider_checkout_session_id)),
+        })
+        if (expired.status !== 'expired')
+          return 'unavailable'
+      }
+      else if (!isPending && providerSubId) {
+        await Payment.cancelSubscription(providerSubId, { atPeriodEnd: true })
+      }
+      else {
+        return 'unavailable'
+      }
+    }
+    catch {
+      return 'unavailable'
+    }
   }
 
   const nextStatus = isPending ? 'canceled' : 'canceling'
@@ -630,8 +671,15 @@ export async function resumeTreeAdoptionForUser(userId: number, adoptionId: numb
     return false
 
   const providerSubId = adoption.provider_subscription_id ? String(adoption.provider_subscription_id) : null
-  if (adoption.billing_mode === 'stripe' && providerSubId && treeBillingStatus().stripeConfigured) {
-    await manageSubscription.resume(providerSubId)
+  if (adoption.billing_mode === 'stripe') {
+    if (!providerSubId || !treeBillingStatus().stripeConfigured)
+      return false
+    try {
+      await manageSubscription.resume(providerSubId)
+    }
+    catch {
+      return false
+    }
   }
 
   const now = new Date().toISOString()

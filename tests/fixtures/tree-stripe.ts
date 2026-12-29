@@ -5,6 +5,7 @@ import { serverResponse } from '@stacksjs/router'
 import { treeBillingStatus } from '../../app/Support/trees/billing'
 import { createTreeOfferingForHolding, readTreeOfferingInput } from '../../app/Support/trees/catalog'
 import { holding, submit, visitor } from '../support/console-visitor'
+import { renderPage } from '../support/render-page'
 
 // Keep Stacks' driver, route, customer persistence and checkout validation real.
 // Only the SDK's outbound network calls are replaced in this disposable process.
@@ -67,6 +68,21 @@ assert.equal((await db.selectFrom('users').select(['stripe_id']).where('id', '='
 assert.equal((await buy(true)).status, 409)
 assert.equal((await db.selectFrom('tree_shipments').selectAll().execute()).length, 0)
 
+const profile = (query: string) => renderPage('trees/[slug]', {
+  locale: 'de', token: buyer.token, path: `trees/${tree.slug}`, params: { slug: tree.slug }, query,
+})
+const pending = await profile('ok=adopted')
+assert(pending.includes('{t:trees.pendingHelp}') && !pending.includes('{t:trees.okAdopted}'))
+assert(!pending.includes('data-print-certificate'))
+assert((await profile('e=checkout_canceled')).includes('name="continue_id"'))
+Object.assign(stripe.checkout.sessions, {
+  retrieve: async (id: string) => ({ id, status: 'open', url: 'https://checkout.stripe.com/c/pay/' + id }),
+})
+const resume = (token: string) => submit(`/api/trees/${tree.slug}/adopt`, { continue_id: checkout.metadata.tree_adoption_id }, { token, json: true })
+assert.equal((await resume((await visitor('other@example.test')).token)).status, 404)
+assert.equal((await resume(buyer.token)).status, 201)
+assert.equal((await db.selectFrom('tree_adoptions').selectAll().where('status', '=', 'pending').execute()).length, 1)
+
 const subscription = {
   id: 'sub_orchard', customer: checkout.customer, status: 'active', metadata: checkout.metadata,
   items: { data: [{ price: { id: 'price_orchard', unit_amount: price }, quantity: 2, current_period_end: Math.trunc(Date.now() / 1000) + 31536000 }] },
@@ -112,4 +128,20 @@ assert.equal(purchase.shipping_name, 'Pia Apfel')
 assert.equal(purchase.provider_subscription_id, subscription.id)
 assert.equal((await db.selectFrom('subscriptions').selectAll().where('user_id', '=', buyer.id).executeTakeFirstOrThrow()).type, 'tree_adoption')
 assert(await db.selectFrom('payment_webhook_events').select(['id']).where('event_id', '=', 'evt_completed').executeTakeFirst())
+const confirmed = await profile('ok=adopted')
+assert(confirmed.includes('{t:trees.okAdopted}') && confirmed.includes('data-print-certificate'))
+
+// A second buyer abandons a separate session. Do not free their spot if Stripe cannot expire it.
+const other = await visitor('second@example.test')
+Object.assign(stripe.checkout.sessions, {
+  create: async () => ({ id: 'cs_test_unfinished', url: 'https://checkout.stripe.com/c/pay/cs_test_unfinished' }),
+  expire: async () => { throw new Error('Unavailable') },
+})
+const opened = await submit(`/api/trees/${tree.slug}/adopt`, {}, { token: other.token, json: true })
+const openId = (await opened.json() as { adoptionId: number }).adoptionId
+const release = () => submit(`/api/trees/adoptions/${openId}/cancel`, {}, { token: other.token, json: true })
+assert.equal((await release()).status, 503)
+Object.assign(stripe.checkout.sessions, { expire: async () => ({ status: 'expired' }) })
+assert.equal((await release()).status, 200)
+assert.equal((await db.selectFrom('tree_adoptions').select(['status']).where('id', '=', openId).executeTakeFirst())?.status, 'canceled')
 console.log(JSON.stringify({ oracle: 'tree-stripe' }))

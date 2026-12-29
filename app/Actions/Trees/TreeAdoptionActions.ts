@@ -113,6 +113,7 @@ export const TreeAdoptAction = new Action({
       user: { id: Number(user.id), name: user.name, email: user.email },
       profile,
       quantity,
+      continueId: holdingId(request.get('continue_id')) || undefined,
       origin: requestOrigin(request as unknown as { headers?: Headers, url?: string }),
       localePrefix: localePrefixFromRequest(request),
     })
@@ -176,11 +177,13 @@ export const TreeAdoptionCancelAction = new Action({
       return wantsHtml(request) ? seeOther(`${back}?e=not_found`, request) : Response.json({ ok: false, message: 'Adoption not found.' }, { status: 404, headers: PRIVATE_JSON })
 
     const outcome = await cancelTreeAdoptionForUser(Number(user.id), adoptionId)
+    if (outcome === 'unavailable')
+      return wantsHtml(request) ? seeOther(`${back}?e=checkout_failed`, request) : Response.json({ ok: false, message: 'Could not confirm cancellation.' }, { status: 503, headers: PRIVATE_JSON })
     if (outcome === 'not_found')
       return wantsHtml(request) ? seeOther(`${back}?e=not_found`, request) : Response.json({ ok: false, message: 'Adoption not found.' }, { status: 404, headers: PRIVATE_JSON })
 
     return wantsHtml(request)
-      ? seeOther(`${back}?ok=canceled`, request)
+      ? seeOther(`${back}?ok=${outcome === 'canceled' ? 'released' : 'canceled'}`, request)
       : Response.json({ ok: true, status: outcome }, { headers: PRIVATE_JSON })
   },
 })

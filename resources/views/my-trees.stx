@@ -190,7 +190,7 @@ const transactions = rawTransactions.map(tx => ({
                 <form method="POST" action="/api/trees/adoptions/{{ item.id }}/resume">
                   <button type="submit" class="btn btn-ghost">{t:trees.resumeSubscription}</button>
                 </form>
-              @elseif (item.status !== 'canceled')
+              @elseif (item.status !== 'canceled' && item.status !== 'pending')
                 <form method="POST" action="/api/trees/adoptions/{{ item.id }}/cancel" data-confirm="{t:trees.cancelConfirm}">
                   <button type="submit" class="btn btn-ghost">{t:trees.cancelSubscription}</button>
                 </form>
