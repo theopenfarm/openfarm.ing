@@ -36,6 +36,13 @@ const dashInbox = farmer ? await inboxMod.listUserInbox(farmer.id, { limit: 4 })
 const dashUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(dashUrl)
 const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified) : []
+// Administrators without a farm of their own start on their own page, not in somebody's farm. A holding they chose, or an answer to a form, stays here.
+if (!requestedFarmId && holdings.every(holding => holding.accessVia === 'staff') && farmer && !qs.queryParam(dashUrl, 'e') && !qs.queryParam(dashUrl, 'ok')
+  && typeof setResponseStatus === 'function' && await (await import(nodePath.join(process.cwd(), 'app/Support/staff-access.ts'))).isStaff(farmer.id)) {
+  const { pageLocation } = await import(nodePath.join(process.cwd(), 'app/Support/formResponse.ts'))
+  setResponseStatus(303)
+  setResponseHeader('Location', pageLocation('/dashboard/admin'))
+}
 const selectedFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const data = farmer ? await board.dashboardFor(Number(farmer.id), selectedFarm?.id ?? null, { email: farmer.email, emailVerified: farmer.emailVerified }) : null
 // A team member sees only the panels their role covers; the governance

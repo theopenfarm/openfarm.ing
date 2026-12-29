@@ -1,0 +1,89 @@
+import { db } from '@stacksjs/database'
+import { likePattern, pageOf } from './lists'
+
+/** The visits farmers ask for on the contact page, and what the team did about them. */
+
+type Row = Record<string, unknown>
+const text = (value: unknown): string => String(value ?? '')
+
+export const VISIT_STATUSES = ['new', 'contacted', 'scheduled', 'closed'] as const
+export type VisitStatus = typeof VISIT_STATUSES[number]
+export const VISITS_PAGE = '/dashboard/requests'
+const PER_PAGE = 25
+const NOTE_LENGTH = 1000
+
+export const visitStatus = (raw: unknown): VisitStatus | null => VISIT_STATUSES.find(status => status === raw) ?? null
+
+export interface VisitRequest {
+  id: number
+  name: string
+  email: string
+  farmName: string
+  segment: string
+  hectares: number | null
+  message: string
+  status: VisitStatus
+  note: string
+  /** The administrator who last changed it, by name. */
+  handledBy: string
+  handledAt: string
+  createdAt: string
+  /** How many other requests came from the same address. */
+  others: number
+}
+
+export async function visitCounts(): Promise<Record<VisitStatus, number>> {
+  const rows = await db.unsafe<Row>('SELECT COALESCE(status, \'new\') AS status, COUNT(*) AS total FROM demo_requests GROUP BY 1')
+  const counts = { new: 0, contacted: 0, scheduled: 0, closed: 0 }
+  for (const row of rows) {
+    const status = visitStatus(row.status)
+    if (status)
+      counts[status] = Number(row.total)
+  }
+  return counts
+}
+
+/** The requests with one status, or all of them, newest first. */
+export async function listVisitRequests({ status = null, search = '', page = 1 }: { status?: VisitStatus | null, search?: string, page?: number } = {}): Promise<{ rows: VisitRequest[], total: number, page: number, pages: number }> {
+  const like = likePattern(search)
+  const where = `(? IS NULL OR COALESCE(r.status, 'new') = ?) AND (r.name || ' ' || r.email || ' ' || COALESCE(r.farm_name, '')) LIKE ? ESCAPE '\\'`
+  const values = [status, status, like]
+  const [count] = await db.unsafe<Row>(`SELECT COUNT(*) AS total FROM demo_requests r WHERE ${where}`, values)
+  const { total, current, pages, offset } = pageOf(Number(count?.total ?? 0), page, PER_PAGE)
+  const rows = await db.unsafe<Row>(`
+    SELECT r.*, u.name AS handler, u.email AS handler_email,
+      (SELECT COUNT(*) FROM demo_requests o WHERE LOWER(o.email) = LOWER(r.email) AND o.id <> r.id) AS others
+    FROM demo_requests r LEFT JOIN users u ON u.id = r.handled_by
+    WHERE ${where} ORDER BY r.id DESC LIMIT ? OFFSET ?`, [...values, PER_PAGE, offset])
+  return {
+    rows: rows.map(row => ({
+      id: Number(row.id),
+      name: text(row.name),
+      email: text(row.email),
+      farmName: text(row.farm_name),
+      segment: text(row.segment),
+      hectares: row.hectares == null ? null : Number(row.hectares),
+      message: text(row.message),
+      status: visitStatus(row.status) ?? 'new',
+      note: text(row.note),
+      handledBy: text(row.handler || row.handler_email),
+      handledAt: text(row.handled_at),
+      createdAt: text(row.created_at),
+      others: Number(row.others),
+    })),
+    total,
+    page: current,
+    pages,
+  }
+}
+
+/** Write down where a request stands. Says who did it, so two people do not call the same farmer. */
+export async function updateVisitRequest(id: number, change: { status: VisitStatus, note: unknown }, staffId: number, now = new Date()): Promise<boolean> {
+  const at = now.toISOString()
+  const row = await db.updateTable('demo_requests')
+    .set({ status: change.status, note: text(change.note).trim().slice(0, NOTE_LENGTH) || null, handled_by: staffId, handled_at: at, updated_at: at } as never)
+    .where('id', '=', id)
+    .returning(['id'])
+    .executeTakeFirst()
+  return Boolean(row)
+}

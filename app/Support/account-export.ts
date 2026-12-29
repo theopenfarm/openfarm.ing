@@ -194,7 +194,8 @@ export async function collectAccountExport(subject: ExportSubject): Promise<Reco
 
   return {
     profile: { id: subject.id, name: subject.name, email: subject.email, emailVerified: subject.emailVerified },
-    visitRequests: await byAddress('demo_requests'),
+    // With the note the team made about them, and without who made it.
+    visitRequests: (await byAddress('demo_requests')).map((visit: Record<string, unknown>) => Object.fromEntries(Object.entries(visit).filter(([column]) => column !== 'handled_by'))),
     newsletter: { subscriptions: await byAddress('subscribers'), consents: await byAddress('newsletter_consents') },
     administratorInvitations: subject.emailVerified && address ? await db.selectFrom('staff_invitations').select(['email', 'expires_at', 'accepted_at', 'withdrawn_at', 'created_at']).where('email', '=', address).orderBy('id', 'asc').execute() : [],
     notificationPreferences: await db.selectFrom('notification_preferences').selectAll().where('user_id', '=', subject.id).execute(),

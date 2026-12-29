@@ -35,12 +35,21 @@ describe('the console menu', () => {
 
   it('lists the staff pages for staff alone, whatever the role on the holding', () => {
     const staffPages = every.filter(section => section.staffOnly).map(section => section.id)
-    expect(staffPages).toEqual(['community', 'staff'])
+    expect(staffPages).toEqual(['admin', 'requests', 'community', 'directory', 'people', 'staff'])
     for (const holding of [owner, member('co_manager'), null]) {
       expect(ids(holding)).not.toContain('community')
       expect(ids(holding, 'community')).not.toContain('community')
       expect(consoleMenu(holding, 'overview', true).flatMap(group => group.sections.map(section => section.id))).toContain('community')
     }
+  })
+
+  it('shows staff their own pages first, and a farm\'s pages only once they chose one', () => {
+    const looking = { ...member('staff'), accessVia: 'staff' } as Holding
+    const menu = (holding: Holding | null, chosen: boolean) => consoleMenu(holding, 'admin', true, chosen).flatMap(group => group.sections.map(section => section.id))
+    expect(menu(looking, false)).toEqual(['admin', 'requests', 'community', 'directory', 'people', 'staff', 'notifications', 'portfolio', 'report', 'account'])
+    expect(menu(null, false)).not.toContain('fields')
+    expect(menu(looking, true)).toContain('overview')
+    expect(menu(owner, false), 'a farmer who is staff too keeps their farm').toContain('fields')
   })
 
   it('keeps the page somebody is on, so the menu always says where they are', () => {

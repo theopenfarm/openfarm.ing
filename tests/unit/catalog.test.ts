@@ -208,6 +208,13 @@ describe('translations', () => {
       // oversights: the brand name, "Contact" and "Account" (the same in
       // Dutch), and "Ha", which is the hectare symbol everywhere.
       const allowed = new Set([
+        // The same word in German, Dutch or both.
+        'adminDesk.figAccounts',
+        'dashboard.menuAdmin',
+        'dashboard.admin',
+        'enums.farmPageStatus.published',
+        'adminDesk.filter',
+        'adminDesk.administrator',
         'nav.home',
         'footer.contact',
         'nav.account',

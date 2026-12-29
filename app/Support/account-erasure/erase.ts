@@ -325,7 +325,7 @@ async function eraseCommunityRecords(userId: number, tally: Tally): Promise<void
     await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('user_id', '=', userId)), tally)
   // A report stands without who made it, and so does a post by somebody who
   // helps run the farm, a listing somebody suggested and a decision by staff.
-  for (const [table, column] of [['farm_reports', 'reporter_user_id'], ['farm_reports', 'handled_by'], ['farm_posts', 'author_user_id'], ['farm_profiles', 'suggested_by'], ['farm_claims', 'decided_by'], ['staff_invitations', 'invited_by'], ['staff_invitations', 'accepted_by']] as const)
+  for (const [table, column] of [['farm_reports', 'reporter_user_id'], ['farm_reports', 'handled_by'], ['demo_requests', 'handled_by'], ['farm_posts', 'author_user_id'], ['farm_profiles', 'suggested_by'], ['farm_claims', 'decided_by'], ['staff_invitations', 'invited_by'], ['staff_invitations', 'accepted_by']] as const)
     await db.unsafe(`UPDATE ${table} SET ${column} = NULL WHERE ${column} = ?`, [userId])
 }
 

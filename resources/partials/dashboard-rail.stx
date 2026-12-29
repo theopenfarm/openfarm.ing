@@ -29,12 +29,19 @@ const railUser = await (await import(railNode.join(process.cwd(), 'app/Support/s
 const railHolding = railUser ? await railBoard.accessibleFarmFor(Number(railUser.id), railUser.email, railUser.emailVerified, railFarmSuffix ? Number(railFarmParam) : null) : null
 const railStaff = railUser ? await (await import(railNode.join(process.cwd(), 'app/Support/staff-access.ts'))).isStaff(railUser.id) : false
 const railWaiting = railStaff ? await (await import(railNode.join(process.cwd(), 'app/Support/farms/moderation.ts'))).moderationCount() : 0
+const railVisits = railStaff ? await (await import(railNode.join(process.cwd(), 'app/Support/admin/overview.ts'))).newVisitRequests() : 0
 const railUnreadCount = railUser ? await railInbox.unreadInboxCount(Number(railUser.id)) : 0
 const railDetectionScope = railHolding ? railBoard.scopedFieldIds(railHolding, 'detections:read') : []
 const railHighFindings = railHolding && railDetectionScope?.length !== 0
   ? (await railBoard.detectionTotals(railHolding.id, railDetectionScope)).highOpen
   : 0
 const railNames = {
+  admin: '{t:dashboard.admin}',
+  requests: '{t:dashboard.requests}',
+  community: '{t:dashboard.community}',
+  directory: '{t:dashboard.directory}',
+  people: '{t:dashboard.people}',
+  staff: '{t:dashboard.staff}',
   overview: '{t:dashboard.overview}',
   notifications: '{t:notificationsCenter.navLabel}',
   drone: '{t:droneConsole.heading}',
@@ -56,17 +63,16 @@ const railNames = {
   integrations: '{t:dashboard.integrations}',
   portfolio: '{t:dashboard.portfolio}',
   report: '{t:nav.fieldReport}',
-  community: '{t:dashboard.community}',
-  staff: '{t:dashboard.staff}',
   account: '{t:dashboard.settings}',
 }
 const railGroupNames = {
+  admin: '{t:dashboard.menuAdmin}',
   today: '{t:dashboard.menuToday}',
   land: '{t:dashboard.menuLand}',
   equipment: '{t:dashboard.menuEquipment}',
   holding: '{t:dashboard.menuHolding}',
 }
-const railGroups = railSections.consoleMenu(railHolding, railPath, railStaff).map(group => ({
+const railGroups = railSections.consoleMenu(railHolding, railPath, railStaff, railFarmSuffix !== '').map(group => ({
   id: group.id,
   name: railGroupNames[group.id],
   links: group.sections.map(section => ({
@@ -80,7 +86,9 @@ const railGroups = railSections.consoleMenu(railHolding, railPath, railStaff).ma
         ? railHighFindings
         : section.id === 'community'
           ? railWaiting
-          : 0,
+          : section.id === 'requests'
+            ? railVisits
+            : 0,
   })),
 }))
 </script>

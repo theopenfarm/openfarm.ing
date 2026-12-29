@@ -1,0 +1,149 @@
+<script server>
+const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const staffAccess = await import(nodePath.join(process.cwd(), 'app/Support/staff-access.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const desk = await import(nodePath.join(process.cwd(), 'app/Support/admin/farm-list.ts'))
+const lists = await import(nodePath.join(process.cwd(), 'app/Support/admin/lists.ts'))
+const present = await import(nodePath.join(process.cwd(), 'app/Support/farms/present.ts'))
+
+const title = '{t:pageMeta.dashDirectoryTitle}'
+const description = '{t:pageMeta.dashDirectoryDesc}'
+const activeNav = 'dashboard'
+const pagePath = '/dashboard/directory'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'directory'
+
+const farmer = await session.currentUser()
+const allowed = farmer ? await staffAccess.isStaff(farmer.id) : false
+const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const copy = strings.pageTranslations()
+const status = desk.listedStatus(qs.queryParam(pageUrl, 'status'))
+const search = qs.queryParam(pageUrl, 'q')
+const list = allowed
+  ? await desk.listFarmPages({ status, search, page: Number(qs.queryParam(pageUrl, 'page')) || 1 })
+  : { rows: [], total: 0, page: 1, pages: 1 }
+const counts = allowed ? await desk.farmPageCounts() : {}
+const choices = { status, q: search }
+const previousHref = list.page > 1 ? lists.listHref(pagePath, { ...choices, page: list.page - 1 }) : ''
+const nextHref = list.page < list.pages ? lists.listHref(pagePath, { ...choices, page: list.page + 1 }) : ''
+const pageText = strings.fillPlaceholders(copy.adminDesk.pageOf, { page: list.page, pages: list.pages })
+const farms = list.rows.map(farm => ({
+  ...farm,
+  place: present.placeText(farm),
+  activity: strings.fillPlaceholders(copy.adminDesk.farmActivity, { reviews: farm.reviews, followers: farm.followers, questions: farm.openQuestions }),
+}))
+const filters = [
+  { value: null, name: '{t:detections.filterAll}', count: Object.values(counts).reduce((sum, count) => sum + count, 0) },
+  ...desk.LISTED_STATUSES.map(value => ({ value, name: copy.enums.farmPageStatus[value], count: counts[value] ?? 0 })),
+].filter(filter => filter.count > 0 || filter.value === status)
+  .map(filter => ({ ...filter, active: filter.value === status, href: lists.listHref(pagePath, { status: filter.value, q: search }) }))
+const okText = {
+  hidden: '{t:farmCommunity.okHidden}',
+  restored: '{t:farmCommunity.okRestored}',
+}[qs.queryParam(pageUrl, 'ok')] ?? ''
+const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:farmCommunity.errGone}' : ''
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && allowed)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:adminDesk.farmsTitle}</h1>
+            <p class="mt-1 max-w-[70ch] text-[0.85rem] text-[var(--text-3)]">{t:adminDesk.farmsSubtitle}</p>
+          </div>
+          <a href="/farms/suggest" class="console-chip console-chip-link"><i class="i-hugeicons-add-01" aria-hidden="true"></i>{t:adminDesk.taskAdd}</a>
+        </header>
+
+        @if (okText)
+          <p role="status" class="console-banner console-banner-ok">{{ okText }}</p>
+        @elseif (errorText)
+          <p role="alert" class="console-banner console-banner-error">{{ errorText }}</p>
+        @endif
+
+        <section aria-label="{t:adminDesk.farmsTitle}" class="mt-4 console-panel">
+          <nav class="flex flex-wrap gap-2 mb-3" aria-label="{t:adminDesk.filter}">
+            @foreach (filters as filter)
+              <a href="{{ filter.href }}" class="console-chip @if (!filter.active) console-chip-link @endif" @if (filter.active) aria-current="page" @endif>{{ filter.name }} ({{ filter.count }})</a>
+            @endforeach
+          </nav>
+          <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" class="flex flex-wrap gap-2 items-center">
+            @if (status)
+              <input type="hidden" name="status" value="{{ status }}">
+            @endif
+            <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.farmsSearch}" placeholder="{t:adminDesk.farmsSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
+            <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
+          </form>
+
+          @if (farms.length)
+            <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (farms as farm)
+                <li class="flex flex-wrap gap-3 items-center justify-between py-3">
+                  <div class="min-w-0">
+                    <p id="farm-{{ farm.id }}" class="m-0 font-semibold text-[0.94rem] break-words">
+                      @if (farm.status === 'published')
+                        <a href="/farms/{{ farm.slug }}">{{ farm.name }}</a>
+                      @else
+                        {{ farm.name }}
+                      @endif
+                      <span class="state-tag @if (farm.status === 'published') state-active @endif">{t:enums.farmPageStatus.{{ farm.status }}}</span>
+                      @if (farm.source === 'sample')
+                        <span class="state-tag">{t:adminDesk.example}</span>
+                      @endif
+                    </p>
+                    <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{{ farm.place }}</p>
+                    <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)] break-words">@if (farm.runBy){t:adminDesk.runBy} {{ farm.runBy }}@else{t:adminDesk.runByNobody}@endif · {{ farm.activity }}</p>
+                  </div>
+                  @if (farm.status === 'pending')
+                    <a href="/dashboard/community#listings-title" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:adminDesk.check}</a>
+                  @elseif (farm.status === 'published')
+                    <form method="POST" action="/api/dashboard/community/listings/{{ farm.id }}" data-confirm="{t:adminDesk.hideConfirm}">
+                      <input type="hidden" name="decision" value="hide">
+                      <input type="hidden" name="from" value="directory">
+                      <button type="submit" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:adminDesk.hidePage}</button>
+                    </form>
+                  @elseif (farm.status === 'hidden')
+                    <form method="POST" action="/api/dashboard/community/listings/{{ farm.id }}">
+                      <input type="hidden" name="decision" value="restore">
+                      <input type="hidden" name="from" value="directory">
+                      <button type="submit" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:farmCommunity.restore}</button>
+                    </form>
+                  @endif
+                </li>
+              @endforeach
+            </ul>
+          @if (list.pages > 1)
+            <nav class="flex flex-wrap gap-3 items-center mt-4" aria-label="{t:adminDesk.pages}">
+              @if (previousHref)
+                <a href="{{ previousHref }}" rel="prev" class="console-chip console-chip-link">{t:farms.previous}</a>
+              @endif
+              <span class="text-[0.84rem] text-[var(--text-2)]">{{ pageText }}</span>
+              @if (nextHref)
+                <a href="{{ nextHref }}" rel="next" class="console-chip console-chip-link">{t:farms.next}</a>
+              @endif
+            </nav>
+          @endif
+          @else
+            <p class="mt-4 console-empty">{t:adminDesk.noMatch}</p>
+          @endif
+        </section>
+      </div>
+    </div>
+  </section>
+@elseif (farmer)
+  @include('console-no-access.stx')
+@else
+  @include('console-signed-out.stx')
+@endif
+
+@endsection

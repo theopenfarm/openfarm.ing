@@ -21,7 +21,18 @@ export interface ConsoleSection {
 }
 
 /** The console's pages in the order the menu shows them, by what a farmer goes there for. */
-export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'holding', sections: readonly ConsoleSection[] }[] = [
+export const CONSOLE_GROUPS: readonly { id: 'admin' | 'today' | 'land' | 'equipment' | 'holding', sections: readonly ConsoleSection[] }[] = [
+  {
+    id: 'admin',
+    sections: [
+      { id: 'admin', href: '/dashboard/admin', icon: 'i-hugeicons-home-01', staffOnly: true, everyHolding: true },
+      { id: 'requests', href: '/dashboard/requests', icon: 'i-hugeicons-mail-01', staffOnly: true, everyHolding: true },
+      { id: 'community', href: '/dashboard/community', icon: 'i-hugeicons-checkmark-badge-01', staffOnly: true, everyHolding: true },
+      { id: 'directory', href: '/dashboard/directory', icon: 'i-hugeicons-store-01', staffOnly: true, everyHolding: true },
+      { id: 'people', href: '/dashboard/people', icon: 'i-hugeicons-user-multiple', staffOnly: true, everyHolding: true },
+      { id: 'staff', href: '/dashboard/staff', icon: 'i-hugeicons-user-shield-01', staffOnly: true, everyHolding: true },
+    ],
+  },
   {
     id: 'today',
     sections: [
@@ -61,8 +72,6 @@ export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'ho
       { id: 'integrations', href: '/dashboard/integrations', icon: 'i-hugeicons-webhook', needs: 'webhooks:manage' },
       { id: 'portfolio', href: '/dashboard/portfolio', icon: 'i-hugeicons-building-03', everyHolding: true },
       { id: 'report', href: '/field-report', icon: 'i-hugeicons-document-validation', everyHolding: true },
-      { id: 'community', href: '/dashboard/community', icon: 'i-hugeicons-checkmark-badge-01', staffOnly: true, everyHolding: true },
-      { id: 'staff', href: '/dashboard/staff', icon: 'i-hugeicons-user-shield-01', staffOnly: true, everyHolding: true },
       { id: 'account', href: '/account', icon: 'i-hugeicons-user' },
     ],
   },
@@ -72,12 +81,16 @@ export const CONSOLE_GROUPS: readonly { id: 'today' | 'land' | 'equipment' | 'ho
  * The menu for one holding: only pages that show this person something. A page
  * they are on stays, so the menu always says where they are. Without a holding
  * every page is listed, because the first one makes them an owner. Staff pages
- * are listed for `staff` alone.
+ * are listed for `staff` alone, first. Staff with no holding of their own see
+ * the pages of a farm only once they have `chosen` one to look at.
  */
-export function consoleMenu(holding: Holding | null, current: string, staff = false) {
+export function consoleMenu(holding: Holding | null, current: string, staff = false, chosen = false) {
+  const visiting = staff && !chosen && (!holding || holding.accessVia === 'staff')
   const opens = (section: ConsoleSection): boolean => {
     if (section.staffOnly)
       return staff
+    if (visiting)
+      return section.everyHolding === true || section.id === current || section.id === 'account'
     if (!holding || section.id === current)
       return true
     if (section.ownerOnly)

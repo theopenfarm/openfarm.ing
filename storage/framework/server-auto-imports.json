@@ -9,6 +9,7 @@
     "AuctionItem": true,
     "AuditIntegrityAndEnergy": true,
     "Auth": true,
+    "AuthPrune": true,
     "Author": true,
     "AuthorizedPresence": true,
     "Automation": true,

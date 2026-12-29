@@ -251,6 +251,7 @@ declare global {
   const Redirect: typeof import('@stacksjs/defaults/app/Models/Content/Redirect.ts')['default']
   const Websocket: typeof import('@stacksjs/defaults/app/Models/realtime/Websocket.ts')['default']
   const AuditIntegrityAndEnergy: typeof import('../../../app/Jobs/AuditIntegrityAndEnergy')['default']
+  const AuthPrune: typeof import('../../../app/Jobs/AuthPrune')['default']
   const CheckSecurityExpiries: typeof import('../../../app/Jobs/CheckSecurityExpiries')['default']
   const DeliverAlerts: typeof import('../../../app/Jobs/DeliverAlerts')['default']
   const MonitorHerdDrives: typeof import('../../../app/Jobs/MonitorHerdDrives')['default']

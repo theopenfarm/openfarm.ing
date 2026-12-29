@@ -99,5 +99,16 @@ export default defineModel({
       validation: { rule: schema.string().max(160) },
       factory: () => 'home',
     },
+
+    /** What the team wrote down about it, for each other. */
+    note: {
+      required: false,
+      order: 9,
+      validation: { rule: schema.string().max(1000) },
+    },
+
+    /** The administrator who last changed it. */
+    handled_by: { required: false, order: 10, validation: { rule: schema.number().integer().min(1) } },
+    handled_at: { required: false, order: 11, validation: { rule: schema.string().max(64) } },
   },
 })

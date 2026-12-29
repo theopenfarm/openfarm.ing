@@ -149,17 +149,17 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `SurveyEvidence`, `SurveyEvidenceFile`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction` |
 | `auto-imports/models.ts` + ORM proxies | `TreatmentMap`, `TreeAdoption`, `TreeOffering`, `TreeShipment`, `TreeUpdate`, `UsageEvent`, `UseCase`, `User` |
 | `auto-imports/models.ts` + ORM proxies | `WaitlistProduct`, `WaitlistRestaurant`, `Websocket` |
-| `auto-imports/jobs.ts` | `AuditIntegrityAndEnergy`, `CheckSecurityExpiries`, `DeliverAlerts`, `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob` |
-| `auto-imports/jobs.ts` | `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `MonitorHerdDrives`, `MonitorLoneWorkerCheckIns` |
-| `auto-imports/jobs.ts` | `MonitorSecurityHeartbeats`, `NotifyFarmFollowers`, `OptimizeStorageImageJob`, `PlanHerdMoves`, `PruneAnalyticsEventsJob` |
-| `auto-imports/jobs.ts` | `PruneModelsJob`, `PruneQuarantinedFilesJob`, `PruneQueryLogsJob`, `PruneRetainedDataJob`, `PublishScheduledPagesJob` |
-| `auto-imports/jobs.ts` | `PurgeCdnJob`, `PurgeDetachedHoldings`, `PurgeExpiredSecurityClips`, `PurgeUnconfirmedSignups`, `ReconcileTreeSubscriptions` |
-| `auto-imports/jobs.ts` | `RefreshAerials`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob`, `ResumeSleepingWorkflowsJob`, `RollupDailyAnalyticsJob` |
-| `auto-imports/jobs.ts` | `RunRetentionSweep`, `RunSecurityReadinessDrill`, `RunWave9ComplianceWatchdog`, `ScanStagedUploadJob`, `ScanStorageFileJob` |
-| `auto-imports/jobs.ts` | `ScheduleCapabilityFlights`, `SendCampaignJob`, `SendEmailJob`, `SendFarmEmail`, `SendNotificationJob`, `SendPasswordResetEmailJob` |
-| `auto-imports/jobs.ts` | `SendPasswordResetLink`, `SendSignUpEmail`, `SendStaffInvitation`, `SendTeamInvitation`, `SendTreeAdoptionEmail` |
-| `auto-imports/jobs.ts` | `SendVisitBookingNotice`, `SendWeeklyHoldingDigest`, `SendWelcomeEmail`, `SyncSearchIndexJob`, `TagStorageMediaJob` |
-| `auto-imports/jobs.ts` | `TranscodeStorageVideoJob`, `WarnFrostNights`, `WatchDrones` |
+| `auto-imports/jobs.ts` | `AuditIntegrityAndEnergy`, `AuthPrune`, `CheckSecurityExpiries`, `DeliverAlerts`, `DeliverWebhookJob` |
+| `auto-imports/jobs.ts` | `DispatchAbandonedCartRecoveryJob`, `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `MonitorHerdDrives` |
+| `auto-imports/jobs.ts` | `MonitorLoneWorkerCheckIns`, `MonitorSecurityHeartbeats`, `NotifyFarmFollowers`, `OptimizeStorageImageJob`, `PlanHerdMoves` |
+| `auto-imports/jobs.ts` | `PruneAnalyticsEventsJob`, `PruneModelsJob`, `PruneQuarantinedFilesJob`, `PruneQueryLogsJob`, `PruneRetainedDataJob` |
+| `auto-imports/jobs.ts` | `PublishScheduledPagesJob`, `PurgeCdnJob`, `PurgeDetachedHoldings`, `PurgeExpiredSecurityClips`, `PurgeUnconfirmedSignups` |
+| `auto-imports/jobs.ts` | `ReconcileTreeSubscriptions`, `RefreshAerials`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob`, `ResumeSleepingWorkflowsJob` |
+| `auto-imports/jobs.ts` | `RollupDailyAnalyticsJob`, `RunRetentionSweep`, `RunSecurityReadinessDrill`, `RunWave9ComplianceWatchdog`, `ScanStagedUploadJob` |
+| `auto-imports/jobs.ts` | `ScanStorageFileJob`, `ScheduleCapabilityFlights`, `SendCampaignJob`, `SendEmailJob`, `SendFarmEmail`, `SendNotificationJob` |
+| `auto-imports/jobs.ts` | `SendPasswordResetEmailJob`, `SendPasswordResetLink`, `SendSignUpEmail`, `SendStaffInvitation`, `SendTeamInvitation` |
+| `auto-imports/jobs.ts` | `SendTreeAdoptionEmail`, `SendVisitBookingNotice`, `SendWeeklyHoldingDigest`, `SendWelcomeEmail`, `SyncSearchIndexJob` |
+| `auto-imports/jobs.ts` | `TagStorageMediaJob`, `TranscodeStorageVideoJob`, `WarnFrostNights`, `WatchDrones` |
 | `auto-imports/controllers.ts` | `ComingSoonController`, `QueryController` |
 
 Platform globals keep their built-in meaning. Import colliding app exports explicitly.

@@ -11,6 +11,7 @@ import Mission from '../../app/Models/Mission'
 import SecurityIncident from '../../app/Models/SecurityIncident'
 import SecuritySensor from '../../app/Models/SecuritySensor'
 import SurveyEvidence from '../../app/Models/SurveyEvidence'
+import { LISTED_STATUSES } from '../../app/Support/admin/farm-list'
 import { CLAIM_ROLES, FARM_AMENITIES, FARM_OFFERS, FARM_PRACTICES, POST_KINDS, PRODUCT_CATEGORIES, REPORT_REASONS, REPORT_SUBJECTS } from '../../app/Support/farms/fields'
 import { LOT_STAGES } from '../../app/Support/agronomy/lot-traceability'
 import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
@@ -103,6 +104,7 @@ const DOMAINS: Record<string, () => string[]> = {
   // A label's key cannot hold the dot an event name has.
   webhookEvent: () => WEBHOOK_EVENT_TYPES.map(event => event.replace('.', '_')),
   farmPractice: () => [...FARM_PRACTICES],
+  farmPageStatus: () => [...LISTED_STATUSES],
   farmOffer: () => [...FARM_OFFERS],
   farmAmenity: () => [...FARM_AMENITIES],
   farmProductCategory: () => [...PRODUCT_CATEGORIES],

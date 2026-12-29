@@ -27,6 +27,7 @@ const okText = {
   withdrawn: '{t:staffAccess.okWithdrawn}',
   removed: '{t:staffAccess.okRemoved}',
   joined: '{t:staffAccess.okJoined}',
+  link: '{t:adminDesk.okLink}',
 }[qs.queryParam(pageUrl, 'ok')] ?? ''
 const errorText = {
   email: '{t:staffAccess.errEmail}',
@@ -34,6 +35,7 @@ const errorText = {
   limit: '{t:staffAccess.errLimit}',
   self: '{t:staffAccess.errSelf}',
   gone: '{t:staffAccess.errGone}',
+  wait: '{t:adminDesk.errWait}',
 }[qs.queryParam(pageUrl, 'e')] ?? ''
 </script>
 
@@ -85,15 +87,21 @@ onDestroy(() => {
                   <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{{ admin.email }}</p>
                   <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)]">
                     @if (admin.twoFactor) {t:staffAccess.twoFactorOn} @else <strong class="text-[var(--accent)]">{t:staffAccess.twoFactorOff}</strong> @endif
-                    @if (admin.seen) · {t:staffAccess.lastSignIn} {{ admin.seen }} @endif
+                    · @if (admin.seen) {t:staffAccess.lastSignIn} {{ admin.seen }} @else {t:adminDesk.neverSignedIn} @endif
                   </p>
                 </div>
                 @if (admin.own && !admin.twoFactor)
                   <a href="/two-factor/setup" class="console-chip console-chip-link">{t:staffAccess.turnOn}</a>
                 @elseif (!admin.own)
-                  <form method="POST" action="/api/dashboard/staff/{{ admin.id }}/remove" data-confirm="{t:staffAccess.removeConfirm}">
-                    <button type="submit" aria-describedby="admin-{{ admin.id }}" class="console-chip console-chip-link">{t:staffAccess.remove}</button>
-                  </form>
+                  <div class="flex flex-wrap gap-2">
+                    <form method="POST" action="/api/dashboard/people/{{ admin.id }}/password-link" data-confirm="{t:adminDesk.linkConfirm}">
+                      <input type="hidden" name="from" value="staff">
+                      <button type="submit" aria-describedby="admin-{{ admin.id }}" class="console-chip console-chip-link">{t:adminDesk.sendLink}</button>
+                    </form>
+                    <form method="POST" action="/api/dashboard/staff/{{ admin.id }}/remove" data-confirm="{t:staffAccess.removeConfirm}">
+                      <button type="submit" aria-describedby="admin-{{ admin.id }}" class="console-chip console-chip-link">{t:staffAccess.remove}</button>
+                    </form>
+                  </div>
                 @endif
               </li>
             @endforeach

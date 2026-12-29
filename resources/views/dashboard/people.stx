@@ -1,0 +1,144 @@
+<script server>
+const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const staffAccess = await import(nodePath.join(process.cwd(), 'app/Support/staff-access.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const desk = await import(nodePath.join(process.cwd(), 'app/Support/admin/people.ts'))
+const lists = await import(nodePath.join(process.cwd(), 'app/Support/admin/lists.ts'))
+const support = await import(nodePath.join(process.cwd(), 'app/Support/impersonation.ts'))
+
+const title = '{t:pageMeta.dashPeopleTitle}'
+const description = '{t:pageMeta.dashPeopleDesc}'
+const activeNav = 'dashboard'
+const pagePath = '/dashboard/people'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'people'
+
+const farmer = await session.currentUser()
+const allowed = farmer ? await staffAccess.isStaff(farmer.id) : false
+const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const copy = strings.pageTranslations()
+const search = qs.queryParam(pageUrl, 'q')
+const list = allowed
+  ? await desk.listPeople({ search, page: Number(qs.queryParam(pageUrl, 'page')) || 1 })
+  : { rows: [], total: 0, page: 1, pages: 1 }
+const choices = { q: search }
+const previousHref = list.page > 1 ? lists.listHref(pagePath, { ...choices, page: list.page - 1 }) : ''
+const nextHref = list.page < list.pages ? lists.listHref(pagePath, { ...choices, page: list.page + 1 }) : ''
+const pageText = strings.fillPlaceholders(copy.adminDesk.pageOf, { page: list.page, pages: list.pages })
+const mayView = allowed && Boolean(farmer.emailVerified) && await support.canImpersonateUsers(farmer.id)
+const people = list.rows.map(person => ({
+  ...person,
+  own: person.id === Number(farmer.id),
+  since: strings.formatDay(person.createdAt),
+  seen: strings.formatDay(person.lastSignIn),
+  farmNames: person.farms.join(', '),
+}))
+const okText = qs.queryParam(pageUrl, 'ok') === 'link' ? '{t:adminDesk.okLink}' : ''
+const errorText = {
+  gone: '{t:adminDesk.errPersonGone}',
+  wait: '{t:adminDesk.errWait}',
+}[qs.queryParam(pageUrl, 'e')] ?? ''
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && allowed)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:adminDesk.peopleTitle}</h1>
+            <p class="mt-1 max-w-[70ch] text-[0.85rem] text-[var(--text-3)]">{t:adminDesk.peopleSubtitle}</p>
+          </div>
+        </header>
+
+        @if (okText)
+          <p role="status" class="console-banner console-banner-ok">{{ okText }}</p>
+        @elseif (errorText)
+          <p role="alert" class="console-banner console-banner-error">{{ errorText }}</p>
+        @endif
+
+        <section aria-label="{t:adminDesk.peopleTitle}" class="mt-4 console-panel">
+          <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" class="flex flex-wrap gap-2 items-center">
+            <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.peopleSearch}" placeholder="{t:adminDesk.peopleSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
+            <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
+          </form>
+
+          @if (people.length)
+            <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (people as person)
+                <li class="flex flex-wrap gap-3 items-start justify-between py-3">
+                  <div class="min-w-0">
+                    <p id="person-{{ person.id }}" class="m-0 font-semibold text-[0.94rem] break-words">
+                      {{ person.name || person.email }}@if (person.own) ({t:staffAccess.you})@endif
+                      @if (person.administrator)
+                        <span class="state-tag state-active">{t:adminDesk.administrator}</span>
+                      @endif
+                      @if (person.disabled)
+                        <span class="state-tag">{t:adminDesk.disabled}</span>
+                      @elseif (!person.verified)
+                        <span class="state-tag">{t:adminDesk.unconfirmed}</span>
+                      @endif
+                    </p>
+                    <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{{ person.email }}</p>
+                    @if (person.farmNames)
+                      <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{t:adminDesk.farmsOf} {{ person.farmNames }}</p>
+                    @endif
+                    <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)]">{t:adminDesk.since} {{ person.since }} · @if (person.seen){t:staffAccess.lastSignIn} {{ person.seen }}@else{t:adminDesk.neverSignedIn}@endif</p>
+                  </div>
+                  @if (!person.own && !person.disabled)
+                    <div class="grid gap-2 justify-items-start">
+                      <form method="POST" action="/api/dashboard/people/{{ person.id }}/password-link" data-confirm="{t:adminDesk.linkConfirm}">
+                        <button type="submit" aria-describedby="person-{{ person.id }}" class="console-chip console-chip-link">{t:adminDesk.sendLink}</button>
+                      </form>
+                      @if (mayView && !person.administrator)
+                        <details class="console-fold">
+                          <summary aria-describedby="person-{{ person.id }}" class="text-[0.84rem]">{t:impersonation.startBtn}</summary>
+                          <form method="POST" action="/api/admin/impersonation/start" class="grid gap-2 mt-2 max-w-[20rem]">
+                            <input type="hidden" name="subject_id" value="{{ person.id }}">
+                            <label class="grid gap-1 text-[0.8rem]">
+                              <span>{t:adminDesk.viewReason}</span>
+                              <input type="text" name="reason" required minlength="10" maxlength="500" class="min-w-0 w-full flight-input">
+                            </label>
+                            <button type="submit" aria-describedby="person-{{ person.id }}" class="justify-self-start console-chip console-chip-link">{t:impersonation.startBtn}</button>
+                          </form>
+                        </details>
+                      @endif
+                    </div>
+                  @endif
+                </li>
+              @endforeach
+            </ul>
+          @if (list.pages > 1)
+            <nav class="flex flex-wrap gap-3 items-center mt-4" aria-label="{t:adminDesk.pages}">
+              @if (previousHref)
+                <a href="{{ previousHref }}" rel="prev" class="console-chip console-chip-link">{t:farms.previous}</a>
+              @endif
+              <span class="text-[0.84rem] text-[var(--text-2)]">{{ pageText }}</span>
+              @if (nextHref)
+                <a href="{{ nextHref }}" rel="next" class="console-chip console-chip-link">{t:farms.next}</a>
+              @endif
+            </nav>
+          @endif
+          @else
+            <p class="mt-4 console-empty">{t:adminDesk.noMatch}</p>
+          @endif
+        </section>
+      </div>
+    </div>
+  </section>
+@elseif (farmer)
+  @include('console-no-access.stx')
+@else
+  @include('console-signed-out.stx')
+@endif
+
+@endsection

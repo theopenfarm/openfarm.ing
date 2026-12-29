@@ -11,6 +11,7 @@ import { auditHoldingAction } from '../../Support/holding-request'
 /** Staff decisions, on `/dashboard/community`. */
 
 const PAGE = '/dashboard/community'
+const LIST = '/dashboard/directory'
 const GONE = { e: 'gone', status: 409, message: 'That was decided already.' } as const
 
 /** `POST /api/dashboard/community/claims/{id}` with `decision` approve or reject. */
@@ -57,17 +58,19 @@ export const FarmListingDecideAction = new Action({
     const staff = await staffPosting(request)
     if (staff instanceof Response)
       return staff
+    // The list of every farm page has the same buttons, and leads back to itself.
+    const page = request.get('from') === 'directory' ? LIST : PAGE
     const profileId = holdingId(request.getParam('id'))
     const decision = (['approve', 'decline', 'hide', 'restore'] as const).find(value => value === request.get('decision'))
     if (!profileId || !decision || !await decideListing(profileId, decision))
-      return answer(request, PAGE, GONE)
+      return answer(request, page, GONE)
     log.info(`[farms] listing ${profileId}: ${decision} by staff ${staff.id}`)
     // By its town, which the listing names anyway. Without an answer it is simply not on the map.
     if (decision === 'approve')
       await locateListing(profileId)
     if (decision === 'approve' || decision === 'decline')
       await notifyListingDecided(profileId)
-    return answer(request, PAGE, { ok: LISTING_ANSWERS[decision] })
+    return answer(request, page, { ok: LISTING_ANSWERS[decision] })
   },
 })
 

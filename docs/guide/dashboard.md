@@ -36,6 +36,10 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/fields` | Self-service parcel & herd management, IACS/InVeKoS GeoJSON/KML importer, `HI-Tier`/`VVVO` pasture export, and whether hedges may be cut back now (`BNatSchG §39`) |
 | `/dashboard/team` | Who can see and do what: people with access first, a form to give someone a role (`co_manager`, `agronomist`, `contractor`, `night_watch`), a table of what each role may do, taken from the same rules the server enforces, and access that has ended |
 | `/dashboard/profile` | The holding's [public page](/guide/farm-pages): story, photos, products, contact, opening hours, news and answers to reviews, with what is still missing |
+| `/dashboard/admin` | For staff only: their start page. What waits for an answer, the newest visit requests, common tasks and a few numbers about the site |
+| `/dashboard/requests` | For staff only: visits and early access asked for on the contact page, by status, with a note for the team and who changed it last |
+| `/dashboard/directory` | For staff only: every farm page in any state, who runs it, and hiding or restoring it |
+| `/dashboard/people` | For staff only: every account, with an emailed password link and the audited support view |
 | `/dashboard/community` | For staff only: claims on farms, suggested farms and reports waiting for a decision |
 | `/dashboard/integrations` | Named "Alerts & connections". Who is told about an alert and when (quiet hours, deputy, control room), signed outbound webhooks with their delivery ledger, scoped `of_live_...` API keys and, folded away for developers, the live SSE stream, the OpenAPI file and the list of software parts (SBOM) |
 | `/dashboard/portfolio` | All farms side by side, cross-holding urgent findings & security attention panel, each holding from above with open findings by severity, `Hofübergabe` succession DSCR stress-test posture, Ed25519 signed audit bundle export, and (for platform super-admins) searchable `#support-view` audited impersonation with live hash-chained `#audit-trail` preview |
@@ -53,7 +57,7 @@ adopters, developers, volunteers, or emergency responders directly:
 | `/playground/agronomy` | Public agronomy lab: set weather, date, crop state, axle load, and dock charge and run 18 calculators on an example farm |
 | `/trees`, `/trees/{slug}`, `/my-trees` | Public orchard tree adoption catalog, individual tree journal profiles, recurring Stripe-backed tree adoption checkout, and the adopter's subscription & harvest-box portal |
 | `/farms`, `/farms/{slug}`, `/farms/suggest`, `/farms/claim`, `/following` | The [farm directory](/guide/farm-pages): search, a farm's page with news and reviews, suggesting and claiming a farm, and news from the farms somebody follows |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 477 documented operations across 457 paths |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 479 documented operations across 459 paths |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads, 1-tap Mark Rescued controls, and post-mowing fawn release confirmation |
 | `/emergency/{token}` | Expiring zero-login first-responder (`Feuerwehr`, vet, police) pass showing gate coordinates, contact details, water access, chemical store, and battery isolation notes |
 
@@ -256,6 +260,21 @@ those out until one is named.
 
 The rules are in `app/Support/staff-access.ts`. Team pages, API keys and
 calendar links stay with the people of the holding.
+
+### An administrator's own pages
+
+An administrator who owns no farm and works on none lands on `/dashboard/admin`
+instead of `/dashboard`, and the menu shows the team's pages first. The pages of
+a farm appear once they pick one, on `/dashboard/portfolio` or with `?farm=`.
+
+- **Visit requests** come from the contact page. Every administrator gets a
+  notice, and the team's address an email. A status and a note say where each
+  one stands. The person it is about gets the note in their data export.
+- **People** never shows a password. "Email a password link" sends the same
+  email as "Forgot your password?". An administrator gets one that lasts 48
+  hours, and `AuthPrune` keeps it that long.
+
+The rules are in `app/Support/admin/`.
 
 ### Adding and removing administrators
 

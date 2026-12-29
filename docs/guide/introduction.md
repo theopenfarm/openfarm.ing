@@ -112,7 +112,7 @@ for the same reason.
 | [Robotics (`OFR-1`)](/robotics/) | Modular ground rover chassis, toolheads, wiring, safety, ROS/ArduRover configs, and BOM |
 | [Security](/guide/farm-security) | [Farm and property security](/guide/farm-security) and [Cyber-physical security](/guide/cyber-physical-security) |
 | [Agronomy & EU compliance](/guide/agronomy-compliance) | Statutory `DueV`, `PflSchG`, `BienenschutzV`, `TAMG`, `EU CRCF`, and specialty crop compliance engines, plus the [Regulatory compliance matrix](/guide/regulatory-compliance) |
-| [HTTP API & SDK](/guide/api) | 477 documented OpenAPI 3.1 operations across 457 paths, auto-generated TypeScript SDK, signed webhooks, SSE stream, and scoped machine keys |
+| [HTTP API & SDK](/guide/api) | 479 documented OpenAPI 3.1 operations across 459 paths, auto-generated TypeScript SDK, signed webhooks, SSE stream, and scoped machine keys |
 
 The build section exists because the interesting part of this business is not
 the aircraft. Anyone can buy an aircraft. The interesting part is that the

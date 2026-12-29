@@ -12,6 +12,8 @@ const navFeatures = navCatalog ? await navCatalog.displayFeatureGroups() : []
 const navUseCases = navCatalog ? await navCatalog.displayUseCaseGroups() : []
 
 let navHasHolding = false
+// Staff can read every farm. Links into one are for people who have or work on one.
+let navOwnHolding = false
 let navAdoptedCount = 0
 let navUnreadNotifications = 0
 if (navFarmer) {
@@ -19,6 +21,7 @@ if (navFarmer) {
     const navBoard = await import(navPath.join(process.cwd(), 'app/Support/dashboard.ts'))
     const navHoldings = await navBoard.accessibleFarmsFor(Number(navFarmer.id), navFarmer.email, navFarmer.emailVerified)
     navHasHolding = navHoldings.length > 0
+    navOwnHolding = navHoldings.some(holding => holding.accessVia !== 'staff')
   }
   catch {
     navHasHolding = false
@@ -92,6 +95,7 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
             <i class="text-[0.95rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
             <span>{t:nav.dashboard}</span>
           </a>
+          @if (navOwnHolding)
           <a href="/dashboard/fields" class="nav-link" @if (navSignedInSection === 'fields') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-location-01" aria-hidden="true"></i>
             <span>{t:dashboard.fields}</span>
@@ -104,6 +108,7 @@ const navWorkspaceRole = navHasHolding ? 'farmer' : 'adopter'
             <i class="text-[0.95rem] i-hugeicons-tree-01" aria-hidden="true"></i>
             <span>{t:nav.orchardTrees}</span>
           </a>
+          @endif
           <a href="/farms" class="nav-link" @if (navSignedInSection === 'farms') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-store-01" aria-hidden="true"></i>
             <span>{t:nav.farms}</span>

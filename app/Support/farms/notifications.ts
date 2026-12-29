@@ -279,15 +279,15 @@ export async function notifyReportsDecided(settled: readonly number[], formerFar
   })
 }
 
-/** Tell staff that something waits for them on the community page. */
-export async function notifyStaff(kind: 'claim' | 'listing' | 'report', id: number, farmName: string): Promise<void> {
+/** Tell staff that something waits for them: on the community page, or a farmer who asked for a visit. */
+export async function notifyStaff(kind: 'claim' | 'listing' | 'report' | 'visit', id: number, farmName: string): Promise<void> {
   await quietly(`staff notice for ${kind} ${id}`, async () => {
     const staff = await db.unsafe<Row>(`SELECT DISTINCT user_roles.user_id FROM user_roles JOIN roles ON roles.id = user_roles.role_id WHERE roles.name IN (${ADMIN_ROLES.map(() => '?').join(', ')})`, [...ADMIN_ROLES])
     for (const { user_id } of staff) {
       await tell(Number(user_id), {
         type: 'farm.staff',
-        text: copy => ({ title: { claim: copy.staffClaim, listing: copy.staffListing, report: copy.staffReport }[kind], body: farmName }),
-        href: '/dashboard/community',
+        text: copy => ({ title: { claim: copy.staffClaim, listing: copy.staffListing, report: copy.staffReport, visit: copy.staffVisit }[kind], body: farmName }),
+        href: kind === 'visit' ? '/dashboard/requests' : '/dashboard/community',
         sourceKey: `farm.staff:${kind}:${id}`,
         farmName,
       })

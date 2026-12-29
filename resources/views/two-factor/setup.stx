@@ -18,8 +18,10 @@ const localePrefixMatch = /^\/(de|nl)(?:\/|$)/.exec((() => {
 const localePrefix = localePrefixMatch ? `/${localePrefixMatch[1]}` : ''
 
 const farmer = await session.currentUser()
-if (!farmer?.id && typeof redirect === 'function')
-  redirect(`${localePrefix}/login?next=${encodeURIComponent(`${localePrefix}/two-factor/setup`)}`)
+if (!farmer?.id && typeof setResponseStatus === 'function') {
+  setResponseStatus(303)
+  setResponseHeader('Location', `${localePrefix}/login?next=${encodeURIComponent('/two-factor/setup')}`)
+}
 const query = (() => {
   try {
     return new URL(reqUrl || '/two-factor/setup', 'https://openfarm.ing').searchParams
@@ -88,6 +90,9 @@ if (farmer?.id && !farmer.impersonation) {
 const invitedAsAdmin = tfaEnabled && farmer?.emailVerified
   ? await (await import(nodePath.join(process.cwd(), 'app/Support/staff-invitations.ts'))).invitationFor(farmer.email)
   : null
+const isAdmin = tfaEnabled && okCode === 'enabled' && farmer?.id
+  ? await (await import(nodePath.join(process.cwd(), 'app/Support/staff-access.ts'))).isStaff(farmer.id)
+  : false
 
 const title = '{t:pageMeta.twoFactorTitle}'
 const description = '{t:pageMeta.twoFactorDesc}'
@@ -189,6 +194,8 @@ async function copyCodes(codes: string) {
     @endif
     @if (invitedAsAdmin)
       <p class="mt-8"><a href="/account/admin-invitation" class="btn btn-primary">{t:staffAccess.continue}</a></p>
+    @elseif (isAdmin)
+      <p class="mt-8"><a href="/dashboard/admin" class="btn btn-primary">{t:adminDesk.toStart}</a></p>
     @endif
     <div class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <span class="chip">{t:twoFactorSetup.activeChip}</span>

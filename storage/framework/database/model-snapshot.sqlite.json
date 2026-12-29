@@ -113,6 +113,31 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "note",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "handled_by",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "handled_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
           }
         ],
         "indexes": [
@@ -8105,7 +8130,7 @@
       }
     ]
   },
-  "hash": "4d58bed00e6ae609b8710cb373efa611dc2a0d3acc576e7e58035dba10b9b566",
+  "hash": "9a643014453fbe3f5500f6d4d5bcdfe6439741b235a760441ee4ab1b35659164",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-28T20:30:30.479Z"
+  "updatedAt": "2026-12-29T16:38:07.326Z"
 }

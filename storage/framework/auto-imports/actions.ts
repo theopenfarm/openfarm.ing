@@ -150,6 +150,7 @@ export const actions = {
   'Actions/Security/UspaceCheckAction': '../../../app/Actions/Security/UspaceCheckAction.ts',
   'Actions/SendWelcomeEmail': '../../../app/Actions/SendWelcomeEmail.ts',
   'Actions/Staff/StaffAccessActions': '../../../app/Actions/Staff/StaffAccessActions.ts',
+  'Actions/Staff/StaffDeskActions': '../../../app/Actions/Staff/StaffDeskActions.ts',
   'Actions/SubscriberEmailAction': '../../../app/Actions/SubscriberEmailAction.ts',
   'Actions/Team/TeamAccessAction': '../../../app/Actions/Team/TeamAccessAction.ts',
   'Actions/Trees/TreeAdoptionActions': '../../../app/Actions/Trees/TreeAdoptionActions.ts',

@@ -29,7 +29,7 @@ features:
     details: "Every build page gives an open-source-first parts list with EU and US suppliers, and the in-house software that replaces the per-hectare licence."
   - title: OpenAPI 3.1 API & SDK
     icon: 📡
-    details: "477 documented operations across 457 paths, plus an auto-generated TypeScript SDK. Public catalog and demo endpoints are unauthenticated and marked as sample data."
+    details: "479 documented operations across 459 paths, plus an auto-generated TypeScript SDK. Public catalog and demo endpoints are unauthenticated and marked as sample data."
   - title: Honest about the law
     icon: ⚖️
     details: "Aerial application of plant protection products is prohibited by default in the EU. The product shape follows the rules rather than the pitch."
