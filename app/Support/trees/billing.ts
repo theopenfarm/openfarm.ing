@@ -731,8 +731,14 @@ export async function createBillingPortalForUser(userId: number, returnUrl: stri
   if (!user?.stripe_id)
     return { ok: false, message: 'No Stripe customer record is linked to this account yet.' }
 
-  const session = await Payment.billingPortal(String(user.stripe_id), { returnUrl })
-  return { ok: true, url: session.url }
+  try {
+    const session = await Payment.billingPortal(String(user.stripe_id), { returnUrl })
+    return { ok: true, url: session.url }
+  }
+  catch {
+    log.warn('[trees/billing] Stripe billing portal unavailable.')
+    return { ok: false, message: 'Stripe billing portal unavailable.' }
+  }
 }
 
 function adoptionIdFromMetadata(metadata?: Record<string, string | undefined> | null, reference?: string | null): number | null {

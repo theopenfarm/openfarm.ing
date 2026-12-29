@@ -134,6 +134,24 @@ assert.equal(purchase.shipping_name, 'Pia Apfel')
 assert.equal(purchase.provider_subscription_id, subscription.id)
 assert.equal((await db.selectFrom('subscriptions').selectAll().where('user_id', '=', buyer.id).executeTakeFirstOrThrow()).type, 'tree_adoption')
 assert(await db.selectFrom('payment_webhook_events').select(['id']).where('event_id', '=', 'evt_completed').executeTakeFirst())
+const account = await renderPage('my-trees', { locale: 'de', token: buyer.token })
+assert(account.includes('Boskoop') && !account.includes('price_orchard') && !account.includes('stripe (active)'))
+assert(!account.includes('{t:trees.adoptionStatus.canceled}'))
+assert(account.includes('Oktober') && account.includes('/api/trees/billing-portal'))
+const openPortal = () => submit('/api/trees/billing-portal', {}, { token: buyer.token, referer: '/de/my-trees' })
+Object.assign(stripe.billingPortal.configurations, { list: () => [] })
+let portalParams: Record<string, string> = {}
+Object.assign(stripe.billingPortal.sessions, {
+  create: async (params: Record<string, string>) => {
+    portalParams = params
+    return { url: 'https://billing.stripe.com/p/session/test_orchard' }
+  },
+})
+assert.equal((await openPortal()).headers.get('Location'), 'https://billing.stripe.com/p/session/test_orchard')
+assert.equal(portalParams.customer, checkout.customer)
+assert.equal(portalParams.return_url, 'http://localhost/de/my-trees')
+Object.assign(stripe.billingPortal.sessions, { create: async () => { throw new Error('Unavailable') } })
+assert.equal((await openPortal()).headers.get('Location'), '/de/my-trees?e=portal_unavailable')
 const confirmed = await profile('ok=adopted')
 assert(confirmed.includes('{t:trees.okAdopted}') && confirmed.includes('data-print-certificate'))
 
@@ -150,6 +168,8 @@ assert.equal((await release()).status, 503)
 Object.assign(stripe.checkout.sessions, { expire: async () => ({ status: 'expired' }) })
 assert.equal((await release()).status, 200)
 assert.equal((await db.selectFrom('tree_adoptions').select(['status']).where('id', '=', openId).executeTakeFirst())?.status, 'canceled')
+const released = await renderPage('my-trees', { locale: 'de', token: other.token })
+assert(released.includes('{t:myTrees.emptyTitle}') && !released.includes('/api/trees/billing-portal'))
 process.env.APP_ENV = 'production'
 assert.equal(treeBillingStatus().mode, 'unavailable', 'a test key cannot enable live purchases')
 console.log(JSON.stringify({ oracle: 'tree-stripe' }))

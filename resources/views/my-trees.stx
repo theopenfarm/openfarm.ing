@@ -23,13 +23,13 @@ const billingStatus = treeBilling.treeBillingStatus()
 const rawAdoptions = farmer ? await treeCatalog.listUserAdoptions(Number(farmer.id), strings.pageLocale()) : []
 const rawTransactions = farmer ? await treeCatalog.listUserTreeTransactions(Number(farmer.id)) : []
 
-const adoptions = rawAdoptions.map(item => ({
+const adoptions = rawAdoptions.filter(item => item.status !== 'canceled' || item.startedAt).map(item => ({
   ...item,
   icon: treeCatalog.SPECIES_ICONS[item.offering.species],
   displayName: item.treeNickname || item.offering.name,
   priceText: treeBilling.formatTreeAmount(item.unitPriceCents * item.quantity, item.currency),
   intervalLabel: item.billingInterval === 'month' ? copy.trees.perMonth : copy.trees.perYear,
-  periodEndText: item.currentPeriodEnd ? strings.formatDay(item.currentPeriodEnd) : '',
+  periodEndText: item.status !== 'canceled' && item.currentPeriodEnd ? strings.formatDay(item.currentPeriodEnd) : '',
   latestUpdate: item.updates[0]
     ? {
         ...item.updates[0],
@@ -43,14 +43,25 @@ const adoptions = rawAdoptions.map(item => ({
   })),
 }))
 
+const hasStripeSubscription = adoptions.some(item => item.billingMode === 'stripe' && item.providerSubscriptionId)
 const activeCount = adoptions.filter(a => a.status === 'active' || a.status === 'canceling').length
 const upcomingShipments = treeCatalog.countOpenBoxes(rawAdoptions)
 const deliveredShipments = adoptions.reduce((sum, a) => sum + a.shipments.filter(s => s.status === 'delivered').length, 0)
 
-const transactions = rawTransactions.map(tx => ({
-  ...tx,
-  amountText: treeBilling.formatTreeAmount(tx.amount, tx.currency),
-}))
+const bySubscription = new Map(adoptions.filter(item => item.subscriptionId && item.startedAt).map(item => [item.subscriptionId, item]))
+const transactions = rawTransactions.flatMap(tx => {
+  if (!tx.subscriptionId)
+    return [{ ...tx, amountText: treeBilling.formatTreeAmount(tx.amount, tx.currency) }]
+  const item = bySubscription.get(tx.subscriptionId)
+  if (!item)
+    return []
+  return [{
+    ...tx,
+    name: item.displayName,
+    description: copy.trees.adoptionStatus[item.status],
+    amountText: item.priceText + ' ' + item.intervalLabel,
+  }]
+})
 </script>
 
 @layout('layouts/site')
@@ -76,7 +87,7 @@ const transactions = rawTransactions.map(tx => ({
             {t:myTrees.downloadCalendar}
           </a>
         @endif
-        @if (billingStatus.stripeConfigured)
+        @if (billingStatus.stripeConfigured && hasStripeSubscription)
           <form method="POST" action="/api/trees/billing-portal">
             <button type="submit" class="btn btn-ghost">{t:trees.manageBilling}</button>
           </form>

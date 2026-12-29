@@ -937,7 +937,7 @@ export async function getUserAdoptionForOffering(userId: number, offeringId: num
   }, null)
 }
 
-export async function listUserTreeTransactions(userId: number): Promise<Array<{ id: number, name: string, description: string, amount: number, currency: TreeCurrency, type: string, providerId: string }>> {
+export async function listUserTreeTransactions(userId: number): Promise<Array<{ id: number, subscriptionId?: number, name: string, description: string, amount: number, currency: TreeCurrency, type: string, providerId: string }>> {
   return safely(async () => {
     const adoptions = await db
       .selectFrom('tree_adoptions')
@@ -1002,6 +1002,7 @@ export async function listUserTreeTransactions(userId: number): Promise<Array<{ 
       .execute()
     return subs.map(row => ({
       id: Number(row.id),
+      subscriptionId: Number(row.id),
       name: String(row.plan ?? 'Tree adoption'),
       description: `${String(row.provider_type ?? 'local')} (${String(row.provider_status ?? 'active')})`,
       amount: Number(row.unit_price ?? 0) * Math.max(1, Number(row.quantity ?? 1)),

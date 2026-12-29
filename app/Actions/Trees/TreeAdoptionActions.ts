@@ -263,7 +263,7 @@ export const TreeBillingPortalAction = new Action({
     if (!user?.id)
       return wantsHtml(request) ? seeOther('/login?next=/my-trees', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const origin = requestOrigin(request as unknown as { headers?: Headers, url?: string })
+    const origin = normalizedAppUrl(process.env.APP_URL)
     const prefix = localePrefixFromRequest(request)
     const portal = await createBillingPortalForUser(Number(user.id), `${origin}${prefix}/my-trees`)
     if (!portal.ok) {
