@@ -69,9 +69,13 @@ export const CHECKS: Check[] = [
 
 const ROOT = resolve(import.meta.dir, '..')
 
-/** The files git ignores among these. A fresh checkout starts without them, so they are never stale. */
+/**
+ * The files git ignores among these. A fresh checkout starts without them, so
+ * they are never stale. A push from a worktree sets GIT_DIR, with which git takes
+ * `directory` for the top of the project and finds nothing ignored.
+ */
 function ignoredFiles(files: string[], directory: string): Set<string> {
-  const { stdout } = Bun.spawnSync(['git', 'check-ignore', '--stdin'], { cwd: directory, stdin: Buffer.from(files.join('\n')), stdout: 'pipe', stderr: 'ignore' })
+  const { stdout } = Bun.spawnSync(['git', 'check-ignore', '--stdin'], { cwd: directory, stdin: Buffer.from(files.join('\n')), stdout: 'pipe', stderr: 'ignore', env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined } })
   return new Set(stdout.toString().split('\n').filter(Boolean))
 }
 
