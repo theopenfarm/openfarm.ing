@@ -6,6 +6,7 @@ import { syncCommsHqContact } from '../../Support/commshq'
 import { allUseCases } from '../../Support/catalog'
 import type { EnquiryRefusal } from '../../Support/enquiry'
 import { validateEnquiry } from '../../Support/enquiry'
+import { enquirySpam } from '../../Support/form-spam'
 import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 
 /** The JSON caller's explanation; the contact page shows its own, translated. */
@@ -32,12 +33,12 @@ export default new Action({
 
     const html = wantsHtml(request)
 
-    // Honeypot: bots filling the hidden website field get a silent ok without storing.
-    if (String(request.get('website') || '').trim()) {
-      return html
-        ? seeOther('/booked', request)
-        : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.', redirect: localizedLocation('/booked', request) }, { status: 201 })
-    }
+    const accepted = () => html
+      ? seeOther('/booked', request)
+      : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.', redirect: localizedLocation('/booked', request) }, { status: 201 })
+
+    if (enquirySpam(key => request.get(key)))
+      return accepted()
 
     const checked = validateEnquiry(key => request.get(key), (await allUseCases()).map(useCase => useCase.slug))
     if (!checked.ok) {
@@ -82,8 +83,6 @@ export default new Action({
       log.warn(`[DemoRequestAction] CommsHQ contact sync failed: ${error instanceof Error ? error.message : String(error)}`)
     })
 
-    return html
-      ? seeOther('/booked', request)
-      : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.', redirect: localizedLocation('/booked', request) }, { status: 201 })
+    return accepted()
   },
 })

@@ -104,6 +104,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 
 | File | Covers |
 |---|---|
+| `tests/unit/form-spam.test.ts` | Spam screening for visit and newsletter forms |
 | `tests/unit/enquiry.test.ts` | Visit booking and contact form validation |
 | `tests/unit/visit-booking-notice.test.ts` | The team notice mailed for each visit booking, reply-to the farmer |
 | `tests/unit/demo-request-emails.test.ts` | Migration 187 normalising legacy mixed-case visit booking addresses |

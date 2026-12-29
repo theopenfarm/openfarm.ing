@@ -4,6 +4,7 @@ import { log } from '@stacksjs/logging'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { defer, rateLimit } from '@stacksjs/router'
 import { sendSubscriptionConfirmRequest } from '../Mail/SubscriptionConfirmRequest'
+import { publicFormSpam } from '../Support/form-spam'
 import { localePrefixFromRequest, seeOther, wantsHtml } from '../Support/formResponse'
 import { recordNewsletterSignup } from '../Support/newsletter'
 import { siteLocale } from '../Support/translations'
@@ -43,7 +44,7 @@ export default new Action({
     await rateLimit('email-subscribe', 10).per('minute')
 
     // Honeypot: bots filling the hidden website field get a silent ok and nothing is stored.
-    if (String(request.get('website') || '').trim()) {
+    if (publicFormSpam(key => request.get(key))) {
       if (wantsHtml(request))
         return backTo(request, 'ok')
 
@@ -51,7 +52,7 @@ export default new Action({
     }
 
     const email = String(request.get('email') || '').trim().toLowerCase()
-    const source = String(request.get('source') || 'homepage').trim().slice(0, 80)
+    const source = String(request.get('source') || 'homepage').trim()
 
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       if (wantsHtml(request))
@@ -62,7 +63,7 @@ export default new Action({
 
     let outcome: SignupOutcome
     try {
-      outcome = await recordNewsletterSignup(email, source)
+      outcome = await recordNewsletterSignup(email, SOURCE_NAME.test(source) ? source : 'homepage')
     }
     catch (err) {
       // Two signups for one address at once: the other one is sending the request.
