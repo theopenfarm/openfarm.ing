@@ -5609,6 +5609,8 @@
     "notFoundTitle": "Tree profile not found",
     "notFoundBody": "This orchard tree is not listed or has been archived by its farm.",
     "browseOtherTrees": "Browse all trees",
+    "exampleTree": "Example tree",
+    "exampleNotice": "This tree is part of our demonstration orchard. You can read the journal and leave notes. This tree is unavailable for adoption.",
     "pendingHelp": "We are waiting for Stripe to confirm payment. If you have already paid, check the status again shortly.",
     "checkPayment": "Check payment status",
     "continuePayment": "Continue payment",

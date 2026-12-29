@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { db } from '@stacksjs/database'
 import { stripe } from '@stacksjs/payments'
 import { serverResponse } from '@stacksjs/router'
+import { DEMO_ARABLE_TREES } from '../../app/Support/content/demo-arable'
 import { treeBillingStatus } from '../../app/Support/trees/billing'
 import { createTreeOfferingForHolding, readTreeOfferingInput } from '../../app/Support/trees/catalog'
 import { holding, submit, visitor } from '../support/console-visitor'
@@ -12,6 +13,10 @@ import { renderPage } from '../support/render-page'
 assert.equal(process.env.STRIPE_SECRET_KEY, 'sk_test_tree_fixture')
 assert.equal(treeBillingStatus().mode, 'stripe')
 const buyer = await visitor('tree@example.test')
+for (const demo of DEMO_ARABLE_TREES) {
+  const denied = await submit(`/api/trees/${demo.slug}/adopt`, {}, { token: buyer.token, json: true })
+  assert.equal(denied.status, 503)
+}
 const farm = await holding(await visitor('grower@example.test'), 'Orchard', [])
 const fields: Record<string, string> = {
   name: 'Boskoop', species: 'apple', annual_price_eur: '49.90', currency: 'eur',
@@ -144,4 +149,6 @@ assert.equal((await release()).status, 503)
 Object.assign(stripe.checkout.sessions, { expire: async () => ({ status: 'expired' }) })
 assert.equal((await release()).status, 200)
 assert.equal((await db.selectFrom('tree_adoptions').select(['status']).where('id', '=', openId).executeTakeFirst())?.status, 'canceled')
+process.env.APP_ENV = 'production'
+assert.equal(treeBillingStatus().mode, 'unavailable', 'a test key cannot enable live purchases')
 console.log(JSON.stringify({ oracle: 'tree-stripe' }))

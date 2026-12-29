@@ -28,6 +28,7 @@ const entries = profile ? (await discussion.treeNotes(profile.offering.id, contr
 })) : []
 const adoption = farmer && profile ? await treeCatalog.getUserAdoptionForOffering(Number(farmer.id), profile.offering.id) : null
 const billingStatus = treeBilling.treeBillingStatus()
+const exampleTree = treeBilling.demoTree(slug)
 const pageUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const entryResult = qs.queryParam(pageUrl, 'entry')
 const ok = qs.queryParam(pageUrl, 'ok')
@@ -81,7 +82,7 @@ const quantityOptions = tree && tree.remainingSpots > 1
   : []
 const shareUrl = tree ? `https://openfarm.ing/trees/${tree.slug}` : ''
 const hasCustomBreadcrumb = Boolean(tree)
-const extraStructuredData = tree ? structuredData.treeOfferingStructuredDataNodes({ ...tree, checkoutPaused: billingStatus.mode === 'unavailable' }) : []
+const extraStructuredData = tree ? structuredData.treeOfferingStructuredDataNodes({ ...tree, checkoutPaused: exampleTree || billingStatus.mode === 'unavailable' }) : []
 
 const adopterView = adoption
   ? {
@@ -172,7 +173,13 @@ onDestroy(() => {
               @if (tree.treeCode)
                 <span class="chip telemetry">{{ tree.treeCode }}</span>
               @endif
-              <span class="chip telemetry">{{ tree.spotsText }}</span>
+              <span class="chip telemetry">
+                @if (exampleTree)
+                  {t:trees.exampleTree}
+                @else
+                  {{ tree.spotsText }}
+                @endif
+              </span>
             </div>
             <button type="button" data-copy-tree-url="{{ shareUrl }}" data-label-copied="{t:trees.linkCopied}" class="console-chip">
               <i class="text-[0.9rem] i-hugeicons-copy-01" aria-hidden="true"></i>
@@ -520,7 +527,10 @@ onDestroy(() => {
             </p>
             <p class="mt-1 text-[0.86rem] text-[var(--text-2)]">{{ tree.shipmentsText }}</p>
 
-            @if (billingStatus.mode === 'unavailable')
+            @if (exampleTree)
+              <p class="mt-4 text-[0.9rem] text-[var(--text-2)]" role="status">{t:trees.exampleNotice}</p>
+              <a href="#tree-notes" class="mt-4 btn btn-ghost">{t:trees.thread}</a>
+            @elseif (billingStatus.mode === 'unavailable')
               <p class="mt-4 text-[0.9rem] text-[var(--text-2)]" role="status">{t:trees.billingUnavailable}</p>
               <a href="#tree-notes" class="mt-4 btn btn-ghost">{t:trees.thread}</a>
             @elseif (tree.remainingSpots > 0 && tree.status === 'active')

@@ -18,6 +18,7 @@ import {
   subscriptionGrantsAccess,
   subscriptionPeriod,
 } from '@stacksjs/payments'
+import { DEMO_ARABLE_TREES } from '../content/demo-arable'
 import { normalizedAppUrl } from '../formResponse'
 import { publishHoldingEvent } from '../realtime/stream-hub'
 import { isProductionEnv } from '../security/key-material'
@@ -43,14 +44,20 @@ export interface TreeBillingStatus {
  */
 export function treeBillingStatus(): TreeBillingStatus {
   const availability = stripeAvailability()
-  const configured = isStripeConfigured() && availability.key && availability.sdk
+  const live = /^(?:sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY?.trim() ?? '')
+  const configured = isStripeConfigured() && availability.key && availability.sdk && (!isProductionEnv() || live)
   // Checkout must be able to receive payment confirmation before reserving a tree.
-  const unavailable = isProductionEnv() && (!configured || !process.env.STRIPE_WEBHOOK_SECRET?.trim())
+  const unavailable = isProductionEnv() && (!configured || !process.env.STRIPE_WEBHOOK_SECRET?.trim().startsWith('whsec_'))
   return {
     mode: unavailable ? 'unavailable' : configured ? 'stripe' : 'local',
     stripeConfigured: configured,
-    issue: !configured ? describeStripeAvailability(availability) : unavailable ? 'Stripe webhook is not configured.' : null,
+    issue: !configured ? describeStripeAvailability(availability) ?? 'A live Stripe key is required.' : unavailable ? 'Stripe webhook is not configured.' : null,
   }
+}
+
+// Seeded examples have invented harvests. They must never accept real money.
+export function demoTree(slug: string): boolean {
+  return DEMO_ARABLE_TREES.some(example => example.slug === slug)
 }
 
 /** A minor-unit amount as the reader's language writes it: "€89.50", "89,50 €". */
@@ -219,7 +226,7 @@ export async function syncOfferingPaymentProduct(
 
   paymentProductId = await trySyncLocalPaymentProduct(offering, key, paymentProductId, providerProductId)
 
-  if (treeBillingStatus().stripeConfigured) {
+  if (treeBillingStatus().stripeConfigured && !demoTree(String(offering.slug))) {
     const interval = offering.billing_interval === 'month' ? 'month' : 'year'
     const currency = String(offering.currency ?? 'eur').toLowerCase()
     const amountCents = Number(offering.annual_price_cents)
@@ -301,7 +308,7 @@ export async function startTreeAdoptionSubscription(params: {
   const cleanSlug = params.slug.trim().toLowerCase()
   const billing = treeBillingStatus()
   const mode = billing.mode
-  if (mode === 'unavailable')
+  if (mode === 'unavailable' || (mode === 'stripe' && demoTree(cleanSlug)))
     return { ok: false, code: 'billing_unavailable', message: 'New tree subscriptions are temporarily unavailable.' }
 
   if (params.continueId) {

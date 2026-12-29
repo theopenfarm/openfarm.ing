@@ -5609,6 +5609,8 @@
     "notFoundTitle": "Boomprofiel niet gevonden",
     "notFoundBody": "Deze boom is niet beschikbaar of is gearchiveerd door het bedrijf.",
     "browseOtherTrees": "Alle bomen bekijken",
+    "exampleTree": "Voorbeeldboom",
+    "exampleNotice": "Deze boom staat op onze voorbeeldboerderij. U kunt het dagboek lezen en notities maken. U kunt deze boom niet adopteren.",
     "pendingHelp": "We wachten op de betalingsbevestiging van Stripe. Heeft u al betaald? Controleer dan over enkele ogenblikken de status.",
     "checkPayment": "Betalingsstatus controleren",
     "continuePayment": "Doorgaan met betalen",

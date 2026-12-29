@@ -5609,6 +5609,8 @@
     "notFoundTitle": "Baumprofil nicht gefunden",
     "notFoundBody": "Dieser Baum ist nicht gelistet oder wurde vom Betrieb archiviert.",
     "browseOtherTrees": "Alle Bäume ansehen",
+    "exampleTree": "Beispielbaum",
+    "exampleNotice": "Dieser Baum gehört zu unserem Beispielhof. Sie können das Baumtagebuch lesen und Notizen schreiben. Eine Patenschaft ist für diesen Baum nicht möglich.",
     "pendingHelp": "Wir warten noch auf die Zahlungsbestätigung von Stripe. Wenn Sie bereits bezahlt haben, prüfen Sie in Kürze den Status.",
     "checkPayment": "Zahlungsstatus prüfen",
     "continuePayment": "Zahlung fortsetzen",

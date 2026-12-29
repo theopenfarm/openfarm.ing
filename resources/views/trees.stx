@@ -69,6 +69,7 @@ const sortLinks = [
 const farmSlugs = await farmProfiles.publicSlugsOfFarms(rawTrees.map(tree => tree.farmId))
 const trees = rawTrees.map(tree => ({
   ...tree,
+  example: treeBilling.demoTree(tree.slug),
   farmSlug: farmSlugs.get(tree.farmId) ?? '',
   icon: treeCatalog.SPECIES_ICONS[tree.species],
   priceText: treeBilling.formatTreeAmount(tree.annualPriceCents, tree.currency),
@@ -206,7 +207,9 @@ onDestroy(() => releaseSearch?.())
                 {t:trees.species.{{ tree.species }}}
               </span>
               <span class="text-[0.76rem] text-[var(--text-3)] telemetry">
-                @if (tree.remainingSpots > 0)
+                @if (tree.example)
+                  {t:trees.exampleTree}
+                @elseif (tree.remainingSpots > 0)
                   {{ tree.spotsText }}
                 @else
                   {t:trees.fullyAdopted}
@@ -256,7 +259,7 @@ onDestroy(() => releaseSearch?.())
 
           <div class="flex gap-2.5 items-center mt-5 pt-4 border-[var(--line-soft)] border-t">
             <a href="/trees/{{ tree.slug }}" class="flex-1 btn btn-primary">
-              @if (tree.remainingSpots > 0 && billingStatus.mode !== 'unavailable')
+              @if (!tree.example && tree.remainingSpots > 0 && billingStatus.mode !== 'unavailable')
                 {t:trees.viewAndAdopt}
               @else
                 {t:trees.followProfile}
