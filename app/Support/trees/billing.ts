@@ -476,6 +476,7 @@ export async function startTreeAdoptionSubscription(params: {
           mode: 'subscription',
           locale: prefix === '/de' ? 'de' : prefix === '/nl' ? 'nl' : 'en',
           allowed_payment_method_types: ['card'],
+          adaptive_pricing: { enabled: false },
           expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
           line_items: [{ price: productInfo.providerPriceId, quantity }],
           shipping_address_collection: {
