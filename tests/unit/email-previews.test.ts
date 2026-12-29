@@ -29,6 +29,8 @@ describe('the guide page with every email', () => {
     const frames = html.match(/<iframe class="bp-email-rendered"[^>]*>/g) ?? []
     expect(frames).toHaveLength(pages.length)
     expect(frames.filter(frame => !frame.includes('sandbox=""'))).toEqual([])
+    // The live site finds `name/index.html`, and answers `name.html` with a 404.
+    expect(frames.map(frame => frame.match(/ src="([^"]*)"/)?.[1]?.replace(/^.*\/emails\//, '')).sort()).toEqual(pages.map(page => `${page}/index.html`).sort())
     expect(html.match(/class="bp-email-copy"/g)).toHaveLength(pages.length)
   })
 
@@ -40,7 +42,7 @@ describe('the guide page with every email', () => {
 
   it('keeps links in the frames from opening, and the samples out of search engines', () => {
     for (const page of pages) {
-      const html = readFileSync(resolve(ROOT, 'docs/public/emails', page), 'utf8')
+      const html = readFileSync(resolve(ROOT, 'docs/public/emails', page, 'index.html'), 'utf8')
       expect(html, page).toContain('<base target="_blank">')
       expect(html, page).toContain('content="noindex"')
       expect(html, page).not.toContain('<script')

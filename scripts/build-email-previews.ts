@@ -20,9 +20,10 @@ import { consoleUrl } from '../app/Support/notifications/alerts'
  * Writes the emails shown in `docs/guide/emails.md`.
  *
  * Each one is composed by the code that sends it, with made-up facts, and
- * stored as a page under `docs/public/emails/`. The guide names that page in a
- * `preview:` line; the sender, subject and text around it are filled in here
- * too, so nothing about an email is typed by hand.
+ * stored as a page under `docs/public/emails/`. Every page has a folder of its
+ * own, because the live site finds `name/index.html` but not `name.html`. The
+ * guide names that page in a `preview:` line; the sender, subject and text
+ * around it are filled in here too, so nothing about an email is typed by hand.
  *
  * Run it after a change to an email, its text or the shared design:
  * `bun run build:email-previews`. With `--check` it writes nothing and fails
@@ -103,7 +104,7 @@ const tree = { locale: 'en' as const, adopterName: 'Clara Meyer', treeName: 'Nav
 const question = 'Do you still have Boskoop apples in January?\nWe would come by on a Saturday.'
 const passwordLink = `${SITE}/reset-password?token=example`
 
-/** Every email the site sends. The key is the file name, and what `preview:` in the guide points at. */
+/** Every email the site sends. The key is the folder's name, and what `preview:` in the guide points at. */
 const SAMPLES: Record<string, Sample> = {
   'finding': alert({ kind: 'finding', findingId: 412, field: 'Nordfeld', findingKind: 'weed', severity: 'high', label: 'Blackgrass along the north headland' }),
   'frost': alert(frost),
@@ -301,7 +302,7 @@ export async function buildEmailPreviews(): Promise<Map<string, EmailPreview>> {
 }
 
 const FENCE = /^```email\n([\s\S]*?)^```$/gm
-const PREVIEW = /^preview: \/emails\/([a-z-]+)\.html$/m
+const PREVIEW = /^preview: \/emails\/([a-z-]+)\/index\.html$/m
 
 /** The guide with every email's sender, subject and text filled in, and the emails it shows. */
 export function fillGuide(markdown: string, previews: ReadonlyMap<string, EmailPreview>): { markdown: string, shown: string[] } {
@@ -314,7 +315,7 @@ export function fillGuide(markdown: string, previews: ReadonlyMap<string, EmailP
     if (!email)
       throw new Error(`The guide shows "${name}", which is not an email in scripts/build-email-previews.ts.`)
     shown.push(name)
-    return ['```email', `from: ${FROM}`, `to: ${email.to}`, `subject: ${email.subject}`, `preview: /emails/${name}.html`, '---', email.text, '```'].join('\n')
+    return ['```email', `from: ${FROM}`, `to: ${email.to}`, `subject: ${email.subject}`, `preview: /emails/${name}/index.html`, '---', email.text, '```'].join('\n')
   })
   return { markdown: filled, shown }
 }
@@ -333,23 +334,22 @@ if (import.meta.main) {
   if (markdown !== current)
     problems.push('docs/guide/emails.md does not match the emails')
   await mkdir(FOLDER, { recursive: true })
-  const files = new Set([...previews.keys()].map(name => `${name}.html`))
   for (const [name, { html }] of previews) {
-    const file = Bun.file(join(FOLDER, `${name}.html`))
+    const file = Bun.file(join(FOLDER, name, 'index.html'))
     if (await file.exists() && await file.text() === html)
       continue
     if (check)
-      problems.push(`docs/public/emails/${name}.html is out of date`)
+      problems.push(`docs/public/emails/${name}/index.html is out of date`)
     else
       await Bun.write(file, html)
   }
   for (const file of await readdir(FOLDER)) {
-    if (files.has(file))
+    if (previews.has(file))
       continue
     if (check)
       problems.push(`docs/public/emails/${file} belongs to no email`)
     else
-      await rm(join(FOLDER, file))
+      await rm(join(FOLDER, file), { recursive: true })
   }
   if (!check)
     await Bun.write(GUIDE, markdown)

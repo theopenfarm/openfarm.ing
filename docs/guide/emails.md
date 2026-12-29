@@ -52,7 +52,7 @@ incident is raised.
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Intruder at Landgut Weidenhof
-preview: /emails/incident.html
+preview: /emails/incident/index.html
 ---
 Intruder at Landgut Weidenhof
 
@@ -75,7 +75,7 @@ why it reached them.
 from: Open Farming <hello@openfarm.ing>
 to: maren@landgut-weidenhof.example
 subject: Intruder at Landgut Weidenhof
-preview: /emails/incident-deputy.html
+preview: /emails/incident-deputy/index.html
 ---
 Intruder at Landgut Weidenhof
 
@@ -107,7 +107,7 @@ give the alarm away.
 from: Open Farming <hello@openfarm.ing>
 to: maren@landgut-weidenhof.example
 subject: Silent coercion alarm at Landgut Weidenhof
-preview: /emails/duress.html
+preview: /emails/duress/index.html
 ---
 Silent coercion alarm at Landgut Weidenhof
 
@@ -124,7 +124,7 @@ You receive this email because Landgut Weidenhof named you as its deputy for ale
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Lone worker overdue at Landgut Weidenhof
-preview: /emails/lone-worker.html
+preview: /emails/lone-worker/index.html
 ---
 Lone worker overdue at Landgut Weidenhof
 
@@ -147,7 +147,7 @@ You receive this email as the owner of Landgut Weidenhof on Open Farming. Quiet 
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Emergency halt at Landgut Weidenhof
-preview: /emails/halt.html
+preview: /emails/halt/index.html
 ---
 Emergency halt at Landgut Weidenhof
 
@@ -166,7 +166,7 @@ You receive this email as the owner of Landgut Weidenhof on Open Farming. Quiet 
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Sensors offline at Landgut Weidenhof
-preview: /emails/sensors-offline.html
+preview: /emails/sensors-offline/index.html
 ---
 Sensors offline at Landgut Weidenhof
 
@@ -191,7 +191,7 @@ that should not wait.
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: High-severity finding: Blackgrass along the north headland at Landgut Weidenhof
-preview: /emails/finding.html
+preview: /emails/finding/index.html
 ---
 High-severity finding: Blackgrass along the north headland at Landgut Weidenhof
 
@@ -216,7 +216,7 @@ An amber strip marks a notice: something is ahead, and there is time to act.
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Frost expected tonight at Landgut Weidenhof
-preview: /emails/frost.html
+preview: /emails/frost/index.html
 ---
 Frost expected tonight at Landgut Weidenhof
 
@@ -239,7 +239,7 @@ The same warning in German:
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Frost heute Nacht erwartet: Landgut Weidenhof
-preview: /emails/frost-de.html
+preview: /emails/frost-de/index.html
 ---
 Frost heute Nacht erwartet: Landgut Weidenhof
 
@@ -260,7 +260,7 @@ And in Dutch:
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Vannacht vorst verwacht: Landgut Weidenhof
-preview: /emails/frost-nl.html
+preview: /emails/frost-nl/index.html
 ---
 Vannacht vorst verwacht: Landgut Weidenhof
 
@@ -283,7 +283,7 @@ U ontvangt deze e-mail als eigenaar van Landgut Weidenhof op Open Farming. Still
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Herd move aborted at Landgut Weidenhof
-preview: /emails/move-aborted.html
+preview: /emails/move-aborted/index.html
 ---
 Herd move aborted at Landgut Weidenhof
 
@@ -303,7 +303,7 @@ You receive this email as the owner of Landgut Weidenhof on Open Farming. Quiet 
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: No report from a herd drive at Landgut Weidenhof
-preview: /emails/move-overdue.html
+preview: /emails/move-overdue/index.html
 ---
 No report from a herd drive at Landgut Weidenhof
 
@@ -324,7 +324,7 @@ You receive this email as the owner of Landgut Weidenhof on Open Farming. Quiet 
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Animals missing at Landgut Weidenhof
-preview: /emails/animals-missing.html
+preview: /emails/animals-missing/index.html
 ---
 Animals missing at Landgut Weidenhof
 
@@ -351,7 +351,7 @@ them make one email.
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Something needs looking after at Landgut Weidenhof
-preview: /emails/upkeep.html
+preview: /emails/upkeep/index.html
 ---
 Something needs looking after at Landgut Weidenhof
 
@@ -376,7 +376,7 @@ Goes out on Monday morning, and only when there is something to report.
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Landgut Weidenhof: your week up to 15 Jun 2026
-preview: /emails/weekly.html
+preview: /emails/weekly/index.html
 ---
 Landgut Weidenhof: your week up to 15 Jun 2026
 
@@ -409,7 +409,7 @@ Unsubscribe: https://openfarm.ing/unsubscribe?token=example
 from: Open Farming <hello@openfarm.ing>
 to: clara@mail.example
 subject: Your tree adoption is active: Navelina Orange #14
-preview: /emails/tree-adopted.html
+preview: /emails/tree-adopted/index.html
 ---
 Your orchard tree adoption is active
 
@@ -434,7 +434,7 @@ Manage shipping details or subscription renewals anytime in My Trees.
 from: Open Farming <hello@openfarm.ing>
 to: lucia@finca-sol.example
 subject: New tree subscriber: Navelina Orange #14
-preview: /emails/tree-subscriber.html
+preview: /emails/tree-subscriber/index.html
 ---
 New orchard tree subscription
 
@@ -456,7 +456,7 @@ Open Farming automatically updates available tree spots and schedules annual har
 from: Open Farming <hello@openfarm.ing>
 to: clara@mail.example
 subject: Orchard journal from Navelina Orange #14: Spring bloom
-preview: /emails/tree-journal.html
+preview: /emails/tree-journal/index.html
 ---
 Spring bloom
 
@@ -479,7 +479,7 @@ You are receiving this update because you have an active adoption for this tree.
 from: Open Farming <hello@openfarm.ing>
 to: clara@mail.example
 subject: Harvest box shipped: Navelina Orange #14 (Winter 2026)
-preview: /emails/tree-shipped.html
+preview: /emails/tree-shipped/index.html
 ---
 Your harvest box is on its way
 
@@ -511,7 +511,7 @@ read its mail.
 from: Open Farming <hello@openfarm.ing>
 to: info@hof-gruenwald.example
 subject: Your code for Hof Grünwald on Open Farming
-preview: /emails/farm-code.html
+preview: /emails/farm-code/index.html
 ---
 Your code for Hof Grünwald on Open Farming
 
@@ -530,7 +530,7 @@ You get this email because this address was given on openfarm.ing.
 from: Open Farming <hello@openfarm.ing>
 to: olga@hof-gruenwald.example
 subject: Hof Grünwald is yours to run on Open Farming
-preview: /emails/farm-claim-approved.html
+preview: /emails/farm-claim-approved/index.html
 ---
 Hof Grünwald is yours to run on Open Farming
 
@@ -551,7 +551,7 @@ When staff write a reason, it takes the place of the second paragraph.
 from: Open Farming <hello@openfarm.ing>
 to: olga@hof-gruenwald.example
 subject: Your claim on Hof Grünwald
-preview: /emails/farm-claim-declined.html
+preview: /emails/farm-claim-declined/index.html
 ---
 Your claim on Hof Grünwald
 
@@ -570,7 +570,7 @@ You get this email because this address was given on openfarm.ing.
 from: Open Farming <hello@openfarm.ing>
 to: olga@hof-gruenwald.example
 subject: A question for Hof Grünwald
-preview: /emails/farm-question.html
+preview: /emails/farm-question/index.html
 ---
 A question for Hof Grünwald
 
@@ -592,7 +592,7 @@ You get this email because you run the page of Hof Grünwald. To stop these emai
 from: Open Farming <hello@openfarm.ing>
 to: greta@mail.example
 subject: Hof Grünwald answered your question
-preview: /emails/farm-answer.html
+preview: /emails/farm-answer/index.html
 ---
 Hof Grünwald answered your question
 
@@ -613,7 +613,7 @@ You get this email because this address was given on openfarm.ing.
 from: Open Farming <hello@openfarm.ing>
 to: greta@mail.example
 subject: Your report about Hof Grünwald
-preview: /emails/farm-report.html
+preview: /emails/farm-report/index.html
 ---
 Your report about Hof Grünwald
 
@@ -632,7 +632,7 @@ You get this email because this address was given on openfarm.ing.
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: You have access to Landgut Weidenhof on Open Farming
-preview: /emails/team-invitation.html
+preview: /emails/team-invitation/index.html
 ---
 You have been given access to a farm
 
@@ -654,7 +654,7 @@ If you do not know the sender, you can ignore this email.
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: You are invited to help run Open Farming
-preview: /emails/admin-invitation.html
+preview: /emails/admin-invitation/index.html
 ---
 You are invited to help run Open Farming
 
@@ -675,7 +675,7 @@ If you do not know the sender, you can ignore this email. Nothing happens unless
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: Welcome to Open Farming
-preview: /emails/welcome.html
+preview: /emails/welcome/index.html
 ---
 Your account is ready
 
@@ -696,7 +696,7 @@ If you did not create an Open Farming account, reply to this email and we will r
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: Confirm your Open Farming email address
-preview: /emails/verify-address.html
+preview: /emails/verify-address/index.html
 ---
 Confirm your email address
 
@@ -722,7 +722,7 @@ strangers. The account holder hears it instead.
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: You already have a Open Farming account
-preview: /emails/account-exists.html
+preview: /emails/account-exists/index.html
 ---
 You already have an account
 
@@ -741,7 +741,7 @@ If this was not you, you can ignore this email. Whoever tried was not told that 
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: Reset your Open Farming password
-preview: /emails/password-reset.html
+preview: /emails/password-reset/index.html
 ---
 Reset your password
 
@@ -766,7 +766,7 @@ For an account that somebody else created.
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: Choose your Open Farming password
-preview: /emails/password-first.html
+preview: /emails/password-first/index.html
 ---
 Choose your password
 
@@ -795,7 +795,7 @@ https://openfarm.ing/reset-password?token=example
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: Choose your Open Farming password
-preview: /emails/password-administrator.html
+preview: /emails/password-administrator/index.html
 ---
 Choose your password
 
@@ -828,7 +828,7 @@ Sent after a change on the account page and after a reset.
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: Your Open Farming password was changed
-preview: /emails/password-changed.html
+preview: /emails/password-changed/index.html
 ---
 Your password was changed
 
@@ -848,7 +848,7 @@ is used.
 from: Open Farming <hello@openfarm.ing>
 to: anna@new.example
 subject: Confirm your new Open Farming email address
-preview: /emails/address-change.html
+preview: /emails/address-change/index.html
 ---
 Confirm your new email address
 
@@ -873,7 +873,7 @@ Goes to the old address, so nobody can move an account away unnoticed.
 from: Open Farming <hello@openfarm.ing>
 to: anna@mail.example
 subject: Your Open Farming email address was changed
-preview: /emails/address-changed.html
+preview: /emails/address-changed/index.html
 ---
 Your email address was changed
 
@@ -894,7 +894,7 @@ Sent from the notification settings, to check that emails arrive.
 from: Open Farming <hello@openfarm.ing>
 to: henrik@landgut-weidenhof.example
 subject: Test notification from Open Farming
-preview: /emails/test.html
+preview: /emails/test/index.html
 ---
 Test notification from Open Farming
 
@@ -911,7 +911,7 @@ https://openfarm.ing/dashboard/notifications
 from: Open Farming <hello@openfarm.ing>
 to: greta@mail.example
 subject: Confirm your Open Farming waitlist signup
-preview: /emails/waitlist-confirm.html
+preview: /emails/waitlist-confirm/index.html
 ---
 Confirm your email address
 
@@ -930,7 +930,7 @@ If this was not you, ignore this email. Nothing is sent to this address unless i
 from: Open Farming <hello@openfarm.ing>
 to: greta@mail.example
 subject: You are on the Open Farming waitlist
-preview: /emails/waitlist-welcome.html
+preview: /emails/waitlist-welcome/index.html
 ---
 You are on the early access waitlist
 
@@ -953,7 +953,7 @@ You received this email because greta@mail.example joined the waitlist at https:
 from: Open Farming <hello@openfarm.ing>
 to: the Open Farming team
 subject: Visit booked: Jan Jansen (Jansen Fruit)
-preview: /emails/visit.html
+preview: /emails/visit/index.html
 ---
 Visit booked: Jan Jansen (Jansen Fruit)
 
