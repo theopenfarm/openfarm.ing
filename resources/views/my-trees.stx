@@ -118,6 +118,10 @@ const transactions = rawTransactions.map(tx => ({
         @foreach (adoptions as item)
           <article class="flex flex-col justify-between p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[18px]">
             <div>
+              <figure class="orchard-photo">
+                <img src="/images/trees/{{ item.offering.species }}.webp" alt="{t:trees.species.{{ item.offering.species }}}" width="612" height="378" loading="lazy" decoding="async">
+                <figcaption>{t:trees.illustration}</figcaption>
+              </figure>
               <div class="flex flex-wrap gap-2 items-center justify-between">
                 <span class="chip">
                   <i class="text-[0.9rem] text-[var(--accent)] {{ item.icon }}" aria-hidden="true"></i>
@@ -130,7 +134,7 @@ const transactions = rawTransactions.map(tx => ({
                 <a href="/trees/{{ item.offering.slug }}" class="no-underline hover:text-[var(--accent)]">{{ item.displayName }}</a>
               </h2>
               <p class="mt-1 text-[0.84rem] text-[var(--text-3)]">
-                {{ item.offering.name }} - {{ item.offering.farmName }}@if (item.offering.region) , {{ item.offering.region }}@endif
+                {{ item.offering.name }} - {{ item.offering.farmName }}@if (item.offering.region), {{ item.offering.region }}@endif
               </p>
 
               <p class="mt-3 font-semibold text-[0.9rem] telemetry">

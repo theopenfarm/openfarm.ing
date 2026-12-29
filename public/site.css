@@ -2388,3 +2388,21 @@ html.dark .tech-diagram .td-label-muted {
 
 [data-search-results][aria-busy='true'] { opacity: 0.65; cursor: progress; }
 form[data-live-search] input[type='search'] { min-width: min(100%, 14rem); max-width: 100%; }
+
+.orchard-photo {
+  margin: -1.5rem -1.5rem 0.85rem;
+  overflow: hidden;
+  border-radius: 10px 10px 0 0;
+}
+.orchard-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.1;
+  object-fit: cover;
+}
+.orchard-photo figcaption {
+  margin: 0.35rem 1.5rem 0;
+  font-size: 0.72rem;
+  color: var(--text-3);
+}

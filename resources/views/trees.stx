@@ -192,6 +192,10 @@ onDestroy(() => releaseSearch?.())
       @foreach (trees as tree)
         <article class="flex flex-col justify-between p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
           <div>
+            <figure class="orchard-photo">
+              <img src="/images/trees/{{ tree.species }}.webp" alt="{t:trees.species.{{ tree.species }}}" width="612" height="378" loading="lazy" decoding="async">
+              <figcaption>{t:trees.illustration}</figcaption>
+            </figure>
             <div class="flex flex-wrap gap-2 items-center justify-between">
               <span class="chip">
                 <i class="text-[0.9rem] text-[var(--accent)] {{ tree.icon }}" aria-hidden="true"></i>
@@ -211,7 +215,7 @@ onDestroy(() => releaseSearch?.())
             </h2>
 
             <p class="mt-1 text-[0.84rem] text-[var(--text-3)]">
-              @if (tree.farmSlug)<a href="/farms/{{ tree.farmSlug }}" class="text-[var(--text-2)]">{{ tree.farmName }}</a>@else{{ tree.farmName }}@endif@if (tree.region) , {{ tree.region }}@endif
+              @if (tree.farmSlug)<a href="/farms/{{ tree.farmSlug }}" class="text-[var(--text-2)]">{{ tree.farmName }}</a>@else{{ tree.farmName }}@endif@if (tree.region), {{ tree.region }}@endif
               @if (tree.variety) - {{ tree.variety }}@endif
             </p>
 

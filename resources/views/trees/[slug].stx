@@ -148,6 +148,10 @@ onDestroy(() => {
     <div class="grid gap-8 lg:grid-cols-[1.25fr_0.9fr] lg:items-start mt-5">
       <div class="space-y-6">
         <header class="p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <figure class="orchard-photo">
+            <img src="/images/trees/{{ tree.species }}.webp" alt="{t:trees.species.{{ tree.species }}}" width="612" height="378" fetchpriority="high" decoding="async">
+            <figcaption>{t:trees.illustration}</figcaption>
+          </figure>
           <div class="flex flex-wrap gap-2 items-center justify-between">
             <div class="flex flex-wrap gap-2 items-center">
               <span class="chip">
@@ -170,7 +174,7 @@ onDestroy(() => {
 
           <h1 class="mt-4 leading-[1.08] text-[1.9rem] sm:text-[2.4rem]">{{ tree.name }}</h1>
           <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">
-            @if (farmSlug)<a href="/farms/{{ farmSlug }}">{{ tree.farmName }}</a>@else{{ tree.farmName }}@endif@if (tree.region) , {{ tree.region }}@endif
+            @if (farmSlug)<a href="/farms/{{ farmSlug }}">{{ tree.farmName }}</a>@else{{ tree.farmName }}@endif@if (tree.region), {{ tree.region }}@endif
             @if (tree.fieldName) - {{ tree.fieldName }}@endif
           </p>
 
