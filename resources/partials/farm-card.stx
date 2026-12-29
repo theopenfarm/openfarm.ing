@@ -14,7 +14,7 @@ const cardPicture = farm.cover ? cardPhotos.photoHref(farm.slug, farm.cover.id, 
 const cardSet = farm.cover ? cardPhotos.photoSrcset(farm.slug, farm.cover.id) : ''
 const cardSizes = cardWide ? '(min-width: 640px) 400px, 100vw' : '(min-width: 1024px) 390px, (min-width: 640px) 50vw, 100vw'
 const cardAlt = farm.cover ? farm.cover.caption : ''
-const cardPlace = cardPresent.placeText(farm)
+const cardPlace = [cardPresent.placeText(farm), farm.distanceKm ? cardStrings.fillPlaceholders(cardCopy.farms.kmAway, { km: farm.distanceKm }) : ''].filter(Boolean).join(', ')
 const cardProducts = farm.products.slice(0, 5).join(', ')
 const cardOffers = farm.offers.slice(0, 3).map(id => ({ id, icon: cardFields.OFFER_ICONS[id] }))
 const cardClaim = cardProfiles.canBeClaimed(farm)

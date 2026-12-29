@@ -8,8 +8,8 @@ import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { queryFallback } from '../query-fallback'
 import { inTransaction } from '../transaction'
 import { choices, FARM_AMENITIES, FARM_OFFERS, FARM_PRACTICES, openingHours, products, slugBase, specialDays } from './fields'
-import { publicLocation } from './location'
 import { farmClock, isOpenNow } from './hours'
+import { distanceKm, publicLocation } from './location'
 import { catalogOf } from './products'
 import { answeredQuestions } from './questions'
 import { reviewsOf, visitorPhotosOf } from './reviews'
@@ -196,6 +196,8 @@ export interface FarmSearch {
   rating?: number
   /** Open at this moment, by the hours the farm gave. */
   open?: boolean
+  /** Has something that is in season this month and not sold out. */
+  fresh?: boolean
   /** Only listings waiting for their farm. */
   unclaimed?: boolean
   sort?: FarmSort
@@ -218,6 +220,7 @@ export function readFarmSearch(get: (key: string) => unknown): FarmSearch {
     category: word('category'),
     ...(rating >= 1 && rating <= 5 ? { rating } : {}),
     open: word('open') === '1',
+    fresh: word('fresh') === '1',
     unclaimed: word('unclaimed') === '1',
     sort: FARM_SORTS.find(id => id === word('sort')) ?? 'newest',
     page: Math.trunc(Number(word('page'))) || 1,
@@ -259,16 +262,19 @@ export async function searchFarms(search: FarmSearch = {}, now = new Date()): Pr
     const [rows, rated, sold] = await Promise.all([
       db.unsafe<Row>(`SELECT * FROM farm_profiles WHERE ${PUBLIC_PROFILES} ORDER BY published_at DESC, id DESC`),
       db.unsafe<Row>('SELECT farm_profile_id, COUNT(*) AS total, AVG(rating) AS mean FROM farm_reviews WHERE farm_product_id = 0 AND hidden_at IS NULL GROUP BY farm_profile_id'),
-      db.unsafe<Row>('SELECT farm_profile_id, name, category FROM farm_products WHERE hidden_at IS NULL AND removed_at IS NULL'),
+      db.unsafe<Row>('SELECT farm_profile_id, name, category, season, availability FROM farm_products WHERE hidden_at IS NULL AND removed_at IS NULL'),
     ])
     const all = rows.map(profileFromRow)
     const ratings = new Map(rated.map(row => [Number(row.farm_profile_id), { mean: Number(row.mean), count: Number(row.total) }]))
-    const goods = new Map<number, { names: string[], categories: Set<string> }>()
+    const month = Number(farmClock(now).date.slice(5, 7))
+    const goods = new Map<number, { names: string[], categories: Set<string>, fresh: Set<string> }>()
     for (const row of sold) {
       const id = Number(row.farm_profile_id)
-      const held = goods.get(id) ?? { names: [], categories: new Set<string>() }
+      const held = goods.get(id) ?? { names: [], categories: new Set<string>(), fresh: new Set<string>() }
       held.names.push(text(row.name))
       held.categories.add(text(row.category))
+      if (row.availability === 'available' && inSeason(text(row.season).split(',').map(Number), month))
+        held.fresh.add(text(row.category))
       goods.set(id, held)
     }
     const categories: Partial<Record<ProductCategory, number>> = {}
@@ -289,6 +295,9 @@ export async function searchFarms(search: FarmSearch = {}, now = new Date()): Pr
       if (search.amenity && !farm.amenities.some(id => id === search.amenity))
         return false
       if (search.category && !goods.get(farm.id)?.categories.has(search.category))
+        return false
+      // With a kind of product as well, it is that one that has to be in season.
+      if (search.fresh && !(search.category ? goods.get(farm.id)?.fresh.has(search.category) : goods.get(farm.id)?.fresh.size))
         return false
       if (search.rating && (ratings.get(farm.id)?.mean ?? 0) < search.rating)
         return false
@@ -385,6 +394,34 @@ export async function upcomingEvents(profileIds: readonly number[] | null, limit
     WHERE p.kind = 'event' AND p.hidden_at IS NULL AND p.happens_on >= ? AND ${profileIds ? `p.farm_profile_id IN (${profileIds.map(() => '?').join(', ')})` : 'f.source <> \'sample\''}
     ORDER BY p.happens_on, COALESCE(p.starts_at, ''), p.id LIMIT ?`, [farmClock(now).date, ...(profileIds ?? []), Math.max(1, Math.min(100, limit))])
   return rows.map(postFromRow)
+}
+
+/** Whether a product with these months is in season. One without months is sold all year, and is never told as fresh. */
+export function inSeason(season: readonly number[], month: number): boolean {
+  return season.includes(month)
+}
+
+/** Farther than this is not a trip for eggs. */
+const NEARBY_KM = 60
+
+/**
+ * The published farms closest to this one. Measured between what both show on
+ * the map, so the distance tells nothing about a farm that shows only its area.
+ */
+export async function nearbyFarms(profile: Pick<FarmProfileRecord, 'id' | 'location'>, limit = 3): Promise<(FarmCard & { distanceKm: number })[]> {
+  const from = profile.location
+  if (!from)
+    return []
+  return safely(async () => {
+    const rows = await db.unsafe<Row>(`SELECT * FROM farm_profiles WHERE ${PUBLIC_PROFILES} AND latitude IS NOT NULL AND id <> ?`, [profile.id])
+    const near = rows.map(profileFromRow)
+      .flatMap(farm => farm.location ? [{ farm, km: distanceKm(from, farm.location) }] : [])
+      .filter(({ km }) => km <= NEARBY_KM)
+      .sort((a, b) => a.km - b.km)
+      .slice(0, limit)
+    const cards = await toCards(near.map(({ farm }) => farm))
+    return cards.map((card, index) => ({ ...card, distanceKm: Math.max(1, Math.round(near[index]!.km)) }))
+  }, [])
 }
 
 async function pageOf(profile: FarmProfileRecord, options: { hidden?: boolean, drafts?: boolean, reviews?: ReviewQuery } = {}): Promise<FarmPage> {

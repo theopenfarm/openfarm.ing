@@ -10,6 +10,9 @@ const goodsPrice = goodsPresent.priceText(product.priceCents, product.unit)
 const goodsIcon = goodsFields.CATEGORY_ICONS[product.category]
 const goodsMonths = goodsPresent.seasonText(product.season)
 const goodsSeason = goodsMonths ? goodsStrings.fillPlaceholders(goodsCopy.farms.season, { months: goodsMonths }) : ''
+const goodsClock = await import(goodsPath.join(process.cwd(), 'app/Support/farms/hours.ts'))
+const goodsProfiles = await import(goodsPath.join(process.cwd(), 'app/Support/farms/profiles.ts'))
+const goodsFresh = product.availability === 'available' && goodsProfiles.inSeason(product.season, Number(goodsClock.farmClock(new Date()).date.slice(5, 7)))
 const goodsCount = product.reviewCount > 0 ? goodsStrings.countText(product.reviewCount, goodsCopy.farms.productReviewsOne, goodsCopy.farms.productReviewsOther) : ''
 const goodsRating = product.rating === null ? '' : goodsStrings.fillPlaceholders(goodsCopy.farms.starsAria, { rating: product.rating })
 </script>
@@ -35,6 +38,9 @@ const goodsRating = product.rating === null ? '' : goodsStrings.fillPlaceholders
     @endif
     <p class="flex flex-wrap gap-x-3 gap-y-1 m-0 mt-2.5 text-[0.82rem] text-[var(--text-3)]">
       <strong class="{{ product.availability === 'available' ? 'text-[var(--crop)]' : 'text-[var(--text-2)]' }}">{t:farms.availability.{{ product.availability }}}</strong>
+      @if (goodsFresh)
+        <strong class="text-[var(--accent)]">{t:farms.inSeasonNow}</strong>
+      @endif
       @if (goodsSeason)
         <span>{{ goodsSeason }}</span>
       @endif

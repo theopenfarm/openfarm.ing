@@ -32,7 +32,7 @@ const search = {
 const result = await profiles.searchFarms(search)
 // What the address of this search holds, with some of it changed.
 const address = (change = {}) => {
-  const now = { q: search.query, category: search.category, region: search.region, offer: search.offer, practice: search.practice, amenity: search.amenity, rating: search.rating ? String(search.rating) : '', open: search.open ? '1' : '', unclaimed: search.unclaimed ? '1' : '', sort: search.sort === 'newest' ? '' : search.sort, ...change }
+  const now = { q: search.query, category: search.category, region: search.region, offer: search.offer, practice: search.practice, amenity: search.amenity, rating: search.rating ? String(search.rating) : '', open: search.open ? '1' : '', fresh: search.fresh ? '1' : '', unclaimed: search.unclaimed ? '1' : '', sort: search.sort === 'newest' ? '' : search.sort, ...change }
   return new URLSearchParams(Object.entries(now).filter(([, value]) => value)).toString()
 }
 const hrefFor = (change) => {
@@ -46,6 +46,7 @@ const categories = fields.PRODUCT_CATEGORIES
   .filter(id => result.categories[id] || id === search.category)
   .map(id => ({ id, icon: fields.CATEGORY_ICONS[id], on: id === search.category, href: hrefFor({ category: id === search.category ? '' : id }), count: strings.countText(result.categories[id] ?? 0, copy.farms.categoryCountOne, copy.farms.categoryCountOther) }))
 const openHref = hrefFor({ open: search.open ? '' : '1' })
+const freshHref = hrefFor({ fresh: search.fresh ? '' : '1' })
 const ratings = [4, 3, 2].map(count => ({ count, text: strings.fillPlaceholders(copy.farms.ratingFrom, { count }) }))
 const first = (result.page - 1) * profiles.FARMS_PER_PAGE
 const farms = result.farms.map((farm, index) => ({ ...farm, mark: farm.location ? first + index + 1 : 0 }))
@@ -107,6 +108,9 @@ onDestroy(() => {
     @endif
     @if (search.open)
       <input type="hidden" name="open" value="1">
+    @endif
+    @if (search.fresh)
+      <input type="hidden" name="fresh" value="1">
     @endif
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] lg:items-end">
       <label class="grid gap-1 sm:col-span-2 lg:col-span-1 text-[0.82rem]">
@@ -204,6 +208,7 @@ onDestroy(() => {
       <a href="#map" class="lg:hidden btn btn-ghost"><i class="i-hugeicons-maps" aria-hidden="true"></i>{t:farms.mapTitle}</a>
     @endif
     <a href="{{ openHref }}" rel="nofollow" @if (search.open) aria-current="true" @endif class="btn {{ search.open ? 'btn-primary' : 'btn-ghost' }}"><i class="i-hugeicons-clock-01" aria-hidden="true"></i>{t:farms.openOnly}</a>
+    <a href="{{ freshHref }}" rel="nofollow" @if (search.fresh) aria-current="true" @endif class="btn {{ search.fresh ? 'btn-primary' : 'btn-ghost' }}"><i class="i-hugeicons-plant-01" aria-hidden="true"></i>{t:farms.freshOnly}</a>
     @if (filtered)
       <a href="/farms" class="text-[0.88rem] text-[var(--accent)]">{t:farms.clear}</a>
     @endif
