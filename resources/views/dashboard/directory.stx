@@ -104,21 +104,26 @@ const errorText = qs.queryParam(pageUrl, 'e') === 'gone' ? '{t:farmCommunity.err
                     <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{{ farm.place }}</p>
                     <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)] break-words">@if (farm.runBy){t:adminDesk.runBy} {{ farm.runBy }}@else{t:adminDesk.runByNobody}@endif · {{ farm.activity }}</p>
                   </div>
-                  @if (farm.status === 'pending')
-                    <a href="/dashboard/community#listings-title" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:adminDesk.check}</a>
-                  @elseif (farm.status === 'published')
-                    <form method="POST" action="/api/dashboard/community/listings/{{ farm.id }}" data-confirm="{t:adminDesk.hideConfirm}">
-                      <input type="hidden" name="decision" value="hide">
-                      <input type="hidden" name="from" value="directory">
-                      <button type="submit" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:adminDesk.hidePage}</button>
-                    </form>
-                  @elseif (farm.status === 'hidden')
-                    <form method="POST" action="/api/dashboard/community/listings/{{ farm.id }}">
-                      <input type="hidden" name="decision" value="restore">
-                      <input type="hidden" name="from" value="directory">
-                      <button type="submit" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:farmCommunity.restore}</button>
-                    </form>
-                  @endif
+                  <div class="flex flex-wrap gap-2 items-center">
+                    @if (farm.holdingId)
+                      <a href="/dashboard?farm={{ farm.holdingId }}" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:adminDesk.taskLook}</a>
+                    @endif
+                    @if (farm.status === 'pending')
+                      <a href="/dashboard/community#listings-title" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:adminDesk.check}</a>
+                    @elseif (farm.status === 'published')
+                      <form method="POST" action="/api/dashboard/community/listings/{{ farm.id }}" data-confirm="{t:adminDesk.hideConfirm}">
+                        <input type="hidden" name="decision" value="hide">
+                        <input type="hidden" name="from" value="directory">
+                        <button type="submit" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:adminDesk.hidePage}</button>
+                      </form>
+                    @elseif (farm.status === 'hidden')
+                      <form method="POST" action="/api/dashboard/community/listings/{{ farm.id }}">
+                        <input type="hidden" name="decision" value="restore">
+                        <input type="hidden" name="from" value="directory">
+                        <button type="submit" aria-describedby="farm-{{ farm.id }}" class="console-chip console-chip-link">{t:farmCommunity.restore}</button>
+                      </form>
+                    @endif
+                  </div>
                 </li>
               @endforeach
             </ul>

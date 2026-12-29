@@ -40,6 +40,10 @@ const okText = qs.queryParam(pageUrl, 'ok') === 'link' ? '{t:adminDesk.okLink}' 
 const errorText = {
   gone: '{t:adminDesk.errPersonGone}',
   wait: '{t:adminDesk.errWait}',
+  impersonation_denied: '{t:impersonation.errDenied}',
+  impersonation_reason: '{t:impersonation.errReason}',
+  impersonation_user: '{t:impersonation.errUser}',
+  impersonation_nested: '{t:impersonation.errNested}',
 }[qs.queryParam(pageUrl, 'e')] ?? ''
 </script>
 
@@ -104,6 +108,7 @@ const errorText = {
                           <summary aria-describedby="person-{{ person.id }}" class="text-[0.84rem]">{t:impersonation.startBtn}</summary>
                           <form method="POST" action="/api/admin/impersonation/start" class="grid gap-2 mt-2 max-w-[20rem]">
                             <input type="hidden" name="subject_id" value="{{ person.id }}">
+                            <input type="hidden" name="return_to" value="/dashboard/people">
                             <label class="grid gap-1 text-[0.8rem]">
                               <span>{t:adminDesk.viewReason}</span>
                               <input type="text" name="reason" required minlength="10" maxlength="500" class="min-w-0 w-full flight-input">

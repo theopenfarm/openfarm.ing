@@ -17,6 +17,8 @@ export const listedStatus = (raw: unknown): ListedStatus | null => LISTED_STATUS
 export interface ListedFarm extends FarmProfileRecord {
   /** Who runs the page, by address; '' while nobody does. */
   runBy: string
+  /** Linked active holding id, when the page belongs to a holding in the console. */
+  holdingId: number | null
   reviews: number
   followers: number
   openQuestions: number
@@ -40,13 +42,13 @@ export async function listFarmPages({ status = null, search = '', page = 1 }: { 
   const [count] = await db.unsafe<Row>(`SELECT COUNT(*) AS total ${from} WHERE ${where}`, values)
   const { total, current, pages, offset } = pageOf(Number(count?.total ?? 0), page, PER_PAGE)
   const rows = await db.unsafe<Row>(`
-    SELECT p.*, u.email AS run_by,
+    SELECT p.*, f.id AS holding_id, u.email AS run_by,
       (SELECT COUNT(*) FROM farm_reviews r WHERE r.farm_profile_id = p.id AND r.hidden_at IS NULL) AS reviews,
       (SELECT COUNT(*) FROM farm_follows w WHERE w.farm_profile_id = p.id) AS followers,
       (SELECT COUNT(*) FROM farm_questions q WHERE q.farm_profile_id = p.id AND q.answer IS NULL AND q.hidden_at IS NULL) AS questions
     ${from} WHERE ${where} ORDER BY p.name COLLATE NOCASE, p.id LIMIT ? OFFSET ?`, [...values, PER_PAGE, offset])
   return {
-    rows: rows.map(row => ({ ...profileFromRow(row), runBy: String(row.run_by ?? ''), reviews: Number(row.reviews), followers: Number(row.followers), openQuestions: Number(row.questions) })),
+    rows: rows.map(row => ({ ...profileFromRow(row), runBy: String(row.run_by ?? ''), holdingId: row.holding_id ? Number(row.holding_id) : null, reviews: Number(row.reviews), followers: Number(row.followers), openQuestions: Number(row.questions) })),
     total,
     page: current,
     pages,

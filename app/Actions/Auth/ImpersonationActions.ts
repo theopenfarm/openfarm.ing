@@ -65,6 +65,21 @@ export const AdminImpersonationListAction = new Action({
   },
 })
 
+const DEFAULT_SUPPORT_RETURN = '/dashboard/portfolio#support-view'
+
+function supportReturnTarget(request: RequestInstance): string {
+  const raw = String(request.get('return_to') ?? '').trim()
+  if (raw === '/dashboard/people')
+    return '/dashboard/people'
+  return DEFAULT_SUPPORT_RETURN
+}
+
+function supportErrorRedirect(target: string, code: string): string {
+  const [pathPart, hashPart] = target.split('#')
+  const suffix = hashPart ? `#${hashPart}` : ''
+  return `${pathPart}?e=${encodeURIComponent(code)}${suffix}`
+}
+
 /**
  * `POST /api/admin/impersonation/start`
  *
@@ -83,19 +98,21 @@ export const AdminImpersonationStartAction = new Action({
     if (!isSameOriginRequest(req))
       return sameOriginRejection()
 
+    const returnTo = supportReturnTarget(request)
+
     const nested = rejectPlatformImpersonation(request)
     if (nested)
-      return wantsHtml(request) ? seeOther('/dashboard/portfolio?e=impersonation_nested', request) : nested
+      return wantsHtml(request) ? seeOther(supportErrorRedirect(returnTo, 'impersonation_nested'), request) : nested
 
     await rateLimit('admin-impersonation-start', 15).per('minute')
 
     const actor = await resolveRawParentUser(req)
     if (!actor?.id)
-      return wantsHtml(request) ? seeOther('/login?next=%2Fdashboard%2Fportfolio', request) : Response.json({ ok: false, code: 'unauthorized', message: 'Sign in required.' }, { status: 401, headers: PRIVATE_HEADERS })
+      return wantsHtml(request) ? seeOther(`/login?next=${encodeURIComponent(returnTo.split('#')[0] || '/dashboard/portfolio')}`, request) : Response.json({ ok: false, code: 'unauthorized', message: 'Sign in required.' }, { status: 401, headers: PRIVATE_HEADERS })
     if (!actor.emailVerified || !await canImpersonateUsers(actor.id))
-      return wantsHtml(request) ? seeOther('/dashboard/portfolio?e=impersonation_denied', request) : Response.json({ ok: false, code: 'forbidden', message: 'Platform super-admin role required.' }, { status: 403, headers: PRIVATE_HEADERS })
+      return wantsHtml(request) ? seeOther(supportErrorRedirect(returnTo, 'impersonation_denied'), request) : Response.json({ ok: false, code: 'forbidden', message: 'Platform super-admin role required.' }, { status: 403, headers: PRIVATE_HEADERS })
 
-    const stepUp = requireRecentConfirmation(request, actor.id, '/dashboard/portfolio#support-view', PRIVATE_HEADERS)
+    const stepUp = requireRecentConfirmation(request, actor.id, returnTo, PRIVATE_HEADERS)
     if (stepUp)
       return stepUp
 
@@ -103,18 +120,18 @@ export const AdminImpersonationStartAction = new Action({
     const reason = String(request.get('reason') ?? '').trim()
     if (!subjectId || subjectId === actor.id) {
       return wantsHtml(request)
-        ? seeOther('/dashboard/portfolio?e=impersonation_user#support-view', request)
+        ? seeOther(supportErrorRedirect(returnTo, 'impersonation_user'), request)
         : Response.json({ ok: false, code: 'invalid_subject', message: 'Select another eligible account to view.' }, { status: 422, headers: PRIVATE_HEADERS })
     }
     // An administrator is looked at by asking them: their account opens every holding.
     if (await isStaff(subjectId)) {
       return wantsHtml(request)
-        ? seeOther('/dashboard/portfolio?e=impersonation_user#support-view', request)
+        ? seeOther(supportErrorRedirect(returnTo, 'impersonation_user'), request)
         : Response.json({ ok: false, code: 'invalid_subject', message: 'Accounts of administrators cannot be opened in a support view.' }, { status: 422, headers: PRIVATE_HEADERS })
     }
     if (reason.length < 10 || reason.length > 500) {
       return wantsHtml(request)
-        ? seeOther('/dashboard/portfolio?e=impersonation_reason#support-view', request)
+        ? seeOther(supportErrorRedirect(returnTo, 'impersonation_reason'), request)
         : Response.json({ ok: false, code: 'invalid_reason', message: 'Provide a reason between 10 and 500 characters.' }, { status: 422, headers: PRIVATE_HEADERS })
     }
 
@@ -156,7 +173,7 @@ export const AdminImpersonationStartAction = new Action({
     catch (error) {
       const msg = error instanceof Error ? error.message : 'Unable to start support view.'
       return wantsHtml(request)
-        ? seeOther('/dashboard/portfolio?e=impersonation_denied#support-view', request)
+        ? seeOther(supportErrorRedirect(returnTo, 'impersonation_denied'), request)
         : Response.json({ ok: false, code: 'impersonation_refused', message: msg }, { status: 403, headers: PRIVATE_HEADERS })
     }
   },
