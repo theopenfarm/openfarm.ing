@@ -3,7 +3,8 @@ import { sendPasswordResetEmail } from '../Mail/AccountEmails'
 import { savedAccountLocale } from './account-preferences'
 import { listAdministrators } from './staff-invitations'
 
-const HOURS_VALID = 48
+/** The longest any password link lasts. `app/Jobs/AuthPrune.ts` keeps them that long. */
+export const PASSWORD_LINK_HOURS = 48
 
 /**
  * Email an administrator a link to choose their password, for an account that
@@ -18,7 +19,7 @@ export async function sendAdministratorPasswordLink(address: string, now = new D
   const locale = await savedAccountLocale(person.id) ?? 'en'
   const sent = await passwordResets(person.email).sendEmail({
     purpose: 'setup',
-    expiresAt: new Date(now.getTime() + HOURS_VALID * 3_600_000),
+    expiresAt: new Date(now.getTime() + PASSWORD_LINK_HOURS * 3_600_000),
     deliver: delivery => sendPasswordResetEmail(delivery, locale),
   })
   return sent ? 'sent' : 'wait'

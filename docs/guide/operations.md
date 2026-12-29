@@ -191,6 +191,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `db:backup` (framework command) | Daily `04:15`, in production | After the night's purges, dumps the database to `/var/lib/openfarming/backups/nightly` (newest 14 kept) and, when `DB_BACKUP_DESTINATION` is set, copies it to `nightly/` there, encrypted with `DB_BACKUP_KEY` |
 | `db:restore-test` (framework command) | Daily `05:00`, in production | Restores the newest dump, the offsite copy when there is one, into a scratch database and fails if its checksum or any row count differs from the manifest |
 | `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
+| `AuthPrune` | Daily `04:05` | Deletes sign-in tokens, codes and links that are over. Replaces the framework's own run, which deletes a password link an hour after it was sent even when it lasts longer |
 | `RunRetentionSweep` | Daily `03:30` | Legal-hold-aware GDPR retention sweep across holding security and operational records; deletes recorded errors and failed jobs after 90 days, and camera pictures after their time or, once all of them together pass 6 GiB, those of the oldest flights |
 | `PurgeDetachedHoldings` | Daily `03:40` | Deletes the kept records of holdings detached by account erasure on the day each one's legal period ends, and the holding with its last record; a legal hold stays until released |
 | `PurgeUnconfirmedSignups` | Daily `03:45` | Deletes waitlist signups whose confirmation link expired unconfirmed (after 7 days) |

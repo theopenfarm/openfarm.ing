@@ -193,6 +193,7 @@ export const SCHEDULED_JOB_CADENCE_MS: Readonly<Record<string, number>> = {
   SendWeeklyHoldingDigest: 7 * DAY_MS,
   RunWave9ComplianceWatchdog: DAY_MS,
   RunRetentionSweep: DAY_MS,
+  AuthPrune: DAY_MS,
   PurgeDetachedHoldings: DAY_MS,
   PurgeUnconfirmedSignups: DAY_MS,
   ReconcileTreeSubscriptions: DAY_MS,

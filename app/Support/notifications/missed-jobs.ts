@@ -12,6 +12,7 @@ export const PLANNED_TIMES = {
   PurgeDetachedHoldings: '03:40',
   PurgeUnconfirmedSignups: '03:45',
   ReconcileTreeSubscriptions: '03:55',
+  AuthPrune: '04:05',
   ScheduleCapabilityFlights: '05:30',
   PlanHerdMoves: '06:00',
   SendWeeklyHoldingDigest: '06:30',

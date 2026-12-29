@@ -166,6 +166,15 @@ export default function () {
     .onQueue('default')
     .withoutOverlapping(60)
 
+  // In place of the framework's `auth/prune`, which this name turns off.
+  schedule
+    .job('AuthPrune')
+    .daily()
+    .at(PLANNED_TIMES.AuthPrune)
+    .setTimeZone('Europe/Berlin')
+    .onQueue('default')
+    .withoutOverlapping(60)
+
   // An outline somebody imports gets its aerial photo within ten minutes.
   schedule
     .job('RefreshAerials')
