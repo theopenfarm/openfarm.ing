@@ -24,6 +24,7 @@ export interface VisitRequest {
   hectares: number | null
   message: string
   status: VisitStatus
+  filtered: boolean
   note: string
   /** The administrator who last changed it, by name. */
   handledBy: string
@@ -34,6 +35,7 @@ export interface VisitRequest {
 }
 
 // Only static application phrases enter this SQL. No request data is interpolated.
+const consonants = '[bcdfghjklmnpqrstvwxz]'.repeat(7)
 const campaignSql = campaignPhrases.map(terms => `(${terms.map(term =>
   `instr(lower(COALESCE(r.message, '')), '${term.replaceAll("'", "''")}') > 0`).join(' AND ')})`).join(' OR ')
 
@@ -45,6 +47,8 @@ export const WAITING_VISIT = `COALESCE(r.status, 'new') = 'new' AND (
     OR (r.name || ' ' || COALESCE(r.farm_name, '')) LIKE '%https://%'
     OR COALESCE(r.message, '') LIKE '%<a href=%'
     OR ${campaignSql}
+    OR (length(COALESCE(r.message, '')) BETWEEN 45 AND 2000 AND lower(r.message) NOT GLOB '*[^a-z .]*'
+      AND lower(r.message) GLOB '*${consonants}* *${consonants}* *${consonants}*')
     OR (COALESCE(r.message, '') GLOB 'ME[A-Z][A-Z][A-Z][A-Z]*[0-9][0-9][0-9][0-9]*MA[A-Z][A-Z][A-Z][A-Z]*'
       AND r.message NOT GLOB '*[^A-Z0-9]*')
     OR (lower(r.name) = 'test user' AND lower(COALESCE(r.farm_name, '')) = 'test company' AND COALESCE(r.message, '') = '')
@@ -78,7 +82,8 @@ export async function listVisitRequests({ status = null, search = '', page = 1 }
   const [count] = await db.unsafe<Row>(`SELECT COUNT(*) AS total FROM demo_requests r WHERE ${where}`, values)
   const { total, current, pages, offset } = pageOf(Number(count?.total ?? 0), page, PER_PAGE)
   const rows = await db.unsafe<Row>(`
-    SELECT r.*, u.name AS handler, u.email AS handler_email,
+    SELECT r.*, CASE WHEN COALESCE(r.status, 'new') = 'new' AND NOT (${WAITING_VISIT}) THEN 1 ELSE 0 END AS filtered,
+      u.name AS handler, u.email AS handler_email,
       (SELECT COUNT(*) FROM demo_requests o WHERE LOWER(o.email) = LOWER(r.email) AND o.id <> r.id) AS others
     FROM demo_requests r LEFT JOIN users u ON u.id = r.handled_by
     WHERE ${where} ORDER BY r.id DESC LIMIT ? OFFSET ?`, [...values, PER_PAGE, offset])
@@ -92,6 +97,7 @@ export async function listVisitRequests({ status = null, search = '', page = 1 }
       hectares: row.hectares == null ? null : Number(row.hectares),
       message: text(row.message),
       status: visitStatus(row.status) ?? 'new',
+      filtered: Boolean(row.filtered),
       note: text(row.note),
       handledBy: text(row.handler || row.handler_email),
       handledAt: text(row.handled_at),

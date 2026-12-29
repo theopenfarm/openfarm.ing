@@ -7841,7 +7841,9 @@
     "okLink": "De link is onderweg.",
     "errPersonGone": "Dat account kan niet inloggen, dus er is geen link verstuurd.",
     "errWait": "Er ging net al een link uit. Wacht een minuut voordat u een nieuwe stuurt.",
-    "toStart": "Naar uw startpagina"
+    "toStart": "Naar uw startpagina",
+    "filtered": "Gefilterd",
+    "filteredHint": "Oudere berichten die op spam of testgegevens lijken, staan onder Alle. Sla een aanvraag op als Nieuw om deze terug te zetten in de inbox."
   },
   "staffInvitationEmail": {
     "subject": "U bent uitgenodigd om {appName} mee te beheren",

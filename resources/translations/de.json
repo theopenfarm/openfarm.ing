@@ -7775,7 +7775,7 @@
     "protectTitle": "Administratorkonto absichern",
     "protectBody": "Mit Administratorrechten können Sie die Daten aller Betriebe einsehen. Schützen Sie Ihr Konto zusätzlich mit einer Authenticator-App auf dem Smartphone. Die Einrichtung dauert etwa zwei Minuten.",
     "waitingTitle": "Offene Vorgänge",
-    "nothingWaits": "Alle Anfragen und Meldungen sind bearbeitet.",
+    "nothingWaits": "Derzeit liegen keine offenen Vorgänge vor.",
     "waitVisits": "Besuchsanfragen",
     "waitClaims": "Anträge auf Seitenverwaltung",
     "waitListings": "Neue Hofvorschläge",
@@ -7841,7 +7841,9 @@
     "okLink": "Der Link zum Zurücksetzen des Passworts wurde versendet.",
     "errPersonGone": "Die Anmeldung ist für dieses Konto nicht möglich. Es wurde kein Link versendet.",
     "errWait": "Ein Link wurde bereits versendet. Bitte warten Sie eine Minute, bevor Sie einen weiteren anfordern.",
-    "toStart": "Zur Übersicht"
+    "toStart": "Zur Übersicht",
+    "filtered": "Gefiltert",
+    "filteredHint": "Ältere Einträge mit Verdacht auf Spam oder Testdaten finden Sie unter „Alle“. Um eine Anfrage wieder in den Posteingang zu verschieben, speichern Sie sie mit dem Status „Neu“."
   },
   "staffInvitationEmail": {
     "subject": "Sie sind eingeladen, {appName} mit zu verwalten",

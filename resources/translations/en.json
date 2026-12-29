@@ -7841,7 +7841,9 @@
     "okLink": "The link is on its way.",
     "errPersonGone": "That account cannot sign in, so no link was sent.",
     "errWait": "A link went out a moment ago. Wait a minute before sending another.",
-    "toStart": "Go to your start page"
+    "toStart": "Go to your start page",
+    "filtered": "Filtered",
+    "filteredHint": "Older messages flagged as spam or test data appear under All. Save a request as New to return it to the inbox."
   },
   "staffInvitationEmail": {
     "subject": "You are invited to help run {appName}",

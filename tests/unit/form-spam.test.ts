@@ -28,3 +28,9 @@ test('filters recurring unsolicited offers even with plausible farm details', ()
   expect(spamMessage('Unser Lamborghini-Traktor steht am Feld. https://maps.example/acker')).toBe(false)
   expect(spamMessage('Can I add our farm to your search index?')).toBe(false)
 })
+
+test('detects generated filler without rejecting long German agricultural terms', () => {
+  expect(spamMessage('Lorem ipsum dolor sit amet')).toBe(true)
+  expect(spamMessage('Egjnhdfhdfsdfhjk fkmdkdwdwkdwjj fkmfkengjkfmsdnfejfk')).toBe(true)
+  expect(spamMessage('Unsere Landwirtschaftskammer plant eine Pflanzenschutzberatung im Herbst.')).toBe(false)
+})

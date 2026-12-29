@@ -13,7 +13,7 @@ import { collectAccountExport } from '../../app/Support/account-export'
 import { listFarmPages } from '../../app/Support/admin/farm-list'
 import { adminOverview, newVisitRequests } from '../../app/Support/admin/overview'
 import { listPeople } from '../../app/Support/admin/people'
-import { listVisitRequests, visitCounts } from '../../app/Support/admin/visit-requests'
+import { listVisitRequests, updateVisitRequest, visitCounts } from '../../app/Support/admin/visit-requests'
 import { listUserInbox } from '../../app/Support/notifications/inbox'
 import { sendAdministratorPasswordLink } from '../../app/Support/staff-password-link'
 import { holding, submit, visitor } from '../support/console-visitor'
@@ -166,7 +166,7 @@ const before = await visitCounts()
 for (const [name, farm] of [['Bot123', 'SCAM SERVICE https://example.test'], ['JamesUndop', 'JamesUndop'], ['Anna Meyer', 'Anna Meyer']]) {
   await db.insertInto('demo_requests').values({ name, farm_name: farm, email: 'legacy@example.test', source: 'home', status: 'new' } as never).execute()
 }
-const campaigns = ['Browse SellAccs for marketing kits', 'READ THE NEWS AND EARN $500 PER MONTH', 'Submit openfarm.ing to the Google Search Index', 'MEABCD123456MAQRST']
+const campaigns = ['Browse SellAccs for marketing kits', 'READ THE NEWS AND EARN $500 PER MONTH', 'Submit openfarm.ing to the Google Search Index', 'MEABCD123456MAQRST', 'Laborum ad non. Nostrud occaecat tempor.', 'Egjnhdfhdfsdfhjk fkmdkdwdwkdwjj fkmfkengjkfmsdnfejfk']
 for (const message of campaigns)
   await db.insertInto('demo_requests').values({ name: 'Visitor', farm_name: 'Example', message, email: 'legacy@example.test', source: 'home', status: 'new' } as never).execute()
 assert.deepEqual(await visitCounts(), { ...before, new: before.new + 1, all: before.all + 3 + campaigns.length })
@@ -174,6 +174,15 @@ assert.equal(await newVisitRequests(), before.new + 1)
 assert.equal((await adminOverview(admin.id)).waiting.visits, before.new + 1)
 assert.equal((await listVisitRequests({ search: 'legacy' })).total, 3 + campaigns.length)
 assert.deepEqual((await listVisitRequests({ status: 'new', search: 'legacy' })).rows.map(row => row.name), ['Anna Meyer'])
+
+const hidden = (await listVisitRequests({ search: 'legacy' })).rows.filter(row => row.filtered)
+assert.equal(hidden.length, campaigns.length + 2)
+const recovered = hidden[0]!
+assert(await updateVisitRequest(recovered.id, { status: 'new', note: 'Reviewed' }, admin.id))
+assert.equal((await listVisitRequests({ status: 'new', search: 'legacy' })).total, 2)
+assert.equal(await newVisitRequests(), before.new + 2)
+const allRequests = main(await renderPage('dashboard/requests', { token: admin.token, locale: 'de', query: 'status=all' }))
+assert(allRequests.includes('{t:adminDesk.filtered}') && allRequests.includes('{t:adminDesk.filteredHint}'))
 
 // 8. The farmer's copy has the team's note without who wrote it, and a request stands when the administrator leaves.
 const vera = await visitor('vera@example.test', { name: 'Vera Visit' })

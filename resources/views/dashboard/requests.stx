@@ -28,6 +28,7 @@ const list = allowed
   ? await desk.listVisitRequests({ status, search, page: Number(qs.queryParam(pageUrl, 'page')) || 1 })
   : { rows: [], total: 0, page: 1, pages: 1 }
 const counts = allowed ? await desk.visitCounts() : { new: 0, contacted: 0, scheduled: 0, closed: 0, all: 0 }
+const hasFiltered = counts.all > counts.new + counts.contacted + counts.scheduled + counts.closed
 const choices = { status: status ?? 'all', q: search }
 const previousHref = list.page > 1 ? lists.listHref(pagePath, { ...choices, page: list.page - 1 }) : ''
 const nextHref = list.page < list.pages ? lists.listHref(pagePath, { ...choices, page: list.page + 1 }) : ''
@@ -88,6 +89,9 @@ onDestroy(() => releaseSearch?.())
               <a href="{{ filter.href }}" class="console-chip @if (!filter.active) console-chip-link @endif" @if (filter.active) aria-current="page" @endif>{{ filter.name }} ({{ filter.count }})</a>
             @endforeach
           </nav>
+          @if (hasFiltered && (status === 'new' || status === null))
+            <p class="mb-3 text-[0.85rem] text-[var(--text-2)]">{t:adminDesk.filteredHint}</p>
+          @endif
           <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" data-live-search class="flex flex-wrap gap-2 items-center">
             <input type="hidden" name="status" value="{{ choices.status }}">
             <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.requestsSearch}" placeholder="{t:adminDesk.requestsSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
@@ -110,7 +114,13 @@ onDestroy(() => releaseSearch?.())
               @foreach (visits as visit)
                 <tr id="request-{{ visit.id }}">
                   <td>
-                  <h2 id="request-{{ visit.id }}-name" class="text-[1.05rem] break-words">{{ visit.name }}@if (status === null) <span class="state-tag">{t:enums.visitStatus.{{ visit.status }}}</span>@endif</h2>
+                  <h2 id="request-{{ visit.id }}-name" class="text-[1.05rem] break-words">{{ visit.name }}
+                    @if (visit.filtered)
+                      <span class="state-tag">{t:adminDesk.filtered}</span>
+                    @elseif (status === null)
+                      <span class="state-tag">{t:enums.visitStatus.{{ visit.status }}}</span>
+                    @endif
+                  </h2>
                   <p class="m-0 mt-1 text-[0.88rem] text-[var(--text-2)] break-words"><a href="mailto:{{ visit.email }}">{{ visit.email }}</a>, {{ visit.day }}</p>
                   </td>
                   <td>

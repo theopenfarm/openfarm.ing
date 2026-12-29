@@ -11,6 +11,13 @@ const promotion = /\b(?:scam service|buy followers|backlinks?|casino bonus|crypt
 // Match combinations from unsolicited pitches, including ones without a URL.
 // Use the same signatures for incoming forms and pre-existing inbox rows.
 export const campaignPhrases = [
+  ['lorem ipsum', 'dolor'],
+  ['aliqua', 'occaecat', 'tempor'],
+  ['aliquip', 'laboris', 'eiusmod'],
+  ['dolor', 'commodo', 'mollit'],
+  ['consectetur', 'adipiscing', 'ullamco'],
+  ['laborum', 'nostrud', 'occaecat'],
+  ['ipsum', 'nostrud', 'proident'],
   ['sellaccs', 'marketing'],
   ['search index', 'google', 'openfarm.ing'],
   ['contact forms', 'messages', 'our service'],
@@ -31,6 +38,8 @@ export const campaignPhrases = [
 function campaign(body: string): boolean {
   const text = body.toLowerCase().replace(/\s+/g, ' ')
   return campaignPhrases.some(terms => terms.every(term => text.includes(term)))
+    // Several long consonant runs in separate words, never a single surname or field code.
+    || (text.length >= 45 && /^[a-z .]+$/.test(text) && text.split(' ').filter(word => /[bcdfghjklmnpqrstvwxz]{7}/.test(word)).length >= 3)
     || /^ME[A-Z]{4,}[0-9]{4,}MA[A-Z]{4,}$/.test(body)
 }
 
