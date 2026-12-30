@@ -376,6 +376,8 @@ const refusalLabels: RefusalLabels = {
 }
 
 const liveStreamStatus = state('{t:securityConsole.streamConnecting}')
+const liveStreamVisible = state(false)
+const liveStreamConnected = state(false)
 interface LiveAlert { key: string, text: string, time: string, urgent: boolean, incident: string }
 // Newest first, each until it is put away: a second alarm must not hide the first.
 const liveAlerts = state<LiveAlert[]>([])
@@ -488,15 +490,30 @@ onMount(() => {
     return
   if (typeof EventSource === 'undefined') {
     liveStreamStatus.set('{t:securityConsole.streamUnavailable}')
+    liveStreamVisible.set(true)
     return
   }
   const streamUrl = `/api/stream/holding?farm=${encodeURIComponent(streamFarmId)}`
   const source = new EventSource(streamUrl)
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   source.onopen = () => {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+    liveStreamConnected.set(true)
+    liveStreamVisible.set(true)
     liveStreamStatus.set('{t:securityConsole.streamConnected}')
   }
   source.onerror = () => {
-    liveStreamStatus.set('{t:securityConsole.streamReconnecting}')
+    liveStreamConnected.set(false)
+    if (!reconnectTimer) {
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null
+        liveStreamStatus.set('{t:securityConsole.streamReconnecting}')
+        liveStreamVisible.set(true)
+      }, 8000)
+    }
   }
   const onEvent = (ev: MessageEvent) => {
     const raw = String(ev.data || '')
@@ -513,6 +530,8 @@ onMount(() => {
   for (const type of Object.keys(liveEventLabels.events))
     source.addEventListener(type, onEvent)
   return () => {
+    if (reconnectTimer)
+      clearTimeout(reconnectTimer)
     source.close()
   }
 })
@@ -541,7 +560,10 @@ onMount(() => {
           </div>
 
           <div class="flex flex-wrap gap-2 items-center">
-            <span role="status" aria-live="polite" class="console-chip">{{ liveStreamStatus() }}</span>
+            <span :if="liveStreamVisible()" role="status" aria-live="polite" class="console-chip">
+              <span :if="liveStreamConnected()" class="inline-block w-2 h-2 mr-1.5 rounded-full bg-[var(--crop)]" aria-hidden="true"></span>
+              <span>{{ liveStreamStatus() }}</span>
+            </span>
             @if (canWriteSecurity)
               <a href="#emergency-pass" class="console-chip console-chip-link">
                 <i class="mr-1 i-hugeicons-fire" aria-hidden="true"></i>
