@@ -404,7 +404,7 @@ onDestroy(() => {
                 <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                 <label class="grid gap-1 text-[0.88rem]">
                   <span>{t:fleetConsole.labelContractor}</span>
-                  <input type="text" name="contractor_name" required placeholder="MR Bayern Nord" class="flight-input">
+                  <input type="text" name="contractor_name" required placeholder="{t:fleetConsole.contractorPlaceholder}" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.88rem]">
                   <span>{t:fleetConsole.contractorEmail}</span>

@@ -206,7 +206,7 @@ onDestroy(() => {
                 </label>
                 <label class="grid gap-1 text-[0.88rem]">
                   <span>{t:treesConsole.carrierLabel}</span>
-                  <input type="text" name="carrier" maxlength="80" placeholder="DHL GoGreen" class="flight-input">
+                  <input type="text" name="carrier" maxlength="80" placeholder="{t:treesConsole.carrierPlaceholder}" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.88rem]">
                   <span>{t:treesConsole.shipmentNotesLabel}</span>
@@ -269,7 +269,7 @@ onDestroy(() => {
                                 </label>
                                 <label class="grid gap-1 text-[0.88rem]">
                                   <span>{t:treesConsole.carrierLabel}</span>
-                                  <input type="text" name="carrier" value="{{ box.carrier }}" maxlength="80" placeholder="DHL GoGreen" class="flight-input">
+                                  <input type="text" name="carrier" value="{{ box.carrier }}" maxlength="80" placeholder="{t:treesConsole.carrierPlaceholder}" class="flight-input">
                                 </label>
                                 <label class="grid gap-1 text-[0.88rem]">
                                   <span>{t:treesConsole.trackingLabel}</span>
@@ -302,11 +302,11 @@ onDestroy(() => {
                         <input type="hidden" name="tree_adoption_id" value="{{ adoption.id }}">
                         <label class="grid gap-1 text-[0.88rem]">
                           <span>{t:treesConsole.seasonLabel}</span>
-                          <input type="text" name="season_label" maxlength="120" required placeholder="Winter Harvest - Box 2" class="flight-input">
+                          <input type="text" name="season_label" maxlength="120" required placeholder="{t:treesConsole.seasonPlaceholder}" class="flight-input">
                         </label>
                         <label class="grid gap-1 text-[0.88rem]">
                           <span>{t:treesConsole.scheduledForLabel}</span>
-                          <input type="text" name="scheduled_for" maxlength="64" placeholder="Feb 2027" class="flight-input">
+                          <input type="text" name="scheduled_for" maxlength="64" placeholder="{t:treesConsole.scheduledPlaceholder}" class="flight-input">
                         </label>
                         <button type="submit" aria-describedby="tree-adoption-{{ adoption.id }}" class="flight-submit">{t:treesConsole.addShipmentButton}</button>
                       </form>
