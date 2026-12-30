@@ -336,11 +336,11 @@ async function copyRevealedSecret() {
                 </label>
                 <label class="grid gap-1 text-[0.95rem]">
                   <span>{t:integrationsConsole.deputyEmail}</span>
-                  <input type="email" name="deputy_email" value="{{ routing.deputyEmail }}" placeholder="{t:integrationsConsole.deputyEmailPlaceholder}" maxlength="160" autocapitalize="off" autocorrect="off" class="flight-input">
+                  <input type="email" name="deputy_email" value="{{ routing.deputyEmail }}" placeholder="{t:integrationsConsole.deputyEmailPlaceholder}" maxlength="160" autocomplete="email" autocapitalize="off" autocorrect="off" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.95rem]">
                   <span>{t:integrationsConsole.deputyPhone}</span>
-                  <input type="tel" name="deputy_phone" value="{{ routing.deputyPhone }}" placeholder="{t:integrationsConsole.deputyPhonePlaceholder}" maxlength="60" class="flight-input">
+                  <input type="tel" name="deputy_phone" value="{{ routing.deputyPhone }}" placeholder="{t:integrationsConsole.deputyPhonePlaceholder}" maxlength="60" autocomplete="tel" class="flight-input">
                 </label>
                 <p class="sm:col-span-2 m-0 text-[0.88rem] text-[var(--text-3)]">{t:integrationsConsole.deputyHelp}</p>
                 <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.saveRouting}</button>

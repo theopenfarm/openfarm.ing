@@ -88,6 +88,9 @@ onDestroy(() => releaseSearch?.())
           <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" data-live-search class="flex flex-wrap gap-2 items-center">
             <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.peopleSearch}" placeholder="{t:adminDesk.peopleSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
             <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
+            @if (search)
+              <a href="/{t:og.localePrefix}{{ pagePath.slice(1) }}" class="console-chip console-chip-link">{t:adminDesk.clearSearch}</a>
+            @endif
             <span role="alert" hidden data-search-error class="text-[0.95rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
           </form>
 
@@ -118,12 +121,17 @@ onDestroy(() => releaseSearch?.())
                       @elseif (!person.verified)
                         <span class="state-tag">{t:adminDesk.unconfirmed}</span>
                       @endif
+                      @if (person.passwordChangePending)
+                        <span class="state-tag">{t:staffAccess.passwordChangePending}</span>
+                      @endif
                     </p>
                     <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-2)] break-words">{{ person.email }}</p>
                   </td>
                   <td>
                     @if (person.farmNames)
                       <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-2)] break-words"><span class="sr-only">{t:adminDesk.farmsOf} </span>{{ person.farmNames }}</p>
+                    @else
+                      <p class="m-0 mt-0.5 text-[0.9rem] text-[var(--text-3)]">{t:adminDesk.noHoldings}</p>
                     @endif
                   </td>
                   <td>
@@ -143,7 +151,7 @@ onDestroy(() => releaseSearch?.())
                             <input type="hidden" name="return_to" value="/dashboard/people">
                             <label class="grid gap-1 text-[0.95rem]">
                               <span>{t:adminDesk.viewReason}</span>
-                              <input type="text" name="reason" required minlength="10" maxlength="500" class="min-w-0 w-full flight-input">
+                              <input type="text" name="reason" required minlength="10" maxlength="500" placeholder="{t:adminDesk.viewReasonPlaceholder}" class="min-w-0 w-full flight-input">
                             </label>
                             <button type="submit" aria-describedby="person-{{ person.id }}" class="justify-self-start console-chip console-chip-link">{t:impersonation.startBtn}</button>
                           </form>

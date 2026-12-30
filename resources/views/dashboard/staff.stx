@@ -86,7 +86,15 @@ onDestroy(() => {
             @foreach (admins as admin)
               <li class="flex flex-wrap gap-3 items-center justify-between py-3">
                 <div class="min-w-0">
-                  <p id="admin-{{ admin.id }}" class="m-0 font-semibold text-[1.02rem] break-words">{{ admin.name || admin.email }}@if (admin.own) ({t:staffAccess.you})@endif</p>
+                  <p id="admin-{{ admin.id }}" class="m-0 font-semibold text-[1.02rem] break-words">
+                    {{ admin.name || admin.email }}@if (admin.own) ({t:staffAccess.you})@endif
+                    @if (admin.superAdmin)
+                      <span class="state-tag state-active">{t:staffAccess.superAdminBadge}</span>
+                    @endif
+                    @if (admin.passwordChangePending)
+                      <span class="state-tag">{t:staffAccess.passwordChangePending}</span>
+                    @endif
+                  </p>
                   <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-2)] break-words">{{ admin.email }}</p>
                   <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-3)]">
                     @if (admin.twoFactor) {t:staffAccess.twoFactorOn} @else <strong class="text-[var(--accent)]">{t:staffAccess.twoFactorOff}</strong> @endif
@@ -132,7 +140,7 @@ onDestroy(() => {
                     <p id="invitation-{{ invitation.id }}" class="m-0 font-semibold text-[1rem] break-words">{{ invitation.email }}</p>
                     <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-3)] break-words">{t:staffAccess.openUntil} {{ invitation.until }}@if (invitation.invitedBy) · {t:staffAccess.invitedBy} {{ invitation.invitedBy }}@endif</p>
                   </div>
-                  <form method="POST" action="/api/dashboard/staff/invitations/{{ invitation.id }}/withdraw">
+                  <form method="POST" action="/api/dashboard/staff/invitations/{{ invitation.id }}/withdraw" data-confirm="{t:staffAccess.withdrawConfirm}">
                     <button type="submit" aria-describedby="invitation-{{ invitation.id }}" class="console-chip console-chip-link">{t:staffAccess.withdraw}</button>
                   </form>
                 </li>

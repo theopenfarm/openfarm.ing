@@ -254,7 +254,7 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   <script defer src="/site-chrome.js?v={{ siteChromeHash }}"></script>
   @stack('head')
 </head>
-<body data-pause-animation="{t:media.pauseAnimation}" data-play-animation="{t:media.playAnimation}" data-show-password="{t:auth.showPassword}" data-hide-password="{t:auth.hidePassword}" data-dismiss-notice="{t:console.dismissNotice}">
+<body data-pause-animation="{t:media.pauseAnimation}" data-play-animation="{t:media.playAnimation}" data-show-password="{t:auth.showPassword}" data-hide-password="{t:auth.hidePassword}" data-pw-weak="{t:auth.pwWeak}" data-pw-fair="{t:auth.pwFair}" data-pw-good="{t:auth.pwGood}" data-pw-strong="{t:auth.pwStrong}" data-pw-match="{t:auth.pwMatch}" data-pw-mismatch="{t:auth.pwMismatch}" data-dismiss-notice="{t:console.dismissNotice}">
   <a href="#main" class="focus:fixed focus:left-0 focus:top-0 focus:z-[70] focus:m-3 focus:px-4 focus:py-2 focus:bg-[var(--panel)] focus:border focus:border-[var(--accent)] focus:rounded-[10px] focus:shadow-lg sr-only focus:not-sr-only">{t:nav.skip}</a>
 
   @include('nav.stx', { activeNav: layoutActiveNav })

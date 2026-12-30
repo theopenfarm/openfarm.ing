@@ -1243,6 +1243,92 @@
     })
   }
 
+  function scoreNewPassword(pw) {
+    if (!pw) return 0
+    let score = 0
+    if (pw.length >= 8) score++
+    if (pw.length >= 12) score++
+    if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++
+    if (/[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++
+    return Math.max(1, Math.min(4, score))
+  }
+
+  function bindPasswordAssist() {
+    const body = document.body
+    const labels = [
+      '',
+      body.getAttribute('data-pw-weak') || 'Too short',
+      body.getAttribute('data-pw-fair') || 'Fair',
+      body.getAttribute('data-pw-good') || 'Good',
+      body.getAttribute('data-pw-strong') || 'Strong',
+    ]
+    const matchText = body.getAttribute('data-pw-match') || 'Passwords match'
+    const mismatchText = body.getAttribute('data-pw-mismatch') || 'Passwords do not match'
+
+    document.querySelectorAll('form').forEach((form) => {
+      if (!(form instanceof HTMLFormElement) || form.dataset.pwAssistBound === '1') return
+      const newPw = form.querySelector('input[name="password"][autocomplete="new-password"]')
+      if (!(newPw instanceof HTMLInputElement)) return
+      form.dataset.pwAssistBound = '1'
+
+      const anchor = newPw.closest('.of-pw-wrap') || newPw
+      const meter = document.createElement('div')
+      meter.className = 'of-pw-meter'
+      meter.hidden = true
+      const bars = document.createElement('span')
+      bars.className = 'of-pw-bars'
+      bars.setAttribute('aria-hidden', 'true')
+      for (let i = 0; i < 4; i++) {
+        const bar = document.createElement('span')
+        bar.className = 'of-pw-bar'
+        bars.appendChild(bar)
+      }
+      const label = document.createElement('span')
+      label.className = 'of-pw-label'
+      label.setAttribute('aria-live', 'polite')
+      meter.append(bars, label)
+      anchor.insertAdjacentElement('afterend', meter)
+
+      const confirmPw = form.querySelector('input[name="password_confirmation"]')
+      let matchEl = null
+      if (confirmPw instanceof HTMLInputElement) {
+        const cAnchor = confirmPw.closest('.of-pw-wrap') || confirmPw
+        matchEl = document.createElement('span')
+        matchEl.className = 'of-pw-match'
+        matchEl.setAttribute('aria-live', 'polite')
+        matchEl.hidden = true
+        cAnchor.insertAdjacentElement('afterend', matchEl)
+      }
+
+      const update = () => {
+        const val = newPw.value
+        if (!val) {
+          meter.hidden = true
+        }
+        else {
+          const level = val.length < 8 ? 1 : scoreNewPassword(val)
+          meter.hidden = false
+          meter.dataset.level = String(level)
+          label.textContent = labels[level] || ''
+        }
+        if (confirmPw instanceof HTMLInputElement && matchEl) {
+          if (!confirmPw.value) {
+            matchEl.hidden = true
+          }
+          else {
+            const ok = confirmPw.value === val
+            matchEl.hidden = false
+            matchEl.classList.toggle('is-ok', ok)
+            matchEl.classList.toggle('is-bad', !ok)
+            matchEl.textContent = ok ? matchText : mismatchText
+          }
+        }
+      }
+      newPw.addEventListener('input', update)
+      if (confirmPw instanceof HTMLInputElement) confirmPw.addEventListener('input', update)
+    })
+  }
+
   function bindDismissibleBanners() {
     const dismissLabel = document.body.getAttribute('data-dismiss-notice') || 'Dismiss message'
     document.querySelectorAll('.console-banner').forEach((banner) => {
@@ -1482,6 +1568,7 @@
     bindMegaMenus()
     bindConfirmDialog()
     bindPasswordToggles()
+    bindPasswordAssist()
     bindDismissibleBanners()
     bindCopyButtons()
     bindRememberedFields()

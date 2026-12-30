@@ -505,8 +505,8 @@ onDestroy(() => {
               <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.postalCode}</span><input type="text" name="postal_code" value="{{ page.postalCode }}" maxlength="16" autocomplete="postal-code" class="flight-input"></label>
               <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.town}</span><input type="text" name="town" value="{{ page.town }}" maxlength="120" class="flight-input"></label>
               <label class="grid gap-1 sm:col-span-2 text-[0.95rem]"><span>{t:farmEditor.region}</span><input type="text" name="region" value="{{ page.region }}" maxlength="120" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.phone}</span><input type="tel" name="phone" value="{{ page.phone }}" maxlength="40" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.email}</span><input type="email" name="email" value="{{ page.email }}" maxlength="200" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.phone}</span><input type="tel" name="phone" value="{{ page.phone }}" maxlength="40" autocomplete="tel" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.email}</span><input type="email" name="email" value="{{ page.email }}" maxlength="200" autocomplete="email" class="flight-input"></label>
               <label class="grid gap-1 sm:col-span-2 text-[0.95rem]"><span>{t:farmEditor.website}</span><input type="text" inputmode="url" name="website" value="{{ page.website }}" maxlength="300" class="flight-input"></label>
               <label class="grid gap-1 text-[0.95rem]"><span>Instagram</span><input type="text" name="instagram" value="{{ page.instagram }}" maxlength="300" placeholder="@name" class="flight-input"></label>
               <label class="grid gap-1 text-[0.95rem]"><span>Facebook</span><input type="text" name="facebook" value="{{ page.facebook }}" maxlength="300" placeholder="@name" class="flight-input"></label>

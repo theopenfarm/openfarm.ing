@@ -1182,7 +1182,7 @@ onMount(() => {
             </label>
             <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassPhone}</span>
-              <input type="tel" name="contact_phone" maxlength="40" pattern="[+]?[0-9 ().\/\-]{6,}" placeholder="{t:securityConsole.emergencyPassPhonePlaceholder}" class="flight-input">
+              <input type="tel" name="contact_phone" maxlength="40" autocomplete="tel" pattern="[+]?[0-9 ().\/\-]{6,}" placeholder="{t:securityConsole.emergencyPassPhonePlaceholder}" class="flight-input">
             </label>
             <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassWater}</span>

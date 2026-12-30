@@ -100,6 +100,9 @@ onDestroy(() => releaseSearch?.())
             <input type="hidden" name="status" value="{{ choices.status }}">
             <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.requestsSearch}" placeholder="{t:adminDesk.requestsSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
             <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
+            @if (search)
+              <a href="{{ lists.listHref(pagePath, { status: choices.status }) }}" class="console-chip console-chip-link">{t:adminDesk.clearSearch}</a>
+            @endif
             <span role="alert" hidden data-search-error class="text-[0.95rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
           </form>
 

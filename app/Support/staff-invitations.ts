@@ -32,21 +32,29 @@ export interface Administrator {
   name: string
   email: string
   twoFactor: boolean
+  superAdmin: boolean
+  passwordChangePending: boolean
   lastSignIn: string | null
 }
 
 /** Everybody with an administrator role who can sign in, longest-standing account first. */
 export async function listAdministrators(): Promise<Administrator[]> {
   const rows = await db.unsafe<Row>(`
-    SELECT DISTINCT u.id, u.name, u.email, u.last_login_at
+    SELECT DISTINCT u.id, u.name, u.email, u.last_login_at, u.password_change_required_at,
+      EXISTS (
+        SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.id = ur2.role_id
+        WHERE ur2.user_id = u.id AND r2.guard_name = ? AND r2.name = ?
+      ) AS super_admin
     FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
     WHERE r.name IN (${roleSlots}) AND r.guard_name = 'web' AND u.disabled_at IS NULL
-    ORDER BY u.id`, [...ADMIN_ROLES])
+    ORDER BY u.id`, [PLATFORM_GUARD, SUPPORT_VIEW_ROLE, ...ADMIN_ROLES])
   return await Promise.all(rows.map(async row => ({
     id: Number(row.id),
     name: String(row.name ?? ''),
     email: String(row.email ?? ''),
     twoFactor: (await getTwoFactorState(Number(row.id))).enabled,
+    superAdmin: Boolean(row.super_admin),
+    passwordChangePending: Boolean(row.password_change_required_at),
     lastSignIn: row.last_login_at ? String(row.last_login_at) : null,
   })))
 }

@@ -2795,3 +2795,41 @@ input[type="file"].flight-input::file-selector-button:hover {
   color: var(--warn);
   font-weight: 600;
 }
+.of-pw-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.35rem;
+}
+.of-pw-meter[hidden],
+.of-pw-match[hidden] {
+  display: none;
+}
+.of-pw-bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.25rem;
+  flex: 1;
+  max-width: 9rem;
+}
+.of-pw-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background-color 0.15s ease;
+}
+.of-pw-meter[data-level="1"] .of-pw-bar:nth-child(1) { background: var(--warn); }
+.of-pw-meter[data-level="2"] .of-pw-bar:nth-child(-n+2) { background: var(--accent); }
+.of-pw-meter[data-level="3"] .of-pw-bar:nth-child(-n+3) { background: var(--ok, #4c9a6a); }
+.of-pw-meter[data-level="4"] .of-pw-bar { background: var(--ok, #4c9a6a); }
+.of-pw-label {
+  font-size: 0.8rem;
+  color: var(--text-2);
+}
+.of-pw-match {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+}
+.of-pw-match.is-ok { color: var(--ok, #4c9a6a); }
+.of-pw-match.is-bad { color: var(--warn); }

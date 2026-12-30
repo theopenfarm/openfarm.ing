@@ -21,6 +21,7 @@ export interface Person {
   disabled: boolean
   administrator: boolean
   twoFactor: boolean
+  passwordChangePending: boolean
   createdAt: string
   lastSignIn: string
   farms: string[]
@@ -33,7 +34,7 @@ export async function listPeople({ search = '', page = 1 }: { search?: string, p
   const [count] = await db.unsafe<Row>(`SELECT COUNT(*) AS total FROM users u WHERE ${where}`, [like])
   const { total, current, pages, offset } = pageOf(Number(count?.total ?? 0), page, PER_PAGE)
   const rows = await db.unsafe<Row>(`
-    SELECT u.id, u.name, u.email, u.email_verified_at, u.disabled_at, u.two_factor_enabled, u.created_at, u.last_login_at,
+    SELECT u.id, u.name, u.email, u.email_verified_at, u.disabled_at, u.two_factor_enabled, u.password_change_required_at, u.created_at, u.last_login_at,
       EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.guard_name = 'web' AND r.name IN (${ADMIN_ROLES.map(() => '?').join(', ')})) AS administrator
     FROM users u WHERE ${where} ORDER BY u.id DESC LIMIT ? OFFSET ?`, [...ADMIN_ROLES, like, PER_PAGE, offset])
   const farms = rows.length
@@ -48,6 +49,7 @@ export async function listPeople({ search = '', page = 1 }: { search?: string, p
       disabled: Boolean(row.disabled_at),
       administrator: Boolean(row.administrator),
       twoFactor: Boolean(row.two_factor_enabled),
+      passwordChangePending: Boolean(row.password_change_required_at),
       createdAt: text(row.created_at),
       lastSignIn: text(row.last_login_at),
       farms: farms.filter(farm => Number(farm.user_id) === Number(row.id)).map(farm => text(farm.name)),
