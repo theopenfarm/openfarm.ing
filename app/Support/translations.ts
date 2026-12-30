@@ -45,10 +45,11 @@ const FORMAT_LOCALES: Record<SiteLocale, string> = { en: 'en-GB', de: 'de-DE', n
 
 /**
  * A number as the language writes it: a decimal comma in German and Dutch.
- * Digits stay ungrouped, as in the site's readouts.
+ * Digits stay ungrouped, as in the site's readouts, and what rounds to zero
+ * has no minus sign: a farmer reads "-0 °C" as a mistake.
  */
 export function formatNumber(value: number, locale: SiteLocale = pageLocale(), maximumFractionDigits = 2): string {
-  return new Intl.NumberFormat(FORMAT_LOCALES[locale], { maximumFractionDigits, useGrouping: false }).format(value)
+  return new Intl.NumberFormat(FORMAT_LOCALES[locale], { maximumFractionDigits, useGrouping: false, signDisplay: 'negative' }).format(value)
 }
 
 /**
