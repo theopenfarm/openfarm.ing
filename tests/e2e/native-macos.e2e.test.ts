@@ -76,7 +76,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
     })
     settings.assertNoErrors()
 
-    for (const screen of ['Detections', 'Fields', 'Herding', 'Security', 'Fleet', 'Briefing', 'Settings']) {
+    for (const screen of ['Home', 'Detections', 'Fields', 'Security', 'More', 'Herding', 'Fleet', 'Briefing', 'FirePass', 'Settings']) {
       const mobile = await stx.compileScreen(join(ROOT, `resources/native/mobile/${screen}.stx`), {
         componentsDir: join(ROOT, 'resources/components'),
         platform: 'ios',
@@ -508,18 +508,18 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
 
           // 2. Overview hydrates live mock holding telemetry
           await app.waitForText('Gut Hof E2E')
-          await app.waitForText('Black-grass patch near north drainage')
-          await app.waitForText('2 open detections across your fields')
+          await app.waitForText('What needs you today')
+          await app.waitForNode('today-urgent')
 
           // The clock runs in the Mac's time zone: the engine has no zone tables and must ask the system.
-          await app.waitForText('Synced ')
-          const clock = app.visibleTexts().join('\n').match(/Synced (\d{2}):(\d{2})/)
+          await app.waitForText('As of ')
+          const clock = app.visibleTexts().join('\n').match(/As of (\d{2}):(\d{2})/)
           expect(clock).not.toBeNull()
           const shown = Number(clock![1]) * 60 + Number(clock![2])
           const inKolkata = (Math.floor(Date.now() / 60_000) + 330) % 1440
           expect((inKolkata - shown + 1440) % 1440).toBeLessThan(5)
 
-          // 3. Detections section: draggable CraftMacSplit + horizontal toolbar scroll + STX components
+          // 3. Problems: draggable CraftMacSplit
           await app.press('nav-detections')
           const splitNode = await app.waitForNode('detections-split')
           expect(splitNode.nativeClass).toBe('CraftMacSplit')
@@ -533,37 +533,35 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           expect(afterWide.length).toBe(2)
           expect(afterWide[0]!).toBeGreaterThan(afterNarrow[0]! + 100)
 
-          // Verify OpenFarmDetectionMeta + OpenFarmStatusBadge rendered cleanly and zero broken SF Symbols
+          // The problem opens beside the list, with zero broken SF Symbols
           await app.press('det-row-101')
-          await app.waitForText('DETECTION CONTEXT')
-          await app.waitForText('Targeted Prescription Guidance')
-          await app.waitForText('96%')
-          await app.waitForText('DET-101')
+          await app.waitForText('Not a problem')
           const mainNodes = app.snapshot()?.windows?.[0]?.nodes ?? []
           expect(JSON.stringify(mainNodes)).not.toContain('questionmark.square.dashed')
 
-          // 4. Detection triage lifecycle: Mark Treated -> Treated filter -> Reopen -> Open filter
+          // 4. A problem is done, found under Finished, and opened again
           await app.press('btn-mark-treated')
-          await app.waitForText('Marked “Black-grass patch near north drainage” as treated.')
-          await app.press('filter-treated')
+          await app.waitForText('Black-grass patch near north drainage is done. You find it under Finished.')
+          await app.press('filter-finished')
           await app.waitForNode('det-row-101')
+          await app.press('det-row-101')
           await app.press('btn-reopen')
-          await app.waitForText('Marked “Black-grass patch near north drainage” as open.')
+          await app.waitForText('Black-grass patch near north drainage is open again.')
           await app.press('filter-open')
           await app.waitForNode('det-row-101')
 
-          // 5. Sort toggle + search + Copy Digest to real NSPasteboard
-          await app.press('sort-toggle')
-          await app.waitForText('Sort: Severity')
+          // 5. The folded search, and the copied list on the real NSPasteboard
+          await app.press('detections-search-toggle')
+          await app.waitForNode('detections-search')
           await app.fill('detections-search', 'Septoria')
           await app.waitForNode('det-row-102')
           await app.fill('detections-search', '')
           const prevClipboard = Bun.spawnSync(['pbpaste']).stdout.toString()
           try {
             await app.press('copy-digest')
-            await app.waitForText('Digest Copied')
+            await app.waitForText('List copied')
             const copied = Bun.spawnSync(['pbpaste']).stdout.toString()
-            expect(copied).toContain('Gut Hof E2E - Field Detections')
+            expect(copied).toContain('Gut Hof E2E - Problems to look at')
             expect(copied).toContain('Black-grass patch near north drainage')
           }
           finally {
@@ -572,80 +570,91 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
 
           // 6. Flights, Fields, Capabilities, Herding, Security (mode + 2-step Emergency Halt), Fleet
           await app.press('nav-flights')
-          await app.waitForNode('flights-split')
+          await app.waitForText('Over which field?')
+          await app.press('btn-book-flight')
+          await app.waitForText('First choose what we should look for.')
+          await app.press('purpose-targeted-weed-control')
           await app.press('sched-field-1')
-          await app.waitForText('Scheduled a flight over North Parcel: Weed control.')
+          await app.press('btn-book-flight')
+          await app.waitForText('Booked: a flight over North Parcel (Weeds).')
 
           await app.press('nav-fields')
           await app.waitForText('Winter Wheat')
 
+          await app.press('nav-more')
           await app.press('nav-capabilities')
           await app.waitForText('Weed Mapping')
 
+          await app.press('nav-more')
           await app.press('nav-herding')
-          await app.waitForNode('herding-split')
           await app.waitForText('Alpine Herd North')
-          await app.press('btn-herding-abort')
-          await app.waitForText('Confirm Abort')
-          await app.press('btn-herding-abort')
-          await app.waitForText('Move #301 aborted.')
+          // Nothing can be stopped before somebody has said yes to it.
+          await app.press('btn-herding-authorise-301')
+          await app.waitForText('Click again to say yes')
+          await app.press('btn-herding-authorise-301')
+          await app.waitForText('Your yes is saved.')
+          await app.press('btn-herding-abort-301')
+          await app.waitForText('Click again to stop')
+          await app.press('btn-herding-abort-301')
+          await app.waitForText('The move has been stopped.')
           expect(herdingAborts).toBe(1)
 
           await app.press('nav-security')
-          await app.waitForText('Property Security Console')
+          await app.waitForText('Farm security')
           await app.waitForText('East Barn Gate Opened')
           await app.press('sec-mode-night')
-          await app.waitForText('Security mode updated to Night Armed.')
+          await app.waitForText('The farm is now set to: Night watch.')
           // The first press opens the checklist; nothing starts until the worker fills it in.
           await app.press('btn-lone-worker-primary')
-          await app.waitForText('Before you start')
+          await app.waitForText('What will you be doing?')
           await app.press('btn-lone-worker-primary')
-          await app.waitForText('Choose the task first.')
+          await app.waitForText('First choose what you will be doing.')
           expect(loneWorkerActive).toBe(false)
           await app.press('lone-task-remote_pasture_fencing')
           await app.fill('lone-location', 'Hill paddock')
           await app.press('btn-lone-worker-primary')
-          await app.waitForText('Check the rollover protection and PTO guard, then tick it.')
+          await app.waitForText('Check the tractor\'s roll bar and PTO guard, then tick the box.')
           expect(loneWorkerActive).toBe(false)
           await app.press('lone-rops-pto')
           await app.press('btn-lone-worker-primary')
-          await app.waitForText('Lone-worker dead-man switch active')
+          await app.waitForText('The timer is running.')
           expect(loneWorkerActive).toBe(true)
           expect(loneWorkerStart).toMatchObject({ taskType: 'remote_pasture_fencing', locationLabel: 'Hill paddock', ropsAndPtoChecked: true })
           await app.press('btn-lone-worker-primary')
-          await app.waitForText('Lone-worker check-in recorded.')
+          await app.waitForText('Good. Tell us again in 30 minutes.')
           expect(loneWorkerCheckIns).toBe(1)
           await app.press('btn-lone-worker-end')
-          await app.waitForText('Lone-worker shift ended safely.')
+          await app.waitForText('The timer has stopped.')
           expect(loneWorkerActive).toBe(false)
           await app.press('btn-emergency-halt')
-          await app.waitForText('Confirm Fleet Halt')
+          await app.waitForText('Click again to stop them all')
           await app.press('btn-emergency-halt')
           await app.waitForText('Emergency Fleet Halt executed (#1).')
 
+          await app.press('nav-more')
           await app.press('nav-fleet')
-          await app.waitForText('Scout Hex-01 (OF-HEX-001)')
-          await app.waitForText('AIRWORTHY')
-          await app.waitForText('GROUNDED')
+          await app.waitForText('Scout Hex-01')
+          await app.waitForText('Ready to fly')
+          await app.waitForText('Must not fly')
           await app.waitForText('Battery cycle check due')
-          await app.press('fleet-filter-grounded')
           await app.waitForNode('fleet-asset-OF-OFR-002')
-          await app.press('fleet-filter-all')
           await app.waitForNode('fleet-asset-OF-HEX-001')
 
+          await app.press('nav-more')
           await app.press('nav-briefing')
-          await app.waitForText('Grounded Morning Briefing')
+          await app.waitForText('Morning check')
           await app.waitForText('North Parcel 24h REI window active')
           await app.waitForText('BVL-REI-2026-041')
           const prevPassClip = Bun.spawnSync(['pbpaste']).stdout.toString()
           try {
-            await app.press('btn-feuerwehr-pass')
+            await app.press('nav-more')
+            await app.press('nav-firepass')
             await app.fill('pass-gate', 'North gate')
             // The first press asks; only the second one creates the pass.
             await app.press('btn-create-pass')
-            await app.waitForText('Confirm: Create Pass')
+            await app.waitForText('Click again to create it')
             await app.press('btn-create-pass')
-            await app.waitForText('Fire brigade pass for North gate created')
+            await app.waitForText('The pass is ready (North gate)')
             const passClip = Bun.spawnSync(['pbpaste']).stdout.toString()
             expect(passClip).toContain('/emergency/pass/feuerwehr-e2e-4h')
           }

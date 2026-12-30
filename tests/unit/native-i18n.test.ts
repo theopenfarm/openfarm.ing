@@ -144,11 +144,11 @@ describe('the native locale', () => {
     expect(maskToken('')).toBe('Demo mode (no token)')
     expect(formatHectares(4.25)).toBe('4.3 ha')
     expect(formatHectares(42.4)).toBe('42 ha')
-    expect(airworthinessTone(true).label).toBe('AIRWORTHY')
-    expect(detectionSeverityTone('high').label).toBe('HIGH')
-    expect(flightPurposeLabel('plant-disease-detection')).toBe('Disease scouting')
+    expect(airworthinessTone(true).label).toBe('Ready to fly')
+    expect(detectionSeverityTone('high').label).toBe('Urgent')
+    expect(flightPurposeLabel('plant-disease-detection')).toBe('Plant diseases')
     expect(flightPurposeLabel('gate-check')).toBe('gate check')
-    expect(securityModeLabel('night_armed')).toBe('Night Armed')
+    expect(securityModeLabel('night_armed')).toBe('Night watch')
   })
 
   it('writes numbers and sentences as German and Dutch write them', () => {
@@ -158,8 +158,8 @@ describe('the native locale', () => {
     expect(fill(nativeStringsFor('de').native.client.hectares, { value: 1.5 }, 'de')).toBe('1,5 ha')
     expect(fill(nativeStringsFor('nl').native.client.signedIn, { name: 'Hof' }, 'nl')).toBe('Aangemeld bij Hof.')
     expect(plural(1, 'one {count}', 'other {count}', {}, 'de')).toBe('one 1')
-    expect(nativeStringsFor('de').native.tones.airworthy).toBe('LUFTTÜCHTIG')
-    expect(nativeStringsFor('nl').native.tones.grounded).toBe('VLIEGVERBOD')
+    expect(nativeStringsFor('de').native.tones.airworthy).toBe('Startklar')
+    expect(nativeStringsFor('nl').native.tones.grounded).toBe('Mag niet vliegen')
   })
 
   it('writes them exactly as Intl does', () => {

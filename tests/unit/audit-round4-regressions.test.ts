@@ -265,7 +265,7 @@ describe('Round 4 Audit Regressions: Interoperability, OpenAPI, SDK & Native Cli
     globalThis.fetch = (async () => new Response('rate limited', { status: 429 })) as unknown as typeof fetch
     try {
       const profile = { id: 'p1', name: 'Live Holding', url: 'https://openfarm.ing', token: 'secret-token', farmId: 1 }
-      await expect(fetchFarmDashboard(profile)).rejects.toThrow(/429/)
+      await expect(fetchFarmDashboard(profile)).rejects.toThrow(/too often/)
     }
     finally {
       globalThis.fetch = origFetch

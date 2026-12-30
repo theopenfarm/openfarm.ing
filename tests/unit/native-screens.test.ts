@@ -42,10 +42,10 @@ describe('native screens', () => {
         return { ok: true, mode: 'live', herdingMoves: [{ id: 7, herdName: 'Suffolks', fromField: 'A', toField: 'B', status: 'flying' }] }
       },
     })
-    const abort = () => screen.all().findLast(node => Object.keys(node.events).length > 0 && JSON.stringify(node.children).includes('Abort'))!
+    const abort = () => screen.all().findLast(node => Object.keys(node.events).length > 0 && JSON.stringify(node.children).match(/Stop"|Tap again to stop/) !== null)!
     await waitFor(() => Boolean(abort()), 'the move to load')
     screen.press(abort())
-    await waitFor(() => screen.texts().includes('Confirm Abort'), 'the confirm step')
+    await waitFor(() => screen.texts().includes('Tap again to stop'), 'the confirm step')
     screen.press(abort())
     await waitFor(() => screen.texts().some(text => text.includes('NOT been stopped')), 'the honest message')
     expect(aborts).toBeGreaterThan(0)

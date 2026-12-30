@@ -9,7 +9,6 @@ import mobileConfig from '../../config/mobile'
 import { formatConfidencePct } from '../../resources/functions/openfarm-tones'
 import {
   buildFieldDigestMarkdown,
-  computeReadinessScore,
   maskToken,
   normalizeFarmUrl,
   sortDetections,
@@ -45,7 +44,6 @@ describe('Open Farming native desktop and mobile configuration', () => {
     const mainStx = readFileSync(resolve(root, 'resources/native/desktop/Main.stx'), 'utf8')
     const settingsStx = readFileSync(resolve(root, 'resources/native/desktop/Settings.stx'), 'utf8')
     expect(mainStx).toContain('<SplitView')
-    expect(mainStx).toContain('rootCanvasStyle()')
     expect(mainStx).toContain('workspace-switcher')
     expect(mainStx).not.toContain('—')
     expect(settingsStx).toContain('<SettingsWindow')
@@ -109,20 +107,14 @@ describe('Open Farming native desktop and mobile configuration', () => {
 })
 
 describe('Open Farming native client helpers', () => {
-  it('computes readiness score and sorts detections by severity', () => {
+  it('sorts problems by how urgent they are, and lists them in plain words', () => {
     const detections = [
       { id: 1, kind: 'weed', label: 'Thistle', severity: 'low', status: 'open', field: 'East', foundOn: '2026-12-10' },
       { id: 2, kind: 'disease', label: 'Rust', severity: 'high', status: 'open', field: 'North', foundOn: '2026-12-12' },
     ]
-    const flights = [
-      { id: 1, field: 'North', purpose: 'weed-mapping', status: 'complete', flownOn: '2026-12-12', hectares: 42, detections: 2 },
-    ]
-    expect(computeReadinessScore(detections, flights)).toBe(90)
-    expect(computeReadinessScore([], flights)).toBe(100)
-    expect(computeReadinessScore([], [{ ...flights[0]!, status: 'scheduled' }])).toBeNull()
     expect(sortDetections(detections, 'severity')[0]?.id).toBe(2)
     expect(buildFieldDigestMarkdown(detections, { farmName: 'North Farm', hostUrl: 'https://openfarm.ing', filterLabel: 'open' }))
-      .toContain('[HIGH] Rust')
+      .toContain('[Urgent] Rust')
   })
 
   it('shows only a confidence that was recorded', () => {

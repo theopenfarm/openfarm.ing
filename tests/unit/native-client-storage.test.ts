@@ -166,7 +166,7 @@ describe('native token storage', () => {
     await settle()
     const message = removeProfile(saved.id)
     expect(loadProfiles().profiles.some(p => p.id === saved.id)).toBe(false)
-    expect(await message).toBe('Signed out and removed from this device.')
+    expect(await message).toBe('You are signed out on this device.')
     expect(keychain.size).toBe(0)
     const signOut = requests.find(r => r.url === 'https://openfarm.ing/api/auth/sign-out')
     expect(signOut?.headers.get('authorization')).toBe('Bearer secret-3')
@@ -238,11 +238,11 @@ describe('signing in', () => {
     const profile = saveFarmProfile({ url: 'https://openfarm.ing', token: 'old', refreshToken: 'r1', name: 'North' })
     await settle()
     answer = () => new Response(null, { status: 401 })
-    await expect(fetchFarmDashboard(profile)).rejects.toThrow('Your sign-in has ended.')
+    await expect(fetchFarmDashboard(profile)).rejects.toThrow('You are no longer signed in.')
     expect(keychain.has(`openfarm.native.refresh.v1.${profile.id}`)).toBe(false)
     // An older server answered a refused token with the demo farm.
     answer = () => Response.json({ ok: true, mode: 'demo', detections: [] })
-    await expect(fetchFarmDashboard(profile)).rejects.toThrow('Your sign-in has ended.')
+    await expect(fetchFarmDashboard(profile)).rejects.toThrow('You are no longer signed in.')
   })
 })
 
@@ -283,7 +283,7 @@ describe('an account with several holdings', () => {
     answer = url => Response.json(url.includes('/native/dashboard') ? { mode: 'live', farms: both } : { ok: true })
     const first = await triggerFleetEmergencyHaltDetailed(profile, 'fire')
     expect(first.ok).toBe(false)
-    expect(first.message).toContain('NOT sent')
+    expect(first.message).toContain('NOT stopped')
     expect(requests.some(r => r.url.includes('/emergency/halt'))).toBe(false)
     expect(needsHoldingChoice(activeProfile())).toBe(true)
 
@@ -342,8 +342,8 @@ describe('queued herding aborts', () => {
     const profile = north()
     expect(queueHerdingAbort(profile, 7, offline)).toContain('NOT been stopped')
     expect(alerts).toHaveLength(1)
-    expect(queueHerdingAbort(profile, 8, new HttpRejectionError(409, 'It has already landed.'))).toBe('Move #8 was not aborted. It has already landed.')
-    expect(queueHerdingAbort(profile, 9, new HttpRejectionError(503, 'busy'))).toContain('keeps retrying')
+    expect(queueHerdingAbort(profile, 8, new HttpRejectionError(409, 'It has already landed.'))).toBe('The herd move (number 8) was NOT stopped. It has already landed.')
+    expect(queueHerdingAbort(profile, 9, new HttpRejectionError(503, 'busy'))).toContain('keeps trying')
     expect(pendingOfflineMutationCount(profile)).toBe(2)
   })
 
@@ -362,13 +362,13 @@ describe('queued herding aborts', () => {
     answer = () => new Response(null, { status: 401 })
     await flushOfflineMutations(profile)
     await flushOfflineMutations(profile)
-    expect(alerts).toEqual([expect.stringContaining('Sign in again')])
+    expect(alerts).toEqual([expect.stringContaining('sign in again')])
     expect(pendingOfflineMutationCount(profile)).toBe(1)
 
     alerts = []
     answer = () => Response.json({ message: 'This move is already complete.' }, { status: 409 })
     expect((await flushOfflineMutations(profile)).dropped).toBe(1)
-    expect(alerts).toEqual(['The queued abort of move #7 was not accepted: This move is already complete. Check the flight now.'])
+    expect(alerts).toEqual(['Your order to stop herd move 7 was not accepted: This move is already complete. Check the drone now.'])
     // The server repeats a refusal for an hour under the same key, so each try had its own.
     const keys = requests.slice(-3).map(r => r.headers.get('idempotency-key'))
     expect(new Set(keys).size).toBe(3)
@@ -378,7 +378,7 @@ describe('queued herding aborts', () => {
     alerts = []
     answer = () => Response.json({ data: {} })
     await flushOfflineMutations(profile)
-    expect(alerts).toEqual(['The queued abort of move #8 has now reached the server.'])
+    expect(alerts).toEqual(['Your order to stop herd move 8 has now been sent.'])
     expect(pendingOfflineMutationCount(profile)).toBe(0)
   })
 
