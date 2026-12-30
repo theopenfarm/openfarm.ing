@@ -20,9 +20,6 @@ let navOwnHolding = false
 let navIsStaff = false
 let navAdoptedCount = 0
 let navUnreadNotifications = 0
-let navShowFields = false
-let navShowFlights = false
-let navShowTrees = false
 if (navFarmer) {
   try {
     const navStaffMod = await import(navPath.join(process.cwd(), 'app/Support/staff-access.ts'))
@@ -37,13 +34,6 @@ if (navFarmer) {
     navHasHolding = navHoldings.length > 0
     const ownHolding = navHoldings.find(holding => holding.accessVia !== 'staff') ?? null
     navOwnHolding = Boolean(ownHolding)
-    if (ownHolding) {
-      const navHoldingConfig = await import(navPath.join(process.cwd(), 'app/Support/holding-config.ts'))
-      const navModules = await navHoldingConfig.holdingActiveModules(ownHolding.id, { holdingsCount: navHoldings.length })
-      navShowFields = navModules.hasFields
-      navShowFlights = navModules.hasFlights || navModules.hasDrone
-      navShowTrees = navModules.hasTrees
-    }
   }
   catch {
     navHasHolding = false
