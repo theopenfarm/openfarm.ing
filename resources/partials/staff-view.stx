@@ -65,6 +65,10 @@ const staffOptionLabel = (holding: { name: string, region?: string, hectares?: n
         </select>
         <button type="submit" class="console-chip console-chip-link">{t:staffView.show}</button>
       </form>
+      <a href="/dashboard/admin" class="console-chip console-chip-link">
+        <i class="i-hugeicons-home-01" aria-hidden="true"></i>
+        <span>{t:adminDesk.toStart}</span>
+      </a>
       <a href="/dashboard/portfolio" class="console-chip console-chip-link">
         <i class="i-hugeicons-building-03" aria-hidden="true"></i>
         <span>{t:staffView.all}</span>

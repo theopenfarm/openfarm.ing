@@ -63,12 +63,15 @@ onDestroy(() => {
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
-      <div class="console-body">
-        <header class="console-head">
+      <div class="console-body console-body-narrow">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:staffAccess.title}</h1>
-            <p class="mt-1 max-w-[70ch] text-[0.95rem] text-[var(--text-3)]">{t:staffAccess.subtitle}</p>
+            <p class="mt-1 max-w-[46ch] text-[0.95rem] text-[var(--text-3)]">{t:staffAccess.subtitle}</p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/account-farmhouse.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (okText)
@@ -115,7 +118,7 @@ onDestroy(() => {
             @include('form-refusal.stx')
             <label class="grid flex-1 gap-1 min-w-[14rem] max-w-[26rem] text-[0.95rem]">
               <span>{t:contact.email}</span>
-              <input type="email" name="email" required maxlength="254" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" class="min-w-0 w-full min-h-12 flight-input">
+              <input type="email" name="email" required maxlength="254" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="{t:auth.emailPlaceholder}" class="min-w-0 w-full min-h-12 flight-input">
             </label>
             <button type="submit" class="btn btn-primary">{t:staffAccess.invite}</button>
           </form>

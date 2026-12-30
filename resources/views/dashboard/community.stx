@@ -53,12 +53,15 @@ const errorText = {
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
-      <div class="console-body">
-        <header class="console-head">
+      <div class="console-body console-body-narrow">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:farmCommunity.title}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{t:farmCommunity.subtitle}</p>
+            <p class="mt-1 max-w-[46ch] text-[0.95rem] text-[var(--text-3)]">{t:farmCommunity.subtitle}</p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/staff-operations.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (okText)
@@ -67,8 +70,20 @@ const errorText = {
           <p role="alert" class="console-banner console-banner-error">{{ errorText }}</p>
         @endif
 
-        <section aria-labelledby="claims-title" class="mt-4 console-panel">
-          <h2 id="claims-title" class="console-panel-title">{t:farmCommunity.claimsTitle}</h2>
+        @if (claims.length === 0 && reports.length === 0 && listings.length === 0)
+          <div class="mt-4 console-empty-art">
+            <p>{t:adminDesk.nothingWaits}</p>
+            <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+              <img src="/images/illustrations/inbox-calm.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+            </figure>
+          </div>
+        @endif
+
+        <details class="mt-4 console-panel console-fold" @if (claims.length > 0) open @endif>
+          <summary>
+            <h2 id="claims-title" class="console-panel-title">{t:farmCommunity.claimsTitle}</h2>
+            <span class="state-tag @if (claims.length > 0) state-requested @endif telemetry">{{ claims.length }}</span>
+          </summary>
           @if (claims.length)
             <ul class="grid gap-7 mt-4 p-0 list-none">
               @foreach (claims as claim)
@@ -103,10 +118,13 @@ const errorText = {
           @else
             <p class="mt-3 console-empty">{t:farmCommunity.claimsEmpty}</p>
           @endif
-        </section>
+        </details>
 
-        <section aria-labelledby="reports-title" class="mt-4 console-panel">
-          <h2 id="reports-title" class="console-panel-title">{t:farmCommunity.reportsTitle}</h2>
+        <details class="mt-4 console-panel console-fold" @if (reports.length > 0) open @endif>
+          <summary>
+            <h2 id="reports-title" class="console-panel-title">{t:farmCommunity.reportsTitle}</h2>
+            <span class="state-tag @if (reports.length > 0) state-requested @endif telemetry">{{ reports.length }}</span>
+          </summary>
           @if (reports.length)
             <ul class="grid gap-7 mt-4 p-0 list-none">
               @foreach (reports as report)
@@ -144,10 +162,13 @@ const errorText = {
           @else
             <p class="mt-3 console-empty">{t:farmCommunity.reportsEmpty}</p>
           @endif
-        </section>
+        </details>
 
-        <section aria-labelledby="listings-title" class="mt-4 console-panel">
-          <h2 id="listings-title" class="console-panel-title">{t:farmCommunity.listingsTitle}</h2>
+        <details class="mt-4 console-panel console-fold" @if (listings.length > 0) open @endif>
+          <summary>
+            <h2 id="listings-title" class="console-panel-title">{t:farmCommunity.listingsTitle}</h2>
+            <span class="state-tag @if (listings.length > 0) state-requested @endif telemetry">{{ listings.length }}</span>
+          </summary>
           @if (listings.length)
             <ul class="grid gap-7 mt-4 p-0 list-none">
               @foreach (listings as listing)
@@ -176,11 +197,14 @@ const errorText = {
           @else
             <p class="mt-3 console-empty">{t:farmCommunity.listingsEmpty}</p>
           @endif
-        </section>
+        </details>
 
         @if (queue.hidden.length)
-          <section aria-labelledby="hidden-title" class="mt-4 console-panel">
-            <h2 id="hidden-title" class="console-panel-title">{t:farmCommunity.hiddenTitle}</h2>
+          <details class="mt-4 console-panel console-fold">
+            <summary>
+              <h2 id="hidden-title" class="console-panel-title">{t:farmCommunity.hiddenTitle}</h2>
+              <span class="console-panel-meta telemetry">{{ queue.hidden.length }}</span>
+            </summary>
             <ul class="grid gap-3 mt-4 p-0 list-none">
               @foreach (queue.hidden as page)
                 <li class="flex flex-wrap gap-3 items-center justify-between">
@@ -192,7 +216,7 @@ const errorText = {
                 </li>
               @endforeach
             </ul>
-          </section>
+          </details>
         @endif
       </div>
     </div>

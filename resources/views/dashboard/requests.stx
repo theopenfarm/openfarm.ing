@@ -70,11 +70,15 @@ onDestroy(() => releaseSearch?.())
       @include('dashboard-rail.stx')
 
       <div class="console-body">
-        <header class="console-head">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:adminDesk.requestsTitle}</h1>
-            <p class="mt-1 max-w-[70ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.requestsSubtitle}</p>
+            <p class="mt-1 max-w-[54ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.requestsSubtitle}</p>
+            <p class="mt-1.5 max-w-[54ch] text-[0.85rem] text-[var(--text-2)]">{t:adminDesk.requestsFlowHint}</p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/staff-operations.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (okText)
@@ -137,19 +141,21 @@ onDestroy(() => releaseSearch?.())
                   <td>
                   <form method="POST" action="/api/dashboard/requests/{{ visit.id }}" aria-labelledby="request-{{ visit.id }}-name" class="grid gap-2 justify-items-start">
                     <input type="hidden" name="shown" value="{{ choices.status }}">
-                    <label class="grid gap-1 text-[0.95rem]">
-                      <span>{t:adminDesk.status}</span>
-                      <select name="status" class="flight-input">
-                        @foreach (desk.VISIT_STATUSES as value)
-                          <option value="{{ value }}" @if (value === visit.status) selected @endif>{t:enums.visitStatus.{{ value }}}</option>
-                        @endforeach
-                      </select>
-                    </label>
+                    <div class="flex flex-wrap gap-2 items-end w-full">
+                      <label class="grid gap-1 text-[0.95rem]">
+                        <span>{t:adminDesk.status}</span>
+                        <select name="status" class="flight-input">
+                          @foreach (desk.VISIT_STATUSES as value)
+                            <option value="{{ value }}" @if (value === visit.status) selected @endif>{t:enums.visitStatus.{{ value }}}</option>
+                          @endforeach
+                        </select>
+                      </label>
+                      <button type="submit" aria-describedby="request-{{ visit.id }}-name" class="flight-submit">{t:farmEditor.save}</button>
+                    </div>
                     <label class="grid w-full gap-1 text-[0.95rem]">
                       <span>{t:adminDesk.note}</span>
                       <input type="text" name="note" value="{{ visit.note }}" maxlength="1000" class="min-w-0 w-full flight-input">
                     </label>
-                    <button type="submit" aria-describedby="request-{{ visit.id }}-name" class="btn btn-ghost">{t:farmEditor.save}</button>
                   </form>
                   @if (visit.handledBy)
                     <p class="m-0 mt-2 text-[0.95rem] text-[var(--text-3)] break-words">{t:adminDesk.handledBy} {{ visit.handledBy }}, {{ visit.handledDay }}</p>

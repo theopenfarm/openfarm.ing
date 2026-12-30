@@ -68,12 +68,19 @@ onDestroy(() => releaseSearch?.())
       @include('dashboard-rail.stx')
 
       <div class="console-body">
-        <header class="console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:adminDesk.farmsTitle}</h1>
-            <p class="mt-1 max-w-[70ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.farmsSubtitle}</p>
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:adminDesk.farmsTitle}</h1>
+              <p class="mt-1 max-w-[54ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.farmsSubtitle}</p>
+            </div>
+            <div>
+              <a href="/farms/suggest" class="console-chip console-chip-link"><i class="i-hugeicons-add-01" aria-hidden="true"></i>{t:adminDesk.taskAdd}</a>
+            </div>
           </div>
-          <a href="/farms/suggest" class="console-chip console-chip-link"><i class="i-hugeicons-add-01" aria-hidden="true"></i>{t:adminDesk.taskAdd}</a>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/staff-operations.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (okText)

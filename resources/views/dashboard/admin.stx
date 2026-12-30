@@ -53,11 +53,14 @@ const tasks = [
       @include('dashboard-rail.stx')
 
       <div class="console-body">
-        <header class="console-head">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{{ greeting }}</h1>
-            <p class="mt-1 max-w-[70ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.subtitle}</p>
+            <p class="mt-1 max-w-[54ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.subtitle}</p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/staff-operations.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (!overview.twoFactor)
@@ -83,14 +86,15 @@ const tasks = [
           @endforeach
         </div>
 
+        <div class="grid gap-4 @if (latest.length) lg:grid-cols-[1.05fr_1fr] @endif items-start mt-4">
         @if (latest.length)
-          <section aria-labelledby="latest-title" class="mt-4 console-panel">
+          <section aria-labelledby="latest-title" class="console-panel">
             <div class="console-panel-head">
               <h2 id="latest-title" class="console-panel-title">{t:adminDesk.latestTitle}</h2>
               <a href="/dashboard/requests" class="console-chip console-chip-link">{t:adminDesk.latestAll}</a>
             </div>
             <div class="console-table-wrap">
-              <table class="console-table admin-table" aria-labelledby="latest-title">
+              <table class="console-table admin-table admin-table-compact" aria-labelledby="latest-title">
                 <thead>
                   <tr>
                     <th scope="col">{t:adminDesk.contact}</th>
@@ -115,20 +119,23 @@ const tasks = [
           </section>
         @endif
 
-        <section aria-labelledby="tasks-title" class="mt-4 console-panel">
+        <section aria-labelledby="tasks-title" class="console-panel">
           <h2 id="tasks-title" class="console-panel-title">{t:adminDesk.tasksTitle}</h2>
-          <ul class="grid gap-4 mt-3 p-0 list-none sm:grid-cols-2">
+          <ul class="grid gap-2.5 mt-3 p-0 list-none @if (!latest.length) sm:grid-cols-2 @endif">
             @foreach (tasks as task)
-              <li class="flex gap-3 items-start">
-                <i class="mt-0.5 text-[1.2rem] text-[var(--accent)] shrink-0 {{ task.icon }}" aria-hidden="true"></i>
-                <div>
-                  <a href="{{ task.href }}" class="font-semibold text-[1rem]">{{ task.name }}</a>
-                  <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-2)]">{{ task.note }}</p>
-                </div>
+              <li>
+                <a href="{{ task.href }}" class="console-task-card">
+                  <i class="mt-0.5 text-[1.2rem] text-[var(--accent)] shrink-0 {{ task.icon }}" aria-hidden="true"></i>
+                  <span class="min-w-0">
+                    <strong class="block font-semibold text-[1rem] text-[var(--text)]">{{ task.name }}</strong>
+                    <span class="block mt-0.5 text-[0.95rem] text-[var(--text-2)]">{{ task.note }}</span>
+                  </span>
+                </a>
               </li>
             @endforeach
           </ul>
         </section>
+        </div>
 
         <h2 class="mt-6 mb-3 text-[1.05rem]">{t:adminDesk.figuresTitle}</h2>
         <div class="console-grid">
