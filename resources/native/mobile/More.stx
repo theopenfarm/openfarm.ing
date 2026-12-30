@@ -1,0 +1,49 @@
+<script client>
+import type { FarmProfile } from '../openfarm-client'
+import { activeProfile, DEFAULT_OPENFARM_URL, isSampleProfile, openExternalUrl } from '../openfarm-client'
+import { i18n } from '../native-i18n'
+import { nameTabs, onScreenShown, openScreen } from '../native-actions'
+
+const profile = state<FarmProfile>(activeProfile())
+
+const pages = [
+  { path: '/herding', symbol: 'pawprint.fill', title: i18n.native.menu.herding, about: i18n.native.menu.about.herding },
+  { path: '/briefing', symbol: 'sunrise.fill', title: i18n.native.menu.briefing, about: i18n.native.menu.about.briefing },
+  { path: '/fleet', symbol: 'airplane', title: i18n.native.menu.fleet, about: i18n.native.menu.about.fleet },
+  { path: '/fire-pass', symbol: 'flame.fill', title: i18n.native.menu.firePass, about: i18n.native.menu.about.firePass },
+  { path: '/settings', symbol: 'person.crop.circle.fill', title: i18n.native.menu.account, about: i18n.native.menu.about.account },
+]
+
+onMount(() => {
+  nameTabs()
+  return onScreenShown(() => profile.set(activeProfile()))
+})
+</script>
+
+<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+    <text class="font-bold text-3xl text-white" :text="i18n.native.menu.more"></text>
+    <text class="text-base text-white/80" :text="i18n.native.menu.moreLede"></text>
+  </view>
+  <view class="gap-4 pb-8 pt-5 px-4">
+    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+    <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
+      @foreach(pages as page)
+        <a class="flex-row gap-4 items-center px-4 py-4 border-b border-neutral-100 dark:border-neutral-800" :aria-label="page.title" @click="openScreen(page.path)">
+          <Icon :symbol="page.symbol" class="h-[26px] w-[26px]" style="color: #4a6b3f" />
+          <view class="flex-1">
+            <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="page.title"></text>
+            <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="page.about"></text>
+          </view>
+        </a>
+      @endforeach
+      <a class="flex-row gap-4 items-center px-4 py-4" :aria-label="i18n.native.menu.website" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/more')">
+        <Icon symbol="globe" class="h-[26px] w-[26px]" style="color: #4a6b3f" />
+        <view class="flex-1">
+          <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.menu.website"></text>
+          <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="i18n.native.menu.about.website"></text>
+        </view>
+      </a>
+    </view>
+  </view>
+</scroll-view>

@@ -6,6 +6,7 @@ import {
   cacheIslandSnapshot,
   chooseHolding,
   chosenHoldingId,
+  DEFAULT_OPENFARM_URL,
   fetchFarmDashboard,
   fetchFarmSecurity,
   fetchOwnLoneWorkerShift,
@@ -15,6 +16,7 @@ import {
   NATIVE_SOLO_TASKS,
   needsHoldingChoice,
   nativeLoneWorkerSetupGap,
+  openExternalUrl,
   readEventText,
   saveLoneWorkerSessionId,
   setFarmSecurityMode,
@@ -23,7 +25,7 @@ import {
   triggerHaptic,
 } from '../openfarm-client'
 import { fill, i18n, nativeFormatLocale, plural } from '../native-i18n'
-import { clockNow, disarmsPerimeter, holdingLoader, lastCheckedText, nativeErrorText, onScreenShown, secondTap, sendQueued } from '../native-actions'
+import { clockNow, disarmsPerimeter, holdingLoader, lastCheckedText, nameTabs, nativeErrorText, onScreenShown, secondTap, sendQueued } from '../native-actions'
 import { securityModeLabel } from '../../functions/openfarm-tones'
 
 const profile = state<FarmProfile>(activeProfile())
@@ -46,6 +48,12 @@ const loneTask = state('')
 const loneLocation = state('')
 const loneRopsChecked = state(false)
 const loneGasMonitor = state(false)
+const MODES = [
+  { value: 'working_day', about: i18n.native.mobile.security.modeAbout.workingDay },
+  { value: 'night_armed', about: i18n.native.mobile.security.modeAbout.nightArmed },
+  { value: 'lambing_calving', about: i18n.native.mobile.security.modeAbout.lambingQuiet },
+  { value: 'away_holiday', about: i18n.native.mobile.security.modeAbout.awayHoliday },
+]
 let haltDisarmTimer: ReturnType<typeof setTimeout> | null = null
 
 const activeMode = derived(() => security()?.mode ?? '')
@@ -128,7 +136,7 @@ async function refreshSecurity(quiet = false) {
     if (refusedChanges)
       statusBanner.set(refusedChanges)
     else if (!quiet)
-      statusBanner.set(plural(res.metrics.openIncidents, i18n.native.mobile.security.statusOne, i18n.native.mobile.security.statusOther, { mode: securityModeLabel(res.mode) }))
+      statusBanner.set('')
   }
   catch (error) {
     load.failed()
@@ -300,6 +308,7 @@ async function endLoneWorkerShift() {
 const securityPoller = useInterval(() => void refreshSecurity(true), 30_000)
 
 onMount(() => {
+  nameTabs()
   void refreshSecurity()
   const stopShown = onScreenShown(() => {
     if (loader.outdated())
@@ -315,143 +324,163 @@ onMount(() => {
 </script>
 
 <scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
-  <view class="pb-5 pt-5 px-4 bg-gradient-to-br from-[#0c0f0b] to-[#4d1b1b] via-[#2b1212]">
-    <view class="flex-row gap-2 items-center justify-between">
-      <view class="flex-1 pr-2">
-        <text class="font-bold text-2xl text-white" :text="i18n.native.mobile.security.title"></text>
-        <text class="text-white/80 text-xs" :text="security() ? fill(i18n.native.mobile.security.subtitleMode, { mode: securityModeLabel(activeMode()), online: String(security()?.metrics?.sensorsOnline), total: String(security()?.metrics?.sensorsTotal) }) : i18n.native.mobile.security.subtitle"></text>
-      </view>
-      <view class="flex-row gap-1.5 items-center">
-        <a class="px-3 py-2 bg-white/20 rounded-full" :aria-label="i18n.native.labels.refreshSecurity" @click="refreshSecurity(false)">
-          <text class="font-semibold text-white text-xs" :text="loading() ? '...' : i18n.native.mobile.security.sync"></text>
-        </a>
-        <a class="px-3.5 py-2 bg-[#dc2626] rounded-full" :aria-label="confirmHaltArmed() ? i18n.native.mobile.security.confirmHaltLabel : i18n.native.mobile.security.haltLabel" @click="emergencyHalt">
-          <text class="font-bold text-white text-xs" :text="confirmHaltArmed() ? i18n.native.mobile.security.confirmHalt : i18n.native.mobile.security.halt"></text>
-        </a>
-      </view>
-    </view>
-
-    <view class="flex-row gap-2.5 mt-4">
-      <view class="flex-1 p-3 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs" :text="i18n.native.mobile.security.sensors"></text>
-        <text class="mt-0.5 font-bold text-lg text-white" :text="security() ? (security()?.metrics?.sensorsOnline + '/' + security()?.metrics?.sensorsTotal) : '-'"></text>
-      </view>
-      <view class="flex-1 p-3 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs" :text="i18n.native.mobile.security.incidents"></text>
-        <text class="mt-0.5 font-bold text-lg text-white" :text="security() ? String(security()?.metrics?.openIncidents ?? 0) : '-'"></text>
-      </view>
-      <view class="flex-1 p-3 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs" :text="i18n.native.mobile.security.legalHolds"></text>
-        <text class="mt-0.5 font-bold text-lg text-white" :text="security() ? String(security()?.metrics?.legalHolds ?? 0) : '-'"></text>
-      </view>
-    </view>
+  <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+    <text class="font-bold text-3xl text-white" :text="i18n.native.mobile.security.title"></text>
+    <text class="text-base text-white/80" :text="security() ? fill(i18n.native.mobile.security.subtitleMode, { mode: securityModeLabel(activeMode()) }) : i18n.native.mobile.security.subtitle"></text>
+    <a class="items-center mt-3 py-4 bg-[#dc2626] rounded-2xl" :aria-label="confirmHaltArmed() ? i18n.native.mobile.security.confirmHaltLabel : i18n.native.mobile.security.haltLabel" @click="emergencyHalt">
+      <text class="font-bold text-lg text-white" :text="confirmHaltArmed() ? i18n.native.mobile.security.confirmHalt : i18n.native.mobile.security.halt"></text>
+    </a>
   </view>
 
-  <view class="gap-4 pb-6 pt-4 px-4">
+  <view class="gap-4 pb-8 pt-5 px-4">
     <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
 
     @if(farms().length > 1)
-      <view class="gap-2 p-3 bg-white dark:bg-[#161b14] rounded-xl">
-        <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="needsHoldingChoice(profile()) ? i18n.native.mobile.security.chooseHolding : i18n.native.mobile.common.holding"></text>
-        <view class="flex-row flex-wrap gap-1.5">
-          <a :for="farm in farms()" :key="'holding-' + farm.id" class="px-3 py-2 border rounded-xl" :class="chosenHoldingId(profile()) === farm.id ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-black/10 dark:border-white/10'" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })" @click="pickHolding(farm.id)">
-            <text class="font-semibold text-xs" :class="chosenHoldingId(profile()) === farm.id ? 'text-white' : 'text-[#111510] dark:text-white'" :text="farm.name"></text>
-          </a>
-        </view>
+      <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+        <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="needsHoldingChoice(profile()) ? i18n.native.mobile.security.chooseHolding : i18n.native.mobile.common.holding"></text>
+        <a
+          :for="farm in farms()" :key="'holding-' + farm.id" class="px-4 py-3.5 border-2 rounded-2xl"
+          :class="chosenHoldingId(profile()) === farm.id ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })"
+          @click="pickHolding(farm.id)"
+        >
+          <text class="font-semibold text-base" :class="chosenHoldingId(profile()) === farm.id ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="farm.name"></text>
+        </a>
       </view>
     @endif
 
     @if(statusBanner())
-      <view class="p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
-        <text class="text-[#111510] text-xs dark:text-white" :text="statusBanner()"></text>
+      <view class="p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
+        <text class="font-medium text-base text-neutral-900 dark:text-white" :text="statusBanner()"></text>
       </view>
     @endif
 
     @if(lastKnown())
-      <view class="p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl">
-        <text class="font-semibold text-amber-800 text-xs dark:text-amber-300" :text="lastKnown()"></text>
+      <view class="p-4 bg-amber-500/15 border border-amber-500/30 rounded-2xl">
+        <text class="font-semibold text-amber-900 text-base dark:text-amber-200" :text="lastKnown()"></text>
       </view>
     @endif
 
-    <view class="gap-2.5">
-      <view class="flex-row gap-2.5">
-        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'night_armed' ? 'bg-[#991b1b] border-[#991b1b]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" :aria-pressed="activeMode() === 'night_armed'" :aria-label="i18n.native.mobile.security.modes.nightArmed" @click="switchMode('night_armed')">
-          <text class="font-semibold text-xs" :class="activeMode() === 'night_armed' ? 'text-white' : 'text-[#111510] dark:text-white'" :text="i18n.native.mobile.security.modes.nightArmed"></text>
-        </a>
-        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'working_day' ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" :aria-pressed="activeMode() === 'working_day'" :aria-label="i18n.native.mobile.security.modes.workingDay" @click="switchMode('working_day')">
-          <text class="font-semibold text-xs" :class="activeMode() === 'working_day' ? 'text-white' : 'text-[#111510] dark:text-white'" :text="modeToConfirm() === 'working_day' ? fill(i18n.native.mobile.security.confirmMode, { mode: i18n.native.mobile.security.modes.workingDay }) : i18n.native.mobile.security.modes.workingDay"></text>
-        </a>
+    <text class="font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.security.incidentsTitle"></text>
+    @if(!security())
+      <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+        <text class="text-base text-neutral-900 dark:text-white" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.security.incidentsUnknown"></text>
       </view>
-      <view class="flex-row gap-2.5">
-        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'lambing_calving' ? 'bg-[#d97706] border-[#d97706]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" :aria-pressed="activeMode() === 'lambing_calving'" :aria-label="i18n.native.mobile.security.modes.lambingQuiet" @click="switchMode('lambing_calving')">
-          <text class="font-semibold text-xs" :class="activeMode() === 'lambing_calving' ? 'text-white' : 'text-[#111510] dark:text-white'" :text="modeToConfirm() === 'lambing_calving' ? fill(i18n.native.mobile.security.confirmMode, { mode: i18n.native.mobile.security.modes.lambingQuiet }) : i18n.native.mobile.security.modes.lambingQuiet"></text>
-        </a>
-        <a class="flex-1 items-center p-3 border rounded-xl" :class="activeMode() === 'away_holiday' ? 'bg-[#991b1b] border-[#991b1b]' : 'bg-white dark:bg-[#161b14] border-black/10 dark:border-white/10'" :aria-pressed="activeMode() === 'away_holiday'" :aria-label="i18n.native.mobile.security.modes.awayHoliday" @click="switchMode('away_holiday')">
-          <text class="font-semibold text-xs" :class="activeMode() === 'away_holiday' ? 'text-white' : 'text-[#111510] dark:text-white'" :text="i18n.native.mobile.security.modes.awayHoliday"></text>
-        </a>
+    @endif
+    @if(security() && stale())
+      <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+        <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="fill(incidents().length > 0 ? i18n.native.mobile.security.perimeterUnknownWith : i18n.native.mobile.security.perimeterUnknownNone, { checked: lastCheckedText(checkedAt()) })"></text>
       </view>
-      <view class="flex-row gap-2.5">
-        <a class="flex-1 items-center p-3 bg-[#4a6b3f] rounded-xl" :aria-label="loneWorkerSessionId() ? i18n.native.mobile.security.checkInLabel : i18n.native.mobile.security.startTimerLabel" @click="startOrCheckInLoneWorker">
-          <text class="font-semibold text-white text-xs" :text="loneWorkerSessionId() ? i18n.native.mobile.security.checkIn : (loneSetupOpen() ? i18n.native.mobile.security.startShift : i18n.native.mobile.security.startTimer)"></text>
-        </a>
-        @if(loneWorkerSessionId())
-          <a class="items-center justify-center px-3.5 py-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" :aria-label="i18n.native.labels.endShift" @click="endLoneWorkerShift">
-            <text class="font-semibold text-[#991b1b] text-xs dark:text-red-400" :text="i18n.native.mobile.security.endShift"></text>
-          </a>
-        @endif
+    @endif
+    @if(security() && !stale() && incidents().length === 0)
+      <view class="flex-row gap-3 items-center p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+        <Icon symbol="checkmark.circle.fill" class="h-[28px] w-[28px]" style="color: #4a6b3f" />
+        <text class="flex-1 font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.security.clearTitle"></text>
       </view>
+    @endif
+    <view :for="inc in incidents()" :key="'sec-inc-' + inc.id">
+      <OpenFarmIncidentCard :incident="inc" />
+    </view>
+    @if(incidents().length > 0)
+      <a class="items-center py-4 bg-[#b34614] rounded-2xl" :aria-label="i18n.native.mobile.security.dealOnWeb" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/security')">
+        <text class="font-semibold text-base text-white" :text="i18n.native.mobile.security.dealOnWeb"></text>
+      </a>
+    @endif
+
+    <text class="pt-2 font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.security.aloneTitle"></text>
+    <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+      <text class="text-base text-neutral-700 dark:text-neutral-300" :text="loneWorkerSessionId() ? i18n.native.mobile.security.aloneRunning : i18n.native.mobile.security.aloneIntro"></text>
       @if(loneSetupOpen() && !loneWorkerSessionId())
-        <view class="gap-2 p-3 bg-white dark:bg-[#161b14] rounded-xl">
-          <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="i18n.native.mobile.security.beforeStart"></text>
-          <view class="flex-row flex-wrap gap-1.5">
-            <a :for="task in NATIVE_SOLO_TASKS" :key="'lone-task-' + task.value" class="px-2.5 py-1.5 border rounded-lg" :class="loneTask() === task.value ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-black/10 dark:border-white/10'" :aria-pressed="loneTask() === task.value" :aria-label="task.label" @click="loneTask.set(task.value)">
-              <text class="text-xs" :class="loneTask() === task.value ? 'text-white' : 'text-[#111510] dark:text-white'" :text="task.label"></text>
-            </a>
-          </view>
-          <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" :aria-label="i18n.native.mobile.security.locationLabel" :placeholder="i18n.native.mobile.security.locationPlaceholder" :value="loneLocation()" @input="loneLocation.set(readEventText($event))"></text-input>
-          <a class="py-1" role="checkbox" :aria-checked="loneRopsChecked()" :aria-label="i18n.native.mobile.security.ropsChecked" @click="loneRopsChecked.set(!loneRopsChecked())">
-            <text class="text-[#111510] text-xs dark:text-white" :text="(loneRopsChecked() ? '[x] ' : '[ ] ') + i18n.native.mobile.security.ropsChecked"></text>
+        <view class="gap-3">
+          <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="i18n.native.mobile.security.aloneTask"></text>
+          <a
+            :for="task in NATIVE_SOLO_TASKS" :key="'lone-task-' + task.value" class="flex-row gap-3 items-center px-4 py-3.5 border-2 rounded-2xl"
+            :class="loneTask() === task.value ? 'border-[#4a6b3f] bg-[#4a6b3f]/10' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="loneTask() === task.value" :aria-label="task.label"
+            @click="loneTask.set(task.value)"
+          >
+            <Icon
+              :if="loneTask() === task.value" symbol="checkmark.circle.fill" class="h-[22px] w-[22px]"
+              style="color: #4a6b3f"
+            />
+            <Icon
+              :if="loneTask() !== task.value" symbol="circle" class="h-[22px] w-[22px]"
+              style="color: #71717a"
+            />
+            <text class="flex-1 text-base text-neutral-900 dark:text-white" :text="task.label"></text>
           </a>
-          <a class="py-1" role="checkbox" :aria-checked="loneGasMonitor()" :aria-label="i18n.native.mobile.security.gasMonitor" @click="loneGasMonitor.set(!loneGasMonitor())">
-            <text class="text-[#111510] text-xs dark:text-white" :text="(loneGasMonitor() ? '[x] ' : '[ ] ') + i18n.native.mobile.security.gasMonitor"></text>
+          <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="i18n.native.mobile.security.locationLabel"></text>
+          <text-input
+            class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.mobile.security.locationLabel" :placeholder="i18n.native.mobile.security.locationPlaceholder"
+            :value="loneLocation()" @input="loneLocation.set(readEventText($event))"
+          ></text-input>
+          <a
+            class="flex-row gap-3 items-center py-3" role="checkbox" :aria-checked="loneRopsChecked()"
+            :aria-label="i18n.native.mobile.security.ropsChecked" @click="loneRopsChecked.set(!loneRopsChecked())"
+          >
+            <Icon
+              :if="loneRopsChecked()" symbol="checkmark.square.fill" class="h-[26px] w-[26px]"
+              style="color: #4a6b3f"
+            />
+            <Icon
+              :if="!loneRopsChecked()" symbol="square" class="h-[26px] w-[26px]"
+              style="color: #71717a"
+            />
+            <text class="flex-1 text-base text-neutral-900 dark:text-white" :text="i18n.native.mobile.security.ropsChecked"></text>
+          </a>
+          <a
+            class="flex-row gap-3 items-center py-3" role="checkbox" :aria-checked="loneGasMonitor()"
+            :aria-label="i18n.native.mobile.security.gasMonitor" @click="loneGasMonitor.set(!loneGasMonitor())"
+          >
+            <Icon
+              :if="loneGasMonitor()" symbol="checkmark.square.fill" class="h-[26px] w-[26px]"
+              style="color: #4a6b3f"
+            />
+            <Icon
+              :if="!loneGasMonitor()" symbol="square" class="h-[26px] w-[26px]"
+              style="color: #71717a"
+            />
+            <text class="flex-1 text-base text-neutral-900 dark:text-white" :text="i18n.native.mobile.security.gasMonitor"></text>
           </a>
         </view>
       @endif
-      <view class="flex-row gap-2.5">
-        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" :aria-label="i18n.native.mobile.security.fleetLink" href="/fleet">
-          <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="i18n.native.mobile.security.fleetLink"></text>
+      <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" :aria-label="loneWorkerSessionId() ? i18n.native.mobile.security.checkIn : (loneSetupOpen() ? i18n.native.mobile.security.startShift : i18n.native.mobile.security.startTimer)" @click="startOrCheckInLoneWorker">
+        <text class="font-semibold text-lg text-white" :text="loneWorkerSessionId() ? i18n.native.mobile.security.checkIn : (loneSetupOpen() ? i18n.native.mobile.security.startShift : i18n.native.mobile.security.startTimer)"></text>
+      </a>
+      @if(loneSetupOpen() && !loneWorkerSessionId())
+        <a class="items-center py-3" :aria-label="i18n.native.mobile.common.notNow" @click="loneSetupOpen.set(false)">
+          <text class="font-semibold text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.common.notNow"></text>
         </a>
-        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" :aria-label="i18n.native.mobile.security.briefingLink" href="/briefing">
-          <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="i18n.native.mobile.security.briefingLink"></text>
+      @endif
+      @if(loneWorkerSessionId())
+        <a class="items-center py-4 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="i18n.native.mobile.security.endShift" @click="endLoneWorkerShift">
+          <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="i18n.native.mobile.security.endShift"></text>
         </a>
-      </view>
+      @endif
     </view>
 
-    <view class="gap-2.5">
-      <text class="font-semibold text-[#111510] text-sm dark:text-white" :text="i18n.native.mobile.security.incidentsTitle"></text>
-      @if(!security())
-        <view class="p-4 bg-white dark:bg-[#161b14] rounded-2xl">
-          <text class="text-[#111510] text-xs dark:text-white" :text="loading() ? i18n.native.mobile.security.loadingIncidents : i18n.native.mobile.security.incidentsUnknown"></text>
+    <text class="pt-2 font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.security.modeTitle"></text>
+    <view class="gap-2">
+      <a
+        :for="mode in MODES" :key="'mode-' + mode.value" class="flex-row gap-3 items-center px-4 py-3.5 border-2 rounded-2xl"
+        :class="activeMode() === mode.value ? 'bg-white dark:bg-[#151a13] border-[#4a6b3f]' : 'bg-white dark:bg-[#151a13] border-white dark:border-[#151a13]'" :aria-pressed="activeMode() === mode.value" :aria-label="securityModeLabel(mode.value)"
+        @click="switchMode(mode.value)"
+      >
+        <Icon
+          :if="activeMode() === mode.value" symbol="checkmark.circle.fill" class="h-[24px] w-[24px]"
+          style="color: #4a6b3f"
+        />
+        <Icon
+          :if="activeMode() !== mode.value" symbol="circle" class="h-[24px] w-[24px]"
+          style="color: #71717a"
+        />
+        <view class="flex-1">
+          <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="modeToConfirm() === mode.value ? fill(i18n.native.mobile.security.confirmMode, { mode: securityModeLabel(mode.value) }) : securityModeLabel(mode.value)"></text>
+          <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="mode.about"></text>
         </view>
-      @endif
-      @if(security() && stale())
-        <view class="p-4 bg-white dark:bg-[#161b14] rounded-2xl">
-          <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="fill(incidents().length > 0 ? i18n.native.mobile.security.perimeterUnknownWith : i18n.native.mobile.security.perimeterUnknownNone, { checked: lastCheckedText(checkedAt()) })"></text>
-        </view>
-      @endif
-      @if(security() && !stale() && incidents().length === 0)
-        <view class="p-4 bg-white dark:bg-[#161b14] rounded-2xl">
-          <OpenFarmEmptyState
-            symbol="checkmark.shield.fill"
-            :title="i18n.native.mobile.security.clearTitle"
-            :description="i18n.native.mobile.security.clearDescription"
-            accent="#4a6b3f"
-          />
-        </view>
-      @endif
-      <view :for="inc in incidents()" :key="'sec-inc-' + inc.id">
-        <OpenFarmIncidentCard :incident="inc" />
-      </view>
+      </a>
     </view>
+
+    <a class="items-center py-3" :aria-label="i18n.native.mobile.common.refresh" @click="refreshSecurity(false)">
+      <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
+    </a>
   </view>
 </scroll-view>

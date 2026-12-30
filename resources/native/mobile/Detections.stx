@@ -1,42 +1,39 @@
 <script client>
-import type { DetectionSortMode, FarmDetection, FarmProfile } from '../openfarm-client'
-import { fill, i18n } from '../native-i18n'
-import { detectionKindLabel, detectionSeverityTone, detectionStatusLabel } from '../../functions/openfarm-tones'
-import { holdingLoader, nativeErrorText, onScreenShown, sendOrQueue, sendQueued } from '../native-actions'
+import type { FarmDetection, FarmProfile } from '../openfarm-client'
+import { fill, formatNativeDay, i18n } from '../native-i18n'
+import { detectionKindLabel, detectionSeverityTone } from '../../functions/openfarm-tones'
+import { holdingLoader, nameTabs, nativeErrorText, onScreenShown, sendOrQueue, sendQueued } from '../native-actions'
 import { copyToClipboard } from '../desktop-sync'
 import { walkingDirectionsUrl } from '../../../app/Support/walking-directions'
 import {
   activeProfile,
   buildFieldDigestMarkdown,
-  chooseHolding,
-  chosenHoldingId,
   DEFAULT_OPENFARM_URL,
   fetchFarmDashboard,
   formatCount,
   isSampleProfile,
-  loadProfiles,
-  needsHoldingChoice,
   openExternalUrl,
   readEventText,
-  selectProfile,
   sortDetections,
   startOfflineRetry,
   triggerHaptic,
   updateDetectionStatus,
 } from '../openfarm-client'
-import { fill, i18n } from '../native-i18n'
-import { detectionKindLabel, detectionSeverityTone, detectionStatusLabel } from '../../functions/openfarm-tones'
+import { fill, formatNativeDay, i18n } from '../native-i18n'
+import { detectionKindLabel, detectionSeverityTone } from '../../functions/openfarm-tones'
 
 const profile = state<FarmProfile>(activeProfile())
-const profiles = state<FarmProfile[]>(loadProfiles().profiles)
 const loading = state(false)
 const errorText = state('')
 const fetchedAt = state('')
 const detections = state<FarmDetection[]>([])
 const farmName = state('Open Farming')
-const statusFilter = state<'open' | 'treated' | 'dismissed' | 'all'>('open')
+// Finished means done or found to be no problem.
+const showing = state<'open' | 'finished'>('open')
+const severities = ['high', 'medium', 'low'] as const
 const severityFilter = state<'all' | 'high' | 'medium' | 'low'>('all')
-const sortBy = state<DetectionSortMode>('severity')
+// Search and filters stay folded away until somebody wants them.
+const searchOpen = state(false)
 const digestCopied = state(false)
 const resetDigest = useTimeout(() => digestCopied.set(false), 1800)
 resetDigest.stop()
@@ -44,28 +41,22 @@ const searchQuery = state('')
 const selectedId = state<number>(0)
 const actionBusy = state(false)
 const actionNotice = state('')
-const switcherOpen = state(false)
-
-const farms = derived(() => profile().farms ?? [])
-const canSwitch = derived(() => profiles().length > 1 || farms().length > 1)
 
 const openCount = derived(() => detections().filter(d => d.status === 'open').length)
-const treatedCount = derived(() => detections().filter(d => d.status === 'treated').length)
-const dismissedCount = derived(() => detections().filter(d => d.status === 'dismissed').length)
+const finishedCount = derived(() => detections().length - openCount())
 
 function clearMobileFilters(): void {
   searchQuery.set('')
-  statusFilter.set('all')
   severityFilter.set('all')
   triggerHaptic('selection')
 }
 
 const filteredDetections = derived(() => {
-  const st = statusFilter()
+  const finished = showing() === 'finished'
   const sev = severityFilter()
   const q = searchQuery().trim().toLowerCase()
   const list = detections().filter((item) => {
-    if (st !== 'all' && item.status !== st)
+    if ((item.status !== 'open') !== finished)
       return false
     if (sev === 'high' && item.severity !== 'high' && item.severity !== 'critical')
       return false
@@ -80,22 +71,14 @@ const filteredDetections = derived(() => {
     }
     return true
   })
-  return sortDetections(list, sortBy())
+  return sortDetections(list, 'severity')
 })
-
-function cycleMobileSort(): void {
-  triggerHaptic('selection')
-  const cur = sortBy()
-  sortBy.set(cur === 'severity' ? 'recent' : (cur === 'recent' ? 'field' : 'severity'))
-}
-
-const mobileSortLabel = derived(() => i18n.native.mobile.detections.sort[sortBy()] ?? i18n.native.mobile.detections.sort.severity)
 
 async function copyMobileDigest(): Promise<void> {
   const md = buildFieldDigestMarkdown(filteredDetections(), {
     farmName: farmName(),
     hostUrl: profile().url || DEFAULT_OPENFARM_URL,
-    filterLabel: detectionStatusLabel(statusFilter()),
+    filterLabel: showing() === 'open' ? i18n.native.mobile.detections.openTitle : i18n.native.mobile.detections.finishedTitle,
   })
   if (await copyToClipboard(md)) {
     triggerHaptic('success')
@@ -112,11 +95,14 @@ const loader = holdingLoader(() => {
   actionNotice.set('')
 })
 
+/** The tab carries the number of open problems. */
+function countOnTab(): void {
+  nameTabs(openCount())
+}
+
 async function refresh(): Promise<void> {
   const load = loader.begin()
-  triggerHaptic('selection')
   profile.set(load.profile)
-  profiles.set(loadProfiles().profiles)
   loading.set(true)
   errorText.set('')
   try {
@@ -130,7 +116,7 @@ async function refresh(): Promise<void> {
     detections.set(data.detections)
     farmName.set(data.farm?.name || load.profile.name || 'Open Farming')
     fetchedAt.set(data.fetchedAt)
-    triggerHaptic('success')
+    countOnTab()
   }
   catch (err) {
     load.failed()
@@ -165,7 +151,9 @@ async function applyIntent(item: FarmDetection, intent: 'treated' | 'dismiss' | 
     const status = LOCAL_STATUS[intent]
     const outcome = await sendOrQueue(current, `/api/native/detections/${item.id}`, { intent }, () => updateDetectionStatus(current, item.id, intent))
     detections.set(detections().map(d => d.id === item.id ? { ...d, status, needsReview: false } : d))
-    actionNotice.set(fill(outcome === 'sent' ? i18n.native.mobile.detections.markedAs : i18n.native.mobile.detections.markedOffline, { status: detectionStatusLabel(status) }))
+    selectedId.set(0)
+    countOnTab()
+    actionNotice.set(fill(outcome === 'sent' ? i18n.native.mobile.detections.marked[intent] : i18n.native.mobile.detections.markedOffline, { name: item.label }))
     triggerHaptic('success')
   }
   catch (err) {
@@ -177,21 +165,8 @@ async function applyIntent(item: FarmDetection, intent: 'treated' | 'dismiss' | 
   }
 }
 
-function chooseProfile(id: string): void {
-  if (!selectProfile(id))
-    return
-  switcherOpen.set(false)
-  void refresh()
-}
-
-function pickHolding(id: number): void {
-  if (!chooseHolding(profile().id, id))
-    return
-  switcherOpen.set(false)
-  void refresh()
-}
-
 onMount(() => {
+  nameTabs()
   void refresh()
   const stopRetry = startOfflineRetry()
   const stopShown = onScreenShown(() => {
@@ -206,176 +181,152 @@ onMount(() => {
 </script>
 
 <scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
-  <view class="pb-5 pt-5 px-4 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
-    <view class="flex-row items-center justify-between">
-      <view class="flex-1 pr-3">
-        <a class="flex-row gap-1.5 items-center" :aria-expanded="switcherOpen()" :aria-label="canSwitch() ? fill(i18n.native.mobile.detections.switchHolding, { name: farmName() }) : farmName()" @click="canSwitch() ? switcherOpen.set(!switcherOpen()) : null">
-          <text class="font-bold text-2xl text-white" :text="farmName()"></text>
-          @if(canSwitch())
-            <text class="text-white/75 text-xs" :text="switcherOpen() ? '▲' : '▼'"></text>
-          @endif
-        </a>
-        <text class="text-white/80 text-xs" :text="fetchedAt() ? fill(i18n.native.mobile.detections.updatedAt, { time: fetchedAt() }) : i18n.native.mobile.detections.tagline"></text>
-      </view>
-      <a class="px-3.5 py-2 bg-white/20 rounded-full" :aria-label="i18n.native.labels.refresh" @click="refresh">
-        <text class="font-semibold text-white text-xs" :text="loading() ? i18n.native.mobile.detections.syncing : i18n.native.mobile.detections.refresh"></text>
-      </a>
-    </view>
-
-    @if(switcherOpen() && canSwitch())
-      <view class="gap-1 mt-3 p-2 bg-black/30 rounded-2xl">
-        <a :for="farm in farms()" :key="'holding-' + farm.id" class="px-3 py-2 rounded-xl" :class="chosenHoldingId(profile()) === farm.id ? 'bg-white/20' : ''" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })" @click="pickHolding(farm.id)">
-          <text class="font-semibold text-white text-xs" :text="farm.name"></text>
-        </a>
-        @if(farms().length > 0 && profiles().length > 1)
-          <text class="pt-1 px-3 text-[11px] text-white/70" :text="i18n.native.mobile.detections.signIns"></text>
-        @endif
-        @foreach(profiles() as item)
-          <a class="flex-row items-center justify-between px-3 py-2 rounded-xl" :class="profile().id === item.id ? 'bg-white/20' : ''" :aria-pressed="profile().id === item.id" :aria-label="fill(i18n.native.mobile.common.switchTo, { name: item.name })" @click="chooseProfile(item.id)">
-            <text class="font-semibold text-white text-xs" :text="item.name"></text>
-            <text class="text-[11px] text-white/70" :text="item.url.replace(/^https?:\/\//, '')"></text>
-          </a>
-        @endforeach
-      </view>
-    @endif
-
-    <view class="flex-row gap-2.5 mt-4">
-      <view class="flex-1 p-3.5 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs" :text="i18n.native.mobile.detections.statOpen"></text>
-        <text class="mt-1 font-bold text-2xl text-white" :text="formatCount(openCount())"></text>
-      </view>
-      <view class="flex-1 p-3.5 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs" :text="i18n.native.mobile.detections.statTreated"></text>
-        <text class="mt-1 font-bold text-2xl text-white" :text="formatCount(treatedCount())"></text>
-      </view>
-      <view class="flex-1 p-3.5 bg-white/15 rounded-2xl">
-        <text class="text-white/75 text-xs" :text="i18n.native.mobile.detections.statTotal"></text>
-        <text class="mt-1 font-bold text-2xl text-white" :text="formatCount(detections().length)"></text>
-      </view>
-    </view>
+  <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+    <text class="font-bold text-3xl text-white" :text="i18n.native.menu.problems"></text>
+    <text class="text-base text-white/80" :text="farmName()"></text>
   </view>
 
-  <view class="pb-6 pt-4 px-4">
-    @if(isSampleProfile(profile()))
-      <view class="mb-3">
-        <OpenFarmSampleNotice />
-      </view>
-    @endif
-
-    @if(needsHoldingChoice(profile()))
-      <text class="mb-3 font-medium text-neutral-700 text-xs dark:text-neutral-300" :text="i18n.native.mobile.detections.severalHoldings"></text>
-    @endif
+  <view class="gap-4 pb-8 pt-5 px-4">
+    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
 
     @if(errorText())
-      <view class="mb-3 p-3.5 bg-orange-50 dark:bg-orange-950 border border-orange-200 rounded-2xl dark:border-orange-800">
-        <text class="text-orange-700 text-xs dark:text-orange-200" :text="errorText()"></text>
+      <view class="gap-3 p-4 bg-orange-50 dark:bg-orange-950 border border-orange-200 rounded-2xl dark:border-orange-800">
+        <text class="text-base text-orange-900 dark:text-orange-100" :text="errorText()"></text>
+        <text :if="detections().length > 0" class="text-base text-orange-900 dark:text-orange-100" :text="i18n.native.mobile.common.listFromLastRefresh"></text>
+        <a class="items-center py-3.5 bg-[#b34614] rounded-2xl" :aria-label="i18n.native.mobile.common.tryAgain" @click="refresh">
+          <text class="font-semibold text-base text-white" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.tryAgain"></text>
+        </a>
       </view>
     @endif
 
-    <view class="flex-row flex-wrap gap-2 mb-3">
-      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'open' ? 'bg-[#b34614]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="statusFilter() === 'open'" @click="statusFilter.set('open')">
-        <text class="font-semibold text-xs" :class="statusFilter() === 'open' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="fill(i18n.native.mobile.detections.filters.open, { count: formatCount(openCount()) })"></text>
+    @if(actionNotice())
+      <view class="p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
+        <text class="font-medium text-base text-neutral-900 dark:text-white" :text="actionNotice()"></text>
+      </view>
+    @endif
+
+    <view class="flex-row gap-2">
+      <a
+        class="flex-1 items-center py-3.5 rounded-2xl" :class="showing() === 'open' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="showing() === 'open'"
+        @click="showing.set('open')"
+      >
+        <text class="font-semibold text-base" :class="showing() === 'open' ? 'text-white' : 'text-neutral-800 dark:text-neutral-200'" :text="fill(i18n.native.mobile.detections.openTab, { count: formatCount(openCount()) })"></text>
       </a>
-      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'treated' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="statusFilter() === 'treated'" @click="statusFilter.set('treated')">
-        <text class="font-semibold text-xs" :class="statusFilter() === 'treated' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="fill(i18n.native.mobile.detections.filters.treated, { count: formatCount(treatedCount()) })"></text>
-      </a>
-      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'dismissed' ? 'bg-[#6b7280]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="statusFilter() === 'dismissed'" @click="statusFilter.set('dismissed')">
-        <text class="font-semibold text-xs" :class="statusFilter() === 'dismissed' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="fill(i18n.native.mobile.detections.filters.dismissed, { count: formatCount(dismissedCount()) })"></text>
-      </a>
-      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'all' ? 'bg-[#b34614]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="statusFilter() === 'all'" @click="statusFilter.set('all')">
-        <text class="font-semibold text-xs" :class="statusFilter() === 'all' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="i18n.native.mobile.detections.filters.all"></text>
+      <a
+        class="flex-1 items-center py-3.5 rounded-2xl" :class="showing() === 'finished' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="showing() === 'finished'"
+        @click="showing.set('finished')"
+      >
+        <text class="font-semibold text-base" :class="showing() === 'finished' ? 'text-white' : 'text-neutral-800 dark:text-neutral-200'" :text="fill(i18n.native.mobile.detections.finishedTab, { count: formatCount(finishedCount()) })"></text>
       </a>
     </view>
 
-    <view class="flex-row flex-wrap gap-1.5 mb-3">
-      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'high' ? 'bg-[#e2571e]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="severityFilter() === 'high'" @click="severityFilter.set(severityFilter() === 'high' ? 'all' : 'high')">
-        <text class="font-medium text-[11px]" :class="severityFilter() === 'high' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'" :text="i18n.native.mobile.detections.severity.high"></text>
-      </a>
-      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'medium' ? 'bg-[#d97706]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="severityFilter() === 'medium'" @click="severityFilter.set(severityFilter() === 'medium' ? 'all' : 'medium')">
-        <text class="font-medium text-[11px]" :class="severityFilter() === 'medium' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'" :text="i18n.native.mobile.detections.severity.medium"></text>
-      </a>
-      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'low' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" :aria-pressed="severityFilter() === 'low'" @click="severityFilter.set(severityFilter() === 'low' ? 'all' : 'low')">
-        <text class="font-medium text-[11px]" :class="severityFilter() === 'low' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'" :text="i18n.native.mobile.detections.severity.low"></text>
-      </a>
-      <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" :aria-label="fill(i18n.native.mobile.detections.changeOrder, { sort: mobileSortLabel() })" @click="cycleMobileSort()">
-        <text class="font-medium text-[11px] text-neutral-700 dark:text-neutral-200" :text="mobileSortLabel()"></text>
-      </a>
-      @if(filteredDetections().length > 0)
-        <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" :aria-label="i18n.native.labels.copyDigest" @click="copyMobileDigest()">
-          <text class="font-medium text-[11px]" :class="digestCopied() ? 'text-[#4a6b3f]' : 'text-neutral-700 dark:text-neutral-200'" :text="digestCopied() ? i18n.native.mobile.detections.digestCopied : i18n.native.mobile.detections.copyDigest"></text>
-        </a>
-      @endif
-    </view>
+    @if(filteredDetections().length === 0)
+      <view class="gap-3 items-center p-5 bg-white dark:bg-[#151a13] rounded-2xl">
+        @if(!fetchedAt())
+          <text class="text-base text-neutral-700 dark:text-neutral-300" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown"></text>
+        @endif
+        @if(fetchedAt() && (searchQuery().length > 0 || severityFilter() !== 'all'))
+          <view class="gap-3">
+            <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.detections.noneMatch"></text>
+            <a class="items-center px-5 py-3.5 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="i18n.native.mobile.detections.showAll" @click="clearMobileFilters">
+              <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="i18n.native.mobile.detections.showAll"></text>
+            </a>
+          </view>
+        @endif
+        @if(fetchedAt() && !searchQuery().length && severityFilter() === 'all')
+          <view class="gap-3">
+            <Icon symbol="checkmark.circle.fill" class="h-[36px] w-[36px]" style="color: #4a6b3f" />
+            <text class="font-semibold text-center text-lg text-neutral-900 dark:text-white" :text="showing() === 'open' ? i18n.native.mobile.detections.noneOpen : i18n.native.mobile.detections.noneFinished"></text>
+          </view>
+        @endif
+      </view>
+    @endif
 
-    <text-input class="mb-3 px-3.5 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-[#151a13] rounded-xl" :aria-label="i18n.native.mobile.detections.searchLabel" :placeholder="i18n.native.mobile.detections.searchPlaceholder" :value="searchQuery()" @input="searchQuery.set(readEventText($event))"></text-input>
-
-    <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
-      @if(filteredDetections().length === 0)
-        <view class="gap-3 items-center p-5">
-          <OpenFarmEmptyState
-            symbol="checkmark.seal.fill"
-            :title="i18n.native.mobile.detections.emptyTitle"
-            :description="i18n.native.mobile.detections.emptyDescription"
-            accent="#4a6b3f"
+    @foreach(filteredDetections() as det)
+      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+        <a
+          class="flex-row gap-3 items-center" :aria-expanded="selectedId() === det.id" :aria-label="det.label + ', ' + detectionSeverityTone(det.severity).label + ', ' + det.field"
+          @click="toggleDetection(det)"
+        >
+          <view class="flex-1 gap-1">
+            <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="det.label"></text>
+            <text class="text-base text-neutral-600 dark:text-neutral-400" :text="det.field"></text>
+          </view>
+          <text class="font-semibold text-base" :style="'color: ' + detectionSeverityTone(det.severity).color" :text="detectionSeverityTone(det.severity).label"></text>
+          <Icon
+            :if="selectedId() === det.id" symbol="chevron.up" class="h-[16px] w-[16px]"
+            style="color: #71717a"
           />
-          @if(searchQuery().length > 0 || statusFilter() !== 'all' || severityFilter() !== 'all')
-            <a class="px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-full" :aria-label="i18n.native.labels.showAllDetections" @click="clearMobileFilters">
-              <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200" :text="i18n.native.mobile.detections.showAll"></text>
-            </a>
-          @endif
-        </view>
-      @else
-        @foreach(filteredDetections() as det)
-          <view class="px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
-            <a class="flex-row items-center justify-between" :aria-expanded="selectedId() === det.id" :aria-label="det.label + ', ' + det.severity + ', ' + det.field" @click="toggleDetection(det)">
-              <view class="flex-1 gap-0.5 pr-3">
-                <text class="font-semibold text-neutral-900 text-sm dark:text-white" :numberOfLines="2" :text="det.label"></text>
-                <text class="text-neutral-500 text-xs dark:text-neutral-400" :numberOfLines="1" :text="detectionKindLabel(det.kind) + ' · ' + det.field + (det.foundOn ? (' · ' + det.foundOn) : '')"></text>
-              </view>
-              <text class="font-bold text-[#f0762f] text-xs" :text="detectionSeverityTone(det.severity).label"></text>
-            </a>
+          <Icon
+            :if="selectedId() !== det.id" symbol="chevron.down" class="h-[16px] w-[16px]"
+            style="color: #71717a"
+          />
+        </a>
 
-            @if(selectedId() === det.id)
-              <view class="gap-3 mt-3 pt-3 border-neutral-100 border-t dark:border-neutral-800">
-                <view class="flex-row gap-2 items-center justify-between">
-                  <view class="flex-row gap-1.5 items-center">
-                    <OpenFarmStatusBadge kind="severity" :value="det.severity" />
-                    <OpenFarmStatusBadge kind="status" :value="det.status" />
-                  </view>
-                  <a class="px-2.5 py-1 bg-stone-100 dark:bg-neutral-800 rounded-lg" :aria-label="i18n.native.labels.detectionsOnWeb" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
-                    <text class="font-medium text-neutral-800 text-xs dark:text-neutral-200" :text="i18n.native.mobile.detections.openWeb"></text>
-                  </a>
-                </view>
-                @if(det.needsReview)
-                  <text class="font-medium text-neutral-700 text-xs dark:text-neutral-300" :text="i18n.native.mobile.detections.modelUnsure"></text>
-                @endif
-                @if(walkingDirectionsUrl(det.coordinates))
-                  <a class="items-center py-2 bg-stone-100 dark:bg-neutral-800 rounded-xl" :aria-label="fill(i18n.native.mobile.detections.walkLabel, { name: det.label })" @click="openExternalUrl(walkingDirectionsUrl(det.coordinates))">
-                    <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200" :text="i18n.native.mobile.detections.walkThere"></text>
-                  </a>
-                @endif
-                <view class="flex-row gap-2">
-                  <a class="flex-1 items-center py-2 bg-[#b34614] rounded-xl" :aria-label="fill(det.status === 'open' ? i18n.native.mobile.detections.markTreatedLabel : i18n.native.mobile.detections.reopenLabel, { name: det.label })" @click="applyIntent(det, det.status === 'open' ? 'treated' : 'reopen')">
-                    <text class="font-semibold text-white text-xs" :text="actionBusy() ? i18n.native.mobile.detections.saving : (det.status === 'open' ? i18n.native.mobile.detections.markTreated : i18n.native.mobile.detections.reopen)"></text>
-                  </a>
-                  @if(det.status === 'open')
-                    <a class="items-center justify-center px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-xl" :aria-label="fill(i18n.native.mobile.detections.dismissLabel, { name: det.label })" @click="applyIntent(det, 'dismiss')">
-                      <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200" :text="i18n.native.mobile.detections.dismiss"></text>
-                    </a>
-                  @endif
-                </view>
-                @if(actionNotice())
-                  <text class="font-medium text-[#f0762f] text-xs" :text="actionNotice()"></text>
-                @endif
-                <OpenFarmDetectionMeta
-                  :detection="det"
-                  :hostUrl="profile().url || DEFAULT_OPENFARM_URL"
-                />
-              </view>
+        @if(selectedId() === det.id)
+          <view class="gap-3 pt-3 border-neutral-100 border-t dark:border-neutral-800">
+            <text class="text-base text-neutral-700 dark:text-neutral-300" :text="det.foundOn ? fill(i18n.native.mobile.detections.kindFound, { kind: detectionKindLabel(det.kind), day: formatNativeDay(det.foundOn) }) : detectionKindLabel(det.kind)"></text>
+            @if(det.needsReview && det.status === 'open')
+              <text class="font-medium text-base text-neutral-900 dark:text-white" :text="i18n.native.mobile.detections.unsure"></text>
+            @endif
+            @if(det.status === 'open')
+              <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" :aria-label="fill(i18n.native.mobile.detections.markTreatedLabel, { name: det.label })" @click="applyIntent(det, 'treated')">
+                <text class="font-semibold text-base text-white" :text="actionBusy() ? i18n.native.mobile.common.saving : i18n.native.mobile.detections.markTreated"></text>
+              </a>
+            @endif
+            @if(walkingDirectionsUrl(det.coordinates))
+              <a class="items-center py-4 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="fill(i18n.native.mobile.detections.walkLabel, { name: det.label })" @click="openExternalUrl(walkingDirectionsUrl(det.coordinates))">
+                <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="i18n.native.mobile.detections.walkThere"></text>
+              </a>
+            @endif
+            @if(det.status === 'open')
+              <a class="items-center py-4 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="fill(i18n.native.mobile.detections.dismissLabel, { name: det.label })" @click="applyIntent(det, 'dismiss')">
+                <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="i18n.native.mobile.detections.dismiss"></text>
+              </a>
+            @endif
+            @if(det.status !== 'open')
+              <a class="items-center py-4 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="fill(i18n.native.mobile.detections.reopenLabel, { name: det.label })" @click="applyIntent(det, 'reopen')">
+                <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="actionBusy() ? i18n.native.mobile.common.saving : i18n.native.mobile.detections.reopen"></text>
+              </a>
             @endif
           </view>
-        @endforeach
-      @endif
-    </view>
+        @endif
+      </view>
+    @endforeach
+
+    @if(detections().length > 0)
+      <a
+        class="items-center py-3" :aria-expanded="searchOpen()" :aria-label="i18n.native.mobile.detections.searchToggle"
+        @click="searchOpen.set(!searchOpen())"
+      >
+        <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="searchOpen() ? i18n.native.mobile.detections.searchHide : i18n.native.mobile.detections.searchToggle"></text>
+      </a>
+    @endif
+    @if(searchOpen())
+      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+        <text-input
+          class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.mobile.detections.searchLabel" :placeholder="i18n.native.mobile.detections.searchLabel"
+          :value="searchQuery()" @input="searchQuery.set(readEventText($event))"
+        ></text-input>
+        <view class="flex-row gap-2">
+          <a
+            :for="level in severities" :key="'severity-' + level" class="flex-1 items-center py-3.5 rounded-2xl"
+            :class="severityFilter() === level ? 'bg-[#4a6b3f]' : 'bg-stone-100 dark:bg-neutral-800'" :aria-pressed="severityFilter() === level" @click="severityFilter.set(severityFilter() === level ? 'all' : level)"
+          >
+            <text class="font-semibold text-sm" :class="severityFilter() === level ? 'text-white' : 'text-neutral-800 dark:text-neutral-200'" :text="detectionSeverityTone(level).label"></text>
+          </a>
+        </view>
+        <a class="items-center py-3.5 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="i18n.native.mobile.detections.copyList" @click="copyMobileDigest()">
+          <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="digestCopied() ? i18n.native.mobile.detections.listCopied : i18n.native.mobile.detections.copyList"></text>
+        </a>
+      </view>
+    @endif
+
+    <a class="items-center py-3" :aria-label="i18n.native.labels.detectionsOnWeb" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
+      <text class="font-semibold text-[#4a6b3f] text-base text-center dark:text-[#a3c497]" :text="i18n.native.labels.detectionsOnWeb"></text>
+    </a>
+    <a class="items-center py-3" :aria-label="i18n.native.mobile.common.refresh" @click="refresh">
+      <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
+    </a>
   </view>
 </scroll-view>

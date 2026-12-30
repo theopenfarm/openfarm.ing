@@ -6,21 +6,26 @@ const envVars = typeof Bun !== 'undefined' ? Bun.env : process.env
 const mobileUrl = (envVars.MOBILE_URL || '').trim() || 'https://openfarm.ing'
 
 const nativeScreens = {
-  '/': 'Detections',
+  '/': 'Home',
+  '/problems': 'Detections',
   '/fields': 'Fields',
   '/herding': 'Herding',
   '/security': 'Security',
   '/fleet': 'Fleet',
   '/briefing': 'Briefing',
+  '/fire-pass': 'FirePass',
+  '/more': 'More',
   '/settings': 'Settings',
 } as const
 
+// The everyday pages. Everything else is on the More screen. The app names
+// them in the device's language once it runs (`nameTabs`).
 const tabs = [
-  { id: '/', title: 'Detections', symbol: 'viewfinder.circle.fill' },
+  { id: '/', title: 'My farm', symbol: 'house.fill' },
+  { id: '/problems', title: 'Problems', symbol: 'exclamationmark.triangle.fill' },
   { id: '/fields', title: 'Fields', symbol: 'map.fill' },
-  { id: '/herding', title: 'Herding', symbol: 'hare.fill' },
   { id: '/security', title: 'Security', symbol: 'shield.fill' },
-  { id: '/settings', title: 'Settings', symbol: 'gearshape.fill' },
+  { id: '/more', title: 'More', symbol: 'ellipsis.circle.fill' },
 ]
 
 export default {
