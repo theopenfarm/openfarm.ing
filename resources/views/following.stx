@@ -25,8 +25,15 @@ const farms = feed.farms.map(farm => ({ ...farm, place: present.placeText(farm) 
 @section('content')
 
 @if (farmer)
-  <section class="mx-auto pb-16 pt-8 px-5 sm:pt-12 max-w-[1240px]">
-    <h1 class="text-[1.9rem] sm:text-[2.4rem]">{t:following.title}</h1>
+  <section class="mx-auto pb-16 pt-8 px-5 sm:pt-12 max-w-[1140px]">
+    <header class="console-head @if (farms.length > 0) console-head-bleed @endif">
+      <h1 class="text-[1.75rem] sm:text-[2.15rem]">{t:following.title}</h1>
+      @if (farms.length > 0)
+        <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+          <img src="/images/illustrations/fields-pasture.webp" alt="" width="960" height="540" decoding="async">
+        </figure>
+      @endif
+    </header>
     @if (ok === 'followed')
       <p role="status" class="mt-5 console-banner console-banner-ok">{t:farms.okFollowed}</p>
     @elseif (ok === 'unfollowed')
@@ -70,8 +77,17 @@ const farms = feed.farms.map(farm => ({ ...farm, place: present.placeText(farm) 
         </section>
       </div>
     @else
-      <p class="mt-5 max-w-[56ch] leading-relaxed text-[1rem] text-[var(--text-2)]">{t:following.empty}</p>
-      <a href="/farms" class="mt-6 btn btn-primary">{t:farms.allFarms}</a>
+      <section class="mt-6 console-empty-art">
+        <div class="relative z-10 grid gap-3 max-w-[44ch]">
+          <p>{t:following.empty}</p>
+          <div>
+            <a href="/farms" class="btn btn-primary">{t:farms.allFarms}</a>
+          </div>
+        </div>
+        <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+          <img src="/images/illustrations/fields-pasture.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+        </figure>
+      </section>
     @endif
   </section>
 @else

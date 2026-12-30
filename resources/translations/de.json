@@ -34,7 +34,6 @@
     "offlineBanner": "Offline: Live-Updates pausiert, bis die Verbindung zurückkehrt.",
     "farms": "Höfe",
     "following": "Höfe, denen Sie folgen",
-    "menuShort": "Menü",
     "myFarm": "Mein Betrieb",
     "findFarms": "Höfe finden"
   },
@@ -217,12 +216,14 @@
     "nameHelp": "Damit wir wissen, wem wir schreiben.",
     "email": "E-Mail",
     "holding": "Betrieb",
+    "holdingPlaceholder": "Hofgut Lindenbach",
     "operation": "Passt am ehesten zu Ihrem Betrieb",
     "chooseOperation": "Bitte wählen (optional)",
     "somethingElse": "Etwas anderes",
     "hectares": "Hektar",
     "hectaresHelp": "Ungefähr genügt.",
     "message": "Welches Feld macht Ihnen Ärger?",
+    "messagePlaceholder": "Erzählen Sie kurz von Ihren Kulturen, Flächen oder was Sie prüfen möchten …",
     "privacy": "Wir nutzen diese Angaben nur für Informationen zum Start und Frühzugang. Welche Dienste sie für uns verarbeiten und welche Rechte Sie haben, steht hier:",
     "errorName": "Bitte geben Sie einen Namen mit mindestens zwei Zeichen an, damit wir wissen, wem wir schreiben.",
     "errorEmail": "Diese E-Mail-Adresse sieht nicht richtig aus. Bitte prüfen Sie sie und versuchen Sie es erneut.",
@@ -1300,9 +1301,13 @@
     "signUpNote": "Ihr Konto ist kostenlos. Mit der Registrierung buchen Sie noch keinen Flug.",
     "bookInstead": "Lieber erst sprechen?",
     "email": "E-Mail-Adresse",
+    "emailPlaceholder": "name@ihr-betrieb.de",
     "password": "Passwort",
+    "passwordPlaceholder": "Passwort eingeben",
+    "newPasswordPlaceholder": "Mindestens 8 Zeichen",
     "passwordHelp": "Mindestens 8 Zeichen.",
     "name": "Ihr Name",
+    "namePlaceholder": "Anna Huber",
     "signIn": "Anmelden",
     "signUp": "Konto anlegen",
     "createAccount": "Konto anlegen",
@@ -1363,7 +1368,9 @@
     "confirmSubmit": "Bestätigen und zurück",
     "confirmWrong": "Passwort oder Code stimmen nicht. Es wurde nichts geändert.",
     "confirmLocked": "Zu viele Versuche. Ihr Passwort oder Code wurde nicht geprüft. Versuchen Sie es in 15 Minuten erneut.",
-    "confirmNoPassword": "Sie melden sich über Google oder Apple an? Fordern Sie per E-Mail einen Link an, um ein Passwort festzulegen."
+    "confirmNoPassword": "Sie melden sich über Google oder Apple an? Fordern Sie per E-Mail einen Link an, um ein Passwort festzulegen.",
+    "showPassword": "Anzeigen",
+    "hidePassword": "Verbergen"
   },
   "account": {
     "visitsTitle": "Ihre Feldtermine",
@@ -1486,7 +1493,8 @@
     "errFarmName": "Der Betriebsname muss 2 bis 160 Zeichen lang sein. Es wurde nichts gespeichert.",
     "errFarmHectares": "Geben Sie die Fläche als Zahl zwischen 0 und 1.000.000 Hektar ein. Es wurde nichts gespeichert.",
     "changeEmail": "E-Mail-Adresse ändern",
-    "techDetails": "Technische Einzelheiten"
+    "techDetails": "Technische Einzelheiten",
+    "sessionBody": "Auf einem fremden Computer angemeldet oder ein Handy verloren? Melden Sie mit einem Klick alle anderen Geräte ab."
   },
   "accountDeleted": {
     "heading": "Ihr Konto ist gelöscht",
@@ -1571,7 +1579,9 @@
     "menuAdmin": "Verwaltung",
     "howBig": "Wie viele Hektar ungefähr?",
     "whereOptional": "Wo liegt er? (kann leer bleiben)",
-    "firstFieldFold": "Gleich den ersten Schlag anlegen, oder später"
+    "firstFieldFold": "Gleich den ersten Schlag anlegen, oder später",
+    "guideStep1Cta": "Schlag anlegen",
+    "guideStep2Flight": "Flug buchen"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -1830,7 +1840,8 @@
     "calendarEnded": "Der Kalenderlink ist beendet.",
     "yearTitle": "Zahlen zum Jahr",
     "monthOne": "{count} Flug",
-    "monthOther": "{count} Flüge"
+    "monthOther": "{count} Flüge",
+    "lede": "Kommende Drohnenflüge über Ihren Schlägen planen und abgeschlossene Befliegungen ansehen."
   },
   "detections": {
     "resolved": "Erledigte Probleme",
@@ -1906,7 +1917,8 @@
     "foundTitle": "Überblick",
     "progress": "{done} von {total} Problemen erledigt",
     "locksOne": "{count} Schlag ist nach einer Spritzung noch gesperrt.",
-    "locksOther": "{count} Wartezeiten nach einer Spritzung laufen noch."
+    "locksOther": "{count} Wartezeiten nach einer Spritzung laufen noch.",
+    "lede": "Unkraut, Schädlinge oder Schäden auf Ihren Schlägen prüfen, das Dringendste immer zuerst."
   },
   "herdingDemo": {
     "label": "Modelliertes Gelände, modellierte Tiere",
@@ -2643,7 +2655,9 @@
     "codesRegenerate": "Neue Wiederherstellungscodes erstellen",
     "codesConfirm": "Alle Wiederherstellungscodes ersetzen? Ihre gespeicherten Codes funktionieren dann nicht mehr.",
     "errLastCode": "Sie haben sich mit Ihrem letzten Wiederherstellungscode angemeldet. Erstellen Sie jetzt neue Codes oder schalten Sie die Zwei-Faktor-Anmeldung aus: Ohne Ihre Authenticator-App kämen Sie sonst nicht mehr hinein. In den nächsten fünf Minuten wird hier kein Code verlangt.",
-    "supportView": "Die Zwei-Faktor-Anmeldung wird in der Support-Ansicht nicht angezeigt."
+    "supportView": "Die Zwei-Faktor-Anmeldung wird in der Support-Ansicht nicht angezeigt.",
+    "appExamples": "Unsicher, was das ist? Eine Authenticator-App ist eine kostenlose App auf dem Handy, die alle 30 Sekunden einen neuen 6-stelligen Code zeigt.",
+    "manualCodeNote": "Sie können den Code nicht scannen? Tippen Sie stattdessen diesen Schlüssel in Ihre App:"
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Alle Drohnen jetzt anhalten? Jeder Umtrieb wird abgebrochen, gebuchte Flüge werden abgesagt und automatische Flüge pausiert.",
@@ -3290,7 +3304,9 @@
     "showControlRoomSecret": "Signaturgeheimnis für die Leitstelle anzeigen",
     "escalateMinutes": "Unbeantwortete Alarme gehen an die Vertretung nach (Minuten)",
     "deputyEmail": "E-Mail der Vertretung",
+    "deputyEmailPlaceholder": "vertretung@ihr-betrieb.de",
     "deputyPhone": "Telefon der Vertretung (nur zur Ablage)",
+    "deputyPhonePlaceholder": "+49 170 0000000",
     "deputyHelp": "Alarmiert wird nur die E-Mail-Adresse. Die Telefonnummer steht hier, damit Menschen dort anrufen können; Open Farming kann sie weder anrufen noch ihr eine SMS senden. Ein stiller Überfallalarm geht nur an die Vertretung, die Leitstelle und Ihre Webhooks, nie an Sie oder diese Konsole. Ohne eines davon erreicht er niemanden.",
     "alertLanguage": "Sprache der Alarm-E-Mails",
     "alertLanguageAuto": "Automatisch",
@@ -3480,7 +3496,8 @@
     "addHerd": "Herde hinzufügen",
     "positionWhy": "Wo liegt der Schlag? Das brauchen wir für sein Wetter. Stellen Sie sich auf den Schlag und drücken Sie den Knopf.",
     "positionByHand": "Oder Position eintippen",
-    "machineFiles": "Dateien für den Schlepper"
+    "machineFiles": "Dateien für den Schlepper",
+    "lede": "Schläge verwalten, Grenzen aus dem Flächenantrag hochladen sowie Herden und Tore pflegen."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Ernte- oder Silovorgang in der Partie gespeichert.",
@@ -3702,7 +3719,8 @@
     "easaOccEccairsRef": "Aktenzeichen der Behörde (ECCAIRS 2)",
     "easaOccCorrectiveAction": "Korrekturmaßnahme (optional)",
     "easaOccMarkReportedBtn": "Meldung speichern",
-    "noReportNeeded": "Keine Meldung nötig"
+    "noReportNeeded": "Keine Meldung nötig",
+    "ticketsIntro": "Aufträge an Lohnunternehmer vergeben und die bearbeitete Fläche vor der Abrechnung prüfen."
   },
   "weatherConsole": {
     "show": "Anzeigen",
@@ -3753,7 +3771,8 @@
     "lowest": "Am kältesten: {value} am {day}, {time}.",
     "alertsLink": "Frost- & Spritzwarnungen",
     "frostBanner": "Frostvorhersage für {day}: bis {lowest} gegen {at}.",
-    "beesNone": "Keine an diesem Tag"
+    "beesNone": "Keine an diesem Tag",
+    "lede": "Die nächsten geeigneten Spritzstunden und drohende Frostnächte für Ihre Schläge auf einen Blick."
   },
   "portfolioConsole": {
     "title": "Alle Ihre Betriebe",
@@ -5207,7 +5226,8 @@
       "grass": "Gras",
       "other": "Sonstige"
     },
-    "showList": "Jede Saison als Liste"
+    "showList": "Jede Saison als Liste",
+    "lede": "Kulturen, Erträge und Kosten pro Jahr festhalten, um Fruchtfolge und Wirkung von Behandlungen zu sehen."
   },
   "enteredWrong": {
     "title": "Falsch eingetragen?",
@@ -5342,8 +5362,10 @@
     "papersTitle": "Ihre Papiere",
     "papersBody": "Diese hat die Drohne nicht mitgebracht. Einmal eintragen, dann darf sie fliegen.",
     "registration": "Betreiber-Registriernummer (e-ID)",
+    "registrationPlaceholder": "DEU-1234567890ab",
     "insuredUntil": "Versichert bis",
     "permit": "Nummer der Betriebsgenehmigung",
+    "permitPlaceholder": "LBA-SORA-2026-041",
     "permitUntil": "Genehmigung gültig bis",
     "savePapers": "Speichern",
     "fixFields": "Schläge öffnen",
@@ -5389,7 +5411,8 @@
       "weather_unknown": "Sie wartet auf Wetterdaten. Ohne sie startet sie nicht."
     },
     "thisFlight": "Dieser Flug",
-    "neverSeen": "Noch nicht"
+    "neverSeen": "Noch nicht",
+    "lede": "Drohne per Aufkleber-Code verbinden, Akku und Status prüfen und die Papiere aktuell halten."
   },
   "staffView": {
     "mode": "Nur Lesezugriff",
@@ -7020,6 +7043,7 @@
     "lede": "Sagen Sie uns, wo der Hof liegt und wo wir etwas über ihn lesen können. Wir prüfen ihn, bevor ihn andere sehen.",
     "ownFarm": "Führen Sie den Hof selbst? Legen Sie seine Seite direkt an:",
     "name": "Name des Hofes",
+    "townPlaceholder": "Landshut",
     "source": "Wo können wir etwas über ihn lesen?",
     "sourceNote": "Die Adresse einer öffentlichen Seite, zum Beispiel die Website des Hofes oder das Standverzeichnis eines Marktes.",
     "website": "Website des Hofes",
@@ -7291,7 +7315,8 @@
       "directions": "Route aufgerufen",
       "contacts": "Telefon oder E-Mail gewählt",
       "links": "Ihre Links geöffnet"
-    }
+    },
+    "lede": "Bearbeiten Sie, was Besucher auf Ihrer öffentlichen Hofseite sehen: Öffnungszeiten, Produkte, Fotos und Antworten."
   },
   "farmCommunity": {
     "title": "Anträge und Meldungen",
@@ -7458,7 +7483,8 @@
     "errWait": "Ein Link wurde bereits versendet. Bitte warten Sie eine Minute, bevor Sie einen weiteren anfordern.",
     "toStart": "Zur Übersicht",
     "filtered": "Gefiltert",
-    "filteredHint": "Ältere Einträge mit Verdacht auf Spam oder Testdaten finden Sie unter „Alle“. Um eine Anfrage wieder in den Posteingang zu verschieben, speichern Sie sie mit dem Status „Neu“."
+    "filteredHint": "Ältere Einträge mit Verdacht auf Spam oder Testdaten finden Sie unter „Alle“. Um eine Anfrage wieder in den Posteingang zu verschieben, speichern Sie sie mit dem Status „Neu“.",
+    "requestsFlowHint": "Kurzer Ablauf: Landwirt kontaktieren, Status von Neu auf Kontakt aufgenommen oder Termin vereinbart umstellen und eine kurze Notiz für das Team hinterlassen."
   },
   "staffInvitationEmail": {
     "subject": "Sie sind eingeladen, {appName} mit zu verwalten",

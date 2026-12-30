@@ -82,21 +82,28 @@ onDestroy(() => {
 @section('content')
 
 <section class="mx-auto pb-16 pt-8 px-5 sm:pt-12 max-w-[760px]">
-  @if (farm)
-    <p class="text-[0.86rem]"><a href="/farms/{{ farm.slug }}" class="text-[var(--text-2)]">{t:farmClaim.back} {{ farm.name }}</a></p>
-  @endif
-  <h1 class="mt-2 leading-[1.08] text-[1.9rem] sm:text-[2.4rem]">
-    @if (subject && subject.own)
-      {t:farmClaim.verifyTitle}
-    @elseif (farm)
-      {t:farmClaim.title} {{ farm.name }}
-    @else
-      {t:pageMeta.farmClaimTitle}
-    @endif
-  </h1>
-  @if (place)
-    <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{{ place }}</p>
-  @endif
+  <header class="console-head console-head-bleed">
+    <div class="max-w-[46ch]">
+      @if (farm)
+        <p class="m-0 text-[0.84rem]"><a href="/farms/{{ farm.slug }}" class="text-[var(--text-2)]">{t:farmClaim.back} {{ farm.name }}</a></p>
+      @endif
+      <h1 class="mt-1.5 leading-[1.08] text-[1.7rem] sm:text-[2.1rem]">
+        @if (subject && subject.own)
+          {t:farmClaim.verifyTitle}
+        @elseif (farm)
+          {t:farmClaim.title} {{ farm.name }}
+        @else
+          {t:pageMeta.farmClaimTitle}
+        @endif
+      </h1>
+      @if (place)
+        <p class="m-0 mt-1.5 text-[0.9rem] text-[var(--text-2)]">{{ place }}</p>
+      @endif
+    </div>
+    <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+      <img src="/images/illustrations/account-farmhouse.webp" alt="" width="960" height="540" decoding="async">
+    </figure>
+  </header>
 
   @if (ok === 'filed')
     <p role="status" class="mt-6 console-banner console-banner-ok">{t:farmClaim.okFiled}</p>
@@ -127,7 +134,7 @@ onDestroy(() => {
           <input type="hidden" name="farm" value="{{ slug }}">
           <label class="grid gap-1 text-[0.84rem]">
             <span>{t:farmClaim.codeLabel}</span>
-            <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required class="!w-[12rem] flight-input telemetry">
+            <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required placeholder="123456" class="!w-[12rem] flight-input telemetry">
           </label>
           <div><button type="submit" class="btn btn-primary">{t:farmClaim.codeSubmit}</button></div>
         </form>
@@ -218,7 +225,7 @@ onDestroy(() => {
       <p id="message-note" class="m-0 console-note">{t:farmClaim.messageNote}</p>
       <label class="grid gap-1 text-[0.84rem]">
         <span>{t:farmClaim.phone}</span>
-        <input type="tel" name="phone" maxlength="40" autocomplete="tel" class="flight-input">
+        <input type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="{t:integrationsConsole.deputyPhonePlaceholder}" class="flight-input">
       </label>
       <div><button type="submit" class="btn btn-primary">{t:farmClaim.submit}</button></div>
     </form>

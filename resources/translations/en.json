@@ -34,7 +34,6 @@
     "offlineBanner": "Offline: live updates paused until connection returns.",
     "farms": "Farms",
     "following": "Farms you follow",
-    "menuShort": "Menu",
     "myFarm": "My farm",
     "findFarms": "Find farms"
   },
@@ -217,12 +216,14 @@
     "nameHelp": "So we know who we are writing to.",
     "email": "Email",
     "holding": "Farm",
+    "holdingPlaceholder": "Oakridge Farm",
     "operation": "Closest to your operation",
     "chooseOperation": "Choose one (optional)",
     "somethingElse": "Something else",
     "hectares": "Hectares",
     "hectaresHelp": "Roughly is fine.",
     "message": "Which field gives you the most trouble?",
+    "messagePlaceholder": "Tell us briefly about your crops, fields, or what you want to check...",
     "privacy": "We use this only for updates on the launch and early access. Which services handle it for us, and your rights, are in our",
     "errorName": "Please enter a name of at least two characters so we know who we are writing to.",
     "errorEmail": "That email address does not look right. Please check it and try again.",
@@ -1300,9 +1301,13 @@
     "signUpNote": "An account is free and does not commit you to a flight. It exists so the work we do for you has somewhere to live.",
     "bookInstead": "Would rather talk first?",
     "email": "Email address",
+    "emailPlaceholder": "you@yourfarm.example",
     "password": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "newPasswordPlaceholder": "At least 8 characters",
     "passwordHelp": "At least 8 characters.",
     "name": "Your name",
+    "namePlaceholder": "Jane Miller",
     "signIn": "Sign in",
     "signUp": "Create an account",
     "createAccount": "Create account",
@@ -1363,7 +1368,9 @@
     "confirmSubmit": "Confirm and go back",
     "confirmWrong": "That password or code is not right. Nothing was changed.",
     "confirmLocked": "Too many attempts. Your password or code was not checked. Try again in 15 minutes.",
-    "confirmNoPassword": "You always sign in with Google or Apple? Set a password once, by email."
+    "confirmNoPassword": "You always sign in with Google or Apple? Set a password once, by email.",
+    "showPassword": "Show",
+    "hidePassword": "Hide"
   },
   "account": {
     "visitsTitle": "Your field visits",
@@ -1486,7 +1493,8 @@
     "errFarmName": "The farm name needs 2 to 160 characters. Nothing was saved.",
     "errFarmHectares": "Enter the area as a number between 0 and 1,000,000 hectares. Nothing was saved.",
     "changeEmail": "Change email address",
-    "techDetails": "Technical details"
+    "techDetails": "Technical details",
+    "sessionBody": "Signed in on a shared computer or lost a phone? Sign out every other device in one click."
   },
   "accountDeleted": {
     "heading": "Your account is deleted",
@@ -1571,7 +1579,9 @@
     "menuAdmin": "Team",
     "howBig": "How many hectares, roughly?",
     "whereOptional": "Where is it? (you can leave this empty)",
-    "firstFieldFold": "Add your first field now, or do it later"
+    "firstFieldFold": "Add your first field now, or do it later",
+    "guideStep1Cta": "Add a field",
+    "guideStep2Flight": "Book a flight"
   },
   "detail": {
     "moreIn": "More in"
@@ -1830,7 +1840,8 @@
     "calendarEnded": "The calendar link has ended.",
     "yearTitle": "Numbers for the year",
     "monthOne": "{count} flight",
-    "monthOther": "{count} flights"
+    "monthOther": "{count} flights",
+    "lede": "Schedule upcoming drone flights over your fields and look back at finished surveys."
   },
   "detections": {
     "resolved": "Finished problems",
@@ -1906,7 +1917,8 @@
     "foundTitle": "Overview",
     "progress": "{done} of {total} problems done",
     "locksOne": "{count} field is still in a waiting period after a spray.",
-    "locksOther": "{count} waiting periods after a spray are still running."
+    "locksOther": "{count} waiting periods after a spray are still running.",
+    "lede": "Review weeds, pests or damage found on your fields, starting with the most urgent spots first."
   },
   "herdingDemo": {
     "label": "Modelled ground, modelled animals",
@@ -2643,7 +2655,9 @@
     "codesRegenerate": "Make new recovery codes",
     "codesConfirm": "Replace all your recovery codes? The ones you saved stop working.",
     "errLastCode": "You signed in with your last recovery code. Make new codes now, or turn two-factor sign-in off: without your authenticator you could not sign in again. For the next five minutes you are not asked for a code here.",
-    "supportView": "Two-factor sign-in is not shown in a support view."
+    "supportView": "Two-factor sign-in is not shown in a support view.",
+    "appExamples": "Not sure what this is? An authenticator app is a free app on your phone that shows a fresh 6-digit code every 30 seconds.",
+    "manualCodeNote": "Cannot scan the square code? Type this setup key into your app instead:"
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Stop all drones now? Every herd move is stopped, booked flights are cancelled and automatic flights are paused.",
@@ -3290,7 +3304,9 @@
     "showControlRoomSecret": "Show the control room signing secret",
     "escalateMinutes": "Unanswered alerts go to the deputy after (minutes)",
     "deputyEmail": "Deputy email",
+    "deputyEmailPlaceholder": "deputy@yourfarm.example",
     "deputyPhone": "Deputy phone (for your records)",
+    "deputyPhonePlaceholder": "+44 7700 900077",
     "deputyHelp": "Only the email address is alerted. The phone number is kept here for people to call; Open Farming cannot call it or send it an SMS. A silent coercion alarm goes only to the deputy, the control room and your webhooks, never to you or this console, so without any of those it reaches nobody.",
     "alertLanguage": "Language of alert emails",
     "alertLanguageAuto": "Automatic",
@@ -3480,7 +3496,8 @@
     "addHerd": "Add a herd",
     "positionWhy": "Where is the field? We need this for its weather. Stand on the field and press the button.",
     "positionByHand": "Or type the position",
-    "machineFiles": "Files for the tractor"
+    "machineFiles": "Files for the tractor",
+    "lede": "Manage your fields, upload boundaries from your area application, and keep track of herds and gates."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Harvest or silo event saved to the lot's record.",
@@ -3702,7 +3719,8 @@
     "easaOccEccairsRef": "Reference from the authority (ECCAIRS 2)",
     "easaOccCorrectiveAction": "Corrective action (optional)",
     "easaOccMarkReportedBtn": "Save filing",
-    "noReportNeeded": "No report needed"
+    "noReportNeeded": "No report needed",
+    "ticketsIntro": "Assign field work to a contractor and confirm the finished hectares before paying."
   },
   "weatherConsole": {
     "show": "Show",
@@ -3753,7 +3771,8 @@
     "lowest": "Coldest: {value} on {day}, {time}.",
     "alertsLink": "Frost & spray alerts",
     "frostBanner": "Frost forecast on {day}: down to {lowest} around {at}.",
-    "beesNone": "None that day"
+    "beesNone": "None that day",
+    "lede": "See the next safe hours for spraying and check for upcoming frost nights on your fields."
   },
   "portfolioConsole": {
     "title": "All your farms",
@@ -5207,7 +5226,8 @@
       "grass": "Grass",
       "other": "Other"
     },
-    "showList": "Every season as a list"
+    "showList": "Every season as a list",
+    "lede": "Record crops, yields and costs each year to see your rotation and what treatments achieved."
   },
   "enteredWrong": {
     "title": "Entered by mistake?",
@@ -5342,8 +5362,10 @@
     "papersTitle": "Its papers",
     "papersBody": "The drone did not bring these. Enter them once and it can fly.",
     "registration": "Operator registration number",
+    "registrationPlaceholder": "GBR-OP-1234567890",
     "insuredUntil": "Insured until",
     "permit": "Flight permit number",
+    "permitPlaceholder": "CAA-SORA-2026-041",
     "permitUntil": "Permit valid until",
     "savePapers": "Save",
     "fixFields": "Open fields",
@@ -5389,7 +5411,8 @@
       "weather_unknown": "It waits for a weather report. Without one it does not take off."
     },
     "thisFlight": "This flight",
-    "neverSeen": "Not yet"
+    "neverSeen": "Not yet",
+    "lede": "Connect a drone with its sticker code, check battery and status, and keep its papers up to date."
   },
   "staffView": {
     "mode": "Read only",
@@ -7020,6 +7043,7 @@
     "lede": "Tell us where the farm is and where we can read about it. We check it before anybody else sees it.",
     "ownFarm": "Do you run the farm yourself? Make its page directly:",
     "name": "Name of the farm",
+    "townPlaceholder": "Guildford",
     "source": "Where can we read about it?",
     "sourceNote": "The address of a public page, such as the farm's own website or a market's list of stalls.",
     "website": "The farm's website",
@@ -7291,7 +7315,8 @@
       "directions": "Asked for directions",
       "contacts": "Tapped phone or email",
       "links": "Opened your links"
-    }
+    },
+    "lede": "Edit what visitors see on your public farm page: opening hours, farm shop products, photos and answers to questions."
   },
   "farmCommunity": {
     "title": "Claims and reports",
@@ -7458,7 +7483,8 @@
     "errWait": "A link went out a moment ago. Wait a minute before sending another.",
     "toStart": "Go to your start page",
     "filtered": "Filtered",
-    "filteredHint": "Older messages flagged as spam or test data appear under All. Save a request as New to return it to the inbox."
+    "filteredHint": "Older messages flagged as spam or test data appear under All. Save a request as New to return it to the inbox.",
+    "requestsFlowHint": "Simple workflow: contact the farmer, change the status from Requested to Contacted or Scheduled, and leave a short note so colleagues know where it stands."
   },
   "staffInvitationEmail": {
     "subject": "You are invited to help run {appName}",

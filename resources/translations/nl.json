@@ -34,7 +34,6 @@
     "offlineBanner": "Offline: live-updates gepauzeerd tot de verbinding terugkeert.",
     "farms": "Boerderijen",
     "following": "Boerderijen die u volgt",
-    "menuShort": "Menu",
     "myFarm": "Mijn bedrijf",
     "findFarms": "Boerderijen vinden"
   },
@@ -217,12 +216,14 @@
     "nameHelp": "Zodat wij weten aan wie wij schrijven.",
     "email": "E-mail",
     "holding": "Bedrijf",
+    "holdingPlaceholder": "Boerderij De Linden",
     "operation": "Komt het dichtst bij uw bedrijf",
     "chooseOperation": "Maak een keuze (optioneel)",
     "somethingElse": "Iets anders",
     "hectares": "Hectare",
     "hectaresHelp": "Ongeveer is genoeg.",
     "message": "Van welk perceel heeft u last?",
+    "messagePlaceholder": "Vertel kort over uw gewassen, percelen of wat u wilt controleren …",
     "privacy": "Wij gebruiken dit alleen voor updates over de lancering en vroege toegang. Welke diensten het voor ons verwerken en welke rechten u heeft, leest u in onze",
     "errorName": "Vul een naam van minstens twee tekens in zodat wij weten aan wie wij schrijven.",
     "errorEmail": "Dat e-mailadres ziet er niet juist uit. Controleer het en probeer opnieuw.",
@@ -1300,9 +1301,13 @@
     "signUpNote": "Een account is gratis en verplicht u tot geen enkele vlucht. Het geeft ons werk voor u alleen een plek om te staan.",
     "bookInstead": "Liever eerst overleggen?",
     "email": "E-mailadres",
+    "emailPlaceholder": "naam@uwbedrijf.nl",
     "password": "Wachtwoord",
+    "passwordPlaceholder": "Voer uw wachtwoord in",
+    "newPasswordPlaceholder": "Minstens 8 tekens",
     "passwordHelp": "Minstens 8 tekens.",
     "name": "Uw naam",
+    "namePlaceholder": "Anna de Vries",
     "signIn": "Aanmelden",
     "signUp": "Account aanmaken",
     "createAccount": "Account aanmaken",
@@ -1363,7 +1368,9 @@
     "confirmSubmit": "Bevestigen en terug",
     "confirmWrong": "Dat wachtwoord of die code klopt niet. Er is niets gewijzigd.",
     "confirmLocked": "Te veel pogingen. Uw wachtwoord of code is niet gecontroleerd. Probeer het over 15 minuten opnieuw.",
-    "confirmNoPassword": "Logt u altijd in met Google of Apple? Stel eenmalig per e-mail een wachtwoord in."
+    "confirmNoPassword": "Logt u altijd in met Google of Apple? Stel eenmalig per e-mail een wachtwoord in.",
+    "showPassword": "Tonen",
+    "hidePassword": "Verbergen"
   },
   "account": {
     "visitsTitle": "Uw veldbezoeken",
@@ -1486,7 +1493,8 @@
     "errFarmName": "De bedrijfsnaam moet 2 tot 160 tekens lang zijn. Er is niets opgeslagen.",
     "errFarmHectares": "Voer de oppervlakte in als een getal tussen 0 en 1.000.000 hectare. Er is niets opgeslagen.",
     "changeEmail": "E-mailadres wijzigen",
-    "techDetails": "Technische details"
+    "techDetails": "Technische details",
+    "sessionBody": "Ingelogd op een gedeelde computer of telefoon kwijt? Meld met een klik alle andere apparaten af."
   },
   "accountDeleted": {
     "heading": "Uw account is verwijderd",
@@ -1571,7 +1579,9 @@
     "menuAdmin": "Team",
     "howBig": "Hoeveel hectare ongeveer?",
     "whereOptional": "Waar ligt het? (mag leeg blijven)",
-    "firstFieldFold": "Meteen het eerste perceel toevoegen, of later"
+    "firstFieldFold": "Meteen het eerste perceel toevoegen, of later",
+    "guideStep1Cta": "Perceel toevoegen",
+    "guideStep2Flight": "Vlucht plannen"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -1830,7 +1840,8 @@
     "calendarEnded": "De agendalink is beëindigd.",
     "yearTitle": "Cijfers over het jaar",
     "monthOne": "{count} vlucht",
-    "monthOther": "{count} vluchten"
+    "monthOther": "{count} vluchten",
+    "lede": "Plan komende dronevluchten boven uw percelen en bekijk afgeronde verkenningen."
   },
   "detections": {
     "resolved": "Opgeloste problemen",
@@ -1906,7 +1917,8 @@
     "foundTitle": "Overzicht",
     "progress": "{done} van {total} problemen klaar",
     "locksOne": "{count} perceel heeft nog een wachttijd na een bespuiting.",
-    "locksOther": "{count} wachttijden na een bespuiting lopen nog."
+    "locksOther": "{count} wachttijden na een bespuiting lopen nog.",
+    "lede": "Bekijk onkruid, plagen of schade op uw percelen, met de meest dringende plekken bovenaan."
   },
   "herdingDemo": {
     "label": "Gemodelleerd terrein, gemodelleerde dieren",
@@ -2643,7 +2655,9 @@
     "codesRegenerate": "Nieuwe herstelcodes maken",
     "codesConfirm": "Al uw herstelcodes vervangen? De codes die u hebt bewaard, werken dan niet meer.",
     "errLastCode": "U hebt ingelogd met uw laatste herstelcode. Maak nu nieuwe codes of schakel aanmelden in twee stappen uit: zonder uw authenticator-app kunt u anders niet meer inloggen. De komende vijf minuten wordt hier geen code gevraagd.",
-    "supportView": "Aanmelden in twee stappen wordt in een supportweergave niet getoond."
+    "supportView": "Aanmelden in twee stappen wordt in een supportweergave niet getoond.",
+    "appExamples": "Niet zeker wat dit is? Een authenticator-app is een gratis app op uw telefoon die elke 30 seconden een nieuwe 6-cijferige code toont.",
+    "manualCodeNote": "Kunt u de vierkante code niet scannen? Typ dan deze sleutel in uw app:"
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Alle drones nu stoppen? Elke verplaatsing wordt gestopt, geboekte vluchten worden afgezegd en automatische vluchten gepauzeerd.",
@@ -3290,7 +3304,9 @@
     "showControlRoomSecret": "Ondertekeningsgeheim voor de meldkamer tonen",
     "escalateMinutes": "Onbeantwoorde meldingen gaan naar de vervanger na (minuten)",
     "deputyEmail": "E-mail van de vervanger",
+    "deputyEmailPlaceholder": "vervanger@uwbedrijf.nl",
     "deputyPhone": "Telefoon van de vervanger (alleen ter informatie)",
+    "deputyPhonePlaceholder": "+31 6 00000000",
     "deputyHelp": "Alleen het e-mailadres krijgt meldingen. Het telefoonnummer staat hier zodat mensen kunnen bellen; Open Farming kan het niet bellen en er geen sms naar sturen. Een stil overvalalarm gaat alleen naar de vervanger, de meldkamer en uw webhooks, nooit naar u of deze console. Zonder een daarvan bereikt het niemand.",
     "alertLanguage": "Taal van de meldingsmails",
     "alertLanguageAuto": "Automatisch",
@@ -3480,7 +3496,8 @@
     "addHerd": "Kudde toevoegen",
     "positionWhy": "Waar ligt het perceel? Dat hebben we nodig voor het weer. Ga op het perceel staan en druk op de knop.",
     "positionByHand": "Of typ de positie",
-    "machineFiles": "Bestanden voor de trekker"
+    "machineFiles": "Bestanden voor de trekker",
+    "lede": "Beheer uw percelen, upload perceelgrenzen en houd kuddes en poorten bij."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Oogst- of silogebeurtenis opgeslagen bij de partij.",
@@ -3702,7 +3719,8 @@
     "easaOccEccairsRef": "Kenmerk van de autoriteit (ECCAIRS 2)",
     "easaOccCorrectiveAction": "Corrigerende maatregel (optioneel)",
     "easaOccMarkReportedBtn": "Melding opslaan",
-    "noReportNeeded": "Geen melding nodig"
+    "noReportNeeded": "Geen melding nodig",
+    "ticketsIntro": "Wijs veldwerk toe aan een loonwerker en bevestig de bewerkte hectares voor de betaling."
   },
   "weatherConsole": {
     "show": "Tonen",
@@ -3753,7 +3771,8 @@
     "lowest": "Het koudst: {value} op {day}, {time}.",
     "alertsLink": "Vorst- & spuitmeldingen",
     "frostBanner": "Vorstverwachting op {day}: tot {lowest} rond {at}.",
-    "beesNone": "Geen die dag"
+    "beesNone": "Geen die dag",
+    "lede": "Bekijk de eerstvolgende geschikte spuituren en controleer op komende vorstnachten voor uw percelen."
   },
   "portfolioConsole": {
     "title": "Al uw bedrijven",
@@ -5207,7 +5226,8 @@
       "grass": "Gras en weide",
       "other": "Overig"
     },
-    "showList": "Elk seizoen als lijst"
+    "showList": "Elk seizoen als lijst",
+    "lede": "Leg gewassen, opbrengsten en kosten per jaar vast om uw teeltplan en het resultaat van behandelingen te zien."
   },
   "enteredWrong": {
     "title": "Verkeerd ingevoerd?",
@@ -5342,8 +5362,10 @@
     "papersTitle": "Zijn papieren",
     "papersBody": "Deze heeft de drone niet meegebracht. Vul ze één keer in en hij mag vliegen.",
     "registration": "Registratienummer van de exploitant",
+    "registrationPlaceholder": "NLD-1234567890ab",
     "insuredUntil": "Verzekerd tot en met",
     "permit": "Nummer van de vluchtvergunning",
+    "permitPlaceholder": "ILT-SORA-2026-041",
     "permitUntil": "Vergunning geldig tot en met",
     "savePapers": "Opslaan",
     "fixFields": "Percelen openen",
@@ -5389,7 +5411,8 @@
       "weather_unknown": "Hij wacht op weergegevens. Zonder die gegevens vertrekt hij niet."
     },
     "thisFlight": "Deze vlucht",
-    "neverSeen": "Nog niet"
+    "neverSeen": "Nog niet",
+    "lede": "Koppel een drone met de stickercode, bekijk accu en status en houd de papieren up-to-date."
   },
   "staffView": {
     "mode": "Alleen lezen",
@@ -7020,6 +7043,7 @@
     "lede": "Vertel ons waar de boerderij ligt en waar we over haar kunnen lezen. We controleren haar voordat anderen haar zien.",
     "ownFarm": "Runt u de boerderij zelf? Maak de pagina direct aan:",
     "name": "Naam van de boerderij",
+    "townPlaceholder": "Apeldoorn",
     "source": "Waar kunnen we over haar lezen?",
     "sourceNote": "Het adres van een openbare pagina, zoals de website van de boerderij of de kramenlijst van een markt.",
     "website": "Website van de boerderij",
@@ -7291,7 +7315,8 @@
       "directions": "Route opgevraagd",
       "contacts": "Telefoon of e-mail gekozen",
       "links": "Uw links geopend"
-    }
+    },
+    "lede": "Bewerk wat bezoekers op uw openbare boerderijpagina zien: openingstijden, producten, foto's en antwoorden."
   },
   "farmCommunity": {
     "title": "Aanvragen en meldingen",
@@ -7458,7 +7483,8 @@
     "errWait": "Er ging net al een link uit. Wacht een minuut voordat u een nieuwe stuurt.",
     "toStart": "Naar uw startpagina",
     "filtered": "Gefilterd",
-    "filteredHint": "Oudere berichten die op spam of testgegevens lijken, staan onder Alle. Sla een aanvraag op als Nieuw om deze terug te zetten in de inbox."
+    "filteredHint": "Oudere berichten die op spam of testgegevens lijken, staan onder Alle. Sla een aanvraag op als Nieuw om deze terug te zetten in de inbox.",
+    "requestsFlowHint": "Korte werkwijze: neem contact op met de boer, zet de status van Aangevraagd op Contact opgenomen of Ingepland en laat een korte notitie achter voor collega's."
   },
   "staffInvitationEmail": {
     "subject": "U bent uitgenodigd om {appName} mee te beheren",
