@@ -461,6 +461,9 @@ export const tsCloud: TsCloudConfig = {
 
     // www → apex redirect (the gateway answers with a 301; nothing is shipped).
     www: { domain: 'www.openfarm.ing', redirect: 'https://openfarm.ing' },
+
+    // Webmail for @openfarm.ing mailboxes, served by the shared mail server on localhost:8099.
+    mail: { domain: 'mail.openfarm.ing', proxyTo: 'localhost:8099' },
   },
 }
 

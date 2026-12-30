@@ -117,7 +117,7 @@ export default {
     features: {
       imap: true,
       pop3: true,
-      webmail: false, // future
+      webmail: true,
       calDAV: false, // calendar sync
       cardDAV: false, // contacts sync
       activeSync: false, // Exchange ActiveSync
