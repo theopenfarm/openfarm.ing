@@ -16,5 +16,6 @@ export default {
     akshit: 'akshit@openfarm.ing',
     akki: 'akki@openfarm.ing',
     max: 'max@openfarm.ing',
+    curtis: 'curtis@openfarm.ing',
   },
 } satisfies Team

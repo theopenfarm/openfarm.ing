@@ -47,6 +47,7 @@ export default {
     'akshit',
     { email: 'akki@openfarm.ing', passwordPolicy: 'initial-change' },
     { email: 'max@openfarm.ing', passwordPolicy: 'initial-change' },
+    { email: 'curtis@openfarm.ing', passwordPolicy: 'initial-change' },
     // New mailboxes ask for a password of their own at the first webmail sign-in.
     { email: 'robert@openfarm.ing', passwordPolicy: 'initial-change' },
     { email: 'marvin@openfarm.ing', passwordPolicy: 'initial-change' },
