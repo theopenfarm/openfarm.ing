@@ -435,19 +435,19 @@ onDestroy(() => {
                 <input type="hidden" name="return_slug" value="{{ tree.slug }}">
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:trees.nicknameLabel}</span>
-                  <input type="text" name="tree_nickname" value="{{ adopterView.treeNickname }}" maxlength="80" class="flight-input">
+                  <input type="text" name="tree_nickname" value="{{ adopterView.treeNickname }}" placeholder="{t:trees.nicknamePlaceholder}" maxlength="80" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:trees.dedicationLabel}</span>
-                  <input type="text" name="dedication" value="{{ adopterView.dedication }}" maxlength="240" class="flight-input">
+                  <input type="text" name="dedication" value="{{ adopterView.dedication }}" placeholder="{t:trees.dedicationPlaceholder}" maxlength="240" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:trees.shippingNameLabel}</span>
-                  <input type="text" name="shipping_name" value="{{ adopterView.shippingName }}" maxlength="120" class="flight-input">
+                  <input type="text" name="shipping_name" value="{{ adopterView.shippingName }}" placeholder="{t:auth.namePlaceholder}" maxlength="120" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>{t:trees.shippingAddressLabel}</span>
-                  <textarea name="shipping_address" rows="3" maxlength="500" class="flight-input">{{ adopterView.shippingAddress }}</textarea>
+                  <textarea name="shipping_address" rows="3" maxlength="500" placeholder="{t:trees.shippingAddressPlaceholder}" class="flight-input">{{ adopterView.shippingAddress }}</textarea>
                 </label>
                 <button type="submit" class="btn btn-primary">{t:trees.saveProfile}</button>
               </form>
@@ -559,7 +559,7 @@ onDestroy(() => {
                   @else
                     <label class="grid gap-1 text-[0.78rem]">
                       <span>{t:trees.shippingNameLabel}</span>
-                      <input type="text" name="shipping_name" value="{{ farmer.name }}" maxlength="120" class="flight-input">
+                      <input type="text" name="shipping_name" value="{{ farmer.name }}" placeholder="{t:auth.namePlaceholder}" maxlength="120" class="flight-input">
                     </label>
                     <label class="grid gap-1 text-[0.78rem]">
                       <span>{t:trees.shippingAddressLabel}</span>

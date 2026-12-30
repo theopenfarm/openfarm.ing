@@ -2876,6 +2876,11 @@
     "emergencyPassGateLon": "Längengrad der Zufahrt",
     "emergencyPassContact": "Ansprechperson auf dem Hof (optional)",
     "emergencyPassPhone": "Telefonnummer der Person (optional)",
+    "loneLocationPlaceholder": "Nordscheune, Silo 2",
+    "soraPermitPlaceholder": "DE-SORA-NIGHT-2026-001",
+    "webhookPlaceholder": "https://nsl.example.de/alerts",
+    "emergencyPassGatePlaceholder": "Hofzufahrt Süd",
+    "emergencyPassPhonePlaceholder": "+49 171 2345678",
     "emergencyPassWater": "Löschwasser (optional)",
     "emergencyPassChemical": "Pflanzenschutz- und Chemikalienlager (optional)",
     "emergencyPassBattery": "Trennschalter der Batterien (optional)",
@@ -3238,6 +3243,7 @@
     "secretLabelRotatedKey": "Ersatz-Zugangsschlüssel",
     "labelField": "Name",
     "labelPlaceholder": "Leitstelle",
+    "webhookUrlPlaceholder": "https://alerts.example.de/openfarming",
     "httpsUrl": "Adresse (https)",
     "eventsLabel": "Was gesendet wird",
     "addWebhook": "System hinzufügen",
@@ -3367,7 +3373,9 @@
     },
     "mayUse": "Erlaubt",
     "grantedTitle": "Sie haben jetzt Zugriff auf {farm}",
-    "grantedBody": "Rolle: {role}. Vergeben von {person}."
+    "grantedBody": "Rolle: {role}. Vergeben von {person}.",
+    "namePlaceholder": "Lukas Weber",
+    "emailPlaceholder": "lukas@lohnunternehmen.de"
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Schlag angelegt.",
@@ -3469,6 +3477,7 @@
     "gatePosition": "Breitengrad, Längengrad",
     "gateWidth": "Breite in Metern",
     "gateLabel": "Name (freiwillig)",
+    "gateLabelPlaceholder": "Nordtor",
     "gateAdd": "Tor erfassen",
     "gateRemove": "Entfernen",
     "gateRemoveConfirm": "Dieses Tor entfernen? Umtriebe können dann nicht mehr hindurch geplant werden.",
@@ -6977,6 +6986,7 @@
       "lowest": "Schlechteste zuerst"
     },
     "reviewWords": "Bewertungen durchsuchen",
+    "reviewWordsPlaceholder": "Äpfel, Käse, Hofladen",
     "reviewAbout": "Worüber",
     "aboutAll": "Den Hof und seine Produkte",
     "aboutFarm": "Den Hof selbst",
@@ -7660,6 +7670,10 @@
     "unknown": "Wir konnten gerade nicht alles laden. Bitte versuchen Sie es gleich noch einmal."
   },
   "console": {
-    "moreOptions": "Weitere Möglichkeiten"
+    "moreOptions": "Weitere Möglichkeiten",
+    "confirmTitle": "Bitte bestätigen",
+    "confirmProceed": "Fortfahren",
+    "confirmCancel": "Abbrechen",
+    "dismissNotice": "Hinweis schließen"
   }
 }

@@ -501,7 +501,7 @@ onDestroy(() => {
                 </label>
                 <label class="flight-field">
                   <span class="flight-label">{t:securityConsole.loneLocation}</span>
-                  <input type="text" name="locationLabel" required maxlength="120" class="flight-input">
+                  <input type="text" name="locationLabel" required maxlength="120" placeholder="{t:securityConsole.loneLocationPlaceholder}" class="flight-input">
                 </label>
                 <label class="flight-field">
                   <span class="flight-label">{t:securityConsole.loneInterval}</span>

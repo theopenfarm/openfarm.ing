@@ -565,7 +565,7 @@ onDestroy(() => {
                 @endif
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:farms.reviewWords}</span>
-                  <input type="search" name="words" value="{{ reviewQuery.words }}" maxlength="80" class="flight-input">
+                  <input type="search" name="words" value="{{ reviewQuery.words }}" placeholder="{t:farms.reviewWordsPlaceholder}" maxlength="80" class="flight-input">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:farms.reviewAbout}</span>
@@ -891,7 +891,7 @@ onDestroy(() => {
               @if (!farmer)
                 <label class="grid gap-1">
                   <span>{t:farms.reportEmail}</span>
-                  <input type="email" name="email" maxlength="200" autocomplete="email" class="flight-input">
+                  <input type="email" name="email" maxlength="200" placeholder="{t:auth.emailPlaceholder}" autocomplete="email" class="flight-input">
                 </label>
               @endif
               <div><button type="submit" class="btn btn-ghost">{t:farms.reportSubmit}</button></div>

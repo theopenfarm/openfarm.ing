@@ -411,7 +411,7 @@ async function copyRevealedSecret() {
               </label>
               <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.httpsUrl}</span>
-                <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="flight-input">
+                <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="{t:integrationsConsole.webhookUrlPlaceholder}" class="flight-input">
               </label>
               <fieldset class="grid gap-1.5 sm:grid-cols-2 m-0 p-0 text-[0.95rem] border-0">
                 <legend class="mb-1 p-0">{t:integrationsConsole.eventsLabel}</legend>

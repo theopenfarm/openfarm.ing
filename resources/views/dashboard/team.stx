@@ -163,11 +163,11 @@ onDestroy(() => {
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 min-w-0 text-[0.95rem]">
               <span>{t:teamConsole.nameLabel}</span>
-              <input type="text" name="display_name" required autocomplete="off" placeholder="Lukas Weber" class="min-w-0 w-full flight-input">
+              <input type="text" name="display_name" required autocomplete="off" placeholder="{t:teamConsole.namePlaceholder}" class="min-w-0 w-full flight-input">
             </label>
             <label class="grid gap-1 min-w-0 text-[0.95rem]">
               <span>{t:contact.email}</span>
-              <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="email" required placeholder="lukas@lohnunternehmen.de" class="min-w-0 w-full flight-input">
+              <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="email" required placeholder="{t:teamConsole.emailPlaceholder}" class="min-w-0 w-full flight-input">
             </label>
             <label class="grid gap-1 min-w-0 text-[0.95rem]">
               <span>{t:teamConsole.roleLabel}</span>

@@ -2876,6 +2876,11 @@
     "emergencyPassGateLon": "Lengtegraad van het hek",
     "emergencyPassContact": "Contactpersoon op het bedrijf (optioneel)",
     "emergencyPassPhone": "Telefoonnummer van die persoon (optioneel)",
+    "loneLocationPlaceholder": "Noordschuur, Silo 2",
+    "soraPermitPlaceholder": "NL-SORA-NIGHT-2026-001",
+    "webhookPlaceholder": "https://meldkamer.example.nl/alerts",
+    "emergencyPassGatePlaceholder": "Zuidpoort erf",
+    "emergencyPassPhonePlaceholder": "+31 6 23456789",
     "emergencyPassWater": "Bluswater (optioneel)",
     "emergencyPassChemical": "Opslag van gewasbescherming en chemicaliën (optioneel)",
     "emergencyPassBattery": "Scheidingsschakelaar van de accu's (optioneel)",
@@ -3238,6 +3243,7 @@
     "secretLabelRotatedKey": "Vervangende toegangssleutel",
     "labelField": "Naam",
     "labelPlaceholder": "Meldkamer",
+    "webhookUrlPlaceholder": "https://alerts.example.nl/openfarming",
     "httpsUrl": "Adres (https)",
     "eventsLabel": "Wat er wordt verstuurd",
     "addWebhook": "Systeem toevoegen",
@@ -3367,7 +3373,9 @@
     },
     "mayUse": "Toegestaan",
     "grantedTitle": "U hebt nu toegang tot {farm}",
-    "grantedBody": "Rol: {role}. Gegeven door {person}."
+    "grantedBody": "Rol: {role}. Gegeven door {person}.",
+    "namePlaceholder": "Bram de Vries",
+    "emailPlaceholder": "bram@loonbedrijf-noord.nl"
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Perceel aangemaakt.",
@@ -3469,6 +3477,7 @@
     "gatePosition": "Breedtegraad, lengtegraad",
     "gateWidth": "Breedte in meters",
     "gateLabel": "Naam (optioneel)",
+    "gateLabelPlaceholder": "Noordhek",
     "gateAdd": "Hek vastleggen",
     "gateRemove": "Verwijderen",
     "gateRemoveConfirm": "Dit hek verwijderen? Er kunnen dan geen verplaatsingen meer doorheen worden gepland.",
@@ -6977,6 +6986,7 @@
       "lowest": "Laagste eerst"
     },
     "reviewWords": "Beoordelingen doorzoeken",
+    "reviewWordsPlaceholder": "appels, kaas, boerderijwinkel",
     "reviewAbout": "Waarover",
     "aboutAll": "De boerderij en haar producten",
     "aboutFarm": "De boerderij zelf",
@@ -7660,6 +7670,10 @@
     "unknown": "We konden nu niet alles laden. Probeer het zo nog eens."
   },
   "console": {
-    "moreOptions": "Meer mogelijkheden"
+    "moreOptions": "Meer mogelijkheden",
+    "confirmTitle": "Bevestigen",
+    "confirmProceed": "Doorgaan",
+    "confirmCancel": "Annuleren",
+    "dismissNotice": "Melding sluiten"
   }
 }

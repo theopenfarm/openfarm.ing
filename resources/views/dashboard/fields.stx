@@ -424,12 +424,12 @@ onDestroy(() => {
                           </label>
                           <label class="grid gap-1 text-[0.88rem]">
                             <span>{t:fieldsConsole.gateWidth}</span>
-                            <input type="number" inputmode="decimal" name="width_m" min="0.1" max="200" step="any" class="flight-input">
+                            <input type="number" inputmode="decimal" name="width_m" min="0.1" max="200" step="any" placeholder="4.5" class="flight-input">
                           </label>
                           @include('use-position.stx', { into: 'position' })
                           <label class="grid gap-1 text-[0.88rem]">
                             <span>{t:fieldsConsole.gateLabel}</span>
-                            <input type="text" name="label" maxlength="80" class="flight-input">
+                            <input type="text" name="label" maxlength="80" placeholder="{t:fieldsConsole.gateLabelPlaceholder}" class="flight-input">
                           </label>
                           <button aria-describedby="parcel-{{ field.id }}-name" type="submit" class="py-1.5 text-[0.95rem] flight-submit">{t:fieldsConsole.gateAdd}</button>
                         </form>
@@ -467,7 +467,7 @@ onDestroy(() => {
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1 text-[0.95rem]">
                   <span>{t:dashboard.hectares}</span>
-                  <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" required class="flight-input">
+                  <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1000000" name="hectares" placeholder="12.5" required class="flight-input">
                 </label>
               </div>
               <div class="grid gap-2">
@@ -662,7 +662,7 @@ onDestroy(() => {
             </label>
             <label class="grid gap-1 text-[0.95rem]">
               <span>{t:fieldsConsole.headCount}</span>
-              <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" required class="flight-input">
+              <input type="number" inputmode="numeric" min="1" max="100000" step="1" name="head_count" placeholder="45" required class="flight-input">
             </label>
             <label class="grid gap-1 text-[0.95rem]">
               <span>{t:fieldsConsole.herdField}</span>

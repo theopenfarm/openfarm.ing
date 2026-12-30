@@ -2876,6 +2876,11 @@
     "emergencyPassGateLon": "Gate longitude",
     "emergencyPassContact": "Contact on the farm (optional)",
     "emergencyPassPhone": "Their phone number (optional)",
+    "loneLocationPlaceholder": "North barn, Silo 2",
+    "soraPermitPlaceholder": "UK-SORA-NIGHT-2026-001",
+    "webhookPlaceholder": "https://monitoring.example.co.uk/alerts",
+    "emergencyPassGatePlaceholder": "South yard gate",
+    "emergencyPassPhonePlaceholder": "+44 7700 900123",
     "emergencyPassWater": "Water for firefighting (optional)",
     "emergencyPassChemical": "Chemical store (optional)",
     "emergencyPassBattery": "Battery isolation switch (optional)",
@@ -3238,6 +3243,7 @@
     "secretLabelRotatedKey": "Replacement access key",
     "labelField": "Name",
     "labelPlaceholder": "Control room",
+    "webhookUrlPlaceholder": "https://alerts.example.co.uk/openfarming",
     "httpsUrl": "Address (https)",
     "eventsLabel": "What to send",
     "addWebhook": "Add a system",
@@ -3367,7 +3373,9 @@
     },
     "mayUse": "Allowed",
     "grantedTitle": "You now have access to {farm}",
-    "grantedBody": "Role: {role}. Given by {person}."
+    "grantedBody": "Role: {role}. Given by {person}.",
+    "namePlaceholder": "Claire Bennett",
+    "emailPlaceholder": "claire@valley-agronomy.co.uk"
   },
   "fieldsConsole": {
     "bannerFieldCreated": "Field added.",
@@ -3469,6 +3477,7 @@
     "gatePosition": "Latitude, longitude",
     "gateWidth": "Width in metres",
     "gateLabel": "Name (optional)",
+    "gateLabelPlaceholder": "North gate",
     "gateAdd": "Record gate",
     "gateRemove": "Remove",
     "gateRemoveConfirm": "Remove this gate? Drives can no longer be planned through it.",
@@ -6977,6 +6986,7 @@
       "lowest": "Lowest rating first"
     },
     "reviewWords": "Search the reviews",
+    "reviewWordsPlaceholder": "apples, cheese, farm shop",
     "reviewAbout": "About",
     "aboutAll": "The farm and its products",
     "aboutFarm": "The farm itself",
@@ -7660,6 +7670,10 @@
     "unknown": "We could not load everything just now. Please try again in a moment."
   },
   "console": {
-    "moreOptions": "More options"
+    "moreOptions": "More options",
+    "confirmTitle": "Please confirm",
+    "confirmProceed": "Continue",
+    "confirmCancel": "Cancel",
+    "dismissNotice": "Dismiss message"
   }
 }
