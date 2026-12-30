@@ -100,6 +100,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/actions-and-middleware.test.ts` | Locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
 | `tests/unit/security-and-wire.test.ts` | RBAC gates, same-origin CSRF guards, OAuth state/PKCE cookies, verified visit gating, and drone wire validation |
 | `tests/unit/admin-impersonation.test.ts` | Audited read-only support view: platform `super-admin` RBAC, 5-minute step-up confirmation, read-only guard, disclosure banner, and hash-chained `auth_privileged_audits` |
+| `tests/unit/staff-provision.test.ts` | Temporary super-admin password generator complexity, entropy, and unambiguous character rules |
 
 ### Leads, newsletter and mail
 

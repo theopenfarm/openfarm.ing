@@ -12,7 +12,7 @@ Stacks; this page covers all 27 application commands registered in
 
 | Group | Commands |
 |---|---|
-| **Catalog, imagery & demo** | [`catalog:sync`](#catalogsync), [`imagery:attach`](#imageryattach), [`demo:account`](#demoaccount), [`demo:fill`](#demofill), [`surveys:import`](#surveysimport), [`farms:directory`](#farmsdirectory), [`staff:password-link`](#staffpassword-link) |
+| **Catalog, imagery & demo** | [`catalog:sync`](#catalogsync), [`imagery:attach`](#imageryattach), [`demo:account`](#demoaccount), [`demo:fill`](#demofill), [`surveys:import`](#surveysimport), [`farms:directory`](#farmsdirectory), [`staff:password-link`](#staffpassword-link), [`staff:provision`](#staffprovision) |
 | **Herding simulation** | [`herding:sim`](#herdingsim), [`herding:precompute`](#herdingprecompute) |
 | **Security & compliance** | [`security:ops`](#securityops), [`security:verify-chain`](#securityverify-chain), [`security:fim-audit`](#securityfim-audit), [`security:deps-audit`](#securitydeps-audit), [`security:sunset-audit`](#securitysunset-audit), [`compliance:audit`](#complianceaudit) |
 | **Database & production ops** | [`db:backup` & `db:restore-test`](#dbbackup-and-dbrestore-test), [`db:verify-snapshot`](#dbverify-snapshot), [`db:checkpoint`](#dbcheckpoint), [`db:stats`](#dbstats), [`ops:audit`](#opsaudit), [`ops:slo-siem`](#opsslo-siem), [`ops:resilience`](#opsresilience), [`ops:readiness`](#opsreadiness), [`ops:sbom`](#opssbom) |
@@ -126,6 +126,17 @@ they have already stays good until then. Nobody but an administrator gets one.
 
 To make somebody new an administrator, invite them on
 [`/dashboard/staff`](/guide/dashboard) instead.
+
+## staff:provision
+
+Creates or upgrades a verified platform super-admin account (`admin` in guard
+`web` and `super-admin` in guard `platform`), sets a generated or provided
+temporary password, and marks `password_change_required_at` so the person must
+choose their own password on `/password/change` at next sign-in.
+
+```bash
+./buddy staff:provision max@openfarm.ing --name Max
+```
 
 ## demo:fill
 
