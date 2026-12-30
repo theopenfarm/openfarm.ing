@@ -52,7 +52,10 @@ const pageNoIndex = true
       <h2 id="gate-heading" class="text-[1.1rem]">{t:emergencyPage.gateHeading}</h2>
       <p class="mt-1 font-semibold text-[1rem]">{{ pass.gateLabel }}</p>
       <p class="mt-1 text-[0.85rem] text-[var(--text-3)] telemetry">GPS {{ pass.gateLat.toFixed(5) }}, {{ pass.gateLon.toFixed(5) }}</p>
-      <a href="{{ mapUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center mt-3 px-4 py-2 min-h-[2.75rem] capability-button">{t:emergencyPage.openMap}</a>
+      <div class="flex flex-wrap gap-2.5 mt-3">
+        <a href="{{ mapUrl }}" target="_blank" rel="noopener noreferrer" class="min-h-[2.75rem] btn btn-primary">{t:emergencyPage.openMap}</a>
+        <button type="button" data-copy-text="{{ pass.gateLat.toFixed(5) }}, {{ pass.gateLon.toFixed(5) }}" data-copy-done="{t:apiDocs.copied}" class="min-h-[2.75rem] btn btn-ghost">{t:emergencyPage.copyGps}</button>
+      </div>
     </section>
 
     @if (pass.contactName || dial)
@@ -62,7 +65,7 @@ const pageNoIndex = true
           <p class="mt-1 font-semibold text-[1rem]">{{ pass.contactName }}</p>
         @endif
         @if (dial)
-          <a href="tel:{{ dial }}" class="inline-flex items-center justify-center mt-3 px-4 py-2 min-h-[2.75rem] capability-button">{t:emergencyPage.callContact} {{ pass.contactPhone }}</a>
+          <a href="tel:{{ dial }}" class="mt-3 min-h-[2.75rem] btn btn-primary">{t:emergencyPage.callContact} {{ pass.contactPhone }}</a>
         @endif
       </section>
     @endif
@@ -76,8 +79,18 @@ const pageNoIndex = true
       @endforeach
     </dl>
   @else
-    <h1 class="text-[1.9rem]">{t:emergencyPage.unavailableHeading}</h1>
-    <p class="mt-3 text-[var(--text-2)]">{{ unavailableReason }}</p>
+    <div class="mx-auto max-w-[34rem] auth-showcase">
+      <figure class="m-0 auth-showcase-art" aria-hidden="true">
+        <img src="/images/illustrations/security-watch.webp" alt="" width="960" height="540" decoding="async">
+      </figure>
+      <div class="auth-showcase-body">
+        <h1 class="text-[1.6rem] sm:text-[1.9rem]">{t:emergencyPage.unavailableHeading}</h1>
+        <p class="mt-3 text-[0.95rem] text-[var(--text-2)]">{{ unavailableReason }}</p>
+        <div class="mt-5">
+          <a href="/" class="btn btn-primary">{t:accountDeleted.home}</a>
+        </div>
+      </div>
+    </div>
   @endif
 </section>
 

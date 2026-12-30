@@ -429,7 +429,7 @@
 
   // Fade only the side of a sideways list that has more to show.
   function bindEdgeFades() {
-    document.querySelectorAll('.nav-scroll, .mobile-chip-rail, .rail').forEach((list) => {
+    document.querySelectorAll('.nav-scroll, .mobile-chip-rail, .rail, .console-table-wrap').forEach((list) => {
       const sync = () => {
         const hidden = list.scrollWidth - list.clientWidth
         const at = Math.abs(list.scrollLeft)
@@ -1263,6 +1263,54 @@
     })
   }
 
+  function bindCopyButtons() {
+    document.querySelectorAll('[data-copy-text]').forEach((btn) => {
+      if (!(btn instanceof HTMLElement) || btn.dataset.copyBound === '1') return
+      btn.dataset.copyBound = '1'
+      const original = btn.textContent || ''
+      btn.addEventListener('click', () => {
+        const text = btn.getAttribute('data-copy-text') || ''
+        if (!text || !navigator.clipboard?.writeText) return
+        navigator.clipboard.writeText(text).then(() => {
+          const done = btn.getAttribute('data-copy-done') || 'Copied'
+          btn.textContent = done
+          setTimeout(() => {
+            btn.textContent = original
+          }, 2200)
+        }).catch(() => {})
+      })
+    })
+  }
+
+  function bindRememberedFields() {
+    const inputs = Array.from(document.querySelectorAll('input[data-remember-field]'))
+      .filter(el => el instanceof HTMLInputElement)
+    if (!inputs.length) return
+    const syncGroup = (key, value) => {
+      try {
+        if (value) sessionStorage.setItem(`of:${key}`, value)
+      }
+      catch {}
+      inputs.forEach((other) => {
+        if (other.getAttribute('data-remember-field') === key && other.value !== value) {
+          other.value = value
+        }
+      })
+    }
+    inputs.forEach((input) => {
+      if (input.dataset.rememberBound === '1') return
+      input.dataset.rememberBound = '1'
+      const key = input.getAttribute('data-remember-field') || ''
+      if (!key) return
+      try {
+        const saved = sessionStorage.getItem(`of:${key}`)
+        if (saved && !input.value) input.value = saved
+      }
+      catch {}
+      input.addEventListener('input', () => syncGroup(key, input.value))
+    })
+  }
+
   function initChrome() {
     syncWorkspace()
     setMobileNavOpen(false)
@@ -1272,6 +1320,8 @@
     bindConfirmDialog()
     bindPasswordToggles()
     bindDismissibleBanners()
+    bindCopyButtons()
+    bindRememberedFields()
     bindNotificationBell()
     bindNotificationInboxFilter()
     bindKeyboardShortcutsModal()

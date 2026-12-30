@@ -40,6 +40,13 @@ const errMsg = reqParams.get('e') === 'already'
       ? '{t:rescuePage.errConfirm}'
       : ''
 const encodedToken = encodeURIComponent(rawToken)
+const rescuedCount = sessionData ? sessionData.pins.filter(pin => pin.rescued || pin.released).length : 0
+const rescueProgressText = sessionData
+  ? strings.fillPlaceholders(copy.fieldsConsole.rescueLinkProgress, { rescued: rescuedCount, total: sessionData.pins.length })
+  : ''
+const rescueProgressPct = sessionData && sessionData.pins.length > 0
+  ? Math.round((rescuedCount / sessionData.pins.length) * 100)
+  : 0
 
 const title = sessionData ? `${strings.fillPlaceholders(copy.rescuePage.sessionTitle, { field: sessionData.fieldName })} - Open Farming` : '{t:rescuePage.expiredTitle} - Open Farming'
 const description = '{t:rescuePage.metaDesc}'
@@ -58,8 +65,12 @@ const ogCard = 'features/wildlife-rescue'
     <div class="flex flex-wrap gap-2 items-center">
       <span class="chip">{t:rescuePage.guestPass}</span>
       <span class="chip telemetry">{{ strings.countText(sessionData.pins.length, copy.rescuePage.findsOne, copy.rescuePage.findsOther) }}</span>
+      <span class="chip telemetry">{{ rescueProgressText }}</span>
     </div>
     <h1 class="mt-3 text-[1.9rem] sm:text-[2.3rem]">{{ sessionData.fieldName }}</h1>
+    <div class="mt-3 meter" role="progressbar" aria-valuenow="{{ rescuedCount }}" aria-valuemin="0" aria-valuemax="{{ sessionData.pins.length }}" aria-label="{{ rescueProgressText }}">
+      <span style="width:{{ rescueProgressPct }}%"></span>
+    </div>
     <p class="mt-2 text-[0.92rem] text-[var(--text-2)]">
       @if (sessionData.mowStartsAt)
         {t:rescuePage.mowingStarts} <strong class="telemetry">{{ strings.formatDateTime(sessionData.mowStartsAt) }}</strong>.
@@ -108,13 +119,13 @@ const ogCard = 'features/wildlife-rescue'
                 <form method="POST" action="/api/wildlife/rescue/{{ encodedToken }}/confirm" class="flex flex-col gap-2 sm:flex-row sm:items-center w-full sm:w-auto">
                   <input type="hidden" name="pin_id" value="{{ pin.id }}">
                   <input type="hidden" name="action" value="release">
-                  <input type="text" name="volunteer" autocomplete="name" aria-label="{t:rescuePage.volunteerAria} {{ pin.label }}" placeholder="{t:rescuePage.yourName}" class="flex-1 min-h-[2.75rem] min-w-0 text-[1rem] sm:text-[0.85rem] flight-input">
+                  <input type="text" name="volunteer" autocomplete="name" data-remember-field="rescue-volunteer" aria-label="{t:rescuePage.volunteerAria} {{ pin.label }}" placeholder="{t:rescuePage.yourName}" class="flex-1 min-h-[2.75rem] min-w-0 text-[1rem] sm:text-[0.85rem] flight-input">
                   <button type="submit" class="min-h-[2.75rem] w-full sm:w-auto capability-button">{t:rescuePage.markReleased}</button>
                 </form>
               @else
                 <form method="POST" action="/api/wildlife/rescue/{{ encodedToken }}/confirm" class="flex flex-col gap-2 sm:flex-row sm:items-center w-full sm:w-auto">
                   <input type="hidden" name="pin_id" value="{{ pin.id }}">
-                  <input type="text" name="volunteer" autocomplete="name" aria-label="{t:rescuePage.volunteerAria} {{ pin.label }}" placeholder="{t:rescuePage.yourName}" class="flex-1 min-h-[2.75rem] min-w-0 text-[1rem] sm:text-[0.85rem] flight-input">
+                  <input type="text" name="volunteer" autocomplete="name" data-remember-field="rescue-volunteer" aria-label="{t:rescuePage.volunteerAria} {{ pin.label }}" placeholder="{t:rescuePage.yourName}" class="flex-1 min-h-[2.75rem] min-w-0 text-[1rem] sm:text-[0.85rem] flight-input">
                   <button type="submit" class="min-h-[2.75rem] w-full sm:w-auto flight-submit">{t:rescuePage.markRescued}</button>
                 </form>
               @endif
@@ -124,10 +135,20 @@ const ogCard = 'features/wildlife-rescue'
       @endforeach
     </ul>
   @else
-    <h1 class="text-[1.9rem]">{t:rescuePage.unavailableHeading}</h1>
-    <p class="mt-3 text-[var(--text-2)]">
-      {{ unavailableReason || '{t:rescuePage.unavailableFallback}' }}
-    </p>
+    <div class="mx-auto max-w-[34rem] auth-showcase">
+      <figure class="m-0 auth-showcase-art" aria-hidden="true">
+        <img src="/images/illustrations/fields-pasture.webp" alt="" width="960" height="540" decoding="async">
+      </figure>
+      <div class="auth-showcase-body">
+        <h1 class="text-[1.6rem] sm:text-[1.9rem]">{t:rescuePage.unavailableHeading}</h1>
+        <p class="mt-3 text-[0.95rem] text-[var(--text-2)]">
+          {{ unavailableReason || '{t:rescuePage.unavailableFallback}' }}
+        </p>
+        <div class="mt-5">
+          <a href="/" class="btn btn-primary">{t:accountDeleted.home}</a>
+        </div>
+      </div>
+    </div>
   @endif
 </section>
 

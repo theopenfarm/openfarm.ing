@@ -193,6 +193,8 @@ button.console-chip {
   margin-top: 0.9rem;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--edge-start, 0px), #000 calc(100% - var(--edge-end, 0px)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--edge-start, 0px), #000 calc(100% - var(--edge-end, 0px)), transparent 100%);
   background:
     linear-gradient(to right, var(--panel) 30%, transparent) left center,
     linear-gradient(to left, var(--panel) 30%, transparent) right center,
