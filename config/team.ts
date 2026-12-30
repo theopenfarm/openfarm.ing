@@ -14,5 +14,7 @@ export default {
     chris: 'chris@openfarm.ing',
     aron: 'aron@openfarm.ing',
     akshit: 'akshit@openfarm.ing',
+    akki: 'akki@openfarm.ing',
+    max: 'max@openfarm.ing',
   },
 } satisfies Team

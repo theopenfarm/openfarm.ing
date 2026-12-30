@@ -43,8 +43,10 @@ export default {
     'hello',
     // Keep Chris's reset password intact across future deploys.
     { email: 'chris@openfarm.ing', passwordPolicy: 'initial' },
-    'aron',
+    { email: 'aron@openfarm.ing', passwordPolicy: 'initial-change' },
     'akshit',
+    { email: 'akki@openfarm.ing', passwordPolicy: 'initial-change' },
+    { email: 'max@openfarm.ing', passwordPolicy: 'initial-change' },
     // New mailboxes ask for a password of their own at the first webmail sign-in.
     { email: 'robert@openfarm.ing', passwordPolicy: 'initial-change' },
     { email: 'marvin@openfarm.ing', passwordPolicy: 'initial-change' },
