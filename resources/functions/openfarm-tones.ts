@@ -17,26 +17,26 @@ export function detectionSeverityTone(raw: string): OpenFarmTone {
   if (value === 'critical' || value === 'block')
     return { label: label(value), color: '#dc2626', softBg: '#dc262624' }
   if (value === 'high')
-    return { label: label('high'), color: '#e2571e', softBg: '#e2571e24' }
+    return { label: label('high'), color: '#c2410c', softBg: '#c2410c24' }
   if (value === 'medium' || value === 'advisory')
-    return { label: label(value), color: '#d97706', softBg: '#d9770624' }
+    return { label: label(value), color: '#b45309', softBg: '#b4530924' }
   if (value === 'ok')
-    return { label: label('ok'), color: '#4a6b3f', softBg: '#4a6b3f28' }
-  return { label: label('low'), color: '#4a6b3f', softBg: '#4a6b3f24' }
+    return { label: label('ok'), color: '#547f45', softBg: '#4a6b3f28' }
+  return { label: label('low'), color: '#547f45', softBg: '#4a6b3f24' }
 }
 
 export function farmStatusTone(raw: string): OpenFarmTone {
   const value = String(raw || 'open').trim().toLowerCase()
   const label = toneLabel(i18n.native.tones.status, value)
   if (value === 'active' || value === 'complete' || value === 'completed' || value === 'treated' || value === 'airworthy' || value === 'online' || value === 'all_clear')
-    return { label, color: '#4a6b3f', softBg: '#4a6b3f28' }
+    return { label, color: '#547f45', softBg: '#4a6b3f28' }
   if (value === 'open' || value === 'scheduled' || value === 'requested' || value === 'authorised' || value === 'authorized' || value === 'planned' || value === 'flying' || value === 'advisories_present')
-    return { label, color: '#f0762f', softBg: '#f0762f26' }
+    return { label, color: '#b45309', softBg: '#b4530926' }
   if (value === 'grounded' || value === 'aborted' || value === 'alert' || value === 'critical' || value === 'failed' || value === 'safety_blocks_active')
     return { label, color: '#dc2626', softBg: '#dc262624' }
   if (value === 'paused' || value === 'dismissed' || value === 'cancelled' || value === 'off')
     return { label, color: '#71717a', softBg: '#71717a24' }
-  return { label: value ? label : i18n.native.tones.status.ready, color: '#4a6b3f', softBg: '#4a6b3f24' }
+  return { label: value ? label : i18n.native.tones.status.ready, color: '#547f45', softBg: '#4a6b3f24' }
 }
 
 export function securityModeLabel(mode: string): string {
@@ -50,14 +50,14 @@ export function securityModeTone(mode: string): OpenFarmTone {
   if (value === 'night_armed' || value === 'away_holiday')
     return { label: securityModeLabel(value).toUpperCase(), color: '#dc2626', softBg: '#dc262624' }
   if (value === 'lambing_calving')
-    return { label: securityModeLabel(value).toUpperCase(), color: '#d97706', softBg: '#d9770624' }
-  return { label: securityModeLabel(value).toUpperCase(), color: '#4a6b3f', softBg: '#4a6b3f28' }
+    return { label: securityModeLabel(value).toUpperCase(), color: '#b45309', softBg: '#b4530924' }
+  return { label: securityModeLabel(value).toUpperCase(), color: '#547f45', softBg: '#4a6b3f28' }
 }
 
 export function airworthinessTone(dispatchPermitted: boolean | string): OpenFarmTone {
   const ok = dispatchPermitted === true || String(dispatchPermitted).toLowerCase() === 'true' || String(dispatchPermitted).toLowerCase() === 'airworthy'
   return ok
-    ? { label: i18n.native.tones.airworthy, color: '#4a6b3f', softBg: '#4a6b3f28' }
+    ? { label: i18n.native.tones.airworthy, color: '#547f45', softBg: '#4a6b3f28' }
     : { label: i18n.native.tones.grounded, color: '#dc2626', softBg: '#dc262624' }
 }
 

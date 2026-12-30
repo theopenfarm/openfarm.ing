@@ -99,6 +99,13 @@ export function formatNativeClock(date: Date): string {
   return [date.getHours(), date.getMinutes()].map(part => String(part).padStart(2, '0')).join(':')
 }
 
+/** A date (`2026-12-29`, with or without a time) as `29 Dec`, `29. Dez.` or `29 dec`; other text as it is. */
+export function formatNativeDay(value: string, locale: NativeLocale = nativeLocale): string {
+  const [, month, day] = /^\d{4}-(\d{2})-(\d{2})/.exec(String(value ?? '')) ?? []
+  const name = nativeStringsFor(locale).native.months.split(' ')[Number(month) - 1]
+  return name ? `${Number(day)}${locale === 'de' ? '.' : ''} ${name}` : String(value ?? '')
+}
+
 /**
  * Replace `{name}` placeholders in a translated string. A number is written
  * as the language writes it; a string goes in as it is.

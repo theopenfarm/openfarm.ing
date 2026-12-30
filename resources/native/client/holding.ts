@@ -10,6 +10,8 @@ export interface FarmInfo {
   region: string
   hectares: number
   segment: string
+  /** What this account may do on the farm (`owner`, `co_manager`, ...). */
+  role?: string
 }
 
 export interface FarmField {
@@ -99,6 +101,8 @@ export interface FarmDashboardData {
   detections: FarmDetection[]
   capabilities: CapabilityGroup[]
   herdingMoves: HerdingMoveItem[]
+  /** Open security alarms, or null when this account may not see them. */
+  openAlarms?: number | null
 }
 
 function formatClock(iso?: string): string {
@@ -140,7 +144,7 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
   if (nativeRes?.status === 403 && query)
     nativeRes = await load('')
   if (nativeRes && nativeRes.ok) {
-    const data = await nativeRes.json() as Partial<FarmDashboardData>
+    const data = await nativeRes.json() as Partial<FarmDashboardData> & { security?: { metrics?: { openIncidents?: number } } | null }
     if (profile.token && data.mode !== 'live')
       throw new HttpRejectionError(401, signInEndedText(profile))
     if (profile.token && Array.isArray(data.farms))
@@ -158,6 +162,7 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
       detections: Array.isArray(data.detections) ? data.detections : [],
       capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
       herdingMoves: Array.isArray(data.herdingMoves) ? data.herdingMoves.map(m => normalizeHerdingMove(m as unknown as Record<string, any>)) : [],
+      openAlarms: data.security?.metrics?.openIncidents ?? null,
     }
   }
   if (profile.token) {

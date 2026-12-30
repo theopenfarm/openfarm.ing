@@ -1,24 +1,11 @@
 /** Formatting, sorting and the few device features the screens share. */
 
-import type { FarmFlight } from './holding'
 import { FarmDetection } from './holding'
 import { detectionKindLabel, detectionSeverityTone, detectionStatusLabel } from '../../functions/openfarm-tones'
 import { openNativeSettingsWindow } from '../desktop-sync'
 import { fill, formatNativeFixed, formatNativeNumber, i18n } from '../native-i18n'
 
 export type DetectionSortMode = 'recent' | 'severity' | 'field'
-
-/** Null until something was flown or found: an empty holding is unknown, not ready. */
-export function computeReadinessScore(detections: FarmDetection[], flights: FarmFlight[]): number | null {
-  if (detections.length === 0 && !flights.some(f => f.status === 'complete'))
-    return null
-  const open = detections.filter(d => d.status === 'open')
-  const high = open.filter(d => d.severity === 'high' || d.severity === 'critical').length
-  const med = open.filter(d => d.severity === 'medium').length
-  const penalty = Math.min(60, high * 12 + med * 5 + Math.max(0, open.length - high - med) * 2)
-  const bonus = flights.some(f => f.status === 'complete') ? 4 : 0
-  return Math.max(20, Math.min(100, 100 - penalty + bonus))
-}
 
 export function formatCount(value: number): string {
   const n = Number(value) || 0

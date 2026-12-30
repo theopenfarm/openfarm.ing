@@ -3,7 +3,7 @@
 export type { BriefingReadings, NativeBriefingItem, NativeMorningBriefing } from './client/briefing'
 export { fetchGroundedMorningBriefing } from './client/briefing'
 export type { DetectionSortMode } from './client/display'
-export { buildFieldDigestMarkdown, computeReadinessScore, formatCount, formatHectares, openExternalUrl, openOpenFarmSettings, readEventText, sortDetections, triggerHaptic } from './client/display'
+export { buildFieldDigestMarkdown, formatCount, formatHectares, openExternalUrl, openOpenFarmSettings, readEventText, sortDetections, triggerHaptic } from './client/display'
 export type { CapabilityGroup, FarmDashboardData, FarmDetection, FarmField, FarmFlight, FarmInfo, HerdingCompleteTelemetry, HerdingMoveItem, ManagedCapability } from './client/holding'
 export { cancelFarmFlight, checkHerdingMove, fetchFarmDashboard, normalizeHerdingMove, runHerdingAction, scheduleFarmFlight, testFarmConnection, updateDetectionStatus, updateFarmCapability } from './client/holding'
 export type { NativeLiveActivity, NativeLiveActivityKind, NativeNotificationItem } from './client/notifications'

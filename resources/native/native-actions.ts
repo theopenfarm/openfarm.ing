@@ -138,6 +138,28 @@ export function onScreenShown(reload: () => void): () => void {
   return typeof stop === 'function' ? stop : () => {}
 }
 
+/** Open another screen of the phone app by its path in `config/mobile.ts`. */
+export function openScreen(path: string): void {
+  (globalThis as Record<string, any>).craft?.navigation?.open?.(path)
+}
+
+/**
+ * Name the tabs in the device's language, and count the open problems on
+ * theirs. The build can only bake one language into them.
+ */
+export function nameTabs(openProblems?: number): void {
+  const count = openProblems === undefined ? {} : { badge: openProblems > 0 ? String(openProblems) : null };
+  (globalThis as Record<string, any>).craft?.navigation?.setChrome?.({
+    tabItems: [
+      { id: '/', title: i18n.native.menu.home },
+      { id: '/problems', title: i18n.native.menu.problems, ...count },
+      { id: '/fields', title: i18n.native.menu.fields },
+      { id: '/security', title: i18n.native.menu.security },
+      { id: '/more', title: i18n.native.menu.more },
+    ],
+  })
+}
+
 /** Long enough to read the welfare notes before the second tap. */
 export const HERDING_CONFIRM_MS = 30_000
 
