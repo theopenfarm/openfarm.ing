@@ -111,6 +111,11 @@ for (const page of PAGES) {
   assert.notEqual(texts.nl, texts.en, `/${page}: Dutch differs from English`)
 }
 
+// Without a farm there is no "More" to stand in for a page the short menu does
+// not name, so the menu names the page itself: a visitor always sees where they are.
+for (const page of ['dashboard/planning', 'dashboard/surveys'])
+  assert.match(await renderPage(page, { token: null }), new RegExp(`<a href="/${page}" class="rail-item[^>]*aria-current="page"`), `/${page}: signed out, the menu shows the page`)
+
 // The consoles show the holding's own records, and label anything worked out
 // from sample inputs. With no drone registered the logbook says so; a drone
 // whose record lacks insurance, registration and battery cycles is grounded

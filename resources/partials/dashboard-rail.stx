@@ -77,6 +77,14 @@ const railShowsMore = railMenu.more || !railFits
       @endforeach
     </div>
   @endforeach
+  @if (railHere && !railShowsMore)
+    <div class="rail-group">
+      <a href="{{ railHere.href }}" class="rail-item is-active" aria-current="page">
+        <i class="text-[1.3rem] {{ railHere.icon }}" aria-hidden="true"></i>
+        <span class="rail-label">{{ railHere.name }}</span>
+      </a>
+    </div>
+  @endif
   @if (railShowsMore)
     <div class="rail-group rail-group-more @if (!railMenu.more) rail-phone-only @endif">
       <a href="/dashboard/more{{ railFarmSuffix }}" class="rail-item @if (railOnMore) is-active @endif @if (railMoreStandsIn) rail-stands-in @endif" @if (railOnMore) aria-current="page" @endif>
