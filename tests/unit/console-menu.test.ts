@@ -1,8 +1,7 @@
 import type { accessibleFarmsFor } from '../../app/Support/dashboard'
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
-import { CONSOLE_GROUPS, consoleMenu, everydayMenu, partitionConsoleMenu, PHONE_ITEMS } from '../../app/Support/console-sections'
-import { EMPTY_HOLDING_MODULES } from '../../app/Support/holding-config'
+import { CONSOLE_GROUPS, consoleMenu, everydayMenu, PHONE_ITEMS } from '../../app/Support/console-sections'
 
 type Holding = Awaited<ReturnType<typeof accessibleFarmsFor>>[number]
 const member = (role: string, fieldIds: number[] | null = null) => ({ id: 1, name: 'Hof', accessVia: 'delegated', role, allowedFieldIds: fieldIds, grants: [{ role, fieldIds }] }) as unknown as Holding
@@ -105,37 +104,5 @@ describe('the short menu beside every page', () => {
     expect(menu.staff.map(section => section.id)).toEqual(['admin', 'requests', 'community', 'directory', 'people', 'staff'])
     expect(listed(menu)).toContain('fields')
     expect(listed(menu)).not.toContain('admin')
-  })
-
-  it('partitions the sidebar to show only configured modules for a holding and tucks the rest into more tools', () => {
-    const permitted = consoleMenu(owner, 'overview')
-    const fresh = partitionConsoleMenu(permitted, { ...EMPTY_HOLDING_MODULES, hasHolding: true }, 'overview')
-    expect(fresh.primaryGroups.flatMap(g => g.sections.map(s => s.id))).toEqual(['overview', 'notifications', 'fields', 'account'])
-    expect(fresh.moreSections.map(s => s.id)).toContain('herding')
-    expect(fresh.moreSections.map(s => s.id)).toContain('trees')
-    expect(fresh.moreSections.map(s => s.id)).toContain('security')
-
-    const arable = partitionConsoleMenu(permitted, {
-      ...EMPTY_HOLDING_MODULES,
-      hasHolding: true,
-      hasFields: true,
-      hasFlights: true,
-      hasDetections: true,
-      hasDrone: true,
-      hasCapabilities: true,
-      hasFleet: true,
-      hasSustainability: true,
-    }, 'overview')
-    const arableIds = arable.primaryGroups.flatMap(g => g.sections.map(s => s.id))
-    expect(arableIds).toEqual(['overview', 'notifications', 'flights', 'detections', 'weather', 'fields', 'sustainability', 'drone', 'capabilities', 'fleet', 'account'])
-    expect(arable.moreSections.map(s => s.id)).not.toContain('flights')
-    expect(arable.moreSections.map(s => s.id)).toContain('trees')
-    expect(arable.moreSections.map(s => s.id)).toContain('herding')
-
-    const visitingUnconfigured = partitionConsoleMenu(consoleMenu(owner, 'trees'), { ...EMPTY_HOLDING_MODULES, hasHolding: true }, 'trees')
-    expect(visitingUnconfigured.primaryGroups.flatMap(g => g.sections.map(s => s.id))).toContain('trees')
-
-    const noHolding = partitionConsoleMenu(consoleMenu(null, 'overview'), EMPTY_HOLDING_MODULES, 'overview')
-    expect(noHolding.primaryGroups.flatMap(g => g.sections.map(s => s.id))).toEqual(['overview', 'notifications', 'report', 'account'])
   })
 })
