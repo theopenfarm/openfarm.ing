@@ -5,7 +5,7 @@ import { addListing, fileReport, setFollowing } from '../../Support/farms/commun
 import { notifyQuestion, notifyReview, notifyStaff } from '../../Support/farms/notifications'
 import { publicProfile } from '../../Support/farms/profiles'
 import { askFarm, removeQuestion } from '../../Support/farms/questions'
-import { readPhoto } from '../../Support/finding-photos'
+import { readRequestPhoto } from '../../Support/request-uploads'
 import { removeReview, saveReview, setHelpful } from '../../Support/farms/reviews'
 import { answer, guardPost, holdingsOf, personPosting, slugParam, visitorOf } from '../../Support/farms/request'
 import { countVisit, isVisit } from '../../Support/farms/visits'
@@ -59,11 +59,10 @@ export const FarmReviewSaveAction = new Action({
       return person
     if (productId === null)
       return answer(request, `${page}#write`, REVIEW_REFUSALS.invalid)
-    const sent = request.get('photo')
-    const photo = sent ? readPhoto(sent) : null
-    if (sent && !photo)
+    const uploadedPhoto = await readRequestPhoto(request)
+    if (uploadedPhoto.present && !uploadedPhoto.bytes)
       return answer(request, `${page}#write`, REVIEW_REFUSALS.photo)
-    const saved = await saveReview(slugParam(request), Number(person.id), (await holdingsOf(person)).team, { rating: request.get('rating'), body: request.get('body'), productId, photo, removes: id => Boolean(request.get(`remove_photo_${id}`)) })
+    const saved = await saveReview(slugParam(request), Number(person.id), (await holdingsOf(person)).team, { rating: request.get('rating'), body: request.get('body'), productId, photo: uploadedPhoto.bytes, removes: id => Boolean(request.get(`remove_photo_${id}`)) })
     if (!saved.ok)
       return answer(request, saved.reason === 'none' ? '/farms' : `${page}#write`, REVIEW_REFUSALS[saved.reason])
     if (saved.isNew)

@@ -3,7 +3,8 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import { holdingId } from '../../Support/farmer-ownership'
-import { addHandFinding, FINDING_SEVERITIES, HAND_FINDING_KINDS, readPhoto } from '../../Support/finding-photos'
+import { addHandFinding, FINDING_SEVERITIES, HAND_FINDING_KINDS } from '../../Support/finding-photos'
+import { readRequestPhoto } from '../../Support/request-uploads'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -72,12 +73,11 @@ export const DetectionAddAction = new Action({
     const position = readPosition(request)
     if (position === false)
       return refuse(request, 'position', farmId)
-    const sent = request.get('photo')
-    const photo = sent === undefined || sent === null || sent === '' ? null : readPhoto(sent)
-    if (sent && !photo)
+    const uploadedPhoto = await readRequestPhoto(request)
+    if (uploadedPhoto.present && !uploadedPhoto.bytes)
       return refuse(request, 'photo', farmId)
 
-    const added = await addHandFinding(farmId, { fieldId, kind, severity, label, position }, photo)
+    const added = await addHandFinding(farmId, { fieldId, kind, severity, label, position }, uploadedPhoto.bytes)
     if (!added.ok)
       return refuse(request, added.reason, farmId)
     if (severity === 'high') {

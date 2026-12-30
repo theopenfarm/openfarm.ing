@@ -57,7 +57,8 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/page-meta.test.ts` | `metaDescription` length and wording |
 | `tests/unit/page-meta-translated.test.ts` | Page titles and descriptions are translated |
 | `tests/unit/i18n-unused.test.ts` | `i18n:audit` finds no translation key that nothing reads |
-| `tests/unit/translation-safety.test.ts` | No translation needs escaping where it is substituted, and every one carries the English placeholders |
+| `tests/unit/translation-safety.test.ts` | No translation needs escaping where it is substituted, every static template token exists in English, and every locale carries the English placeholders |
+| `tests/unit/request-uploads.test.ts` | Laravel-style multipart `request.file()` and base64url upload readers for photos and field boundaries |
 | `tests/unit/sentence-placeholders.test.ts` | Sentences with a value inside are translated whole, in every language |
 | `tests/unit/client-script-translations.test.ts` | Translations read by client scripts survive HTML escaping |
 | `tests/unit/security-playground-i18n.test.ts` | The security playground in EN, DE and NL |

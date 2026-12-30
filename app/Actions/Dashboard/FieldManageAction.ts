@@ -10,6 +10,7 @@ import type { LonLat, ParsedParcelImport } from '../../Support/geospatial/parcel
 import { surveyOf } from '../../Support/geospatial/field-gates'
 import { clipRing } from '../../Support/geospatial/primitives'
 import { fromFieldSpace, hasSelfIntersection, parseParcelBoundary, sameOutline, toFieldSpace } from '../../Support/geospatial/parcel-import'
+import { readRequestTextUpload } from '../../Support/request-uploads'
 import { holdingForAction, holdingsForAction, reachCovers, refuseHolding } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -299,9 +300,11 @@ export const FieldUpdateAction = new Action({
       return Response.json({ ok: false, message: 'Verify gate destinations, coordinates, widths and exclusion rings.' }, { status: 422, headers: PRIVATE_JSON })
     }
     let dropped = 0
-    const geometry = request.get('geometry')
-    if (geometry !== undefined && geometry !== null) {
-      const parsed = parseParcelBoundary(String(geometry), String(existing.name))
+    const geoUpload = await readRequestTextUpload(request, 'boundary_file', ['geometry'])
+    if (geoUpload.present || geoUpload.tooLarge) {
+      const parsed = geoUpload.tooLarge
+        ? { ok: false as const, code: 'too_large' as const, error: 'Boundary file exceeds 512 KB.' }
+        : parseParcelBoundary(geoUpload.text, String(existing.name))
       const refusal = !parsed.ok
         ? { code: parsed.code, message: parsed.error }
         : parsed.parcels.length !== 1 ? { code: 'one_only', message: 'A field has one boundary. Send exactly one polygon.' } : null
@@ -376,11 +379,13 @@ export const FieldGeoImportAction = new Action({
       return refuseHolding(access, request, '/dashboard?e=noholding', PRIVATE_JSON)
     const { farm } = access
 
-    const rawBoundary = String(request.get('geometry') ?? request.get('geojson') ?? request.get('kml') ?? '')
+    const geoUpload = await readRequestTextUpload(request, 'boundary_file', ['geometry', 'geojson', 'kml'])
     const crop = String(request.get('crop') ?? '').trim().slice(0, 80)
-    if (!crop)
+    if (!crop && !geoUpload.tooLarge)
       return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=invalid`, request) : Response.json({ ok: false, message: 'Name the crop on these fields.' }, { status: 422, headers: PRIVATE_JSON })
-    const parsed = parseParcelBoundary(rawBoundary, String(request.get('name') ?? 'Imported Parcel'))
+    const parsed = geoUpload.tooLarge
+      ? { ok: false as const, code: 'too_large' as const, error: 'Boundary file exceeds 512 KB.' }
+      : parseParcelBoundary(geoUpload.text, String(request.get('name') ?? 'Imported Parcel'))
     if (!parsed.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=geo_${parsed.code}`, request) : Response.json({ ok: false, code: parsed.code, message: parsed.error }, { status: 422, headers: PRIVATE_JSON })
 

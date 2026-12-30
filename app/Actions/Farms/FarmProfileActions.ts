@@ -10,7 +10,7 @@ import { profileOfFarm, saveProfile, setPublished, startProfile } from '../../Su
 import { answerQuestion } from '../../Support/farms/questions'
 import { answer, personPosting, PRIVATE_JSON } from '../../Support/farms/request'
 import { replyToReview } from '../../Support/farms/reviews'
-import { readPhoto } from '../../Support/finding-photos'
+import { readRequestPhoto } from '../../Support/request-uploads'
 import { auditHoldingAction, holdingForAction, refuseHolding } from '../../Support/holding-request'
 import type { SignedInFarmer } from '../../Support/session'
 
@@ -141,10 +141,10 @@ export const FarmPhotoAddAction = new Action({
       return access
     const page = `${access.page}#photos`
     const kind = (['cover', 'logo', 'gallery'] as const).find(id => id === request.get('kind')) ?? 'gallery'
-    const photo = readPhoto(request.get('photo'))
-    if (!photo)
+    const uploadedPhoto = await readRequestPhoto(request)
+    if (!uploadedPhoto.bytes)
       return refuse(request, page, 'photo')
-    const added = await addPhoto(access.farmId, kind, photo, request.get('caption'))
+    const added = await addPhoto(access.farmId, kind, uploadedPhoto.bytes, request.get('caption'))
     if (!added.ok)
       return refuse(request, page, added.reason)
     audit(request, access, 'farm_page.photo_added', `${kind}:${added.id}`)
@@ -187,11 +187,10 @@ export const FarmPostAddAction = new Action({
     const post = readPost(key => request.get(key))
     if (!post)
       return refuse(request, page, 'post')
-    const sent = request.get('photo')
-    const photo = sent ? readPhoto(sent) : null
-    if (sent && !photo)
+    const uploadedPhoto = await readRequestPhoto(request)
+    if (uploadedPhoto.present && !uploadedPhoto.bytes)
       return refuse(request, page, 'photo')
-    const added = await addPost(access.farmId, Number(access.person.id), post, photo, request.get('caption'))
+    const added = await addPost(access.farmId, Number(access.person.id), post, uploadedPhoto.bytes, request.get('caption'))
     if (!added.ok)
       return refuse(request, page, added.reason)
     audit(request, access, 'farm_page.posted', `post:${added.id}`)
@@ -283,11 +282,10 @@ export const FarmProductSaveAction = new Action({
     const input = readProduct(key => request.get(key))
     if (!input.ok)
       return refuse(request, page, input.reason)
-    const sent = request.get('photo')
-    const photo = sent ? readPhoto(sent) : null
-    if (sent && !photo)
+    const uploadedPhoto = await readRequestPhoto(request)
+    if (uploadedPhoto.present && !uploadedPhoto.bytes)
       return refuse(request, page, 'photo')
-    const saved = await saveProduct(access.farmId, productId, input.values, photo, { removePhoto: Boolean(request.get('remove_photo')) })
+    const saved = await saveProduct(access.farmId, productId, input.values, uploadedPhoto.bytes, { removePhoto: Boolean(request.get('remove_photo')) })
     if (!saved.ok)
       return refuse(request, page, saved.reason)
     audit(request, access, saved.isNew ? 'farm_page.product_added' : 'farm_page.product_saved', `product:${saved.id}`)
