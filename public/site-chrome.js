@@ -1414,6 +1414,46 @@
     })
   }
 
+  function bindTextareaCounters() {
+    document.querySelectorAll('textarea[minlength], textarea[maxlength]').forEach((area) => {
+      if (!(area instanceof HTMLTextAreaElement) || area.dataset.charCountBound === '1') return
+      if (area.hasAttribute('data-no-char-count') || area.classList.contains('font-mono')) return
+      const min = Number(area.getAttribute('minlength') || 0)
+      const max = Number(area.getAttribute('maxlength') || 0)
+      if (!min && !max) return
+      area.dataset.charCountBound = '1'
+      const counter = document.createElement('span')
+      counter.className = 'of-char-count'
+      counter.setAttribute('aria-live', 'polite')
+      area.insertAdjacentElement('afterend', counter)
+      const render = (focused) => {
+        const len = area.value.length
+        const show = min > 0 || focused || len > 0
+        counter.hidden = !show
+        if (!show) return
+        if (min > 0 && len < min) {
+          counter.textContent = `${len} / ${min}+`
+          counter.classList.toggle('is-short', len > 0)
+          counter.classList.remove('is-near', 'is-full')
+        }
+        else if (max > 0) {
+          counter.textContent = `${len} / ${max}`
+          counter.classList.remove('is-short')
+          counter.classList.toggle('is-full', len >= max)
+          counter.classList.toggle('is-near', len >= Math.floor(max * 0.85) && len < max)
+        }
+        else {
+          counter.textContent = `${len}`
+          counter.classList.remove('is-short', 'is-near', 'is-full')
+        }
+      }
+      area.addEventListener('input', () => render(true))
+      area.addEventListener('focus', () => render(true))
+      area.addEventListener('blur', () => render(false))
+      render(false)
+    })
+  }
+
   let unsavedGuardInstalled = false
   function bindUnsavedFormGuards() {
     document.querySelectorAll('form[data-warn-unsaved]').forEach((form) => {
@@ -1446,6 +1486,7 @@
     bindCopyButtons()
     bindRememberedFields()
     bindFileUploads()
+    bindTextareaCounters()
     bindUnsavedFormGuards()
     bindNotificationBell()
     bindNotificationInboxFilter()

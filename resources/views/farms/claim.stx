@@ -184,7 +184,7 @@ onDestroy(() => {
         {t:farmClaim.lede}
       @endif
     </p>
-    <form method="POST" action="/api/farm-profiles/{{ slug }}/claim" class="grid gap-5 mt-6 console-panel">
+    <form method="POST" action="/api/farm-profiles/{{ slug }}/claim" data-warn-unsaved class="grid gap-5 mt-6 console-panel">
       @include('form-refusal.stx')
       <fieldset class="grid gap-3 m-0 p-0 border-0">
         <legend class="mb-2 p-0 font-semibold text-[1rem]">{t:farmClaim.howTitle}</legend>

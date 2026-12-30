@@ -389,7 +389,7 @@ onDestroy(() => {
                     <div class="grid gap-3 md:grid-cols-2 mt-4 pt-3 border-[var(--line-soft)] border-t">
                       <details>
                         <summary aria-describedby="tree-offering-{{ tree.id }}" class="font-semibold text-[0.95rem] text-[var(--text-2)] cursor-pointer">{t:treesConsole.postUpdateSummary}</summary>
-                        <form method="POST" action="/api/dashboard/trees/{{ tree.id }}/updates" class="grid gap-2.5 mt-3">
+                        <form method="POST" action="/api/dashboard/trees/{{ tree.id }}/updates" data-warn-unsaved class="grid gap-2.5 mt-3">
                           @include('form-refusal.stx')
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <label class="grid gap-1 text-[0.88rem]">
@@ -502,7 +502,7 @@ onDestroy(() => {
           <details class="console-panel console-fold" @if (!offerings.length || error) open @endif>
             <summary><h2 class="console-panel-title">{t:treesConsole.createTitle}</h2></summary>
             <p class="mt-2 console-note">{t:treesConsole.createNote}</p>
-            <form method="POST" action="/api/dashboard/trees" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-4">
+            <form method="POST" action="/api/dashboard/trees" data-warn-unsaved class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-4">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.88rem]">

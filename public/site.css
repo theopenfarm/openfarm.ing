@@ -2776,3 +2776,22 @@ input[type="file"].flight-input::file-selector-button:hover {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.of-char-count {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text-3);
+}
+.of-char-count[hidden] {
+  display: none;
+}
+.of-char-count.is-short,
+.of-char-count.is-near {
+  color: var(--accent);
+}
+.of-char-count.is-full {
+  color: var(--warn);
+  font-weight: 600;
+}
