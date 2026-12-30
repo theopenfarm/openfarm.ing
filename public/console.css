@@ -69,6 +69,11 @@
   gap: 1rem;
   min-width: 0;
 }
+/* Focused single-column views (onboarding, moderation, staff list) keep a
+   comfortable reading measure instead of stretching across ultra-wide monitors. */
+.console-body-narrow {
+  max-width: 58rem;
+}
 /* The gap already spaces the panels; a margin on top doubled it. */
 .console-body > .mt-4 { margin-top: 0; }
 
@@ -599,16 +604,18 @@ button.console-chip {
 }
 
 .console-status-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.65rem;
 }
 
 .console-status-item {
   display: flex;
+  flex: 0 1 18rem;
+  min-width: 13.5rem;
   gap: 0.65rem;
   align-items: center;
-  padding: 0.65rem 0.85rem;
+  padding: 0.65rem 0.9rem;
   color: var(--text);
   text-decoration: none;
   background: var(--panel-2);
@@ -1040,8 +1047,64 @@ button.console-chip {
 .console-fold > summary::after { content: ''; flex: 0 0 auto; width: 0.5rem; height: 0.5rem; margin-right: 0.2rem; border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); transform: translateY(-0.12rem) rotate(45deg); transition: transform 0.15s; }
 .console-fold[open] > summary::after { transform: translateY(0.12rem) rotate(-135deg); }
 .console-fold > summary:hover::after { border-color: var(--text); }
-.console-fold > summary > :is(.console-panel-meta, .chip) { margin-left: auto; }
+.console-fold > summary > :is(.console-panel-meta, .chip, .state-tag) { margin-left: auto; }
 .console-fold.console-panel:not([open]) { padding-block: 0.95rem; }
+
+/* Guided first-steps checklist on a new or freshly set-up holding. */
+.console-guide {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-wash) 45%, var(--panel)) 0%, var(--panel) 100%);
+}
+.console-checklist {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.95rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.console-check-step {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  align-items: center;
+  padding: 0.85rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.console-check-step.is-done {
+  background: var(--panel-2);
+  border-color: var(--line-soft);
+}
+.console-check-num {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 50%;
+}
+.console-check-step.is-done .console-check-num {
+  color: var(--crop);
+  background: color-mix(in srgb, var(--crop) 14%, var(--panel));
+}
+.console-check-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--text);
+}
+.console-check-note {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-2);
+}
 @media (max-width: 720px) { .console-grid-three { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
   .console-fold > summary::after,
@@ -1077,8 +1140,8 @@ button.console-chip {
 .console-table .console-table-edit td { padding-top: 0; }
 
 /* One choice out of a few, each with a line that explains it. */
-.choice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.6rem; margin: 0.8rem 0; padding: 0; border: 0; }
-.choice-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; align-items: start; padding: 0.8rem 0.9rem; font-size: 0.94rem; line-height: 1.45; color: var(--text-2); background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.choice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: 0.6rem; margin: 0.8rem 0; padding: 0; border: 0; }
+.choice-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; align-items: start; padding: 0.8rem 0.9rem; font-size: 0.88rem; line-height: 1.45; color: var(--text-2); background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
 .choice-card strong { display: block; margin-bottom: 0.15rem; font-size: 0.9rem; color: var(--text); }
 .choice-card input { margin-top: 0.2rem; accent-color: var(--accent); }
 .choice-card:hover { border-color: var(--text-3); }
@@ -1137,6 +1200,24 @@ button.console-chip {
 .admin-table thead { background: var(--bg-2); }
 .admin-table th { white-space: normal; }
 .admin-table td:first-child { width: 28%; }
+.admin-table-compact { table-layout: auto; }
+.admin-table-compact td:first-child { width: auto; }
+.admin-table-compact :is(th, td):last-child { text-align: right; white-space: nowrap; }
+.console-task-card {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.8rem 0.9rem;
+  text-decoration: none;
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.console-task-card:hover {
+  background: var(--bg-2);
+  border-color: var(--accent);
+}
 .admin-table .flight-input { max-width: 100%; }
 .admin-table .console-chip { white-space: normal; text-align: start; }
 .admin-table .console-fold { max-width: 100%; }
@@ -1174,3 +1255,160 @@ button.console-chip {
 @media (max-width: 639px) { .today-item > .btn { width: 100%; } }
 @media (min-width: 640px) { .task-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1280px) { .task-list { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Seamless edge-blended editorial illustrations inside farmer and staff consoles. */
+.console-guide {
+  overflow: hidden;
+}
+.console-art-banner {
+  width: calc(100% + 2.5rem);
+  height: clamp(10.5rem, 20vw, 14.5rem);
+  margin: -1.15rem -1.25rem -1.5rem;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 52%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 52%, transparent 100%);
+}
+.console-art-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 54%;
+}
+.dark .console-art-banner img {
+  filter: brightness(0.88) contrast(1.04);
+}
+.console-guide .console-panel-head {
+  position: relative;
+  z-index: 1;
+}
+
+.console-panel-bleed-head {
+  position: relative;
+  overflow: hidden;
+  margin: -1.15rem -1.25rem 1.05rem;
+  padding: 1.25rem 1.35rem;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 17px 17px 0 0;
+  min-height: 7.5rem;
+  display: flex;
+  align-items: center;
+}
+.console-panel-bleed-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 36rem;
+}
+.console-panel-bleed-art {
+  display: none;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(56%, 34rem);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.82) 34%, #000 72%);
+  mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.82) 34%, #000 72%);
+}
+.console-panel-bleed-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 58%;
+}
+@media (min-width: 768px) {
+  .console-panel-bleed-art { display: block; }
+}
+
+.console-head-bleed {
+  position: relative;
+  overflow: hidden;
+}
+.console-head-bleed > :not(.console-head-bleed-art) {
+  position: relative;
+  z-index: 1;
+}
+.console-head-bleed-art {
+  display: none;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(46%, 27rem);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.82) 36%, #000 74%);
+  mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.82) 36%, #000 74%);
+}
+.console-head-bleed-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 48%;
+}
+.dark .console-head-bleed-art img {
+  filter: brightness(0.84) contrast(1.05);
+}
+@media (min-width: 768px) {
+  .console-head-bleed-art { display: block; }
+}
+
+.console-card-art {
+  width: calc(100% + 1.75rem);
+  height: 12rem;
+  margin: -0.875rem -0.875rem -0.75rem;
+  overflow: hidden;
+  border-radius: 11px 11px 0 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 66%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 66%, transparent 100%);
+}
+.console-card-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 56%;
+}
+.dark .console-card-art img {
+  filter: brightness(0.9) contrast(1.04);
+}
+
+.console-empty-art {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: 6.75rem;
+  margin-top: 0.85rem;
+  padding: 1.25rem 1.35rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+}
+.console-empty-art p {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-2);
+  max-width: 38ch;
+}
+.console-empty-art-bg {
+  display: none;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(52%, 28rem);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.84) 38%, #000 76%);
+  mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.84) 38%, #000 76%);
+}
+.console-empty-art-bg img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 62%;
+}
+.dark .console-empty-art-bg img {
+  filter: brightness(0.84) contrast(1.04);
+}
+@media (min-width: 640px) {
+  .console-empty-art-bg { display: block; }
+}
