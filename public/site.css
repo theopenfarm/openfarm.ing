@@ -2561,3 +2561,74 @@ form[data-live-search] input[type='search'] { min-width: min(100%, 14rem); max-w
     padding: 0 2rem 2rem;
   }
 }
+
+/* Styled native confirmation dialog for destructive actions (`data-confirm`). */
+.of-confirm-dialog {
+  width: min(100% - 2rem, 26rem);
+  margin: auto;
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.36);
+}
+.of-confirm-dialog::backdrop {
+  background: rgb(10 14 10 / 0.62);
+  backdrop-filter: blur(3px);
+}
+.of-confirm-inner {
+  padding: 1.35rem 1.45rem;
+}
+.of-confirm-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.of-confirm-message {
+  margin: 0.6rem 0 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.of-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+/* Clear in-flight state on slow connections so buttons are not tapped twice. */
+form[aria-busy="true"] button[type="submit"]:not([data-inactive-submit]) {
+  position: relative;
+  opacity: 0.8;
+  cursor: progress;
+}
+form[aria-busy="true"] button[type="submit"]:not([data-inactive-submit])::after {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-left: 0.5rem;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 999px;
+  animation: of-spin 0.7s linear infinite;
+}
+form[aria-busy="true"] button[type="submit"][data-inactive-submit] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+@keyframes of-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  form[aria-busy="true"] button[type="submit"]:not([data-inactive-submit])::after {
+    animation: none;
+    border-right-color: currentColor;
+    opacity: 0.65;
+  }
+}

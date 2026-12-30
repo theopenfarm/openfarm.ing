@@ -254,7 +254,7 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   <script defer src="/site-chrome.js?v={{ siteChromeHash }}"></script>
   @stack('head')
 </head>
-<body data-pause-animation="{t:media.pauseAnimation}" data-play-animation="{t:media.playAnimation}" data-show-password="{t:auth.showPassword}" data-hide-password="{t:auth.hidePassword}">
+<body data-pause-animation="{t:media.pauseAnimation}" data-play-animation="{t:media.playAnimation}" data-show-password="{t:auth.showPassword}" data-hide-password="{t:auth.hidePassword}" data-dismiss-notice="{t:console.dismissNotice}">
   <a href="#main" class="focus:fixed focus:left-0 focus:top-0 focus:z-[70] focus:m-3 focus:px-4 focus:py-2 focus:bg-[var(--panel)] focus:border focus:border-[var(--accent)] focus:rounded-[10px] focus:shadow-lg sr-only focus:not-sr-only">{t:nav.skip}</a>
 
   @include('nav.stx', { activeNav: layoutActiveNav })
@@ -328,6 +328,17 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
       </div>
     </div>
   @endif
+
+  <dialog id="of-confirm-dialog" class="of-confirm-dialog" aria-labelledby="of-confirm-title" aria-describedby="of-confirm-message">
+    <div class="of-confirm-inner">
+      <h2 id="of-confirm-title" class="of-confirm-title">{t:console.confirmTitle}</h2>
+      <p id="of-confirm-message" class="of-confirm-message"></p>
+      <div class="of-confirm-actions">
+        <button type="button" id="of-confirm-cancel" class="btn btn-ghost">{t:console.confirmCancel}</button>
+        <button type="button" id="of-confirm-proceed" class="btn btn-primary">{t:console.confirmProceed}</button>
+      </div>
+    </div>
+  </dialog>
 
   <button id="of-scroll-top" type="button" class="scroll-top-btn" aria-label="{t:nav.backToTop}" title="{t:nav.backToTop}" aria-hidden="true" tabindex="-1">
     <i class="text-[1.1rem] i-hugeicons-arrow-up-01" aria-hidden="true"></i>

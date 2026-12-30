@@ -166,6 +166,51 @@
   })
 
   // Progressive confirmation guard for destructive POST forms (`data-confirm="..."`).
+  // Uses the styled native `<dialog id="of-confirm-dialog">` when available,
+  // falling back to `window.confirm()` if the element is absent.
+  let pendingConfirmForm = null
+  let pendingConfirmSubmitter = null
+
+  function closeConfirmDialog(restoreFocus) {
+    const dialog = document.getElementById('of-confirm-dialog')
+    const trigger = pendingConfirmSubmitter
+    pendingConfirmForm = null
+    pendingConfirmSubmitter = null
+    if (dialog instanceof HTMLDialogElement && dialog.open) dialog.close()
+    if (restoreFocus && trigger && typeof trigger.focus === 'function') trigger.focus()
+  }
+
+  function bindConfirmDialog() {
+    const dialog = document.getElementById('of-confirm-dialog')
+    if (!(dialog instanceof HTMLDialogElement) || dialog.dataset.bound === '1') return
+    dialog.dataset.bound = '1'
+    const cancelBtn = document.getElementById('of-confirm-cancel')
+    const proceedBtn = document.getElementById('of-confirm-proceed')
+    if (cancelBtn) cancelBtn.addEventListener('click', () => closeConfirmDialog(true))
+    if (proceedBtn) {
+      proceedBtn.addEventListener('click', () => {
+        const form = pendingConfirmForm
+        const submitter = pendingConfirmSubmitter
+        closeConfirmDialog(false)
+        if (!(form instanceof HTMLFormElement) || !form.isConnected) return
+        form.dataset.ofConfirmed = '1'
+        if (typeof form.requestSubmit === 'function') {
+          form.requestSubmit(submitter instanceof HTMLElement && form.contains(submitter) ? submitter : undefined)
+        }
+        else {
+          form.submit()
+        }
+      })
+    }
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault()
+      closeConfirmDialog(true)
+    })
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) closeConfirmDialog(true)
+    })
+  }
+
   document.addEventListener('submit', (event) => {
     const form = event.target
     if (!(form instanceof HTMLFormElement)) return
@@ -173,7 +218,25 @@
     // request itself; asking again here would be a second, inert prompt.
     if (event.defaultPrevented) return
     const msg = form.getAttribute('data-confirm')
-    if (msg && !window.confirm(msg)) {
+    if (!msg) return
+    if (form.dataset.ofConfirmed === '1') {
+      delete form.dataset.ofConfirmed
+      return
+    }
+    const dialog = document.getElementById('of-confirm-dialog')
+    const messageEl = document.getElementById('of-confirm-message')
+    if (dialog instanceof HTMLDialogElement && typeof dialog.showModal === 'function' && messageEl) {
+      event.preventDefault()
+      bindConfirmDialog()
+      pendingConfirmForm = form
+      pendingConfirmSubmitter = event.submitter instanceof HTMLElement ? event.submitter : null
+      messageEl.textContent = msg
+      if (!dialog.open) dialog.showModal()
+      const cancelBtn = document.getElementById('of-confirm-cancel')
+      if (cancelBtn) cancelBtn.focus()
+      return
+    }
+    if (!window.confirm(msg)) {
       event.preventDefault()
     }
   })
@@ -1180,13 +1243,35 @@
     })
   }
 
+  function bindDismissibleBanners() {
+    const dismissLabel = document.body.getAttribute('data-dismiss-notice') || 'Dismiss message'
+    document.querySelectorAll('.console-banner').forEach((banner) => {
+      if (!(banner instanceof HTMLElement) || banner.dataset.dismissBound === '1') return
+      if (banner.closest('noscript') || banner.hasAttribute('data-sticky')) return
+      banner.dataset.dismissBound = '1'
+      banner.classList.add('is-dismissible')
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'console-banner-close'
+      btn.setAttribute('aria-label', dismissLabel)
+      btn.setAttribute('title', dismissLabel)
+      btn.textContent = '×'
+      btn.addEventListener('click', () => {
+        banner.hidden = true
+      })
+      banner.appendChild(btn)
+    })
+  }
+
   function initChrome() {
     syncWorkspace()
     setMobileNavOpen(false)
     openLinkedFold()
     bindMobileMenu()
     bindMegaMenus()
+    bindConfirmDialog()
     bindPasswordToggles()
+    bindDismissibleBanners()
     bindNotificationBell()
     bindNotificationInboxFilter()
     bindKeyboardShortcutsModal()
