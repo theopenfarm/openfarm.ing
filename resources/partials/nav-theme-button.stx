@@ -1,0 +1,8 @@
+<button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}"
+  data-label-light="@if (typeof themeMenuRow !== 'undefined' && themeMenuRow){t:nav.lightMode}@else{t:nav.switchToLight}@endif"
+  data-label-dark="@if (typeof themeMenuRow !== 'undefined' && themeMenuRow){t:nav.darkMode}@else{t:nav.switchToDark}@endif"
+  class="@if (typeof themeMenuRow !== 'undefined' && themeMenuRow) nav-theme-btn nav-profile-theme @else inline-flex gap-2 items-center justify-center shrink-0 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px] nav-theme-btn @endif">
+  <i class="text-[1rem] theme-icon-light i-hugeicons-moon-02" aria-hidden="true"></i>
+  <i class="text-[1rem] theme-icon-dark i-hugeicons-sun-03" aria-hidden="true"></i>
+  <span class="nav-theme-text">{t:nav.switchTheme}</span>
+</button>
