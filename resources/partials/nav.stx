@@ -6,6 +6,7 @@ const navPath = require('node:path')
 const navSession = await import(navPath.join(process.cwd(), 'app/Support/session.ts'))
 const navFarmer = await navSession.currentUser()
 const navAvatar = await import(navPath.join(process.cwd(), 'app/Support/avatar.ts'))
+const navFirstName = navFarmer ? String(navFarmer.name || '').trim().split(/\s+/)[0] : ''
 const navInitials = navFarmer ? navAvatar.initials(navFarmer.name, navFarmer.email) : ''
 
 // Skip marketing catalog queries when signed in so authenticated pages render faster.
@@ -76,6 +77,8 @@ const navSignedInSection = navPathname.startsWith('/dashboard')
             ? 'account'
             : (typeof activeNav === 'string' ? activeNav : '')
 
+// stx binds its theme switch to this id. A page has one: in the profile menu, or in the bar for visitors.
+const navThemeToggleId = 'theme-toggle'
 const navHasWorkspace = navHasHolding || navIsStaff
 const navDashboardHref = navIsStaff && !navOwnHolding ? '/dashboard/admin' : '/dashboard'
 const navBrandHref = navFarmer ? (navHasWorkspace ? navDashboardHref : '/my-trees') : '/'
@@ -95,6 +98,10 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
     </a>
 
     @if (navFarmer)
+      <button type="button" id="of-cmd-open" class="nav-cmd-btn" aria-label="{t:commandPalette.openAria}" aria-keyshortcuts="Meta+K Control+K">
+        <i class="text-[1rem] i-hugeicons-search-area" aria-hidden="true"></i>
+        <span class="nav-cmd-text">{t:commandPalette.open}</span>
+      </button>
       <nav class="flex flex-1 gap-4 items-center min-w-0 nav-scroll" aria-label="{t:nav.workspace}">
         @if (navHasWorkspace)
           {{-- The pages of the farm are in the menu beside every page. This bar only leads there, and out to other farms. --}}
@@ -373,27 +380,24 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
           </div>
         </div>
 
-        <div class="nav-utility-secondary">
-          <button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}" data-label-light="{t:nav.switchToLight}" data-label-dark="{t:nav.switchToDark}"
-            class="inline-flex gap-2 items-center justify-center shrink-0 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px] nav-theme-btn">
-            <i class="text-[1rem] theme-icon-light i-hugeicons-moon-02" aria-hidden="true"></i>
-            <i class="text-[1rem] theme-icon-dark i-hugeicons-sun-03" aria-hidden="true"></i>
-            <span class="nav-theme-text">{t:nav.switchTheme}</span>
-          </button>
+        {{-- Signed in, light and dark are in the profile menu. --}}
+        @if (!navFarmer)
+          <div class="nav-utility-secondary">
+            <button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}" data-label-light="{t:nav.switchToLight}" data-label-dark="{t:nav.switchToDark}"
+              class="inline-flex gap-2 items-center justify-center shrink-0 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px] nav-theme-btn">
+              <i class="text-[1rem] theme-icon-light i-hugeicons-moon-02" aria-hidden="true"></i>
+              <i class="text-[1rem] theme-icon-dark i-hugeicons-sun-03" aria-hidden="true"></i>
+              <span class="nav-theme-text">{t:nav.switchTheme}</span>
+            </button>
 
-          @if (!navFarmer)
             <a href="/login" class="inline-flex shrink-0 nav-account-link nav-link" @if (activeNav === 'account') aria-current="page" @endif>{t:auth.signIn}</a>
-          @endif
-        </div>
+          </div>
+        @endif
       </div>
     </div>
 
     <div class="flex gap-2 items-center shrink-0 nav-actions">
       @if (navFarmer)
-        <button type="button" id="of-cmd-open" class="nav-cmd-btn" aria-label="{t:commandPalette.openAria}" aria-keyshortcuts="Meta+K Control+K">
-          <i class="text-[1rem] i-hugeicons-search-area" aria-hidden="true"></i>
-          <span class="nav-cmd-text">{t:commandPalette.open}</span>
-        </button>
         <div class="nav-notif-wrap">
           <button
             type="button"
@@ -447,6 +451,10 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
         <details class="nav-profile">
           <summary aria-label="{t:nav.account}" title="{{ navFarmer.name || navFarmer.email }}" @if (navSignedInSection === 'account') aria-current="page" @endif>
             <span class="of-avatar" aria-hidden="true">{{ navInitials }}</span>
+            @if (navFirstName)
+              <span class="nav-profile-name" aria-hidden="true">{{ navFirstName }}</span>
+            @endif
+            <i class="text-[0.85rem] nav-profile-arrow i-hugeicons-arrow-down-01" aria-hidden="true"></i>
           </summary>
           <div class="nav-profile-panel">
             <div class="grid gap-1 p-3">
@@ -455,6 +463,11 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
             </div>
             <a href="/account"><i class="i-hugeicons-user" aria-hidden="true"></i>{t:nav.account}</a>
             <a href="/dashboard/notifications#channels"><i class="i-hugeicons-notification-03" aria-hidden="true"></i>{t:notificationsCenter.channelSettings}</a>
+            <button type="button" id="{{ navThemeToggleId }}" class="nav-profile-theme" aria-label="{t:nav.switchTheme}" data-label-light="{t:nav.lightMode}" data-label-dark="{t:nav.darkMode}">
+              <i class="theme-icon-light i-hugeicons-moon-02" aria-hidden="true"></i>
+              <i class="theme-icon-dark i-hugeicons-sun-03" aria-hidden="true"></i>
+              <span class="nav-theme-text">{t:nav.switchTheme}</span>
+            </button>
             <form method="POST" action="/api/auth/sign-out">
               <button type="submit"><i class="i-hugeicons-logout-01" aria-hidden="true"></i>{t:auth.signOut}</button>
             </form>

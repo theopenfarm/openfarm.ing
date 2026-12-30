@@ -19,6 +19,8 @@
     "main": "Hoofdnavigatie",
     "switchToLight": "Overschakelen naar licht thema",
     "switchToDark": "Overschakelen naar donker thema",
+    "lightMode": "Lichte modus",
+    "darkMode": "Donkere modus",
     "labs": "Simulaties",
     "menu": "Menu openen",
     "closeMenu": "Menu sluiten",

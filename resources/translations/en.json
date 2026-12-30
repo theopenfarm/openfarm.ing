@@ -19,6 +19,8 @@
     "main": "Main",
     "switchToLight": "Switch to light theme",
     "switchToDark": "Switch to dark theme",
+    "lightMode": "Light mode",
+    "darkMode": "Dark mode",
     "labs": "Labs",
     "menu": "Open menu",
     "closeMenu": "Close menu",

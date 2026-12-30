@@ -154,6 +154,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/field-seasons.test.ts` | Crop seasons: what counts as entered, and no margin while a cost is missing |
 | `tests/unit/console-menu.test.ts` | The console menu names every page once, leaves out the ones a role cannot open, and shows the everyday ones first |
 | `tests/unit/today-list.test.ts` | What the start page asks a farmer to do: the most pressing first, a sentence in every language and a link that lands on the right part of the page; and the answer to whether to spray |
+| `tests/unit/top-bar.test.ts` | The bar at the top of every page: initials from a name, and a menu that opens without moving the page |
 | `tests/unit/console-odds.test.ts` | A device can be revoked, a season changed, and every scrolling table reached from the keyboard |
 | `tests/unit/detections-list.test.ts` | Findings can be filtered and dealt with in place, and a failed read is never shown as "nothing found" |
 | `tests/unit/position-button.test.ts` | "Use my position" fills the coordinates only when pressed, and says why when it cannot |

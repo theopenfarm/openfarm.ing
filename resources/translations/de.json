@@ -19,6 +19,8 @@
     "main": "Hauptnavigation",
     "switchToLight": "Zum hellen Design wechseln",
     "switchToDark": "Zum dunklen Design wechseln",
+    "lightMode": "Heller Modus",
+    "darkMode": "Dunkler Modus",
     "labs": "Simulatoren",
     "menu": "Menü öffnen",
     "closeMenu": "Menü schließen",

@@ -134,11 +134,11 @@
     }
   }
 
-  // Close mobile utility sheet on outside click.
+  // Close the menu sheet on a click anywhere else, the profile and the bell included.
   document.addEventListener('click', (event) => {
     const header = document.querySelector('.site-nav')
     if (!header || header.getAttribute('data-mobile-nav-open') !== 'true') return
-    if (event.target instanceof Node && !header.contains(event.target)) {
+    if (event.target instanceof Element && !event.target.closest('#nav-utilities, #mobile-menu-toggle')) {
       setMobileNavOpen(false)
     }
   })
