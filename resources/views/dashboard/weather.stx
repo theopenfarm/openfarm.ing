@@ -129,9 +129,29 @@ const nextFrostText = nextFrost
         @endif
 
         @if (plan.state === 'no_fields')
-          <p class="mt-4 console-empty">{t:dashboard.noFields}</p>
+          <div class="mt-4 console-empty-art">
+            <div class="relative z-10 grid gap-3">
+              <p>{t:dashboard.noFields}</p>
+              <div>
+                <a href="/dashboard/fields?farm={{ farm.id }}" class="btn btn-primary">{t:dashboard.guideStep1Cta}</a>
+              </div>
+            </div>
+            <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+              <img src="/images/illustrations/weather-wind.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+            </figure>
+          </div>
         @elseif (plan.state === 'no_position')
-          <p class="mt-4 console-empty">{t:weatherConsole.noPosition}</p>
+          <div class="mt-4 console-empty-art">
+            <div class="relative z-10 grid gap-3">
+              <p>{t:weatherConsole.noPosition}</p>
+              <div>
+                <a href="/dashboard/fields?farm={{ farm.id }}" class="btn btn-primary">{t:dashboard.fields}</a>
+              </div>
+            </div>
+            <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+              <img src="/images/illustrations/weather-wind.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+            </figure>
+          </div>
         @elseif (!forecast)
           <p role="alert" class="mt-4 console-banner console-banner-error">{t:weatherConsole.unavailable}</p>
         @else

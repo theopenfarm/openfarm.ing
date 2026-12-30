@@ -2,14 +2,26 @@
   @include('staff-view.stx')
   <div class="console-shell">
     @include('dashboard-rail.stx')
-    <div class="console-body">
-      <section class="console-panel">
-        <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.registerHoldingFirstTitle}</h1>
-        <p class="mt-3 console-empty">{t:dashboard.noHoldingBody}</p>
-        <div class="flex flex-wrap gap-3 mt-5">
-          <a href="/dashboard" class="btn btn-primary">{t:dashboard.goToDashboard}</a>
-          <a href="/contact" class="btn btn-ghost">{t:cta.book}</a>
+    <div class="console-body console-body-narrow">
+      <header class="console-head console-head-bleed">
+        <div class="grid gap-3 min-w-0">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.registerHoldingFirstTitle}</h1>
+            <p class="mt-1 max-w-[50ch] text-[0.95rem] text-[var(--text-2)]">{t:dashboard.noHoldingBody}</p>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <a href="/dashboard" class="console-chip console-chip-link">{t:dashboard.goToDashboard}</a>
+            <a href="/contact" class="console-chip console-chip-link">{t:cta.book}</a>
+          </div>
         </div>
+        <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+          <img src="/images/illustrations/farm-welcome.webp" alt="" width="960" height="540" decoding="async">
+        </figure>
+      </header>
+
+      <section class="console-panel" aria-labelledby="no-holding-setup-title">
+        <h2 id="no-holding-setup-title" class="console-panel-title">{t:dashboard.createHoldingTitle}</h2>
+        @include('holding-form.stx')
       </section>
     </div>
   </div>

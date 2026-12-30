@@ -52,11 +52,14 @@ const groups = !farmer
       @include('dashboard-rail.stx')
 
       <div class="console-body">
-        <header class="console-head">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:menu.moreTitle}</h1>
-            <p class="mt-1 max-w-[62ch] text-[1.02rem] text-[var(--text-2)]">{t:menu.moreLede}</p>
+            <p class="mt-1 max-w-[54ch] text-[1.02rem] text-[var(--text-2)]">{t:menu.moreLede}</p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/farm-welcome.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @foreach (groups as group)

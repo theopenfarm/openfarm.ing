@@ -376,7 +376,16 @@ onDestroy(() => {
                 @endforeach
               </ul>
             @else
-              <p class="console-empty">@if (filtered){t:detections.noneMatch}@else{t:detections.noneOpen}@endif</p>
+              @if (filtered)
+                <p class="console-empty">{t:detections.noneMatch}</p>
+              @else
+                <div class="console-empty-art">
+                  <p>{t:detections.noneOpen}</p>
+                  <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+                    <img src="/images/illustrations/inbox-calm.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+                  </figure>
+                </div>
+              @endif
             @endif
             @if (nextOpenHref || previousOpenHref)
               <nav class="flex flex-wrap gap-3 mt-4" aria-label="{t:detections.openPages}">

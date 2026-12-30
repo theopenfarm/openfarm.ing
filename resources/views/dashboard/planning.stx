@@ -153,7 +153,19 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
         <p role="alert" class="mt-5">{t:planningConsole.loadFailed}</p>
         <button type="button" class="mt-4 flight-submit" @click="loadFields()">{t:planningConsole.tryAgain}</button>
       </div>
-      <p :if="fieldState() === 'ready' && !planningFields().length" class="console-empty">@if (staffOnly){t:staffView.closedBody}@else{t:planningConsole.noFields}@endif</p>
+      <div :if="fieldState() === 'ready' && !planningFields().length" class="mt-4 console-empty-art">
+        <div class="relative z-10 grid gap-3">
+          <p>@if (staffOnly){t:staffView.closedBody}@else{t:planningConsole.noFields}@endif</p>
+          @if (!staffOnly)
+            <div>
+              <a href="/dashboard/fields" class="btn btn-primary">{t:dashboard.guideStep1Cta}</a>
+            </div>
+          @endif
+        </div>
+        <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+          <img src="/images/illustrations/fields-pasture.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+        </figure>
+      </div>
       <div :if="fieldState() === 'ready' && planningFields().length">
         <section class="mt-4 console-panel">
           <form method="post" class="grid gap-4 max-w-2xl min-w-0" @submit.prevent="showPreview($event)">

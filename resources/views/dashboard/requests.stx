@@ -180,7 +180,12 @@ onDestroy(() => releaseSearch?.())
           @elseif (search)
             <p class="mt-4 console-empty">{t:adminDesk.noMatch}</p>
           @else
-            <p class="mt-4 console-empty">{t:adminDesk.requestsEmpty}</p>
+            <div class="mt-4 console-empty-art">
+              <p>{t:adminDesk.requestsEmpty}</p>
+              <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+                <img src="/images/illustrations/inbox-calm.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+              </figure>
+            </div>
           @endif
           </div>
         </section>

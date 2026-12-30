@@ -116,7 +116,17 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
         @endforeach
 
         @if (fields.length === 0)
-          <p class="mt-4 console-empty">{t:capabilities.noFields}</p>
+          <div class="mt-4 console-empty-art">
+            <div class="relative z-10 grid gap-3">
+              <p>{t:capabilities.noFields}</p>
+              <div>
+                <a href="/dashboard/fields?farm={{ farm.id }}" class="btn btn-primary">{t:dashboard.guideStep1Cta}</a>
+              </div>
+            </div>
+            <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+              <img src="/images/illustrations/fields-pasture.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+            </figure>
+          </div>
         @endif
         @include('console-help.stx')
       </div>

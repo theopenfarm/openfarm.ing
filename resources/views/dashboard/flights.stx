@@ -203,7 +203,17 @@ onDestroy(() => {
               <button type="submit" class="flight-submit">{t:flights.schedule}</button>
             </form>
           @else
-            <p class="console-empty">{t:capabilities.noFields}</p>
+            <div class="console-empty-art">
+              <div class="relative z-10 grid gap-3">
+                <p>{t:capabilities.noFields}</p>
+                <div>
+                  <a href="/dashboard/fields?farm={{ farm.id }}" class="btn btn-primary">{t:dashboard.guideStep1Cta}</a>
+                </div>
+              </div>
+              <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+                <img src="/images/illustrations/fields-pasture.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+              </figure>
+            </div>
           @endif
         </section>
         @endif

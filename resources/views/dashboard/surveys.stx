@@ -214,7 +214,19 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
         <p role="alert" class="mt-5">{t:surveysConsole.loadFailed}</p>
         <button type="button" class="mt-4 flight-submit" @click="loadFields()">{t:surveysConsole.tryAgain}</button>
       </div>
-      <p :if="fieldState() === 'ready' && !fields().length" class="console-empty">@if (staffOnly){t:staffView.closedBody}@else{t:surveysConsole.noFields}@endif</p>
+      <div :if="fieldState() === 'ready' && !fields().length" class="mt-4 console-empty-art">
+        <div class="relative z-10 grid gap-3">
+          <p>@if (staffOnly){t:staffView.closedBody}@else{t:surveysConsole.noFields}@endif</p>
+          @if (!staffOnly)
+            <div>
+              <a href="/dashboard/fields" class="btn btn-primary">{t:dashboard.guideStep1Cta}</a>
+            </div>
+          @endif
+        </div>
+        <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+          <img src="/images/illustrations/fields-pasture.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+        </figure>
+      </div>
       <div :if="fieldState() === 'ready' && fields().length">
         <section class="mt-4 console-panel">
           <label class="max-w-2xl flight-field">

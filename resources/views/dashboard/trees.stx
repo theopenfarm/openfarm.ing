@@ -320,7 +320,12 @@ onDestroy(() => {
           @elseif (adoptions.length)
             <p class="mt-3 console-empty">{t:treesConsole.adoptionsEmptyFiltered}</p>
           @else
-            <p class="mt-3 console-empty">{t:treesConsole.adoptionsEmpty}</p>
+            <div class="mt-3 console-empty-art">
+              <p>{t:treesConsole.adoptionsEmpty}</p>
+              <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+                <img src="/images/illustrations/orchard-trees.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+              </figure>
+            </div>
           @endif
         </section>
         @endif
