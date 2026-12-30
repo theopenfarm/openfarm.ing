@@ -37,7 +37,7 @@ test('every static translation token in templates exists in en.json', () => {
         : []
   ))
   const missing: string[] = []
-  for (const file of [...walkFiles('resources/views'), ...walkFiles('resources/partials')]) {
+  for (const file of [...walkFiles('resources/views'), ...walkFiles('resources/partials'), ...walkFiles('resources/components')]) {
     const content = readFileSync(file, 'utf8')
     for (const match of content.matchAll(/\{t:([A-Za-z0-9_.]+)\}/g)) {
       if (typeof lookup(match[1]!) !== 'string')

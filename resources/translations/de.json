@@ -5255,6 +5255,7 @@
     "open": "Ins Spritzbuch eintragen",
     "crop": "Behandelte Kultur",
     "eppo": "EPPO-Code der Kultur",
+    "eppoHint": "5-stelliger EU-Kulturcode, z. B. TRZAW für Winterweizen",
     "hectares": "Behandelte Hektar",
     "rate": "Aufwandmenge je Hektar",
     "unit": "Einheit",
@@ -7681,5 +7682,10 @@
     "confirmProceed": "Fortfahren",
     "confirmCancel": "Abbrechen",
     "dismissNotice": "Hinweis schließen"
+  },
+  "fileUpload": {
+    "dropOrChoose": "Datei hierher ziehen oder auswählen",
+    "dropActive": "Zum Anhängen loslassen",
+    "remove": "Datei entfernen"
   }
 }

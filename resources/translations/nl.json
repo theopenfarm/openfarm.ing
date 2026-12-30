@@ -5255,6 +5255,7 @@
     "open": "Aan het logboek toevoegen",
     "crop": "Bespoten gewas",
     "eppo": "EPPO-code van het gewas",
+    "eppoHint": "5-letterige EU-gewascode, bijv. TRZAW voor wintertarwe",
     "hectares": "Behandelde hectares",
     "rate": "Hoeveelheid per hectare",
     "unit": "Eenheid",
@@ -7681,5 +7682,10 @@
     "confirmProceed": "Doorgaan",
     "confirmCancel": "Annuleren",
     "dismissNotice": "Melding sluiten"
+  },
+  "fileUpload": {
+    "dropOrChoose": "Sleep een bestand hierheen of kies er een",
+    "dropActive": "Laat los om bij te voegen",
+    "remove": "Bestand verwijderen"
   }
 }

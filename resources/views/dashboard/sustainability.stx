@@ -347,6 +347,7 @@ onDestroy(() => {
                           <label class="grid gap-1 min-w-0 text-[0.88rem]">
                             <span>{t:sprayRecord.eppo}</span>
                             <input type="text" name="eppo_code" required minlength="5" maxlength="6" pattern="[A-Za-z0-9]{5,6}" placeholder="TRZAW" autocapitalize="characters" spellcheck="false" class="flight-input">
+                            <span class="text-[0.8rem] text-[var(--text-3)]">{t:sprayRecord.eppoHint}</span>
                           </label>
                           <label class="grid gap-1 min-w-0 text-[0.88rem]">
                             <span>{t:sprayRecord.hectares}</span>

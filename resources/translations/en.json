@@ -5255,6 +5255,7 @@
     "open": "Add to the journal",
     "crop": "Crop sprayed",
     "eppo": "EPPO code of the crop",
+    "eppoHint": "5-letter EU crop code, e.g. TRZAW for winter wheat",
     "hectares": "Hectares treated",
     "rate": "Amount per hectare",
     "unit": "Unit",
@@ -7681,5 +7682,10 @@
     "confirmProceed": "Continue",
     "confirmCancel": "Cancel",
     "dismissNotice": "Dismiss message"
+  },
+  "fileUpload": {
+    "dropOrChoose": "Drop a file here, or click to choose",
+    "dropActive": "Drop to attach",
+    "remove": "Remove file"
   }
 }
