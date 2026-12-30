@@ -54,8 +54,8 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `@stacksjs/datetime` | `CarbonInterval`, `CarbonPeriod`, `DateTime`, `now` |
 | `auto-imports/functions.ts` | `AGRONOMY_PRESETS`, `AI_PROMPT_PRESETS`, `AUTH_DEFAULT_MESSAGES`, `BUILDER_BLOCK_CATALOG`, `BUILDER_HISTORY_LIMIT` |
 | `auto-imports/functions.ts` | `BUILDER_PALETTE_PRESETS`, `DASHBOARD_LOADER_DELAY`, `DASHBOARD_ONBOARDING_SHORTCUTS`, `DASHBOARD_SHORTCUT_GROUPS` |
-| `auto-imports/functions.ts` | `DashboardApiEnvironmentError`, `DashboardApiError`, `DronePreviewError`, `LARGEST_PAGE`, `MARKDOWN_MARKS` |
-| `auto-imports/functions.ts` | `MARKDOWN_PREVIEW_POLICY`, `MFA_ENROLLMENT_PAGE`, `MODEL_BADGE_COLUMNS`, `MODEL_FILTER_PRESETS`, `NO_WRITES` |
+| `auto-imports/functions.ts` | `DashboardApiEnvironmentError`, `DashboardApiError`, `DashboardConnectionError`, `DronePreviewError`, `LARGEST_PAGE` |
+| `auto-imports/functions.ts` | `MARKDOWN_MARKS`, `MARKDOWN_PREVIEW_POLICY`, `MFA_ENROLLMENT_PAGE`, `MODEL_BADGE_COLUMNS`, `MODEL_FILTER_PRESETS`, `NO_WRITES` |
 | `auto-imports/functions.ts` | `PASSWORD_CHANGE_PAGE`, `SurveyEvidenceError`, `addProject`, `afterSignIn`, `airworthinessTone`, `applicationSearchPages` |
 | `auto-imports/functions.ts` | `applyMarkdown`, `applyMigrationOperations`, `askBuddy`, `assignLocation`, `authGuard`, `authMessage`, `badgeClassToggles` |
 | `auto-imports/functions.ts` | `badgeClasses`, `badgeDotClassToggles`, `badgeDotClasses`, `badgeShowsDot`, `blockIconFor`, `blockLabelFor` |
