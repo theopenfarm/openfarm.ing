@@ -158,17 +158,127 @@ function signOutOrRemove(id: string): void {
 onMount(() => onScreenShown(showStored))
 </script>
 
-<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
-  <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
-    <text class="font-bold text-3xl text-white" :text="i18n.native.menu.account"></text>
-    <text class="text-base text-white/80" :text="isSampleProfile(profile()) ? i18n.native.mobile.settings.notSignedIn : fill(i18n.native.client.signedIn, { name: profile().name })"></text>
-  </view>
+<view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+    <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+      <text class="font-bold text-3xl text-white" :text="i18n.native.menu.account"></text>
+      <text class="text-base text-white/80" :text="isSampleProfile(profile()) ? i18n.native.mobile.settings.notSignedIn : fill(i18n.native.client.signedIn, { name: profile().name })"></text>
+    </view>
 
-  <view class="gap-4 pb-8 pt-5 px-4">
+    <view class="gap-4 pb-8 pt-5 px-4">
 
-    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+      <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
 
-    @if(notice())
+      @if(formOpen())
+        <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.settings.signIn"></text>
+          @if(challenge())
+            <view class="gap-3">
+              <text class="text-base text-neutral-700 dark:text-neutral-300" :text="codeHint()"></text>
+              <text-input
+                class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.mobile.settings.codeLabel" :placeholder="i18n.native.mobile.settings.codeLabel"
+                :value="code()" @input="code.set(readEventText($event))"
+              ></text-input>
+            </view>
+          @else
+            <view class="gap-3">
+              <text-input
+                class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.labels.email" :placeholder="i18n.native.labels.email"
+                :value="email()" @input="email.set(readEventText($event))"
+              ></text-input>
+              <text-input
+                class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.mobile.settings.passwordPlaceholder" :placeholder="i18n.native.mobile.settings.passwordPlaceholder"
+                :secure="true" :value="password()" @input="password.set(readEventText($event))"
+              ></text-input>
+            </view>
+          @endif
+          <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" :aria-label="challenge() ? i18n.native.mobile.settings.confirmCode : i18n.native.mobile.settings.signIn" @click="signIn">
+            <text class="font-semibold text-lg text-white" :text="busy() ? i18n.native.mobile.settings.signingIn : (challenge() ? i18n.native.mobile.settings.confirmCode : i18n.native.mobile.settings.signIn)"></text>
+          </a>
+          @if(challenge())
+            <a class="items-center py-3" :aria-label="i18n.native.mobile.settings.startOver" @click="startOver">
+              <text class="font-semibold text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.settings.startOver"></text>
+            </a>
+          @else
+            <view class="gap-3">
+              <a class="items-center py-3" :aria-label="i18n.native.mobile.settings.forgotPassword" @click="openExternalUrl((hostUrl() || DEFAULT_OPENFARM_URL) + '/forgot-password')">
+                <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="i18n.native.mobile.settings.forgotPassword"></text>
+              </a>
+              @if(serverOpen())
+                <view class="gap-3">
+                  <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="i18n.native.labels.serverAddress"></text>
+                  <text-input
+                    class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.labels.serverAddress" placeholder="https://openfarm.ing"
+                    :value="hostUrl()" @input="hostUrl.set(readEventText($event))"
+                  ></text-input>
+                </view>
+              @else
+                <a class="items-center py-2" :aria-label="i18n.native.mobile.settings.otherServer" @click="serverOpen.set(true)">
+                  <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="i18n.native.mobile.settings.otherServer"></text>
+                </a>
+              @endif
+            </view>
+          @endif
+        </view>
+      @endif
+
+      @if(farms().length > 1)
+        <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.common.holding"></text>
+          <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.settings.holdingHint"></text>
+          <a
+            :for="farm in farms()" :key="'holding-' + farm.id" class="px-4 py-3.5 border-2 rounded-2xl"
+            :class="chosenHoldingId(profile()) === farm.id ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })"
+            @click="pickHolding(farm.id)"
+          >
+            <text class="font-semibold text-base" :class="chosenHoldingId(profile()) === farm.id ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="farm.name"></text>
+          </a>
+        </view>
+      @endif
+
+      @if(!isSampleProfile(profile()) || profiles().length > 1)
+        <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
+          <view class="pt-4 px-4">
+            <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.settings.signInsHere"></text>
+          </view>
+          @foreach(profiles() as item)
+            <view class="flex-row gap-3 items-center justify-between px-4 py-3">
+              <a
+                class="flex-1 py-2" :aria-pressed="profile().id === item.id" :aria-label="fill(i18n.native.mobile.common.switchTo, { name: item.name })"
+                @click="choose(item.id)"
+              >
+                <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="item.name"></text>
+                <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="profile().id === item.id ? i18n.native.mobile.settings.active : i18n.native.mobile.settings.use"></text>
+              </a>
+              @if(item.source === 'saved' || item.token)
+                <a class="px-4 py-3 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="fill(i18n.native.mobile.settings.signOutOf, { name: item.name })" @click="signOutOrRemove(item.id)">
+                  <text class="font-semibold text-[#991b1b] text-base dark:text-red-300" :text="i18n.native.mobile.settings.signOut"></text>
+                </a>
+              @endif
+            </view>
+          @endforeach
+          @if(!formOpen())
+            <a class="px-4 py-4 border-neutral-100 border-t dark:border-neutral-800" :aria-label="i18n.native.mobile.settings.otherAccount" @click="formOpen.set(true)">
+              <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="i18n.native.mobile.settings.otherAccount"></text>
+            </a>
+          @endif
+        </view>
+      @endif
+
+      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+        <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.settings.diagnostics"></text>
+        <text :if="pingResult()" class="text-base text-neutral-900 dark:text-white" :text="pingResult()"></text>
+        <text :if="offlineCount() > 0" class="text-base text-neutral-700 dark:text-neutral-300" :text="fill(i18n.native.mobile.common.waitingToSend, { count: offlineCount() })"></text>
+        <a class="items-center py-3.5 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="i18n.native.mobile.settings.test" @click="runTestConnection">
+          <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="pingBusy() ? i18n.native.mobile.common.loading : i18n.native.mobile.settings.test"></text>
+        </a>
+        <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="fill(i18n.native.mobile.settings.version, { version: appVersion })"></text>
+      </view>
+    </view>
+  </scroll-view>
+  <!-- Stays in sight however far the page is scrolled -->
+  @if(notice())
+    <view class="px-4 py-3">
       <view class="gap-3 p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
         <text class="font-medium text-base text-neutral-900 dark:text-white" :text="notice()"></text>
         @if(justSignedIn())
@@ -177,112 +287,6 @@ onMount(() => onScreenShown(showStored))
           </a>
         @endif
       </view>
-    @endif
-
-    @if(formOpen())
-      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.settings.signIn"></text>
-        @if(challenge())
-          <view class="gap-3">
-            <text class="text-base text-neutral-700 dark:text-neutral-300" :text="codeHint()"></text>
-            <text-input
-              class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.mobile.settings.codeLabel" :placeholder="i18n.native.mobile.settings.codeLabel"
-              :value="code()" @input="code.set(readEventText($event))"
-            ></text-input>
-          </view>
-        @else
-          <view class="gap-3">
-            <text-input
-              class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.labels.email" :placeholder="i18n.native.labels.email"
-              :value="email()" @input="email.set(readEventText($event))"
-            ></text-input>
-            <text-input
-              class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.mobile.settings.passwordPlaceholder" :placeholder="i18n.native.mobile.settings.passwordPlaceholder"
-              :secure="true" :value="password()" @input="password.set(readEventText($event))"
-            ></text-input>
-          </view>
-        @endif
-        <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" :aria-label="challenge() ? i18n.native.mobile.settings.confirmCode : i18n.native.mobile.settings.signIn" @click="signIn">
-          <text class="font-semibold text-lg text-white" :text="busy() ? i18n.native.mobile.settings.signingIn : (challenge() ? i18n.native.mobile.settings.confirmCode : i18n.native.mobile.settings.signIn)"></text>
-        </a>
-        @if(challenge())
-          <a class="items-center py-3" :aria-label="i18n.native.mobile.settings.startOver" @click="startOver">
-            <text class="font-semibold text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.settings.startOver"></text>
-          </a>
-        @else
-          <view class="gap-3">
-            <a class="items-center py-3" :aria-label="i18n.native.mobile.settings.forgotPassword" @click="openExternalUrl((hostUrl() || DEFAULT_OPENFARM_URL) + '/forgot-password')">
-              <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="i18n.native.mobile.settings.forgotPassword"></text>
-            </a>
-            @if(serverOpen())
-              <view class="gap-3">
-                <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="i18n.native.labels.serverAddress"></text>
-                <text-input
-                  class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.labels.serverAddress" placeholder="https://openfarm.ing"
-                  :value="hostUrl()" @input="hostUrl.set(readEventText($event))"
-                ></text-input>
-              </view>
-            @else
-              <a class="items-center py-2" :aria-label="i18n.native.mobile.settings.otherServer" @click="serverOpen.set(true)">
-                <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="i18n.native.mobile.settings.otherServer"></text>
-              </a>
-            @endif
-          </view>
-        @endif
-      </view>
-    @endif
-
-    @if(farms().length > 1)
-      <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.common.holding"></text>
-        <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.settings.holdingHint"></text>
-        <a
-          :for="farm in farms()" :key="'holding-' + farm.id" class="px-4 py-3.5 border-2 rounded-2xl"
-          :class="chosenHoldingId(profile()) === farm.id ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })"
-          @click="pickHolding(farm.id)"
-        >
-          <text class="font-semibold text-base" :class="chosenHoldingId(profile()) === farm.id ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="farm.name"></text>
-        </a>
-      </view>
-    @endif
-
-    @if(!isSampleProfile(profile()) || profiles().length > 1)
-      <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
-        <view class="pt-4 px-4">
-          <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.settings.signInsHere"></text>
-        </view>
-        @foreach(profiles() as item)
-          <view class="flex-row gap-3 items-center justify-between px-4 py-3">
-            <a
-              class="flex-1 py-2" :aria-pressed="profile().id === item.id" :aria-label="fill(i18n.native.mobile.common.switchTo, { name: item.name })"
-              @click="choose(item.id)"
-            >
-              <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="item.name"></text>
-              <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="profile().id === item.id ? i18n.native.mobile.settings.active : i18n.native.mobile.settings.use"></text>
-            </a>
-            @if(item.source === 'saved' || item.token)
-              <a class="px-4 py-3 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="fill(i18n.native.mobile.settings.signOutOf, { name: item.name })" @click="signOutOrRemove(item.id)">
-                <text class="font-semibold text-[#991b1b] text-base dark:text-red-300" :text="i18n.native.mobile.settings.signOut"></text>
-              </a>
-            @endif
-          </view>
-        @endforeach
-        @if(!formOpen())
-          <a class="px-4 py-4 border-neutral-100 border-t dark:border-neutral-800" :aria-label="i18n.native.mobile.settings.otherAccount" @click="formOpen.set(true)">
-            <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="i18n.native.mobile.settings.otherAccount"></text>
-          </a>
-        @endif
-      </view>
-    @endif
-
-    <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-      <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.settings.diagnostics"></text>
-      <text :if="pingResult()" class="text-base text-neutral-900 dark:text-white" :text="pingResult()"></text>
-      <text :if="offlineCount() > 0" class="text-base text-neutral-700 dark:text-neutral-300" :text="fill(i18n.native.mobile.common.waitingToSend, { count: offlineCount() })"></text>
-      <a class="items-center py-3.5 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="i18n.native.mobile.settings.test" @click="runTestConnection">
-        <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="pingBusy() ? i18n.native.mobile.common.loading : i18n.native.mobile.settings.test"></text>
-      </a>
-      <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="fill(i18n.native.mobile.settings.version, { version: appVersion })"></text>
     </view>
-  </view>
-</scroll-view>
+  @endif
+</view>

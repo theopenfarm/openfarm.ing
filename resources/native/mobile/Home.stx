@@ -98,119 +98,123 @@ onMount(() => {
 })
 </script>
 
-<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
-  <view class="gap-3 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
-    <text class="font-bold text-3xl text-white" :text="isSampleProfile(profile()) ? i18n.native.today.example : (data()?.farm?.name || profile().name)"></text>
-    <text :if="data()?.fetchedAt" class="text-sm text-white/80" :text="fill(i18n.native.mobile.common.updatedAt, { time: String(data()?.fetchedAt) })"></text>
-    @if(farms().length > 1)
-      <a class="items-center py-3 bg-white/20 rounded-2xl" :aria-expanded="switcherOpen() || needsHoldingChoice(profile())" @click="switcherOpen.set(!switcherOpen())">
-        <text class="font-semibold text-base text-white" :text="i18n.native.mobile.common.otherFarm"></text>
+<view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+    <view class="gap-3 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+      <text class="font-bold text-3xl text-white" :text="isSampleProfile(profile()) ? i18n.native.today.example : (data()?.farm?.name || profile().name)"></text>
+      <text :if="data()?.fetchedAt" class="text-sm text-white/80" :text="fill(i18n.native.mobile.common.updatedAt, { time: String(data()?.fetchedAt) })"></text>
+      @if(farms().length > 1)
+        <a class="items-center py-3 bg-white/20 rounded-2xl" :aria-expanded="switcherOpen() || needsHoldingChoice(profile())" @click="switcherOpen.set(!switcherOpen())">
+          <text class="font-semibold text-base text-white" :text="i18n.native.mobile.common.otherFarm"></text>
+        </a>
+      @endif
+      @if(farms().length > 1 && (switcherOpen() || needsHoldingChoice(profile())))
+        <view class="gap-2">
+          <text :if="needsHoldingChoice(profile())" class="text-base text-white" :text="i18n.native.mobile.common.severalFarms"></text>
+          <a
+            :for="farm in farms()" :key="'holding-' + farm.id" class="px-4 py-3.5 rounded-2xl"
+            :class="chosenHoldingId(profile()) === farm.id ? 'bg-white/30' : 'bg-white/10'" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })"
+            @click="pickHolding(farm.id)"
+          >
+            <text class="font-semibold text-base text-white" :text="farm.name"></text>
+          </a>
+        </view>
+      @endif
+    </view>
+
+    <view class="gap-4 pb-8 pt-5 px-4">
+      @if(isSampleProfile(profile()))
+        <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="font-bold text-lg text-neutral-900 dark:text-white" :text="i18n.native.today.signInTitle"></text>
+          <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.sample.notice"></text>
+          <a class="items-center py-4 bg-[#b34614] rounded-2xl" :aria-label="i18n.native.mobile.settings.signIn" @click="openScreen('/settings')">
+            <text class="font-semibold text-base text-white" :text="i18n.native.mobile.settings.signIn"></text>
+          </a>
+        </view>
+      @endif
+
+      @if(errorText())
+        <view class="gap-3 p-4 bg-orange-50 dark:bg-orange-950 border border-orange-200 rounded-2xl dark:border-orange-800">
+          <text class="text-base text-orange-900 dark:text-orange-100" :text="errorText()"></text>
+          <text :if="data()" class="text-base text-orange-900 dark:text-orange-100" :text="i18n.native.mobile.common.listFromLastRefresh"></text>
+          <a class="items-center py-3.5 bg-[#b34614] rounded-2xl" :aria-label="i18n.native.mobile.common.tryAgain" @click="refresh">
+            <text class="font-semibold text-base text-white" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.tryAgain"></text>
+          </a>
+        </view>
+      @endif
+
+      @if(workingAlone())
+        <view class="gap-3 p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
+          <text class="font-bold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.security.aloneRunning"></text>
+          <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" @click="openScreen('/security')">
+            <text class="font-semibold text-base text-white" :text="i18n.native.today.toTimer"></text>
+          </a>
+        </view>
+      @endif
+
+      <text class="font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.today.title"></text>
+      @if(!data() && !errorText())
+        <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.common.loading"></text>
+        </view>
+      @endif
+      @if(!data() && errorText())
+        <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.today.unknown"></text>
+      @endif
+      @if(data() && !errorText() && items().length === 0)
+        <view class="flex-row gap-3 items-center p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <Icon symbol="checkmark.circle.fill" class="h-[32px] w-[32px]" style="color: #4a6b3f" />
+          <text class="flex-1 font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.today.clear"></text>
+        </view>
+      @endif
+      @foreach(items() as item)
+        <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <view class="flex-row gap-3 items-center">
+            <Icon :symbol="item.symbol" class="h-[28px] w-[28px]" :style="item.urgent ? 'color: #e2571e' : 'color: #4a6b3f'" />
+            <text class="flex-1 font-semibold text-lg text-neutral-900 dark:text-white" :text="item.text"></text>
+          </view>
+          <a
+            class="items-center py-4 rounded-2xl" :class="item.urgent ? 'bg-[#b34614]' : 'bg-[#4a6b3f]'" :aria-label="item.action + ': ' + item.text"
+            @click="go(item.id)"
+          >
+            <text class="font-semibold text-base text-white" :text="item.action"></text>
+          </a>
+        </view>
+      @endforeach
+
+      @if(!isSampleProfile(profile()))
+        <view class="gap-4">
+          <text class="pt-2 font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.today.tasksTitle"></text>
+          <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
+            <a class="flex-row gap-3 items-center px-4 py-4 border-b border-neutral-100 dark:border-neutral-800" :aria-label="i18n.native.today.taskFlight" @click="openScreen('/fields')">
+              <Icon symbol="airplane" class="h-[24px] w-[24px]" style="color: #4a6b3f" />
+              <view class="flex-1">
+                <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="i18n.native.today.taskFlight"></text>
+                <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="i18n.native.today.taskFlightNote"></text>
+              </view>
+            </a>
+            <a class="flex-row gap-3 items-center px-4 py-4" :aria-label="i18n.native.today.taskAlone" @click="openScreen('/security')">
+              <Icon symbol="person.fill" class="h-[24px] w-[24px]" style="color: #4a6b3f" />
+              <view class="flex-1">
+                <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="i18n.native.today.taskAlone"></text>
+                <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="i18n.native.today.taskAloneNote"></text>
+              </view>
+            </a>
+          </view>
+        </view>
+      @endif
+
+      <a class="items-center py-3.5" :aria-label="i18n.native.mobile.common.refresh" @click="refresh">
+        <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
       </a>
-    @endif
-    @if(farms().length > 1 && (switcherOpen() || needsHoldingChoice(profile())))
-      <view class="gap-2">
-        <text :if="needsHoldingChoice(profile())" class="text-base text-white" :text="i18n.native.mobile.common.severalFarms"></text>
-        <a
-          :for="farm in farms()" :key="'holding-' + farm.id" class="px-4 py-3.5 rounded-2xl"
-          :class="chosenHoldingId(profile()) === farm.id ? 'bg-white/30' : 'bg-white/10'" :aria-pressed="chosenHoldingId(profile()) === farm.id" :aria-label="fill(i18n.native.mobile.common.openHolding, { name: farm.name })"
-          @click="pickHolding(farm.id)"
-        >
-          <text class="font-semibold text-base text-white" :text="farm.name"></text>
-        </a>
-      </view>
-    @endif
-  </view>
-
-  <view class="gap-4 pb-8 pt-5 px-4">
-    @if(isSampleProfile(profile()))
-      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="font-bold text-lg text-neutral-900 dark:text-white" :text="i18n.native.today.signInTitle"></text>
-        <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.sample.notice"></text>
-        <a class="items-center py-4 bg-[#b34614] rounded-2xl" :aria-label="i18n.native.mobile.settings.signIn" @click="openScreen('/settings')">
-          <text class="font-semibold text-base text-white" :text="i18n.native.mobile.settings.signIn"></text>
-        </a>
-      </view>
-    @endif
-
-    @if(errorText())
-      <view class="gap-3 p-4 bg-orange-50 dark:bg-orange-950 border border-orange-200 rounded-2xl dark:border-orange-800">
-        <text class="text-base text-orange-900 dark:text-orange-100" :text="errorText()"></text>
-        <text :if="data()" class="text-base text-orange-900 dark:text-orange-100" :text="i18n.native.mobile.common.listFromLastRefresh"></text>
-        <a class="items-center py-3.5 bg-[#b34614] rounded-2xl" :aria-label="i18n.native.mobile.common.tryAgain" @click="refresh">
-          <text class="font-semibold text-base text-white" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.tryAgain"></text>
-        </a>
-      </view>
-    @endif
-
-    @if(notice())
-      <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+    </view>
+  </scroll-view>
+  <!-- Stays in sight however far the page is scrolled -->
+  @if(notice())
+    <view class="px-4 py-3">
+      <view class="p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
         <text class="text-base text-neutral-900 dark:text-white" :text="notice()"></text>
       </view>
-    @endif
-
-    @if(workingAlone())
-      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
-        <text class="font-bold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.security.aloneRunning"></text>
-        <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" @click="openScreen('/security')">
-          <text class="font-semibold text-base text-white" :text="i18n.native.today.toTimer"></text>
-        </a>
-      </view>
-    @endif
-
-    <text class="font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.today.title"></text>
-    @if(!data() && !errorText())
-      <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.common.loading"></text>
-      </view>
-    @endif
-    @if(!data() && errorText())
-      <text class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.today.unknown"></text>
-    @endif
-    @if(data() && !errorText() && items().length === 0)
-      <view class="flex-row gap-3 items-center p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <Icon symbol="checkmark.circle.fill" class="h-[32px] w-[32px]" style="color: #4a6b3f" />
-        <text class="flex-1 font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.today.clear"></text>
-      </view>
-    @endif
-    @foreach(items() as item)
-      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <view class="flex-row gap-3 items-center">
-          <Icon :symbol="item.symbol" class="h-[28px] w-[28px]" :style="item.urgent ? 'color: #e2571e' : 'color: #4a6b3f'" />
-          <text class="flex-1 font-semibold text-lg text-neutral-900 dark:text-white" :text="item.text"></text>
-        </view>
-        <a
-          class="items-center py-4 rounded-2xl" :class="item.urgent ? 'bg-[#b34614]' : 'bg-[#4a6b3f]'" :aria-label="item.action + ': ' + item.text"
-          @click="go(item.id)"
-        >
-          <text class="font-semibold text-base text-white" :text="item.action"></text>
-        </a>
-      </view>
-    @endforeach
-
-    @if(!isSampleProfile(profile()))
-      <view class="gap-4">
-        <text class="pt-2 font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.today.tasksTitle"></text>
-        <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
-          <a class="flex-row gap-3 items-center px-4 py-4 border-b border-neutral-100 dark:border-neutral-800" :aria-label="i18n.native.today.taskFlight" @click="openScreen('/fields')">
-            <Icon symbol="airplane" class="h-[24px] w-[24px]" style="color: #4a6b3f" />
-            <view class="flex-1">
-              <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="i18n.native.today.taskFlight"></text>
-              <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="i18n.native.today.taskFlightNote"></text>
-            </view>
-          </a>
-          <a class="flex-row gap-3 items-center px-4 py-4" :aria-label="i18n.native.today.taskAlone" @click="openScreen('/security')">
-            <Icon symbol="person.fill" class="h-[24px] w-[24px]" style="color: #4a6b3f" />
-            <view class="flex-1">
-              <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="i18n.native.today.taskAlone"></text>
-              <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="i18n.native.today.taskAloneNote"></text>
-            </view>
-          </a>
-        </view>
-      </view>
-    @endif
-
-    <a class="items-center py-3.5" :aria-label="i18n.native.mobile.common.refresh" @click="refresh">
-      <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
-    </a>
-  </view>
-</scroll-view>
+    </view>
+  @endif
+</view>

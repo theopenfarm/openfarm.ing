@@ -26,6 +26,14 @@ describe('native screens', () => {
     expect(await bundle('desktop', 'Main')).toContain('openfarm-main')
   }, 60_000)
 
+  it('keeps the answer to a press in sight, however far the page is scrolled', async () => {
+    const afterScrolling = async (path: string, end: string): Promise<string> => (await Bun.file(join(root, 'resources/native', path)).text()).split(end).pop()!
+    // Every phone screen with a button that answers; More only opens other pages.
+    for (const screen of Object.keys(screensIn('mobile')).filter(name => name !== 'More'))
+      expect([screen, /@if\((?:banner|statusBanner|actionNotice|notice)\(\)\)/.test(await afterScrolling(`mobile/${screen}.stx`, '</scroll-view>'))]).toEqual([screen, true])
+    expect(await afterScrolling('desktop/Main.stx', '</ScrollView>')).toContain('testID="page-message"')
+  })
+
   it('compiles every configured mobile screen, and an abort that did not get through says so', async () => {
     expect(Object.keys(screensIn('mobile')).sort()).toEqual(Object.values(mobileConfig.ios.nativeScreens).sort())
 

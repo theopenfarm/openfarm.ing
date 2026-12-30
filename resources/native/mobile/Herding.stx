@@ -156,97 +156,101 @@ onMount(() => {
 })
 </script>
 
-<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
-  <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
-    <text class="font-bold text-3xl text-white" :text="i18n.native.menu.herding"></text>
-    <text class="text-base text-white/80" :text="i18n.native.menu.about.herding"></text>
-  </view>
+<view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+    <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+      <text class="font-bold text-3xl text-white" :text="i18n.native.menu.herding"></text>
+      <text class="text-base text-white/80" :text="i18n.native.menu.about.herding"></text>
+    </view>
 
-  <view class="gap-4 pb-8 pt-5 px-4">
-    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+    <view class="gap-4 pb-8 pt-5 px-4">
+      <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
 
-    @if(banner())
+      @if(upcoming().length === 0)
+        <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="loaded() ? i18n.native.mobile.herding.emptyTitle : (loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown)"></text>
+          <text :if="loaded()" class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.herding.emptyDescription"></text>
+        </view>
+      @endif
+      @foreach(upcoming() as move)
+        <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <view class="gap-1">
+            <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="move.herdName"></text>
+            <text class="text-base text-neutral-600 dark:text-neutral-400" :text="fill(i18n.native.mobile.herding.fromTo, { from: move.fromField, to: move.toField })"></text>
+            <text class="font-semibold text-base" :style="'color: ' + farmStatusTone(move.status).color" :text="farmStatusTone(move.status).label"></text>
+          </view>
+          @if(startMoveId() === move.id && move.status === 'authorised')
+            <view class="gap-2">
+              <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="aircraft().length > 0 ? i18n.native.mobile.herding.whichAircraft : i18n.native.mobile.herding.noAircraft"></text>
+              <a
+                :for="item in aircraft()" :key="'aircraft-' + item.serial" class="flex-row gap-3 items-center px-4 py-3.5 border-2 rounded-2xl"
+                :class="aircraftSerial() === item.serial ? 'border-[#4a6b3f] bg-[#4a6b3f]/10' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="aircraftSerial() === item.serial" :aria-label="fill(i18n.native.mobile.herding.aircraftLabel, { name: item.name, serial: item.serial })"
+                @click="aircraftSerial.set(item.serial)"
+              >
+                <Icon
+                  :if="aircraftSerial() === item.serial" symbol="checkmark.circle.fill" class="h-[22px] w-[22px]"
+                  style="color: #4a6b3f"
+                />
+                <Icon
+                  :if="aircraftSerial() !== item.serial" symbol="circle" class="h-[22px] w-[22px]"
+                  style="color: #71717a"
+                />
+                <text class="flex-1 text-base text-neutral-900 dark:text-white" :text="item.name + ' (' + item.serial + ')'"></text>
+              </a>
+              @if(aircraft().length === 0)
+                <text-input
+                  class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.mobile.herding.serialNumber" :placeholder="i18n.native.mobile.herding.serialNumber"
+                  :value="aircraftSerial()" @input="aircraftSerial.set(readEventText($event))"
+                ></text-input>
+              @endif
+            </view>
+          @endif
+          @if(move.status === 'planned')
+            <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" :aria-label="fill(toConfirm() === 'authorise:' + move.id ? i18n.native.mobile.herding.confirmLabel.authorise : i18n.native.mobile.herding.label.authorise, { herd: move.herdName })" @click="act(move, 'authorise')">
+              <text class="font-semibold text-base text-white" :text="toConfirm() === 'authorise:' + move.id ? i18n.native.mobile.herding.confirmAuthorise : i18n.native.mobile.herding.authorise"></text>
+            </a>
+          @endif
+          @if(move.status === 'authorised')
+            <a class="items-center py-4 bg-[#b34614] rounded-2xl" :aria-label="fill(toConfirm() === 'start:' + move.id ? i18n.native.mobile.herding.confirmLabel.start : i18n.native.mobile.herding.label.start, { herd: move.herdName })" @click="act(move, 'start')">
+              <text class="font-semibold text-base text-white" :text="toConfirm() === 'start:' + move.id ? i18n.native.mobile.herding.confirmStart : i18n.native.mobile.herding.start"></text>
+            </a>
+          @endif
+          @if(move.status === 'flying' || move.status === 'active' || move.status === 'authorised')
+            <a
+              class="items-center py-4 rounded-2xl" :class="move.status === 'authorised' && toConfirm() !== 'abort:' + move.id ? 'bg-stone-100 dark:bg-neutral-800' : 'bg-[#dc2626]'" :aria-label="fill(toConfirm() === 'abort:' + move.id ? i18n.native.mobile.herding.confirmLabel.abort : i18n.native.mobile.herding.label.abort, { herd: move.herdName })"
+              @click="act(move, 'abort')"
+            >
+              <text class="font-bold text-base" :class="move.status === 'authorised' && toConfirm() !== 'abort:' + move.id ? 'text-[#991b1b] dark:text-red-300' : 'text-white'" :text="toConfirm() === 'abort:' + move.id ? i18n.native.mobile.herding.confirmAbort : i18n.native.mobile.herding.abort"></text>
+            </a>
+          @endif
+        </view>
+      @endforeach
+
+      @if(past().length > 0)
+        <view class="gap-4">
+          <text class="pt-2 font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.herding.pastTitle"></text>
+          <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
+            @foreach(past() as move)
+              <view class="gap-1 px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
+                <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="move.herdName"></text>
+                <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="fill(i18n.native.mobile.herding.fromTo, { from: move.fromField, to: move.toField }) + ' · ' + farmStatusTone(move.status).label"></text>
+              </view>
+            @endforeach
+          </view>
+        </view>
+      @endif
+
+      <a class="items-center py-3" :aria-label="i18n.native.mobile.common.refresh" @click="refreshHerding(false)">
+        <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
+      </a>
+    </view>
+  </scroll-view>
+  <!-- Stays in sight however far the page is scrolled -->
+  @if(banner())
+    <view class="px-4 py-3">
       <view class="p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
         <text class="font-medium text-base text-neutral-900 dark:text-white" :text="banner()"></text>
       </view>
-    @endif
-
-    @if(upcoming().length === 0)
-      <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="loaded() ? i18n.native.mobile.herding.emptyTitle : (loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown)"></text>
-        <text :if="loaded()" class="text-base text-neutral-700 dark:text-neutral-300" :text="i18n.native.mobile.herding.emptyDescription"></text>
-      </view>
-    @endif
-    @foreach(upcoming() as move)
-      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <view class="gap-1">
-          <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="move.herdName"></text>
-          <text class="text-base text-neutral-600 dark:text-neutral-400" :text="fill(i18n.native.mobile.herding.fromTo, { from: move.fromField, to: move.toField })"></text>
-          <text class="font-semibold text-base" :style="'color: ' + farmStatusTone(move.status).color" :text="farmStatusTone(move.status).label"></text>
-        </view>
-        @if(startMoveId() === move.id && move.status === 'authorised')
-          <view class="gap-2">
-            <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="aircraft().length > 0 ? i18n.native.mobile.herding.whichAircraft : i18n.native.mobile.herding.noAircraft"></text>
-            <a
-              :for="item in aircraft()" :key="'aircraft-' + item.serial" class="flex-row gap-3 items-center px-4 py-3.5 border-2 rounded-2xl"
-              :class="aircraftSerial() === item.serial ? 'border-[#4a6b3f] bg-[#4a6b3f]/10' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="aircraftSerial() === item.serial" :aria-label="fill(i18n.native.mobile.herding.aircraftLabel, { name: item.name, serial: item.serial })"
-              @click="aircraftSerial.set(item.serial)"
-            >
-              <Icon
-                :if="aircraftSerial() === item.serial" symbol="checkmark.circle.fill" class="h-[22px] w-[22px]"
-                style="color: #4a6b3f"
-              />
-              <Icon
-                :if="aircraftSerial() !== item.serial" symbol="circle" class="h-[22px] w-[22px]"
-                style="color: #71717a"
-              />
-              <text class="flex-1 text-base text-neutral-900 dark:text-white" :text="item.name + ' (' + item.serial + ')'"></text>
-            </a>
-            @if(aircraft().length === 0)
-              <text-input
-                class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl" :aria-label="i18n.native.mobile.herding.serialNumber" :placeholder="i18n.native.mobile.herding.serialNumber"
-                :value="aircraftSerial()" @input="aircraftSerial.set(readEventText($event))"
-              ></text-input>
-            @endif
-          </view>
-        @endif
-        @if(move.status === 'planned')
-          <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" :aria-label="fill(toConfirm() === 'authorise:' + move.id ? i18n.native.mobile.herding.confirmLabel.authorise : i18n.native.mobile.herding.label.authorise, { herd: move.herdName })" @click="act(move, 'authorise')">
-            <text class="font-semibold text-base text-white" :text="toConfirm() === 'authorise:' + move.id ? i18n.native.mobile.herding.confirmAuthorise : i18n.native.mobile.herding.authorise"></text>
-          </a>
-        @endif
-        @if(move.status === 'authorised')
-          <a class="items-center py-4 bg-[#b34614] rounded-2xl" :aria-label="fill(toConfirm() === 'start:' + move.id ? i18n.native.mobile.herding.confirmLabel.start : i18n.native.mobile.herding.label.start, { herd: move.herdName })" @click="act(move, 'start')">
-            <text class="font-semibold text-base text-white" :text="toConfirm() === 'start:' + move.id ? i18n.native.mobile.herding.confirmStart : i18n.native.mobile.herding.start"></text>
-          </a>
-        @endif
-        @if(move.status === 'flying' || move.status === 'active' || move.status === 'authorised')
-          <a
-            class="items-center py-4 rounded-2xl" :class="move.status === 'authorised' && toConfirm() !== 'abort:' + move.id ? 'bg-stone-100 dark:bg-neutral-800' : 'bg-[#dc2626]'" :aria-label="fill(toConfirm() === 'abort:' + move.id ? i18n.native.mobile.herding.confirmLabel.abort : i18n.native.mobile.herding.label.abort, { herd: move.herdName })"
-            @click="act(move, 'abort')"
-          >
-            <text class="font-bold text-base" :class="move.status === 'authorised' && toConfirm() !== 'abort:' + move.id ? 'text-[#991b1b] dark:text-red-300' : 'text-white'" :text="toConfirm() === 'abort:' + move.id ? i18n.native.mobile.herding.confirmAbort : i18n.native.mobile.herding.abort"></text>
-          </a>
-        @endif
-      </view>
-    @endforeach
-
-    @if(past().length > 0)
-      <view class="gap-4">
-        <text class="pt-2 font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.herding.pastTitle"></text>
-        <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
-          @foreach(past() as move)
-            <view class="gap-1 px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
-              <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="move.herdName"></text>
-              <text class="text-neutral-600 text-sm dark:text-neutral-400" :text="fill(i18n.native.mobile.herding.fromTo, { from: move.fromField, to: move.toField }) + ' · ' + farmStatusTone(move.status).label"></text>
-            </view>
-          @endforeach
-        </view>
-      </view>
-    @endif
-
-    <a class="items-center py-3" :aria-label="i18n.native.mobile.common.refresh" @click="refreshHerding(false)">
-      <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
-    </a>
-  </view>
-</scroll-view>
+    </view>
+  @endif
+</view>

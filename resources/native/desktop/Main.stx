@@ -506,6 +506,18 @@ function notifyAction(msg: string): void {
   resetFeedback.start()
 }
 
+/** What the page in front has to say about the last press. */
+const pageMessage = derived(() => {
+  const section = activeSection()
+  if (section === 'security' && securityActionMsg())
+    return securityActionMsg()
+  if (section === 'herding' && herdingNotice())
+    return herdingNotice()
+  if ((section === 'briefing' || section === 'firepass') && briefingNotice())
+    return briefingNotice()
+  return actionFeedback()
+})
+
 const profileName = derived(() => farmInfo()?.name || profile().name || 'Open Farming')
 const profileConsoleUrl = derived(() => `${profile().url || DEFAULT_OPENFARM_URL}/dashboard`)
 
@@ -1370,9 +1382,6 @@ onMount(() => {
         >
           <ScrollView class="flex-1">
             <View class="flex-col gap-[14px] pb-[32px] pt-[36px] px-[28px]">
-              <View :if="actionFeedback()" class="p-[14px] border-2 rounded-[12px]" style="border-color: #4a6b3f; background-color: controlBackground">
-                <Text class="font-medium text-[15px]" style="color: label" :text="actionFeedback()" />
-              </View>
               <View :if="selectedDetection()" class="flex-col gap-[14px]">
                 <Text class="font-semibold text-[16px]" :style="'color: ' + detectionSeverityTone(selectedDetection()?.severity || 'medium').color" :text="detectionSeverityTone(selectedDetection()?.severity || 'medium').label" />
                 <Text class="font-bold text-[24px]" style="color: label" :text="selectedDetection()?.label || ''" />
@@ -1418,9 +1427,6 @@ onMount(() => {
       <View class="flex-col gap-[14px] pb-[40px] pt-[36px] px-[36px] max-w-[820px] w-full">
         <Text class="font-bold text-[28px]" style="color: label" :text="i18n.native.menu.flights" />
         <Text class="text-[15px]" style="color: secondaryLabel" :text="i18n.native.menu.about.flights" />
-        <View :if="actionFeedback()" class="p-[14px] border-2 rounded-[12px]" style="border-color: #4a6b3f; background-color: controlBackground">
-          <Text class="font-medium text-[15px]" style="color: label" :text="actionFeedback()" />
-        </View>
         <Text
           :if="bookedFlights().length > 0" class="pt-[8px] font-bold text-[19px]" style="color: label"
           :text="i18n.native.mobile.fields.bookedTitle"
@@ -1541,9 +1547,6 @@ onMount(() => {
         >
           <Text class="font-semibold text-[15px] text-center" style="color: label" :text="i18n.native.mobile.security.chooseHolding" />
         </Pressable>
-        <View :if="securityActionMsg()" class="p-[14px] border-2 rounded-[12px]" style="border-color: #4a6b3f; background-color: controlBackground">
-          <Text class="font-medium text-[15px]" style="color: label" :text="securityActionMsg()" />
-        </View>
         <View :if="securityError()" class="p-[14px] rounded-[12px]" style="background-color: #fde68a">
           <Text class="font-medium text-[15px]" style="color: #713f12" :text="securityError() + ' ' + (securityOverview() ? fill(openSecurityIncidentsCount() > 0 ? i18n.native.mobile.security.perimeterUnknownWith : i18n.native.mobile.security.perimeterUnknownNone, { checked: lastCheckedText(securityCheckedAt()) }) : '')" />
         </View>
@@ -1674,12 +1677,6 @@ onMount(() => {
         </Pressable>
         <Text class="font-bold text-[28px]" style="color: label" :text="i18n.native.menu.herding" />
         <Text class="text-[15px]" style="color: secondaryLabel" :text="i18n.native.menu.about.herding" />
-        <View
-          testID="herding-notice" :if="herdingNotice()" class="p-[14px] border-2 rounded-[12px]"
-          style="border-color: #4a6b3f; background-color: controlBackground"
-        >
-          <Text class="font-medium text-[15px]" style="color: label" :text="herdingNotice()" />
-        </View>
         <View :if="upcomingMoves().length === 0" class="flex-col gap-[4px]">
           <Text class="font-semibold text-[17px]" style="color: label" :text="fetchedAt() ? i18n.native.mobile.herding.emptyTitle : (loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown)" />
           <Text
@@ -1758,9 +1755,6 @@ onMount(() => {
         </Pressable>
         <Text class="font-bold text-[28px]" style="color: label" :text="i18n.native.menu.briefing" />
         <Text class="text-[15px]" style="color: secondaryLabel" :text="i18n.native.menu.about.briefing" />
-        <View :if="briefingNotice()" class="p-[14px] rounded-[12px]" style="background-color: #fde68a">
-          <Text class="font-medium text-[15px]" style="color: #713f12" :text="briefingNotice()" />
-        </View>
         <Text
           :if="briefingNotice() && briefingData()" class="text-[15px]" style="color: secondaryLabel"
           :text="i18n.native.mobile.briefing.fromLastRefresh"
@@ -1880,9 +1874,6 @@ onMount(() => {
         </Pressable>
         <Text class="font-bold text-[28px]" style="color: label" :text="i18n.native.menu.capabilities" />
         <Text class="text-[15px]" style="color: secondaryLabel" :text="i18n.native.menu.about.capabilities" />
-        <View :if="actionFeedback()" class="p-[14px] border-2 rounded-[12px]" style="border-color: #4a6b3f; background-color: controlBackground">
-          <Text class="font-medium text-[15px]" style="color: label" :text="actionFeedback()" />
-        </View>
         <View :if="allCapabilities().length === 0" class="p-[18px] border rounded-[14px]" style="border-color: separator; background-color: controlBackground">
           <Text class="text-[15px]" style="color: label" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown" />
         </View>
@@ -1926,9 +1917,6 @@ onMount(() => {
         </Pressable>
         <Text class="font-bold text-[28px]" style="color: label" :text="i18n.native.menu.firePass" />
         <Text class="text-[15px]" style="color: secondaryLabel" :text="i18n.native.menu.about.firePass" />
-        <View :if="briefingNotice()" class="p-[14px] border-2 rounded-[12px]" style="border-color: #4a6b3f; background-color: controlBackground">
-          <Text class="font-medium text-[15px]" style="color: label" :text="briefingNotice()" />
-        </View>
         <View :if="!emergencyPassUrl()" class="flex-col gap-[12px] p-[18px] border rounded-[14px]" style="border-color: separator; background-color: controlBackground">
           <Text class="text-[15px]" style="color: label" :text="i18n.native.mobile.briefing.passIntro" />
           <Text class="font-semibold text-[17px]" style="color: label" :text="i18n.native.mobile.briefing.whichGate" />
@@ -1961,5 +1949,12 @@ onMount(() => {
         </View>
       </View>
     </ScrollView>
+
+    <!-- What the last press did. Stays in sight however far the page is scrolled. -->
+    <View :if="pageMessage()" testID="page-message" class="shrink-0 px-[36px] py-[14px]">
+      <View class="p-[14px] border-2 rounded-[12px]" style="border-color: #4a6b3f; background-color: controlBackground">
+        <Text class="font-medium text-[15px]" style="color: label" :text="pageMessage()" />
+      </View>
+    </View>
   </View>
 </View>

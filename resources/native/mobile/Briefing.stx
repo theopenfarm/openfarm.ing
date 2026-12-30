@@ -133,120 +133,124 @@ onMount(() => {
 })
 </script>
 
-<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
-  <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
-    <text class="font-bold text-3xl text-white" :text="i18n.native.menu.briefing"></text>
-    <text class="text-base text-white/80" :text="i18n.native.menu.about.briefing"></text>
-  </view>
+<view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+    <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+      <text class="font-bold text-3xl text-white" :text="i18n.native.menu.briefing"></text>
+      <text class="text-base text-white/80" :text="i18n.native.menu.about.briefing"></text>
+    </view>
 
-  <view class="gap-4 pb-8 pt-5 px-4">
-    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+    <view class="gap-4 pb-8 pt-5 px-4">
+      <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
 
-    @if(banner())
+      @if(briefing())
+        <text class="font-bold text-neutral-900 text-xl dark:text-white" :text="briefing()?.summary"></text>
+      @endif
+      @if((briefing()?.items ?? []).length === 0)
+        <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="text-base text-neutral-700 dark:text-neutral-300" :text="briefing() ? i18n.native.mobile.briefing.nothing : (loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown)"></text>
+        </view>
+      @endif
+      @foreach((briefing()?.items ?? []) as item)
+        <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="font-semibold text-base" :style="'color: ' + detectionSeverityTone(item.severity).color" :text="detectionSeverityTone(item.severity).label"></text>
+          <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="item.headline"></text>
+          <text class="text-base text-neutral-700 dark:text-neutral-300" :text="item.recommendation"></text>
+          <text :if="item.citation" class="text-neutral-600 text-sm dark:text-neutral-400" :text="fill(i18n.native.mobile.briefing.source, { source: item.citation })"></text>
+        </view>
+      @endforeach
+
+      @if(fields().length > 0)
+        <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.briefing.chooseField"></text>
+          <view class="flex-row flex-wrap gap-2">
+            <a
+              :for="field in fields()" :key="'briefing-field-' + field.id" class="px-4 py-3 border-2 rounded-2xl"
+              :class="fieldId() === field.id ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="fieldId() === field.id" :aria-label="fill(i18n.native.mobile.briefing.briefMeOn, { field: field.name })"
+              @click="pickField(field.id)"
+            >
+              <text class="text-base" :class="fieldId() === field.id ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="field.name"></text>
+            </a>
+          </view>
+          <a
+            class="py-3" :aria-expanded="weatherOpen()" :aria-label="i18n.native.labels.weatherOnSite"
+            @click="weatherOpen.set(!weatherOpen())"
+          >
+            <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="weatherOpen() ? i18n.native.mobile.briefing.hideWeather : i18n.native.mobile.briefing.addWeather"></text>
+          </a>
+          @if(weatherOpen())
+            <view class="gap-3">
+              <text-input
+                :for="input in BRIEFING_INPUTS" :key="'weather-' + input.key" class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl"
+                :aria-label="input.label" :placeholder="input.label" :value="typedWeather()[input.key] || ''"
+                @input="typedWeather.set({ ...typedWeather(), [input.key]: readEventText($event) })"
+              ></text-input>
+              <text class="text-base text-neutral-900 dark:text-white" :text="i18n.native.mobile.briefing.inversionQuestion"></text>
+              <view class="flex-row gap-2">
+                <a
+                  class="flex-1 items-center py-3.5 border-2 rounded-2xl" :class="inversion() === true ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="inversion() === true"
+                  :aria-label="i18n.native.labels.inversionYes" @click="inversion.set(inversion() === true ? null : true)"
+                >
+                  <text class="text-base" :class="inversion() === true ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="i18n.native.mobile.briefing.inversion"></text>
+                </a>
+                <a
+                  class="flex-1 items-center py-3.5 border-2 rounded-2xl" :class="inversion() === false ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="inversion() === false"
+                  :aria-label="i18n.native.labels.inversionNo" @click="inversion.set(inversion() === false ? null : false)"
+                >
+                  <text class="text-base" :class="inversion() === false ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="i18n.native.mobile.briefing.noInversion"></text>
+                </a>
+              </view>
+              <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" @click="refreshBriefing">
+                <text class="font-semibold text-base text-white" :text="i18n.native.mobile.briefing.checkWithWeather"></text>
+              </a>
+            </view>
+          @endif
+        </view>
+      @endif
+
+      @if(liveActivities().length > 0)
+        <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.briefing.liveActivities"></text>
+          @foreach(liveActivities() as act)
+            <view class="gap-1">
+              <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="act.title"></text>
+              <text :if="act.state?.detail || act.state?.status" class="text-base text-neutral-700 dark:text-neutral-300" :text="String(act.state?.detail || act.state?.status)"></text>
+            </view>
+          @endforeach
+        </view>
+      @endif
+
+      @if(unreadAlerts().length > 0)
+        <view class="gap-4">
+          <text class="pt-2 font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.briefing.unreadAlerts"></text>
+          @foreach(unreadAlerts() as alert)
+            <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+              <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="alert.title"></text>
+              <text :if="alert.body" class="text-base text-neutral-700 dark:text-neutral-300" :text="alert.body"></text>
+              <a class="items-center py-3.5 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="fill(i18n.native.labels.markAlertRead, { title: alert.title })" @click="dismissAlert(alert.id)">
+                <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="i18n.native.mobile.briefing.markRead"></text>
+              </a>
+            </view>
+          @endforeach
+          @if(unreadAlerts().length > 1)
+            <a class="items-center py-3" :aria-label="i18n.native.mobile.briefing.markAllRead" @click="dismissAlert('all')">
+              <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="i18n.native.mobile.briefing.markAllRead"></text>
+            </a>
+          @endif
+        </view>
+      @endif
+
+      <a class="items-center py-3" :aria-label="i18n.native.mobile.common.refresh" @click="refreshBriefing">
+        <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
+      </a>
+    </view>
+  </scroll-view>
+  <!-- Stays in sight however far the page is scrolled -->
+  @if(banner())
+    <view class="px-4 py-3">
       <view class="p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
         <text class="font-medium text-base text-neutral-900 dark:text-white" :text="banner()"></text>
       </view>
-    @endif
-
-    @if(briefing())
-      <text class="font-bold text-neutral-900 text-xl dark:text-white" :text="briefing()?.summary"></text>
-    @endif
-    @if((briefing()?.items ?? []).length === 0)
-      <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="text-base text-neutral-700 dark:text-neutral-300" :text="briefing() ? i18n.native.mobile.briefing.nothing : (loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown)"></text>
-      </view>
-    @endif
-    @foreach((briefing()?.items ?? []) as item)
-      <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="font-semibold text-base" :style="'color: ' + detectionSeverityTone(item.severity).color" :text="detectionSeverityTone(item.severity).label"></text>
-        <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="item.headline"></text>
-        <text class="text-base text-neutral-700 dark:text-neutral-300" :text="item.recommendation"></text>
-        <text :if="item.citation" class="text-neutral-600 text-sm dark:text-neutral-400" :text="fill(i18n.native.mobile.briefing.source, { source: item.citation })"></text>
-      </view>
-    @endforeach
-
-    @if(fields().length > 0)
-      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.briefing.chooseField"></text>
-        <view class="flex-row flex-wrap gap-2">
-          <a
-            :for="field in fields()" :key="'briefing-field-' + field.id" class="px-4 py-3 border-2 rounded-2xl"
-            :class="fieldId() === field.id ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="fieldId() === field.id" :aria-label="fill(i18n.native.mobile.briefing.briefMeOn, { field: field.name })"
-            @click="pickField(field.id)"
-          >
-            <text class="text-base" :class="fieldId() === field.id ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="field.name"></text>
-          </a>
-        </view>
-        <a
-          class="py-3" :aria-expanded="weatherOpen()" :aria-label="i18n.native.labels.weatherOnSite"
-          @click="weatherOpen.set(!weatherOpen())"
-        >
-          <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="weatherOpen() ? i18n.native.mobile.briefing.hideWeather : i18n.native.mobile.briefing.addWeather"></text>
-        </a>
-        @if(weatherOpen())
-          <view class="gap-3">
-            <text-input
-              :for="input in BRIEFING_INPUTS" :key="'weather-' + input.key" class="px-4 py-3.5 text-base text-neutral-900 dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-2xl"
-              :aria-label="input.label" :placeholder="input.label" :value="typedWeather()[input.key] || ''"
-              @input="typedWeather.set({ ...typedWeather(), [input.key]: readEventText($event) })"
-            ></text-input>
-            <text class="text-base text-neutral-900 dark:text-white" :text="i18n.native.mobile.briefing.inversionQuestion"></text>
-            <view class="flex-row gap-2">
-              <a
-                class="flex-1 items-center py-3.5 border-2 rounded-2xl" :class="inversion() === true ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="inversion() === true"
-                :aria-label="i18n.native.labels.inversionYes" @click="inversion.set(inversion() === true ? null : true)"
-              >
-                <text class="text-base" :class="inversion() === true ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="i18n.native.mobile.briefing.inversion"></text>
-              </a>
-              <a
-                class="flex-1 items-center py-3.5 border-2 rounded-2xl" :class="inversion() === false ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-neutral-200 dark:border-neutral-700'" :aria-pressed="inversion() === false"
-                :aria-label="i18n.native.labels.inversionNo" @click="inversion.set(inversion() === false ? null : false)"
-              >
-                <text class="text-base" :class="inversion() === false ? 'text-white' : 'text-neutral-900 dark:text-white'" :text="i18n.native.mobile.briefing.noInversion"></text>
-              </a>
-            </view>
-            <a class="items-center py-4 bg-[#4a6b3f] rounded-2xl" @click="refreshBriefing">
-              <text class="font-semibold text-base text-white" :text="i18n.native.mobile.briefing.checkWithWeather"></text>
-            </a>
-          </view>
-        @endif
-      </view>
-    @endif
-
-    @if(liveActivities().length > 0)
-      <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="i18n.native.mobile.briefing.liveActivities"></text>
-        @foreach(liveActivities() as act)
-          <view class="gap-1">
-            <text class="font-semibold text-base text-neutral-900 dark:text-white" :text="act.title"></text>
-            <text :if="act.state?.detail || act.state?.status" class="text-base text-neutral-700 dark:text-neutral-300" :text="String(act.state?.detail || act.state?.status)"></text>
-          </view>
-        @endforeach
-      </view>
-    @endif
-
-    @if(unreadAlerts().length > 0)
-      <view class="gap-4">
-        <text class="pt-2 font-bold text-neutral-900 text-xl dark:text-white" :text="i18n.native.mobile.briefing.unreadAlerts"></text>
-        @foreach(unreadAlerts() as alert)
-          <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-            <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="alert.title"></text>
-            <text :if="alert.body" class="text-base text-neutral-700 dark:text-neutral-300" :text="alert.body"></text>
-            <a class="items-center py-3.5 bg-stone-100 dark:bg-neutral-800 rounded-2xl" :aria-label="fill(i18n.native.labels.markAlertRead, { title: alert.title })" @click="dismissAlert(alert.id)">
-              <text class="font-semibold text-base text-neutral-900 dark:text-neutral-100" :text="i18n.native.mobile.briefing.markRead"></text>
-            </a>
-          </view>
-        @endforeach
-        @if(unreadAlerts().length > 1)
-          <a class="items-center py-3" :aria-label="i18n.native.mobile.briefing.markAllRead" @click="dismissAlert('all')">
-            <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="i18n.native.mobile.briefing.markAllRead"></text>
-          </a>
-        @endif
-      </view>
-    @endif
-
-    <a class="items-center py-3" :aria-label="i18n.native.mobile.common.refresh" @click="refreshBriefing">
-      <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
-    </a>
-  </view>
-</scroll-view>
+    </view>
+  @endif
+</view>

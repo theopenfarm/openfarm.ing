@@ -66,55 +66,59 @@ onMount(() => {
 })
 </script>
 
-<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
-  <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
-    <text class="font-bold text-3xl text-white" :text="i18n.native.menu.fleet"></text>
-    <text class="text-base text-white/80" :text="summary() ? fill(i18n.native.mobile.fleet.counts, { airworthy: summary()?.airworthyCount ?? 0, grounded: summary()?.groundedCount ?? 0 }) : i18n.native.menu.about.fleet"></text>
-  </view>
+<view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+    <view class="gap-1 pb-6 pt-6 px-5 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+      <text class="font-bold text-3xl text-white" :text="i18n.native.menu.fleet"></text>
+      <text class="text-base text-white/80" :text="summary() ? fill(i18n.native.mobile.fleet.counts, { airworthy: summary()?.airworthyCount ?? 0, grounded: summary()?.groundedCount ?? 0 }) : i18n.native.menu.about.fleet"></text>
+    </view>
 
-  <view class="gap-4 pb-8 pt-5 px-4">
-    <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
+    <view class="gap-4 pb-8 pt-5 px-4">
+      <OpenFarmSampleNotice :if="isSampleProfile(profile())" />
 
-    @if(statusBanner())
+      @if(pendingCount() > 0)
+        <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="text-base text-neutral-900 dark:text-white" :text="fill(i18n.native.mobile.common.waitingToSend, { count: pendingCount() })"></text>
+        </view>
+      @endif
+
+      @if(assets().length === 0)
+        <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <text class="text-base text-neutral-700 dark:text-neutral-300" :text="summary() ? i18n.native.mobile.fleet.empty : (loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown)"></text>
+        </view>
+      @endif
+      @foreach(assets() as asset)
+        <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+          <view class="flex-row gap-3 items-center">
+            <Icon :symbol="asset.dispatchPermitted ? 'checkmark.circle.fill' : 'xmark.octagon.fill'" class="h-[26px] w-[26px]" :style="'color: ' + airworthinessTone(asset.dispatchPermitted).color" />
+            <view class="flex-1">
+              <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="asset.name"></text>
+              <text class="font-semibold text-base" :style="'color: ' + airworthinessTone(asset.dispatchPermitted).color" :text="airworthinessTone(asset.dispatchPermitted).label"></text>
+            </view>
+          </view>
+          <text
+            :for="reason in asset.blockingReasons" :key="'why-' + asset.serial + reason" class="text-base text-neutral-900 dark:text-white"
+            :text="reason"
+          ></text>
+          <text
+            :for="reason in asset.warnings" :key="'note-' + asset.serial + reason" class="text-base text-neutral-700 dark:text-neutral-300"
+            :text="reason"
+          ></text>
+          <text :if="asset.serial" class="text-neutral-600 text-sm dark:text-neutral-400" :text="fill(i18n.native.mobile.fleet.serial, { serial: asset.serial })"></text>
+        </view>
+      @endforeach
+
+      <a class="items-center py-3" :aria-label="i18n.native.mobile.common.refresh" @click="refreshFleet">
+        <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
+      </a>
+    </view>
+  </scroll-view>
+  <!-- Stays in sight however far the page is scrolled -->
+  @if(statusBanner())
+    <view class="px-4 py-3">
       <view class="p-4 bg-white dark:bg-[#151a13] border-[#4a6b3f] border-2 rounded-2xl">
         <text class="font-medium text-base text-neutral-900 dark:text-white" :text="statusBanner()"></text>
       </view>
-    @endif
-
-    @if(pendingCount() > 0)
-      <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="text-base text-neutral-900 dark:text-white" :text="fill(i18n.native.mobile.common.waitingToSend, { count: pendingCount() })"></text>
-      </view>
-    @endif
-
-    @if(assets().length === 0)
-      <view class="p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <text class="text-base text-neutral-700 dark:text-neutral-300" :text="summary() ? i18n.native.mobile.fleet.empty : (loading() ? i18n.native.mobile.common.loading : i18n.native.today.unknown)"></text>
-      </view>
-    @endif
-    @foreach(assets() as asset)
-      <view class="gap-2 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
-        <view class="flex-row gap-3 items-center">
-          <Icon :symbol="asset.dispatchPermitted ? 'checkmark.circle.fill' : 'xmark.octagon.fill'" class="h-[26px] w-[26px]" :style="'color: ' + airworthinessTone(asset.dispatchPermitted).color" />
-          <view class="flex-1">
-            <text class="font-semibold text-lg text-neutral-900 dark:text-white" :text="asset.name"></text>
-            <text class="font-semibold text-base" :style="'color: ' + airworthinessTone(asset.dispatchPermitted).color" :text="airworthinessTone(asset.dispatchPermitted).label"></text>
-          </view>
-        </view>
-        <text
-          :for="reason in asset.blockingReasons" :key="'why-' + asset.serial + reason" class="text-base text-neutral-900 dark:text-white"
-          :text="reason"
-        ></text>
-        <text
-          :for="reason in asset.warnings" :key="'note-' + asset.serial + reason" class="text-base text-neutral-700 dark:text-neutral-300"
-          :text="reason"
-        ></text>
-        <text :if="asset.serial" class="text-neutral-600 text-sm dark:text-neutral-400" :text="fill(i18n.native.mobile.fleet.serial, { serial: asset.serial })"></text>
-      </view>
-    @endforeach
-
-    <a class="items-center py-3" :aria-label="i18n.native.mobile.common.refresh" @click="refreshFleet">
-      <text class="font-semibold text-[#4a6b3f] text-base dark:text-[#a3c497]" :text="loading() ? i18n.native.mobile.common.loading : i18n.native.mobile.common.refresh"></text>
-    </a>
-  </view>
-</scroll-view>
+    </view>
+  @endif
+</view>

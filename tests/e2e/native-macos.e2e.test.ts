@@ -627,7 +627,7 @@ describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1
           await app.waitForText('The timer has stopped.')
           expect(loneWorkerActive).toBe(false)
           await app.press('btn-emergency-halt')
-          await app.waitForText('Click again to stop them all')
+          await app.waitForText('Click the red button once more')
           await app.press('btn-emergency-halt')
           await app.waitForText('Emergency Fleet Halt executed (#1).')
 
