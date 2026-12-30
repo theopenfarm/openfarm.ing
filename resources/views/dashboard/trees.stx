@@ -125,14 +125,19 @@ onDestroy(() => {
 
       <div class="console-body">
         @include('staff-view.stx')
-        <header class="console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:treesConsole.title}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ summaryText }}</p>
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:treesConsole.title}</h1>
+              <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ summaryText }}</p>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+              <a href="/trees" class="console-chip console-chip-link">{t:treesConsole.viewDirectory}</a>
+            </div>
           </div>
-          <div class="flex flex-wrap gap-2 items-center">
-            <a href="/trees" class="console-chip console-chip-link">{t:treesConsole.viewDirectory}</a>
-          </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/orchard-trees.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (checkoutUnavailable)

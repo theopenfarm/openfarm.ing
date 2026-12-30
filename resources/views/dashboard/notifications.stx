@@ -198,23 +198,26 @@ async function handleDisablePush() {
       @include('dashboard-rail.stx')
 
       <div class="console-body">
-        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:notificationsCenter.title}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
-              {{ unreadSummaryText }} · {{ devicesCountText }}
-            </p>
-          </div>
-          @if (!isSupportView)
-            <div class="flex flex-wrap gap-2 items-center">
-              @if (inbox.unreadCount > 0)
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:notificationsCenter.title}</h1>
+              <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
+                {{ unreadSummaryText }} · {{ devicesCountText }}
+              </p>
+            </div>
+            @if (!isSupportView && inbox.unreadCount > 0)
+              <div class="flex flex-wrap gap-2 items-center">
                 <form method="POST" action="/api/notifications/read">
                   <input type="hidden" name="all" value="1">
                   <button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.markAllRead}</button>
                 </form>
-              @endif
-            </div>
-          @endif
+              </div>
+            @endif
+          </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/alerts-routing.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (doneNotice)
@@ -229,6 +232,7 @@ async function handleDisablePush() {
         @if (pushError())
           <p role="alert" class="console-banner console-banner-error">{{ pushError() }}</p>
         @endif
+
 
         @if (attentionRows.length > 0)
           <section class="console-panel" aria-label="{t:notificationsCenter.attentionHeading}">
@@ -397,9 +401,19 @@ async function handleDisablePush() {
             @if (inbox.failed)
               <p role="alert" class="mt-3 console-banner console-banner-error">{t:notificationsCenter.inboxFailed}</p>
             @elseif (inbox.totalCount === 0)
-              <p class="mt-3 text-[0.95rem] text-[var(--text-3)]">{t:notificationsCenter.nothingYet}</p>
+              <div class="console-empty-art">
+                <p>{t:notificationsCenter.nothingYet}</p>
+                <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+                  <img src="/images/illustrations/inbox-calm.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+                </figure>
+              </div>
             @else
-              <p class="mt-3 text-[0.95rem] text-[var(--text-3)]">{t:notificationsCenter.emptyInbox}</p>
+              <div class="console-empty-art">
+                <p>{t:notificationsCenter.emptyInbox}</p>
+                <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+                  <img src="/images/illustrations/inbox-calm.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+                </figure>
+              </div>
             @endif
           @endif
         </section>

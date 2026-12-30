@@ -143,11 +143,15 @@ onDestroy(() => {
 
       <div class="console-body">
         @include('staff-view.stx')
-        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.flightsTitle}</h1>
             <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }} · {{ totals.scheduled }} {t:flights.scheduled} · {{ totals.flown }} {t:flights.flown}</p>
+            <p class="mt-1 max-w-[54ch] text-[0.86rem] text-[var(--text-2)]">{t:flights.lede}</p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/drone-flight.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (flOk)

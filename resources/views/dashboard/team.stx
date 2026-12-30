@@ -106,15 +106,18 @@ onDestroy(() => {
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
-      <div class="console-body">
+      <div class="console-body console-body-narrow">
         @include('staff-view.stx')
-        <header class="console-head">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.team}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
+            <p class="mt-1 max-w-[48ch] text-[0.95rem] text-[var(--text-3)]">
               {{ farm.name }} · {t:teamConsole.lede}
             </p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/account-farmhouse.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (bannerOk)

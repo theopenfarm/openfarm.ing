@@ -69,15 +69,19 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
 
       <div class="console-body">
         @include('staff-view.stx')
-        <header class="console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:capabilities.title}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }} · {{ runningOfOfferedText }}</p>
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:capabilities.title}</h1>
+              <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }} · {{ runningOfOfferedText }}</p>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+              <a href="/features" class="console-chip console-chip-link">{t:capabilities.readMore}</a>
+            </div>
           </div>
-
-          <div class="flex flex-wrap gap-2 items-center">
-            <a href="/features" class="console-chip console-chip-link">{t:capabilities.readMore}</a>
-          </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/drone-flight.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (capOk)

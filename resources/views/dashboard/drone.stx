@@ -99,13 +99,17 @@ onDestroy(() => {
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
-      <div class="console-body" data-drone-setup data-farm="{{ farm.id }}" data-signature="{{ overview.signature }}" data-waiting="{{ overview.waiting ? '1' : '' }}">
+      <div class="console-body console-body-narrow" data-drone-setup data-farm="{{ farm.id }}" data-signature="{{ overview.signature }}" data-waiting="{{ overview.waiting ? '1' : '' }}">
         @include('staff-view.stx')
-        <header class="console-head">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:droneConsole.heading}</h1>
             <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }}</p>
+            <p class="mt-1 max-w-[46ch] text-[0.86rem] text-[var(--text-2)]">{t:droneConsole.lede}</p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/drone-flight.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (okText)
@@ -171,9 +175,9 @@ onDestroy(() => {
                 <p class="mb-3 mt-1 text-[0.95rem] text-[var(--text-2)]">{t:droneConsole.papersBody}</p>
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <div class="flight-form">
-                  <label class="flight-field"><span class="flight-label">{t:droneConsole.registration}</span><input class="flight-input" name="operator_registration_id" required minlength="5" maxlength="60" autocomplete="off"></label>
+                  <label class="flight-field"><span class="flight-label">{t:droneConsole.registration}</span><input class="flight-input" name="operator_registration_id" placeholder="{t:droneConsole.registrationPlaceholder}" required minlength="5" maxlength="60" autocomplete="off"></label>
                   <label class="flight-field"><span class="flight-label">{t:droneConsole.insuredUntil}</span><input class="flight-input" type="date" name="insurance_until" required min="{{ today }}"></label>
-                  <label class="flight-field"><span class="flight-label">{t:droneConsole.permit}</span><input class="flight-input" name="flight_permit" required minlength="3" maxlength="120" autocomplete="off"></label>
+                  <label class="flight-field"><span class="flight-label">{t:droneConsole.permit}</span><input class="flight-input" name="flight_permit" placeholder="{t:droneConsole.permitPlaceholder}" required minlength="3" maxlength="120" autocomplete="off"></label>
                   <label class="flight-field"><span class="flight-label">{t:droneConsole.permitUntil}</span><input class="flight-input" type="date" name="flight_permit_until" required min="{{ today }}"></label>
                   <button aria-describedby="drone-{{ drone.id }}" type="submit" class="flight-submit">{t:droneConsole.savePapers}</button>
                 </div>

@@ -239,13 +239,16 @@ async function copyRevealedSecret() {
 
       <div class="console-body">
         @include('staff-view.stx')
-        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
+        <header class="console-head console-head-bleed">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.integrations}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
+            <p class="mt-1 max-w-[54ch] text-[0.95rem] text-[var(--text-3)]">
               {{ farm.name }} · {t:integrationsConsole.lede}
             </p>
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/alerts-routing.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (bannerOk)
@@ -283,59 +286,66 @@ async function copyRevealedSecret() {
         @if (routing)
           <section class="mt-4 console-panel">
             <h2 class="console-panel-title">{t:integrationsConsole.routingTitle}</h2>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
+            <p class="mt-1 max-w-[76ch] text-[0.95rem] text-[var(--text-3)]">
               {t:integrationsConsole.routingBody}
             </p>
-            <ul class="m-0 mt-3 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
-              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelOwner}</span><span class="text-[var(--text-3)]">{{ channels.ownerEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
-              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelDeputy}</span><span class="text-[var(--text-3)]">{{ channels.deputyEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
-              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelControlRoom}</span><span class="text-[var(--text-3)]">{{ channels.controlRoom ? '{t:integrationsConsole.channelSet}' : '{t:integrationsConsole.channelMissing}' }}</span></li>
-              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelWebhooks}</span><span class="text-[var(--text-3)]">{{ channelWebhookText }}</span></li>
-              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:notificationsCenter.channelPushLabel}</span><span class="text-[var(--text-3)]">{{ channelPushText }} · <a href="/dashboard/notifications#channels" class="underline text-[var(--accent)]">{t:notificationsCenter.channelSettings}</a></span></li>
-              <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelPhone}</span><span class="text-[var(--text-3)]">{t:integrationsConsole.channelNotOffered}</span></li>
-            </ul>
-            @if (channels.controlRoom)
-              <form method="POST" action="/api/integrations/alert-routing" class="mt-2" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelControlRoom}')">
+            <div class="grid gap-6 lg:grid-cols-[0.85fr_1.15fr] items-start mt-4">
+              <div class="p-3.5 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[12px] overflow-hidden">
+                <figure class="console-card-art" aria-hidden="true">
+                  <img src="/images/illustrations/alerts-routing.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+                </figure>
+                <ul class="relative z-10 m-0 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
+                  <li class="flex flex-wrap gap-2 justify-between py-2"><span>{t:integrationsConsole.channelOwner}</span><span class="text-[var(--text-3)]">{{ channels.ownerEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
+                  <li class="flex flex-wrap gap-2 justify-between py-2"><span>{t:integrationsConsole.channelDeputy}</span><span class="text-[var(--text-3)]">{{ channels.deputyEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
+                  <li class="flex flex-wrap gap-2 justify-between py-2"><span>{t:integrationsConsole.channelControlRoom}</span><span class="text-[var(--text-3)]">{{ channels.controlRoom ? '{t:integrationsConsole.channelSet}' : '{t:integrationsConsole.channelMissing}' }}</span></li>
+                  <li class="flex flex-wrap gap-2 justify-between py-2"><span>{t:integrationsConsole.channelWebhooks}</span><span class="text-[var(--text-3)]">{{ channelWebhookText }}</span></li>
+                  <li class="flex flex-wrap gap-2 justify-between py-2"><span>{t:notificationsCenter.channelPushLabel}</span><span class="text-[var(--text-3)]">{{ channelPushText }} · <a href="/dashboard/notifications#channels" class="underline text-[var(--accent)]">{t:notificationsCenter.channelSettings}</a></span></li>
+                  <li class="flex flex-wrap gap-2 justify-between py-2"><span>{t:integrationsConsole.channelPhone}</span><span class="text-[var(--text-3)]">{t:integrationsConsole.channelNotOffered}</span></li>
+                </ul>
+                @if (channels.controlRoom)
+                  <form method="POST" action="/api/integrations/alert-routing" class="mt-2" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelControlRoom}')">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    <input type="hidden" name="op" value="control_room_secret">
+                    <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.showControlRoomSecret}</button>
+                  </form>
+                @endif
+              </div>
+              <form method="POST" action="/api/integrations/alert-routing" class="grid gap-3 items-end sm:grid-cols-2">
+                @include('form-refusal.stx')
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <input type="hidden" name="op" value="control_room_secret">
-                <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.showControlRoomSecret}</button>
+                <label class="grid gap-1 text-[0.95rem]">
+                  <span>{t:integrationsConsole.quietStart}</span>
+                  <input type="time" name="quiet_start" value="{{ routing.quietHoursStart }}" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.95rem]">
+                  <span>{t:integrationsConsole.quietEnd}</span>
+                  <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.95rem]">
+                  <span>{t:integrationsConsole.escalateMinutes}</span>
+                  <input type="number" inputmode="numeric" name="escalate_minutes" min="1" max="60" step="1" required value="{{ routing.escalateAfterMinutes }}" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.95rem]">
+                  <span>{t:integrationsConsole.alertLanguage}</span>
+                  <select name="locale" class="flight-input">
+                    <option value="" @if (!routing.locale) selected @endif>{t:integrationsConsole.alertLanguageAuto}</option>
+                    <option value="en" lang="en" @if (routing.locale === 'en') selected @endif>English</option>
+                    <option value="de" lang="de" @if (routing.locale === 'de') selected @endif>Deutsch</option>
+                    <option value="nl" lang="nl" @if (routing.locale === 'nl') selected @endif>Nederlands</option>
+                  </select>
+                </label>
+                <label class="grid gap-1 text-[0.95rem]">
+                  <span>{t:integrationsConsole.deputyEmail}</span>
+                  <input type="email" name="deputy_email" value="{{ routing.deputyEmail }}" placeholder="{t:integrationsConsole.deputyEmailPlaceholder}" maxlength="160" autocapitalize="off" autocorrect="off" class="flight-input">
+                </label>
+                <label class="grid gap-1 text-[0.95rem]">
+                  <span>{t:integrationsConsole.deputyPhone}</span>
+                  <input type="tel" name="deputy_phone" value="{{ routing.deputyPhone }}" placeholder="{t:integrationsConsole.deputyPhonePlaceholder}" maxlength="60" class="flight-input">
+                </label>
+                <p class="sm:col-span-2 m-0 text-[0.88rem] text-[var(--text-3)]">{t:integrationsConsole.deputyHelp}</p>
+                <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.saveRouting}</button>
               </form>
-            @endif
-            <form method="POST" action="/api/integrations/alert-routing" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-3 mt-4">
-              @include('form-refusal.stx')
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.95rem]">
-                <span>{t:integrationsConsole.quietStart}</span>
-                <input type="time" name="quiet_start" value="{{ routing.quietHoursStart }}" class="flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.95rem]">
-                <span>{t:integrationsConsole.quietEnd}</span>
-                <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.95rem]">
-                <span>{t:integrationsConsole.escalateMinutes}</span>
-                <input type="number" inputmode="numeric" name="escalate_minutes" min="1" max="60" step="1" required value="{{ routing.escalateAfterMinutes }}" class="flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.95rem]">
-                <span>{t:integrationsConsole.deputyEmail}</span>
-                <input type="email" name="deputy_email" value="{{ routing.deputyEmail }}" maxlength="160" autocapitalize="off" autocorrect="off" class="flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.95rem]">
-                <span>{t:integrationsConsole.deputyPhone}</span>
-                <input type="tel" name="deputy_phone" value="{{ routing.deputyPhone }}" maxlength="60" class="flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.95rem]">
-                <span>{t:integrationsConsole.alertLanguage}</span>
-                <select name="locale" class="flight-input">
-                  <option value="" @if (!routing.locale) selected @endif>{t:integrationsConsole.alertLanguageAuto}</option>
-                  <option value="en" lang="en" @if (routing.locale === 'en') selected @endif>English</option>
-                  <option value="de" lang="de" @if (routing.locale === 'de') selected @endif>Deutsch</option>
-                  <option value="nl" lang="nl" @if (routing.locale === 'nl') selected @endif>Nederlands</option>
-                </select>
-              </label>
-              <p class="sm:col-span-2 lg:col-span-3 m-0 text-[0.88rem] text-[var(--text-3)]">{t:integrationsConsole.deputyHelp}</p>
-              <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.saveRouting}</button>
-            </form>
+            </div>
           </section>
         @endif
 

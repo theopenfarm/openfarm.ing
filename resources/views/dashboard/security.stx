@@ -208,6 +208,10 @@ const gdprBreachCategories = gdprGovMod.GDPR_BREACH_DATA_CATEGORIES
 const gdprBreachImpacts = gdprGovMod.GDPR_BREACH_IMPACTS
 const gdprDsarRights = gdprGovMod.GDPR_DSAR_RIGHTS
 const gdprDsarStatuses = gdprGovMod.GDPR_DSAR_STATUSES
+const hasPausedKillSwitch = holdingKillSwitches.some(ks => !ks.state.enabled)
+const hasOpenComplianceWork = gdprBreaches.some(breachOpen) || gdprDsars.some(request => request.daysUntilDue !== null || request.processingRestrictedArt18)
+const requiredPermitChecks = permitChecks.filter(check => !check.optional)
+const donePermitChecks = requiredPermitChecks.filter(check => check.done).length
 const latestMinute = localTime.isoToWallMinute(new Date().toISOString())
 
 const secParams = (() => {
@@ -758,8 +762,15 @@ onMount(() => {
         @endif
 
         <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.modeSectionTitle}</h2>
+          <div class="console-panel-bleed-head">
+            <div class="console-panel-bleed-copy">
+              <span class="state-tag state-active">{t:securityConsole.cardActiveMode}: {t:enums.securityMode.{{ overview.mode }}}</span>
+              <h2 class="mt-2 console-panel-title">{t:securityConsole.modeSectionTitle}</h2>
+              <p class="m-0 mt-1 text-[0.85rem] text-[var(--text-2)]">{t:securityConsole.modeSummaries.{{ overview.mode }}}</p>
+            </div>
+            <figure class="m-0 console-panel-bleed-art" aria-hidden="true">
+              <img src="/images/illustrations/security-watch.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+            </figure>
           </div>
           @if (canWriteSecurity)
           <form method="POST" action="/api/security/mode" class="flight-form">
@@ -818,7 +829,10 @@ onMount(() => {
         <h2 class="mt-8 mb-0 text-[1.15rem]">{t:securityConsole.lookUpTitle}</h2>
 
         <details class="mt-4 console-panel console-fold">
-          <summary><h2 class="console-panel-title">{t:securityConsole.sensorsTitle}</h2></summary>
+          <summary>
+            <h2 class="console-panel-title">{t:securityConsole.sensorsTitle}</h2>
+            <span class="console-panel-meta telemetry">{{ overview.sensors.length }}</span>
+          </summary>
           @if (overview.sensors.length > 0)
             <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.sensorsTitle}">
               <table class="console-table">
@@ -959,7 +973,10 @@ onMount(() => {
 
         @if (canWriteSecurity)
         <details id="permits" class="mt-4 console-panel console-fold">
-          <summary><h2 class="console-panel-title">{t:securityConsole.permitsTitle}</h2></summary>
+          <summary>
+            <h2 class="console-panel-title">{t:securityConsole.permitsTitle}</h2>
+            <span class="console-panel-meta telemetry">{{ donePermitChecks }} / {{ requiredPermitChecks.length }}</span>
+          </summary>
           <ul class="mt-3 check-list">
             @foreach (permitChecks as check)
               <li class="{{ check.done ? 'is-done' : check.optional ? 'is-optional' : 'is-open' }}">
@@ -1032,7 +1049,10 @@ onMount(() => {
         @endif
 
         <details class="mt-4 console-panel console-fold">
-          <summary><h2 class="console-panel-title">{t:securityConsole.historyTitle}</h2></summary>
+          <summary>
+            <h2 class="console-panel-title">{t:securityConsole.historyTitle}</h2>
+            <span class="console-panel-meta telemetry">{{ historyIncidents.length }}</span>
+          </summary>
           @if (historyIncidents.length > 0)
             <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.historyTitle}">
               <table class="console-table">
@@ -1086,9 +1106,14 @@ onMount(() => {
         </details>
 
         @if (canWriteSecurity)
-        <details class="mt-4 console-panel console-fold" @if (emergencyPasses.length) open @endif>
-          <summary><h2 id="emergency-pass-title" class="console-panel-title">{t:securityConsole.emergencyPassTitle}</h2></summary>
-          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{t:securityConsole.emergencyPassIntro}</p>
+        <details class="mt-4 console-panel console-fold" @if (emergencyPasses.length > 0) open @endif>
+          <summary>
+            <h2 id="emergency-pass-title" class="console-panel-title">{t:securityConsole.emergencyPassTitle}</h2>
+            @if (emergencyPasses.length > 0)
+              <span class="state-tag state-active telemetry">{{ emergencyPasses.length }}</span>
+            @endif
+          </summary>
+          <p class="mt-2 text-[0.95rem] text-[var(--text-3)]">{t:securityConsole.emergencyPassIntro}</p>
           @if (emergencyPasses.length > 0)
             <ul class="m-0 mt-3 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
               @foreach (emergencyPasses as activePass)
@@ -1165,9 +1190,12 @@ onMount(() => {
         </details>
         @endif
 
-        <details class="mt-4 console-panel console-fold">
-          <summary><h2 class="console-panel-title">{t:securityConsole.regionalTitlePlain}</h2></summary>
-          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
+        <details class="mt-4 console-panel console-fold" @if (regionalFeed.advisories.length > 0) open @endif>
+          <summary>
+            <h2 class="console-panel-title">{t:securityConsole.regionalTitlePlain}</h2>
+            <span class="console-panel-meta telemetry">{{ regionalFeed.advisories.length }}</span>
+          </summary>
+          <p class="mt-2 text-[0.95rem] text-[var(--text-3)]">
             {t:securityConsole.regionalBody}
           </p>
           @if (!watchLocated)
@@ -1221,9 +1249,14 @@ onMount(() => {
         <h2 class="mt-8 mb-0 text-[1.15rem]">{t:securityConsole.papersTitle}</h2>
         <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-2)]">{t:securityConsole.papersNote}</p>
 
-        <details class="mt-4 console-panel console-fold">
-          <summary><h2 class="console-panel-title">{t:securityConsole.killSwitchTitle}</h2></summary>
-          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
+        <details class="mt-4 console-panel console-fold" @if (hasPausedKillSwitch) open @endif>
+          <summary>
+            <h2 class="console-panel-title">{t:securityConsole.killSwitchTitle}</h2>
+            @if (hasPausedKillSwitch)
+              <span class="state-tag state-requested">{t:securityConsole.ksPaused}</span>
+            @endif
+          </summary>
+          <p class="mt-2 text-[0.95rem] text-[var(--text-3)]">
             {{ killSwitchIntro }}
           </p>
           <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
@@ -1248,9 +1281,12 @@ onMount(() => {
           </ul>
         </details>
 
-        <div class="grid gap-4 mt-4">
+        <div class="grid gap-4 md:grid-cols-2 mt-4">
           <details class="console-panel console-fold">
-            <summary><h2 class="console-panel-title">{t:securityConsole.edgeTitle} ({{ enrolledDevices.length }})</h2></summary>
+            <summary>
+              <h2 class="console-panel-title">{t:securityConsole.edgeTitle}</h2>
+              <span class="console-panel-meta telemetry">{{ enrolledDevices.length }}</span>
+            </summary>
             <p :if="bootstrapError()" role="alert" class="mt-2 console-banner console-banner-error">{{ bootstrapError() }}</p>
             <p :if="bootstrapTokenValue()" role="status" class="sr-only">{t:securityConsole.bootstrapTokenIssued} {{ bootstrapExpiresAt() }}</p>
             <div :if="bootstrapTokenValue()" class="mt-2 p-3 bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[var(--r-sm)]">
@@ -1313,7 +1349,7 @@ onMount(() => {
           <details class="console-panel console-fold">
             <summary>
               <h2 class="console-panel-title">{t:securityConsole.auditTitle}</h2>
-              <span class="console-panel-meta">{{ holdingAuditEntries.length }}</span>
+              <span class="console-panel-meta telemetry">{{ holdingAuditEntries.length }}</span>
             </summary>
             @if (holdingAuditEntries.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
@@ -1330,7 +1366,7 @@ onMount(() => {
           </details>
         </div>
 
-        <details class="mt-4 console-panel console-fold">
+        <details class="mt-4 console-panel console-fold" @if (breakGlassGrants.length > 0) open @endif>
           <summary>
             <h2 class="console-panel-title">{t:securityConsole.governanceTitle}</h2>
             @if (insuranceReport)
@@ -1470,7 +1506,7 @@ onMount(() => {
         </details>
 
         @if (complianceScorecard)
-        <details id="regulatory-compliance" class="mt-4 console-panel console-fold">
+        <details id="regulatory-compliance" class="mt-4 console-panel console-fold" @if (hasOpenComplianceWork) open @endif>
           <summary>
             <h2 class="console-panel-title">{t:securityConsole.complianceTitle}</h2>
             @if (complianceScorecard.overallScore !== null)

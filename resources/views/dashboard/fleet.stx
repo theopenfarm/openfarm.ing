@@ -198,16 +198,23 @@ onDestroy(() => {
 
       <div class="console-body">
         @include('staff-view.stx')
-        <header class="flex flex-wrap gap-4 items-start justify-between console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:fleetConsole.title}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
-              {{ fleetLede }}
-            </p>
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:fleetConsole.title}</h1>
+              <p class="mt-1 max-w-[54ch] text-[0.95rem] text-[var(--text-3)]">
+                {{ fleetLede }}
+              </p>
+            </div>
+            @if (primaryFarmId <= 0)
+              <div class="flex flex-wrap gap-2">
+                <a href="/dashboard" class="flight-submit">{t:fleetConsole.createHoldingFirst}</a>
+              </div>
+            @endif
           </div>
-          @if (primaryFarmId <= 0)
-            <a href="/dashboard" class="flight-submit">{t:fleetConsole.createHoldingFirst}</a>
-          @endif
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/drone-flight.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (fleetOk)
@@ -335,6 +342,7 @@ onDestroy(() => {
 
         <section class="mt-4 console-panel">
               <h2 class="console-panel-title">{t:fleetConsole.ticketsTitle} ({{ contractorTickets.length + ticketList.hidden }})</h2>
+              <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">{t:fleetConsole.ticketsIntro}</p>
             @if (contractorTickets.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
                 @foreach (contractorTickets as tk)
@@ -444,13 +452,14 @@ onDestroy(() => {
             @endif
         </section>
 
-        <details id="easa-occurrences" class="mt-4 console-panel console-fold">
-          <summary><h2 class="console-panel-title">{t:fleetConsole.easaOccTitle}</h2></summary>
+        <details id="easa-occurrences" class="mt-4 console-panel console-fold" @if (easaOccurrences.length > 0) open @endif>
+          <summary>
+            <h2 class="console-panel-title">{t:fleetConsole.easaOccTitle}</h2>
+            <span class="console-panel-meta">{{ easaOccurrences.length + occurrenceList.hidden }}</span>
+          </summary>
           <div class="flex flex-wrap gap-2 mt-3">
-            @if (primaryFarmId > 0)
-              @if (canReadSecurity)
-                <a href="/api/fleet/occurrences?farm={{ primaryFarmId }}&amp;format=eccairs" data-stx-no-router download class="capability-button">{t:fleetConsole.easaOccExportEccairs}</a>
-              @endif
+            @if (primaryFarmId > 0 && canReadSecurity)
+              <a href="/api/fleet/occurrences?farm={{ primaryFarmId }}&amp;format=eccairs" data-stx-no-router download class="capability-button">{t:fleetConsole.easaOccExportEccairs}</a>
             @endif
           </div>
           @if (easaOccurrences.length === 0)

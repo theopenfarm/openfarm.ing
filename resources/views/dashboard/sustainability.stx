@@ -213,13 +213,28 @@ onDestroy(() => {
         </div>
 
         @endif
-        <header class="flex flex-wrap gap-4 items-start justify-between console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:sustainabilityConsole.title}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
-              {{ farm.name }} · @if (ledger.coverageVerified) {{ unsprayedLine }} @else {t:sustainabilityConsole.coverageInsufficient} @endif · @if (ledger.duengeverordnungCompliant) {t:sustainabilityConsole.duevCompliant} @else {t:sustainabilityConsole.duevCheckRequired} @endif
-            </p>
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:sustainabilityConsole.title}</h1>
+              <p class="mt-1 max-w-[54ch] text-[0.95rem] text-[var(--text-3)]">
+                {{ farm.name }} · @if (ledger.coverageVerified) {{ unsprayedLine }} @else {t:sustainabilityConsole.coverageInsufficient} @endif · @if (ledger.duengeverordnungCompliant) {t:sustainabilityConsole.duevCompliant} @else {t:sustainabilityConsole.duevCheckRequired} @endif
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2 no-print">
+              <a href="/api/sustainability?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="flight-submit">{t:sustainabilityConsole.exportCapCsv}</a>
+              @if (canReadJournal)
+                <a href="/api/compliance/spray-journal?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:sustainabilityConsole.exportSprayJournal}</a>
+                <a href="/api/compliance/spray-journal?farm={{ farm.id }}&amp;format=json" data-stx-no-router download class="capability-button">{t:sustainabilityConsole.exportSprayJournalJson}</a>
+              @endif
+              @if (canExportCompliance)
+                <a href="/api/compliance/export?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:sustainabilityConsole.downloadCompliancePack}</a>
+              @endif
+            </div>
           </div>
+          <figure class="m-0 console-head-bleed-art no-print" aria-hidden="true">
+            <img src="/images/illustrations/weather-wind.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (sprayJournalAuditBanner)

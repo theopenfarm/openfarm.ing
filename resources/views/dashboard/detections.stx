@@ -191,11 +191,23 @@ onDestroy(() => {
 
       <div class="console-body">
         @include('staff-view.stx')
-        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.detections}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }} · {{ openCountText }} · {{ resolvedCountText }}</p>
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.detections}</h1>
+              <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }} · {{ openCountText }} · {{ resolvedCountText }}</p>
+              <p class="mt-1 max-w-[54ch] text-[0.85rem] text-[var(--text-2)]">{t:detections.lede}</p>
+            </div>
+            @if (canExport)
+              <div class="flex flex-wrap gap-2 items-center">
+                <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:detections.exportCsv}</a>
+                <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=geojson" data-stx-no-router download class="capability-button">{t:detections.exportGeojson}</a>
+              </div>
+            @endif
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/fields-pasture.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (detOk)

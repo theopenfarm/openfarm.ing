@@ -70,29 +70,36 @@ const transactions = rawTransactions.flatMap(tx => {
 
 @if (farmer)
   <section class="mx-auto px-4 py-8 max-w-[1240px]">
-    <header class="console-head">
-      <div>
-        <h1 class="text-[1.6rem] sm:text-[1.9rem]">{t:myTrees.title}</h1>
-        <p class="mt-1 text-[0.9rem] text-[var(--text-2)]">{t:myTrees.subtitle}</p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <a href="/trees" class="btn btn-primary">{t:myTrees.adoptAnother}</a>
-        <a href="/dashboard/notifications#channels" class="btn btn-ghost">
-          <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
-          {t:myTrees.alertsBtn}
-        </a>
-        @if (adoptions.length > 0)
-          <a href="/api/trees/calendar.ics" class="btn btn-ghost">
-            <i class="i-hugeicons-calendar-03" aria-hidden="true"></i>
-            {t:myTrees.downloadCalendar}
+    <header class="console-head @if (adoptions.length > 0) console-head-bleed @endif">
+      <div class="grid gap-3 min-w-0">
+        <div>
+          <h1 class="text-[1.6rem] sm:text-[1.9rem]">{t:myTrees.title}</h1>
+          <p class="mt-1 max-w-[54ch] text-[0.9rem] text-[var(--text-2)]">{t:myTrees.subtitle}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a href="/trees" class="btn btn-primary">{t:myTrees.adoptAnother}</a>
+          <a href="/dashboard/notifications#channels" class="btn btn-ghost">
+            <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
+            {t:myTrees.alertsBtn}
           </a>
-        @endif
-        @if (billingStatus.stripeConfigured && hasStripeSubscription)
-          <form method="POST" action="/api/trees/billing-portal">
-            <button type="submit" class="btn btn-ghost">{t:trees.manageBilling}</button>
-          </form>
-        @endif
+          @if (adoptions.length > 0)
+            <a href="/api/trees/calendar.ics" class="btn btn-ghost">
+              <i class="i-hugeicons-calendar-03" aria-hidden="true"></i>
+              {t:myTrees.downloadCalendar}
+            </a>
+          @endif
+          @if (billingStatus.stripeConfigured && hasStripeSubscription)
+            <form method="POST" action="/api/trees/billing-portal">
+              <button type="submit" class="btn btn-ghost">{t:trees.manageBilling}</button>
+            </form>
+          @endif
+        </div>
       </div>
+      @if (adoptions.length > 0)
+        <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+          <img src="/images/illustrations/orchard-trees.webp" alt="" width="960" height="540" decoding="async">
+        </figure>
+      @endif
     </header>
 
     @if (ok === 'canceled')
@@ -211,10 +218,17 @@ const transactions = rawTransactions.flatMap(tx => {
         @endforeach
       </div>
     @else
-      <section class="mt-6 console-panel">
-        <h2 class="console-panel-title">{t:myTrees.emptyTitle}</h2>
-        <p class="mt-2 console-empty">{t:myTrees.emptyBody}</p>
-        <a href="/trees" class="mt-4 btn btn-primary">{t:myTrees.browseTrees}</a>
+      <section class="mt-6 console-empty-art">
+        <div class="relative z-10 grid gap-2 max-w-[44ch]">
+          <h2 class="console-panel-title">{t:myTrees.emptyTitle}</h2>
+          <p>{t:myTrees.emptyBody}</p>
+          <div class="mt-2">
+            <a href="/trees" class="btn btn-primary">{t:myTrees.browseTrees}</a>
+          </div>
+        </div>
+        <figure class="m-0 console-empty-art-bg" aria-hidden="true">
+          <img src="/images/illustrations/orchard-trees.webp" alt="" width="960" height="540" loading="lazy" decoding="async">
+        </figure>
       </section>
     @endif
 

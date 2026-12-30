@@ -161,7 +161,7 @@ const summaryText = [
   ...(canSeeAnySecurity ? [incidentsText] : []),
 ].join(' · ')
 const benchmarkTitleText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkTitle, { minK: benchmarkPolicy.minK })
-const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkBody, { minK: benchmarkPolicy.minK, epsilon: benchmarkPolicy.epsilon })
+const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkBody, { minK: benchmarkPolicy.minK })
 const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkNone, { minK: benchmarkPolicy.minK })
 const staffPortfolio = portfolioRows.some(row => row.accessVia === 'staff')
 </script>
@@ -194,21 +194,26 @@ onDestroy(() => {
       @include('dashboard-rail.stx')
 
       <div class="console-body">
-        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:portfolioConsole.title}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
-              {{ summaryText }}
-            </p>
-          </div>
-          <div class="flex flex-wrap gap-2">
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:portfolioConsole.title}</h1>
+              <p class="mt-1 max-w-[54ch] text-[0.95rem] text-[var(--text-3)]">
+                {{ summaryText }}
+              </p>
+            </div>
             @if (canSupportView)
-              <a href="#support-view" class="console-chip console-chip-link">
-                <i class="i-hugeicons-user" aria-hidden="true"></i>
-                <span>{t:impersonation.jumpLink}</span>
-              </a>
+              <div class="flex flex-wrap gap-2">
+                <a href="#support-view" class="console-chip console-chip-link">
+                  <i class="i-hugeicons-user" aria-hidden="true"></i>
+                  <span>{t:impersonation.jumpLink}</span>
+                </a>
+              </div>
             @endif
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/staff-operations.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (portfolioNotice)

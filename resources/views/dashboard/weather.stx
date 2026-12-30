@@ -93,27 +93,33 @@ const nextFrostText = nextFrost
 
       <div class="console-body">
         @include('staff-view.stx')
-        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
-          <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.weather}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }}@if (plan.selected) · {{ plan.selected.name }}@endif</p>
-          </div>
-          <div class="flex flex-wrap gap-2 items-end">
+        <header class="console-head console-head-bleed">
+          <div class="grid gap-3 min-w-0">
+            <div>
+              <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.weather}</h1>
+              <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }}@if (plan.selected) · {{ plan.selected.name }}@endif</p>
+              <p class="mt-1 max-w-[54ch] text-[0.85rem] text-[var(--text-2)]">{t:weatherConsole.lede}</p>
+            </div>
             @if (plan.fields.length > 1)
-              <form method="GET" class="flex flex-wrap gap-2 items-end">
-                <input type="hidden" name="farm" value="{{ farm.id }}">
-                <label class="text-[0.95rem]">
-                  <span class="block mb-1">{t:dashboard.field}</span>
-                  <select name="field" class="flight-input">
-                    @foreach (plan.fields as field)
-                      <option value="{{ field.id }}" @if (plan.selected && plan.selected.id === field.id) selected @endif>{{ field.name }}</option>
-                    @endforeach
-                  </select>
-                </label>
-                <button type="submit" class="capability-button">{t:weatherConsole.show}</button>
-              </form>
+              <div class="flex flex-wrap gap-2 items-end">
+                <form method="GET" class="flex flex-wrap gap-2 items-end">
+                  <input type="hidden" name="farm" value="{{ farm.id }}">
+                  <label class="text-[0.95rem]">
+                    <span class="block mb-1">{t:dashboard.field}</span>
+                    <select name="field" class="flight-input">
+                      @foreach (plan.fields as field)
+                        <option value="{{ field.id }}" @if (plan.selected && plan.selected.id === field.id) selected @endif>{{ field.name }}</option>
+                      @endforeach
+                    </select>
+                  </label>
+                  <button type="submit" class="capability-button">{t:weatherConsole.show}</button>
+                </form>
+              </div>
             @endif
           </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/weather-wind.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
         @if (nextFrostText)
           <p role="status" class="flex flex-wrap gap-2 items-center justify-between mt-3 console-banner console-banner-error">
