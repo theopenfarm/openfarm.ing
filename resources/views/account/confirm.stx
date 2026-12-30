@@ -31,15 +31,20 @@ const reason = ['missing', 'wrong', 'locked'].includes(rawReason) ? rawReason : 
 
 @section('content')
 
-<section class="mx-auto pb-16 pt-7 px-5 sm:pb-24 sm:pt-14 md:pt-20 max-w-[1240px]">
-  <div class="grid gap-8 lg:gap-x-20 lg:grid-cols-[1fr_0.9fr]">
-    <div>
-      <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
-      <h1 class="mt-3.5 sm:mt-4 max-w-[15ch] leading-[1.07] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:auth.confirmTitle}</h1>
-      <p class="mt-4 sm:mt-5 max-w-[46ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{t:auth.confirmLede}</p>
+<section class="mx-auto pb-16 pt-7 px-5 sm:pb-20 sm:pt-12 md:pt-14 max-w-[1040px]">
+  <div class="grid gap-6 lg:gap-8 lg:grid-cols-[1.05fr_0.95fr] items-stretch">
+    <div class="auth-showcase">
+      <figure class="m-0 auth-showcase-art" aria-hidden="true">
+        <img src="/images/illustrations/account-farmhouse.webp" alt="" width="960" height="540" decoding="async">
+      </figure>
+      <div class="auth-showcase-body">
+        <p class="font-semibold text-[0.76rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
+        <h1 class="mt-2.5 max-w-[16ch] leading-[1.08] text-[1.85rem] sm:text-[2.25rem] lg:text-[2.45rem]">{t:auth.confirmTitle}</h1>
+        <p class="mt-3 max-w-[44ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:auth.confirmLede}</p>
+      </div>
     </div>
 
-    <div class="p-5 sm:p-7 md:p-9 h-fit bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <div class="p-5 sm:p-7 md:p-8 flex flex-col justify-center bg-[var(--panel)] border border-[var(--line)] rounded-[14px]">
       @if (!farmer)
         <a href="/login" class="w-full btn btn-primary">{t:auth.signIn}</a>
       @else
@@ -54,16 +59,16 @@ const reason = ['missing', 'wrong', 'locked'].includes(rawReason) ? rawReason : 
             @if (needsCode)
               <div class="grid gap-2">
                 <label for="code" class="font-semibold text-[0.88rem]">{t:twoFactorSetup.currentCodeLabel}</label>
-                <input id="code" name="code" type="text" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" required
+                <input id="code" name="code" type="text" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" required placeholder="123456"
                   @if (reason) aria-invalid="true" aria-describedby="auth-error" @endif
-                  class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
+                  class="px-3.5 py-2.5 w-full font-mono text-[1rem] text-[var(--text)] placeholder:text-[var(--text-3)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
               </div>
             @else
               <div class="grid gap-2">
                 <label for="password" class="font-semibold text-[0.88rem]">{t:auth.password}</label>
-                <input id="password" name="password" type="password" autocomplete="current-password" required
+                <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="{t:auth.passwordPlaceholder}"
                   @if (reason) aria-invalid="true" aria-describedby="auth-error" @endif
-                  class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
+                  class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] placeholder:text-[var(--text-3)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
               </div>
             @endif
             <button type="submit" class="w-full btn btn-primary">{t:auth.confirmSubmit}</button>

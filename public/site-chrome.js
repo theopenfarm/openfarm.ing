@@ -1150,12 +1150,43 @@
   })
   window.addEventListener('popstate', syncWorkspace)
 
+  function bindPasswordToggles() {
+    const showLabel = document.body.getAttribute('data-show-password') || 'Show'
+    const hideLabel = document.body.getAttribute('data-hide-password') || 'Hide'
+    document.querySelectorAll('input[type="password"]').forEach((input) => {
+      if (!(input instanceof HTMLInputElement) || input.dataset.pwBound === '1') return
+      const parent = input.parentNode
+      if (!parent) return
+      input.dataset.pwBound = '1'
+      const wrap = document.createElement('span')
+      wrap.className = 'of-pw-wrap'
+      parent.insertBefore(wrap, input)
+      wrap.appendChild(input)
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'of-pw-toggle'
+      btn.setAttribute('aria-pressed', 'false')
+      btn.setAttribute('aria-label', showLabel)
+      btn.textContent = showLabel
+      btn.addEventListener('click', () => {
+        const revealed = input.type === 'text'
+        input.type = revealed ? 'password' : 'text'
+        btn.setAttribute('aria-pressed', revealed ? 'false' : 'true')
+        btn.setAttribute('aria-label', revealed ? showLabel : hideLabel)
+        btn.textContent = revealed ? showLabel : hideLabel
+        input.focus()
+      })
+      wrap.appendChild(btn)
+    })
+  }
+
   function initChrome() {
     syncWorkspace()
     setMobileNavOpen(false)
     openLinkedFold()
     bindMobileMenu()
     bindMegaMenus()
+    bindPasswordToggles()
     bindNotificationBell()
     bindNotificationInboxFilter()
     bindKeyboardShortcutsModal()

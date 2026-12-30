@@ -6,7 +6,7 @@
   </label>
   <label class="grid gap-1.5 text-[1rem]">
     <span>{t:dashboard.howBig}</span>
-    <input type="number" inputmode="decimal" step="0.1" min="0" max="100000" name="hectares" required class="flight-input">
+    <input type="number" inputmode="decimal" step="0.1" min="0" max="100000" name="hectares" required placeholder="45" class="flight-input">
   </label>
   <label class="grid gap-1.5 text-[1rem]">
     <span>{t:dashboard.whereOptional}</span>
@@ -21,7 +21,7 @@
       </label>
       <label class="grid gap-1.5 text-[1rem]">
         <span>{t:dashboard.firstParcelHectares}</span>
-        <input type="number" inputmode="decimal" step="0.01" min="0.01" name="first_field_hectares" class="flight-input">
+        <input type="number" inputmode="decimal" step="0.01" min="0.01" name="first_field_hectares" placeholder="12.5" class="flight-input">
       </label>
       <label class="grid gap-1.5 text-[1rem]">
         <span>{t:dashboard.primaryCrop}</span>

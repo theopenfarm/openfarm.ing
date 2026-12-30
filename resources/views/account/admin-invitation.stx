@@ -37,8 +37,13 @@ const errorText = {
 
 @section('content')
 
-<section class="mx-auto pb-20 pt-8 px-5 sm:pt-14 max-w-[720px]">
-  <h1 class="leading-[1.08] text-[1.9rem] sm:text-[2.4rem]">{t:staffAccess.pageTitle}</h1>
+<section class="mx-auto pb-20 pt-8 px-5 sm:pt-14 max-w-[780px]">
+  <header class="console-head console-head-bleed">
+    <h1 class="leading-[1.08] text-[1.7rem] sm:text-[2.1rem]">{t:staffAccess.pageTitle}</h1>
+    <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+      <img src="/images/illustrations/staff-operations.webp" alt="" width="960" height="540" decoding="async">
+    </figure>
+  </header>
 
   @if (errorText)
     <p role="alert" class="mt-6 console-banner console-banner-error">{{ errorText }}</p>

@@ -71,15 +71,38 @@ onDestroy(() => {
 
 @section('content')
 
-<section class="mx-auto pb-16 pt-7 px-5 sm:pb-24 sm:pt-14 md:pt-20 max-w-[1240px]">
-  <div class="grid gap-8 lg:gap-x-20 lg:gap-y-8 lg:grid-cols-[1fr_0.9fr]">
-    <div>
-      <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
-      <h1 class="mt-3.5 sm:mt-4 max-w-[15ch] leading-[1.07] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:auth.signInTitle}</h1>
-      <p class="mt-4 sm:mt-5 max-w-[46ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{t:auth.signInLede}</p>
+<section class="mx-auto pb-16 pt-7 px-5 sm:pb-20 sm:pt-12 md:pt-14 max-w-[1080px]">
+  <div class="grid gap-6 lg:gap-8 lg:grid-cols-[1.05fr_0.95fr] items-stretch">
+    <div class="auth-showcase">
+      <figure class="m-0 auth-showcase-art" aria-hidden="true">
+        <img src="/images/illustrations/farm-welcome.webp" alt="" width="960" height="540" decoding="async">
+      </figure>
+      <div class="auth-showcase-body">
+        <p class="font-semibold text-[0.76rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
+        <h1 class="mt-2.5 max-w-[16ch] leading-[1.08] text-[1.85rem] sm:text-[2.25rem] lg:text-[2.45rem]">{t:auth.signInTitle}</h1>
+        <p class="mt-3 max-w-[44ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:auth.signInLede}</p>
+
+        <ul class="mt-6 p-0 list-none border-[var(--line)] border-l-2">
+          <li class="relative pb-4 pl-6">
+            <span class="absolute left-[-0.38rem] top-[0.42rem] h-2.5 w-2.5 bg-[var(--accent)] rounded-[5px]"></span>
+            <p class="font-semibold text-[0.93rem]">{t:auth.point1}</p>
+            <p class="mt-0.5 leading-relaxed text-[0.86rem] text-[var(--text-2)]">{t:auth.point1Body}</p>
+          </li>
+          <li class="relative pb-4 pl-6">
+            <span class="absolute left-[-0.38rem] top-[0.42rem] h-2.5 w-2.5 bg-[var(--accent)] rounded-[5px]"></span>
+            <p class="font-semibold text-[0.93rem]">{t:auth.point2}</p>
+            <p class="mt-0.5 leading-relaxed text-[0.86rem] text-[var(--text-2)]">{t:auth.point2Body}</p>
+          </li>
+          <li class="relative pl-6">
+            <span class="absolute left-[-0.38rem] top-[0.42rem] h-2.5 w-2.5 bg-[var(--accent)] rounded-[5px]"></span>
+            <p class="font-semibold text-[0.93rem]">{t:auth.point3}</p>
+            <p class="mt-0.5 leading-relaxed text-[0.86rem] text-[var(--text-2)]">{t:auth.point3Body}</p>
+          </li>
+        </ul>
+      </div>
     </div>
 
-    <div class="lg:col-start-2 lg:row-span-2 lg:row-start-1 p-5 sm:p-7 md:p-9 h-fit bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <div class="p-5 sm:p-7 md:p-8 flex flex-col justify-center bg-[var(--panel)] border border-[var(--line)] rounded-[14px]">
       @if (farmer)
         <h2 class="text-[1.25rem]">{t:auth.alreadyIn}</h2>
         <p class="mt-3 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ farmer.email }}</p>
@@ -121,16 +144,16 @@ onDestroy(() => {
             @include('form-refusal.stx')
             <div class="grid gap-2">
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
-              <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email"
+              <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email" placeholder="{t:auth.emailPlaceholder}"
                 @if (reason && !reason.startsWith('2fa')) aria-invalid="true" aria-describedby="auth-error" @endif
-                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] placeholder:text-[var(--text-3)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
             </div>
 
             <div class="grid gap-2">
               <label for="password" class="font-semibold text-[0.88rem]">{t:auth.password}</label>
-              <input id="password" name="password" type="password" required autocomplete="current-password"
+              <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="{t:auth.passwordPlaceholder}"
                 @if (reason === 'failed' || reason === 'locked') aria-invalid="true" aria-describedby="auth-error" @endif
-                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] placeholder:text-[var(--text-3)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
             </div>
 
             <button type="submit" class="w-full btn btn-primary"><span class="submit-idle">{t:auth.signIn}</span><span class="submit-pending">{t:auth.signingIn}</span></button>
@@ -141,16 +164,7 @@ onDestroy(() => {
         </form>
 
           <p class="mt-6 text-[0.78rem] text-[var(--text-3)] text-center">{t:auth.orContinue}</p>
-          <div class="grid gap-2.5 mt-3">
-              <a href="/api/auth/google/redirect{{ nextQuery }}" data-stx-no-router class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-                <i class="text-[1.1rem] i-hugeicons-google" aria-hidden="true"></i>
-                {t:auth.google}
-              </a>
-              <a href="/api/auth/apple/redirect{{ nextQuery }}" data-stx-no-router class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-                <i class="text-[1.1rem] i-hugeicons-apple" aria-hidden="true"></i>
-                {t:auth.apple}
-              </a>
-          </div>
+          @include('social-auth-buttons.stx', { nextQuery })
 
           <p class="mt-3 text-[0.78rem] text-[var(--text-3)]">{t:auth.socialNote}</p>
 
@@ -158,26 +172,6 @@ onDestroy(() => {
           {t:auth.noAccount} <a href="/register{{ nextQuery }}" class="font-semibold text-[var(--accent)]">{t:auth.signUp}</a>
         </p>
       @endif
-    </div>
-
-    <div class="lg:col-start-1">
-      <ul class="mt-2 p-0 lg:mt-0 list-none border-[var(--line)] border-l-2">
-        <li class="relative pb-6 pl-7">
-          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
-          <p class="font-semibold text-[0.97rem]">{t:auth.point1}</p>
-          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point1Body}</p>
-        </li>
-        <li class="relative pb-6 pl-7">
-          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
-          <p class="font-semibold text-[0.97rem]">{t:auth.point2}</p>
-          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point2Body}</p>
-        </li>
-        <li class="relative pl-7">
-          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
-          <p class="font-semibold text-[0.97rem]">{t:auth.point3}</p>
-          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point3Body}</p>
-        </li>
-      </ul>
     </div>
   </div>
 </section>

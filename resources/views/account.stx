@@ -195,23 +195,28 @@ onDestroy(() => {
     <div class="console-shell">
       @include('dashboard-rail.stx')
       <div class="console-body">
-        <header class="console-head account-head">
-          <div class="flex gap-4 items-center min-w-0">
-            <span class="of-avatar" aria-hidden="true">{{ accountInitials }}</span>
-            <div class="min-w-0">
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{{ farmer.name }}</h1>
-            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farmer.email }}</p>
+        <header class="console-head console-head-bleed account-head">
+          <div class="grid gap-3 min-w-0">
+            <div class="flex gap-4 items-center min-w-0">
+              <span class="of-avatar" aria-hidden="true">{{ accountInitials }}</span>
+              <div class="min-w-0">
+                <h1 class="text-[1.5rem] sm:text-[1.75rem]">{{ farmer.name }}</h1>
+                <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farmer.email }}</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+              <a id="privacy" href="/api/account/gdpr-export" data-stx-no-router class="capability-button">
+                {t:account.gdprExportBtn}
+              </a>
+              <form method="post" action="/api/auth/sign-out">
+                <button type="submit" class="capability-button">{t:auth.signOut}</button>
+              </form>
             </div>
           </div>
 
-          <div class="flex flex-wrap gap-2 items-center">
-            <a id="privacy" href="/api/account/gdpr-export" data-stx-no-router class="capability-button">
-              {t:account.gdprExportBtn}
-            </a>
-            <form method="post" action="/api/auth/sign-out">
-              <button type="submit" class="capability-button">{t:auth.signOut}</button>
-            </form>
-          </div>
+          <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+            <img src="/images/illustrations/account-farmhouse.webp" alt="" width="960" height="540" decoding="async">
+          </figure>
         </header>
 
         @if (acctOk)
@@ -255,13 +260,13 @@ onDestroy(() => {
               @include('form-refusal.stx')
               <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.newEmail}</span>
-                <input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" maxlength="254" required
+                <input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" maxlength="254" required placeholder="{t:auth.emailPlaceholder}"
                   @if (errKey === 'email_invalid' || errKey === 'email_same') aria-invalid="true" @endif
                   class="w-full flight-input">
               </label>
               <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.currentPassword}</span>
-                <input type="password" name="password" autocomplete="current-password" required
+                <input type="password" name="password" autocomplete="current-password" required placeholder="{t:auth.passwordPlaceholder}"
                   @if (errKey === 'email_password') aria-invalid="true" @endif
                   class="w-full flight-input">
               </label>
@@ -279,19 +284,19 @@ onDestroy(() => {
               @include('form-refusal.stx')
               <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.currentPassword}</span>
-                <input type="password" name="current_password" autocomplete="current-password" required
+                <input type="password" name="current_password" autocomplete="current-password" required placeholder="{t:auth.passwordPlaceholder}"
                   @if (errKey === 'password_current') aria-invalid="true" @endif
                   class="w-full flight-input">
               </label>
               <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.newPassword}</span>
-                <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required
+                <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="{t:auth.newPasswordPlaceholder}"
                   @if (passwordRefused) aria-invalid="true" @endif
                   class="w-full flight-input">
               </label>
               <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.repeatPassword}</span>
-                <input type="password" name="password_confirmation" autocomplete="new-password" minlength="8" maxlength="128" required
+                <input type="password" name="password_confirmation" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="{t:auth.newPasswordPlaceholder}"
                   @if (errKey === 'password_mismatch') aria-invalid="true" @endif
                   class="w-full flight-input">
               </label>
@@ -352,7 +357,7 @@ onDestroy(() => {
                     <option value="" selected>{t:contact.chooseOperation}</option>
                   @endif
                   @if (segmentRecorded)
-                    <option value="{{ segmentRecorded }}" selected>{{ segmentRecorded.replaceAll('-', ' ') }}</option>
+                    <option value="{{ segmentRecorded }}" selected>{{ segmentRecorded.replaceAll('-', ' ').replace(/^\w/, c => c.toUpperCase()) }}</option>
                   @endif
                   @foreach (segmentOptions as option)
                     <option value="{{ option.value }}" @if (option.value === farmSegment) selected @endif>{{ option.label }}</option>
@@ -418,11 +423,19 @@ onDestroy(() => {
         </div>
         @endif
 
-        <section class="mt-4 console-panel">
-          <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div class="grid gap-4 lg:grid-cols-2 items-start mt-4">
+        <section class="console-panel">
+          <div class="grid gap-3">
             <div>
-              <h2 class="console-panel-title">{t:account.cryptoTitle}</h2>
-              <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-3)]">
+              <div class="flex flex-wrap gap-2 items-center">
+                <h2 class="console-panel-title">{t:account.cryptoTitle}</h2>
+                @if (deleteNeedsCode)
+                  <span class="state-tag state-active">{t:staffAccess.twoFactorOn}</span>
+                @else
+                  <span class="state-tag">{t:staffAccess.twoFactorOff}</span>
+                @endif
+              </div>
+              <p class="m-0 mt-1.5 text-[0.95rem] text-[var(--text-2)]">
                 {t:account.cryptoDesc}
               </p>
             </div>
@@ -432,36 +445,37 @@ onDestroy(() => {
             </div>
           </div>
           @if (ownFarm)
-          <details class="mt-4 console-fold">
-          <summary class="font-semibold text-[1rem]">{t:account.techDetails}</summary>
-          <dl class="grid gap-4 sm:grid-cols-3 mt-4">
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.keyTransparencyLabel}</dt>
-              <dd class="ml-0 mt-1 font-semibold text-[1.02rem]">
-                {{ strings.countText(keyTransparency.epochCount, copy.account.keyTransparencyEpochsOne, copy.account.keyTransparencyEpochsOther) }} · @if (keyTransparency.valid) {t:account.keyTransparencyVerified} @else {t:account.keyTransparencyAlert} @endif
-              </dd>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.merkleAuditLabel}</dt>
-              <dd class="ml-0 mt-1 font-mono font-semibold text-[1rem]">
-                @if (accountMerkle) {{ accountMerkle.root.slice(0, 16) }} ({{ strings.countText(accountMerkle.leafCount, copy.account.merkleAuditLeavesOne, copy.account.merkleAuditLeavesOther) }}) @else {t:account.merkleAuditPending} @endif
-              </dd>
-            </div>
-            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.gdprIntegrityLabel}</dt>
-              <dd class="ml-0 mt-1 font-semibold text-[1.02rem]">
-                @if (securityAuditChain.valid) {t:account.gdprIntegrityValid} @else {t:account.gdprIntegrityReview} @endif
-              </dd>
-            </div>
-          </dl>
+          <details class="mt-4 pt-3 border-t border-[var(--line-soft)] console-fold" @if (!keyTransparency.valid || !securityAuditChain.valid) open @endif>
+            <summary class="font-semibold text-[1rem]">{t:account.techDetails}</summary>
+            <dl class="grid gap-3 sm:grid-cols-3 mt-4">
+              <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.keyTransparencyLabel}</dt>
+                <dd class="ml-0 mt-1 font-semibold text-[1.02rem]">
+                  {{ strings.countText(keyTransparency.epochCount, copy.account.keyTransparencyEpochsOne, copy.account.keyTransparencyEpochsOther) }} · @if (keyTransparency.valid) {t:account.keyTransparencyVerified} @else {t:account.keyTransparencyAlert} @endif
+                </dd>
+              </div>
+              <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.merkleAuditLabel}</dt>
+                <dd class="ml-0 mt-1 font-mono font-semibold text-[1rem] break-all">
+                  @if (accountMerkle) {{ accountMerkle.root.slice(0, 16) }} ({{ strings.countText(accountMerkle.leafCount, copy.account.merkleAuditLeavesOne, copy.account.merkleAuditLeavesOther) }}) @else {t:account.merkleAuditPending} @endif
+                </dd>
+              </div>
+              <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.gdprIntegrityLabel}</dt>
+                <dd class="ml-0 mt-1 font-semibold text-[1.02rem]">
+                  @if (securityAuditChain.valid) {t:account.gdprIntegrityValid} @else {t:account.gdprIntegrityReview} @endif
+                </dd>
+              </div>
+            </dl>
           </details>
           @endif
         </section>
 
-        <section class="mt-4 console-panel">
-          <div class="flex flex-wrap gap-3 items-center justify-between">
+        <section class="console-panel">
+          <div class="grid gap-3">
             <div>
               <h2 class="console-panel-title">{t:account.sessionTitle}</h2>
+              <p class="m-0 mt-1.5 text-[0.84rem] text-[var(--text-2)]">{t:account.sessionBody}</p>
               @if (ownFarm)
               <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-3)]">
                 {t:account.hashChainLabel}: @if (securityAuditChain.valid) {t:account.hashChainVerified} ({{ strings.countText(securityAuditChain.count, copy.account.hashChainEntriesOne, copy.account.hashChainEntriesOther) }}) @else {t:account.hashChainCheckRequired} @endif
@@ -485,6 +499,7 @@ onDestroy(() => {
             </ul>
           @endif
         </section>
+        </div>
 
         <details class="mt-4 console-panel console-fold" aria-labelledby="delete-account-title" @if (deleteErr) open @endif>
           <summary><h2 id="delete-account-title" class="console-panel-title">{t:account.deleteTitle}</h2></summary>
@@ -518,14 +533,14 @@ onDestroy(() => {
               @elseif (deleteNeedsCode)
                 <label class="grid gap-1.5 text-[1rem]">
                   <span class="font-semibold">{t:account.deleteCodeLabel}</span>
-                  <input type="text" name="code" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" required
+                  <input type="text" name="code" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" required placeholder="123456"
                     @if (errKey === 'delete_reauth') aria-invalid="true" aria-describedby="delete-account-error" @endif
-                    class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
+                    class="px-3 py-2.5 font-mono bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
                 </label>
               @else
                 <label class="grid gap-1.5 text-[1rem]">
                   <span class="font-semibold">{t:account.deletePasswordLabel}</span>
-                  <input type="password" name="password" autocomplete="current-password" required
+                  <input type="password" name="password" autocomplete="current-password" required placeholder="{t:auth.passwordPlaceholder}"
                     @if (errKey === 'delete_reauth') aria-invalid="true" aria-describedby="delete-account-error" @endif
                     class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
                   <span class="text-[0.95rem] text-[var(--text-3)]">{t:account.deletePasswordHint} <a href="/forgot-password" class="underline">{t:auth.passwordRecovery}</a></span>

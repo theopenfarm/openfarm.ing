@@ -122,10 +122,17 @@ async function copyCodes(codes: string) {
     <span aria-current="page" class="text-[var(--text)]">{t:twoFactorSetup.breadcrumb}</span>
   </nav>
 
-  <h1 class="mt-4 text-[1.9rem] sm:text-[2.2rem]">{t:twoFactorSetup.heading}</h1>
-  <p class="mt-2 max-w-[60ch] leading-relaxed text-[0.96rem] text-[var(--text-2)]">
-    {t:twoFactorSetup.lede}
-  </p>
+  <header class="mt-4 console-head console-head-bleed">
+    <div>
+      <h1 class="text-[1.6rem] sm:text-[1.95rem]">{t:twoFactorSetup.heading}</h1>
+      <p class="mt-1.5 max-w-[46ch] leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+        {t:twoFactorSetup.lede}
+      </p>
+    </div>
+    <figure class="m-0 console-head-bleed-art" aria-hidden="true">
+      <img src="/images/illustrations/account-farmhouse.webp" alt="" width="960" height="540" decoding="async">
+    </figure>
+  </header>
 
   @if (okCode === 'enabled')
     <p role="status" class="mt-6 p-4 text-[0.9rem] console-banner console-banner-ok">
@@ -211,6 +218,7 @@ async function copyCodes(codes: string) {
             type="password"
             name="password"
             autocomplete="current-password"
+            placeholder="{t:auth.passwordPlaceholder}"
             required
             @if (errCode === 'password') aria-invalid="true" aria-describedby="tfa-error" @endif
             class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
@@ -278,8 +286,8 @@ async function copyCodes(codes: string) {
       </section>
     @endif
   @else
-    <div class="grid gap-6 sm:gap-8 md:grid-cols-[240px_1fr] mt-6 p-5 sm:mt-8 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-      <div class="flex flex-col items-center justify-center p-4 bg-white border border-[var(--line)] rounded-[8px]">
+    <div class="grid gap-6 sm:gap-8 md:grid-cols-[240px_1fr] items-start mt-6 p-5 sm:mt-8 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[14px]">
+      <div class="flex flex-col items-center justify-center p-4 self-start bg-white border border-[var(--line)] rounded-[10px]">
         @if (setupQrDataUri)
           <img src="{{ setupQrDataUri }}" alt="{t:twoFactorSetup.qrAlt}" width="200" height="200" decoding="async" class="h-[200px] w-[200px]">
         @else
@@ -292,8 +300,12 @@ async function copyCodes(codes: string) {
         <p class="mt-2 text-[0.9rem] text-[var(--text-2)]">
           {t:twoFactorSetup.step1Body}
         </p>
+        <p class="mt-2 text-[0.84rem] text-[var(--text-3)]">
+          {t:twoFactorSetup.appExamples}
+        </p>
         @if (setupSecret)
-          <p class="mt-3 p-3 break-all font-mono text-[0.88rem] bg-[var(--panel-2)] border border-[var(--line)] rounded-[8px] select-all">
+          <p class="mt-3 mb-1 text-[0.82rem] text-[var(--text-3)]">{t:twoFactorSetup.manualCodeNote}</p>
+          <p class="mt-0 p-3 break-all font-mono text-[0.88rem] bg-[var(--panel-2)] border border-[var(--line)] rounded-[8px] select-all">
             {{ setupSecret }}
           </p>
         @endif
@@ -306,6 +318,7 @@ async function copyCodes(codes: string) {
               type="password"
               name="password"
               autocomplete="current-password"
+              placeholder="{t:auth.passwordPlaceholder}"
               required
               aria-describedby="tfa-password-hint"
               @if (errCode === 'password') aria-invalid="true" @endif

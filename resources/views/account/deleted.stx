@@ -43,31 +43,36 @@ const refLine = ref ? strings.fillPlaceholders(copy.accountDeleted.reference, { 
 @layout('layouts/site')
 
 @section('content')
-<section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <div class="max-w-[60ch]">
-    <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
-    <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:accountDeleted.heading}</h1>
-    <p role="status" class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:accountDeleted.lede}</p>
+<section class="mx-auto pb-20 pt-10 px-5 sm:pt-14 max-w-[680px]">
+  <div class="auth-showcase">
+    <figure class="m-0 auth-showcase-art" aria-hidden="true">
+      <img src="/images/illustrations/inbox-calm.webp" alt="" width="960" height="540" decoding="async">
+    </figure>
+    <div class="auth-showcase-body">
+      <p class="font-semibold text-[0.76rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
+      <h1 class="mt-2.5 leading-[1.08] text-[1.95rem] sm:text-[2.35rem]">{t:accountDeleted.heading}</h1>
+      <p role="status" class="mt-4 leading-relaxed text-[1rem] text-[var(--text-2)]">{t:accountDeleted.lede}</p>
 
-    <h2 class="mt-8 text-[1.1rem]">{t:account.deleteKeptTitle}</h2>
-    @if (kept.length === 0)
-      <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{t:accountDeleted.nothingKept}</p>
-    @else
-      <ul class="mt-2 pl-5 space-y-1 text-[0.95rem] text-[var(--text-2)]">
-        @foreach (kept as item)
-          <li><strong class="text-[var(--text)]">{{ item.count }}</strong>. {{ item.why }}</li>
-        @endforeach
-      </ul>
-      <p class="mt-3 text-[0.95rem] text-[var(--text-2)]">{t:account.deleteKeptDetached}</p>
-    @endif
+      <h2 class="mt-7 text-[1.08rem]">{t:account.deleteKeptTitle}</h2>
+      @if (kept.length === 0)
+        <p class="mt-2 text-[0.94rem] text-[var(--text-2)]">{t:accountDeleted.nothingKept}</p>
+      @else
+        <ul class="mt-2 pl-5 space-y-1 text-[0.94rem] text-[var(--text-2)]">
+          @foreach (kept as item)
+            <li><strong class="text-[var(--text)]">{{ item.count }}</strong>. {{ item.why }}</li>
+          @endforeach
+        </ul>
+        <p class="mt-3 text-[0.94rem] text-[var(--text-2)]">{t:account.deleteKeptDetached}</p>
+      @endif
 
-    <p class="mt-6 text-[0.95rem] text-[var(--text-2)]">{t:accountDeleted.mailing}</p>
-    @if (refLine)
-      <p class="mt-3 font-mono text-[0.85rem] text-[var(--text-3)]">{{ refLine }}</p>
-    @endif
+      <p class="mt-5 text-[0.94rem] text-[var(--text-2)]">{t:accountDeleted.mailing}</p>
+      @if (refLine)
+        <p class="mt-3 font-mono text-[0.84rem] text-[var(--text-3)]">{{ refLine }}</p>
+      @endif
 
-    <div class="flex flex-wrap gap-3 mt-8">
-      <a href="/" class="btn btn-primary">{t:accountDeleted.home}</a>
+      <div class="flex flex-wrap gap-3 mt-7">
+        <a href="/" class="btn btn-primary">{t:accountDeleted.home}</a>
+      </div>
     </div>
   </div>
 </section>
