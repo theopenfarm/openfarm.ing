@@ -73,7 +73,7 @@ onDestroy(() => releaseSearch?.())
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:adminDesk.requestsTitle}</h1>
-            <p class="mt-1 max-w-[70ch] text-[0.85rem] text-[var(--text-3)]">{t:adminDesk.requestsSubtitle}</p>
+            <p class="mt-1 max-w-[70ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.requestsSubtitle}</p>
           </div>
         </header>
 
@@ -90,13 +90,13 @@ onDestroy(() => releaseSearch?.())
             @endforeach
           </nav>
           @if (hasFiltered && (status === 'new' || status === null))
-            <p class="mb-3 text-[0.85rem] text-[var(--text-2)]">{t:adminDesk.filteredHint}</p>
+            <p class="mb-3 text-[0.95rem] text-[var(--text-2)]">{t:adminDesk.filteredHint}</p>
           @endif
           <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" data-live-search class="flex flex-wrap gap-2 items-center">
             <input type="hidden" name="status" value="{{ choices.status }}">
             <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.requestsSearch}" placeholder="{t:adminDesk.requestsSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
             <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
-            <span role="alert" hidden data-search-error class="text-[0.84rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
+            <span role="alert" hidden data-search-error class="text-[0.95rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
           </form>
 
           <div data-search-results aria-live="polite">
@@ -121,23 +121,23 @@ onDestroy(() => releaseSearch?.())
                       <span class="state-tag">{t:enums.visitStatus.{{ visit.status }}}</span>
                     @endif
                   </h2>
-                  <p class="m-0 mt-1 text-[0.88rem] text-[var(--text-2)] break-words"><a href="mailto:{{ visit.email }}">{{ visit.email }}</a>, {{ visit.day }}</p>
+                  <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-2)] break-words"><a href="mailto:{{ visit.email }}">{{ visit.email }}</a>, {{ visit.day }}</p>
                   </td>
                   <td>
                   @if (visit.facts)
-                    <p class="m-0 mt-1 text-[0.88rem] text-[var(--text-2)] break-words">{{ visit.facts }}</p>
+                    <p class="m-0 mt-1 text-[1rem] text-[var(--text-2)] break-words">{{ visit.facts }}</p>
                   @endif
                   @if (visit.message)
-                    <blockquote class="m-0 mt-2 p-3 max-w-[68ch] text-[0.92rem] bg-[var(--bg-2)] rounded-[10px] break-words whitespace-pre-line">{{ visit.message }}</blockquote>
+                    <blockquote class="m-0 mt-2 p-3 max-w-[68ch] text-[1rem] bg-[var(--bg-2)] rounded-[10px] break-words whitespace-pre-line">{{ visit.message }}</blockquote>
                   @endif
                   @if (visit.othersText)
-                    <p class="m-0 mt-2 text-[0.84rem] text-[var(--text-2)]">{{ visit.othersText }}</p>
+                    <p class="m-0 mt-2 text-[0.95rem] text-[var(--text-2)]">{{ visit.othersText }}</p>
                   @endif
                   </td>
                   <td>
                   <form method="POST" action="/api/dashboard/requests/{{ visit.id }}" aria-labelledby="request-{{ visit.id }}-name" class="grid gap-2 justify-items-start">
                     <input type="hidden" name="shown" value="{{ choices.status }}">
-                    <label class="grid gap-1 text-[0.8rem]">
+                    <label class="grid gap-1 text-[0.95rem]">
                       <span>{t:adminDesk.status}</span>
                       <select name="status" class="flight-input">
                         @foreach (desk.VISIT_STATUSES as value)
@@ -145,14 +145,14 @@ onDestroy(() => releaseSearch?.())
                         @endforeach
                       </select>
                     </label>
-                    <label class="grid w-full gap-1 text-[0.8rem]">
+                    <label class="grid w-full gap-1 text-[0.95rem]">
                       <span>{t:adminDesk.note}</span>
                       <input type="text" name="note" value="{{ visit.note }}" maxlength="1000" class="min-w-0 w-full flight-input">
                     </label>
                     <button type="submit" aria-describedby="request-{{ visit.id }}-name" class="btn btn-ghost">{t:farmEditor.save}</button>
                   </form>
                   @if (visit.handledBy)
-                    <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-3)] break-words">{t:adminDesk.handledBy} {{ visit.handledBy }}, {{ visit.handledDay }}</p>
+                    <p class="m-0 mt-2 text-[0.95rem] text-[var(--text-3)] break-words">{t:adminDesk.handledBy} {{ visit.handledBy }}, {{ visit.handledDay }}</p>
                   @endif
                   </td>
                 </tr>
@@ -165,7 +165,7 @@ onDestroy(() => releaseSearch?.())
               @if (previousHref)
                 <a href="{{ previousHref }}" rel="prev" class="console-chip console-chip-link">{t:farms.previous}</a>
               @endif
-              <span class="text-[0.84rem] text-[var(--text-2)]">{{ pageText }}</span>
+              <span class="text-[0.95rem] text-[var(--text-2)]">{{ pageText }}</span>
               @if (nextHref)
                 <a href="{{ nextHref }}" rel="next" class="console-chip console-chip-link">{t:farms.next}</a>
               @endif

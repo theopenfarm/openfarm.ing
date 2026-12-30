@@ -138,18 +138,9 @@ for (const h of holdings) {
 }
 
 const totalHa = Math.round(portfolioRows.reduce((a, r) => a + Number(r.hectares ?? 0), 0) * 10) / 10
-const totalFields = portfolioRows.reduce((a, r) => a + r.fieldsCount, 0)
 const totalOpenIncidents = portfolioRows.reduce((a, r) => a + r.openIncidents, 0)
 const canSeeAnyDetections = portfolioRows.some(r => r.canSeeDetections)
 const canSeeAnySecurity = portfolioRows.some(r => r.canSeeSecurity)
-const canSeeAnyFields = portfolioRows.some(r => r.canSeeFields)
-const scoredRows = portfolioRows.filter(r => r.complianceScore !== null)
-const avgComplianceScore = scoredRows.length > 0
-  ? Math.round(scoredRows.reduce((sum, r) => sum + Number(r.complianceScore ?? 0), 0) / scoredRows.length)
-  : null
-const complianceAvgText = avgComplianceScore !== null
-  ? strings.fillPlaceholders(copy.portfolioConsole.complianceAvg, { score: avgComplianceScore })
-  : ''
 // The bars under each other share one scale, so the farm with most to do stands out.
 const mostOpen = Math.max(1, ...portfolioRows.map(row => row.openDetections))
 for (const row of portfolioRows) {
@@ -157,13 +148,6 @@ for (const row of portfolioRows) {
   row.tallyLabel = row.tally.parts.map(part => `${copy.enums.detectionSeverity[part.severity]}: ${part.count}`).join(', ')
 }
 const totalOpenDetections = portfolioRows.reduce((a, r) => a + r.openDetections, 0)
-const totalHighDetections = portfolioRows.reduce((a, r) => a + r.highOpenDetections, 0)
-const totalHighText = totalHighDetections > 0
-  ? strings.countText(totalHighDetections, copy.dashboard.highFirstOne, copy.dashboard.highFirstOther)
-  : copy.dashboard.noneHigh
-const totalFieldsText = strings.countText(totalFields, copy.dashboard.inFieldsOne, copy.dashboard.inFieldsOther)
-const distinctRegions = new Set(portfolioRows.map(r => r.region).filter(Boolean)).size
-const distinctRegionsText = strings.countText(distinctRegions, copy.portfolioConsole.regionsOne, copy.portfolioConsole.regionsOther)
 
 const holdingsText = strings.countText(portfolioRows.length, copy.portfolioConsole.holdingsOne, copy.portfolioConsole.holdingsOther)
 const totalHaText = strings.fillPlaceholders(copy.portfolioConsole.haTotal, { hectares: strings.formatFigure(totalHa) })
@@ -179,7 +163,6 @@ const summaryText = [
 const benchmarkTitleText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkTitle, { minK: benchmarkPolicy.minK })
 const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkBody, { minK: benchmarkPolicy.minK, epsilon: benchmarkPolicy.epsilon })
 const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkNone, { minK: benchmarkPolicy.minK })
-const kpiCount = 2 + (canSeeAnyDetections ? 1 : 0) + (canSeeAnySecurity ? 1 : 0)
 const staffPortfolio = portfolioRows.some(row => row.accessVia === 'staff')
 </script>
 
@@ -214,7 +197,7 @@ onDestroy(() => {
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:portfolioConsole.title}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
               {{ summaryText }}
             </p>
           </div>
@@ -225,7 +208,6 @@ onDestroy(() => {
                 <span>{t:impersonation.jumpLink}</span>
               </a>
             @endif
-            <a href="/api/portfolio/summary" data-stx-no-router class="console-chip console-chip-link">{t:portfolioConsole.jsonRollup}</a>
           </div>
         </header>
 
@@ -234,38 +216,6 @@ onDestroy(() => {
         @endif
         @if (portfolioDone)
           <p role="status" class="console-banner console-banner-ok">{{ portfolioDone }}</p>
-        @endif
-
-        @if (portfolioRows.length > 0)
-          <div class="console-grid @if (kpiCount === 3) console-grid-three @elseif (kpiCount === 2) console-grid-tight @endif">
-            <article class="console-card">
-              <p class="console-card-label"><i class="console-card-icon i-hugeicons-building-03" aria-hidden="true"></i>{t:portfolioConsole.kpiHoldings}</p>
-              <p class="console-metric telemetry">{{ portfolioRows.length }}</p>
-              <p class="console-note">@if (canSeeAnyFields){{ totalFieldsText }}@else{{ holdingsText }}@endif</p>
-            </article>
-
-            <article class="console-card">
-              <p class="console-card-label"><i class="console-card-icon i-hugeicons-maps-square-01" aria-hidden="true"></i>{t:portfolioConsole.kpiTotalLand}</p>
-              <p class="console-metric telemetry">{{ strings.formatFigure(totalHa) }}<span class="console-unit">ha</span></p>
-              <p class="console-note">@if (distinctRegions > 0){{ distinctRegionsText }} · {{ totalHaText }}@else{{ totalHaText }}@endif</p>
-            </article>
-
-            @if (canSeeAnyDetections)
-              <article class="console-card @if (totalOpenDetections > 0) console-card-accent @endif">
-                <p class="console-card-label"><i class="console-card-icon i-hugeicons-search-area" aria-hidden="true"></i>{t:portfolioConsole.kpiOpenFindings}</p>
-                <p class="console-metric telemetry">{{ totalOpenDetections }}</p>
-                <p class="console-note">{{ totalHighText }}</p>
-              </article>
-            @endif
-
-            @if (canSeeAnySecurity)
-              <article class="console-card">
-                <p class="console-card-label"><i class="console-card-icon i-hugeicons-shield-01" aria-hidden="true"></i>{t:portfolioConsole.kpiSecurity}</p>
-                <p class="console-metric telemetry">{{ totalOpenIncidents }}</p>
-                <p class="console-note">@if (complianceAvgText){{ complianceAvgText }}@else{{ incidentsText }}@endif</p>
-              </article>
-            @endif
-          </div>
         @endif
 
         @if (portfolioAttention.length > 0)
@@ -281,8 +231,8 @@ onDestroy(() => {
               @foreach (portfolioAttention as att)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                   <div>
-                    <strong class="text-[0.88rem]">{{ att.farmName }}</strong>
-                    <span class="block text-[0.78rem] text-[var(--text-2)]">@if (att.findingsText){{ att.findingsText }}@endif@if (att.findingsText && att.incidentsText) · @endif@if (att.incidentsText){{ att.incidentsText }}@endif</span>
+                    <strong class="text-[1rem]">{{ att.farmName }}</strong>
+                    <span class="block text-[0.88rem] text-[var(--text-2)]">@if (att.findingsText){{ att.findingsText }}@endif@if (att.findingsText && att.incidentsText) · @endif@if (att.incidentsText){{ att.incidentsText }}@endif</span>
                   </div>
                   <div class="flex flex-wrap gap-1.5">
                     @if (att.highFindings > 0)
@@ -307,7 +257,7 @@ onDestroy(() => {
             <span class="console-panel-meta">{{ portfolioRows.length }}</span>
           </div>
           @if (staffPortfolio)
-            <p class="m-0 mt-2 text-[0.83rem] text-[var(--text-2)]">
+            <p class="m-0 mt-2 text-[0.95rem] text-[var(--text-2)]">
               <strong>{t:staffView.title}</strong> · {t:staffView.readOnly}
             </p>
           @endif
@@ -342,7 +292,7 @@ onDestroy(() => {
                           @endif
                           <span>
                             <strong>{{ row.name }}</strong>
-                            <span class="block text-[0.76rem] text-[var(--text-3)]">{{ [row.region, row.dronesReadyText, row.treesCountText].filter(Boolean).join(' · ') }}</span>
+                            <span class="block text-[0.88rem] text-[var(--text-3)]">{{ [row.region, row.dronesReadyText, row.treesCountText].filter(Boolean).join(' · ') }}</span>
                           </span>
                         </div>
                       </td>
@@ -359,14 +309,14 @@ onDestroy(() => {
                       <td>
                         <span class="telemetry">{{ strings.formatFigure(row.hectares) }} ha</span>
                         @if (row.canSeeFields)
-                          <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.mappedText }}</span>
+                          <span class="block text-[0.88rem] text-[var(--text-3)]">{{ row.mappedText }}</span>
                         @endif
                       </td>
                       <td>{t:enums.teamRole.{{ row.role }}} @if (row.accessVia !== 'owner')({t:enums.accessVia.{{ row.accessVia }}})@endif</td>
                       @if (row.canSeeSecurity)
                         <td>
                           <span>{t:enums.securityMode.{{ row.securityMode }}}</span>
-                          <span class="block text-[0.74rem] text-[var(--text-3)]">{{ row.complianceText }}</span>
+                          <span class="block text-[0.88rem] text-[var(--text-3)]">{{ row.complianceText }}</span>
                         </td>
                         <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>
                       @else
@@ -396,7 +346,7 @@ onDestroy(() => {
               </table>
             </div>
           @else
-            <p class="p-4 text-[0.88rem] text-[var(--text-3)]">{t:portfolioConsole.emptyHoldings}</p>
+            <p class="p-4 text-[1rem] text-[var(--text-3)]">{t:portfolioConsole.emptyHoldings}</p>
           @endif
         </section>
 
@@ -409,13 +359,13 @@ onDestroy(() => {
               </h2>
               <span class="console-panel-meta telemetry">{{ supportUsers.length }}</span>
             </div>
-            <p class="mt-1.5 text-[0.83rem] text-[var(--text-2)]">{t:impersonation.panelNote}</p>
+            <p class="mt-1.5 text-[0.95rem] text-[var(--text-2)]">{t:impersonation.panelNote}</p>
             @if (supportUsers.length > 0)
               <div class="mt-3">
                 <input
                   type="search"
                   id="support-view-search"
-                  class="flight-input w-full max-w-[24rem] text-[0.82rem]"
+                  class="flight-input w-full max-w-[24rem] text-[0.95rem]"
                   placeholder="{t:impersonation.searchPlaceholder}"
                   aria-label="{t:impersonation.searchPlaceholder}"
                 >
@@ -439,10 +389,10 @@ onDestroy(() => {
                               <span class="state-tag state-active">{t:impersonation.demoBadge}</span>
                             @endif
                           </span>
-                          <span class="block text-[0.76rem] text-[var(--text-3)] telemetry">{{ u.email }}</span>
+                          <span class="block text-[0.88rem] text-[var(--text-3)] telemetry">{{ u.email }}</span>
                         </td>
                         <td>
-                          <span class="text-[0.84rem] text-[var(--text-2)]">{{ u.workspaceSummary }}</span>
+                          <span class="text-[0.95rem] text-[var(--text-2)]">{{ u.workspaceSummary }}</span>
                         </td>
                         <td>
                           <form method="POST" action="/api/admin/impersonation/start" class="support-start-form">
@@ -469,18 +419,18 @@ onDestroy(() => {
                 </table>
               </div>
             @else
-              <p class="mt-3 text-[0.84rem] text-[var(--text-3)]">{t:impersonation.emptyUsers}</p>
+              <p class="mt-3 text-[0.95rem] text-[var(--text-3)]">{t:impersonation.emptyUsers}</p>
             @endif
             @if (auditPreviewRows.length > 0 || auditPreview.chainStatus === 'ok')
               <details id="audit-trail" class="mt-4 pt-3 border-t border-[var(--line-soft)] console-fold">
                 <summary>
-                  <span class="font-semibold text-[0.86rem]">{t:impersonation.auditTrailTitle}</span>
+                  <span class="font-semibold text-[0.95rem]">{t:impersonation.auditTrailTitle}</span>
                   <span class="state-tag @if (auditPreview.chainStatus === 'ok') state-active @else state-requested @endif">
                     @if (auditPreview.chainStatus === 'ok'){t:impersonation.auditChainOk}@else{t:impersonation.auditChainCheck}@endif
                   </span>
                 </summary>
                 @if (auditPreviewRows.length > 0)
-                  <ul class="m-0 mt-2.5 p-0 list-none text-[0.78rem] divide-[var(--line-soft)] divide-y">
+                  <ul class="m-0 mt-2.5 p-0 list-none text-[0.88rem] divide-[var(--line-soft)] divide-y">
                     @foreach (auditPreviewRows as ev)
                       <li class="flex flex-wrap gap-2 items-center justify-between py-1.5">
                         <span>
@@ -493,7 +443,7 @@ onDestroy(() => {
                     @endforeach
                   </ul>
                 @else
-                  <p class="mt-2 text-[0.78rem] text-[var(--text-3)]">{t:impersonation.auditTrailEmpty}</p>
+                  <p class="mt-2 text-[0.88rem] text-[var(--text-3)]">{t:impersonation.auditTrailEmpty}</p>
                 @endif
               </details>
             @endif
@@ -505,20 +455,19 @@ onDestroy(() => {
             <h2 class="console-panel-title">{t:portfolioConsole.addHolding}</h2>
           </div>
           <details @if (portfolioRows.length === 0) open @endif>
-            <summary class="text-[0.85rem] cursor-pointer">{t:portfolioConsole.addHoldingBody}</summary>
+            <summary class="text-[0.95rem] cursor-pointer">{t:portfolioConsole.addHoldingBody}</summary>
             @include('holding-form.stx')
           </details>
         </section>
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{{ benchmarkTitleText }}</h2>
-          </div>
-          <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{{ benchmarkTitleText }}</h2></summary>
+          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
             {{ benchmarkBodyText }}
           </p>
-          <p class="mt-2 text-[0.82rem] text-[var(--text-2)]">{{ benchmarkNoneText }}</p>
-        </section>
+          <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{{ benchmarkNoneText }}</p>
+          <p class="m-0 mt-4"><a href="/api/portfolio/summary" data-stx-no-router class="underline">{t:portfolioConsole.jsonRollup}</a></p>
+        </details>
       </div>
     </div>
   </section>

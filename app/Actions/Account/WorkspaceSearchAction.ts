@@ -7,7 +7,6 @@ import { accessibleFarmsFor, scopedFieldIds } from '../../Support/dashboard'
 import { canImpersonateUsers } from '../../Support/impersonation'
 import { userFromNativeRequest } from '../../Support/session'
 import { isVerifiedStaff } from '../../Support/staff-access'
-import type { SiteLocale } from '../../Support/translations'
 import { formatFigure, translationsFor } from '../../Support/translations'
 
 const PRIVATE_JSON: Record<string, string> = {
@@ -57,21 +56,6 @@ const PAGE_WORDS: Record<string, string> = {
   report: 'field report',
   community: 'community claims reports suggested farms moderation',
   account: 'account settings profile password 2fa two factor gdpr digest',
-}
-
-/** The console's pages by the names the menu gives them. */
-function pageNames(locale: SiteLocale): Record<string, string> {
-  const copy = translationsFor(locale)
-  const { dashboard } = copy
-  return {
-    ...Object.fromEntries(['overview', 'flights', 'weather', 'planning', 'surveys', 'detections', 'herding', 'security', 'sustainability', 'fleet', 'fields', 'seasons', 'trees', 'profile', 'team', 'integrations', 'portfolio', 'community']
-      .map(id => [id, (dashboard as unknown as Record<string, string>)[id]!])),
-    notifications: copy.notificationsCenter.navLabel,
-    drone: copy.droneConsole.heading,
-    capabilities: copy.capabilities.title,
-    report: copy.nav.fieldReport,
-    account: dashboard.settings,
-  }
 }
 
 /**
@@ -190,8 +174,8 @@ export const WorkspaceSearchAction = new Action({
     }
 
     // 4. The pages of the console's own menu, so a search never offers one the menu hides.
-    const names = pageNames(locale)
-    const groupNames: Record<string, string> = { today: copy.dashboard.menuToday, land: copy.dashboard.menuLand, equipment: copy.dashboard.menuEquipment, holding: copy.dashboard.menuHolding }
+    const names = copy.menu as unknown as Record<string, string>
+    const about = copy.menu.about as unknown as Record<string, string>
     const pageWords: Record<string, string> = copy.commandPalette.words
     const primary = holdings[0] ?? null
     const offer = (item: Omit<WorkspaceSearchItem, 'group'>, words: string) => {
@@ -204,7 +188,7 @@ export const WorkspaceSearchAction = new Action({
       offer({ id: 'page:support-view', title: copy.commandPalette.supportView, subtitle: copy.commandPalette.supportViewNote, href: '/dashboard/portfolio#support-view' }, 'impersonate login as user support view demo account')
     for (const group of consoleMenu(primary, '', await isVerifiedStaff(farmer))) {
       for (const section of group.sections)
-        offer({ id: `page:${section.id}`, title: names[section.id]!, subtitle: groupNames[group.id]!, href: section.everyHolding ? section.href : `${section.href}${farmSuffix}` }, `${PAGE_WORDS[section.id]} ${pageWords[section.id] ?? ''}`)
+        offer({ id: `page:${section.id}`, title: names[section.id]!, subtitle: about[section.id]!, href: section.everyHolding ? section.href : `${section.href}${farmSuffix}` }, `${PAGE_WORDS[section.id]} ${pageWords[section.id] ?? ''}`)
     }
 
     return Response.json({ ok: true, items: items.slice(0, 24) }, { status: 200, headers: PRIVATE_JSON })

@@ -242,11 +242,9 @@ async function copyRevealedSecret() {
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.integrations}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
               {{ farm.name }} · {t:integrationsConsole.lede}
             </p>
-          </div>
-          <div class="flex flex-wrap gap-2 items-center">
           </div>
         </header>
 
@@ -264,8 +262,8 @@ async function copyRevealedSecret() {
         @endif
         @if (serverRevealSecret)
           <div role="status" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">
-            <p class="m-0 font-semibold text-[0.88rem]">{{ serverRevealLabel }} - {t:integrationsConsole.copyNowShownOnce}</p>
-            <p class="m-0 mt-1.5 break-all font-mono text-[0.82rem] select-all">{{ serverRevealSecret }}</p>
+            <p class="m-0 font-semibold text-[1rem]">{{ serverRevealLabel }} - {t:integrationsConsole.copyNowShownOnce}</p>
+            <p class="m-0 mt-1.5 break-all font-mono text-[0.95rem] select-all">{{ serverRevealSecret }}</p>
             <div class="flex flex-wrap gap-2 mt-2.5">
               <a href="/dashboard/integrations?farm={{ farm.id }}" class="btn btn-ghost">{t:integrationsConsole.doneRefresh}</a>
             </div>
@@ -273,8 +271,8 @@ async function copyRevealedSecret() {
         @endif
         @if (revealedSecret())
           <div role="status" aria-live="polite" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">
-            <p class="m-0 font-semibold text-[0.88rem]">{{ revealedLabel() }} - {t:integrationsConsole.copyNowShownOnce}</p>
-            <p class="m-0 mt-1.5 break-all font-mono text-[0.82rem] select-all">{{ revealedSecret() }}</p>
+            <p class="m-0 font-semibold text-[1rem]">{{ revealedLabel() }} - {t:integrationsConsole.copyNowShownOnce}</p>
+            <p class="m-0 mt-1.5 break-all font-mono text-[0.95rem] select-all">{{ revealedSecret() }}</p>
             <div class="flex flex-wrap gap-2 mt-2.5">
               <button type="button" class="btn btn-primary" @click="copyRevealedSecret()">{{ secretCopied() ? '{t:apiDocs.copied}' : '{t:integrationsConsole.copySecret}' }}</button>
               <button type="button" class="btn btn-ghost" @click="reloadPage()">{t:integrationsConsole.doneRefresh}</button>
@@ -285,10 +283,10 @@ async function copyRevealedSecret() {
         @if (routing)
           <section class="mt-4 console-panel">
             <h2 class="console-panel-title">{t:integrationsConsole.routingTitle}</h2>
-            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
               {t:integrationsConsole.routingBody}
             </p>
-            <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+            <ul class="m-0 mt-3 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelOwner}</span><span class="text-[var(--text-3)]">{{ channels.ownerEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelDeputy}</span><span class="text-[var(--text-3)]">{{ channels.deputyEmail || '{t:integrationsConsole.channelMissing}' }}</span></li>
               <li class="flex flex-wrap gap-2 justify-between py-1.5"><span>{t:integrationsConsole.channelControlRoom}</span><span class="text-[var(--text-3)]">{{ channels.controlRoom ? '{t:integrationsConsole.channelSet}' : '{t:integrationsConsole.channelMissing}' }}</span></li>
@@ -306,27 +304,27 @@ async function copyRevealedSecret() {
             <form method="POST" action="/api/integrations/alert-routing" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-3 mt-4">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.quietStart}</span>
                 <input type="time" name="quiet_start" value="{{ routing.quietHoursStart }}" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.quietEnd}</span>
                 <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.escalateMinutes}</span>
                 <input type="number" inputmode="numeric" name="escalate_minutes" min="1" max="60" step="1" required value="{{ routing.escalateAfterMinutes }}" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.deputyEmail}</span>
                 <input type="email" name="deputy_email" value="{{ routing.deputyEmail }}" maxlength="160" autocapitalize="off" autocorrect="off" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.deputyPhone}</span>
                 <input type="tel" name="deputy_phone" value="{{ routing.deputyPhone }}" maxlength="60" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.alertLanguage}</span>
                 <select name="locale" class="flight-input">
                   <option value="" @if (!routing.locale) selected @endif>{t:integrationsConsole.alertLanguageAuto}</option>
@@ -335,16 +333,18 @@ async function copyRevealedSecret() {
                   <option value="nl" lang="nl" @if (routing.locale === 'nl') selected @endif>Nederlands</option>
                 </select>
               </label>
-              <p class="sm:col-span-2 lg:col-span-3 m-0 text-[0.76rem] text-[var(--text-3)]">{t:integrationsConsole.deputyHelp}</p>
+              <p class="sm:col-span-2 lg:col-span-3 m-0 text-[0.88rem] text-[var(--text-3)]">{t:integrationsConsole.deputyHelp}</p>
               <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.saveRouting}</button>
             </form>
           </section>
         @endif
 
-        <div class="grid gap-4 lg:grid-cols-2 mt-4">
-          <section class="console-panel">
-            <h2 class="console-panel-title">{t:integrationsConsole.webhookTitle}</h2>
-            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+        <h2 class="mt-8 mb-0 text-[1.15rem]">{t:integrationsConsole.techTitle}</h2>
+        <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-2)]">{t:integrationsConsole.techNote}</p>
+        <div class="grid gap-4 mt-4">
+          <details class="console-panel console-fold" @if (webhooks.some(hook => !hook.active)) open @endif>
+            <summary><h2 class="console-panel-title">{t:integrationsConsole.webhookTitle}</h2></summary>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
               {t:integrationsConsole.webhookBody}
             </p>
             @if (webhooks.length > 0)
@@ -352,14 +352,14 @@ async function copyRevealedSecret() {
                 @foreach (webhooks as hook)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div class="min-w-0">
-                      <p id="hook-{{ hook.id }}-name" class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? '{t:integrationsConsole.hookActive}' : '{t:integrationsConsole.hookPaused}' }})</p>
-                      <p class="m-0 break-all font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
-                      <p class="m-0 break-words text-[0.76rem] text-[var(--text-3)]">{{ hook.events.join(', ') }}</p>
+                      <p id="hook-{{ hook.id }}-name" class="m-0 font-semibold text-[1rem]">{{ hook.label }} ({{ hook.active ? '{t:integrationsConsole.hookActive}' : '{t:integrationsConsole.hookPaused}' }})</p>
+                      <p class="m-0 break-all font-mono text-[0.88rem] text-[var(--text-3)]">{{ hook.url }}</p>
+                      <p class="m-0 break-words text-[0.88rem] text-[var(--text-3)]">{{ hook.events.join(', ') }}</p>
                       @if (!hook.active)
-                        <p class="m-0 text-[0.76rem]">@if (hook.pausedReason === 'creator_left'){t:integrationsConsole.hookPausedCreator}@else{t:integrationsConsole.hookPausedHelp}@endif</p>
+                        <p class="m-0 text-[0.88rem]">@if (hook.pausedReason === 'creator_left'){t:integrationsConsole.hookPausedCreator}@else{t:integrationsConsole.hookPausedHelp}@endif</p>
                       @endif
                       @if (!hook.secretPreview)
-                        <p class="m-0 text-[0.76rem]">{t:integrationsConsole.hookSecretUnreadable}</p>
+                        <p class="m-0 text-[0.88rem]">{t:integrationsConsole.hookSecretUnreadable}</p>
                       @endif
                     </div>
                     <div class="flex flex-wrap gap-1.5">
@@ -392,35 +392,35 @@ async function copyRevealedSecret() {
               </ul>
             @endif
             <details class="mt-3 console-fold">
-              <summary class="font-semibold text-[0.88rem]">{t:integrationsConsole.addWebhook}</summary>
+              <summary class="font-semibold text-[1rem]">{t:integrationsConsole.addWebhook}</summary>
             <form method="POST" action="/api/integrations/webhooks" class="grid gap-3 mt-3" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhook}')">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.labelField}</span>
                 <input type="text" name="label" required placeholder="{t:integrationsConsole.labelPlaceholder}" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.httpsUrl}</span>
                 <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="flight-input">
               </label>
-              <fieldset class="grid gap-1.5 sm:grid-cols-2 m-0 p-0 text-[0.82rem] border-0">
+              <fieldset class="grid gap-1.5 sm:grid-cols-2 m-0 p-0 text-[0.95rem] border-0">
                 <legend class="mb-1 p-0">{t:integrationsConsole.eventsLabel}</legend>
                 @foreach (webhookEvents as item)
                   <label class="flex gap-2 items-start">
                     <input type="checkbox" name="events" value="{{ item.event }}" class="mt-0.5" @if (item.checked) checked @endif>
-                    <span>{t:enums.webhookEvent.{{ item.key }}} <code class="text-[0.72rem] text-[var(--text-3)]">{{ item.event }}</code></span>
+                    <span>{t:enums.webhookEvent.{{ item.key }}}</span>
                   </label>
                 @endforeach
               </fieldset>
               <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.addWebhook}</button>
             </form>
             </details>
-          </section>
+          </details>
 
           @if (isOwner)
-          <section class="console-panel">
-            <h2 class="console-panel-title">{t:integrationsConsole.keysTitle}</h2>
-            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+          <details class="console-panel console-fold">
+            <summary><h2 class="console-panel-title">{t:integrationsConsole.keysTitle}</h2></summary>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
               {!! keysBodyHtml !!}
             </p>
             @if (apiKeys.length > 0)
@@ -428,8 +428,8 @@ async function copyRevealedSecret() {
                 @foreach (apiKeys as k)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div>
-                      <p id="key-{{ k.id }}-name" class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
-                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopesText }} · @if (k.revokedAt){t:integrationsConsole.keyRevoked}@else{{ k.endsText }}@endif</p>
+                      <p id="key-{{ k.id }}-name" class="m-0 font-semibold text-[1rem]">{{ k.label }} <code class="text-[0.88rem]">{{ k.prefix }}...</code></p>
+                      <p class="m-0 text-[0.88rem] text-[var(--text-3)]">{{ k.scopesText }} · @if (k.revokedAt){t:integrationsConsole.keyRevoked}@else{{ k.endsText }}@endif</p>
                     </div>
                     @if (!k.revokedAt)
                       <div class="flex gap-1.5">
@@ -454,24 +454,24 @@ async function copyRevealedSecret() {
               </ul>
             @endif
             <details class="mt-3 console-fold">
-              <summary class="font-semibold text-[0.88rem]">{t:integrationsConsole.mintKey}</summary>
+              <summary class="font-semibold text-[1rem]">{t:integrationsConsole.mintKey}</summary>
             <form method="POST" action="/api/account/api-keys" class="grid gap-3 mt-3" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelNewKey}')">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="op" value="create">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.keyLabel}</span>
                 <input type="text" name="label" required placeholder="{t:integrationsConsole.keyLabelPlaceholder}" class="flight-input">
               </label>
-              <fieldset class="grid gap-1.5 m-0 p-0 text-[0.82rem] border-0">
+              <fieldset class="grid gap-1.5 m-0 p-0 text-[0.95rem] border-0">
                 <legend class="mb-1 p-0">{t:integrationsConsole.scopesLabel}</legend>
                 @foreach (keyScopes as scope)
                   <label class="flex gap-2 items-start">
                     <input type="checkbox" name="scopes" value="{{ scope.value }}" class="mt-0.5">
-                    <span>{{ scope.label }} <code class="text-[0.74rem] text-[var(--text-3)]">{{ scope.value }}</code></span>
+                    <span>{{ scope.label }} <code class="text-[0.88rem] text-[var(--text-3)]">{{ scope.value }}</code></span>
                   </label>
                 @endforeach
               </fieldset>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:integrationsConsole.keyLifetime}</span>
                 <select name="expires_days" class="flight-input">
                   @foreach (keyDays as option)
@@ -482,22 +482,22 @@ async function copyRevealedSecret() {
               <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.mintKey}</button>
             </form>
             </details>
-          </section>
+          </details>
           @endif
         </div>
 
         @if (receipts.length > 0)
-          <section class="mt-4 console-panel">
-            <h2 class="console-panel-title">{t:integrationsConsole.ledgerTitle}</h2>
-            <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+          <details class="mt-4 console-panel console-fold">
+            <summary><h2 class="console-panel-title">{t:integrationsConsole.ledgerTitle}</h2></summary>
+            <ul class="m-0 mt-2 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
               @foreach (receipts as rec)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
-                  <span><strong>{{ rec.eventText }}</strong> <code class="text-[0.72rem] text-[var(--text-3)]">{{ rec.subscriptionId }}</code></span>
+                  <span><strong>{{ rec.eventText }}</strong> <code class="text-[0.88rem] text-[var(--text-3)]">{{ rec.subscriptionId }}</code></span>
                   <span class="text-[var(--text-3)]">{{ rec.outcome }} · {{ strings.formatDateTime(rec.deliveredAt) }}</span>
                 </li>
               @endforeach
             </ul>
-          </section>
+          </details>
         @endif
 
         <details class="mt-4 console-panel console-fold">
@@ -513,6 +513,7 @@ async function copyRevealedSecret() {
             @endif
           </div>
         </details>
+        @include('console-help.stx')
       </div>
     </div>
   </section>

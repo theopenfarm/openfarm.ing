@@ -92,8 +92,8 @@ const arable = allHoldings.find(h => h.name === DEMO_ARABLE_FARM.name)!
 const livestock = allHoldings.find(h => h.name === DEMO_LIVESTOCK_FARM.name)!
 
 const checks: Array<[string, string, string[]]> = [
-  ['dashboard', `farm=${arable.id}`, ['Landgut Weidenhof', 'Oberer Acker', '{t:dashboard.orchardTrees}', '{t:staffView.title}']],
-  ['dashboard/portfolio', '', ['Hofgut Lindenbach', 'Weidehof Sonnenau', 'Landgut Weidenhof', '{t:portfolioConsole.kpiHoldings}']],
+  ['dashboard', `farm=${arable.id}`, ['Landgut Weidenhof', 'Oberer Acker', '{t:today.title}', '{t:staffView.title}']],
+  ['dashboard/portfolio', '', ['Hofgut Lindenbach', 'Weidehof Sonnenau', 'Landgut Weidenhof', '{t:portfolioConsole.title}']],
   ['dashboard/trees', `farm=${arable.id}`, ['Boskoop Heritage Apple #04', '{t:treesConsole.adoptersHidden}']],
   ['dashboard/fleet', `farm=${arable.id}`, ['OFRMA2026000201', 'Agrarservice Vorpommern eG']],
   ['dashboard/sustainability', `farm=${arable.id}`, ['WW-2026-OA01', 'Atlantis Flex (Spot)']],

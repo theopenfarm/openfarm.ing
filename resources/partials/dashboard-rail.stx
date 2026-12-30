@@ -1,7 +1,8 @@
 <script server>
 /*
- * The console menu, shared by every dashboard page: pages in groups, each with
- * its name, and only those the person's role on this holding can open.
+ * The console menu, shared by every dashboard page: a short list of what a
+ * farmer opens every day, and "More" for the page that explains all the rest.
+ * On a phone it is a bar along the bottom with the first four and "More".
  *
  * `railActive` is set by the including page; a partial gets its own server
  * scope in stx, so the value is read from the request path instead when the
@@ -35,71 +36,39 @@ const railDetectionScope = railHolding ? railBoard.scopedFieldIds(railHolding, '
 const railHighFindings = railHolding && railDetectionScope?.length !== 0
   ? (await railBoard.detectionTotals(railHolding.id, railDetectionScope)).highOpen
   : 0
-const railNames = {
-  admin: '{t:dashboard.admin}',
-  requests: '{t:dashboard.requests}',
-  community: '{t:dashboard.community}',
-  directory: '{t:dashboard.directory}',
-  people: '{t:dashboard.people}',
-  staff: '{t:dashboard.staff}',
-  overview: '{t:dashboard.overview}',
-  notifications: '{t:notificationsCenter.navLabel}',
-  drone: '{t:droneConsole.heading}',
-  capabilities: '{t:capabilities.title}',
-  flights: '{t:dashboard.flights}',
-  weather: '{t:dashboard.weather}',
-  planning: '{t:dashboard.planning}',
-  surveys: '{t:dashboard.surveys}',
-  detections: '{t:dashboard.detections}',
-  herding: '{t:dashboard.herding}',
-  security: '{t:dashboard.security}',
-  sustainability: '{t:dashboard.sustainability}',
-  fleet: '{t:dashboard.fleet}',
-  fields: '{t:dashboard.fields}',
-  seasons: '{t:dashboard.seasons}',
-  trees: '{t:dashboard.trees}',
-  profile: '{t:dashboard.profile}',
-  team: '{t:dashboard.team}',
-  integrations: '{t:dashboard.integrations}',
-  portfolio: '{t:dashboard.portfolio}',
-  report: '{t:nav.fieldReport}',
-  account: '{t:dashboard.settings}',
-}
-const railGroupNames = {
-  admin: '{t:dashboard.menuAdmin}',
-  today: '{t:dashboard.menuToday}',
-  land: '{t:dashboard.menuLand}',
-  equipment: '{t:dashboard.menuEquipment}',
-  holding: '{t:dashboard.menuHolding}',
-}
-const railGroups = railSections.consoleMenu(railHolding, railPath, railStaff, railFarmSuffix !== '').map(group => ({
-  id: group.id,
-  name: railGroupNames[group.id],
-  links: group.sections.map(section => ({
-    href: section.everyHolding ? section.href : `${section.href}${railFarmSuffix}`,
-    icon: section.icon,
-    name: railNames[section.id],
-    active: section.id === railPath,
-    badge: section.id === 'notifications'
-      ? railUnreadCount
-      : section.id === 'detections'
-        ? railHighFindings
-        : section.id === 'community'
-          ? railWaiting
-          : section.id === 'requests'
-            ? railVisits
-            : 0,
-  })),
-}))
+// A page about herds or adopted trees is everyday work only for a farm that has some.
+const railUsed = railHolding ? await railBoard.pagesInUse(railHolding.id) : new Set<string>()
+const railMenu = railSections.everydayMenu(railHolding, railPath, { staff: railStaff, chosen: railFarmSuffix !== '', used: railUsed })
+const railBadges: Record<string, number> = { notifications: railUnreadCount, detections: railHighFindings, community: railWaiting, requests: railVisits }
+const railAll = [...railMenu.staff, ...railMenu.everyday]
+const railFits = railAll.length + (railMenu.here ? 1 : 0) <= railSections.PHONE_ITEMS + 1 && !railMenu.more
+const railLink = section => ({
+  href: section.everyHolding ? section.href : `${section.href}${railFarmSuffix}`,
+  icon: section.icon,
+  name: `{t:menu.${section.id}}`,
+  active: section.id === railPath,
+  badge: railBadges[section.id] ?? 0,
+  // What a phone's bar has no room for is behind "More" there.
+  late: !railFits && railAll.indexOf(section) >= railSections.PHONE_ITEMS,
+})
+const railGroups = [
+  ...(railMenu.staff.length > 0 ? [{ id: 'admin', name: '{t:dashboard.menuAdmin}', links: railMenu.staff.map(railLink) }] : []),
+  { id: 'today', name: railMenu.staff.length > 0 ? '{t:dashboard.menuHolding}' : '{t:dashboard.sections}', links: railMenu.everyday.map(railLink) },
+].filter(group => group.links.length > 0)
+const railHere = railMenu.here ? railLink(railMenu.here) : null
+const railOnMore = railPath === 'more'
+// On a phone "More" is lit for every page it stands in for.
+const railMoreStandsIn = Boolean(railHere) || railGroups.some(group => group.links.some(link => link.late && link.active))
+const railShowsMore = railMenu.more || !railFits
 </script>
 
 <nav class="console-rail" aria-label="{t:dashboard.sections}">
   @foreach (railGroups as group)
     <div class="rail-group" role="group" aria-labelledby="rail-{{ group.id }}">
-      <p id="rail-{{ group.id }}" class="rail-heading">{{ group.name }}</p>
+      <p id="rail-{{ group.id }}" class="rail-heading @if (railGroups.length === 1) rail-heading-hidden @endif">{{ group.name }}</p>
       @foreach (group.links as link)
-        <a href="{{ link.href }}" class="rail-item @if (link.active) is-active @endif" @if (link.active) aria-current="page" @endif>
-          <i class="text-[1.15rem] {{ link.icon }}" aria-hidden="true"></i>
+        <a href="{{ link.href }}" class="rail-item @if (link.active) is-active @endif @if (link.late) rail-late @endif" @if (link.active) aria-current="page" @endif>
+          <i class="text-[1.3rem] {{ link.icon }}" aria-hidden="true"></i>
           <span class="rail-label">{{ link.name }}</span>
           @if (link.badge > 0)
             <span class="rail-badge">{{ link.badge }}</span>
@@ -108,4 +77,18 @@ const railGroups = railSections.consoleMenu(railHolding, railPath, railStaff, ra
       @endforeach
     </div>
   @endforeach
+  @if (railShowsMore)
+    <div class="rail-group rail-group-more @if (!railMenu.more) rail-phone-only @endif">
+      <a href="/dashboard/more{{ railFarmSuffix }}" class="rail-item @if (railOnMore) is-active @endif @if (railMoreStandsIn) rail-stands-in @endif" @if (railOnMore) aria-current="page" @endif>
+        <i class="text-[1.3rem] i-hugeicons-menu-01" aria-hidden="true"></i>
+        <span class="rail-label">{t:menu.more}</span>
+      </a>
+      @if (railHere)
+        <a href="{{ railHere.href }}" class="rail-item rail-late rail-here is-active" aria-current="page">
+          <i class="text-[1.3rem] {{ railHere.icon }}" aria-hidden="true"></i>
+          <span class="rail-label">{{ railHere.name }}</span>
+        </a>
+      @endif
+    </div>
+  @endif
 </nav>

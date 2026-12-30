@@ -1,0 +1,89 @@
+<script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const sections = await import(nodePath.join(process.cwd(), 'app/Support/console-sections.ts'))
+const staffAccess = await import(nodePath.join(process.cwd(), 'app/Support/staff-access.ts'))
+
+const title = '{t:pageMeta.dashMoreTitle}'
+const description = '{t:pageMeta.dashMoreDesc}'
+const activeNav = 'account'
+const pagePath = '/dashboard/more'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'more'
+
+const farmer = await session.currentUser()
+const moreUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(moreUrl)
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const isStaff = farmer ? await staffAccess.isStaff(farmer.id) : false
+const suffix = farm && requestedFarmId ? `?farm=${farm.id}` : ''
+const groupNames = {
+  admin: '{t:dashboard.menuAdmin}',
+  today: '{t:dashboard.menuToday}',
+  land: '{t:dashboard.menuLand}',
+  equipment: '{t:dashboard.menuEquipment}',
+  holding: '{t:dashboard.menuHolding}',
+}
+const groups = !farmer
+  ? []
+  : sections.consoleMenu(farm, 'more', isStaff, requestedFarmId !== null).map(group => ({
+      id: group.id,
+      name: groupNames[group.id],
+      pages: group.sections.map(section => ({
+        id: section.id,
+        icon: section.icon,
+        name: `{t:menu.${section.id}}`,
+        about: `{t:menu.about.${section.id}}`,
+        href: section.everyHolding ? section.href : `${section.href}${suffix}`,
+      })),
+    }))
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    @include('staff-view.stx')
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:menu.moreTitle}</h1>
+            <p class="mt-1 max-w-[62ch] text-[1.02rem] text-[var(--text-2)]">{t:menu.moreLede}</p>
+          </div>
+        </header>
+
+        @foreach (groups as group)
+          <section class="console-panel" aria-labelledby="more-{{ group.id }}">
+            <h2 id="more-{{ group.id }}" class="console-panel-title">{{ group.name }}</h2>
+            <ul class="more-list">
+              @foreach (group.pages as page)
+                <li>
+                  <a href="{{ page.href }}" class="more-link">
+                    <i class="{{ page.icon }}" aria-hidden="true"></i>
+                    <span>
+                      <strong>{{ page.name }}</strong>
+                      <span>{{ page.about }}</span>
+                    </span>
+                  </a>
+                </li>
+              @endforeach
+            </ul>
+          </section>
+        @endforeach
+
+        @include('console-help.stx')
+      </div>
+    </div>
+  </section>
+@else
+  @include('console-signed-out.stx')
+@endif
+
+@endsection

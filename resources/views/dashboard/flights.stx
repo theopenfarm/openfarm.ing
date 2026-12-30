@@ -146,7 +146,7 @@ onDestroy(() => {
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.flightsTitle}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ totals.scheduled }} {t:flights.scheduled} · {{ totals.flown }} {t:flights.flown}</p>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }} · {{ totals.scheduled }} {t:flights.scheduled} · {{ totals.flown }} {t:flights.flown}</p>
           </div>
         </header>
 
@@ -157,46 +157,14 @@ onDestroy(() => {
           <p data-form-notice role="alert" class="console-banner console-banner-error">{{ flErr }}</p>
         @endif
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:flights.yearTitle}</h2>
-            <a href="/dashboard/fleet?farm={{ farm.id }}" class="console-chip console-chip-link">{t:flights.fleetConsoleLink}</a>
-          </div>
-          @if (months.some(month => month.flights))
-            @include('month-columns.stx', { months })
-          @endif
-          <div class="mt-4 console-grid">
-            <article class="console-card">
-              <p class="console-card-label">{t:flights.cardScheduled}</p>
-              <p class="console-metric">{{ totals.scheduled }}</p>
-              <p class="console-note">{{ scheduledNote }}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:flights.cardCompleted}</p>
-              <p class="console-metric">{{ totals.flown }}</p>
-              <p class="console-note">{{ completedNote }}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:flights.cardArea}</p>
-              <p class="console-metric">{{ totalFlownHectares }}<span class="console-unit">ha</span></p>
-              <p class="console-note">{t:flights.noteArea}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:flights.cardDetections}</p>
-              <p class="console-metric">{{ totalFlightDetections }}</p>
-              <p class="console-note">{t:flights.noteDetections}</p>
-            </article>
-          </div>
-        </section>
-
         @if (canBook)
-        <section class="mt-4 console-panel">
+        <section id="book" class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:flights.bookOne}</h2>
           </div>
 
           @if (bookable.length > 0)
-            <p id="planned-days-help" class="pt-3 px-4 console-note">{t:flights.plannedHelp}</p>
+            <p id="planned-days-help" class="m-0 mb-3 console-note">{t:flights.plannedHelp}</p>
             <form method="POST" action="/api/dashboard/flight" class="flight-form">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -233,39 +201,6 @@ onDestroy(() => {
           @else
             <p class="console-empty">{t:capabilities.noFields}</p>
           @endif
-        </section>
-        @endif
-
-        @if (canSubscribe)
-        <section id="calendar" class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:flights.calendarTitle}</h2>
-          </div>
-          <p class="mt-1 max-w-[68ch] text-[0.85rem] text-[var(--text-2)]">{t:flights.calendarBody}</p>
-          @if (calendarUrl)
-            <div role="status" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">
-              <p class="m-0 font-semibold text-[0.88rem]">{t:flights.calendarLinkOnce}</p>
-              <p class="m-0 mt-1.5 break-all font-mono text-[0.82rem] select-all">{{ calendarUrl }}</p>
-              <p class="m-0 mt-1.5 text-[0.8rem] text-[var(--text-3)]">{t:flights.calendarPaste}</p>
-              <a href="{{ calendarAppUrl }}" data-stx-no-router class="mt-3 btn btn-primary">{t:flights.calendarOpen}</a>
-            </div>
-          @endif
-          @if (calendarActive)
-            <p class="m-0 mt-3 text-[0.85rem]">{{ calendarActive }}</p>
-          @endif
-          <div class="flex flex-wrap gap-2 mt-3">
-            <form method="POST" action="/api/calendar/links" data-confirm="@if (calendarLink){t:flights.calendarReplaceConfirm}@endif">
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <button type="submit" class="capability-button">@if (calendarLink){t:flights.calendarReplace}@else{t:flights.calendarCreate}@endif</button>
-            </form>
-            @if (calendarLink)
-              <form method="POST" action="/api/calendar/links/revoke" data-confirm="{t:flights.calendarEndConfirm}">
-                <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <button type="submit" class="capability-button capability-button-off">{t:flights.calendarEnd}</button>
-              </form>
-            @endif
-            <a href="/api/calendar/holding.ics?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:flights.subscribeIcs}</a>
-          </div>
         </section>
         @endif
 
@@ -344,11 +279,9 @@ onDestroy(() => {
           </section>
 
           @if (notFlown.length)
-            <section class="console-panel">
-              <div class="console-panel-head">
-                <h2 class="console-panel-title">{t:flights.notFlown}</h2>
-              </div>
-              <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">{t:flights.notFlownBody}</p>
+            <details class="console-panel console-fold">
+              <summary><h2 class="console-panel-title">{t:flights.notFlown}</h2></summary>
+              <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{t:flights.notFlownBody}</p>
               <ul class="console-list">
                 @foreach (notFlown as flight)
                   <li class="console-task">
@@ -357,9 +290,71 @@ onDestroy(() => {
                   </li>
                 @endforeach
               </ul>
-            </section>
+            </details>
           @endif
         </div>
+
+        @if (canSubscribe)
+        <details id="calendar" class="mt-4 console-panel console-fold" @if (calendarUrl) open @endif>
+          <summary><h2 class="console-panel-title">{t:flights.calendarTitle}</h2></summary>
+          <p class="mt-1 max-w-[68ch] text-[0.95rem] text-[var(--text-2)]">{t:flights.calendarBody}</p>
+          @if (calendarUrl)
+            <div role="status" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">
+              <p class="m-0 font-semibold text-[1rem]">{t:flights.calendarLinkOnce}</p>
+              <p class="m-0 mt-1.5 break-all font-mono text-[0.95rem] select-all">{{ calendarUrl }}</p>
+              <p class="m-0 mt-1.5 text-[0.95rem] text-[var(--text-3)]">{t:flights.calendarPaste}</p>
+              <a href="{{ calendarAppUrl }}" data-stx-no-router class="mt-3 btn btn-primary">{t:flights.calendarOpen}</a>
+            </div>
+          @endif
+          @if (calendarActive)
+            <p class="m-0 mt-3 text-[0.95rem]">{{ calendarActive }}</p>
+          @endif
+          <div class="flex flex-wrap gap-2 mt-3">
+            <form method="POST" action="/api/calendar/links" data-confirm="@if (calendarLink){t:flights.calendarReplaceConfirm}@endif">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <button type="submit" class="capability-button">@if (calendarLink){t:flights.calendarReplace}@else{t:flights.calendarCreate}@endif</button>
+            </form>
+            @if (calendarLink)
+              <form method="POST" action="/api/calendar/links/revoke" data-confirm="{t:flights.calendarEndConfirm}">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <button type="submit" class="capability-button capability-button-off">{t:flights.calendarEnd}</button>
+              </form>
+            @endif
+            <a href="/api/calendar/holding.ics?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:flights.subscribeIcs}</a>
+          </div>
+        </details>
+        @endif
+
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:flights.yearTitle}</h2></summary>
+          @if (months.some(month => month.flights))
+            @include('month-columns.stx', { months })
+          @endif
+          <div class="mt-4 console-grid">
+            <article class="console-card">
+              <p class="console-card-label">{t:flights.cardScheduled}</p>
+              <p class="console-metric">{{ totals.scheduled }}</p>
+              <p class="console-note">{{ scheduledNote }}</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">{t:flights.cardCompleted}</p>
+              <p class="console-metric">{{ totals.flown }}</p>
+              <p class="console-note">{{ completedNote }}</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">{t:flights.cardArea}</p>
+              <p class="console-metric">{{ totalFlownHectares }}<span class="console-unit">ha</span></p>
+              <p class="console-note">{t:flights.noteArea}</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">{t:flights.cardDetections}</p>
+              <p class="console-metric">{{ totalFlightDetections }}</p>
+              <p class="console-note">{t:flights.noteDetections}</p>
+            </article>
+          </div>
+        </details>
+
+        @include('console-help.stx')
       </div>
     </div>
   </section>

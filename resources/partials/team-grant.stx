@@ -1,7 +1,7 @@
 <li class="flex flex-wrap gap-3 items-center justify-between py-3">
   <div>
-    <p id="grant-{{ grant.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
-    <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
+    <p id="grant-{{ grant.id }}-name" class="m-0 font-semibold text-[1rem]">{{ grant.displayName }} ({{ grant.email }})</p>
+    <p class="m-0 text-[0.95rem] text-[var(--text-3)]">
       {t:teamConsole.roleLabel}: {t:enums.teamRole.{{ grant.role }}} · {{ grant.fieldsText }}
       @if (grant.revokedAt) · {t:teamConsole.grantRevoked} @elseif (grant.expiresAt) · {{ grant.expiresText }} @endif
     </p>

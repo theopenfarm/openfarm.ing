@@ -159,34 +159,33 @@ that govern it.
 
 ### The holding
 
-![The dashboard: Landgut Ellwangen with hectares treated, fields, hectares and detections, the latest treatment map, the field list and recent flights](/screenshots/dashboard.webp)
+![The start page of Landgut Weidenhof: What needs you today, with an open alarm, urgent problems, frost and smaller problems, each with one button](/screenshots/dashboard.webp)
 
-Four figures across the top, all derived from the holding's own records: 0
-hectares treated (0% of the hectares in its blocks), 5 fields, 316 hectares,
-89 detections. Nothing has been treated because none of its twelve flights
-was a treatment pass; the hectares are the area of its blocks, not the ground
-flown, which is larger whenever a block is flown twice. The map panel beside them is the **demonstration** field, not
-theirs, so it carries the line "Demonstration field, modelled data" under the
-legend. Every read on this page re-derives the holding from the signed-in
-farmer, which is what keeps one customer's console off another's data.
+The start page says what needs somebody today, most pressing first, and gives
+each line one button. Below it are the things a farmer most often wants to do:
+report a problem, book a flight, write down a spraying, start the timer for
+working alone. The menu names only the everyday pages; **More** lists the rest,
+each with a sentence on what it is for. Every read on this page re-derives the
+holding from the signed-in farmer, which is what keeps one customer's console
+off another's data.
 
 ### Capabilities, per holding
 
-![The capabilities page: 0 of 21 active, the holding's summary cards, and the Detect group with a cadence in days and a Turn on button beside each capability](/screenshots/dashboard-capabilities.webp)
+![What the drone looks after: 0 of 21 running, one capability requested, others paused, and the ones not switched on folded away](/screenshots/dashboard-capabilities.webp)
 
 This is [`app/Support/capabilities.ts`](/guide/dashboard#capabilities) made
 visible, and the single best illustration of how the catalog and the console
 relate. **All 21 marketed capabilities appear**, whether or not the farm has
 switched them on, so the console can never quietly offer less than the site
-advertises. The total is derived from the catalog, so the picture reads "0 of
-21" on a holding that has switched nothing on yet.
+advertises. The total is derived from the catalog; the picture reads "0 of
+21" on a holding where everything is paused or still waiting for a visit.
 
 A capability is in one of four states:
 
 | What you see | State |
 |---|---|
-| "Every 10 days · last flown 2026-03-01 · 2 flights", with Pause and Remove | `active` |
-| A cadence box and a Turn on button | `off`, the default for everything |
+| "Every 10 days · last flown 2026-03-01 · 2 flights", with Pause and Switch off | `active` |
+| Under "Not switched on", with a button to switch it on | `off`, the default for everything |
 | A Resume button | `paused` |
 | "Requested. This one needs equipment on site or a licence check, so we book it with your next visit." | `requested` |
 
@@ -197,7 +196,7 @@ records a request rather than promising a flight the schedule cannot keep.
 
 ### Flights
 
-![The flights page: twelve completed flights over 505 hectares, a Book one flight form with a field and a capability picker, nothing coming up, and the flights already flown](/screenshots/dashboard-flights.webp)
+![The flights page: a form to book a flight, two booked flights, and the ones already flown](/screenshots/dashboard-flights.webp)
 
 The cadence puts most flights on the calendar by itself, overnight. This page
 is for the one that is out of cycle: pick a field, pick what to look for, and
@@ -207,19 +206,19 @@ called off, which records `status: 'cancelled'` (with a `cancellation_reason`)
 rather than deleting the row, because a missed flight with a reason is a better
 record than a gap.
 
-### Detections
+### Problems
 
-![The detections page: 89 open findings, worst first, each with Treated and Not a problem buttons, beside an empty Resolved column](/screenshots/dashboard-detections.webp)
+![The problems page: nine open problems, worst first, each with Done and Not a problem](/screenshots/dashboard-detections.webp)
 
 Every finding, with the field, the kind, the severity and the date, and two
-ways to close it. "Not a problem" matters as much as "Treated": a finding the
+ways to close it. "Not a problem" matters as much as "Done": a finding the
 farmer rejects is feedback about the model, and it belongs in the record
 rather than being silently dismissed. See
 [Perception models](/build/software/perception#confidence-and-what-to-do-with-it).
 
 ### Field planner, saved surveys, and herding
 
-Beyond the original four console views, the dashboard rail links to:
+The page behind **More** also leads to:
 
 - `/dashboard/planning` for running a scoped metric survey preview against the
   digest-pinned Drone worker.
@@ -232,16 +231,15 @@ Beyond the original four console views, the dashboard rail links to:
 
 ![Saved surveys: a field picker, before a field with saved coverage is chosen](/screenshots/dashboard-surveys.webp)
 
-![The herding console before its first route survey: no mobs, a readiness summary at zero, and a note that planning a move needs a mob on record and two blocks to move between](/screenshots/dashboard-herding.webp)
+![The page for moving animals: a warning that one field was sprayed and is closed to animals, above a map of the fields](/screenshots/dashboard-herding.webp)
 
-The herding console is shown as a holding first sees it. A move needs a mob on
-record and two blocks to move between, and the route survey on the first field
-visit sets up both, so until then it says so rather than offering a form that
-cannot be completed.
+The picture is of a farm without a herd. A move needs a herd on record and two
+fields to move between, so until then the page says so rather than offering a
+form that cannot be completed.
 
 ### Additional console views
 
-The dashboard rail also links to thirteen newer operational views documented in
+The page behind **More** (`/dashboard/more`) also leads to the views documented in
 [The farmer console](/guide/dashboard): `/dashboard/notifications`
 (multi-channel inbox, browser Web Push, snooze, and Live Activities),
 `/dashboard/drone` (8-character drone pairing), `/dashboard/weather` (5-day
@@ -261,7 +259,7 @@ console screen also shares a tenant-scoped command palette backed by
 
 ### Account
 
-![The account page: the holding profile, field visits, and the demonstration flight's figures](/screenshots/account.webp)
+![The account page: name, language of the emails, and folds for changing the email address and password](/screenshots/account.webp)
 
 The visits a farmer has booked, joined by email so an enquiry made before
 signing up still belongs to them afterwards, and the demonstration flight as

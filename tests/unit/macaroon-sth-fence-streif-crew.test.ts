@@ -201,12 +201,9 @@ describe('Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety & Live UI
     const depReport = auditProjectDependencyPolicy()
     expect(depReport.checkedCount).toBeGreaterThan(0)
 
-    const dashboardView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard.stx'), 'utf8')
-    expect(dashboardView).toContain('{t:dashboard.postureTitle}')
-    expect(dashboardView).toContain('{t:account.hashChainLabel}')
-
     const accountView = readFileSync(resolve(process.cwd(), 'resources/views/account.stx'), 'utf8')
     expect(accountView).toContain('{t:account.cryptoTitle}')
+    expect(accountView).toContain('{t:account.hashChainLabel}')
     expect(accountView).toContain('/two-factor/setup')
 
     const spec = buildOpenApi31Spec('https://openfarm.ing') as { paths: Record<string, unknown> }

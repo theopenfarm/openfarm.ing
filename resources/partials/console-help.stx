@@ -1,0 +1,7 @@
+<section id="help" class="console-panel console-help" aria-labelledby="help-title">
+  <div>
+    <h2 id="help-title" class="console-panel-title">{t:menu.helpTitle}</h2>
+    <p class="m-0 mt-1 text-[1.02rem] text-[var(--text-2)]">{t:menu.helpBody}</p>
+  </div>
+  <a href="mailto:hello@openfarm.ing" class="btn btn-ghost"><i class="i-hugeicons-mail-01" aria-hidden="true"></i>{t:menu.helpWrite}: hello@openfarm.ing</a>
+</section>

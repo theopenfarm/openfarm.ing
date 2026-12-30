@@ -111,7 +111,7 @@ onDestroy(() => {
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.team}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
               {{ farm.name }} · {t:teamConsole.lede}
             </p>
           </div>
@@ -138,11 +138,11 @@ onDestroy(() => {
               @endforeach
             </ul>
           @else
-            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">{t:teamConsole.emptyGrants}</p>
+            <p class="mt-2 text-[0.95rem] text-[var(--text-3)]">{t:teamConsole.emptyGrants}</p>
           @endif
           @if (endedGrantsCount > 0)
             <details class="mt-3 pt-3 console-fold border-[var(--line-soft)] border-t">
-              <summary class="font-semibold text-[0.88rem]">{t:teamConsole.revokedGrantsLabel} ({{ endedGrantsCount }})</summary>
+              <summary class="font-semibold text-[1rem]">{t:teamConsole.revokedGrantsLabel} ({{ endedGrantsCount }})</summary>
               <p class="m-0 mt-1 console-note">{t:teamConsole.revokedGrantsNote}</p>
               <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
                 @foreach (grants.filter(item => item.ended) as grant)
@@ -158,15 +158,15 @@ onDestroy(() => {
           <form method="POST" action="/api/team/grants" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
             @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
-            <label class="grid gap-1 min-w-0 text-[0.82rem]">
+            <label class="grid gap-1 min-w-0 text-[0.95rem]">
               <span>{t:teamConsole.nameLabel}</span>
               <input type="text" name="display_name" required autocomplete="off" placeholder="Lukas Weber" class="min-w-0 w-full flight-input">
             </label>
-            <label class="grid gap-1 min-w-0 text-[0.82rem]">
+            <label class="grid gap-1 min-w-0 text-[0.95rem]">
               <span>{t:contact.email}</span>
               <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="email" required placeholder="lukas@lohnunternehmen.de" class="min-w-0 w-full flight-input">
             </label>
-            <label class="grid gap-1 min-w-0 text-[0.82rem]">
+            <label class="grid gap-1 min-w-0 text-[0.95rem]">
               <span>{t:teamConsole.roleLabel}</span>
               <select name="role" class="min-w-0 w-full flight-input">
                 <option value="co_manager">{t:teamConsole.roleOptionCoManager}</option>
@@ -175,12 +175,12 @@ onDestroy(() => {
                 <option value="night_watch">{t:teamConsole.roleOptionNightWatch}</option>
               </select>
             </label>
-            <label class="grid gap-1 min-w-0 text-[0.82rem]">
+            <label class="grid gap-1 min-w-0 text-[0.95rem]">
               <span>{t:teamConsole.validDays}</span>
               <input type="number" inputmode="numeric" min="0" max="365" name="valid_days" value="14" class="min-w-0 w-full flight-input">
             </label>
             @if (holdingFields.length > 1)
-              <fieldset class="col-span-full m-0 p-0 text-[0.82rem] border-0">
+              <fieldset class="col-span-full m-0 p-0 text-[0.95rem] border-0">
                 <legend class="mb-1">{t:teamConsole.fieldsLegend}</legend>
                 <div class="flex flex-wrap gap-x-4 gap-y-1.5">
                   @foreach (holdingFields as field)
@@ -193,8 +193,8 @@ onDestroy(() => {
           </form>
         </section>
 
-        <section class="mt-4 console-panel">
-          <h2 class="console-panel-title">{t:teamConsole.rolesTitle}</h2>
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:teamConsole.rolesTitle}</h2></summary>
           <p class="m-0 mt-1 console-note">{t:teamConsole.rolesNote}</p>
           <div class="mt-3 console-table-wrap" role="region" tabindex="0" aria-label="{t:teamConsole.rolesTitle}">
             <table class="console-table role-table">
@@ -228,7 +228,8 @@ onDestroy(() => {
               </tbody>
             </table>
           </div>
-        </section>
+        </details>
+        @include('console-help.stx')
       </div>
     </div>
   </section>

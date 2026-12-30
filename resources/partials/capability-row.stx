@@ -24,31 +24,27 @@
     <input type="hidden" name="slug" value="{{ capability.slug }}">
     <input type="hidden" name="field_id" value="{{ capability.fieldIds[0] || 'all' }}">
 
-    @if (capability.status === 'off')
-      <label class="capability-cadence">
-        <span class="sr-only">{t:capabilities.cadence}, {t:features.{{ capability.slug }}.name}</span>
-        <span class="text-[0.76rem] text-[var(--text-3)]" aria-hidden="true">{t:capabilities.every}</span>
-        <input type="number" inputmode="numeric" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
-        <span class="text-[0.76rem] text-[var(--text-3)]">{t:capabilities.days}</span>
-      </label>
-      <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.enable}</button>
+    @if (capability.status === 'off' || capability.status === 'paused')
+      <input type="hidden" name="cadence_days" value="{{ capability.cadenceDays }}">
+      <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="enable" class="capability-button capability-button-on">@if (capability.status === 'off'){t:capabilities.enable}@else{t:capabilities.resume}@endif</button>
     @else
-      <label class="capability-cadence">
-        <span class="sr-only">{t:capabilities.cadence}, {t:features.{{ capability.slug }}.name}</span>
-        <span class="text-[0.76rem] text-[var(--text-3)]" aria-hidden="true">{t:capabilities.every}</span>
-        <input type="number" inputmode="numeric" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
-        <span class="text-[0.76rem] text-[var(--text-3)]">{t:capabilities.days}</span>
-      </label>
-
-      @if (capability.status === 'paused')
-        <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.resume}</button>
-      @else
-        <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.save}</button>
-        @if (capability.status === 'active')
-          <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="pause" class="capability-button">{t:capabilities.pause}</button>
-        @endif
+      <details>
+        <summary aria-describedby="capability-{{ capability.slug }}-name" class="cursor-pointer">{t:capabilities.howOften}</summary>
+        <div class="flex flex-wrap gap-2 items-center mt-2">
+          <label class="capability-cadence">
+            <span class="sr-only">{t:capabilities.cadence}, {t:features.{{ capability.slug }}.name}</span>
+            <span aria-hidden="true">{t:capabilities.every}</span>
+            <input type="number" inputmode="numeric" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
+            <span>{t:capabilities.days}</span>
+          </label>
+          <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.save}</button>
+        </div>
+      </details>
+      @if (capability.status === 'active')
+        <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="pause" class="capability-button">{t:capabilities.pause}</button>
       @endif
-
+    @endif
+    @if (capability.status !== 'off')
       <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="disable" class="capability-button capability-button-off">{t:capabilities.turnOff}</button>
     @endif
   </form>

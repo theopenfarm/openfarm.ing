@@ -211,7 +211,10 @@ describe('translations', () => {
         // The same word in German, Dutch or both.
         'adminDesk.figAccounts',
         'dashboard.menuAdmin',
-        'dashboard.admin',
+        'menu.admin',
+        // German calls it a problem too.
+        'replay.legendFinding',
+        'notificationsCenter.pushFindingTitle',
         'enums.farmPageStatus.published',
         'adminDesk.filter',
         'adminDesk.administrator',
@@ -277,6 +280,12 @@ describe('translations', () => {
         // incidents as "{count} open".
         'herdingConsole.colAudit',
         'portfolioConsole.openIncidentsCount',
+        'fleetConsole.colAsset',
+        'portfolioConsole.incidentsOne',
+        'portfolioConsole.haTotal',
+        'notificationsCenter.attentionIncidentsOne',
+        // Dutch says menu too.
+        'nav.menuShort',
         // German writes "Name" and "Scopes" as English does, and Dutch
         // "Scopes" and "Label".
         'teamConsole.nameLabel',

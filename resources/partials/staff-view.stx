@@ -49,7 +49,7 @@ const staffOptionLabel = (holding: { name: string, region?: string, hectares?: n
       @endif
       <span class="ml-auto telemetry">{{ staffCountText }}</span>
     </summary>
-    <p class="m-0 mt-2 text-[0.83rem]">
+    <p class="m-0 mt-2 text-[0.95rem]">
       @if (staffReadsOnly)
         {t:staffView.readOnly}
       @else
@@ -58,7 +58,7 @@ const staffOptionLabel = (holding: { name: string, region?: string, hectares?: n
     </p>
     <div class="flex flex-wrap gap-3 items-center mt-3">
       <form method="GET" action="{{ staffPage }}" class="flex flex-wrap gap-1.5 items-center">
-        <select name="farm" aria-label="{t:staffView.choose}" class="text-[0.8rem] flight-input console-staff-select">
+        <select name="farm" aria-label="{t:staffView.choose}" class="text-[0.95rem] flight-input console-staff-select">
           @foreach (staffHoldings as holding)
             <option value="{{ holding.id }}" @if (staffShown && holding.id === staffShown.id) selected @endif>{{ staffOptionLabel(holding) }}</option>
           @endforeach

@@ -388,10 +388,10 @@ assert(dashHtml.includes('id="of-toast-stack"'), 'layout includes live SSE toast
 assert(dashHtml.includes('id="of-offline-bar"'), 'layout includes offline status bar')
 assert(dashHtml.includes('id="of-shortcuts-modal"'), 'layout includes keyboard shortcuts modal')
 assert(dashHtml.includes('/dashboard/notifications'), 'dashboard links to notification center')
-assert(dashHtml.includes('data-notif-read-id='), 'dashboard renders inline 1-click mark read button on unread items')
 
 const notifPageHtml = await renderPage('dashboard/notifications', { token: ownerToken })
 assert.deepEqual(unbalancedTags(notifPageHtml), [], 'notifications page balanced HTML')
+assert(notifPageHtml.includes('{t:notificationsCenter.markRead}'), 'every unread message can be marked as read on its own')
 assert(notifPageHtml.includes('id="channels"'), 'notifications page includes channel settings')
 assert(notifPageHtml.includes('/api/notifications/preferences'), 'notifications page includes preferences form')
 assert(notifPageHtml.includes('/api/notifications/test'), 'notifications page includes test notification button')

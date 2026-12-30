@@ -630,8 +630,8 @@ try {
   })
   assert(signedInHtml.includes('data-signed-in="true"'), 'signed-in header carries data-signed-in')
   assert(signedInHtml.includes('data-workspace-role="farmer"'), 'farmer with holding gets farmer workspace nav')
-  assert(signedInHtml.includes('href="/dashboard/trees"'), 'signed-in top nav links to Orchard trees')
-  assert(signedInHtml.includes('href="/my-trees"'), 'signed-in top nav links to My trees')
+  assert(signedInHtml.includes('href="/dashboard/trees'), 'the menu leads to the trees of a farm that has some')
+  assert(!signedInHtml.includes('href="/my-trees"'), 'a farmer who adopted no tree is not offered a page of adopted trees')
   assert(signedInHtml.includes('action="/api/auth/sign-out"'), 'signed-in top nav includes Sign out')
   assert(!signedInHtml.includes('href="/pricing"'), 'signed-in top nav omits Pricing')
   assert(!signedInHtml.includes('class="mega mega-features"'), 'signed-in top nav omits marketing mega-menus')
@@ -761,7 +761,7 @@ try {
   const authedCalBody = await authedCalRes.text()
   assert(authedCalBody.includes('BEGIN:VCALENDAR') && authedCalBody.includes('Golden Valencia'))
 
-  // Farmer /dashboard overview includes orchard tree subscriptions summary card
+  // The start page and the menu beside it lead a farmer to their trees.
   ctx.requestContext = {
     url: () => `https://openfarm.ing/dashboard?farm=${Number(farmA.id)}`,
     cookie: (name: string) => name === authCookieName() ? token : null,
@@ -773,7 +773,7 @@ try {
     templateOnly: true,
   })
   assert(dashHtml.includes(`href="/dashboard/trees?farm=${Number(farmA.id)}"`), 'dashboard overview links to holding orchard trees')
-  assert(dashHtml.includes('i-hugeicons-tree-02'), 'dashboard overview renders orchard tree summary card')
+  assert(dashHtml.includes(`/dashboard/trees?farm=${Number(farmA.id)}#boxes`), 'the start page says that harvest boxes are waiting')
   assert(!dashHtml.includes('—') && !dashHtml.includes('–'), 'zero em-dashes in dashboard')
 }
 finally {

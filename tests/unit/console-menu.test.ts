@@ -1,7 +1,7 @@
 import type { accessibleFarmsFor } from '../../app/Support/dashboard'
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
-import { CONSOLE_GROUPS, consoleMenu } from '../../app/Support/console-sections'
+import { CONSOLE_GROUPS, consoleMenu, everydayMenu, PHONE_ITEMS } from '../../app/Support/console-sections'
 
 type Holding = Awaited<ReturnType<typeof accessibleFarmsFor>>[number]
 const member = (role: string, fieldIds: number[] | null = null) => ({ id: 1, name: 'Hof', accessVia: 'delegated', role, allowedFieldIds: fieldIds, grants: [{ role, fieldIds }] }) as unknown as Holding
@@ -13,11 +13,14 @@ const farmers = every.filter(section => !section.staffOnly)
 describe('the console menu', () => {
   it('lists every console page once, each with a page behind it and a name in the menu', () => {
     expect(new Set(every.map(section => section.id)).size).toBe(every.length)
-    const menu = readFileSync('resources/partials/dashboard-rail.stx', 'utf8')
+    const menus = ['en', 'de', 'nl'].map(locale => JSON.parse(readFileSync(`resources/translations/${locale}.json`, 'utf8')).menu)
     for (const section of every) {
       const path = `resources/views${section.href}`
       expect(existsSync(`${path}.stx`) || existsSync(`${path}/index.stx`), section.href).toBe(true)
-      expect(menu, section.id).toMatch(new RegExp(`\\n  ${section.id}: '\\{t:`))
+      for (const menu of menus) {
+        expect(menu[section.id], section.id).toBeTruthy()
+        expect(menu.about[section.id], section.id).toBeTruthy()
+      }
     }
   })
 
@@ -59,6 +62,47 @@ describe('the console menu', () => {
   it('keeps its hidden phone headings inside the strip, so they never widen the page', () => {
     const phone = readFileSync('public/console.css', 'utf8').split('@media (max-width: 1023px)')[1]!.split('\n@media')[0]!
     expect(phone).toMatch(/\.rail-heading \{ position: absolute/)
-    expect(phone.match(/\.console-rail \{[^}]*\}/)![0]).toContain('position: relative;')
+    expect(phone.match(/\.console-rail \{[^}]*\}/)![0]).toContain('position: fixed;')
+  })
+})
+
+describe('the short menu beside every page', () => {
+  const listed = (menu: ReturnType<typeof everydayMenu>) => menu.everyday.map(section => section.id)
+
+  it('names only the everyday pages, the most used first, and leaves the rest to More', () => {
+    const menu = everydayMenu(owner, 'overview')
+    expect(listed(menu)).toEqual(['overview', 'detections', 'fields', 'weather', 'flights', 'notifications'])
+    expect(listed(menu).slice(0, PHONE_ITEMS)).toEqual(['overview', 'detections', 'fields', 'weather'])
+    expect(menu.more).toBe(true)
+    expect(menu.here).toBeNull()
+  })
+
+  it('shows herds and trees only to a farm that has them, or on their own page', () => {
+    expect(listed(everydayMenu(owner, 'overview', { used: new Set(['herding']) }))).toContain('herding')
+    expect(listed(everydayMenu(owner, 'overview', { used: new Set(['herding']) }))).not.toContain('trees')
+    expect(listed(everydayMenu(owner, 'trees'))).toContain('trees')
+  })
+
+  it('says where somebody is on a page the menu does not name', () => {
+    expect(everydayMenu(owner, 'fleet').here?.id).toBe('fleet')
+  })
+
+  it('lists every page of a role that has only a few, so nothing hides behind More', () => {
+    const menu = everydayMenu(member('night_watch'), 'overview')
+    expect(listed(menu)).toEqual(ids(member('night_watch')))
+    expect(menu.more).toBe(false)
+  })
+
+  it('shows somebody without a farm only what works without one', () => {
+    const menu = everydayMenu(null, 'overview')
+    expect(listed(menu)).toEqual(['overview', 'notifications', 'account'])
+    expect(menu.more).toBe(false)
+  })
+
+  it('keeps the staff pages under their own heading', () => {
+    const menu = everydayMenu(owner, 'admin', { staff: true })
+    expect(menu.staff.map(section => section.id)).toEqual(['admin', 'requests', 'community', 'directory', 'people', 'staff'])
+    expect(listed(menu)).toContain('fields')
+    expect(listed(menu)).not.toContain('admin')
   })
 })

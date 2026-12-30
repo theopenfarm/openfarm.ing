@@ -16,7 +16,7 @@ Open Farming delivers operational, agronomic, orchard, and life-safety events ac
 |---|---|---|---|
 | **Top Nav Bell Drawer** | `GET /api/notifications` + `Alt+N` shortcut | Instant triage from any page, tab-title unread counter, optional Web Audio chime | Per-category `in_app` preference |
 | **Live SSE Toast Stack** | `GET /api/stream/holding` (`notification.created`) | Real-time banner toasts across all `/dashboard*` pages while logged in | Scoped by holding & role |
-| **Dashboard Overview & Center** | `/dashboard` + `/dashboard/notifications` | Inline 1-click Mark Read, cross-holding urgent findings queue, filters, delivery ledger, JSON export | Category filter, search, Mark all read |
+| **Dashboard Overview & Center** | `/dashboard/notifications` | Inline 1-click Mark Read, cross-holding urgent findings queue, filters, delivery ledger, JSON export | Category filter, search, Mark all read |
 | **Browser Web Push** <Badge type="tip" text="RFC 8292 VAPID" /> | AES-128-GCM via `public/sw.js` (`@stacksjs/push`) | Desktop and mobile browser alerts even when the tab is closed | 1-click toggle, up to 10 devices, HTTP 404/410 auto-prune |
 | **Native Mobile Push** <Badge type="tip" text="APNs / FCM / Expo" /> | `@stacksjs/push` device tokens | Companion Craft iOS & Android apps + Morning Briefing screen | Per-device registration & removal |
 | **Live Activities** <Badge type="warning" text="Lock Screen + Web Dock" /> | Apple ActivityKit APNs (`craftActivityState`) + SSE `live_activity.updated` | Live countdowns & progress bars for lone-worker timers, herding drives, and drone flights | 12-hour rotating APNs tokens, auto-pruned on `Unregistered` |

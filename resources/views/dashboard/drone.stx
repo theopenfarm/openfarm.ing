@@ -104,7 +104,7 @@ onDestroy(() => {
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:droneConsole.heading}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }}</p>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }}</p>
           </div>
         </header>
 
@@ -138,7 +138,7 @@ onDestroy(() => {
                 @endforeach
               </ul>
             @else
-              <p class="mt-4 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">{t:droneConsole.waitingHelp}</p>
+              <p class="mt-4 max-w-[52ch] text-[0.95rem] text-[var(--text-2)]">{t:droneConsole.waitingHelp}</p>
             @endif
             @if (canSetUp)
               <form method="POST" action="/api/dashboard/drone/connect" class="mt-4">
@@ -153,7 +153,7 @@ onDestroy(() => {
         @foreach (drones as drone)
           <section class="console-panel" aria-labelledby="drone-{{ drone.id }}">
             <div class="flex flex-wrap gap-3 items-center justify-between">
-              <h2 id="drone-{{ drone.id }}" class="text-[1.2rem]">{{ drone.callsign }} <span class="font-normal text-[0.85rem] text-[var(--text-3)]">{{ drone.model }}</span></h2>
+              <h2 id="drone-{{ drone.id }}" class="text-[1.2rem]">{{ drone.callsign }} <span class="font-normal text-[0.95rem] text-[var(--text-3)]">{{ drone.model }}</span></h2>
               @if (drone.needsPerson)
                 <span class="console-chip herd-chip-warn">{t:droneConsole.needsYou}</span>
               @else
@@ -168,7 +168,7 @@ onDestroy(() => {
             @if (drone.asksPapers && canSetUp)
               <form method="POST" action="/api/dashboard/drone/{{ drone.id }}/papers" class="mt-4">
                 <h3 class="text-[1rem]">{t:droneConsole.papersTitle}</h3>
-                <p class="mb-3 mt-1 text-[0.85rem] text-[var(--text-2)]">{t:droneConsole.papersBody}</p>
+                <p class="mb-3 mt-1 text-[0.95rem] text-[var(--text-2)]">{t:droneConsole.papersBody}</p>
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <div class="flight-form">
                   <label class="flight-field"><span class="flight-label">{t:droneConsole.registration}</span><input class="flight-input" name="operator_registration_id" required minlength="5" maxlength="60" autocomplete="off"></label>
@@ -199,7 +199,7 @@ onDestroy(() => {
             @endif
 
             <details class="mt-5">
-              <summary aria-describedby="drone-{{ drone.id }}" class="text-[0.85rem] text-[var(--text-2)] cursor-pointer">{t:droneConsole.more}</summary>
+              <summary aria-describedby="drone-{{ drone.id }}" class="text-[0.95rem] text-[var(--text-2)] cursor-pointer">{t:droneConsole.more}</summary>
               <div class="flex flex-wrap gap-2 mt-3">
                 <a href="/dashboard/flights?farm={{ farm.id }}" class="capability-button">{t:droneConsole.allFlights}</a>
                 <a href="/dashboard/capabilities?farm={{ farm.id }}" class="capability-button">{t:droneConsole.change}</a>
@@ -207,7 +207,7 @@ onDestroy(() => {
               @if (canSetUp)
                 <form method="POST" action="/api/dashboard/drone/{{ drone.id }}/disconnect" data-confirm="{t:droneConsole.disconnectConfirm}" class="mt-4">
                   <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                  <p class="mb-2 text-[0.82rem] text-[var(--text-2)]">{t:droneConsole.disconnectBody}</p>
+                  <p class="mb-2 text-[0.95rem] text-[var(--text-2)]">{t:droneConsole.disconnectBody}</p>
                   <button aria-describedby="drone-{{ drone.id }}" type="submit" class="capability-button capability-button-off">{t:droneConsole.disconnect}</button>
                 </form>
               @endif
@@ -237,14 +237,15 @@ onDestroy(() => {
           @endif
           <section class="console-panel">
             <h2 class="console-panel-title">{t:droneConsole.afterTitle}</h2>
-            <ul class="grid gap-3 m-0 mt-3 p-0 max-w-[60ch] leading-relaxed list-none text-[0.95rem]">
+            <ul class="grid gap-3 m-0 mt-3 p-0 max-w-[60ch] leading-relaxed list-none text-[1.02rem]">
               <li class="flex gap-3 items-start"><i class="flex-none mt-1 text-[var(--accent)] i-hugeicons-tick-02" aria-hidden="true"></i><span>{t:droneConsole.after1}</span></li>
               <li class="flex gap-3 items-start"><i class="flex-none mt-1 text-[var(--accent)] i-hugeicons-tick-02" aria-hidden="true"></i><span>{t:droneConsole.after2}</span></li>
               <li class="flex gap-3 items-start"><i class="flex-none mt-1 text-[var(--accent)] i-hugeicons-tick-02" aria-hidden="true"></i><span>{t:droneConsole.after3}</span></li>
             </ul>
-            <p class="mt-4 text-[0.88rem] text-[var(--text-2)]">{t:droneConsole.noDroneYet} <a href="/contact" class="text-[var(--accent)] underline">{t:cta.book}</a></p>
+            <p class="mt-4 text-[1rem] text-[var(--text-2)]">{t:droneConsole.noDroneYet} <a href="/contact" class="text-[var(--accent)] underline">{t:cta.book}</a></p>
           </section>
         @endif
+        @include('console-help.stx')
       </div>
     </div>
   </section>

@@ -71,7 +71,7 @@ onDestroy(() => releaseSearch?.())
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:adminDesk.peopleTitle}</h1>
-            <p class="mt-1 max-w-[70ch] text-[0.85rem] text-[var(--text-3)]">{t:adminDesk.peopleSubtitle}</p>
+            <p class="mt-1 max-w-[70ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.peopleSubtitle}</p>
           </div>
         </header>
 
@@ -85,7 +85,7 @@ onDestroy(() => releaseSearch?.())
           <form method="GET" action="/{t:og.localePrefix}{{ pagePath.slice(1) }}" role="search" data-live-search class="flex flex-wrap gap-2 items-center">
             <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.peopleSearch}" placeholder="{t:adminDesk.peopleSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
             <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
-            <span role="alert" hidden data-search-error class="text-[0.84rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
+            <span role="alert" hidden data-search-error class="text-[0.95rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
           </form>
 
           <div data-search-results aria-live="polite">
@@ -105,7 +105,7 @@ onDestroy(() => releaseSearch?.())
                 <tr>
                   <td>
 
-                    <p id="person-{{ person.id }}" class="m-0 font-semibold text-[0.94rem] break-words">
+                    <p id="person-{{ person.id }}" class="m-0 font-semibold text-[1rem] break-words">
                       {{ person.name || person.email }}@if (person.own) ({t:staffAccess.you})@endif
                       @if (person.administrator)
                         <span class="state-tag state-active">{t:adminDesk.administrator}</span>
@@ -116,15 +116,15 @@ onDestroy(() => releaseSearch?.())
                         <span class="state-tag">{t:adminDesk.unconfirmed}</span>
                       @endif
                     </p>
-                    <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{{ person.email }}</p>
+                    <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-2)] break-words">{{ person.email }}</p>
                   </td>
                   <td>
                     @if (person.farmNames)
-                      <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words"><span class="sr-only">{t:adminDesk.farmsOf} </span>{{ person.farmNames }}</p>
+                      <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-2)] break-words"><span class="sr-only">{t:adminDesk.farmsOf} </span>{{ person.farmNames }}</p>
                     @endif
                   </td>
                   <td>
-                    <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)]">{t:adminDesk.since} {{ person.since }}<br>@if (person.seen){t:staffAccess.lastSignIn} {{ person.seen }}@else{t:adminDesk.neverSignedIn}@endif</p>
+                    <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.since} {{ person.since }}<br>@if (person.seen){t:staffAccess.lastSignIn} {{ person.seen }}@else{t:adminDesk.neverSignedIn}@endif</p>
                   </td>
                   <td>
                   @if (!person.own && !person.disabled)
@@ -134,11 +134,11 @@ onDestroy(() => releaseSearch?.())
                       </form>
                       @if (mayView && !person.administrator)
                         <details class="console-fold">
-                          <summary aria-describedby="person-{{ person.id }}" class="text-[0.84rem]">{t:impersonation.startBtn}</summary>
+                          <summary aria-describedby="person-{{ person.id }}" class="text-[0.95rem]">{t:impersonation.startBtn}</summary>
                           <form method="POST" action="/api/admin/impersonation/start" class="grid gap-2 mt-2 max-w-[20rem]">
                             <input type="hidden" name="subject_id" value="{{ person.id }}">
                             <input type="hidden" name="return_to" value="/dashboard/people">
-                            <label class="grid gap-1 text-[0.8rem]">
+                            <label class="grid gap-1 text-[0.95rem]">
                               <span>{t:adminDesk.viewReason}</span>
                               <input type="text" name="reason" required minlength="10" maxlength="500" class="min-w-0 w-full flight-input">
                             </label>
@@ -159,7 +159,7 @@ onDestroy(() => releaseSearch?.())
               @if (previousHref)
                 <a href="{{ previousHref }}" rel="prev" class="console-chip console-chip-link">{t:farms.previous}</a>
               @endif
-              <span class="text-[0.84rem] text-[var(--text-2)]">{{ pageText }}</span>
+              <span class="text-[0.95rem] text-[var(--text-2)]">{{ pageText }}</span>
               @if (nextHref)
                 <a href="{{ nextHref }}" rel="next" class="console-chip console-chip-link">{t:farms.next}</a>
               @endif

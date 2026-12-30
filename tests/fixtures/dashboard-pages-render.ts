@@ -65,6 +65,7 @@ const PAGES = [
   'dashboard/flights',
   'dashboard/herding',
   'dashboard/integrations',
+  'dashboard/more',
   'dashboard/notifications',
   'dashboard/planning',
   'dashboard/portfolio',
@@ -319,7 +320,7 @@ assert.deepEqual(effects.map(e => [e.product, e.state, e.changePercent === null 
 assert.deepEqual([effects[2]!.before.findings, effects[2]!.before.areaM2PerHa, effects[2]!.after?.findings, effects[2]!.after?.areaM2PerHa], [2, 40, 1, 10], 'dismissed findings, other kinds and other flights are left out')
 assert.deepEqual(await treatmentEffects(sprayFarm, []), [])
 assert.deepEqual(await treatmentEffects(sprayFarm + 1000, [seasonField]), [], 'another holding cannot ask for the field')
-assert.match(visibleText(await render('dashboard/seasons', 'en')), /Compared Mix[\s\S]*Findings: 2, 40 m²\/ha[\s\S]*Findings: 1, 10 m²\/ha[\s\S]*-75 %/)
+assert.match(visibleText(await render('dashboard/seasons', 'en')), /Compared Mix[\s\S]*Problems: 2, 40 m²\/ha[\s\S]*Problems: 1, 10 m²\/ha[\s\S]*-75 %/)
 
 // Break-glass: a co-manager can ask, the owner sees who asks and can approve.
 // The PIN forms: only the owner sets PINs, and the page never says whether a duress PIN exists.

@@ -198,7 +198,7 @@ High-severity finding: Blackgrass along the north headland at Landgut Weidenhof
 A high-severity field detection needs your review. Open the detections page to inspect it and decide whether to treat or dismiss.
 
 Time: 15 June 2026 at 07:40
-Severity: High
+Severity: Urgent
 Category: Weeds
 Field: Nordfeld
 Finding: #412
@@ -386,7 +386,7 @@ here is what your holding recorded this week.
 - Flights completed this week: 4
 - Findings from these flights still open: 9
 - Open security incidents: 1
-- Security mode: Night armed
+- Security mode: Night watch
 
 Needs your attention
 - The battery of sensor Gate North is at 14%.
@@ -583,7 +583,7 @@ Only the people who run the page can see it for now. Your answer puts both on th
 
 Answer the question (https://openfarm.ing/dashboard/profile?farm=7#questions)
 
-You get this email because you run the page of Hof Grünwald. To stop these emails, untick Email for Operations in your settings. Notification settings (https://openfarm.ing/dashboard/notifications#channels)
+You get this email because you run the page of Hof Grünwald. To stop these emails, untick Email for Work on the farm in your settings. Notification settings (https://openfarm.ing/dashboard/notifications#channels)
 ```
 
 ### The farm answered

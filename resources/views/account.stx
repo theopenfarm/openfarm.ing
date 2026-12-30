@@ -200,17 +200,17 @@ onDestroy(() => {
             <span class="of-avatar" aria-hidden="true">{{ accountInitials }}</span>
             <div class="min-w-0">
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{{ farmer.name }}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farmer.email }}</p>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farmer.email }}</p>
             </div>
           </div>
 
           <div class="flex flex-wrap gap-2 items-center">
-            <a href="/dashboard/integrations{{ farm ? `?farm=${farm.id}` : '' }}" class="capability-button">
-              {t:account.apiKeysBtn}
-            </a>
             <a id="privacy" href="/api/account/gdpr-export" data-stx-no-router class="capability-button">
               {t:account.gdprExportBtn}
             </a>
+            <form method="post" action="/api/auth/sign-out">
+              <button type="submit" class="capability-button">{t:auth.signOut}</button>
+            </form>
           </div>
         </header>
 
@@ -224,7 +224,7 @@ onDestroy(() => {
         @if (!farmer.emailVerified)
           <section class="mt-4 console-panel" aria-labelledby="verify-email-title">
             <h2 id="verify-email-title" class="console-panel-title">{t:account.verifyTitle}</h2>
-            <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{t:account.verifyBody}</p>
+            <p class="mt-2 text-[1.02rem] text-[var(--text-2)]">{t:account.verifyBody}</p>
             <form method="post" action="/api/auth/verification-notification" class="mt-4">
               <button type="submit" class="btn btn-primary">{t:account.verifyResend}</button>
             </form>
@@ -236,7 +236,7 @@ onDestroy(() => {
             <h2 id="your-details-title" class="console-panel-title">{t:account.detailsTitle}</h2>
             <form method="POST" action="/api/account/name" class="grid content-start gap-3">
               @include('form-refusal.stx')
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:auth.name}</span>
                 <input type="text" name="name" autocomplete="name" minlength="2" maxlength="80" value="{{ farmer.name }}" required
                   @if (errKey === 'name') aria-invalid="true" @endif
@@ -246,20 +246,20 @@ onDestroy(() => {
             </form>
 
             <details class="console-fold pt-3 border-t border-[var(--line)]" @if (errKey.startsWith('email')) open @endif>
-              <summary><h3 class="m-0 text-[0.95rem]">{t:account.changeEmail}</h3></summary>
+              <summary><h3 class="m-0 text-[1rem]">{t:account.changeEmail}</h3></summary>
             <form method="POST" action="/api/account/email" class="grid content-start gap-3 mt-3">
-              <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
+              <p class="m-0 max-w-[52ch] text-[0.95rem] text-[var(--text-2)]">
                 {t:account.emailChangeBody} {t:account.noPasswordYet}
                 <a href="/forgot-password" class="font-semibold text-[var(--accent)]">{t:account.setPasswordLink}</a>
               </p>
               @include('form-refusal.stx')
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.newEmail}</span>
                 <input type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" maxlength="254" required
                   @if (errKey === 'email_invalid' || errKey === 'email_same') aria-invalid="true" @endif
                   class="w-full flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.currentPassword}</span>
                 <input type="password" name="password" autocomplete="current-password" required
                   @if (errKey === 'email_password') aria-invalid="true" @endif
@@ -270,26 +270,26 @@ onDestroy(() => {
             </details>
 
             <details class="console-fold pt-3 border-t border-[var(--line)]" @if (errKey.startsWith('password')) open @endif>
-              <summary><h3 class="m-0 text-[0.95rem]">{t:account.changePassword}</h3></summary>
+              <summary><h3 class="m-0 text-[1rem]">{t:account.changePassword}</h3></summary>
             <form method="POST" action="/api/account/password" class="grid content-start gap-3 mt-3">
-              <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
+              <p class="m-0 max-w-[52ch] text-[0.95rem] text-[var(--text-2)]">
                 {t:account.passwordChangeBody} {t:account.noPasswordYet}
                 <a href="/forgot-password" class="font-semibold text-[var(--accent)]">{t:account.setPasswordLink}</a>
               </p>
               @include('form-refusal.stx')
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.currentPassword}</span>
                 <input type="password" name="current_password" autocomplete="current-password" required
                   @if (errKey === 'password_current') aria-invalid="true" @endif
                   class="w-full flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.newPassword}</span>
                 <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required
                   @if (passwordRefused) aria-invalid="true" @endif
                   class="w-full flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.repeatPassword}</span>
                 <input type="password" name="password_confirmation" autocomplete="new-password" minlength="8" maxlength="128" required
                   @if (errKey === 'password_mismatch') aria-invalid="true" @endif
@@ -303,7 +303,7 @@ onDestroy(() => {
               <h2 class="console-panel-title">{t:account.mailTitle}</h2>
               @include('form-refusal.stx')
               @if (preferences)
-                <label class="grid gap-1 text-[0.82rem]">
+                <label class="grid gap-1 text-[0.95rem]">
                   <span>{t:account.mailLanguage}</span>
                   <select name="locale" class="w-full flight-input">
                     @foreach (mailLanguages as language)
@@ -320,8 +320,8 @@ onDestroy(() => {
                 <p role="alert" class="m-0 text-[0.88rem] text-[var(--text-2)]">{t:account.preferencesUnavailable}</p>
               @endif
               <div class="mt-2 pt-3 border-t border-[var(--line-soft)]">
-                <p class="m-0 text-[0.82rem] font-semibold">{t:notificationsCenter.navLabel}</p>
-                <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{{ accountNotifSummary }}</p>
+                <p class="m-0 text-[0.95rem] font-semibold">{t:notificationsCenter.navLabel}</p>
+                <p class="m-0 mt-0.5 text-[0.88rem] text-[var(--text-3)]">{{ accountNotifSummary }}</p>
                 <a href="/dashboard/notifications#channels" class="inline-flex mt-2 console-chip console-chip-link">
                   <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
                   <span>{t:notificationsCenter.channelSettings}</span>
@@ -337,15 +337,15 @@ onDestroy(() => {
             <form method="POST" action="/api/account/farm" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.holdingName}</span>
                 <input type="text" name="name" value="{{ farm.name }}" required minlength="2" maxlength="160" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.region}</span>
                 <input type="text" name="region" value="{{ farm.region }}" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.segment}</span>
                 <select name="segment" class="flight-input">
                   @if (!farmSegment)
@@ -359,7 +359,7 @@ onDestroy(() => {
                   @endforeach
                 </select>
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:account.totalHectares}</span>
                 <input type="number" inputmode="decimal" step="0.1" min="0" max="1000000" name="hectares" value="{{ farm.hectares }}" class="flight-input">
               </label>
@@ -379,16 +379,16 @@ onDestroy(() => {
                 @foreach (visits as visit)
                   <li class="py-4 border-[var(--line-soft)] border-b last:border-b-0">
                     <div class="flex flex-wrap gap-3 items-baseline justify-between">
-                      <p class="font-semibold text-[0.98rem]">{{ visit.farmName }}</p>
-                      <p class="text-[0.82rem] text-[var(--text-3)]">{{ strings.formatDay(visit.requestedOn) }}</p>
+                      <p class="font-semibold text-[1.02rem]">{{ visit.farmName }}</p>
+                      <p class="text-[0.95rem] text-[var(--text-3)]">{{ strings.formatDay(visit.requestedOn) }}</p>
                     </div>
-                    <p class="mt-1 text-[0.88rem] text-[var(--text-2)]">{{ visit.summary }}</p>
-                    <p class="inline-block mt-2 px-2.5 py-1 font-semibold text-[0.74rem] text-[var(--accent)] tracking-[0.1em] uppercase bg-[var(--accent-wash)] rounded-[6px]">{t:enums.visitStatus.{{ visit.status }}}</p>
+                    <p class="mt-1 text-[1rem] text-[var(--text-2)]">{{ visit.summary }}</p>
+                    <p class="inline-block mt-2 px-2.5 py-1 font-semibold text-[0.88rem] text-[var(--accent)] tracking-[0.1em] uppercase bg-[var(--accent-wash)] rounded-[6px]">{t:enums.visitStatus.{{ visit.status }}}</p>
                   </li>
                 @endforeach
               </ul>
             @else
-              <p class="mt-4 max-w-[46ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:account.noVisits}</p>
+              <p class="mt-4 max-w-[46ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">{t:account.noVisits}</p>
               <a href="/contact" class="mt-6 btn btn-primary">{t:cta.book}</a>
             @endif
           </div>
@@ -397,22 +397,22 @@ onDestroy(() => {
           @if (!farm)
           <div class="h-fit console-panel">
             <h2 class="console-panel-title">{t:account.reportTitle}</h2>
-            <p class="mt-3 max-w-[40ch] leading-relaxed text-[0.93rem] text-[var(--text-2)]">{t:account.reportBody}</p>
+            <p class="mt-3 max-w-[40ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">{t:account.reportBody}</p>
 
             @if (report)
               <dl class="grid gap-4 grid-cols-2 mt-6">
                 <div>
-                  <dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.1em] uppercase">{t:account.hectares}</dt>
+                  <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.1em] uppercase">{t:account.hectares}</dt>
                   <dd class="ml-0 mt-1 font-semibold text-[1.4rem] telemetry">{{ strings.formatFigure(report.hectares) }} ha</dd>
                 </div>
                 <div>
-                  <dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.1em] uppercase">{t:account.treated}</dt>
+                  <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.1em] uppercase">{t:account.treated}</dt>
                   <dd class="ml-0 mt-1 font-semibold text-[1.4rem] text-[var(--accent)] telemetry">{{ strings.formatFigure(report.treatedHectares) }} ha</dd>
                 </div>
               </dl>
             @endif
 
-            <a href="/field-report" class="inline-flex items-center mt-6 font-semibold no-underline text-[0.92rem] text-[var(--accent)]">{t:account.openReport}</a>
+            <a href="/field-report" class="inline-flex items-center mt-6 font-semibold no-underline text-[1rem] text-[var(--accent)]">{t:account.openReport}</a>
           </div>
           @endif
         </div>
@@ -422,7 +422,7 @@ onDestroy(() => {
           <div class="flex flex-wrap gap-3 items-center justify-between">
             <div>
               <h2 class="console-panel-title">{t:account.cryptoTitle}</h2>
-              <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
+              <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-3)]">
                 {t:account.cryptoDesc}
               </p>
             </div>
@@ -432,26 +432,29 @@ onDestroy(() => {
             </div>
           </div>
           @if (ownFarm)
+          <details class="mt-4 console-fold">
+          <summary class="font-semibold text-[1rem]">{t:account.techDetails}</summary>
           <dl class="grid gap-4 sm:grid-cols-3 mt-4">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.keyTransparencyLabel}</dt>
-              <dd class="ml-0 mt-1 font-semibold text-[0.98rem]">
+              <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.keyTransparencyLabel}</dt>
+              <dd class="ml-0 mt-1 font-semibold text-[1.02rem]">
                 {{ strings.countText(keyTransparency.epochCount, copy.account.keyTransparencyEpochsOne, copy.account.keyTransparencyEpochsOther) }} · @if (keyTransparency.valid) {t:account.keyTransparencyVerified} @else {t:account.keyTransparencyAlert} @endif
               </dd>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.merkleAuditLabel}</dt>
-              <dd class="ml-0 mt-1 font-mono font-semibold text-[0.9rem]">
+              <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.merkleAuditLabel}</dt>
+              <dd class="ml-0 mt-1 font-mono font-semibold text-[1rem]">
                 @if (accountMerkle) {{ accountMerkle.root.slice(0, 16) }} ({{ strings.countText(accountMerkle.leafCount, copy.account.merkleAuditLeavesOne, copy.account.merkleAuditLeavesOther) }}) @else {t:account.merkleAuditPending} @endif
               </dd>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.gdprIntegrityLabel}</dt>
-              <dd class="ml-0 mt-1 font-semibold text-[0.98rem]">
+              <dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.gdprIntegrityLabel}</dt>
+              <dd class="ml-0 mt-1 font-semibold text-[1.02rem]">
                 @if (securityAuditChain.valid) {t:account.gdprIntegrityValid} @else {t:account.gdprIntegrityReview} @endif
               </dd>
             </div>
           </dl>
+          </details>
           @endif
         </section>
 
@@ -460,7 +463,7 @@ onDestroy(() => {
             <div>
               <h2 class="console-panel-title">{t:account.sessionTitle}</h2>
               @if (ownFarm)
-              <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
+              <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-3)]">
                 {t:account.hashChainLabel}: @if (securityAuditChain.valid) {t:account.hashChainVerified} ({{ strings.countText(securityAuditChain.count, copy.account.hashChainEntriesOne, copy.account.hashChainEntriesOther) }}) @else {t:account.hashChainCheckRequired} @endif
               </p>
               @endif
@@ -472,7 +475,7 @@ onDestroy(() => {
             </div>
           </div>
           @if (securityAuditEntries.length > 0)
-            <ul class="m-0 mt-4 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+            <ul class="m-0 mt-4 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
               @foreach (securityAuditEntries as aRow)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
                   <span><strong>{{ strings.auditActionText(aRow.action) }}</strong>@if (aRow.target !== `holding:${ownFarm?.id}`) · {{ aRow.target }}@endif</span>
@@ -483,25 +486,25 @@ onDestroy(() => {
           @endif
         </section>
 
-        <details class="mt-4 console-panel console-fold" aria-label="{t:account.deleteNavBtn}" @if (deleteErr) open @endif>
+        <details class="mt-4 console-panel console-fold" aria-labelledby="delete-account-title" @if (deleteErr) open @endif>
           <summary><h2 id="delete-account-title" class="console-panel-title">{t:account.deleteTitle}</h2></summary>
           <div id="delete-account">
-          <p class="mt-2 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:account.deleteLede}</p>
+          <p class="mt-2 max-w-[68ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">{t:account.deleteLede}</p>
 
-          <h3 class="mb-0 mt-5 text-[0.95rem]">{t:account.deleteKeptTitle}</h3>
+          <h3 class="mb-0 mt-5 text-[1.02rem]">{t:account.deleteKeptTitle}</h3>
           @if (deletePreviewFailed)
             <p role="alert" class="mt-2 console-banner console-banner-error">{t:account.deletePreviewUnavailable}</p>
           @elseif (deleteKept.length === 0)
-            <p class="mt-2 text-[0.92rem] text-[var(--text-2)]">{t:account.deleteKeptNone}</p>
+            <p class="mt-2 text-[1rem] text-[var(--text-2)]">{t:account.deleteKeptNone}</p>
           @else
-            <ul class="mt-2 pl-5 space-y-1 max-w-[68ch] text-[0.92rem] text-[var(--text-2)]">
+            <ul class="mt-2 pl-5 space-y-1 max-w-[68ch] text-[1rem] text-[var(--text-2)]">
               @foreach (deleteKept as kept)
                 <li><strong class="text-[var(--text)]">{{ kept.count }}</strong>. {{ kept.why }}</li>
               @endforeach
             </ul>
-            <p class="mt-2 max-w-[68ch] text-[0.92rem] text-[var(--text-2)]">{t:account.deleteKeptDetached}</p>
+            <p class="mt-2 max-w-[68ch] text-[1rem] text-[var(--text-2)]">{t:account.deleteKeptDetached}</p>
           @endif
-          <p class="mt-3 max-w-[68ch] text-[0.92rem] text-[var(--text-2)]">{t:account.deleteDelegated}</p>
+          <p class="mt-3 max-w-[68ch] text-[1rem] text-[var(--text-2)]">{t:account.deleteDelegated}</p>
 
           @if (deleteErr)
             <p id="delete-account-error" role="alert" class="mt-4 console-banner console-banner-error">{{ deleteErr }}</p>
@@ -511,30 +514,30 @@ onDestroy(() => {
             <form method="POST" action="/api/account/delete" data-confirm="{t:account.deleteConfirmDialog}" class="grid gap-4 mt-5 max-w-[420px]">
               <input type="hidden" name="_token" value="{{ csrfToken }}">
               @if (deleteNeedsCode && deleteCodeStands)
-                <p class="m-0 text-[0.88rem] text-[var(--text-2)]">{t:auth.codeAccepted}</p>
+                <p class="m-0 text-[1rem] text-[var(--text-2)]">{t:auth.codeAccepted}</p>
               @elseif (deleteNeedsCode)
-                <label class="grid gap-1.5 text-[0.88rem]">
+                <label class="grid gap-1.5 text-[1rem]">
                   <span class="font-semibold">{t:account.deleteCodeLabel}</span>
                   <input type="text" name="code" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" required
                     @if (errKey === 'delete_reauth') aria-invalid="true" aria-describedby="delete-account-error" @endif
                     class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
                 </label>
               @else
-                <label class="grid gap-1.5 text-[0.88rem]">
+                <label class="grid gap-1.5 text-[1rem]">
                   <span class="font-semibold">{t:account.deletePasswordLabel}</span>
                   <input type="password" name="password" autocomplete="current-password" required
                     @if (errKey === 'delete_reauth') aria-invalid="true" aria-describedby="delete-account-error" @endif
                     class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
-                  <span class="text-[0.82rem] text-[var(--text-3)]">{t:account.deletePasswordHint} <a href="/forgot-password" class="underline">{t:auth.passwordRecovery}</a></span>
+                  <span class="text-[0.95rem] text-[var(--text-3)]">{t:account.deletePasswordHint} <a href="/forgot-password" class="underline">{t:auth.passwordRecovery}</a></span>
                 </label>
               @endif
-              <label class="flex gap-2.5 items-start text-[0.88rem]">
+              <label class="flex gap-2.5 items-start text-[1rem]">
                 <input type="checkbox" name="confirm" value="delete" required class="mt-1"
                   @if (errKey === 'delete_confirm') aria-invalid="true" aria-describedby="delete-account-error" @endif>
                 <span>{t:account.deleteConfirmLabel}</span>
               </label>
               <div>
-                <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--danger-ink)] bg-[var(--danger)] border border-[var(--danger)] rounded-[10px] cursor-pointer">{t:account.deleteSubmit}</button>
+                <button type="submit" class="px-4 py-2.5 font-semibold text-[1rem] text-[var(--danger-ink)] bg-[var(--danger)] border border-[var(--danger)] rounded-[10px] cursor-pointer">{t:account.deleteSubmit}</button>
               </div>
             </form>
           @endif
@@ -546,7 +549,7 @@ onDestroy(() => {
 @else
   <section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
     <div class="max-w-[46ch]">
-      <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
+      <p class="font-semibold text-[0.88rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
       <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:account.signedOutTitle}</h1>
       <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
 

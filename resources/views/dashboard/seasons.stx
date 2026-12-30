@@ -122,7 +122,7 @@ onDestroy(() => {
         @include('staff-view.stx')
         <header class="console-head">
           <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.seasons}</h1>
-          <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }}</p>
+          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }}</p>
         </header>
 
         @if (ok === 'saved')
@@ -185,7 +185,7 @@ onDestroy(() => {
                         <td class="telemetry">
                           <strong>{{ season.marginText }}</strong>
                           @if (season.missingText)
-                            <span class="block mt-1 min-w-[14rem] max-w-[24rem] font-sans whitespace-normal text-[0.76rem] text-[var(--text-3)]">{{ season.missingText }}</span>
+                            <span class="block mt-1 min-w-[14rem] max-w-[24rem] font-sans whitespace-normal text-[0.88rem] text-[var(--text-3)]">{{ season.missingText }}</span>
                           @endif
                         </td>
                       @endif
@@ -194,20 +194,20 @@ onDestroy(() => {
                     <tr class="console-table-edit">
                       <td colspan="{{ showMoney ? 7 : 4 }}">
                         <details class="mt-1">
-                          <summary aria-describedby="season-{{ season.id }}-name-1 season-{{ season.id }}-name-2" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:seasonsConsole.edit}</summary>
+                          <summary aria-describedby="season-{{ season.id }}-name-1 season-{{ season.id }}-name-2" class="text-[0.88rem] text-[var(--text-2)] cursor-pointer">{t:seasonsConsole.edit}</summary>
                           <form method="POST" action="/api/dashboard/seasons/{{ season.id }}" class="grid gap-2 items-end sm:grid-cols-3 mt-2 pb-2">
                             @include('form-refusal.stx')
                             <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                            <label class="grid gap-1 text-[0.76rem]">
+                            <label class="grid gap-1 text-[0.88rem]">
                               <span>{t:seasonsConsole.year}</span>
                               <input type="number" name="year" value="{{ season.year }}" min="1950" max="{{ thisYear + 1 }}" step="1" required class="flight-input">
                             </label>
-                            <label class="grid gap-1 text-[0.76rem]">
+                            <label class="grid gap-1 text-[0.88rem]">
                               <span>{t:seasonsConsole.crop}</span>
                               <input type="text" name="crop" value="{{ season.crop }}" maxlength="80" required class="flight-input">
                             </label>
                             @foreach (season.figures as figure)
-                              <label class="grid gap-1 text-[0.76rem]">
+                              <label class="grid gap-1 text-[0.88rem]">
                                 <span>{t:seasonsConsole.figure.{{ figure.name }}}</span>
                                 <input type="number" inputmode="decimal" name="{{ figure.name }}" value="{{ figure.value }}" min="0" step="any" class="flight-input">
                               </label>
@@ -231,7 +231,7 @@ onDestroy(() => {
             <p class="console-empty">{t:seasonsConsole.none}</p>
           @endif
           @if (showMoney)
-            <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:seasonsConsole.marginNote}</p>
+            <p class="mt-3 text-[0.95rem] text-[var(--text-3)]">{t:seasonsConsole.marginNote}</p>
           @endif
         </section>
 
@@ -241,7 +241,7 @@ onDestroy(() => {
             <form method="POST" action="/api/dashboard/seasons" class="grid gap-3 items-end sm:grid-cols-3 lg:grid-cols-5 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.78rem]">
+              <label class="grid gap-1 text-[0.88rem]">
                 <span>{t:dashboard.field}</span>
                 <select name="field_id" required class="flight-input">
                   @foreach (openFields as field)
@@ -249,30 +249,28 @@ onDestroy(() => {
                   @endforeach
                 </select>
               </label>
-              <label class="grid gap-1 text-[0.78rem]">
+              <label class="grid gap-1 text-[0.88rem]">
                 <span>{t:seasonsConsole.year}</span>
                 <input type="number" name="year" value="{{ thisYear }}" min="1950" max="{{ thisYear + 1 }}" step="1" required class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.78rem]">
+              <label class="grid gap-1 text-[0.88rem]">
                 <span>{t:seasonsConsole.crop}</span>
                 <input type="text" name="crop" maxlength="80" required class="flight-input">
               </label>
               @foreach (figureNames as name)
-                <label class="grid gap-1 text-[0.78rem]">
+                <label class="grid gap-1 text-[0.88rem]">
                   <span>{t:seasonsConsole.figure.{{ name }}}</span>
                   <input type="number" inputmode="decimal" name="{{ name }}" min="0" step="any" class="flight-input">
                 </label>
               @endforeach
               <button type="submit" class="flight-submit">{t:seasonsConsole.add}</button>
             </form>
-            <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:seasonsConsole.addNote}</p>
+            <p class="mt-3 text-[0.95rem] text-[var(--text-3)]">{t:seasonsConsole.addNote}</p>
           </details>
         @endif
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:seasonsConsole.effectTitle}</h2>
-          </div>
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:seasonsConsole.effectTitle}</h2></summary>
           @if (effectRows.length)
             <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:seasonsConsole.effectTitle}">
               <table class="console-table">
@@ -303,8 +301,9 @@ onDestroy(() => {
           @else
             <p class="console-empty">{t:seasonsConsole.noEffects}</p>
           @endif
-          <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:seasonsConsole.effectNote}</p>
-        </section>
+          <p class="mt-3 text-[0.95rem] text-[var(--text-3)]">{t:seasonsConsole.effectNote}</p>
+        </details>
+        @include('console-help.stx')
       </div>
     </div>
   </section>

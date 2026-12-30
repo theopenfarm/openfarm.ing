@@ -20,7 +20,7 @@ export interface ConsoleSection {
   everyHolding?: true
 }
 
-/** The console's pages in the order the menu shows them, by what a farmer goes there for. */
+/** Every page of the console, by what a farmer goes there for. The page behind "More" lists them all. */
 export const CONSOLE_GROUPS: readonly { id: 'admin' | 'today' | 'land' | 'equipment' | 'holding', sections: readonly ConsoleSection[] }[] = [
   {
     id: 'admin',
@@ -103,4 +103,54 @@ export function consoleMenu(holding: Holding | null, current: string, staff = fa
   return CONSOLE_GROUPS
     .map(group => ({ id: group.id, sections: group.sections.filter(opens) }))
     .filter(group => group.sections.length > 0)
+}
+
+/**
+ * What the menu shows without asking, in this order. A phone has room for the
+ * first four, so those are what a farmer opens most out on the field.
+ */
+const EVERYDAY = ['overview', 'detections', 'fields', 'weather', 'flights', 'herding', 'trees', 'notifications']
+
+/** Everyday pages only for those who have the thing they are about. */
+const ONLY_WHEN_USED = new Set(['herding', 'trees'])
+
+/** Items a phone shows next to "More". */
+export const PHONE_ITEMS = 4
+
+export interface EverydayMenu {
+  /** Staff's own pages, first and under their own heading. */
+  staff: ConsoleSection[]
+  everyday: ConsoleSection[]
+  /** The page somebody is on when it is none of the above, shown under "More". */
+  here: ConsoleSection | null
+  /** Whether there are pages the menu leaves to "More". */
+  more: boolean
+}
+
+/**
+ * The short menu beside every console page. More than twenty pages in one
+ * list is more than anybody reads, so it names the everyday ones and leaves
+ * the rest to the page behind "More". A role with only a few pages sees all of
+ * them, and somebody without a farm yet only what works without one. `used`
+ * names the pages this farm has something on, such as herds.
+ */
+export function everydayMenu(holding: Holding | null, current: string, options: { staff?: boolean, chosen?: boolean, used?: ReadonlySet<string> } = {}): EverydayMenu {
+  const groups = consoleMenu(holding, current, options.staff, options.chosen)
+  const staff = groups.filter(group => group.id === 'admin').flatMap(group => group.sections)
+  const open = groups.filter(group => group.id !== 'admin').flatMap(group => group.sections)
+  const named = (ids: readonly string[]): ConsoleSection[] => ids.flatMap(id => open.filter(section => section.id === id))
+  let everyday = !holding && !options.staff
+    ? named(['overview', 'notifications', 'account'])
+    : named(EVERYDAY).filter(section => !ONLY_WHEN_USED.has(section.id) || section.id === current || options.used?.has(section.id))
+  if (holding && everyday.length < PHONE_ITEMS)
+    everyday = open
+  if (!holding && options.staff)
+    everyday = open
+  const listed = new Set([...staff, ...everyday].map(section => section.id))
+  return {
+    staff,
+    everyday,
+    here: open.find(section => section.id === current && !listed.has(section.id)) ?? null,
+    more: Boolean(holding || options.staff) && open.some(section => !listed.has(section.id)),
+  }
 }

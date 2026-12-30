@@ -194,7 +194,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
       <header class="console-head">
         <div>
           <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:surveysConsole.title}</h1>
-          <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{t:surveysConsole.subtitle}</p>
+          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{t:surveysConsole.subtitle}</p>
         </div>
       </header>
 
@@ -252,17 +252,17 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           <h2 id="survey-review-title" class="console-panel-title">{t:surveysConsole.reviewTitle}</h2>
           <p class="mt-2 text-sm">{{ statusLabel(evidence()?.status) }} · {{ surveyImportDate(evidence()?.createdAt ?? '', pageLocale) }}</p>
           <dl class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-5 text-sm">
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.declaredArea}</dt><dd class="mt-1 font-semibold telemetry">{{ area(evidence()?.summary.fieldAreaM2) }} m²</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.observedArea}</dt><dd class="mt-1 font-semibold telemetry" data-survey-observed>{{ area(evidence()?.summary.observedAreaM2) }} m²</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.unobservedArea}</dt><dd class="mt-1 font-semibold telemetry" data-survey-unobserved>{{ area((evidence()?.summary.fieldAreaM2 ?? 0) - (evidence()?.summary.observedAreaM2 ?? 0)) }} m²</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.captures}</dt><dd class="mt-1 font-semibold telemetry">{{ evidence()?.summary.captures }}</dd></div>
+            <div><dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.declaredArea}</dt><dd class="mt-1 font-semibold telemetry">{{ area(evidence()?.summary.fieldAreaM2) }} m²</dd></div>
+            <div><dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.observedArea}</dt><dd class="mt-1 font-semibold telemetry" data-survey-observed>{{ area(evidence()?.summary.observedAreaM2) }} m²</dd></div>
+            <div><dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.unobservedArea}</dt><dd class="mt-1 font-semibold telemetry" data-survey-unobserved>{{ area((evidence()?.summary.fieldAreaM2 ?? 0) - (evidence()?.summary.observedAreaM2 ?? 0)) }} m²</dd></div>
+            <div><dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.captures}</dt><dd class="mt-1 font-semibold telemetry">{{ evidence()?.summary.captures }}</dd></div>
           </dl>
           <details class="mt-5 text-sm">
             <summary class="font-medium">{t:surveysConsole.sourceIdentities}</summary>
             <dl class="grid gap-2 mt-3 break-all">
-              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.attemptSha256}</dt><dd class="telemetry" data-survey-digest>{{ evidence()?.attemptSha256 }}</dd></div>
-              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.declarationSha256}</dt><dd class="telemetry">{{ evidence()?.sourceSha256 }}</dd></div>
-              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.verifierSha256}</dt><dd class="telemetry">{{ evidence()?.verifierSha256 }}</dd></div>
+              <div><dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.attemptSha256}</dt><dd class="telemetry" data-survey-digest>{{ evidence()?.attemptSha256 }}</dd></div>
+              <div><dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.declarationSha256}</dt><dd class="telemetry">{{ evidence()?.sourceSha256 }}</dd></div>
+              <div><dt class="text-[0.88rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.verifierSha256}</dt><dd class="telemetry">{{ evidence()?.verifierSha256 }}</dd></div>
             </dl>
           </details>
           <h3 class="mt-6 font-semibold text-sm">{t:surveysConsole.originalFiles}</h3>

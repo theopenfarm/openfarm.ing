@@ -57,7 +57,7 @@ const errorText = {
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:farmCommunity.title}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{t:farmCommunity.subtitle}</p>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{t:farmCommunity.subtitle}</p>
           </div>
         </header>
 
@@ -74,17 +74,17 @@ const errorText = {
               @foreach (claims as claim)
                 <li>
                   <h3 id="claim-{{ claim.id }}" class="text-[1.05rem]"><a href="/farms/{{ claim.slug }}">{{ claim.farmName }}</a></h3>
-                  <p class="mt-1 text-[0.88rem] text-[var(--text-2)]">{{ claim.person }} ({{ claim.personEmail }}), {t:enums.farmClaimRole.{{ claim.role || 'owner' }}}@if (claim.phone), {{ claim.phone }}@endif, {{ claim.day }}</p>
-                  <p class="mt-2 max-w-[68ch] text-[0.94rem] break-words whitespace-pre-line">{{ claim.message }}</p>
-                  <p class="mt-2 text-[0.84rem] text-[var(--text-2)] break-words">{t:farmCommunity.onListing} {{ [claim.farmEmail, claim.farmWebsite, claim.sourceUrl].filter(Boolean).join(', ') }}</p>
+                  <p class="mt-1 text-[1rem] text-[var(--text-2)]">{{ claim.person }} ({{ claim.personEmail }}), {t:enums.farmClaimRole.{{ claim.role || 'owner' }}}@if (claim.phone), {{ claim.phone }}@endif, {{ claim.day }}</p>
+                  <p class="mt-2 max-w-[68ch] text-[1.02rem] break-words whitespace-pre-line">{{ claim.message }}</p>
+                  <p class="mt-2 text-[0.95rem] text-[var(--text-2)] break-words">{t:farmCommunity.onListing} {{ [claim.farmEmail, claim.farmWebsite, claim.sourceUrl].filter(Boolean).join(', ') }}</p>
                   @if (claim.contested)
-                    <p class="mt-2 font-semibold text-[0.88rem] text-[var(--accent)]">{t:farmCommunity.contested}</p>
+                    <p class="mt-2 font-semibold text-[1rem] text-[var(--accent)]">{t:farmCommunity.contested}</p>
                   @endif
                   @if (claim.ownListing)
-                    <p class="mt-2 font-semibold text-[0.88rem] text-[var(--accent)]">{t:farmCommunity.ownListing}</p>
+                    <p class="mt-2 font-semibold text-[1rem] text-[var(--accent)]">{t:farmCommunity.ownListing}</p>
                   @endif
                   @if (claim.handsOverHolding)
-                    <p class="mt-2 font-semibold text-[0.88rem] text-[var(--accent)]">{t:farmCommunity.handsOver}</p>
+                    <p class="mt-2 font-semibold text-[1rem] text-[var(--accent)]">{t:farmCommunity.handsOver}</p>
                   @endif
                   <div class="flex flex-wrap gap-4 items-end mt-3">
                     <form method="POST" action="/api/dashboard/community/claims/{{ claim.id }}">
@@ -93,7 +93,7 @@ const errorText = {
                     </form>
                     <form method="POST" action="/api/dashboard/community/claims/{{ claim.id }}" class="flex flex-wrap flex-1 gap-2 items-end">
                       <input type="hidden" name="decision" value="reject">
-                      <label class="grid flex-1 gap-1 min-w-[14rem] text-[0.8rem]"><span>{t:farmCommunity.note}</span><input type="text" name="note" maxlength="500" class="flight-input"></label>
+                      <label class="grid flex-1 gap-1 min-w-[14rem] text-[0.95rem]"><span>{t:farmCommunity.note}</span><input type="text" name="note" maxlength="500" class="flight-input"></label>
                       <button type="submit" aria-describedby="claim-{{ claim.id }}" class="btn btn-ghost">{t:farmCommunity.reject}</button>
                     </form>
                   </div>
@@ -112,15 +112,15 @@ const errorText = {
               @foreach (reports as report)
                 <li>
                   <h3 id="report-{{ report.id }}" class="text-[1.05rem]">{t:enums.farmReportReason.{{ report.reason }}}: <a href="/farms/{{ report.slug }}">{{ report.farmName }}</a></h3>
-                  <p class="mt-1 text-[0.88rem] text-[var(--text-2)]">{t:enums.farmReportSubject.{{ report.subject }}}, {{ report.day }}@if (report.reporter), {{ report.reporter }}@endif</p>
+                  <p class="mt-1 text-[1rem] text-[var(--text-2)]">{t:enums.farmReportSubject.{{ report.subject }}}, {{ report.day }}@if (report.reporter), {{ report.reporter }}@endif</p>
                   @if (report.photo)
                     <img src="{{ report.photo }}" alt="" width="240" height="160" loading="lazy" class="mt-2 w-[15rem] h-auto object-cover rounded-[10px]">
                   @endif
                   @if (report.excerpt)
-                    <blockquote class="m-0 mt-2 p-3 max-w-[68ch] text-[0.9rem] text-[var(--text-2)] bg-[var(--bg-2)] rounded-[10px] break-words whitespace-pre-line">{{ report.excerpt }}</blockquote>
+                    <blockquote class="m-0 mt-2 p-3 max-w-[68ch] text-[1rem] text-[var(--text-2)] bg-[var(--bg-2)] rounded-[10px] break-words whitespace-pre-line">{{ report.excerpt }}</blockquote>
                   @endif
                   @if (report.details)
-                    <p class="mt-2 max-w-[68ch] text-[0.94rem] break-words whitespace-pre-line">{{ report.details }}</p>
+                    <p class="mt-2 max-w-[68ch] text-[1.02rem] break-words whitespace-pre-line">{{ report.details }}</p>
                   @endif
                   <div class="flex flex-wrap gap-2 mt-3">
                     <form method="POST" action="/api/dashboard/community/reports/{{ report.id }}">
@@ -153,12 +153,12 @@ const errorText = {
               @foreach (listings as listing)
                 <li>
                   <h3 id="listing-{{ listing.id }}" class="text-[1.05rem]">{{ listing.name }}</h3>
-                  <p class="mt-1 text-[0.88rem] text-[var(--text-2)] break-words">{{ [listing.place, listing.phone, listing.email, listing.website, listing.suggestedByEmail].filter(Boolean).join(', ') }}</p>
+                  <p class="mt-1 text-[1rem] text-[var(--text-2)] break-words">{{ [listing.place, listing.phone, listing.email, listing.website, listing.suggestedByEmail].filter(Boolean).join(', ') }}</p>
                   @if (listing.sourceUrl)
-                    <p class="mt-1 text-[0.88rem] break-all">{t:farmCommunity.source} <a href="{{ listing.sourceUrl }}" target="_blank" rel="noopener nofollow ugc">{{ listing.sourceUrl }}</a></p>
+                    <p class="mt-1 text-[1rem] break-all">{t:farmCommunity.source} <a href="{{ listing.sourceUrl }}" target="_blank" rel="noopener nofollow ugc">{{ listing.sourceUrl }}</a></p>
                   @endif
                   @if (listing.about)
-                    <p class="mt-2 max-w-[68ch] text-[0.94rem] break-words whitespace-pre-line">{{ listing.about }}</p>
+                    <p class="mt-2 max-w-[68ch] text-[1.02rem] break-words whitespace-pre-line">{{ listing.about }}</p>
                   @endif
                   <div class="flex flex-wrap gap-2 mt-3">
                     <form method="POST" action="/api/dashboard/community/listings/{{ listing.id }}">
@@ -184,7 +184,7 @@ const errorText = {
             <ul class="grid gap-3 mt-4 p-0 list-none">
               @foreach (queue.hidden as page)
                 <li class="flex flex-wrap gap-3 items-center justify-between">
-                  <span id="hidden-{{ page.id }}" class="text-[0.95rem]">{{ page.name }}</span>
+                  <span id="hidden-{{ page.id }}" class="text-[1.02rem]">{{ page.name }}</span>
                   <form method="POST" action="/api/dashboard/community/listings/{{ page.id }}">
                     <input type="hidden" name="decision" value="restore">
                     <button type="submit" aria-describedby="hidden-{{ page.id }}" class="console-chip console-chip-link">{t:farmCommunity.restore}</button>

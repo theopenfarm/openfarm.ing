@@ -165,7 +165,7 @@ onDestroy(() => {
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:farmEditor.title}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }}</p>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }}</p>
           </div>
           @if (page)
             <div class="flex flex-wrap gap-2 items-center">
@@ -202,12 +202,12 @@ onDestroy(() => {
         @if (!page)
           <section class="mt-4 console-panel">
             <h2 class="text-[1.25rem]">{t:farmEditor.startTitle}</h2>
-            <p class="mt-2 max-w-[62ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:farmEditor.startBody}</p>
+            <p class="mt-2 max-w-[62ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">{t:farmEditor.startBody}</p>
             <form method="POST" action="/api/dashboard/profile/start" class="mt-4">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <button type="submit" class="btn btn-primary">{t:farmEditor.startCta}</button>
             </form>
-            <p class="mt-4 text-[0.88rem] text-[var(--text-2)]">{t:farmEditor.startListed} <a href="/farms">{t:farmEditor.startSearch}</a></p>
+            <p class="mt-4 text-[1rem] text-[var(--text-2)]">{t:farmEditor.startListed} <a href="/farms">{t:farmEditor.startSearch}</a></p>
           </section>
         @elseif (isSample)
           <p role="note" class="console-banner">{t:farmEditor.sampleNote}</p>
@@ -222,7 +222,7 @@ onDestroy(() => {
                 {t:farmEditor.stateDraft}
               @endif
             </h2>
-            <p class="mt-1.5 text-[0.92rem] text-[var(--text-2)]">{{ progressText }}</p>
+            <p class="mt-1.5 text-[1rem] text-[var(--text-2)]">{{ progressText }}</p>
             @if (steps.length)
               <ul class="flex flex-wrap gap-2 mt-3 p-0 list-none">
                 @foreach (steps as step)
@@ -231,10 +231,10 @@ onDestroy(() => {
               </ul>
             @endif
             @if (asked.open.length)
-              <p class="mt-3 text-[0.95rem]"><a href="#questions" class="font-semibold">{{ waitingText }}</a></p>
+              <p class="mt-3 text-[1.02rem]"><a href="#questions" class="font-semibold">{{ waitingText }}</a></p>
             @endif
             @if (online)
-              <p class="mt-3 text-[0.92rem] text-[var(--text-2)]">{{ followersText }}</p>
+              <p class="mt-3 text-[1rem] text-[var(--text-2)]">{{ followersText }}</p>
               <div class="flex flex-wrap gap-2 mt-3">
                 <button type="button" data-copy-tree-url="https://openfarm.ing/farms/{{ page.slug }}" data-label-copied="{t:farms.linkCopied}" class="console-chip">{t:farms.copyLink}</button>
                 <a href="/api/farm-profiles/{{ page.slug }}/qr.svg" download="{{ page.slug }}.svg" data-stx-no-router class="console-chip console-chip-link">{t:farmEditor.qrDownload}</a>
@@ -251,9 +251,9 @@ onDestroy(() => {
               <dl class="grid gap-x-6 gap-y-4 grid-cols-2 lg:grid-cols-4 m-0 mt-3.5">
                 @foreach (figures as figure)
                   <div>
-                    <dt class="text-[0.84rem] text-[var(--text-2)]">{t:farmEditor.visits.{{ figure.id }}}</dt>
+                    <dt class="text-[0.95rem] text-[var(--text-2)]">{t:farmEditor.visits.{{ figure.id }}}</dt>
                     <dd class="m-0 mt-1 leading-none font-bold text-[1.6rem]">{{ figure.value }}</dd>
-                    <dd class="m-0 mt-1.5 text-[0.78rem] text-[var(--text-3)]">{{ figure.before }}</dd>
+                    <dd class="m-0 mt-1.5 text-[0.88rem] text-[var(--text-3)]">{{ figure.before }}</dd>
                   </div>
                 @endforeach
               </dl>
@@ -267,24 +267,24 @@ onDestroy(() => {
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="section" value="basics">
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]">
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
                 <span>{t:farmEditor.name}</span>
                 <input type="text" name="name" value="{{ page.name }}" minlength="2" maxlength="160" required class="flight-input">
               </label>
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]">
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
                 <span>{t:farmEditor.tagline}</span>
                 <input type="text" name="tagline" value="{{ page.tagline }}" maxlength="160" placeholder="{t:farmEditor.taglinePlaceholder}" class="flight-input">
               </label>
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]">
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
                 <span>{t:farmEditor.about}</span>
                 <textarea name="about" rows="8" maxlength="6000" aria-describedby="about-note" class="flight-input">{{ page.about }}</textarea>
               </label>
               <p id="about-note" class="m-0 sm:col-span-2 console-note">{t:farmEditor.aboutNote}</p>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.founded}</span>
                 <input type="number" name="founded_year" value="{{ page.foundedYear ?? '' }}" min="1000" max="{{ thisYear }}" step="1" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.hectares}</span>
                 <input type="text" inputmode="decimal" name="hectares" value="{{ page.hectares === null ? '' : strings.formatFigure(page.hectares) }}" class="flight-input">
               </label>
@@ -300,7 +300,7 @@ onDestroy(() => {
                 @foreach (pictures as photo)
                   <li class="min-w-0">
                     <img src="{{ photo.url }}" alt="{{ photo.name }}" width="480" height="320" loading="lazy" decoding="async" class="block w-full h-auto object-cover rounded-[10px] aspect-[3/2]">
-                    <p id="photo-{{ photo.id }}" class="mt-1.5 text-[0.82rem] text-[var(--text-2)]">{t:farmEditor.photoKind.{{ photo.kind }}}@if (photo.hidden), {t:farmEditor.photoHidden}@endif</p>
+                    <p id="photo-{{ photo.id }}" class="mt-1.5 text-[0.95rem] text-[var(--text-2)]">{t:farmEditor.photoKind.{{ photo.kind }}}@if (photo.hidden), {t:farmEditor.photoHidden}@endif</p>
                     <form method="POST" action="/api/dashboard/profile/photos/{{ photo.id }}" class="flex gap-2 mt-1.5">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="text" name="caption" value="{{ photo.caption }}" maxlength="200" aria-label="{t:farmEditor.caption}: {{ photo.name }}" placeholder="{t:farmEditor.caption}" class="min-w-0 flight-input">
@@ -318,7 +318,7 @@ onDestroy(() => {
             <form method="POST" action="/api/dashboard/profile/photos" class="grid gap-3.5 sm:grid-cols-2 mt-5 pt-5 border-[var(--line-soft)] border-t">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.photoUse}</span>
                 <select name="kind" class="flight-input">
                   <option value="cover" @if (!page.cover) selected @endif>{t:farmEditor.photoKind.cover}</option>
@@ -326,17 +326,17 @@ onDestroy(() => {
                   <option value="gallery" @if (page.cover) selected @endif>{t:farmEditor.photoKind.gallery}</option>
                 </select>
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.caption}</span>
                 <input type="text" name="caption" maxlength="200" class="flight-input">
               </label>
               <div data-photo-picker hidden class="grid gap-1 sm:col-span-2">
-                <label class="grid gap-1 text-[0.82rem]">
+                <label class="grid gap-1 text-[0.95rem]">
                   <span>{t:farmEditor.photoFile}</span>
                   <input type="file" accept="image/*" required class="max-w-full min-w-0 w-full flight-input" aria-describedby="photo-note">
                 </label>
                 <input type="hidden" name="photo" value="">
-                <p data-photo-status role="status" class="m-0 text-[0.78rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
+                <p data-photo-status role="status" class="m-0 text-[0.88rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
               </div>
               <p id="photo-note" class="m-0 sm:col-span-2 console-note">{t:farmEditor.photoNote}</p>
               <div class="sm:col-span-2"><button type="submit" class="btn btn-primary">{t:farmEditor.photoAdd}</button></div>
@@ -358,9 +358,9 @@ onDestroy(() => {
                       @endif
                       <span class="min-w-0">
                         <strong class="break-words">{{ product.name }}</strong>
-                        <span class="block text-[0.82rem] text-[var(--text-2)]">{t:farms.availability.{{ product.availability }}}@if (product.priceLine), {{ product.priceLine }}@endif</span>
+                        <span class="block text-[0.95rem] text-[var(--text-2)]">{t:farms.availability.{{ product.availability }}}@if (product.priceLine), {{ product.priceLine }}@endif</span>
                         @if (product.hidden)
-                          <span class="block text-[0.82rem] text-[var(--danger)]">{t:farmEditor.productHidden}</span>
+                          <span class="block text-[0.95rem] text-[var(--danger)]">{t:farmEditor.productHidden}</span>
                         @endif
                       </span>
                     @else
@@ -374,11 +374,11 @@ onDestroy(() => {
                     @if (product.id)
                       <input type="hidden" name="product_id" value="{{ product.id }}">
                     @endif
-                    <label class="grid gap-1 text-[0.82rem]">
+                    <label class="grid gap-1 text-[0.95rem]">
                       <span>{t:farmEditor.productName}</span>
                       <input type="text" name="name" value="{{ product.name }}" minlength="2" maxlength="80" required placeholder="{t:farmEditor.productNamePlaceholder}" class="flight-input">
                     </label>
-                    <label class="grid gap-1 text-[0.82rem]">
+                    <label class="grid gap-1 text-[0.95rem]">
                       <span>{t:farmEditor.productCategory}</span>
                       <select name="category" class="flight-input">
                         @foreach (fields.PRODUCT_CATEGORIES as id)
@@ -386,19 +386,19 @@ onDestroy(() => {
                         @endforeach
                       </select>
                     </label>
-                    <label class="grid gap-1 sm:col-span-2 text-[0.82rem]">
+                    <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
                       <span>{t:farmEditor.productDescription}</span>
                       <textarea name="description" rows="3" maxlength="600" class="flight-input">{{ product.description }}</textarea>
                     </label>
-                    <label class="grid gap-1 text-[0.82rem]">
+                    <label class="grid gap-1 text-[0.95rem]">
                       <span>{t:farmEditor.productPrice}</span>
                       <input type="text" inputmode="decimal" name="price" value="{{ product.price }}" maxlength="12" class="flight-input">
                     </label>
-                    <label class="grid gap-1 text-[0.82rem]">
+                    <label class="grid gap-1 text-[0.95rem]">
                       <span>{t:farmEditor.productUnit}</span>
                       <input type="text" name="unit" value="{{ product.unit }}" maxlength="40" placeholder="{t:farmEditor.productUnitPlaceholder}" class="flight-input">
                     </label>
-                    <label class="grid gap-1 text-[0.82rem]">
+                    <label class="grid gap-1 text-[0.95rem]">
                       <span>{t:farmEditor.productAvailability}</span>
                       <select name="availability" class="flight-input">
                         @foreach (fields.AVAILABILITIES as id)
@@ -407,23 +407,23 @@ onDestroy(() => {
                       </select>
                     </label>
                     <fieldset class="m-0 p-0 border-0 sm:col-span-2">
-                      <legend class="p-0 text-[0.82rem]">{t:farmEditor.productSeason}</legend>
-                      <div class="grid gap-x-4 gap-y-2 grid-cols-3 sm:grid-cols-6 mt-2 text-[0.9rem]">
+                      <legend class="p-0 text-[0.95rem]">{t:farmEditor.productSeason}</legend>
+                      <div class="grid gap-x-4 gap-y-2 grid-cols-3 sm:grid-cols-6 mt-2 text-[1rem]">
                         @foreach (product.months as month)
                           <label class="flex gap-2 items-center"><input type="checkbox" name="{{ month.field }}" value="1" @if (month.on) checked @endif><span>{{ month.name }}</span></label>
                         @endforeach
                       </div>
                     </fieldset>
                     <div data-photo-picker hidden class="grid gap-1 sm:col-span-2">
-                      <label class="grid gap-1 text-[0.82rem]">
+                      <label class="grid gap-1 text-[0.95rem]">
                         <span>{t:farmEditor.postPhoto}</span>
                         <input type="file" accept="image/*" class="max-w-full min-w-0 w-full flight-input">
                       </label>
                       <input type="hidden" name="photo" value="">
-                      <p data-photo-status role="status" class="m-0 text-[0.78rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
+                      <p data-photo-status role="status" class="m-0 text-[0.88rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
                     </div>
                     @if (product.photoUrl)
-                      <label class="flex gap-2 items-center sm:col-span-2 text-[0.88rem]"><input type="checkbox" name="remove_photo" value="1"><span>{t:farmEditor.productPhotoRemove}</span></label>
+                      <label class="flex gap-2 items-center sm:col-span-2 text-[1rem]"><input type="checkbox" name="remove_photo" value="1"><span>{t:farmEditor.productPhotoRemove}</span></label>
                     @endif
                     <div class="sm:col-span-2">
                       <button type="submit" aria-label="{{ product.saveLabel }}" class="btn btn-primary">
@@ -453,29 +453,29 @@ onDestroy(() => {
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="section" value="offer">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.products}</span>
                 <input type="text" name="products" value="{{ page.products.join(', ') }}" maxlength="600" placeholder="{t:farmEditor.productsPlaceholder}" class="flight-input">
               </label>
               <fieldset class="m-0 p-0 border-0">
-                <legend class="p-0 text-[0.82rem]">{t:farmEditor.offers}</legend>
-                <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 mt-2 text-[0.92rem]">
+                <legend class="p-0 text-[0.95rem]">{t:farmEditor.offers}</legend>
+                <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 mt-2 text-[1rem]">
                   @foreach (offers as item)
                     <label class="flex gap-2 items-center"><input type="checkbox" name="offer_{{ item.id }}" value="1" @if (item.on) checked @endif><span>{t:enums.farmOffer.{{ item.id }}}</span></label>
                   @endforeach
                 </div>
               </fieldset>
               <fieldset class="m-0 p-0 border-0">
-                <legend class="p-0 text-[0.82rem]">{t:farmEditor.amenities}</legend>
-                <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 mt-2 text-[0.92rem]">
+                <legend class="p-0 text-[0.95rem]">{t:farmEditor.amenities}</legend>
+                <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 mt-2 text-[1rem]">
                   @foreach (amenities as item)
                     <label class="flex gap-2 items-center"><input type="checkbox" name="amenity_{{ item.id }}" value="1" @if (item.on) checked @endif><span>{t:enums.farmAmenity.{{ item.id }}}</span></label>
                   @endforeach
                 </div>
               </fieldset>
               <fieldset class="m-0 p-0 border-0">
-                <legend class="p-0 text-[0.82rem]">{t:farmEditor.practices}</legend>
-                <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 mt-2 text-[0.92rem]">
+                <legend class="p-0 text-[0.95rem]">{t:farmEditor.practices}</legend>
+                <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3 mt-2 text-[1rem]">
                   @foreach (practices as item)
                     <label class="flex gap-2 items-center"><input type="checkbox" name="practice_{{ item.id }}" value="1" @if (item.on) checked @endif><span>{t:enums.farmPractice.{{ item.id }}}</span></label>
                   @endforeach
@@ -493,16 +493,16 @@ onDestroy(() => {
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="section" value="contact">
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]"><span>{t:farmEditor.street}</span><input type="text" name="street" value="{{ page.street }}" maxlength="160" autocomplete="street-address" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.82rem]"><span>{t:farmEditor.postalCode}</span><input type="text" name="postal_code" value="{{ page.postalCode }}" maxlength="16" autocomplete="postal-code" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.82rem]"><span>{t:farmEditor.town}</span><input type="text" name="town" value="{{ page.town }}" maxlength="120" class="flight-input"></label>
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]"><span>{t:farmEditor.region}</span><input type="text" name="region" value="{{ page.region }}" maxlength="120" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.82rem]"><span>{t:farmEditor.phone}</span><input type="tel" name="phone" value="{{ page.phone }}" maxlength="40" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.82rem]"><span>{t:farmEditor.email}</span><input type="email" name="email" value="{{ page.email }}" maxlength="200" class="flight-input"></label>
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]"><span>{t:farmEditor.website}</span><input type="text" inputmode="url" name="website" value="{{ page.website }}" maxlength="300" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.82rem]"><span>Instagram</span><input type="text" name="instagram" value="{{ page.instagram }}" maxlength="300" placeholder="@name" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.82rem]"><span>Facebook</span><input type="text" name="facebook" value="{{ page.facebook }}" maxlength="300" placeholder="@name" class="flight-input"></label>
-              <label class="grid gap-1 text-[0.82rem]"><span>YouTube</span><input type="text" name="youtube" value="{{ page.youtube }}" maxlength="300" placeholder="@name" class="flight-input"></label>
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]"><span>{t:farmEditor.street}</span><input type="text" name="street" value="{{ page.street }}" maxlength="160" autocomplete="street-address" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.postalCode}</span><input type="text" name="postal_code" value="{{ page.postalCode }}" maxlength="16" autocomplete="postal-code" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.town}</span><input type="text" name="town" value="{{ page.town }}" maxlength="120" class="flight-input"></label>
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]"><span>{t:farmEditor.region}</span><input type="text" name="region" value="{{ page.region }}" maxlength="120" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.phone}</span><input type="tel" name="phone" value="{{ page.phone }}" maxlength="40" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.email}</span><input type="email" name="email" value="{{ page.email }}" maxlength="200" class="flight-input"></label>
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]"><span>{t:farmEditor.website}</span><input type="text" inputmode="url" name="website" value="{{ page.website }}" maxlength="300" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>Instagram</span><input type="text" name="instagram" value="{{ page.instagram }}" maxlength="300" placeholder="@name" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>Facebook</span><input type="text" name="facebook" value="{{ page.facebook }}" maxlength="300" placeholder="@name" class="flight-input"></label>
+              <label class="grid gap-1 text-[0.95rem]"><span>YouTube</span><input type="text" name="youtube" value="{{ page.youtube }}" maxlength="300" placeholder="@name" class="flight-input"></label>
               <div class="sm:col-span-2"><button type="submit" aria-describedby="contact-title" class="btn btn-primary">{t:farmEditor.save}</button></div>
             </form>
           </section>
@@ -525,13 +525,13 @@ onDestroy(() => {
               <div>
                 <button type="button" data-farm-map-open hidden aria-describedby="map-set-note" class="btn btn-ghost">{t:farmEditor.mapSet}</button>
                 <p id="map-set-note" class="m-0 mt-1.5 console-note">{t:farmEditor.mapSetNote}</p>
-                <p data-farm-map-status role="status" data-failed="{t:farms.mapFailed}" class="m-0 mt-1 text-[0.82rem] empty:hidden"></p>
+                <p data-farm-map-status role="status" data-failed="{t:farms.mapFailed}" class="m-0 mt-1 text-[0.95rem] empty:hidden"></p>
               </div>
               <div class="grid gap-3.5 grid-cols-2 max-w-[28rem]">
-                <label class="grid gap-1 text-[0.82rem]"><span>{t:farmEditor.latitude}</span><input type="text" inputmode="decimal" name="latitude" value="{{ position ? position.latitude : '' }}" maxlength="12" class="flight-input"></label>
-                <label class="grid gap-1 text-[0.82rem]"><span>{t:farmEditor.longitude}</span><input type="text" inputmode="decimal" name="longitude" value="{{ position ? position.longitude : '' }}" maxlength="12" class="flight-input"></label>
+                <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.latitude}</span><input type="text" inputmode="decimal" name="latitude" value="{{ position ? position.latitude : '' }}" maxlength="12" class="flight-input"></label>
+                <label class="grid gap-1 text-[0.95rem]"><span>{t:farmEditor.longitude}</span><input type="text" inputmode="decimal" name="longitude" value="{{ position ? position.longitude : '' }}" maxlength="12" class="flight-input"></label>
               </div>
-              <div class="grid gap-2 text-[0.92rem]">
+              <div class="grid gap-2 text-[1rem]">
                 <label class="flex gap-2 items-center"><input type="radio" name="precision" value="area" @if (precision === 'area') checked @endif><span>{t:farmEditor.mapArea}</span></label>
                 <label class="flex gap-2 items-center"><input type="radio" name="precision" value="exact" @if (precision === 'exact') checked @endif><span>{t:farmEditor.mapExact}</span></label>
               </div>
@@ -554,18 +554,18 @@ onDestroy(() => {
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="section" value="hours">
               @foreach (days as day)
-                <label class="grid gap-1 text-[0.82rem]"><span>{{ day.day }}</span><input type="text" name="{{ day.name }}" value="{{ day.value }}" maxlength="80" placeholder="9:00-12:00, 14:00-18:00" aria-describedby="hours-help" class="flight-input"></label>
+                <label class="grid gap-1 text-[0.95rem]"><span>{{ day.day }}</span><input type="text" name="{{ day.name }}" value="{{ day.value }}" maxlength="80" placeholder="9:00-12:00, 14:00-18:00" aria-describedby="hours-help" class="flight-input"></label>
               @endforeach
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]"><span>{t:farmEditor.hoursExtra}</span><input type="text" name="hours_note" value="{{ page.hoursNote }}" maxlength="300" placeholder="{t:farmEditor.hoursExtraPlaceholder}" class="flight-input"></label>
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]"><span>{t:farmEditor.hoursExtra}</span><input type="text" name="hours_note" value="{{ page.hoursNote }}" maxlength="300" placeholder="{t:farmEditor.hoursExtraPlaceholder}" class="flight-input"></label>
               <fieldset class="sm:col-span-2 grid gap-3 m-0 mt-2 p-0 border-0 min-w-0">
-                <legend class="p-0 font-semibold text-[0.95rem]">{t:farmEditor.specialTitle}</legend>
+                <legend class="p-0 font-semibold text-[1.02rem]">{t:farmEditor.specialTitle}</legend>
                 <p id="special-help" class="m-0 console-note">{t:farmEditor.specialNote}</p>
                 @foreach (specials as row)
                   <div role="group" aria-label="{{ row.label }}" aria-describedby="special-help" class="grid gap-x-3 gap-y-2 grid-cols-2 lg:grid-cols-[1fr_1fr_1.3fr_1.3fr] pt-3 border-[var(--line-soft)] border-t">
-                    <label class="grid gap-1 min-w-0 text-[0.82rem]"><span>{t:farmEditor.specialFrom}</span><input type="date" name="{{ row.name }}_from" value="{{ row.from }}" class="min-w-0 w-full flight-input"></label>
-                    <label class="grid gap-1 min-w-0 text-[0.82rem]"><span>{t:farmEditor.specialUntil}</span><input type="date" name="{{ row.name }}_until" value="{{ row.until }}" class="min-w-0 w-full flight-input"></label>
-                    <label class="grid gap-1 min-w-0 col-span-2 lg:col-span-1 text-[0.82rem]"><span>{t:farmEditor.specialHours}</span><input type="text" name="{{ row.name }}_hours" value="{{ row.hours }}" maxlength="80" placeholder="{t:farmEditor.specialClosed}" class="flight-input"></label>
-                    <label class="grid gap-1 min-w-0 col-span-2 lg:col-span-1 text-[0.82rem]"><span>{t:farmEditor.specialReason}</span><input type="text" name="{{ row.name }}_note" value="{{ row.note }}" maxlength="80" placeholder="{t:farmEditor.specialReasonPlaceholder}" class="flight-input"></label>
+                    <label class="grid gap-1 min-w-0 text-[0.95rem]"><span>{t:farmEditor.specialFrom}</span><input type="date" name="{{ row.name }}_from" value="{{ row.from }}" class="min-w-0 w-full flight-input"></label>
+                    <label class="grid gap-1 min-w-0 text-[0.95rem]"><span>{t:farmEditor.specialUntil}</span><input type="date" name="{{ row.name }}_until" value="{{ row.until }}" class="min-w-0 w-full flight-input"></label>
+                    <label class="grid gap-1 min-w-0 col-span-2 lg:col-span-1 text-[0.95rem]"><span>{t:farmEditor.specialHours}</span><input type="text" name="{{ row.name }}_hours" value="{{ row.hours }}" maxlength="80" placeholder="{t:farmEditor.specialClosed}" class="flight-input"></label>
+                    <label class="grid gap-1 min-w-0 col-span-2 lg:col-span-1 text-[0.95rem]"><span>{t:farmEditor.specialReason}</span><input type="text" name="{{ row.name }}_note" value="{{ row.note }}" maxlength="80" placeholder="{t:farmEditor.specialReasonPlaceholder}" class="flight-input"></label>
                   </div>
                 @endforeach
               </fieldset>
@@ -579,7 +579,7 @@ onDestroy(() => {
             <form method="POST" action="/api/dashboard/profile/posts" class="grid gap-3.5 sm:grid-cols-2 mt-4">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.postKind}</span>
                 <select name="kind" class="flight-input">
                   @foreach (fields.POST_KINDS as kind)
@@ -587,32 +587,32 @@ onDestroy(() => {
                   @endforeach
                 </select>
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.postDay}</span>
                 <input type="date" name="happens_on" class="flight-input">
               </label>
               <div role="group" aria-describedby="post-times-note" class="grid gap-x-3.5 gap-y-1 grid-cols-2 sm:col-span-2">
-                <label class="grid gap-1 min-w-0 text-[0.82rem]"><span>{t:farmEditor.postStarts}</span><input type="time" name="starts_at" class="min-w-0 w-full flight-input"></label>
-                <label class="grid gap-1 min-w-0 text-[0.82rem]"><span>{t:farmEditor.postEnds}</span><input type="time" name="ends_at" class="min-w-0 w-full flight-input"></label>
+                <label class="grid gap-1 min-w-0 text-[0.95rem]"><span>{t:farmEditor.postStarts}</span><input type="time" name="starts_at" class="min-w-0 w-full flight-input"></label>
+                <label class="grid gap-1 min-w-0 text-[0.95rem]"><span>{t:farmEditor.postEnds}</span><input type="time" name="ends_at" class="min-w-0 w-full flight-input"></label>
                 <p id="post-times-note" class="col-span-2 m-0 console-note">{t:farmEditor.postTimesNote}</p>
               </div>
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]">
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
                 <span>{t:farmEditor.postTitle}</span>
                 <input type="text" name="title" minlength="3" maxlength="140" required class="flight-input">
               </label>
-              <label class="grid gap-1 sm:col-span-2 text-[0.82rem]">
+              <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
                 <span>{t:farmEditor.postBody}</span>
                 <textarea name="body" rows="4" maxlength="3000" required class="flight-input"></textarea>
               </label>
               <div data-photo-picker hidden class="grid gap-1">
-                <label class="grid gap-1 text-[0.82rem]">
+                <label class="grid gap-1 text-[0.95rem]">
                   <span>{t:farmEditor.postPhoto}</span>
                   <input type="file" accept="image/*" class="max-w-full min-w-0 w-full flight-input">
                 </label>
                 <input type="hidden" name="photo" value="">
-                <p data-photo-status role="status" class="m-0 text-[0.78rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
+                <p data-photo-status role="status" class="m-0 text-[0.88rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
               </div>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.caption}</span>
                 <input type="text" name="caption" maxlength="200" class="flight-input">
               </label>
@@ -622,7 +622,7 @@ onDestroy(() => {
               <ul class="grid gap-3 mt-6 p-0 list-none">
                 @foreach (posts as post)
                   <li class="flex flex-wrap gap-3 items-center justify-between">
-                    <span id="post-{{ post.id }}" class="min-w-0 text-[0.92rem]"><strong>{{ post.title }}</strong> <span class="text-[0.82rem] text-[var(--text-3)]">{{ post.day }}</span></span>
+                    <span id="post-{{ post.id }}" class="min-w-0 text-[1rem]"><strong>{{ post.title }}</strong> <span class="text-[0.95rem] text-[var(--text-3)]">{{ post.day }}</span></span>
                     <form method="POST" action="/api/dashboard/profile/posts/{{ post.id }}/remove" data-confirm="{t:farmEditor.postRemoveConfirm}">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <button type="submit" aria-describedby="post-{{ post.id }}" class="console-chip">{t:farmEditor.remove}</button>
@@ -640,14 +640,14 @@ onDestroy(() => {
               <ul class="grid gap-6 mt-4 p-0 list-none">
                 @foreach (questions as question)
                   <li>
-                    <p class="flex flex-wrap gap-x-3 items-baseline text-[0.84rem] text-[var(--text-3)]">
+                    <p class="flex flex-wrap gap-x-3 items-baseline text-[0.95rem] text-[var(--text-3)]">
                       <strong class="text-[var(--text)]">{{ question.person || copy.farms.somebody }}</strong>
                       <span>{{ question.day }}</span>
                       @if (!question.answeredAt)
                         <span class="font-semibold text-[var(--accent)]">{t:farmEditor.questionWaits}</span>
                       @endif
                     </p>
-                    <p id="question-{{ question.id }}" class="mt-1 max-w-[68ch] text-[0.95rem] break-words whitespace-pre-line">{{ question.body }}</p>
+                    <p id="question-{{ question.id }}" class="mt-1 max-w-[68ch] text-[1.02rem] break-words whitespace-pre-line">{{ question.body }}</p>
                     <form method="POST" action="/api/dashboard/profile/questions/{{ question.id }}/answer" class="grid gap-2 mt-2.5 max-w-[68ch]">
                       @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -673,7 +673,7 @@ onDestroy(() => {
               <ul class="grid gap-6 mt-4 p-0 list-none">
                 @foreach (reviews as review)
                   <li>
-                    <p id="review-{{ review.id }}" class="flex flex-wrap gap-x-3 items-baseline text-[0.84rem] text-[var(--text-3)]">
+                    <p id="review-{{ review.id }}" class="flex flex-wrap gap-x-3 items-baseline text-[0.95rem] text-[var(--text-3)]">
                       @include('stars.stx', { score: review.rating })
                       <span class="sr-only">{{ review.starsLabel }}</span>
                       <strong class="text-[var(--text)]">{{ review.person || copy.farms.somebody }}</strong>
@@ -682,7 +682,7 @@ onDestroy(() => {
                       @endif
                       <span>{{ review.day }}</span>
                     </p>
-                    <p class="mt-1 max-w-[68ch] text-[0.92rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ review.body }}</p>
+                    <p class="mt-1 max-w-[68ch] text-[1rem] text-[var(--text-2)] break-words whitespace-pre-line">{{ review.body }}</p>
                     @if (review.pictures.length)
                       <ul class="flex flex-wrap gap-2 mt-2 p-0 list-none">
                         @foreach (review.pictures as picture)
@@ -695,12 +695,12 @@ onDestroy(() => {
                       <textarea name="reply" rows="2" maxlength="1500" aria-label="{t:farmEditor.reply}: {{ review.person }}, {{ review.day }}" placeholder="{t:farmEditor.reply}" class="flight-input">{{ review.reply }}</textarea>
                       <div><button type="submit" aria-describedby="review-{{ review.id }}" class="console-chip console-chip-link">{t:farmEditor.replySubmit}</button></div>
                     </form>
-                    <a href="/farms/{{ page.slug }}?report=review-{{ review.id }}#report" class="inline-block mt-2 text-[0.8rem] text-[var(--text-3)]" aria-label="{t:farms.reportThis}: {{ review.person }}, {{ review.day }}">{t:farms.reportThis}</a>
+                    <a href="/farms/{{ page.slug }}?report=review-{{ review.id }}#report" class="inline-block mt-2 text-[0.95rem] text-[var(--text-3)]" aria-label="{t:farms.reportThis}: {{ review.person }}, {{ review.day }}">{t:farms.reportThis}</a>
                   </li>
                 @endforeach
               </ul>
               @if (page.reviews.pages > 1)
-                <nav aria-label="{t:farms.pagesLabel}" class="flex flex-wrap gap-4 items-center mt-5 text-[0.88rem]">
+                <nav aria-label="{t:farms.pagesLabel}" class="flex flex-wrap gap-4 items-center mt-5 text-[1rem]">
                   @if (page.reviews.page > 1)
                     <a href="{{ reviewsPage(page.reviews.page - 1) }}" rel="prev" class="btn btn-ghost">{t:farms.previous}</a>
                   @endif
@@ -715,6 +715,7 @@ onDestroy(() => {
             @endif
           </section>
         @endif
+        @include('console-help.stx')
       </div>
     </div>
   </section>

@@ -71,7 +71,7 @@ onDestroy(() => releaseSearch?.())
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:adminDesk.farmsTitle}</h1>
-            <p class="mt-1 max-w-[70ch] text-[0.85rem] text-[var(--text-3)]">{t:adminDesk.farmsSubtitle}</p>
+            <p class="mt-1 max-w-[70ch] text-[0.95rem] text-[var(--text-3)]">{t:adminDesk.farmsSubtitle}</p>
           </div>
           <a href="/farms/suggest" class="console-chip console-chip-link"><i class="i-hugeicons-add-01" aria-hidden="true"></i>{t:adminDesk.taskAdd}</a>
         </header>
@@ -94,7 +94,7 @@ onDestroy(() => releaseSearch?.())
             @endif
             <input type="search" name="q" value="{{ search }}" maxlength="100" aria-label="{t:adminDesk.farmsSearch}" placeholder="{t:adminDesk.farmsSearch}" class="flex-1 min-w-[12rem] max-w-[24rem] flight-input">
             <button type="submit" class="console-chip console-chip-link">{t:farms.searchButton}</button>
-            <span role="alert" hidden data-search-error class="text-[0.84rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
+            <span role="alert" hidden data-search-error class="text-[0.95rem] text-[var(--accent)]">{t:adminDesk.searchError}</span>
           </form>
 
           <div data-search-results aria-live="polite">
@@ -113,7 +113,7 @@ onDestroy(() => releaseSearch?.())
                 <tr>
                   <td>
 
-                    <p id="farm-{{ farm.id }}" class="m-0 font-semibold text-[0.94rem] break-words">
+                    <p id="farm-{{ farm.id }}" class="m-0 font-semibold text-[1rem] break-words">
                       @if (farm.status === 'published')
                         <a href="/farms/{{ farm.slug }}">{{ farm.name }}</a>
                       @else
@@ -124,10 +124,10 @@ onDestroy(() => releaseSearch?.())
                         <span class="state-tag">{t:adminDesk.example}</span>
                       @endif
                     </p>
-                    <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{{ farm.place }}</p>
+                    <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-2)] break-words">{{ farm.place }}</p>
                   </td>
                   <td>
-                    <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)] break-words">@if (farm.runBy){t:adminDesk.runBy} {{ farm.runBy }}@else{t:adminDesk.runByNobody}@endif<br>{{ farm.activity }}</p>
+                    <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-3)] break-words">@if (farm.runBy){t:adminDesk.runBy} {{ farm.runBy }}@else{t:adminDesk.runByNobody}@endif<br>{{ farm.activity }}</p>
                   </td>
                   <td>
                   <div class="flex flex-wrap gap-2 items-center">
@@ -161,7 +161,7 @@ onDestroy(() => releaseSearch?.())
               @if (previousHref)
                 <a href="{{ previousHref }}" rel="prev" class="console-chip console-chip-link">{t:farms.previous}</a>
               @endif
-              <span class="text-[0.84rem] text-[var(--text-2)]">{{ pageText }}</span>
+              <span class="text-[0.95rem] text-[var(--text-2)]">{{ pageText }}</span>
               @if (nextHref)
                 <a href="{{ nextHref }}" rel="next" class="console-chip console-chip-link">{t:farms.next}</a>
               @endif

@@ -6,18 +6,33 @@ description: "The farmer console: fields, flights, detections, treatment maps, h
 
 Implementation and physical-operation limits are recorded in the [capability status and roadmap](/features/#implementation-status). Scheduling and status changes do not execute a flight.
 
-Signed-in farmers can open the dashboard and its field tools from the dashboard rail.
+The console is written for people who would rather be outside. The menu names
+only what is opened every day: the farm, problems, fields, weather, flights and
+messages, plus herds and adopted trees on a farm that has them. **More** opens
+`/dashboard/more`, which lists every other page with one sentence on what it is
+for. On a phone the menu is a bar along the bottom with the first four and
+More. A role that may open only a few pages sees all of them in the menu.
 
-![The dashboard: hectares treated, fields, hectares and detections across the top, with a treatment map, the field list and recent flights below](/screenshots/dashboard.webp)
+The same rules hold on every page: what needs an answer comes first, one button
+stands out, and figures, downloads and settings that few people need are folded
+away under a plain heading. Every page ends with an address to write to.
 
-The figures are derived from the holding's own records. Until its first flight
-is complete, the overview also shows the demonstration field's map, titled as
-an example and marked as not the farmer's land. Each team role sees the cards
-and panels it may read, and only the forms it may send.
+![The start page of a farm: a list headed What needs you today with an open alarm, urgent problems, frost and smaller problems, each with one button, and below it what somebody would like to do](/screenshots/dashboard.webp)
+
+The start page answers one question, "What needs you today?", as a short list
+built by `app/Support/today.ts`: open alarms, urgent problems, herd moves
+waiting for a yes, frost, then what can wait. Each line has one button that
+leads to the right part of the right page. Below it are the four things a farmer
+most often wants to write down or book, whether spraying is possible, and the
+land from above. Everything comes from the holding's own records. Until its first
+flight is complete, the demonstration field's map can be opened as an example,
+marked as not the farmer's land. Each team role sees only what it may read, and
+only the forms it may send.
 
 | Page | Shows |
 |---|---|
-| `/dashboard` | Holding overview: open findings by severity, land, treated area, the last flight, recent notifications with inline 1-click Mark Read, the land from above and each field with what is open on it; plus, for the owner, protection and records: the risk grade, automated decisions waiting for a person, and whether the activity log is intact |
+| `/dashboard` | What needs somebody today, buttons for reporting a problem, booking a flight, writing down a spraying and working alone, whether spraying is possible, the land from above, each field and the last flights. Without a farm yet: a form with two questions to set one up |
+| `/dashboard/more` | Every page this person may open, grouped, with a sentence on what each is for |
 | `/dashboard/notifications` | Multi-channel notification center: filterable & searchable in-app inbox (findings, security, herding, weather, orchard tree adoptions, team access grants, and contractor tickets), category mark-read, JSON export, cross-holding urgent attention list, real-time Live Activities (Web Dock + Craft iOS ActivityKit for lone-worker timers, herding drives, and drone flights), per-category in-app/email/push channel preferences, temporary snooze, 1-click browser Web Push (VAPID) setup, outbox queue status with super-admin flush, recent delivery ledger, and end-to-end test delivery ([full visual showcase](/guide/notifications)) |
 | `/dashboard/capabilities` | All 21 marketed capabilities (`8 Detect`, `8 Act`, `5 Operate`), what is running, waiting for a visit or paused at a glance, and per-holding cadence controls |
 | `/dashboard/drone` | Connect a drone with the 8 characters printed on it, then see in one sentence what it is doing or waiting for. Surveys, flights, results and the logbook follow by themselves ([how it works](/guide/integrations#connecting-a-drone)) |
@@ -30,7 +45,7 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/herding` | Proposed, authorised, active, and historical herd moves, fields closed to grazing after a spray, and animals on medicine |
 | `/dashboard/security` | Property security modes, Fleet Emergency Halt, sensors, incidents, Legal Hold, delivery passes, SORA/GDPR permits, live four-pillar EU Compliance Scorecard, Art. 30 RoPA & printable `BDSG §4` entrance signage, Art. 33/34 breach & Art. 15-22 DSAR ledgers, Key Transparency, Shamir Escrow, ABAC, FIM, and Island Mode snapshots; who is working alone now, with check-in and end buttons |
 | `/dashboard/sustainability` | Herbicide and nitrogen savings, `DüV` headroom, EU GAP CSV export, harvest lots and spray lockouts, two worked examples with every assumption listed, and 0-100 Agricultural Insurer Risk Certificate |
-| `/dashboard/fleet` | Drones and machines: which are ready to fly, their hours, next inspection and battery cycles, EASA 72-hour occurrence log with ECCAIRS 2 JSON export and inspector grounding release, jobs for contractors, sample calculations folded at the end (battery transport, solar, noise, positioning, ballast), and the contractor bill from completed work tickets with CSV export. A ticket issued to a contractor's email address is on that contractor's own `/dashboard`, where they report its outcome |
+| `/dashboard/fleet` | Drones and machines: which are ready to fly, their hours, next inspection and battery cycles, EASA 72-hour occurrence log with ECCAIRS 2 JSON export and inspector grounding release, jobs for contractors, sample calculations, bills and flight recordings folded away (battery transport, solar, noise, positioning, ballast), and the contractor bill from completed work tickets with CSV export. A ticket issued to a contractor's email address is on that contractor's own `/dashboard`, where they report its outcome |
 | `/dashboard/seasons` | Crop rotation, field by year, with a mark where the same crop stands twice running. Then the crop history: what each field grew per harvest year, its yield, and income, costs and margin per hectare. Money shows only to people who may edit the field, and a margin only once every cost is entered. Below it, what each confirmed spray did: affected area per hectare on the survey it was planned from against the next flight of the same kind |
 | `/dashboard/trees` | Orchard tree adoption management: create and publish adoptable tree offerings (orange, olive, lemon, almond, apple, and more), post seasonal orchard journal updates, manage adopter subscriptions, and dispatch or export annual harvest-box shipments |
 | `/dashboard/fields` | Self-service parcel & herd management, IACS/InVeKoS GeoJSON/KML importer, `HI-Tier`/`VVVO` pasture export, and whether hedges may be cut back now (`BNatSchG §39`) |
@@ -41,7 +56,7 @@ and panels it may read, and only the forms it may send.
 | `/dashboard/directory` | For staff only: every farm page in any state, who runs it, and hiding or restoring it |
 | `/dashboard/people` | For staff only: every account, with an emailed password link and the audited support view |
 | `/dashboard/community` | For staff only: claims on farms, suggested farms and reports waiting for a decision |
-| `/dashboard/integrations` | Named "Alerts & connections". Who is told about an alert and when (quiet hours, deputy, control room), signed outbound webhooks with their delivery ledger, scoped `of_live_...` API keys and, folded away for developers, the live SSE stream, the OpenAPI file and the list of software parts (SBOM) |
+| `/dashboard/integrations` | Named "Who gets alarms" in the menu. Who is told about an alert and when (quiet hours, deputy, control room), signed outbound webhooks with their delivery ledger, scoped `of_live_...` API keys and, folded away for developers, the live SSE stream, the OpenAPI file and the list of software parts (SBOM) |
 | `/dashboard/portfolio` | All farms side by side, cross-holding urgent findings & security attention panel, each holding from above with open findings by severity, `Hofübergabe` succession DSCR stress-test posture, Ed25519 signed audit bundle export, and (for platform super-admins) searchable `#support-view` audited impersonation with live hash-chained `#audit-trail` preview |
 | `/account` | Email confirmation status and resend, change of name, email address (confirmed at the new one, the old one told) and password, the language of account mail and the weekly digest, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
 
@@ -89,10 +104,9 @@ console whether or not the farm has turned it on, so the dashboard can never
 quietly offer less than the site advertises. That is also why the header can
 derive its active count and current total of 21 without a second source of truth.
 
-![The capabilities page: 0 of 21 active, the holding's summary cards, and the Detect group with a cadence in days and a Turn on button beside each capability](/screenshots/dashboard-capabilities.webp)
+![What the drone looks after: 0 of 21 running, and the Detect group with one requested and three paused capabilities, each with a button to resume or switch off, and the ones not switched on folded away](/screenshots/dashboard-capabilities.webp)
 
-The picture is of a holding that has switched nothing on yet, so every row is
-in the default state. In the others, an active capability shows its cadence,
+The ones a farm does not use sit folded under "Not switched on". In the other states, an active capability shows its cadence,
 its last flight and its flight count; an unused one shows a cadence box and
 Turn on; a paused one shows Resume; and a requested one explains itself.
 
@@ -157,9 +171,9 @@ drone setup (`/api/dashboard/drone/*`), and orchard tree offerings and harvest
 shipments (`/api/dashboard/trees*`). See [HTTP API](/guide/api) for the full
 route list.
 
-![The flights page: twelve completed flights, a Book one flight form with a field and a capability picker, nothing coming up, and the flights already flown](/screenshots/dashboard-flights.webp)
+![The flights page: a form to book a flight first, then two booked flights beside the ones already flown](/screenshots/dashboard-flights.webp)
 
-![The detections page: 89 findings needing a decision, worst first, each with Treated and Not a problem, beside the resolved column](/screenshots/dashboard-detections.webp)
+![The problems page: nine open problems, worst first, each with Done and Not a problem, and a folded form to report another](/screenshots/dashboard-detections.webp)
 
 Each write validates against the catalog rather than the database: a flight can
 only be booked for a flight-eligible `purpose` in `features.ts` (blocking
@@ -201,7 +215,7 @@ cyber-physical protection without client-side state drift:
 
 - **Fleet Emergency Halt:** Always-visible red kill switch (`POST /api/emergency/halt`) exempted from step-up friction.
 - **Operating modes:** Switch between `working_day`, `night_armed`, `harvest_rush`, `lambing_calving`, and `away_holiday`.
-- **Incidents & GDPR Evidence Vault:** Confirm, illuminate, verify via drone or `OFR-1` rover, dismiss with false-positive feedback, freeze under Legal Hold, or export signed SHA-256 chain-of-custody manifests.
+- **Alarms & GDPR Evidence Vault:** Close an alarm, mark it as a false alarm with the reason, or call the control room. Notes on what was done, Legal Hold and the signed SHA-256 chain-of-custody manifest are folded under each alarm.
 - **Authorized presence & delivery passes:** Register scheduled milk tankers, worker beacons, farm vehicles, and Livestock Guardian Dog collars.
 - **Cyber-physical readiness & Island Mode:** Run an on-demand silent readiness drill (`POST /api/security/readiness-drill`) or export a signed offline Island Mode snapshot (`GET /api/security/island-snapshot`).
 - **Regulatory compliance hub (`#regulatory-compliance`):** Inspect the live four-pillar compliance scorecard, download the signed v2 Annual Compliance Archive (`/api/compliance/export`), Art. 30 RoPA, or printable A4 `BDSG §4(2)` entrance signage, and log or update GDPR Art. 33/34 personal data breaches, Art. 15-22 DSAR statuses, and Art. 18 processing restrictions inline.

@@ -72,16 +72,13 @@ const lowestText = temperature ? strings.fillPlaceholders(copy.weatherConsole.lo
 const curve = temperature
   ? { ...temperature, label: lowestText, lowest: { ...temperature.lowest, text: lowestText }, days: temperature.days.map(day => ({ ...day, name: strings.formatDay(day.day).replace(/\s*\d{4}$/, '') })), hours: hoursAhead.map(hourText) }
   : { ticks: [], days: [], hours: [], lowest: {} }
-const next = forecast?.sprayWindows[0]
-// What a farmer opens this page to find out, in one line.
-const nextText = !next
-  ? copy.weatherConsole.noSpray
-  : next.fromMs <= nowMs
-    ? strings.fillPlaceholders(copy.weatherConsole.openNow, { until: `${strings.formatDay(iso(next.untilMs))}, ${time(next.untilMs)}` })
-    : strings.fillPlaceholders(copy.weatherConsole.nextWindow, { day: strings.formatDay(iso(next.fromMs)), hours: span(next.fromMs, next.untilMs) })
+const answer = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/spray-answer.ts'))
+const nextText = forecast ? answer.sprayAnswer(forecast, nowMs) : ''
 const updatedText = forecast ? strings.fillPlaceholders(copy.weatherConsole.updated, { time: strings.formatDateTime(forecast.fetchedAt), until: strings.formatDateTime(iso(forecast.untilMs)) }) : ''
-const nextFrostText = frostRows.length > 0
-  ? strings.fillPlaceholders(copy.weatherConsole.frostBanner, { day: frostRows[0].day, lowest: frostRows[0].lowest, at: frostRows[0].at })
+// The first night that really freezes, as the start page says it; a night just above only without one.
+const nextFrost = frostRows.find(night => night.frost) ?? frostRows[0]
+const nextFrostText = nextFrost
+  ? strings.fillPlaceholders(copy.weatherConsole.frostBanner, { day: nextFrost.day, lowest: nextFrost.lowest, at: nextFrost.at })
   : ''
 </script>
 
@@ -99,17 +96,13 @@ const nextFrostText = frostRows.length > 0
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.weather}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }}@if (plan.selected) · {{ plan.selected.name }}@endif</p>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }}@if (plan.selected) · {{ plan.selected.name }}@endif</p>
           </div>
           <div class="flex flex-wrap gap-2 items-end">
-            <a href="/dashboard/notifications#channels" class="console-chip console-chip-link">
-              <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
-              <span>{t:weatherConsole.alertsLink}</span>
-            </a>
             @if (plan.fields.length > 1)
               <form method="GET" class="flex flex-wrap gap-2 items-end">
                 <input type="hidden" name="farm" value="{{ farm.id }}">
-                <label class="text-[0.82rem]">
+                <label class="text-[0.95rem]">
                   <span class="block mb-1">{t:dashboard.field}</span>
                   <select name="field" class="flight-input">
                     @foreach (plan.fields as field)
@@ -122,7 +115,6 @@ const nextFrostText = frostRows.length > 0
             @endif
           </div>
         </header>
-        @include('rules-basis.stx')
         @if (nextFrostText)
           <p role="status" class="flex flex-wrap gap-2 items-center justify-between mt-3 console-banner console-banner-error">
             <span>{{ nextFrostText }}</span>
@@ -141,7 +133,7 @@ const nextFrostText = frostRows.length > 0
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:weatherConsole.sprayTitle}</h2>
             </div>
-            <p class="m-0 mt-1 text-[0.9rem]">{{ nextText }}</p>
+            <p class="m-0 mt-1 text-[1rem]">{{ nextText }}</p>
             @include('spray-calendar.stx', { days })
             @if (sprayRows.length)
               <div class="mt-4 console-table-wrap" role="region" tabindex="0" aria-label="{t:weatherConsole.sprayTitle}">
@@ -170,7 +162,7 @@ const nextFrostText = frostRows.length > 0
               </div>
             @endif
             @if (blockedBy.length)
-              <p class="mt-3 text-[0.85rem]">{t:weatherConsole.blockedBy}</p>
+              <p class="mt-3 text-[0.95rem]">{t:weatherConsole.blockedBy}</p>
               <ul class="flex flex-wrap gap-2 m-0 mt-2 p-0 list-none">
                 @foreach (blockedBy as item)
                   <li class="chip">{t:weatherConsole.blocker.{{ item.blocker }}} · {{ item.hours }} h</li>
@@ -196,7 +188,7 @@ const nextFrostText = frostRows.length > 0
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:weatherConsole.frostTitle}</h2>
             </div>
-            <p class="m-0 mt-1 text-[0.9rem]">@if (frostRows.length){{ lowestText }}@else{t:weatherConsole.noFrost}@endif</p>
+            <p class="m-0 mt-1 text-[1rem]">@if (frostRows.length){{ lowestText }}@else{t:weatherConsole.noFrost}@endif</p>
             @if (curve.ticks.length)
               @include('temperature-curve.stx', { curve })
             @endif
@@ -226,11 +218,13 @@ const nextFrostText = frostRows.length > 0
                 </table>
               </div>
             @endif
-            <p class="mt-3 text-[0.8rem] text-[var(--text-3)]">{t:weatherConsole.frostNote}</p>
+            <p class="mt-3 text-[0.95rem] text-[var(--text-3)]">{t:weatherConsole.frostNote}</p>
           </section>
 
-          <p class="mt-4 text-[0.8rem] text-[var(--text-3)]">{{ updatedText }} {t:weatherConsole.source} <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="underline">Open-Meteo</a>.</p>
+          <p class="mt-4 text-[0.95rem] text-[var(--text-3)]">{{ updatedText }} {t:weatherConsole.source} <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="underline">Open-Meteo</a>.</p>
         @endif
+        @include('rules-basis.stx')
+        @include('console-help.stx')
       </div>
     </div>
   </section>

@@ -284,14 +284,6 @@ const secErr = {
   gdpr_dsar: '{t:securityConsole.errGdprDsar}',
 }[errParam] ?? ''
 
-const privacyMaskCount = overview ? Number(overview.zone.privacyMaskCount) : 0
-const privacyMasksText = strings.countText(privacyMaskCount, copy.securityConsole.privacyMasksOne, copy.securityConsole.privacyMasksOther)
-const legalHoldCount = overview ? Number(overview.metrics.legalHolds) : 0
-const evidenceVaultText = overview
-  ? `${strings.countText(legalHoldCount, copy.securityConsole.legalHoldsOne, copy.securityConsole.legalHoldsOther)} · ${strings.fillPlaceholders(copy.securityConsole.purgedCount, { count: overview.metrics.purgedCount })}`
-  : ''
-const standoffLine = overview ? strings.fillPlaceholders(copy.securityConsole.standoffLine, { away: strings.formatFigure(overview.zone.humanStandoffM), above: strings.formatFigure(overview.zone.humanStandoffAglM) }) : ''
-const privacyLine = overview ? strings.fillPlaceholders(copy.securityConsole.privacyLine, { masks: privacyMasksText, hours: strings.formatFigure(overview.zone.retentionHours) }) : ''
 const killSwitchIntro = farm ? strings.fillPlaceholders(copy.securityConsole.killSwitchIntro, { farm: String(farm.name ?? '') }) : ''
 const compliancePillars = complianceScorecard
   ? [['euAviation', copy.securityConsole.pillarAviation], ['plantProtection', copy.securityConsole.pillarPlantProtection], ['tierSchGWelfare', copy.securityConsole.pillarWelfare], ['gdprBdsg', copy.securityConsole.pillarGdpr]].map(([key, name]) => {
@@ -539,8 +531,8 @@ onMount(() => {
         <header class="flex flex-wrap gap-4 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.security}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · {t:securityConsole.modeLabel}: {t:enums.securityMode.{{ overview.mode }}} · {{ sensorsOnlineText }} · {{ strings.countText(overview.metrics.openIncidents, copy.securityConsole.openIncidentsOne, copy.securityConsole.openIncidentsOther) }}
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
+              {{ farm.name }} · {t:enums.securityMode.{{ overview.mode }}} · {{ strings.countText(overview.metrics.openIncidents, copy.securityConsole.openIncidentsOne, copy.securityConsole.openIncidentsOther) }}
             </p>
           </div>
 
@@ -581,29 +573,6 @@ onMount(() => {
           <p data-form-notice role="alert" class="console-banner console-banner-error">{{ secErr }}</p>
         @endif
 
-        <div class="grid gap-3 grid-cols-2 lg:grid-cols-4 mt-4">
-          <div class="p-4 console-panel">
-            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardActiveMode}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.15rem]">{t:enums.securityMode.{{ overview.mode }}}</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ standoffLine }}</p>
-          </div>
-          <div class="p-4 console-panel">
-            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardSensorHealth}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.15rem] telemetry">@if (overview.metrics.sensorsTotal){{ overview.metrics.sensorsOnline }} / {{ overview.metrics.sensorsTotal }}@else{t:securityConsole.cardSensorNone}@endif</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.cardSensorHealthNote}</p>
-          </div>
-          <div class="p-4 console-panel">
-            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardNightGdpr}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.15rem]">@if (overview.metrics.complianceReady) {t:securityConsole.complianceVerified} @elseif (canWriteSecurity) <a href="#permits" class="underline">{t:securityConsole.complianceActionNeeded}</a> @else {t:securityConsole.complianceActionNeeded} @endif</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ privacyLine }}</p>
-          </div>
-          <div class="p-4 console-panel">
-            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardEvidenceVault}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.15rem] telemetry">{{ evidenceVaultText }}</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.cardEvidenceNote}</p>
-          </div>
-        </div>
-
         @if (soloRows.length)
           <section class="mt-4 console-panel" aria-labelledby="solo-title">
             <div class="console-panel-head">
@@ -613,7 +582,7 @@ onMount(() => {
             <ul class="grid gap-2 m-0 p-0 list-none">
               @foreach (soloRows as shift)
                 <li class="flex flex-wrap gap-3 items-center justify-between p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                  <div class="text-[0.85rem]">
+                  <div class="text-[0.95rem]">
                     <p id="shift-{{ shift.id }}-name" class="m-0 font-semibold">{{ shift.worker }} · {{ shift.place }}</p>
                     <p class="m-0 mt-1 text-[var(--text-2)]">{t:enums.soloTask.{{ shift.task }}}, {t:securityConsole.soloSince} {{ shift.since }}</p>
                     @if (shift.late)
@@ -654,35 +623,25 @@ onMount(() => {
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:securityConsole.openIncidentsTitle} ({{ openIncidents.length }})</h2>
             </div>
-            @if (canRespond)
-              <p class="m-0 mb-2 max-w-[68ch] text-[0.82rem] text-[var(--text-3)]">{t:securityConsole.quickActionsNote}</p>
-            @endif
 
             @foreach (openIncidents as incident)
               <div class="herd-move">
                 <div class="herd-move-head">
                   <div>
-                    <p id="incident-{{ incident.id }}-name" class="m-0 font-semibold text-[0.95rem]">
-                      #{{ incident.id }} · {t:enums.threatKind.{{ incident.threatKind }}} ({{ subjectName(incident.subject) }}) · {t:securityConsole.tierLabel} {{ incident.escalationTier }}
+                    <p id="incident-{{ incident.id }}-name" class="m-0 font-semibold text-[1.02rem]">
+                      {t:enums.threatKind.{{ incident.threatKind }}} ({{ subjectName(incident.subject) }})
                     </p>
-                    <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
-                      {{ strings.formatDateTime(incident.createdAt) }} · {{ incident.zoneLabel }} · {t:enums.incidentSeverity.{{ incident.severity }}} · {t:enums.incidentStatus.{{ incident.status }}} · {t:securityConsole.platformLabel}: {t:enums.verificationPlatform.{{ incident.verificationPlatform }}} · {t:securityConsole.confidenceLabel} {{ Math.round(incident.confidence * 100) }}%
+                    <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-3)]">
+                      {{ strings.formatDateTime(incident.createdAt) }} · {{ incident.zoneLabel }}
                     </p>
                   </div>
                   @if (canRespond)
                   <div class="flex flex-wrap gap-2 items-start">
-                    @foreach (incidentQuickActions as quick)
-                      <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
-                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="action" value="{{ quick.action }}">
-                        <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="flight-submit">{{ quick.label }}</button>
-                      </form>
-                    @endforeach
                     @if (incident.canEscalate)
                       <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="action" value="escalate_control_room">
-                        <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="flight-submit">{t:securityConsole.actEscalate}</button>
+                        <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="capability-button">{t:securityConsole.actEscalate}</button>
                       </form>
                     @endif
                     <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond" data-confirm="{t:securityConsole.confirmResolve}">
@@ -708,33 +667,49 @@ onMount(() => {
                   @endif
                 </div>
 
-                <p class="m-0 mt-2 text-[0.85rem] text-[var(--text-2)]">{{ incident.summary }}</p>
+                <p class="m-0 mt-2 text-[0.95rem] text-[var(--text-2)]">{{ incident.summary }}</p>
 
                 @if (incidentReplays.has(incident.id))
                   <p class="m-0 mt-2">@include('replay-link.stx', { href: incidentReplays.get(incident.id), name: `#${incident.id}` })</p>
                 @endif
                 @if (incident.repeatedLine)
-                  <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{{ incident.repeatedLine }}</p>
+                  <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-3)]">{{ incident.repeatedLine }}</p>
                 @endif
 
+                <details class="mt-3 console-fold">
+                  <summary aria-describedby="incident-{{ incident.id }}-name" class="font-semibold text-[0.95rem]">{t:securityConsole.incidentMore}</summary>
+                  <p class="m-0 mt-2 text-[0.95rem] text-[var(--text-3)]">#{{ incident.id }} · {t:securityConsole.tierLabel} {{ incident.escalationTier }} · {t:enums.incidentSeverity.{{ incident.severity }}} · {t:enums.incidentStatus.{{ incident.status }}} · {t:securityConsole.platformLabel}: {t:enums.verificationPlatform.{{ incident.verificationPlatform }}} · {t:securityConsole.confidenceLabel} {{ Math.round(incident.confidence * 100) }}%</p>
+                  @if (canRespond)
+                    <p class="m-0 mt-3 max-w-[68ch] text-[0.95rem] text-[var(--text-2)]">{t:securityConsole.quickActionsNote}</p>
+                    <div class="flex flex-wrap gap-2 mt-2">
+                    @foreach (incidentQuickActions as quick)
+                      <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="action" value="{{ quick.action }}">
+                        <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="capability-button">{{ quick.label }}</button>
+                      </form>
+                    @endforeach
+                    </div>
+                  @endif
                 <div class="flex flex-wrap gap-3 items-center mt-3">
                   @if (canWriteSecurity)
                   <form method="POST" action="/api/security/incidents/{{ incident.id }}/legal-hold" class="flex flex-wrap gap-2 items-center">
                     @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="legal_hold" value="{{ incident.legalHold ? 'false' : 'true' }}">
-                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="{t:securityConsole.caseRefPlaceholder}" aria-label="{{ caseRefAria(incident.id) }}" class="text-[0.8rem] flight-input">
+                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="{t:securityConsole.caseRefPlaceholder}" aria-label="{{ caseRefAria(incident.id) }}" class="text-[0.95rem] flight-input">
                     <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="capability-button">
                       {{ incident.legalHold ? '{t:securityConsole.releaseLegalHold}' : '{t:securityConsole.freezeEvidence}' }}
                     </button>
                   </form>
                   @endif
                   @if (canWriteSecurity)
-                  <a href="/api/security/incidents/{{ incident.id }}/evidence?farm_id={{ farm.id }}" aria-describedby="incident-{{ incident.id }}-name" data-stx-no-router class="text-[0.82rem] underline">
+                  <a href="/api/security/incidents/{{ incident.id }}/evidence?farm_id={{ farm.id }}" aria-describedby="incident-{{ incident.id }}-name" data-stx-no-router class="text-[0.95rem] underline">
                     {t:securityConsole.exportManifest}
                   </a>
                   @endif
                 </div>
+                </details>
               </div>
             @endforeach
           </section>
@@ -745,14 +720,14 @@ onMount(() => {
             <summary><h2 class="console-panel-title"><i class="mr-2 i-hugeicons-user-shield-01" aria-hidden="true"></i>{t:securityConsole.loneTitle}</h2></summary>
             <p class="mt-1 console-note">{t:securityConsole.loneBody}</p>
             @if (aloneUnheard)
-              <p class="mt-2 text-[0.85rem] text-[var(--rust)]" role="note">{t:securityConsole.loneUnheard} <a href="/dashboard/integrations?farm={{ farm.id }}" class="underline">{t:securityConsole.loneUnheardFix}</a></p>
+              <p class="mt-2 text-[0.95rem] text-[var(--rust)]" role="note">{t:securityConsole.loneUnheard} <a href="/dashboard/integrations?farm={{ farm.id }}" class="underline">{t:securityConsole.loneUnheardFix}</a></p>
             @endif
             <form method="POST" action="/api/security/lone-worker" class="grid gap-3 items-end sm:grid-cols-3 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="page" value="security">
               <input type="hidden" name="operation" value="start">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:securityConsole.loneTask}</span>
                 <select name="taskType" required class="flight-input">
                   <option value="">{t:securityConsole.loneTaskPick}</option>
@@ -761,19 +736,19 @@ onMount(() => {
                   @endforeach
                 </select>
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:securityConsole.loneLocation}</span>
                 <input type="text" name="locationLabel" required maxlength="120" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:securityConsole.loneInterval}</span>
                 <input type="number" inputmode="numeric" name="checkInIntervalMinutes" min="10" max="60" step="5" value="20" required class="flight-input">
               </label>
-              <label class="flex gap-2 items-start sm:col-span-3 text-[0.82rem]">
+              <label class="flex gap-2 items-start sm:col-span-3 text-[0.95rem]">
                 <input type="checkbox" name="ropsAndPtoChecked" value="true" required class="mt-0.5">
                 <span>{t:securityConsole.loneRopsPto}</span>
               </label>
-              <label class="flex gap-2 items-start sm:col-span-3 text-[0.82rem]">
+              <label class="flex gap-2 items-start sm:col-span-3 text-[0.95rem]">
                 <input type="checkbox" name="gasMonitorActive" value="true" class="mt-0.5">
                 <span>{t:securityConsole.loneGasMonitor}</span>
               </label>
@@ -812,7 +787,7 @@ onMount(() => {
             </form>
           @endif
           @if (isOwner)
-            <details class="mt-3 text-[0.85rem]">
+            <details class="mt-3 text-[0.95rem]">
               <summary class="font-semibold cursor-pointer">@if (hasDisarmPin) {t:securityConsole.pinsChange} @else {t:securityConsole.pinsSet} @endif</summary>
               <p class="mt-2 max-w-[68ch] text-[var(--text-2)]">{t:securityConsole.pinsIntro}</p>
               @if (duressReaches)
@@ -836,14 +811,14 @@ onMount(() => {
             </details>
           @endif
           @else
-            <p class="mt-2 max-w-[68ch] text-[0.9rem] text-[var(--text-2)]"><strong>{t:enums.securityMode.{{ overview.mode }}}.</strong> {t:securityConsole.modeSummaries.{{ overview.mode }}}</p>
+            <p class="mt-2 max-w-[68ch] text-[1rem] text-[var(--text-2)]"><strong>{t:enums.securityMode.{{ overview.mode }}}.</strong> {t:securityConsole.modeSummaries.{{ overview.mode }}}</p>
           @endif
         </section>
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.sensorsTitle}</h2>
-          </div>
+        <h2 class="mt-8 mb-0 text-[1.15rem]">{t:securityConsole.lookUpTitle}</h2>
+
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:securityConsole.sensorsTitle}</h2></summary>
           @if (overview.sensors.length > 0)
             <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.sensorsTitle}">
               <table class="console-table">
@@ -883,14 +858,12 @@ onMount(() => {
           @else
             <p class="console-empty">{t:securityConsole.sensorsEmpty}</p>
           @endif
-        </section>
+        </details>
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.readinessTitle}</h2>
-          </div>
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:securityConsole.readinessTitle}</h2></summary>
           <div class="flex flex-wrap gap-3 items-center justify-between mt-2">
-            <p class="m-0 max-w-[68ch] text-[0.86rem] text-[var(--text-2)]">
+            <p class="m-0 max-w-[68ch] text-[0.95rem] text-[var(--text-2)]">
               {t:securityConsole.readinessBody}
             </p>
             <div class="flex flex-wrap gap-2">
@@ -903,13 +876,10 @@ onMount(() => {
               @endif
             </div>
           </div>
-        </section>
+        </details>
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.passesTitle}</h2>
-          </div>
-
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:securityConsole.passesTitle}</h2></summary>
           @if (activePresences.length > 0)
             <div class="mt-3 console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.passesTitle}">
               <table class="console-table">
@@ -951,7 +921,7 @@ onMount(() => {
           @endif
           @if (canWriteSecurity)
           <details class="mt-3 console-fold">
-          <summary class="font-semibold text-[0.88rem]">{t:securityConsole.addPass}</summary>
+          <summary class="font-semibold text-[1rem]">{t:securityConsole.addPass}</summary>
           <form method="POST" action="/api/security/passes" class="flight-form">
             @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -985,11 +955,11 @@ onMount(() => {
           </form>
           </details>
           @endif
-        </section>
+        </details>
 
         @if (canWriteSecurity)
-        <section id="permits" class="mt-4 console-panel">
-          <h2 class="console-panel-title">{t:securityConsole.permitsTitle}</h2>
+        <details id="permits" class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:securityConsole.permitsTitle}</h2></summary>
           <ul class="mt-3 check-list">
             @foreach (permitChecks as check)
               <li class="{{ check.done ? 'is-done' : check.optional ? 'is-optional' : 'is-open' }}">
@@ -999,7 +969,7 @@ onMount(() => {
             @endforeach
           </ul>
           <details class="mt-3 console-fold">
-          <summary class="font-semibold text-[0.88rem]">{t:securityConsole.permitsChange}</summary>
+          <summary class="font-semibold text-[1rem]">{t:securityConsole.permitsChange}</summary>
 
           <form method="POST" action="/api/security/permits" class="flight-form">
             @include('form-refusal.stx')
@@ -1044,7 +1014,7 @@ onMount(() => {
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.webhookLabel}</span>
               <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="control_room_webhook_url" class="flight-input" placeholder="https://nsl.example.de/alerts">
-              <span class="text-[0.76rem] text-[var(--text-3)]">{{ overview.permit.controlRoomConfigured ? '{t:securityConsole.controlRoomSaved}' : '{t:securityConsole.controlRoomNone}' }}</span>
+              <span class="text-[0.88rem] text-[var(--text-3)]">{{ overview.permit.controlRoomConfigured ? '{t:securityConsole.controlRoomSaved}' : '{t:securityConsole.controlRoomNone}' }}</span>
             </label>
             @if (overview.permit.controlRoomConfigured)
               <label class="flight-field">
@@ -1058,14 +1028,11 @@ onMount(() => {
             <button type="submit" class="flight-submit">{t:securityConsole.saveCompliance}</button>
           </form>
           </details>
-        </section>
+        </details>
         @endif
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.historyTitle}</h2>
-          </div>
-
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:securityConsole.historyTitle}</h2></summary>
           @if (historyIncidents.length > 0)
             <div class="console-table-wrap" role="region" tabindex="0" aria-label="{t:securityConsole.historyTitle}">
               <table class="console-table">
@@ -1116,14 +1083,14 @@ onMount(() => {
           @else
             <p class="console-empty">{t:securityConsole.historyEmpty}</p>
           @endif
-        </section>
+        </details>
 
         @if (canWriteSecurity)
-        <section class="mt-4 console-panel" aria-labelledby="emergency-pass-title">
-          <h2 id="emergency-pass-title" class="console-panel-title">{t:securityConsole.emergencyPassTitle}</h2>
-          <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">{t:securityConsole.emergencyPassIntro}</p>
+        <details class="mt-4 console-panel console-fold" @if (emergencyPasses.length) open @endif>
+          <summary><h2 id="emergency-pass-title" class="console-panel-title">{t:securityConsole.emergencyPassTitle}</h2></summary>
+          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{t:securityConsole.emergencyPassIntro}</p>
           @if (emergencyPasses.length > 0)
-            <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+            <ul class="m-0 mt-3 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
               @foreach (emergencyPasses as activePass)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                   <span id="emergency-pass-{{ activePass.id }}-name">{t:enums.responderKind.{{ activePass.payload.responderKind }}} · {{ activePass.payload.gateLabel }} · {t:securityConsole.emergencyPassUntil} <span class="telemetry">{{ strings.formatDateTime(activePass.expiresAt) }}</span></span>
@@ -1136,12 +1103,12 @@ onMount(() => {
             </ul>
           @endif
           <details class="mt-3 console-fold">
-          <summary class="font-semibold text-[0.88rem]">{t:securityConsole.emergencyPassIssue}</summary>
+          <summary class="font-semibold text-[1rem]">{t:securityConsole.emergencyPassIssue}</summary>
           <div id="emergency-pass">
           <form method="POST" action="/api/security/emergency-pass" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
             @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
-            <label class="grid gap-1 text-[0.8rem]">
+            <label class="grid gap-1 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassFor}</span>
               <select name="responder_kind" required class="flight-input">
                 <option value="fire_brigade">{t:enums.responderKind.fire_brigade}</option>
@@ -1149,40 +1116,40 @@ onMount(() => {
                 <option value="police">{t:enums.responderKind.police}</option>
               </select>
             </label>
-            <label class="grid gap-1 text-[0.8rem]">
+            <label class="grid gap-1 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassGate}</span>
               <input type="text" name="gate_label" required maxlength="120" class="flight-input">
             </label>
-            <label class="grid gap-1 text-[0.8rem]">
+            <label class="grid gap-1 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassGateLat}</span>
               <input type="text" name="gate_lat" required inputmode="decimal" pattern="-?[0-9]{1,2}([.,][0-9]+)?" placeholder="52.12345" class="flight-input">
             </label>
-            <label class="grid gap-1 text-[0.8rem]">
+            <label class="grid gap-1 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassGateLon}</span>
               <input type="text" name="gate_lon" required inputmode="decimal" pattern="-?[0-9]{1,3}([.,][0-9]+)?" placeholder="5.12345" class="flight-input">
             </label>
             @include('use-position.stx', { into: 'gate_lat gate_lon' })
-            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+            <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassContact}</span>
               <input type="text" name="contact_name" maxlength="80" class="flight-input">
             </label>
-            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+            <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassPhone}</span>
               <input type="tel" name="contact_phone" maxlength="40" pattern="[+]?[0-9 ().\/\-]{6,}" placeholder="+49 171 2345678" class="flight-input">
             </label>
-            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+            <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassWater}</span>
               <input type="text" name="water_source_note" maxlength="280" class="flight-input">
             </label>
-            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+            <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassChemical}</span>
               <input type="text" name="chemical_hazard_note" maxlength="280" class="flight-input">
             </label>
-            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+            <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassBattery}</span>
               <input type="text" name="dock_isolation_note" maxlength="280" class="flight-input">
             </label>
-            <label class="grid gap-1 text-[0.8rem]">
+            <label class="grid gap-1 text-[0.95rem]">
               <span>{t:securityConsole.emergencyPassHours}</span>
               <select name="valid_hours" class="flight-input">
                 <option value="1">1 h</option>
@@ -1195,26 +1162,24 @@ onMount(() => {
           </form>
           </div>
           </details>
-        </section>
+        </details>
         @endif
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.regionalTitlePlain}</h2>
-                      </div>
-          <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:securityConsole.regionalTitlePlain}</h2></summary>
+          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
             {t:securityConsole.regionalBody}
           </p>
           @if (!watchLocated)
-            <p class="mt-3 text-[0.82rem] text-[var(--text-2)]">{t:securityConsole.regionalNeedsField}</p>
+            <p class="mt-3 text-[0.95rem] text-[var(--text-2)]">{t:securityConsole.regionalNeedsField}</p>
           @endif
           @if (regionalFeed.advisories.length > 0)
-            <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+            <ul class="m-0 mt-3 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
               @foreach (regionalFeed.advisories as adv)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                   <div class="min-w-0">
                     <p id="advisory-{{ adv.advisoryId }}" class="m-0 break-words"><strong>{t:enums.advisoryCategory.{{ adv.category }}}:</strong> {{ adv.summary }}</p>
-                    <p class="m-0 text-[0.76rem] text-[var(--text-3)]">@if (adv.own){t:securityConsole.advisoryOwn}@else{t:securityConsole.advisoryUnconfirmed}@endif · {{ strings.formatDay(adv.publishedAt) }} · <span class="font-mono">{{ adv.geohash5 }}</span></p>
+                    <p class="m-0 text-[0.88rem] text-[var(--text-3)]">@if (adv.own){t:securityConsole.advisoryOwn}@else{t:securityConsole.advisoryUnconfirmed}@endif · {{ strings.formatDay(adv.publishedAt) }} · <span class="font-mono">{{ adv.geohash5 }}</span></p>
                   </div>
                   @if (canWriteSecurity)
                     <form method="POST" action="/api/security/regional-advisory/{{ adv.advisoryId }}/action" data-confirm="{{ adv.own ? copy.securityConsole.advisoryRemoveConfirm : copy.securityConsole.advisoryReportConfirm }}">
@@ -1229,11 +1194,11 @@ onMount(() => {
           @endif
           @if (watchLocated && canWriteSecurity)
           <details class="mt-3 console-fold">
-          <summary class="font-semibold text-[0.88rem]">{t:securityConsole.warnNeighbours}</summary>
+          <summary class="font-semibold text-[1rem]">{t:securityConsole.warnNeighbours}</summary>
           <form method="POST" action="/api/security/regional-advisory" class="grid gap-3 items-end sm:grid-cols-4 mt-3">
             @include('form-refusal.stx')
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
-            <label class="grid gap-1 text-[0.8rem]">
+            <label class="grid gap-1 text-[0.95rem]">
               <span>{t:securityConsole.categoryLabel}</span>
               <select name="category" class="flight-input">
                 <option value="predator_sighting">{t:enums.advisoryCategory.predator_sighting}</option>
@@ -1243,7 +1208,7 @@ onMount(() => {
                 <option value="biosecurity_zone">{t:enums.advisoryCategory.biosecurity_zone}</option>
               </select>
             </label>
-            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+            <label class="grid gap-1 sm:col-span-2 text-[0.95rem]">
               <span>{t:securityConsole.anonSummary}</span>
               <input type="text" name="summary" required placeholder="{t:securityConsole.anonSummaryPlaceholder}" class="flight-input">
             </label>
@@ -1251,21 +1216,22 @@ onMount(() => {
           </form>
           </details>
           @endif
-        </section>
+        </details>
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <h2 class="console-panel-title">{t:securityConsole.killSwitchTitle}</h2>
-                      </div>
-          <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+        <h2 class="mt-8 mb-0 text-[1.15rem]">{t:securityConsole.papersTitle}</h2>
+        <p class="m-0 mt-1 text-[0.95rem] text-[var(--text-2)]">{t:securityConsole.papersNote}</p>
+
+        <details class="mt-4 console-panel console-fold">
+          <summary><h2 class="console-panel-title">{t:securityConsole.killSwitchTitle}</h2></summary>
+          <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
             {{ killSwitchIntro }}
           </p>
           <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
             @foreach (holdingKillSwitches as ks)
               <li class="flex flex-wrap gap-3 items-center justify-between py-2.5">
                 <div>
-                  <p id="switch-{{ ks.key }}-name" class="m-0 font-semibold text-[0.88rem]">{{ ks.label }}</p>
-                  <p class="m-0 text-[0.78rem] text-[var(--text-3)]">@if (ks.state.enabled) {t:securityConsole.ksEnabled} @else {t:securityConsole.ksPaused} ({t:enums.killSwitchReason.{{ ks.state.reason }}}) @endif</p>
+                  <p id="switch-{{ ks.key }}-name" class="m-0 font-semibold text-[1rem]">{{ ks.label }}</p>
+                  <p class="m-0 text-[0.88rem] text-[var(--text-3)]">@if (ks.state.enabled) {t:securityConsole.ksEnabled} @else {t:securityConsole.ksPaused} ({t:enums.killSwitchReason.{{ ks.state.reason }}}) @endif</p>
                 </div>
                 @if (canWriteSecurity)
                 <form method="POST" action="/api/security/kill-switches" data-confirm="{{ ks.state.enabled ? '{t:securityConsole.confirmPause}' : '{t:securityConsole.confirmTurnOn}' }}">
@@ -1280,19 +1246,17 @@ onMount(() => {
               </li>
             @endforeach
           </ul>
-        </section>
+        </details>
 
-        <div class="grid gap-4 md:grid-cols-2 mt-4">
-          <section class="console-panel">
-            <div class="console-panel-head">
-              <h2 class="console-panel-title">{t:securityConsole.edgeTitle} ({{ enrolledDevices.length }})</h2>
-            </div>
+        <div class="grid gap-4 mt-4">
+          <details class="console-panel console-fold">
+            <summary><h2 class="console-panel-title">{t:securityConsole.edgeTitle} ({{ enrolledDevices.length }})</h2></summary>
             <p :if="bootstrapError()" role="alert" class="mt-2 console-banner console-banner-error">{{ bootstrapError() }}</p>
             <p :if="bootstrapTokenValue()" role="status" class="sr-only">{t:securityConsole.bootstrapTokenIssued} {{ bootstrapExpiresAt() }}</p>
             <div :if="bootstrapTokenValue()" class="mt-2 p-3 bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[var(--r-sm)]">
-              <p class="m-0 font-semibold text-[0.8rem]">{t:securityConsole.bootstrapTokenTitle} ({t:securityConsole.bootstrapExpiresLabel} {{ bootstrapExpiresAt() }})</p>
+              <p class="m-0 font-semibold text-[0.95rem]">{t:securityConsole.bootstrapTokenTitle} ({t:securityConsole.bootstrapExpiresLabel} {{ bootstrapExpiresAt() }})</p>
               <div class="flex flex-wrap gap-2 items-center mt-1.5">
-                <code class="px-2 py-1 break-all text-[0.76rem] bg-[var(--bg)] border border-[var(--line)] rounded">{{ bootstrapTokenValue() }}</code>
+                <code class="px-2 py-1 break-all text-[0.88rem] bg-[var(--bg)] border border-[var(--line)] rounded">{{ bootstrapTokenValue() }}</code>
                 <button type="button" @click="copyBootstrapToken()" class="capability-button">
                   <span :if="!bootstrapCopied()">{t:securityConsole.copyToken}</span>
                   <span :if="bootstrapCopied()">{t:apiDocs.copied}</span>
@@ -1300,7 +1264,7 @@ onMount(() => {
               </div>
             </div>
             @if (enrolledDevices.length > 0)
-              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+              <ul class="m-0 mt-2 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
                 @foreach (enrolledDevices as dev)
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
                     <span class="min-w-0 break-words"><strong>{{ dev.deviceId }}</strong> ({t:enums.edgeDeviceClass.{{ dev.deviceClass }}})</span>
@@ -1319,18 +1283,18 @@ onMount(() => {
                 <p class="m-0 mt-2 console-note">{{ moreText(deviceList.hidden) }}</p>
               @endif
             @else
-              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:securityConsole.edgeEmpty}</p>
+              <p class="mt-2 text-[0.95rem] text-[var(--text-3)]">{t:securityConsole.edgeEmpty}</p>
             @endif
             @if (canWriteSecurity)
             <details class="mt-3 console-fold">
-            <summary class="font-semibold text-[0.88rem]">{t:securityConsole.connectDevice}</summary>
+            <summary class="font-semibold text-[1rem]">{t:securityConsole.connectDevice}</summary>
             <form @submit="issueBootstrapToken($event)" class="grid gap-2 items-end sm:grid-cols-3 mt-3">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.78rem]">
+              <label class="grid gap-1 text-[0.88rem]">
                 <span>{t:securityConsole.nodeLabel}</span>
                 <input type="text" name="label" required value="{t:securityConsole.edgeNodeDefaultLabel}" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.78rem]">
+              <label class="grid gap-1 text-[0.88rem]">
                 <span>{t:securityConsole.hardwareClass}</span>
                 <select name="device_class" class="flight-input">
                   <option value="dock_v2">{t:enums.edgeDeviceClass.dock_v2}</option>
@@ -1344,15 +1308,15 @@ onMount(() => {
             </form>
             </details>
             @endif
-          </section>
+          </details>
 
-          <section class="console-panel">
-            <div class="console-panel-head">
+          <details class="console-panel console-fold">
+            <summary>
               <h2 class="console-panel-title">{t:securityConsole.auditTitle}</h2>
               <span class="console-panel-meta">{{ holdingAuditEntries.length }}</span>
-            </div>
+            </summary>
             @if (holdingAuditEntries.length > 0)
-              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+              <ul class="m-0 mt-2 p-0 list-none text-[0.95rem] divide-[var(--line-soft)] divide-y">
                 @foreach (holdingAuditEntries as aEntry)
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
                     <span class="min-w-0 break-words"><strong>{{ strings.auditActionText(aEntry.action) }}</strong>@if (aEntry.target !== `holding:${farm.id}`) · {{ aEntry.target }}@endif</span>
@@ -1361,19 +1325,19 @@ onMount(() => {
                 @endforeach
               </ul>
             @else
-              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:securityConsole.auditEmpty}</p>
+              <p class="mt-2 text-[0.95rem] text-[var(--text-3)]">{t:securityConsole.auditEmpty}</p>
             @endif
-          </section>
+          </details>
         </div>
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
+        <details class="mt-4 console-panel console-fold">
+          <summary>
             <h2 class="console-panel-title">{t:securityConsole.governanceTitle}</h2>
             @if (insuranceReport)
               <span class="console-panel-meta">{t:securityConsole.gradeLabel} {{ insuranceReport.grade }} ({{ insuranceReport.resilienceScore }}/100)</span>
             @endif
-          </div>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
+          </summary>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.95rem]">
             @if (insuranceReport)
               <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                 <p class="text-[var(--text-3)]">{t:securityConsole.insuranceResilience}</p>
@@ -1384,20 +1348,20 @@ onMount(() => {
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:securityConsole.aiActTitle}</p>
               <p class="mt-1 font-semibold telemetry">{{ aiActLine }}</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.manualFallbacksLabel}: {{ aiActSummary ? aiActSummary.manualFallbacks : 0 }}</p>
+              <p class="mt-1 text-[0.88rem] text-[var(--text-3)]">{t:securityConsole.manualFallbacksLabel}: {{ aiActSummary ? aiActSummary.manualFallbacks : 0 }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:securityConsole.sloKtTitle}</p>
               <p class="mt-1 font-semibold telemetry">{{ ktStatus && ktStatus.valid ? '{t:account.keyTransparencyVerified}' : '{t:securityConsole.ktCheckLog}' }}</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.ktEpochsLabel}: {{ ktStatus ? ktStatus.epochCount : 0 }}</p>
+              <p class="mt-1 text-[0.88rem] text-[var(--text-3)]">{t:securityConsole.ktEpochsLabel}: {{ ktStatus ? ktStatus.epochCount : 0 }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:securityConsole.canariesTitle}</p>
               <p class="mt-1 font-semibold telemetry"><span>{{ activeCanaries.length }}</span><span :if="opsCanaryDelta() > 0" :text="' (+' + opsCanaryDelta() + ')'"></span> {t:securityConsole.canaryUnit} · <span>{{ breakGlassGrants.length }}</span> {t:securityConsole.breakGlassUnit}</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.killSwitchesMonitored}: {{ holdingKillSwitches.length }}</p>
+              <p class="mt-1 text-[0.88rem] text-[var(--text-3)]">{t:securityConsole.killSwitchesMonitored}: {{ holdingKillSwitches.length }}</p>
             </div>
           </div>
-          <details class="mt-3 text-[0.85rem]">
+          <details class="mt-3 text-[0.95rem]">
           <summary class="cursor-pointer">{t:securityConsole.exportsTitle}</summary>
           <div class="flex flex-wrap gap-2 mt-3">
             <a href="/api/security/siem/export?format=ocsf&amp;farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.exportOcsf}</a>
@@ -1410,7 +1374,7 @@ onMount(() => {
           </div>
           </details>
           @if (canWriteSecurity)
-          <details class="mt-3 text-[0.85rem]">
+          <details class="mt-3 text-[0.95rem]">
           <summary class="cursor-pointer">{t:securityConsole.expertTitle}</summary>
           <p class="mt-2 console-note">{t:securityConsole.expertBody}</p>
           <div class="flex flex-wrap gap-2 mt-3 no-print">
@@ -1451,10 +1415,10 @@ onMount(() => {
           <div class="grid gap-3 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
             @if (canWriteSecurity)
               <div id="break-glass" class="grid content-start gap-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-                <p class="m-0 font-semibold text-[0.86rem]">{t:securityConsole.bgTitle}</p>
-                <p class="m-0 text-[0.78rem] text-[var(--text-2)]">@if (isOwner) {t:securityConsole.bgOwnerNote} @else {t:securityConsole.bgSecondPerson} @endif</p>
+                <p class="m-0 font-semibold text-[0.95rem]">{t:securityConsole.bgTitle}</p>
+                <p class="m-0 text-[0.88rem] text-[var(--text-2)]">@if (isOwner) {t:securityConsole.bgOwnerNote} @else {t:securityConsole.bgSecondPerson} @endif</p>
                 @foreach (breakGlassGrants as grant)
-                  <div class="grid gap-1.5 pt-2 text-[0.78rem] border-[var(--line-soft)] border-t">
+                  <div class="grid gap-1.5 pt-2 text-[0.88rem] border-[var(--line-soft)] border-t">
                     <p id="grant-{{ grant.id }}-name" class="m-0 font-semibold">{{ grant.line }} · @if (grant.status === 'active') {t:securityConsole.bgActive} @else {t:securityConsole.bgWaiting} @endif</p>
                     <p class="m-0 text-[var(--text-2)]">{{ grant.reason }}</p>
                     <div class="flex flex-wrap gap-2">
@@ -1483,11 +1447,11 @@ onMount(() => {
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="operation" value="request">
                     <input type="hidden" name="scope" value="legal_hold_release">
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.bgReason}</span>
                       <textarea name="reason" required minlength="20" maxlength="240" rows="2" class="flight-input"></textarea>
                     </label>
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.bgDuration}</span>
                       <select name="ttlSeconds" class="flight-input">
                         <option value="900">{t:securityConsole.bgFor15}</option>
@@ -1503,18 +1467,18 @@ onMount(() => {
           @endif
           <p :if="opsActionMsg()" role="status" class="mt-3 console-banner">{{ opsActionMsg() }}</p>
           <p :if="opsActionErr()" role="alert" class="mt-3 console-banner console-banner-error">{{ opsActionErr() }}</p>
-        </section>
+        </details>
 
         @if (complianceScorecard)
-        <section id="regulatory-compliance" class="mt-4 console-panel">
-          <div class="console-panel-head">
+        <details id="regulatory-compliance" class="mt-4 console-panel console-fold">
+          <summary>
             <h2 class="console-panel-title">{t:securityConsole.complianceTitle}</h2>
             @if (complianceScorecard.overallScore !== null)
               <span class="chip telemetry">{{ complianceScorecard.overallScore }}/100</span>
             @else
               <span class="chip">{t:enums.complianceStatus.not_assessed}</span>
             @endif
-          </div>
+          </summary>
           <div class="flex flex-wrap gap-2 mt-3 no-print">
             @if (canExportCompliance)
               <a href="/api/compliance/export?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.complianceArchiveExport}</a>
@@ -1523,7 +1487,7 @@ onMount(() => {
             <a href="/api/security/gdpr/signage?farm={{ farm.id }}&amp;locale={{ strings.pageLocale() }}&amp;format=html" data-stx-no-router target="_blank" rel="noopener noreferrer" class="capability-button">{t:securityConsole.complianceSignagePrint}</a>
             <a href="/api/compliance/scorecard?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.complianceScorecardExport}</a>
           </div>
-          <ul class="grid gap-3 sm:grid-cols-2 m-0 mt-4 p-0 text-[0.82rem] list-none">
+          <ul class="grid gap-3 sm:grid-cols-2 m-0 mt-4 p-0 text-[0.95rem] list-none">
             @foreach (compliancePillars as pillar)
               <li class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                 <p class="flex flex-wrap gap-2 justify-between m-0"><span class="font-semibold">{{ pillar.name }}</span><span class="telemetry">@if (pillar.score !== null){{ pillar.score }}/100 · @endif{{ pillar.statusText }}</span></p>
@@ -1540,11 +1504,11 @@ onMount(() => {
 
           <div class="grid gap-4 lg:grid-cols-2 mt-4 pt-4 border-[var(--line-soft)] border-t">
             <div>
-              <h3 class="m-0 font-semibold text-[0.9rem]">{t:securityConsole.complianceBreachesTitle}</h3>
+              <h3 class="m-0 font-semibold text-[1rem]">{t:securityConsole.complianceBreachesTitle}</h3>
               @if (gdprBreaches.length === 0)
-                <p class="mt-2 text-[0.8rem] text-[var(--text-2)]">{t:securityConsole.complianceBreachesEmpty}</p>
+                <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{t:securityConsole.complianceBreachesEmpty}</p>
               @else
-                <ul class="m-0 mt-2 p-0 space-y-2 list-none text-[0.8rem]">
+                <ul class="m-0 mt-2 p-0 space-y-2 list-none text-[0.95rem]">
                   @foreach (gdprBreaches as br)
                     <li class="p-2.5 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       <strong id="gdpr-breach-{{ br.breachId }}" class="block">{{ br.title }}</strong>
@@ -1555,26 +1519,26 @@ onMount(() => {
                       @if (br.authorityNotifiedAt)
                         <p class="m-0 mt-0.5 text-[var(--text-3)]">{t:securityConsole.complianceBreachNotified}: {{ br.authorityReference }}</p>
                       @endif
-                      <p class="m-0 mt-0.5 telemetry text-[0.74rem] text-[var(--text-3)]">{{ br.breachId }}</p>
+                      <p class="m-0 mt-0.5 telemetry text-[0.88rem] text-[var(--text-3)]">{{ br.breachId }}</p>
                       @if (canWriteSecurity && ((br.notifyAuthorityRequired && !br.authorityNotifiedAt) || (br.notifySubjectsRequired && !br.subjectsNotifiedAt)))
                         <details class="mt-2 no-print">
-                          <summary aria-describedby="gdpr-breach-{{ br.breachId }}" class="cursor-pointer font-semibold text-[0.76rem]">{t:securityConsole.complianceBreachUpdate}</summary>
+                          <summary aria-describedby="gdpr-breach-{{ br.breachId }}" class="cursor-pointer font-semibold text-[0.88rem]">{t:securityConsole.complianceBreachUpdate}</summary>
                           <form method="POST" action="/api/security/gdpr/breaches" class="grid gap-1.5 mt-1.5">
                             @include('form-refusal.stx')
                             <input type="hidden" name="farm_id" value="{{ farm.id }}">
                             <input type="hidden" name="operation" value="mark_notified">
                             <input type="hidden" name="breach_id" value="{{ br.breachId }}">
-                            <label class="grid gap-1 text-[0.76rem]">
+                            <label class="grid gap-1 text-[0.88rem]">
                               <span>{t:securityConsole.complianceBreachAuthorityRef}</span>
                               <input type="text" name="authority_reference" maxlength="120" value="{{ br.authorityReference || '' }}" class="flight-input">
                             </label>
                             @if (br.overdue72h)
-                              <label class="grid gap-1 text-[0.76rem]">
+                              <label class="grid gap-1 text-[0.88rem]">
                                 <span>{t:securityConsole.complianceBreachLateReason}</span>
                                 <input type="text" name="late_notification_reason" maxlength="500" class="flight-input">
                               </label>
                             @endif
-                            <label class="flex gap-2 items-center text-[0.76rem]">
+                            <label class="flex gap-2 items-center text-[0.88rem]">
                               <input type="checkbox" name="subjects_notified" value="true" @if (br.subjectsNotifiedAt) checked @endif>
                               <span>{t:securityConsole.complianceBreachSubjectsNotified}</span>
                             </label>
@@ -1591,36 +1555,36 @@ onMount(() => {
               @endif
               @if (canWriteSecurity)
                 <details class="mt-3 no-print">
-                  <summary class="cursor-pointer font-semibold text-[0.82rem]">{t:securityConsole.complianceLogBreach}</summary>
+                  <summary class="cursor-pointer font-semibold text-[0.95rem]">{t:securityConsole.complianceLogBreach}</summary>
                   <form method="POST" action="/api/security/gdpr/breaches" class="grid gap-3 mt-2">
                     @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="operation" value="record">
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceBreachTitle}</span>
                       <input type="text" name="title" required minlength="5" maxlength="180" class="flight-input">
                     </label>
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceBreachDiscovered}</span>
                       <input type="datetime-local" name="discovered_at_iso" required max="{{ latestMinute }}" class="flight-input">
                     </label>
-                    <fieldset class="grid gap-1 m-0 p-0 border-0 text-[0.78rem]">
+                    <fieldset class="grid gap-1 m-0 p-0 border-0 text-[0.88rem]">
                       <legend class="p-0">{t:securityConsole.complianceBreachData}</legend>
                       @foreach (gdprBreachCategories as category)
                         <label class="flex gap-2 items-center"><input type="checkbox" name="affected_data_categories" value="{{ category }}"> <span>{t:enums.gdprBreachCategory.{{ category }}}</span></label>
                       @endforeach
                     </fieldset>
-                    <fieldset class="grid gap-1 m-0 p-0 border-0 text-[0.78rem]">
+                    <fieldset class="grid gap-1 m-0 p-0 border-0 text-[0.88rem]">
                       <legend class="p-0">{t:securityConsole.complianceBreachImpact}</legend>
                       @foreach (gdprBreachImpacts as impact)
                         <label class="flex gap-2 items-center"><input type="checkbox" name="impacts" value="{{ impact }}"> <span>{t:enums.gdprBreachImpact.{{ impact }}}</span></label>
                       @endforeach
                     </fieldset>
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceBreachPeople}</span>
                       <input type="number" name="estimated_affected_subjects" inputmode="numeric" min="0" max="10000000" required class="flight-input">
                     </label>
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceBreachEncrypted}</span>
                       <select name="data_encrypted_with_uncompromised_key" required class="flight-input">
                         <option value="">{t:securityConsole.choose}</option>
@@ -1628,7 +1592,7 @@ onMount(() => {
                         <option value="false">{t:securityConsole.complianceBreachEncryptedNo}</option>
                       </select>
                     </label>
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceBreachContainment}</span>
                       <textarea name="containment_actions" required minlength="10" maxlength="1200" rows="2" class="flight-input"></textarea>
                     </label>
@@ -1639,11 +1603,11 @@ onMount(() => {
             </div>
 
             <div>
-              <h3 class="m-0 font-semibold text-[0.9rem]">{t:securityConsole.complianceDsarsTitle}</h3>
+              <h3 class="m-0 font-semibold text-[1rem]">{t:securityConsole.complianceDsarsTitle}</h3>
               @if (gdprDsars.length === 0)
-                <p class="mt-2 text-[0.8rem] text-[var(--text-2)]">{t:securityConsole.complianceDsarsEmpty}</p>
+                <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{t:securityConsole.complianceDsarsEmpty}</p>
               @else
-                <ul class="m-0 mt-2 p-0 space-y-2 list-none text-[0.8rem]">
+                <ul class="m-0 mt-2 p-0 space-y-2 list-none text-[0.95rem]">
                   @foreach (gdprDsars as dr)
                     <li class="p-2.5 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       <strong id="gdpr-dsar-{{ dr.requestId }}" class="block">{{ dr.subjectIdentifier }}</strong>
@@ -1651,16 +1615,16 @@ onMount(() => {
                       @if (dr.deadlineText)
                         <p class="m-0 mt-0.5 @if (dr.overdue) font-semibold text-[var(--text)] @else text-[var(--text-3)] @endif">{{ dr.deadlineText }}</p>
                       @endif
-                      <p class="m-0 mt-0.5 telemetry text-[0.74rem] text-[var(--text-3)]">{{ dr.requestId }}</p>
+                      <p class="m-0 mt-0.5 telemetry text-[0.88rem] text-[var(--text-3)]">{{ dr.requestId }}</p>
                       @if (canWriteSecurity)
                         <details class="mt-2 no-print">
-                          <summary aria-describedby="gdpr-dsar-{{ dr.requestId }}" class="cursor-pointer font-semibold text-[0.76rem]">{t:securityConsole.complianceDsarUpdate}</summary>
+                          <summary aria-describedby="gdpr-dsar-{{ dr.requestId }}" class="cursor-pointer font-semibold text-[0.88rem]">{t:securityConsole.complianceDsarUpdate}</summary>
                           <form method="POST" action="/api/security/gdpr/dsar" class="grid gap-1.5 mt-1.5">
                             @include('form-refusal.stx')
                             <input type="hidden" name="farm_id" value="{{ farm.id }}">
                             <input type="hidden" name="operation" value="update">
                             <input type="hidden" name="request_id" value="{{ dr.requestId }}">
-                            <label class="grid gap-1 text-[0.74rem]">
+                            <label class="grid gap-1 text-[0.88rem]">
                               <span>{t:securityConsole.complianceDsarStatus}</span>
                               <select name="status" class="flight-input">
                                 @foreach (gdprDsarStatuses as st)
@@ -1668,21 +1632,21 @@ onMount(() => {
                                 @endforeach
                               </select>
                             </label>
-                            <label class="grid gap-1 text-[0.74rem]">
+                            <label class="grid gap-1 text-[0.88rem]">
                               <span>{t:securityConsole.complianceDsarIdentity}</span>
                               <select name="identity_verified" class="flight-input">
                                 <option value="true" @if (dr.identityVerified) selected @endif>{t:securityConsole.complianceDsarIdentityYes}</option>
                                 <option value="false" @if (!dr.identityVerified) selected @endif>{t:securityConsole.complianceDsarIdentityNo}</option>
                               </select>
                             </label>
-                            <label class="grid gap-1 text-[0.74rem]">
+                            <label class="grid gap-1 text-[0.88rem]">
                               <span>{t:securityConsole.complianceDsarArt18}</span>
                               <select name="processing_restricted_art18" class="flight-input">
                                 <option value="false" @if (!dr.processingRestrictedArt18) selected @endif>{t:securityConsole.complianceDsarArt18Off}</option>
                                 <option value="true" @if (dr.processingRestrictedArt18) selected @endif>{t:securityConsole.complianceDsarArt18On}</option>
                               </select>
                             </label>
-                            <label class="grid gap-1 text-[0.74rem]">
+                            <label class="grid gap-1 text-[0.88rem]">
                               <span>{t:securityConsole.complianceDsarStatutoryBasis}</span>
                               <input type="text" name="statutory_override_basis" maxlength="400" value="{{ dr.statutoryOverrideBasis || '' }}" class="flight-input">
                             </label>
@@ -1699,20 +1663,20 @@ onMount(() => {
               @endif
               @if (canWriteSecurity)
                 <details class="mt-3 no-print">
-                  <summary class="cursor-pointer font-semibold text-[0.82rem]">{t:securityConsole.complianceLogDsar}</summary>
+                  <summary class="cursor-pointer font-semibold text-[0.95rem]">{t:securityConsole.complianceLogDsar}</summary>
                   <form method="POST" action="/api/security/gdpr/dsar" class="grid gap-3 mt-2">
                     @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="operation" value="record">
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceDsarSubject}</span>
                       <input type="text" name="subject_identifier" required minlength="3" maxlength="160" class="flight-input">
                     </label>
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceDsarReceived}</span>
                       <input type="datetime-local" name="received_at_iso" required max="{{ latestMinute }}" class="flight-input">
                     </label>
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceDsarRight}</span>
                       <select name="right_type" required class="flight-input">
                         <option value="">{t:securityConsole.choose}</option>
@@ -1721,7 +1685,7 @@ onMount(() => {
                         @endforeach
                       </select>
                     </label>
-                    <label class="grid gap-1 text-[0.78rem]">
+                    <label class="grid gap-1 text-[0.88rem]">
                       <span>{t:securityConsole.complianceDsarIdentity}</span>
                       <select name="identity_verified" required class="flight-input">
                         <option value="">{t:securityConsole.choose}</option>
@@ -1735,12 +1699,13 @@ onMount(() => {
               @endif
             </div>
           </div>
-        </section>
+        </details>
         @endif
 
-        <p class="mt-4 text-[0.82rem] text-[var(--text-3)]">
+        <p class="mt-4 text-[0.95rem] text-[var(--text-3)]">
           {{ playgroundSentence.before }}<a href="/playground/security" class="underline">{t:securityConsole.playgroundLink}</a>{{ playgroundSentence.after }}
         </p>
+        @include('console-help.stx')
       </div>
     </div>
   </section>

@@ -362,15 +362,11 @@
       const nav = document.querySelector('.site-nav .nav-scroll')
       scrollCenter(nav ? nav.querySelector('.nav-link[aria-current="page"]') : null)
     }
-    if (window.matchMedia && window.matchMedia('(max-width: 767px)').matches) {
-      const rail = document.querySelector('.console-rail')
-      scrollCenter(rail ? rail.querySelector('.rail-item.is-active') : null)
-    }
   }
 
   // Fade only the side of a sideways list that has more to show.
   function bindEdgeFades() {
-    document.querySelectorAll('.console-rail, .nav-scroll, .mobile-chip-rail, .rail').forEach((list) => {
+    document.querySelectorAll('.nav-scroll, .mobile-chip-rail, .rail').forEach((list) => {
       const sync = () => {
         const hidden = list.scrollWidth - list.clientWidth
         const at = Math.abs(list.scrollLeft)
@@ -1093,41 +1089,25 @@
     }
   }
 
-  function bindInlineNotificationActions() {
-    if (document.documentElement.dataset.inlineNotifBound) return
-    document.documentElement.dataset.inlineNotifBound = '1'
-    document.addEventListener('click', async (event) => {
-      const target = event.target instanceof Element ? event.target.closest('[data-notif-read-id]') : null
-      if (!target) return
-      const id = Number(target.getAttribute('data-notif-read-id') || '0')
-      if (!Number.isSafeInteger(id) || id <= 0) return
-      if (target instanceof HTMLButtonElement) target.disabled = true
-      try {
-        const res = await fetch('/api/notifications/read', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify({ id }),
-        })
-        if (!res.ok) {
-          if (target instanceof HTMLButtonElement) target.disabled = false
-          return
-        }
-        const data = await res.json().catch(() => null)
-        const row = target.closest('li')
-        if (row) {
-          row.classList.remove('is-unread')
-          const dot = row.querySelector('.notif-dot')
-          if (dot) dot.remove()
-        }
-        target.remove()
-        if (data && typeof data.unreadCount === 'number')
-          updateBellBadge(data.unreadCount)
-      }
-      catch {
-        if (target instanceof HTMLButtonElement) target.disabled = false
-      }
-    })
+  // A link such as /dashboard/flights#book may point at a closed fold, or into
+  // one. Without this the page opens and nothing seems to happen.
+  function openLinkedFold() {
+    const id = decodeURIComponent(location.hash.slice(1))
+    const target = id ? document.getElementById(id) : null
+    if (!target) return
+    let opened = false
+    for (let fold = target.closest('details'); fold; fold = fold.parentElement?.closest('details')) {
+      if (!fold.open) opened = true
+      fold.open = true
+    }
+    if (opened) target.scrollIntoView({ block: 'start' })
   }
+  window.addEventListener('hashchange', openLinkedFold)
+  // The same link pressed twice changes no address, so no hashchange follows.
+  document.addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href*="#"]') : null
+    if (link && link.hash && link.hash === location.hash && link.pathname === location.pathname) openLinkedFold()
+  })
 
   // STX can keep the header mounted while replacing the page below it.
   // Resolve the most specific visible workspace destination on each visit.
@@ -1173,11 +1153,11 @@
   function initChrome() {
     syncWorkspace()
     setMobileNavOpen(false)
+    openLinkedFold()
     bindMobileMenu()
     bindMegaMenus()
     bindNotificationBell()
     bindNotificationInboxFilter()
-    bindInlineNotificationActions()
     bindKeyboardShortcutsModal()
     bindOfflineStatusBar()
     bindCommandPalette()

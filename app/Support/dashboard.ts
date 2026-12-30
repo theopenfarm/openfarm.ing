@@ -419,6 +419,14 @@ export async function accessibleFarmFor(
   return chosen
 }
 
+/** The menu pages this farm has something on: herds to move, trees people can adopt. */
+export async function pagesInUse(farmId: number): Promise<Set<string>> {
+  const has = async (table: 'herds' | 'tree_offerings'): Promise<boolean> =>
+    Boolean(await safely(() => db.selectFrom(table).select(['id']).where('farm_id', '=', farmId).where('status', '!=', 'archived').limit(1).executeTakeFirst(), null))
+  const [herding, trees] = await Promise.all([has('herds'), has('tree_offerings')])
+  return new Set([...(herding ? ['herding'] : []), ...(trees ? ['trees'] : [])])
+}
+
 export interface ScopeActor { id: unknown, email?: string | null, emailVerified?: boolean | null }
 
 /**

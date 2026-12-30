@@ -67,7 +67,7 @@ onDestroy(() => {
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:staffAccess.title}</h1>
-            <p class="mt-1 max-w-[70ch] text-[0.85rem] text-[var(--text-3)]">{t:staffAccess.subtitle}</p>
+            <p class="mt-1 max-w-[70ch] text-[0.95rem] text-[var(--text-3)]">{t:staffAccess.subtitle}</p>
           </div>
         </header>
 
@@ -83,9 +83,9 @@ onDestroy(() => {
             @foreach (admins as admin)
               <li class="flex flex-wrap gap-3 items-center justify-between py-3">
                 <div class="min-w-0">
-                  <p id="admin-{{ admin.id }}" class="m-0 font-semibold text-[0.94rem] break-words">{{ admin.name || admin.email }}@if (admin.own) ({t:staffAccess.you})@endif</p>
-                  <p class="m-0 mt-0.5 text-[0.84rem] text-[var(--text-2)] break-words">{{ admin.email }}</p>
-                  <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)]">
+                  <p id="admin-{{ admin.id }}" class="m-0 font-semibold text-[1.02rem] break-words">{{ admin.name || admin.email }}@if (admin.own) ({t:staffAccess.you})@endif</p>
+                  <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-2)] break-words">{{ admin.email }}</p>
+                  <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-3)]">
                     @if (admin.twoFactor) {t:staffAccess.twoFactorOn} @else <strong class="text-[var(--accent)]">{t:staffAccess.twoFactorOff}</strong> @endif
                     · @if (admin.seen) {t:staffAccess.lastSignIn} {{ admin.seen }} @else {t:adminDesk.neverSignedIn} @endif
                   </p>
@@ -113,7 +113,7 @@ onDestroy(() => {
           <p class="m-0 mt-1 max-w-[70ch] console-note">{t:staffAccess.inviteNote}</p>
           <form method="POST" action="/api/dashboard/staff/invitations" class="flex flex-wrap gap-3 items-end mt-3">
             @include('form-refusal.stx')
-            <label class="grid flex-1 gap-1 min-w-[14rem] max-w-[26rem] text-[0.82rem]">
+            <label class="grid flex-1 gap-1 min-w-[14rem] max-w-[26rem] text-[0.95rem]">
               <span>{t:contact.email}</span>
               <input type="email" name="email" required maxlength="254" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" class="min-w-0 w-full min-h-12 flight-input">
             </label>
@@ -121,13 +121,13 @@ onDestroy(() => {
           </form>
 
           @if (open.length)
-            <h3 class="mt-6 text-[0.95rem]">{t:staffAccess.openTitle}</h3>
+            <h3 class="mt-6 text-[1.02rem]">{t:staffAccess.openTitle}</h3>
             <ul class="m-0 mt-1 p-0 list-none divide-[var(--line-soft)] divide-y">
               @foreach (open as invitation)
                 <li class="flex flex-wrap gap-3 items-center justify-between py-3">
                   <div class="min-w-0">
-                    <p id="invitation-{{ invitation.id }}" class="m-0 font-semibold text-[0.92rem] break-words">{{ invitation.email }}</p>
-                    <p class="m-0 mt-0.5 text-[0.82rem] text-[var(--text-3)] break-words">{t:staffAccess.openUntil} {{ invitation.until }}@if (invitation.invitedBy) · {t:staffAccess.invitedBy} {{ invitation.invitedBy }}@endif</p>
+                    <p id="invitation-{{ invitation.id }}" class="m-0 font-semibold text-[1rem] break-words">{{ invitation.email }}</p>
+                    <p class="m-0 mt-0.5 text-[0.95rem] text-[var(--text-3)] break-words">{t:staffAccess.openUntil} {{ invitation.until }}@if (invitation.invitedBy) · {t:staffAccess.invitedBy} {{ invitation.invitedBy }}@endif</p>
                   </div>
                   <form method="POST" action="/api/dashboard/staff/invitations/{{ invitation.id }}/withdraw">
                     <button type="submit" aria-describedby="invitation-{{ invitation.id }}" class="console-chip console-chip-link">{t:staffAccess.withdraw}</button>

@@ -194,13 +194,7 @@ onDestroy(() => {
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.detections}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ openCountText }} · {{ resolvedCountText }}</p>
-          </div>
-          <div class="flex flex-wrap gap-2 items-center">
-            @if (canExport)
-              <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:detections.exportCsv}</a>
-              <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=geojson" data-stx-no-router download class="capability-button">{t:detections.exportGeojson}</a>
-            @endif
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }} · {{ openCountText }} · {{ resolvedCountText }}</p>
           </div>
         </header>
 
@@ -208,7 +202,7 @@ onDestroy(() => {
           <p role="status" class="console-banner">
             {{ detOkHeadline }}
             @if (bulkCounts)
-              <span class="block mt-1 text-[0.85rem]">{t:detections.bulkChanged}: {{ bulkChanged }} · {t:detections.bulkUnchanged}: {{ bulkUnchanged }}</span>
+              <span class="block mt-1 text-[0.95rem]">{t:detections.bulkChanged}: {{ bulkChanged }} · {t:detections.bulkUnchanged}: {{ bulkUnchanged }}</span>
             @endif
           </p>
         @endif
@@ -217,12 +211,12 @@ onDestroy(() => {
         @endif
 
         @if (addableFields.length > 0)
-          <details class="mt-4 console-panel console-fold">
+          <details id="add" class="mt-4 console-panel console-fold">
             <summary><h2 class="console-panel-title">{t:detections.addTitle}</h2></summary>
             <form method="POST" action="/api/dashboard/detections" class="grid gap-3 items-end sm:grid-cols-3 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:detections.addField}</span>
                 <select name="field_id" required class="flight-input">
                   @foreach (addableFields as field)
@@ -230,7 +224,7 @@ onDestroy(() => {
                   @endforeach
                 </select>
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:detections.addKind}</span>
                 <select name="kind" required class="flight-input">
                   @foreach (findingKinds as kind)
@@ -238,7 +232,7 @@ onDestroy(() => {
                   @endforeach
                 </select>
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:detections.addSeverity}</span>
                 <select name="severity" required class="flight-input">
                   @foreach (findingSeverities as severity)
@@ -246,101 +240,53 @@ onDestroy(() => {
                   @endforeach
                 </select>
               </label>
-              <label class="grid gap-1 sm:col-span-3 text-[0.82rem]">
+              <label class="grid gap-1 sm:col-span-3 text-[0.95rem]">
                 <span>{t:detections.addLabel}</span>
                 <input type="text" name="label" minlength="2" maxlength="160" required placeholder="{t:detections.addLabelPlaceholder}" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:detections.addLatitude}</span>
                 <input type="text" inputmode="decimal" name="latitude" autocomplete="off" aria-describedby="add-position-note" class="flight-input">
               </label>
-              <label class="grid gap-1 text-[0.82rem]">
+              <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:detections.addLongitude}</span>
                 <input type="text" inputmode="decimal" name="longitude" autocomplete="off" aria-describedby="add-position-note" class="flight-input">
               </label>
               @include('use-position.stx', { into: 'latitude longitude' })
-              <p id="add-position-note" class="m-0 text-[0.78rem] text-[var(--text-3)]">{t:detections.addPositionNote}</p>
+              <p id="add-position-note" class="m-0 text-[0.88rem] text-[var(--text-3)]">{t:detections.addPositionNote}</p>
               <div data-photo-picker hidden class="grid gap-1 sm:col-span-3">
-                <label class="grid gap-1 text-[0.82rem]">
+                <label class="grid gap-1 text-[0.95rem]">
                   <span>{t:detections.addPhoto}</span>
                   <input type="file" accept="image/*" class="max-w-full min-w-0 w-full flight-input" aria-describedby="add-photo-note">
                 </label>
                 <input type="hidden" name="photo" value="">
-                <p data-photo-status role="status" class="m-0 text-[0.78rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
-                <p id="add-photo-note" class="m-0 text-[0.78rem] text-[var(--text-3)]">{t:detections.addPhotoNote}</p>
+                <p data-photo-status role="status" class="m-0 text-[0.88rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
+                <p id="add-photo-note" class="m-0 text-[0.88rem] text-[var(--text-3)]">{t:detections.addPhotoNote}</p>
               </div>
               <div class="sm:col-span-3"><button type="submit" class="btn btn-primary">{t:detections.addSubmit}</button></div>
             </form>
           </details>
         @endif
 
-        @if (land.photos.length)
-        <section class="mt-4 console-panel" aria-labelledby="from-above-title">
-          <div class="console-panel-head">
-            <h2 id="from-above-title" class="console-panel-title">{t:aerial.findingsTitle}</h2>
-          </div>
-          @if (land.demonstration)
-            <p class="mb-3 console-note">{t:aerial.demo}</p>
-          @endif
-          <div class="mt-3 aerial-parts">
-            @foreach (land.photos as marked)
-              @include('property-photo.stx', { marked, farmId: farm.id })
-            @endforeach
-          </div>
-        </section>
-        @endif
-
-        <section class="mt-4 console-panel" aria-labelledby="found-title">
-          <div class="console-panel-head">
-            <h2 id="found-title" class="console-panel-title">{t:detections.foundTitle}</h2>
-            <a href="/playground/agronomy" class="console-chip console-chip-link">{t:nav.agronomyLab}</a>
-          </div>
-          @if (holdingTotals.open + holdingTotals.resolved > 0)
-            <p class="m-0 mt-1 text-[0.9rem]">{{ progressText }}</p>
-            <span class="mt-2 meter" aria-hidden="true"><span style="width:{{ donePercent }}%"></span></span>
-          @endif
-          @if (byKind.length)
-            <ul class="m-0 mt-4 p-0 list-none">
-              @foreach (byKind as row)
-                <li class="sev-row">
-                  <strong>{t:enums.detectionKind.{{ row.key }}}</strong>
-                  @include('severity-bar.stx', { tally: row, label: row.label })
-                  <span>{{ row.total }}</span>
-                </li>
-              @endforeach
-            </ul>
-            @include('severity-legend.stx', { tally: allOpen })
-          @endif
           @if (activeSprayLocks.length)
             <p role="status" class="mt-4 console-banner">{{ locksText }}</p>
           @endif
-        </section>
 
-          <section class="mt-4 console-panel">
+          <section id="open" class="mt-4 console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:detections.needsAction} ({{ totals.open }})</h2>
-            @if (canChangeAll && totals.open > 0)
-              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{{ confirmAllText }}">
-                <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <input type="hidden" name="all_open_through" value="{{ totals.newestOpenId }}">
-                <input type="hidden" name="list" value="{{ listQuery }}">
-                <button type="submit" name="intent" value="treated" class="capability-button">@if (filtered){t:detections.markShownTreated}@else{t:detections.markAllTreated}@endif</button>
-              </form>
-            @endif
             </div>
         <div class="det-quick-pills" role="group" aria-label="{t:detections.quickSeverityAria}">
           <a href="/dashboard/detections?farm={{ farm.id }}" class="console-chip @if (!here.filter.severity && !here.filter.fieldId && !here.filter.kind) console-chip-link @endif">{t:detections.filterAll} ({{ holdingTotals.open }})</a>
           <a href="/dashboard/detections?farm={{ farm.id }}&amp;severity=high" class="console-chip @if (here.filter.severity === 'high' || holdingTotals.highOpen > 0) console-chip-link @endif">{{ highOpenCountText }}</a>
           <a href="/dashboard/detections?farm={{ farm.id }}&amp;severity=medium" class="console-chip @if (here.filter.severity === 'medium') console-chip-link @endif">{t:enums.detectionSeverity.medium}</a>
           <a href="/dashboard/detections?farm={{ farm.id }}&amp;severity=low" class="console-chip @if (here.filter.severity === 'low') console-chip-link @endif">{t:enums.detectionSeverity.low}</a>
-          <a href="/dashboard/notifications#channels" class="ml-auto console-chip console-chip-link">
-            <i class="i-hugeicons-notification-03" aria-hidden="true"></i>
-            <span>{t:notificationsCenter.setupEmailPush}</span>
-          </a>
         </div>
+        <details class="mt-3 console-fold" @if (filtered) open @endif>
+          <summary class="font-semibold">{t:detections.filterLabel}</summary>
         <form method="GET" action="/{t:og.localePrefix}dashboard/detections" class="list-filter" aria-label="{t:detections.filterLabel}">
           <input type="hidden" name="farm" value="{{ farm.id }}">
-          <label class="grid gap-1 text-[0.82rem]">
+          <label class="grid gap-1 text-[0.95rem]">
             <span>{t:detections.addField}</span>
             <select name="field" class="flight-input">
               <option value="">{t:detections.filterAll}</option>
@@ -349,7 +295,7 @@ onDestroy(() => {
               @endforeach
             </select>
           </label>
-          <label class="grid gap-1 text-[0.82rem]">
+          <label class="grid gap-1 text-[0.95rem]">
             <span>{t:detections.addKind}</span>
             <select name="kind" class="flight-input">
               <option value="">{t:detections.filterAll}</option>
@@ -358,7 +304,7 @@ onDestroy(() => {
               @endforeach
             </select>
           </label>
-          <label class="grid gap-1 text-[0.82rem]">
+          <label class="grid gap-1 text-[0.95rem]">
             <span>{t:detections.addSeverity}</span>
             <select name="severity" class="flight-input">
               <option value="">{t:detections.filterAll}</option>
@@ -372,6 +318,7 @@ onDestroy(() => {
             <a href="/dashboard/detections?farm={{ farm.id }}" class="console-chip console-chip-link">{t:detections.filterClear}</a>
           @endif
         </form>
+        </details>
 
             @if (open.length)
               <ul class="console-list">
@@ -409,7 +356,7 @@ onDestroy(() => {
                         <input type="hidden" name="detection_id" value="{{ detection.id }}">
                         <input type="hidden" name="list" value="{{ listQuery }}">
                         <input type="hidden" name="then" value="{{ detection.then }}">
-                        <button type="submit" name="intent" value="treated" class="capability-button" aria-label="{t:detections.markTreated}: {{ detection.name }}">{t:detections.markTreated}</button>
+                        <button type="submit" name="intent" value="treated" class="btn btn-primary" aria-label="{t:detections.markTreated}: {{ detection.name }}">{t:detections.markTreated}</button>
                         <button type="submit" name="intent" value="dismiss" class="capability-button" aria-label="{t:detections.dismiss}: {{ detection.name }}">{t:detections.dismiss}</button>
                       </form>
                     @endif
@@ -431,7 +378,46 @@ onDestroy(() => {
             @endif
           </section>
 
-          <details class="mt-4 console-panel console-fold" @if (filtered || newestResolvedHref || !open.length) open @endif>
+        @if (land.photos.length)
+        <section class="mt-4 console-panel" aria-labelledby="from-above-title">
+          <div class="console-panel-head">
+            <h2 id="from-above-title" class="console-panel-title">{t:aerial.findingsTitle}</h2>
+          </div>
+          @if (land.demonstration)
+            <p class="mb-3 console-note">{t:aerial.demo}</p>
+          @endif
+          <div class="mt-3 aerial-parts">
+            @foreach (land.photos as marked)
+              @include('property-photo.stx', { marked, farmId: farm.id })
+            @endforeach
+          </div>
+        </section>
+        @endif
+
+        @if (holdingTotals.open + holdingTotals.resolved > 0)
+        <section class="mt-4 console-panel" aria-labelledby="found-title">
+          <div class="console-panel-head">
+            <h2 id="found-title" class="console-panel-title">{t:detections.foundTitle}</h2>
+          </div>
+          <p class="m-0 mt-1 text-[1rem]">{{ progressText }}</p>
+          <span class="mt-2 meter" aria-hidden="true"><span style="width:{{ donePercent }}%"></span></span>
+          @if (byKind.length)
+            <ul class="m-0 mt-4 p-0 list-none">
+              @foreach (byKind as row)
+                <li class="sev-row">
+                  <strong>{t:enums.detectionKind.{{ row.key }}}</strong>
+                  @include('severity-bar.stx', { tally: row, label: row.label })
+                  <span>{{ row.total }}</span>
+                </li>
+              @endforeach
+            </ul>
+            @include('severity-legend.stx', { tally: allOpen })
+          @endif
+        </section>
+        @endif
+
+
+          <details class="mt-4 console-panel console-fold" @if (filtered || newestResolvedHref) open @endif>
             <summary><h2 class="console-panel-title">{t:detections.resolved} ({{ totals.resolved }})</h2></summary>
 
             @if (resolved.length)
@@ -477,6 +463,27 @@ onDestroy(() => {
               </nav>
             @endif
           </details>
+
+          @if (canExport || (canChangeAll && totals.open > 0))
+          <details class="mt-4 console-panel console-fold">
+            <summary><h2 class="console-panel-title">{t:console.moreOptions}</h2></summary>
+            <div class="flex flex-wrap gap-2 items-center mt-3">
+              @if (canExport)
+                <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:detections.exportCsv}</a>
+                <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=geojson" data-stx-no-router download class="capability-button">{t:detections.exportGeojson}</a>
+              @endif
+            @if (canChangeAll && totals.open > 0)
+              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{{ confirmAllText }}">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <input type="hidden" name="all_open_through" value="{{ totals.newestOpenId }}">
+                <input type="hidden" name="list" value="{{ listQuery }}">
+                <button type="submit" name="intent" value="treated" class="capability-button">@if (filtered){t:detections.markShownTreated}@else{t:detections.markAllTreated}@endif</button>
+              </form>
+            @endif
+            </div>
+          </details>
+          @endif
+          @include('console-help.stx')
       </div>
     </div>
   </section>

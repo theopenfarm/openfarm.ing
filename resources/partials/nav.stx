@@ -62,17 +62,19 @@ const navPathname = (() => {
   }
 })()
 
-const navSignedInSection = (() => {
-  const [, area, child] = navPathname.split('/')
-  if (area === 'dashboard') {
-    if (navOwnHolding && ['fields', 'flights', 'trees'].includes(child))
-      return child === 'trees' ? 'trees-manage' : child
-    return 'dashboard'
-  }
-  if (area === 'following')
-    return 'farms'
-  return area || (typeof activeNav === 'string' ? activeNav : '')
-})()
+const navSignedInSection = navPathname.startsWith('/dashboard')
+  ? 'dashboard'
+  : navPathname.startsWith('/my-trees')
+    ? 'my-trees'
+    : /^\/(?:farms|following)(?:\/|$)/.test(navPathname)
+      ? 'farms'
+      : navPathname.startsWith('/trees')
+        ? 'trees'
+        : navPathname.startsWith('/field-report')
+          ? 'field-report'
+          : navPathname.startsWith('/account')
+            ? 'account'
+            : (typeof activeNav === 'string' ? activeNav : '')
 
 const navHasWorkspace = navHasHolding || navIsStaff
 const navDashboardHref = navIsStaff && !navOwnHolding ? '/dashboard/admin' : '/dashboard'
@@ -95,39 +97,22 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
     @if (navFarmer)
       <nav class="flex flex-1 gap-4 items-center min-w-0 nav-scroll" aria-label="{t:nav.workspace}">
         @if (navHasWorkspace)
+          {{-- The pages of the farm are in the menu beside every page. This bar only leads there, and out to other farms. --}}
           <a href="{{ navDashboardHref }}" class="nav-link" @if (navSignedInSection === 'dashboard') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
-            <span>{t:nav.dashboard}</span>
+            <span>@if (navWorkspaceRole === 'staff'){t:dashboard.menuAdmin}@else{t:nav.myFarm}@endif</span>
           </a>
-          @if (navOwnHolding)
-          <a href="/dashboard/fields" class="nav-link" @if (navSignedInSection === 'fields') aria-current="page" @endif>
-            <i class="text-[0.95rem] i-hugeicons-location-01" aria-hidden="true"></i>
-            <span>{t:dashboard.fields}</span>
-          </a>
-          <a href="/dashboard/flights" class="nav-link" @if (navSignedInSection === 'flights') aria-current="page" @endif>
-            <i class="text-[0.95rem] i-hugeicons-calendar-03" aria-hidden="true"></i>
-            <span>{t:dashboard.flights}</span>
-          </a>
-          <a href="/dashboard/trees" class="nav-link" @if (navSignedInSection === 'trees-manage') aria-current="page" @endif>
-            <i class="text-[0.95rem] i-hugeicons-tree-01" aria-hidden="true"></i>
-            <span>{t:nav.orchardTrees}</span>
-          </a>
-          @endif
           <a href="/farms" class="nav-link" @if (navSignedInSection === 'farms') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-store-01" aria-hidden="true"></i>
-            <span>{t:nav.farms}</span>
+            <span>{t:nav.findFarms}</span>
           </a>
-          <a href="/trees" class="nav-link" @if (navSignedInSection === 'trees') aria-current="page" @endif>
-            <i class="text-[0.95rem] i-hugeicons-orange" aria-hidden="true"></i>
-            <span>{t:nav.trees}</span>
-          </a>
-          <a href="/my-trees" class="nav-link" @if (navSignedInSection === 'my-trees') aria-current="page" @endif>
-            <i class="text-[0.95rem] i-hugeicons-plant-04" aria-hidden="true"></i>
-            <span>{t:nav.myTrees}</span>
-            @if (navAdoptedCount > 0)
+          @if (navAdoptedCount > 0)
+            <a href="/my-trees" class="nav-link" @if (navSignedInSection === 'my-trees') aria-current="page" @endif>
+              <i class="text-[0.95rem] i-hugeicons-plant-04" aria-hidden="true"></i>
+              <span>{t:nav.myTrees}</span>
               <span class="nav-badge">{{ navAdoptedCount }}</span>
-            @endif
-          </a>
+            </a>
+          @endif
         @else
           <a href="/my-trees" class="nav-link" @if (navSignedInSection === 'my-trees') aria-current="page" @endif>
             <i class="text-[0.95rem] i-hugeicons-plant-04" aria-hidden="true"></i>
@@ -318,17 +303,36 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
     <div id="nav-utilities" class="nav-utilities">
       <div class="nav-mobile-labs">
         @if (navFarmer)
-          <p class="mega-col-title">{t:nav.workspace}</p>
-          <div class="grid gap-2 grid-cols-2 mt-2">
+          <div class="grid gap-2 grid-cols-2">
+            <a href="{{ navBrandHref }}" class="nav-mobile-lab-link">
+              <i class="text-[1rem] text-[var(--accent)] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
+              <span>@if (navWorkspaceRole === 'staff'){t:dashboard.menuAdmin}@elseif (navHasHolding){t:nav.myFarm}@else{t:nav.myTrees}@endif</span>
+            </a>
             <a href="/account" class="nav-mobile-lab-link">
               <i class="text-[1rem] text-[var(--accent)] i-hugeicons-user" aria-hidden="true"></i>
               <span>{t:nav.account}</span>
             </a>
-            <a href="/docs/" data-stx-no-router class="nav-mobile-lab-link">
-              <i class="text-[1rem] text-[var(--text-2)] i-hugeicons-book-open-01" aria-hidden="true"></i>
-              <span>{t:footer.docs}</span>
+            <a href="/farms" class="nav-mobile-lab-link">
+              <i class="text-[1rem] text-[var(--accent)] i-hugeicons-store-01" aria-hidden="true"></i>
+              <span>{t:nav.findFarms}</span>
+            </a>
+            @if (navHasHolding && navAdoptedCount > 0)
+              <a href="/my-trees" class="nav-mobile-lab-link">
+                <i class="text-[1rem] text-[var(--accent)] i-hugeicons-plant-04" aria-hidden="true"></i>
+                <span>{t:nav.myTrees}</span>
+              </a>
+            @endif
+            <a href="mailto:hello@openfarm.ing" class="nav-mobile-lab-link">
+              <i class="text-[1rem] text-[var(--accent)] i-hugeicons-mail-01" aria-hidden="true"></i>
+              <span>{t:menu.helpWrite}</span>
             </a>
           </div>
+          <form method="POST" action="/api/auth/sign-out" class="mt-2">
+            <button type="submit" class="w-full nav-mobile-lab-link cursor-pointer">
+              <i class="text-[1rem] text-[var(--text-2)] i-hugeicons-logout-01" aria-hidden="true"></i>
+              <span>{t:auth.signOut}</span>
+            </button>
+          </form>
         @else
           <p class="mega-col-title">{t:nav.labs}</p>
           <div class="grid gap-2 sm:grid-cols-3 mt-2">
@@ -388,7 +392,7 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
       @if (navFarmer)
         <button type="button" id="of-cmd-open" class="nav-cmd-btn" aria-label="{t:commandPalette.openAria}" aria-keyshortcuts="Meta+K Control+K">
           <i class="text-[1rem] i-hugeicons-search-area" aria-hidden="true"></i>
-          <kbd class="nav-cmd-kbd">⌘K</kbd>
+          <span class="nav-cmd-text">{t:commandPalette.open}</span>
         </button>
         <div class="nav-notif-wrap">
           <button
@@ -465,6 +469,9 @@ const navWorkspaceRole = navIsStaff && !navOwnHolding ? 'staff' : (navHasHolding
       <button type="button" id="mobile-menu-toggle" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-utilities" aria-label="{t:nav.menu}" data-label-open="{t:nav.menu}" data-label-close="{t:nav.closeMenu}">
         <i class="text-[1.1rem] nav-menu-icon-open i-hugeicons-menu-01" aria-hidden="true"></i>
         <i class="text-[1.1rem] nav-menu-icon-close i-hugeicons-cancel-01" aria-hidden="true"></i>
+        @if (navFarmer)
+          <span class="nav-menu-text">{t:nav.menuShort}</span>
+        @endif
       </button>
     </div>
   </div>

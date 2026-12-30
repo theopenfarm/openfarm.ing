@@ -31,9 +31,6 @@ const canChangeOn = fieldId => Boolean(farm) && board.hasHoldingScopePermission(
 const groups = farm ? await caps.managedCapabilities(farm.id, flightFieldIds) : []
 const running = caps.activeCount(groups)
 const offered = caps.offeredCount(groups)
-const requestedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c => c.status === 'requested').length, 0)
-const pausedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c => c.status === 'paused').length, 0)
-const completedCapabilityFlights = groups.reduce((acc, g) => acc + g.capabilities.reduce((s, c) => s + Number(c.flights || 0), 0), 0)
 
 const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const capOk = qs.queryParam(capUrl, 'ok') === 'active'
@@ -56,7 +53,6 @@ const strings = await import(nodePath.join(process.cwd(), 'app/Support/translati
 const copy = strings.pageTranslations()
 const STATE_ORDER = ['active', 'requested', 'paused', 'off']
 const inOrder = list => [...list].sort((a, b) => STATE_ORDER.indexOf(a.status) - STATE_ORDER.indexOf(b.status))
-const runningOverLine = strings.countText(fields.length, copy.capabilities.runningOverParcelsOne, copy.capabilities.runningOverParcelsOther)
 const runningOfOfferedText = strings.fillPlaceholders(copy.capabilities.runningOfOffered, { running, offered })
 const cadenceText = (days: number): string => strings.countText(days, copy.capabilities.cadenceOne, copy.capabilities.cadenceOther)
 const flightsText = (count: number): string => strings.countText(count, copy.capabilities.flightsOne, copy.capabilities.flightsOther)
@@ -76,7 +72,7 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:capabilities.title}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ runningOfOfferedText }}</p>
+            <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">{{ farm.name }} · {{ runningOfOfferedText }}</p>
           </div>
 
           <div class="flex flex-wrap gap-2 items-center">
@@ -91,37 +87,6 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
           <p role="alert" class="console-banner console-banner-error">{{ capErr }}</p>
         @endif
 
-        <section class="mt-4 console-panel">
-          <div class="console-panel-head">
-            <div>
-              <h2 class="console-panel-title">{t:capabilities.summaryTitle}</h2>
-              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:capabilities.summaryBody}</p>
-            </div>
-          </div>
-          <div class="mt-3 console-grid">
-            <article class="console-card">
-              <p class="console-card-label">{t:capabilities.activeOffered}</p>
-              <p class="console-metric">{{ running }}<span class="console-unit">/ {{ offered }}</span></p>
-              <p class="console-note">{{ runningOverLine }}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:capabilities.visitGatedTitle}</p>
-              <p class="console-metric">{{ requestedCount }}</p>
-              <p class="console-note">{t:capabilities.visitGatedNote}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:capabilities.pausedTitle}</p>
-              <p class="console-metric">{{ pausedCount }}</p>
-              <p class="console-note">{t:capabilities.pausedNote}</p>
-            </article>
-            <article class="console-card">
-              <p class="console-card-label">{t:capabilities.completedFlightsTitle}</p>
-              <p class="console-metric">{{ completedCapabilityFlights }}</p>
-              <p class="console-note">{t:capabilities.completedFlightsNote}</p>
-            </article>
-          </div>
-        </section>
-
         @foreach (groups as group)
           <section class="mt-4 console-panel">
             <div class="console-panel-head">
@@ -135,7 +100,7 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
             </ul>
             @if (group.capabilities.some(item => item.status === 'off'))
               <details class="mt-2 console-fold" @if (group.capabilities.every(item => item.status === 'off')) open @endif>
-                <summary aria-describedby="group-{{ group.key }}" class="font-semibold text-[0.88rem]">{t:capabilities.notOn} ({{ group.capabilities.filter(item => item.status === 'off').length }})</summary>
+                <summary aria-describedby="group-{{ group.key }}" class="font-semibold text-[1rem]">{t:capabilities.notOn} ({{ group.capabilities.filter(item => item.status === 'off').length }})</summary>
                 <ul class="capability-list">
                   @foreach (group.capabilities.filter(item => item.status === 'off') as capability)
                     @include('capability-row.stx', { capability, farm, canChange: canChangeOn(capability.fieldIds[0]), strings, cadenceText, flightsText })
@@ -149,6 +114,7 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
         @if (fields.length === 0)
           <p class="mt-4 console-empty">{t:capabilities.noFields}</p>
         @endif
+        @include('console-help.stx')
       </div>
     </div>
   </section>
