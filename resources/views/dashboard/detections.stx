@@ -225,7 +225,7 @@ onDestroy(() => {
         @if (addableFields.length > 0)
           <details id="add" class="mt-4 console-panel console-fold">
             <summary><h2 class="console-panel-title">{t:detections.addTitle}</h2></summary>
-            <form method="POST" action="/api/dashboard/detections" class="grid gap-3 items-end sm:grid-cols-3 mt-3">
+            <form method="POST" action="/api/dashboard/detections" enctype="multipart/form-data" class="grid gap-3 items-end sm:grid-cols-3 mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.95rem]">
@@ -266,15 +266,16 @@ onDestroy(() => {
               </label>
               @include('use-position.stx', { into: 'latitude longitude' })
               <p id="add-position-note" class="m-0 text-[0.88rem] text-[var(--text-3)]">{t:detections.addPositionNote}</p>
-              <div data-photo-picker hidden class="grid gap-1 sm:col-span-3">
-                <label class="grid gap-1 text-[0.95rem]">
-                  <span>{t:detections.addPhoto}</span>
-                  <input type="file" accept="image/*" class="max-w-full min-w-0 w-full flight-input" aria-describedby="add-photo-note">
-                </label>
-                <input type="hidden" name="photo" value="">
-                <p data-photo-status role="status" class="m-0 text-[0.88rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
-                <p id="add-photo-note" class="m-0 text-[0.88rem] text-[var(--text-3)]">{t:detections.addPhotoNote}</p>
-              </div>
+              <FileUpload
+                name="photo_file"
+                hiddenName="photo"
+                accept="image/*"
+                mode="photo"
+                label="{t:detections.addPhoto}"
+                hint="{t:detections.addPhotoNote}"
+                hintId="add-photo-note"
+                className="sm:col-span-3"
+              />
               <div class="sm:col-span-3"><button type="submit" class="btn btn-primary">{t:detections.addSubmit}</button></div>
             </form>
           </details>

@@ -1311,6 +1311,129 @@
     })
   }
 
+  function formatUploadSize(bytes) {
+    if (!bytes) return ''
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+    const mb = bytes / 1024 / 1024
+    return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`
+  }
+
+  function bindFileUploads() {
+    document.querySelectorAll('[data-file-upload]').forEach((root) => {
+      if (!(root instanceof HTMLElement) || root.dataset.uploadBound === '1') return
+      root.dataset.uploadBound = '1'
+      const input = root.querySelector('[data-file-upload-input]')
+      const zone = root.querySelector('[data-file-drop-zone]')
+      const dropLabel = root.querySelector('[data-file-drop-label]')
+      const preview = root.querySelector('[data-file-preview]')
+      const thumb = root.querySelector('[data-file-thumb]')
+      const icon = root.querySelector('[data-file-icon]')
+      const nameEl = root.querySelector('[data-file-name]')
+      const metaEl = root.querySelector('[data-file-meta]')
+      const clearBtn = root.querySelector('[data-file-clear]')
+      const hiddenPhoto = root.querySelector('input[type="hidden"]')
+      const statusEl = root.querySelector('[data-photo-status]')
+      if (!(input instanceof HTMLInputElement)) return
+
+      let thumbUrl = ''
+      const revoke = () => {
+        if (thumbUrl) {
+          URL.revokeObjectURL(thumbUrl)
+          thumbUrl = ''
+        }
+      }
+
+      const render = () => {
+        revoke()
+        const file = input.files && input.files[0] ? input.files[0] : null
+        if (!file) {
+          if (preview instanceof HTMLElement) preview.hidden = true
+          if (thumb instanceof HTMLImageElement) { thumb.src = ''; thumb.hidden = true }
+          if (icon instanceof HTMLElement) icon.hidden = false
+          if (nameEl) nameEl.textContent = ''
+          if (metaEl) metaEl.textContent = ''
+          return
+        }
+        if (preview instanceof HTMLElement) preview.hidden = false
+        if (nameEl) nameEl.textContent = file.name
+        if (metaEl) metaEl.textContent = formatUploadSize(file.size)
+        const isImage = (file.type || '').startsWith('image/') || /\.(?:png|jpe?g|gif|webp|avif|heic)$/i.test(file.name)
+        if (isImage && thumb instanceof HTMLImageElement && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          thumbUrl = URL.createObjectURL(file)
+          thumb.src = thumbUrl
+          thumb.hidden = false
+          if (icon instanceof HTMLElement) icon.hidden = true
+        }
+        else {
+          if (thumb instanceof HTMLImageElement) { thumb.src = ''; thumb.hidden = true }
+          if (icon instanceof HTMLElement) icon.hidden = false
+        }
+      }
+
+      input.addEventListener('change', render)
+
+      if (zone instanceof HTMLElement) {
+        zone.addEventListener('dragover', (event) => {
+          event.preventDefault()
+          zone.classList.add('is-dragover')
+          if (dropLabel instanceof HTMLElement && dropLabel.dataset.active) {
+            dropLabel.textContent = dropLabel.dataset.active
+          }
+        })
+        const leave = () => {
+          zone.classList.remove('is-dragover')
+          if (dropLabel instanceof HTMLElement && dropLabel.dataset.default) {
+            dropLabel.textContent = dropLabel.dataset.default
+          }
+        }
+        zone.addEventListener('dragleave', leave)
+        zone.addEventListener('drop', (event) => {
+          event.preventDefault()
+          leave()
+          const dropped = event.dataTransfer && event.dataTransfer.files
+          if (!dropped || !dropped.length || typeof DataTransfer === 'undefined') return
+          const dt = new DataTransfer()
+          dt.items.add(dropped[0])
+          input.files = dt.files
+          input.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+      }
+
+      if (clearBtn instanceof HTMLButtonElement) {
+        clearBtn.addEventListener('click', () => {
+          input.value = ''
+          if (hiddenPhoto instanceof HTMLInputElement) hiddenPhoto.value = ''
+          if (statusEl instanceof HTMLElement) statusEl.textContent = ''
+          render()
+          input.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+      }
+
+      render()
+    })
+  }
+
+  let unsavedGuardInstalled = false
+  function bindUnsavedFormGuards() {
+    document.querySelectorAll('form[data-warn-unsaved]').forEach((form) => {
+      if (!(form instanceof HTMLFormElement) || form.dataset.unsavedBound === '1') return
+      form.dataset.unsavedBound = '1'
+      const markDirty = () => { form.dataset.unsavedDirty = '1' }
+      form.addEventListener('input', markDirty)
+      form.addEventListener('change', markDirty)
+      form.addEventListener('submit', () => { delete form.dataset.unsavedDirty })
+    })
+    if (!unsavedGuardInstalled) {
+      unsavedGuardInstalled = true
+      window.addEventListener('beforeunload', (event) => {
+        if (!document.querySelector('form[data-warn-unsaved][data-unsaved-dirty="1"]')) return
+        event.preventDefault()
+        event.returnValue = ''
+      })
+    }
+  }
+
   function initChrome() {
     syncWorkspace()
     setMobileNavOpen(false)
@@ -1322,6 +1445,8 @@
     bindDismissibleBanners()
     bindCopyButtons()
     bindRememberedFields()
+    bindFileUploads()
+    bindUnsavedFormGuards()
     bindNotificationBell()
     bindNotificationInboxFilter()
     bindKeyboardShortcutsModal()

@@ -1,0 +1,70 @@
+<script server>
+/**
+ * Reusable form-ready STX `<FileUpload />` component for Open Farming.
+ *
+ * Supports three modes while always keeping a real `<input type="file">`
+ * inside the form so standard `multipart/form-data` submissions work cleanly
+ * with Stacks' `request.file(name)` even when JavaScript is unavailable:
+ * - `mode="native"` (default): submits the selected file directly as multipart.
+ * - `mode="photo"`: adds client-side JPEG resizing + EXIF stripping into a
+ *   companion hidden field (`hiddenName`, default `"photo"`) with live thumbnail
+ *   preview, while still falling back to native `name` (`photo_file`) multipart.
+ * - `mode="text"`: reads a GeoJSON/KML file into a companion textarea (`into`)
+ *   while also submitting `name` (`boundary_file`) for no-JS multipart support.
+ */
+const uploadName = typeof name === 'undefined' ? 'file' : String(name)
+const uploadHiddenName = typeof hiddenName === 'undefined' ? 'photo' : String(hiddenName)
+const uploadAccept = typeof accept === 'undefined' ? '' : String(accept)
+const uploadLabel = typeof label === 'undefined' ? '' : String(label)
+const uploadHint = typeof hint === 'undefined' ? '' : String(hint)
+const uploadHintId = typeof hintId === 'undefined' ? '' : String(hintId)
+const uploadMode = typeof mode === 'undefined' ? 'native' : String(mode)
+const uploadInto = typeof into === 'undefined' ? '' : String(into)
+const uploadRequired = typeof required !== 'undefined' && required !== false && required !== 'false' && required !== ''
+const uploadClass = typeof className === 'undefined' ? '' : String(className)
+const isPhotoMode = uploadMode === 'photo'
+const isTextMode = uploadMode === 'text'
+</script>
+
+<div class="of-file-upload {{ uploadClass }}" data-file-upload @if (isPhotoMode) data-photo-picker @endif>
+  @if (uploadLabel)
+    <span class="of-file-label">{{ uploadLabel }}</span>
+  @endif
+  <label class="of-file-drop" data-file-drop-zone>
+    <i class="of-file-drop-icon i-hugeicons-upload-04" aria-hidden="true"></i>
+    <span class="of-file-drop-title" data-file-drop-label data-default="{t:fileUpload.dropOrChoose}" data-active="{t:fileUpload.dropActive}">{t:fileUpload.dropOrChoose}</span>
+    <input
+      type="file"
+      name="{{ uploadName }}"
+      @if (uploadAccept) accept="{{ uploadAccept }}" @endif
+      @if (uploadRequired) required @endif
+      @if (isTextMode && uploadInto) data-file-into="{{ uploadInto }}" @endif
+      @if (uploadHintId) aria-describedby="{{ uploadHintId }}" @endif
+      class="of-file-input"
+      data-file-upload-input
+    >
+  </label>
+
+  <div class="of-file-preview" data-file-preview hidden>
+    <span class="of-file-thumb-wrap" aria-hidden="true">
+      <img src="" alt="" class="of-file-thumb" data-file-thumb hidden>
+      <i class="of-file-icon i-hugeicons-file-01" data-file-icon></i>
+    </span>
+    <span class="of-file-info">
+      <strong class="of-file-name" data-file-name></strong>
+      <span class="of-file-meta" data-file-meta></span>
+    </span>
+    <button type="button" class="of-file-clear" data-file-clear aria-label="{t:fileUpload.remove}" title="{t:fileUpload.remove}">
+      <i class="i-hugeicons-cancel-01" aria-hidden="true"></i>
+    </button>
+  </div>
+
+  @if (isPhotoMode)
+    <input type="hidden" name="{{ uploadHiddenName }}" value="">
+    <p data-photo-status role="status" class="m-0 text-[0.88rem] text-[var(--text-2)]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
+  @endif
+
+  @if (uploadHint)
+    <p @if (uploadHintId) id="{{ uploadHintId }}" @endif class="m-0 text-[0.88rem] text-[var(--text-3)]">{{ uploadHint }}</p>
+  @endif
+</div>

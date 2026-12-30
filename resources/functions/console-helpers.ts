@@ -295,12 +295,14 @@ export function mountPhotoPickers(): () => void {
     if (!picker || !target || !status)
       continue
     box.hidden = false
+    const nativeName = picker.getAttribute('name') || ''
     let latest = 0
     const read = async (): Promise<void> => {
       const turn = ++latest
       const buttons = Array.from(picker.form?.querySelectorAll<HTMLButtonElement>('button[type="submit"]') ?? [])
       const file = picker.files?.[0]
       target.value = ''
+      if (nativeName) picker.setAttribute('name', nativeName)
       status.textContent = file ? status.dataset.reading ?? '' : ''
       for (const button of buttons)
         button.disabled = Boolean(file)
@@ -317,6 +319,10 @@ export function mountPhotoPickers(): () => void {
       if (turn !== latest)
         return
       target.value = photo
+      if (photo && nativeName) {
+        // Send only the resized JPEG in the hidden field instead of re-uploading a multi-MB phone original.
+        picker.removeAttribute('name')
+      }
       if (!photo)
         picker.value = ''
       status.textContent = (photo ? status.dataset.ready : status.dataset.failed) ?? ''

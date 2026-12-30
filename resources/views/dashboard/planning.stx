@@ -176,11 +176,16 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
                 <option :for="field in planningFields()" :key="field.farmId + ':' + field.fieldId" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
               </select>
             </label>
-            <label class="flight-field">
-              <span class="flight-label">{t:planningConsole.declarationLabel}</span>
-              <input type="file" name="declaration" class="max-w-full min-w-0 w-full flight-input" accept=".json,application/json" required aria-describedby="planning-declaration-help" @change="clearPreview()">
-            </label>
-            <p id="planning-declaration-help" class="text-[var(--text-3)] text-sm">{t:planningConsole.declarationHelp}</p>
+            <div @change="clearPreview()">
+              <FileUpload
+                name="declaration"
+                accept=".json,application/json"
+                required="true"
+                label="{t:planningConsole.declarationLabel}"
+                hint="{t:planningConsole.declarationHelp}"
+                hintId="planning-declaration-help"
+              />
+            </div>
             <button id="field-preview-submit" type="submit" class="justify-self-start flight-submit" :disabled="busy()">{t:planningConsole.previewSubmit}</button>
           </form>
           <p :if="busy()" role="status" class="mt-4 text-sm">{t:planningConsole.buildingPreview}</p>

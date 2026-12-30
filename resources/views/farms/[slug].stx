@@ -685,7 +685,7 @@ onDestroy(() => {
                 @if (mine && mine.hidden)
                   <p class="mt-3 console-note">{t:farms.reviewHidden}</p>
                 @endif
-                <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews" class="grid gap-4 mt-4">
+                <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews" enctype="multipart/form-data" class="grid gap-4 mt-4">
                   @include('form-refusal.stx')
                   @if (mine)
                     <input type="hidden" name="product_id" value="{{ about }}">
@@ -723,15 +723,15 @@ onDestroy(() => {
                     </ul>
                   @endif
                   @if (minePhotos.length < reviewStore.MAX_REVIEW_PHOTOS)
-                    <div data-photo-picker hidden class="grid gap-1">
-                      <label class="grid gap-1 text-[0.84rem]">
-                        <span>{t:farms.reviewPhoto}</span>
-                        <input type="file" accept="image/*" aria-describedby="review-photo-note" class="max-w-full min-w-0 w-full flight-input">
-                      </label>
-                      <input type="hidden" name="photo" value="">
-                      <p data-photo-status role="status" class="m-0 text-[0.78rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
-                      <p id="review-photo-note" class="m-0 console-note">{t:farms.reviewPhotoNote}</p>
-                    </div>
+                    <FileUpload
+                      name="photo_file"
+                      hiddenName="photo"
+                      accept="image/*"
+                      mode="photo"
+                      label="{t:farms.reviewPhoto}"
+                      hint="{t:farms.reviewPhotoNote}"
+                      hintId="review-photo-note"
+                    />
                   @endif
                   <p id="review-note" class="m-0 console-note">{t:farms.reviewNote}</p>
                   <div><button type="submit" class="btn btn-primary">{t:farms.reviewSubmit}</button></div>

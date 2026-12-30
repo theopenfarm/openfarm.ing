@@ -269,7 +269,7 @@ onDestroy(() => {
 
           <section id="basics" aria-labelledby="basics-title" class="mt-4 console-panel scroll-mt-24">
             <h2 id="basics-title" class="console-panel-title">{t:farmEditor.basicsTitle}</h2>
-            <form method="POST" action="/api/dashboard/profile" class="grid gap-3.5 sm:grid-cols-2 mt-4">
+            <form method="POST" action="/api/dashboard/profile" data-warn-unsaved class="grid gap-3.5 sm:grid-cols-2 mt-4">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="section" value="basics">
@@ -321,7 +321,7 @@ onDestroy(() => {
                 @endforeach
               </ul>
             @endif
-            <form method="POST" action="/api/dashboard/profile/photos" class="grid gap-3.5 sm:grid-cols-2 mt-5 pt-5 border-[var(--line-soft)] border-t">
+            <form method="POST" action="/api/dashboard/profile/photos" enctype="multipart/form-data" class="grid gap-3.5 sm:grid-cols-2 mt-5 pt-5 border-[var(--line-soft)] border-t">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.95rem]">
@@ -336,15 +336,17 @@ onDestroy(() => {
                 <span>{t:farmEditor.caption}</span>
                 <input type="text" name="caption" maxlength="200" class="flight-input">
               </label>
-              <div data-photo-picker hidden class="grid gap-1 sm:col-span-2">
-                <label class="grid gap-1 text-[0.95rem]">
-                  <span>{t:farmEditor.photoFile}</span>
-                  <input type="file" accept="image/*" required class="max-w-full min-w-0 w-full flight-input" aria-describedby="photo-note">
-                </label>
-                <input type="hidden" name="photo" value="">
-                <p data-photo-status role="status" class="m-0 text-[0.88rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
-              </div>
-              <p id="photo-note" class="m-0 sm:col-span-2 console-note">{t:farmEditor.photoNote}</p>
+              <FileUpload
+                name="photo_file"
+                hiddenName="photo"
+                accept="image/*"
+                mode="photo"
+                required="true"
+                label="{t:farmEditor.photoFile}"
+                hint="{t:farmEditor.photoNote}"
+                hintId="photo-note"
+                className="sm:col-span-2"
+              />
               <div class="sm:col-span-2"><button type="submit" class="btn btn-primary">{t:farmEditor.photoAdd}</button></div>
             </form>
           </section>
@@ -374,7 +376,7 @@ onDestroy(() => {
                       <strong>{t:farmEditor.productAdd}</strong>
                     @endif
                   </summary>
-                  <form method="POST" action="/api/dashboard/profile/products" class="grid gap-3.5 sm:grid-cols-2 mt-4">
+                  <form method="POST" action="/api/dashboard/profile/products" enctype="multipart/form-data" data-warn-unsaved class="grid gap-3.5 sm:grid-cols-2 mt-4">
                     @include('form-refusal.stx')
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     @if (product.id)
@@ -420,14 +422,14 @@ onDestroy(() => {
                         @endforeach
                       </div>
                     </fieldset>
-                    <div data-photo-picker hidden class="grid gap-1 sm:col-span-2">
-                      <label class="grid gap-1 text-[0.95rem]">
-                        <span>{t:farmEditor.postPhoto}</span>
-                        <input type="file" accept="image/*" class="max-w-full min-w-0 w-full flight-input">
-                      </label>
-                      <input type="hidden" name="photo" value="">
-                      <p data-photo-status role="status" class="m-0 text-[0.88rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
-                    </div>
+                    <FileUpload
+                      name="photo_file"
+                      hiddenName="photo"
+                      accept="image/*"
+                      mode="photo"
+                      label="{t:farmEditor.postPhoto}"
+                      className="sm:col-span-2"
+                    />
                     @if (product.photoUrl)
                       <label class="flex gap-2 items-center sm:col-span-2 text-[1rem]"><input type="checkbox" name="remove_photo" value="1"><span>{t:farmEditor.productPhotoRemove}</span></label>
                     @endif
@@ -495,7 +497,7 @@ onDestroy(() => {
           <section id="contact" aria-labelledby="contact-title" class="mt-4 console-panel scroll-mt-24">
             <h2 id="contact-title" class="console-panel-title">{t:farmEditor.contactTitle}</h2>
             <p class="mt-1 console-note">{t:farmEditor.contactNote}</p>
-            <form method="POST" action="/api/dashboard/profile" class="grid gap-3.5 sm:grid-cols-2 mt-4">
+            <form method="POST" action="/api/dashboard/profile" data-warn-unsaved class="grid gap-3.5 sm:grid-cols-2 mt-4">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="section" value="contact">
@@ -555,7 +557,7 @@ onDestroy(() => {
           <section id="hours" aria-labelledby="hours-title" class="mt-4 console-panel scroll-mt-24">
             <h2 id="hours-title" class="console-panel-title">{t:farmEditor.hoursTitle}</h2>
             <p id="hours-help" class="mt-1 console-note">{t:farmEditor.hoursNote}</p>
-            <form method="POST" action="/api/dashboard/profile" class="grid gap-3.5 sm:grid-cols-2 mt-4">
+            <form method="POST" action="/api/dashboard/profile" data-warn-unsaved class="grid gap-3.5 sm:grid-cols-2 mt-4">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="section" value="hours">
@@ -582,7 +584,7 @@ onDestroy(() => {
           <section id="posts" aria-labelledby="posts-title" class="mt-4 console-panel scroll-mt-24">
             <h2 id="posts-title" class="console-panel-title">{t:farmEditor.postsTitle}</h2>
             <p class="mt-1 console-note">{t:farmEditor.postsNote}</p>
-            <form method="POST" action="/api/dashboard/profile/posts" class="grid gap-3.5 sm:grid-cols-2 mt-4">
+            <form method="POST" action="/api/dashboard/profile/posts" enctype="multipart/form-data" data-warn-unsaved class="grid gap-3.5 sm:grid-cols-2 mt-4">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.95rem]">
@@ -610,14 +612,13 @@ onDestroy(() => {
                 <span>{t:farmEditor.postBody}</span>
                 <textarea name="body" rows="4" maxlength="3000" required class="flight-input"></textarea>
               </label>
-              <div data-photo-picker hidden class="grid gap-1">
-                <label class="grid gap-1 text-[0.95rem]">
-                  <span>{t:farmEditor.postPhoto}</span>
-                  <input type="file" accept="image/*" class="max-w-full min-w-0 w-full flight-input">
-                </label>
-                <input type="hidden" name="photo" value="">
-                <p data-photo-status role="status" class="m-0 text-[0.88rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
-              </div>
+              <FileUpload
+                name="photo_file"
+                hiddenName="photo"
+                accept="image/*"
+                mode="photo"
+                label="{t:farmEditor.postPhoto}"
+              />
               <label class="grid gap-1 text-[0.95rem]">
                 <span>{t:farmEditor.caption}</span>
                 <input type="text" name="caption" maxlength="200" class="flight-input">

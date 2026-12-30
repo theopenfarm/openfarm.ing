@@ -372,18 +372,21 @@ onDestroy(() => {
                   </details>
                   <details class="mt-2">
                     <summary aria-describedby="parcel-{{ field.id }}-name" class="text-[0.88rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.replaceBoundary}</summary>
-                    <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                    <form method="POST" action="/api/dashboard/fields/{{ field.id }}" enctype="multipart/form-data" class="grid gap-2 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <p class="m-0 text-[0.88rem] text-[var(--text-2)]">{t:fieldsConsole.replaceBoundaryBody}</p>
-                      <label class="grid gap-1 text-[0.88rem]">
-                        <span>{t:fieldsConsole.boundaryFile}</span>
-                        <input type="file" data-file-into="geometry" accept=".geojson,.json,.kml" class="max-w-full min-w-0 w-full flight-input">
-                      </label>
-                      <label class="grid gap-1 text-[0.88rem]">
-                        <span>{t:fieldsConsole.geometryLabel}</span>
-                        <textarea name="geometry" rows="3" required class="font-mono text-[0.88rem] flight-input"></textarea>
-                      </label>
+                      <FileUpload
+                        name="boundary_file"
+                        into="geometry"
+                        mode="text"
+                        accept=".geojson,.json,.kml"
+                        label="{t:fieldsConsole.boundaryFile}"
+                      />
+                      <details class="mt-1">
+                        <summary class="text-[0.88rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.geometryLabel}</summary>
+                        <textarea name="geometry" rows="3" aria-label="{t:fieldsConsole.geometryLabel}" class="mt-2 w-full font-mono text-[0.88rem] flight-input"></textarea>
+                      </details>
                       <button aria-describedby="parcel-{{ field.id }}-name" type="submit" class="px-3 py-1.5 w-fit text-[0.95rem] flight-submit">{t:fieldsConsole.replaceBoundary}</button>
                     </form>
                   </details>
@@ -494,7 +497,7 @@ onDestroy(() => {
             <p class="mt-1 text-[0.95rem] text-[var(--text-3)]">
               {t:fieldsConsole.importBody}
             </p>
-            <form method="POST" action="/api/dashboard/fields/import-geo" class="grid gap-3 mt-2">
+            <form method="POST" action="/api/dashboard/fields/import-geo" enctype="multipart/form-data" class="grid gap-3 mt-2">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <div class="grid gap-3 sm:grid-cols-2">
@@ -507,14 +510,17 @@ onDestroy(() => {
                   <input type="text" name="crop" required maxlength="80" placeholder="{t:fieldsConsole.cropDefault}" class="flight-input">
                 </label>
               </div>
-              <label class="grid gap-1 text-[0.95rem]">
-                <span>{t:fieldsConsole.boundaryFile}</span>
-                <input type="file" data-file-into="geometry" accept=".geojson,.json,.kml" class="max-w-full min-w-0 w-full flight-input">
-              </label>
-              <label class="grid gap-1 text-[0.95rem]">
-                <span>{t:fieldsConsole.geometryLabel}</span>
-                <textarea name="geometry" rows="3" required placeholder='{"type":"Polygon","coordinates":[[[10.0,52.6],[10.004,52.6],[10.004,52.603],[10.0,52.603],[10.0,52.6]]]}' class="font-mono text-[0.88rem] flight-input"></textarea>
-              </label>
+              <FileUpload
+                name="boundary_file"
+                into="geometry"
+                mode="text"
+                accept=".geojson,.json,.kml"
+                label="{t:fieldsConsole.boundaryFile}"
+              />
+              <details>
+                <summary class="text-[0.92rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.geometryLabel}</summary>
+                <textarea name="geometry" rows="3" aria-label="{t:fieldsConsole.geometryLabel}" placeholder='{"type":"Polygon","coordinates":[[[10.0,52.6],[10.004,52.6],[10.004,52.603],[10.0,52.603],[10.0,52.6]]]}' class="mt-2 w-full font-mono text-[0.88rem] flight-input"></textarea>
+              </details>
               <button type="submit" class="w-fit btn btn-primary">{t:fieldsConsole.importBoundary}</button>
             </form>
           </details>
