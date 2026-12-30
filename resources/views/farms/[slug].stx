@@ -494,7 +494,7 @@ onDestroy(() => {
                       @endif
                     </p>
                     @if (question.own)
-                      <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/questions/{{ question.id }}/remove" class="mt-2">
+                      <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/questions/{{ question.id }}/remove" data-confirm="{t:farms.questionRemoveConfirm}" class="mt-2">
                         <button type="submit" aria-describedby="question-{{ question.id }}" class="cursor-pointer chip">{t:farms.questionRemove}</button>
                       </form>
                     @endif
@@ -511,7 +511,7 @@ onDestroy(() => {
                 @foreach (waiting as question)
                   <li class="flex flex-wrap gap-3 items-start justify-between p-4 bg-[var(--bg-2)] rounded-[10px]">
                     <span id="waiting-{{ question.id }}" class="flex-1 min-w-[14rem] text-[0.92rem] break-words whitespace-pre-line">{{ question.body }}</span>
-                    <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/questions/{{ question.id }}/remove">
+                    <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/questions/{{ question.id }}/remove" data-confirm="{t:farms.questionRemoveConfirm}">
                       <button type="submit" aria-describedby="waiting-{{ question.id }}" class="cursor-pointer chip">{t:farms.questionRemove}</button>
                     </form>
                   </li>
@@ -685,7 +685,7 @@ onDestroy(() => {
                 @if (mine && mine.hidden)
                   <p class="mt-3 console-note">{t:farms.reviewHidden}</p>
                 @endif
-                <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews" enctype="multipart/form-data" class="grid gap-4 mt-4">
+                <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews" enctype="multipart/form-data" data-warn-unsaved class="grid gap-4 mt-4">
                   @include('form-refusal.stx')
                   @if (mine)
                     <input type="hidden" name="product_id" value="{{ about }}">
@@ -737,7 +737,7 @@ onDestroy(() => {
                   <div><button type="submit" class="btn btn-primary">{t:farms.reviewSubmit}</button></div>
                 </form>
                 @if (mine)
-                  <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews/remove" class="mt-3">
+                  <form method="POST" action="/api/farm-profiles/{{ farm.slug }}/reviews/remove" data-confirm="{t:farms.reviewRemoveConfirm}" class="mt-3">
                     <input type="hidden" name="product_id" value="{{ about }}">
                     <button type="submit" class="btn btn-ghost">{t:farms.reviewRemove}</button>
                   </form>

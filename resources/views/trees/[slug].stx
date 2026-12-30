@@ -356,7 +356,7 @@ onDestroy(() => {
                   <input type="hidden" name="continue_id" value="{{ adopterView.id }}">
                   <button type="submit" class="btn btn-primary w-full">{t:trees.continuePayment}</button>
                 </form>
-                <form method="POST" action="/api/trees/adoptions/{{ adopterView.id }}/cancel">
+                <form method="POST" action="/api/trees/adoptions/{{ adopterView.id }}/cancel" data-confirm="{t:trees.releaseSpotConfirm}">
                   <input type="hidden" name="return_slug" value="{{ tree.slug }}">
                   <button type="submit" class="btn btn-ghost w-full">{t:trees.releaseSpot}</button>
                 </form>

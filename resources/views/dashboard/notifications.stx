@@ -574,7 +574,7 @@ async function handleDisablePush() {
             <div class="flex flex-wrap gap-2 items-center mt-3">
               <form method="POST" action="/api/notifications/test"><button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.sendTestBtn}</button></form>
               @if (hasReadItems)
-                <form method="POST" action="/api/notifications/delete">
+                <form method="POST" action="/api/notifications/delete" data-confirm="{t:notificationsCenter.clearReadConfirm}">
                   <input type="hidden" name="clear_read" value="1">
                   <button type="submit" class="console-chip console-chip-link">{t:notificationsCenter.clearReadBtn}</button>
                 </form>
